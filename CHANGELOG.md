@@ -8,6 +8,9 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[charts]` A line, an area or a scatter over days, times or months is drawn where each is in time: a day with no
+  row is a gap as wide as it is (it was drawn as the next day), and the bottom is marked in steps of time (hours,
+  days, weeks, months, years) when there are more than 12. Bars stay one beside the next.
 - `[mcp]` **A record of what reached the AI**: with `SORO_MCP_RECORD` set to a folder, the MCP server writes
   each call of a tool there, a line of JSON in a file of its day: what was asked, the answer word for word as the AI
   got it, and the tables of the books it calculated, with their rows and files. An answer that cannot be recorded is

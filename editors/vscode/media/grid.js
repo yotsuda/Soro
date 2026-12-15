@@ -1807,6 +1807,43 @@
         return ticks;
     }
 
+    // Steps of time along the bottom (the server's Chart.Time), about five of them from the first place to the last: of
+    // minutes, hours, days, weeks (from Mondays), months or years, each named as a time is. A place is a day from
+    // 0001-01-01 (a time a part of its day), or a month from the year 0. As ChartPicture.TimeTicks: the two are kept
+    // alike. DESIGN.md §11.241.
+    function timeTicks(low, high, time) {
+        const ticks = [], months = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200];
+        const pad = (v, w) => String(v).padStart(w, '0');
+        const month = m => `${pad(Math.floor(m / 12), 4)}-${pad(m % 12 + 1, 2)}`, year = m => String(Math.floor(m / 12));
+        if (time === 'month') {
+            const rough = Math.max((high - low) / 5, 1), step = months.find(s => s >= rough) || months[months.length - 1];
+            for (let m = Math.ceil(low / step) * step; m <= high + 1e-9; m += step) ticks.push([m, step >= 12 ? year(m) : month(m)]);
+            return ticks;
+        }
+        // (Day 0 is 0001-01-01; 719162 days on is 1970-01-01, where a Date counts from.)
+        const whole = day => new Date(Math.round((day - 719162) * 86400000));
+        const span = high - low, roughDays = span / 5;
+        if (roughDays <= 14) {
+            const minutes = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160];
+            const step = minutes.find(s => s >= roughDays * 1440) || minutes[minutes.length - 1];
+            const clock = step < 1440, years = whole(low).getUTCFullYear() !== whole(high).getUTCFullYear();
+            for (let k = Math.ceil(low * 1440 / step - 1e-9); k * step <= high * 1440 + 1e-6; k++) {
+                const at = new Date((k * step - 719162 * 1440) * 60000);
+                const md = `${pad(at.getUTCMonth() + 1, 2)}-${pad(at.getUTCDate(), 2)}`, hm = `${pad(at.getUTCHours(), 2)}:${pad(at.getUTCMinutes(), 2)}`;
+                ticks.push([k * step / 1440, clock ? (span > 1 ? `${md} ${hm}` : hm) : years ? `${pad(at.getUTCFullYear(), 4)}-${md}` : md]);
+            }
+            return ticks;
+        }
+        const rough = roughDays / 30.44, step = months.find(s => s >= rough) || months[months.length - 1];
+        const first = whole(low);
+        for (let m = Math.ceil((first.getUTCFullYear() * 12 + first.getUTCMonth()) / step) * step; ; m += step) {
+            const at = Date.UTC(Math.floor(m / 12), m % 12, 1) / 86400000 + 719162;
+            if (at > high + 1e-9) break;
+            if (at >= low - 1e-9) ticks.push([at, step >= 12 ? year(m) : month(m)]);
+        }
+        return ticks;
+    }
+
     // Drawn anew (a book calculated again, the frame made larger): as near as the reader had it (DESIGN.md §11.67).
     function drawChart() {
         // (Bars lying, scrolled: where they were scrolled to, after it is drawn anew, as when it is dragged.)
@@ -2010,19 +2047,21 @@
         const wide = text => measure.measureText(text).width;
         if (c.kind === 'barh') { chartAxis = null; drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
-        const ends = lined && !places && !scatter && series.length <= 4 ? series.map(s => {
+        const ends = lined && (!places || c.time) && !scatter && series.length <= 4 ? series.map(s => {
             let last = n - 1;
             while (last >= 0 && (s.values[last] === null || s.values[last] === undefined)) last--;
             return last;
         }) : [];
         // What the bottom and the side are of, in words: as the chart says, and of a column of numbers its name.
-        const xLabel = c.xLabel || (places ? c.x : null), yLabel = c.yLabel || null;
+        const xLabel = c.xLabel || (places && !c.time ? c.x : null), yLabel = c.yLabel || null;
         const left = Math.max(...ticks.map(v => wide(tick(v)))) + 14, bottom = 26 + (xLabel ? 18 : 0), topGap = 14 + (yLabel ? 18 : 0);
         // Along a column of numbers: from its least to its most. Few of them: each named where it is. Many: steps, as up the side.
         const there = places ? [...new Set(places.filter(p => p !== null && p !== undefined))].sort((a, b) => a - b) : [];
         // (`xmin 0`: the bottom begins there at most, in steps, where 0 is marked too.)
         const hasXMin = c.xMin !== null && c.xMin !== undefined;
-        const steps = there.length > 12 || hasXMin && there.length > 0 ? ticksOver(Math.min(hasXMin ? c.xMin : there[0], there[0]), there[there.length - 1]) : null;
+        // (Along time: from the first to the last, marked in steps of time. DESIGN.md §11.241.)
+        const times = c.time && there.length > 12 ? timeTicks(there[0], there[there.length - 1], c.time) : null;
+        const steps = !c.time && (there.length > 12 || hasXMin && there.length > 0) ? ticksOver(Math.min(hasXMin ? c.xMin : there[0], there[0]), there[there.length - 1]) : null;
         const xLow = steps ? steps[0] : (there[0] || 0), xHigh = steps ? steps[steps.length - 1] : (there.length ? there[there.length - 1] : 0);
         const xCompact = Math.max(Math.abs(xLow), Math.abs(xHigh)) >= 10000;
         const xTick = v => xCompact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
@@ -2032,7 +2071,8 @@
         // Wider than the frame (Ctrl and the wheel): the rows spread across, slid as the reader slid them (DESIGN.md §11.67).
         const wider = scaled() && scaled().name === c.name ? scaled() : null;
         // (The names at the ends of the lines stand past the plot: wider than the frame, the ends are not in sight.)
-        let labelEnds = !wider && ends.length > 0 && ends.every(e => e === n - 1);
+        // (Along time, the last row is to be the last in time: its end is then at the right.)
+        let labelEnds = !wider && ends.length > 0 && ends.every(e => e === n - 1) && (!places || places[n - 1] === there[there.length - 1]);
         if (labelEnds) {
             const at = series.map(s => y(s.values[n - 1])).sort((a, b) => a - b);
             labelEnds = at.every((v, i) => i === 0 || v - at[i - 1] >= 14);       // names that would sit on one another are left to the legend
@@ -2061,6 +2101,15 @@
         const namesAt = height - bottom + 18;
         if (steps) {
             for (const v of steps) root.append(svg('text', { x: along(v), y: namesAt, class: 'tick', 'text-anchor': 'middle' }, xTick(v)));
+        } else if (times) {
+            // (Steps of time, from the left: one that would stand on the one before is left out.)
+            let end = -Infinity;
+            for (const [at, name] of times) {
+                const half = wide(name) / 2;
+                if (along(at) - half < end + 8) continue;
+                root.append(svg('text', { x: along(at), y: namesAt, class: 'tick', 'text-anchor': 'middle' }, name));
+                end = along(at) + half;
+            }
         } else if (places) {
             // Each number where it is, from the left: one that would stand on the one before is left out.
             let end = -Infinity;

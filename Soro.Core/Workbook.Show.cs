@@ -31,9 +31,15 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     /// <summary>
     /// Where each place along the bottom is, when what is along it is one column of numbers and the chart is of lines or
     /// points (`line`, `area`, `scatter`): they are drawn as far apart as their numbers are, not one beside the next.
-    /// Null: one beside the next (bars; names, days). DESIGN.md §11.186.
+    /// Null: one beside the next (bars; names). Over days, times and months too: see <see cref="Time"/>. DESIGN.md §11.186.
     /// </summary>
     public double?[]? Places { get; init; }
+    /// <summary>
+    /// What the places are, when they are of time: "day" (days and times, in days from 0001-01-01: see
+    /// <see cref="Workbook.TimePlace"/>) or "month" (months from the year 0). Null: numbers. Along time the bottom is
+    /// marked in steps of time (hours, days, weeks, months, years). DESIGN.md §11.241.
+    /// </summary>
+    public string? Time { get; init; }
     /// <summary>Of a scatter: the series drawn as a line through the points of the others.</summary>
     public List<string> Lined { get; init; } = [];
     /// <summary>
@@ -204,6 +210,18 @@ public sealed partial class Workbook
 
     static double? Number(Value v) => v is NumberValue n ? (double)(n.Percent ? n.N * 100 : n.N) : null;
 
+    /// <summary>
+    /// Where a day, a time or a month is along the bottom of a chart (see <see cref="Chart.Time"/>): a day and a time in days
+    /// from 0001-01-01 (a time a part of its day), a month in months from the year 0.
+    /// </summary>
+    public static double? TimePlace(Value v) => v switch
+    {
+        DateValue d => d.D.DayNumber,
+        DateTimeValue t => t.T.Ticks / (double)TimeSpan.TicksPerDay,
+        MonthValue m => m.Year * 12 + m.Month - 1,
+        _ => null,
+    };
+
     Chart? Draw(ChartDecl d, TableData t)
     {
         var by = d.By == null ? null : ColumnOf(t, d.By, d.At);
@@ -259,16 +277,23 @@ public sealed partial class Workbook
         var series = new List<ChartSeries>();
         // Lines and points over one column of numbers: each place where its number is (0, 0.5, 1, 2, 3, 4 were drawn one
         // beside the next, and a straight line bent at 1). Soro-Lab F0020, DESIGN.md §11.186.
-        bool measured = d.Kind is "line" or "area" or "scatter" && along.Count == 1 && !rows.Take(1).Any(r => Shown(t, r, along[0]) == Masked)
-            && rows.Select(r => GetCell(t, r, along[0])).Where(v => v is not EmptyValue).ToList() is { Count: > 0 } there && there.All(v => v is NumberValue);
+        // So too over days, times and months: where each is in time (a day left out of a log was no gap, and the line ran
+        // on as if it were the next). DESIGN.md §11.241.
+        var there = d.Kind is "line" or "area" or "scatter" && along.Count == 1 && !rows.Take(1).Any(r => Shown(t, r, along[0]) == Masked)
+            ? rows.Select(r => GetCell(t, r, along[0])).Where(v => v is not EmptyValue).ToList() : [];
+        string? time = there.Count == 0 ? null
+            : there.All(v => v is DateValue or DateTimeValue) ? "day"
+            : there.All(v => v is MonthValue) ? "month" : null;
+        bool measured = there.Count > 0 && (time != null || there.All(v => v is NumberValue));
         var places = measured ? new List<double?>() : null;
         // (The numbers themselves, for the line of a fit: a place is where a number is drawn, a percentage a hundred times it.)
-        var numbers = measured ? new List<decimal?>() : null;
+        var numbers = measured && time == null ? new List<decimal?>() : null;
+        double? Place(Value v) => time == null ? Number(v) : TimePlace(v);
         if (by == null)
         {
             var drawn = rows.Take(MostCategories).ToList();
             foreach (int r in drawn) categories.Add(LabelDrawn(r));
-            if (places != null) foreach (int r in drawn) { places.Add(Number(GetCell(t, r, along[0]))); numbers!.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
+            if (places != null) foreach (int r in drawn) { places.Add(Place(GetCell(t, r, along[0]))); numbers?.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
             foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
             if (rows.Count > drawn.Count)
             {
@@ -297,7 +322,7 @@ public sealed partial class Workbook
                 if (place.TryAdd(Label(r), place.Count))
                 {
                     names.Add(LabelDrawn(r));
-                    if (places != null && places.Count < MostCategories) { places.Add(Number(GetCell(t, r, along[0]))); numbers!.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
+                    if (places != null && places.Count < MostCategories) { places.Add(Place(GetCell(t, r, along[0]))); numbers?.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
                 }
             categories.AddRange(names.Take(MostCategories));
             var each = Distinct(t, by);
@@ -318,7 +343,7 @@ public sealed partial class Workbook
         // Along a column of numbers, the unit is said once, by the axis (`L / m`), not at every mark (`0.2 m`, `0.3 m`, …):
         // what it says when `xlabel` says nothing. Soro-Lab F0044, DESIGN.md §11.189.
         string? xLabel = d.XLabel;
-        if (measured && rows.Select(r => GetCell(t, r, along[0])).OfType<NumberValue>().FirstOrDefault() is { Percent: false, Unit: { IsNone: false, IsAny: false } alongUnit })
+        if (numbers != null && rows.Select(r => GetCell(t, r, along[0])).OfType<NumberValue>().FirstOrDefault() is { Percent: false, Unit: { IsNone: false, IsAny: false } alongUnit })
         {
             string suffix = " " + alongUnit;
             for (int i = 0; i < categories.Count; i++) if (categories[i].EndsWith(suffix, StringComparison.Ordinal)) categories[i] = categories[i][..^suffix.Length];
@@ -385,13 +410,13 @@ public sealed partial class Workbook
                 series = [.. series.Select((s, i) => s with { Name = d.Legend[i] })];
             }
         }
-        if (d.XMin != null && places == null)
-            Error("SR233", $"`xmin` is of a chart along a column of numbers (a line, an area or a scatter, `x` a column of numbers): along '{string.Join(" / ", along.Select(c => c.Name))}' each is drawn beside the next", d.At, t.Name);
+        if (d.XMin != null && numbers == null)
+            Error("SR233", $"`xmin` is of a chart along a column of numbers (a line, an area or a scatter, `x` a column of numbers): along '{string.Join(" / ", along.Select(c => c.Name))}' {(time != null ? "each is drawn where it is in time, from the first to the last" : "each is drawn beside the next")}", d.At, t.Name);
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
-            Places = places?.ToArray(), Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
-            XMin = places != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
+            Places = places?.ToArray(), Time = time, Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
+            XMin = numbers != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
         };
     }
 

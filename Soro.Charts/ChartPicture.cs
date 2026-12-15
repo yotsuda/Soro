@@ -228,6 +228,54 @@ public static class ChartPicture
         return v.ToString("0.#", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// Steps of time along the bottom (see Chart.Time), about five of them from the first place to the last: of minutes,
+    /// hours, days, weeks (from Mondays), months or years, each named as a time is (`14:30`, `12-07`, `2026-12`, `2027`).
+    /// As grid.js's timeTicks: the two are kept alike. DESIGN.md §11.241.
+    /// </summary>
+    public static List<(double At, string Name)> TimeTicks(double low, double high, string time)
+    {
+        var ticks = new List<(double, string)>();
+        int[] months = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200];
+        string Month(long m) => $"{Math.Floor(m / 12.0).ToString("0000", CultureInfo.InvariantCulture)}-{(m % 12 + 1).ToString("00", CultureInfo.InvariantCulture)}";
+        string Year(long m) => Math.Floor(m / 12.0).ToString("0", CultureInfo.InvariantCulture);
+        if (time == "month")
+        {
+            double rough = Math.Max((high - low) / 5, 1);
+            int step = months.FirstOrDefault(s => s >= rough, months[^1]);
+            for (long m = (long)Math.Ceiling(low / step) * step; m <= high + 1e-9; m += step) ticks.Add((m, step >= 12 ? Year(m) : Month(m)));
+            return ticks;
+        }
+        double span = high - low, roughDays = span / 5;
+        if (roughDays <= 14)
+        {
+            // In minutes: 1, 2, 5, 10, 15, 30 of them, 1, 2, 3, 6, 12 hours, 1, 2, 7, 14 days.
+            int[] minutes = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160];
+            int step = minutes.FirstOrDefault(s => s >= roughDays * 1440, minutes[^1]);
+            bool clock = step < 1440, years = Whole(low).Year != Whole(high).Year;
+            for (long k = (long)Math.Ceiling(low * 1440 / step - 1e-9); k * (double)step <= high * 1440 + 1e-6; k++)
+            {
+                var at = new DateTime(k * step * TimeSpan.TicksPerMinute);
+                string name = clock ? at.ToString(span > 1 ? "MM-dd HH:mm" : "HH:mm", CultureInfo.InvariantCulture) : at.ToString(years ? "yyyy-MM-dd" : "MM-dd", CultureInfo.InvariantCulture);
+                ticks.Add((k * step / 1440.0, name));
+            }
+            return ticks;
+        }
+        {
+            double rough = roughDays / 30.44;
+            int step = months.FirstOrDefault(s => s >= rough, months[^1]);
+            var first = Whole(low);
+            for (long m = (long)Math.Ceiling((first.Year * 12 + first.Month - 1) / (double)step) * step; ; m += step)
+            {
+                double at = new DateOnly((int)(m / 12), (int)(m % 12) + 1, 1).DayNumber;
+                if (at > high + 1e-9) break;
+                if (at >= low - 1e-9) ticks.Add((at, step >= 12 ? Year(m) : Month(m)));
+            }
+            return ticks;
+        }
+        static DateTime Whole(double day) => new((long)Math.Round(day * TimeSpan.TicksPerDay));
+    }
+
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
     static List<double> TicksOver(double low, double high)
     {
@@ -392,20 +440,23 @@ public static class ChartPicture
         (low, high) = (ticks[0], ticks[^1]);
         bool compact = Math.Max(Math.Abs(low), Math.Abs(high)) >= 10000;
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
-        var ends = lined && places == null && !scatter && series.Count <= 4 ? series.Select(s => Array.FindLastIndex(s.Values, v => v != null)).ToList() : [];
+        var ends = lined && (places == null || c.Time != null) && !scatter && series.Count <= 4 ? series.Select(s => Array.FindLastIndex(s.Values, v => v != null)).ToList() : [];
         // What the bottom and the side are of, in words: as the chart says, and of a column of numbers its name.
-        string? xLabel = c.XLabel ?? (places != null ? c.X : null), yLabel = c.YLabel;
+        string? xLabel = c.XLabel ?? (places != null && c.Time == null ? c.X : null), yLabel = c.YLabel;
         float left = ticks.Max(v => Wide(Tick(v, compact))) + 14, bottom = 26 + (xLabel != null ? 18 : 0), topGap = 14 + (yLabel != null ? 18 : 0), right = 16;
         if (yLabel != null) left = Math.Max(left, 14);
         // Along a column of numbers: from its least to its most. Few of them: each named where it is. Many: steps, as up the side.
         var there = places?.Where(p => p != null).Select(p => p!.Value).Distinct().Order().ToList() ?? [];
         // (`xmin 0`: the bottom begins there at most, in steps, where 0 is marked too.)
-        var steps = there.Count > 12 || c.XMin != null && there.Count > 0 ? TicksOver(Math.Min(c.XMin ?? there[0], there[0]), there[^1]) : null;
+        // (Along time: from the first to the last, marked in steps of time. DESIGN.md §11.241.)
+        var times = c.Time != null && there.Count > 12 ? TimeTicks(there[0], there[^1], c.Time) : null;
+        var steps = c.Time == null && (there.Count > 12 || c.XMin != null && there.Count > 0) ? TicksOver(Math.Min(c.XMin ?? there[0], there[0]), there[^1]) : null;
         double xLow = steps?[0] ?? there.FirstOrDefault(), xHigh = steps?[^1] ?? there.LastOrDefault();
         bool xCompact = Math.Max(Math.Abs(xLow), Math.Abs(xHigh)) >= 10000;
         float plotH = height - topGap - bottom;
         float Y(double v) => (float)(topGap + plotH - (v - low) / (high - low) * plotH);
-        bool labelEnds = ends.Count > 0 && ends.All(e => e == n - 1);
+        // (Along time, the last row is to be the last in time: its end is then at the right.)
+        bool labelEnds = ends.Count > 0 && ends.All(e => e == n - 1) && (places == null || places[n - 1] == there[^1]);
         if (labelEnds)
         {
             var at = series.Select(s => Y(s.Values[n - 1]!.Value)).Order().ToList();
@@ -434,6 +485,18 @@ public static class ChartPicture
             float names = height - bottom + 18;
             if (steps != null)
                 foreach (double v in steps) pen.Text(Tick(v, xCompact), Along(v), names, look.Soft, anchor: "middle");
+            else if (times != null)
+            {
+                // (Steps of time, from the left: one that would stand on the one before is left out.)
+                float end = float.NegativeInfinity;
+                foreach (var (at, name) in times)
+                {
+                    float half = Wide(name) / 2;
+                    if (Along(at) - half < end + 8) continue;
+                    pen.Text(name, Along(at), names, look.Soft, anchor: "middle");
+                    end = Along(at) + half;
+                }
+            }
             else if (places != null)
             {
                 // Each number where it is, from the left: one that would stand on the one before is left out.
