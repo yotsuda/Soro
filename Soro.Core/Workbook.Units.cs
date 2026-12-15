@@ -204,7 +204,7 @@ internal sealed record KindKey(string Table, object What)
 internal sealed class FactKey
 {
     public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
-        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values";
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar";
 
     public FactKey(string kind, string of, string said)
     {
@@ -443,6 +443,7 @@ public sealed partial class Workbook
         FactKey.Keys => _keyed.TryGetValue(fact.Of, out var t) && KeysSaid(t) == fact.Said,
         FactKey.Tables => string.Join('\u001f', _tables.Keys) == fact.Said,
         FactKey.Values => string.Join('\u001f', _values.Keys) == fact.Said,
+        FactKey.Calendar => CalendarSaid() == fact.Said,
         _ => false,
     };
 

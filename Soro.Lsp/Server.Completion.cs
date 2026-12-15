@@ -124,6 +124,8 @@ public sealed partial class Server
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
+        ("holidays", "holidays 祝日: the table whose dates are no working days (workday, workdays, isWorkday)"),
+        ("weekend", "weekend sat, sun: the days of the week that are no working days (Saturday and Sunday when not said)"),
         ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ 印.時刻 }}); text(時刻, \"…\") says another for one quote"),
         ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
@@ -131,7 +133,7 @@ public sealed partial class Server
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(金額, 100円), round(時刻, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(時刻, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(数量, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(金額, 100円), round(時刻, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(時刻, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(数量, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("workday", "workday(date, days): the working day so many after the date, as Excel's WORKDAY (holidays and weekend at the margin)"), ("workdays", "workdays(start, end): how many working days, both counted, as NETWORKDAYS"), ("isWorkday", "isWorkday(date): whether it is a working day"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
         ("sqrt", "sqrt(number): the square root, its unit halved (the root of m2 is m)"), ("pi", "pi(): 3.14159…"), ("exp", "exp(number): e raised to it"), ("ln", "ln(number): the natural logarithm"), ("log10", "log10(number): the logarithm to base 10"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
         ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),

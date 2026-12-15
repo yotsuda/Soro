@@ -13,6 +13,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   pivot, of its rows. To Excel as a formula (RANK.EQ with conditions) of numbers, dates, times and lengths.
 - `[books]` **The last rows**: `avg(売上 by 科目 sort 月 last 3)` is of this row and the two before it, a moving
   average; empty where there are fewer. Of any aggregate over rows; to Excel as values, as `cumsum` is.
+- `[books]` **Working days**: `workday(開始, 3)` is the third working day after a date (as WORKDAY), `workdays(開始,
+  終了)` how many there are, both counted (as NETWORKDAYS), `isWorkday(時刻)` whether it is one. The book's calendar
+  is at its margin: `holidays 休み` names the table of the days off, `weekend sat, sun` (so when it is not said; `fri,
+  sat`, `none`). No holiday is guessed. To Excel as formulas. A sample of a schedule, `samples/schedule`.
 - `[books]` **To a step**: `ceil(数量, 12個)` goes up to a multiple of a step, as `floor` goes down (`ceil(時刻, 5min)`
   the end of a slot), and `round(金額, 100円)` to the nearest (halves away from zero). A step has a unit or is a length
   of time; a plain number after `round` is still its digits. `round(金額, -2)` is refused with the step to write.

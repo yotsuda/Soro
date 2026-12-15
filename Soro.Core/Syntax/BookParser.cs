@@ -135,7 +135,7 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "readonly", "places", "sig", "mask", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
@@ -217,6 +217,8 @@ public static partial class BookParser
             Take("zone", d => d.ZoneLocal ? "local" : d.Zone, d => (Book.Zone, Book.ZoneLocal) = (d.Zone, d.ZoneLocal));
             Take("times", d => d.Times, d => Book.Times = d.Times);
             Take("spans", d => d.Spans == null ? null : $"d{d.Spans[0]}h{d.Spans[1]}m{d.Spans[2]}s{d.Spans[3]}", d => Book.Spans = d.Spans);
+            Take("holidays", d => d.Holidays, d => Book.Holidays = d.Holidays);
+            Take("weekend", d => d.Weekend, d => Book.Weekend = d.Weekend);
             Take("colors", d => d.Colors, d => Book.Colors = d.Colors);
             Take("style", d => d.Style, d => Book.Style = d.Style);
             foreach (var (home, said) in _defaults)
@@ -850,7 +852,7 @@ public static partial class BookParser
             // with it, not with this one. Its lines are passed over. DESIGN.md §11.232.)
             if (_home != null && keyword is "book" or "page" or "scenario" or "test" or "solve") return Unread;
             // (What a book used says of how the whole book is, it says for this one to take where it says none.)
-            var book = keyword is "colors" or "folder" or "zone" or "times" or "spans" or "readonly" or "places" or "sig" or "mask" or "style" ? Settings : Book;
+            var book = keyword is "colors" or "folder" or "zone" or "times" or "spans" or "holidays" or "weekend" or "readonly" or "places" or "sig" or "mask" or "style" ? Settings : Book;
             switch (keyword)
             {
                 case "book":
@@ -911,6 +913,18 @@ public static partial class BookParser
                     book.Spans = [said.Groups[1].Value, said.Groups[2].Value, said.Groups[3].Value, said.Groups[4].Value];
                     return null;
                 }
+                // `holidays 祝日`: the table whose dates are no working days; `weekend sat, sun`: the days of the week that are
+                // none (Saturday and Sunday when it is not said). One calendar a book, for workday, workdays and isWorkday.
+                // No holiday is guessed: without `holidays`, every day but the weekend works. DESIGN.md §11.247.
+                case "holidays":
+                    if (book.Holidays != null) throw new SyntaxException("`holidays` is said once for a book: one table of the days off (the company's too)");
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(rest, @"^[\p{L}_][\p{L}\p{Nd}_]*$")) throw new SyntaxException("write the table of the days off: holidays 祝日 (a table with a column of dates)");
+                    book.Holidays = rest;
+                    return null;
+                case "weekend":
+                    if (book.Weekend != null) throw new SyntaxException("`weekend` is said once for a book");
+                    book.Weekend = Weekend(rest);
+                    return null;
                 case "readonly":
                     if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                     book.ReadOnly = true;
@@ -1790,6 +1804,22 @@ public static partial class BookParser
         }
         if (rest.Length == 0) throw new SyntaxException("write: mark CONDITION (mark 内容 has \"timeout\"), or mark at \"KEY\"");
         return new MarkDecl(ExprParser.Parse(rest), [], s);
+    }
+
+    /// <summary>The days of the week, as `weekend` writes them, Monday first.</summary>
+    internal static readonly string[] Weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+    // `weekend sat, sun`, `weekend fri, sat`, `weekend sun`, `weekend none`: the days said, Monday first, as they are kept
+    // (two books that say the same days alike say the same thing).
+    static string Weekend(string rest)
+    {
+        const string how = "write the days of the week that are no working days: weekend sat, sun (mon, tue, wed, thu, fri, sat, sun; `weekend none` for none)";
+        if (rest.Trim() == "none") return "none";
+        var days = rest.Split(',', StringSplitOptions.TrimEntries);
+        if (days.Any(d => !Weekdays.Contains(d.ToLowerInvariant()))) throw new SyntaxException(how);
+        var said = Weekdays.Where(w => days.Any(d => d.Equals(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (said.Count == 7) throw new SyntaxException("a week of no working days has no working day: " + how);
+        return string.Join(", ", said);
     }
 
     static RowDecl Row(string rest, Statement s)

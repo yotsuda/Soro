@@ -515,6 +515,31 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (UnitOf(step, s) is { IsNone: false } stepUnit && !stepUnit.Equals(UnitOf(cut, s))) throw No("the step is in another unit than the number");
                 return $"({To($"({value})/({by})", 9)}*({by}))";
             }
+            // Working days (DESIGN.md §11.247): WORKDAY and NETWORKDAYS with the dates of the table of `holidays`, of a
+            // weekend other than Saturday and Sunday their .INTL, which says the days off Monday first.
+            case CallExpr { Name: "workday" or "workdays" or "isWorkday" } work:
+            {
+                var args = work.Args.Select(a => Expr(a, s)).ToList();
+                if (args.Count != (work.Name == "isWorkday" ? 1 : 2)) throw No($"'{work.Name}' takes {(work.Name == "isWorkday" ? "one date" : "two")}");
+                string holidays = "";
+                if (wb.Decl.Holidays is { } name)
+                {
+                    var table = wb.FindTable(name) ?? throw No($"the table '{name}' of `holidays` is not there");
+                    var dates = wb.HolidayDates(table) ?? throw No($"'{name}' of `holidays` has no column of dates");
+                    if (dates.Type?.Kind != TypeKind.Date) throw No($"the days off of '{name}' are not typed `: date`");
+                    holidays = "," + Whole(table, dates.Name);
+                }
+                string weekend = wb.Decl.Weekend ?? "sat, sun";
+                string? mask = weekend == "sat, sun" ? null
+                    : "\"" + string.Concat(Syntax.BookParser.Weekdays.Select(d => weekend != "none" && weekend.Split(", ").Contains(d) ? '1' : '0')) + "\"";
+                string Days(string a, string b) => mask == null ? $"NETWORKDAYS({a},{b}{holidays})" : $"_xlfn.NETWORKDAYS.INTL({a},{b},{mask}{holidays})";
+                return work.Name switch
+                {
+                    "workday" => mask == null ? $"WORKDAY({args[0]},{args[1]}{holidays})" : $"_xlfn.WORKDAY.INTL({args[0]},{args[1]},{mask}{holidays})",
+                    "workdays" => Days(args[0], args[1]),
+                    _ => $"({Days(args[0], args[0])}=1)",
+                };
+            }
             case CallExpr { Name: ".xAtError" }:
                 throw No("the error of an x read off a fit has no plain formula of Excel's");
 

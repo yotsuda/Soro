@@ -1272,13 +1272,13 @@ public sealed partial class Workbook
     /// </summary>
     internal static readonly string[] FunctionNames =
     [
-        "if", "round", "floor", "ceil", "abs", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
+        "if", "round", "floor", "ceil", "abs", "workday", "workdays", "isWorkday", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "formula", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "rank",
     ];
 
-    internal const string Functions = "if, round, floor, ceil, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, rank";
+    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, rank";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -2489,6 +2489,8 @@ public sealed partial class Workbook
             }
             // The square root, with the unit halved (the root of m2 is m): a standard deviation from a variance, a period
             // from its square. What a calculator has beside it: pi(), exp, ln, log10. DESIGN.md §11.184.
+            case "workday" or "workdays" or "isWorkday":
+                return Workday(c, ctx);
             case "sqrt":
             {
                 if (c.Args.Count != 1) return Count("sqrt(NUMBER): the square root");
