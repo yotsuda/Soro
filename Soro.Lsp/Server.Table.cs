@@ -335,10 +335,12 @@ public sealed partial class Server
             // so it is said as `place` (`web.log:120`) when the number is pointed at, not counted with.)
             // (`markBy`, of a marked row: whether a `mark at` names it, which the preview can take away, and the conditions
             // that mark it, which only the book changes: the preview says them, and goes to their lines.)
+            // (`markBy.line`: the line of the book that bookmarks it, `mark NAME = ROW` or `mark at …`: a press on the ★
+            // goes there. Of a book taken in with `use`, the `use` line.)
             bool marked = marks && book.IsMarked(t, r);
             object? markBy = null;
             if (marked && book.WhyMarked(t, r) is var (named, by))
-                markBy = new { named, names = named ? book.MarkNames(t, r) : [], by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
+                markBy = new { named, names = named ? book.MarkNames(t, r) : [], line = NamedLine(book, t, r, named), by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
             rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy, at = At(r) });
         }
         return new { from, total = t.RowCount, table = t.Name, rows, files = files.Select(f => new { path = f.Path, read = ReadIn(f.Path, f.Tree) }).ToArray() };
@@ -416,7 +418,7 @@ public sealed partial class Server
             bool marked = marks && book.IsMarked(source, r);
             object? markBy = null;
             if (marked && book.WhyMarked(source, r) is var (byName, by))
-                markBy = new { named = byName, names = byName ? book.MarkNames(source, r) : [], by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
+                markBy = new { named = byName, names = byName ? book.MarkNames(source, r) : [], line = NamedLine(book, source, r, byName), by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
             rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, number = rows.Count + 1, place = book.PlaceName(source, r), cells, mark = marked, markBy });
         }
         // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)
@@ -702,6 +704,10 @@ public sealed partial class Server
 
     // The marked rows as the reader looks at the table, in its order: of the table itself, those found once and kept;
     // through a filter or a sort, each row asked (each is known once asked).
+    // The line of the book that bookmarks a row (as a condition's line is said); null: none names it.
+    static int? NamedLine(Workbook book, TableData t, int row, bool named) =>
+        named && book.MarksNaming(t, row) is [var first, ..] ? book.LineShown(first.At) : null;
+
     static int[] MarkedAsLooked(Workbook book, TableData t) => book.FindTable(t.Name) == t ? book.MarkedRows(t)
         : [.. Enumerable.Range(0, t.RowCount).Where(r => book.IsMarked(t, r))];
 

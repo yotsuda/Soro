@@ -94,6 +94,8 @@
                 cells: r.cells.map(c => c.text),
                 errors: Object.fromEntries(r.cells.map((c, k) => [k, c.error]).filter(e => e[1])),
                 state: r.state,
+                // ?marks: the second row bookmarked by a name, written at line 7 of the book (a press on its ★ goes there).
+                ...(query.has('marks') && m.from + i === 1 ? { mark: true, markBy: { named: true, names: ['印'], line: 7, by: [] } } : {}),
             }));
             setTimeout(() => post({ type: 'rows', table: m.table, answer: { from: m.from, total: t.rowCount, table: m.table, rows } }), 15);
         } else if (m.type === 'fields') {

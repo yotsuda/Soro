@@ -1421,6 +1421,13 @@ public class LogReadingTests
         // Its name, for the grid to show by the row's number (DESIGN.md §3.47); no other row has one.
         Assert.Equal(["落ちた"], wb.MarkNames(t, 7));
         Assert.Empty(wb.MarkNames(t, 6));
+        // The line that bookmarks it, for a press on its ★ to go to; a `mark at` of the same row comes after the name's.
+        Assert.Equal(["mark 落ちた = first(t where 重さ = \"Fatal\")"], wb.MarksNaming(t, 7).Select(m => m.At.Text.Trim()));
+        Assert.Empty(wb.MarksNaming(t, 6));
+        var both = new Workbook(TwoWritersBook + "mark at a.log:8, a.log:2\nmark 落ちた = first(t where 重さ = \"Fatal\")\n", TwoWriters());
+        var looked = both.FindTable("t")!;
+        Assert.Equal(["mark 落ちた = first(t where 重さ = \"Fatal\")", "mark at a.log:8, a.log:2"], both.MarksNaming(looked, 7).Select(m => m.At.Text.Trim()));
+        Assert.Equal(["mark at a.log:8, a.log:2"], Enumerable.Range(0, looked.RowCount).Where(r => r != 7).SelectMany(r => both.MarksNaming(looked, r)).Select(m => m.At.Text.Trim()));
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Contains(said, m => m.Contains("'無い' finds no row"));
         Assert.Contains(said, m => m.Contains("'数' is a plain number, not a row"));

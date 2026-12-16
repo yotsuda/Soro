@@ -518,7 +518,20 @@
                 const room = Math.min(Math.ceil(nameWidth(name, number) + 2), NAME_ROOM);
                 if (room > nameRoom) { nameRoom = room; queueMicrotask(() => { resize(); draw(); }); }
             }
-            number.prepend(el('span', 'named-star', '★'));
+            const star = el('span', 'named-star', '★');
+            number.prepend(star);
+            // A press on the ★ (or the name by it) of a book's row: the text of the book goes to the line that bookmarks
+            // it, `mark NAME = ROW` or `mark at …`, opened if it is not in sight (as the lines a row's menu goes to: the
+            // ★ is pressed to go there, where a cell is pressed to be selected). The row is selected as by any press on
+            // its number.
+            const line = d.markBy && d.markBy.line;
+            if (typeof line === 'number') {
+                for (const part of [star, number.querySelector('.mark-name')]) {
+                    if (!part) continue;
+                    part.classList.add('goes');
+                    part.addEventListener('mousedown', e => { if (e.button === 0) reveal(line); });
+                }
+            }
         }
         number.title = markLines(info).join('\n');
         row.markInfo = info;

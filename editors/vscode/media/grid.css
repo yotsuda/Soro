@@ -822,6 +822,8 @@ body.vscode-dark .row.marked .num-cell { color: #f2c94c; }
    too, the number stays yellow and the row shaded so, and the ★ is this one alone: two do not fit beside the number. Named
    alone, the row is shaded in this color. */
 .row.named .named-star { color: #2f7fd8; font-size: 0.8em; margin-right: 3px; font-weight: 600; }
+/* A ★ and a name that go to the line of the book that bookmarks the row. */
+.row.named .goes { cursor: pointer; }
 /* The name of a bookmark (`mark NAME = ROW`) by the row's number, cut when it is long (the whole of it when pointed at). */
 .row.named .mark-name { display: inline-block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; margin-right: 6px; color: #2f7fd8; font-size: 0.9em; font-weight: 600; }
 body.vscode-dark .row.named .mark-name { color: #6cb6ff; }

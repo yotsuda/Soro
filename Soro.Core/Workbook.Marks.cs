@@ -91,6 +91,30 @@ public sealed partial class Workbook
     public IReadOnlyList<string> MarkNames(TableData t, int row) =>
         BookMarks.Any(m => m.Row != null) && PlaceName(t, row) is { } place ? [.. NamedMarksAt(place).Select(m => m.Row!)] : [];
 
+    /// <summary>
+    /// The lines of the book that bookmark a row of a table (as it is, or as a reader looks at it): `mark NAME = ROW`
+    /// whose row it is, those first (the name is what the grid shows by the ★), then each `mark at` that says its place
+    /// or its key. For the grid: a press on the ★ goes to the line. Empty: no line names it.
+    /// </summary>
+    public List<MarkDecl> MarksNaming(TableData t, int row)
+    {
+        (t, row) = Named(t, row);
+        var found = new List<MarkDecl>();
+        if (row < 0 || row >= t.RowCount) return found;
+        var (table, at, _) = Under(t, row);
+        string? key = t.Keys.Count > 0 ? RowLabel(t, row) : null;
+        foreach (var m in BookMarks.Concat(MarksUnder(t)))
+        {
+            var places = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (NamedMarkPlace(m) is { } named) places.Add(named);
+            foreach (var said in m.Named)
+                if (!said.StartsWith('"')) places.Add(said.Replace('\\', '/'));
+            if (table != null && places.Count > 0 && NamedRows(table, places).Contains(at)
+                || key != null && m.Named.Any(said => said.StartsWith('"') && said[1..^1].Replace("\"\"", "\"") == key)) found.Add(m);
+        }
+        return [.. found.OrderBy(m => m.Row == null)];
+    }
+
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
     public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
 
