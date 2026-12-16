@@ -1610,6 +1610,39 @@ public class LspTests
     }
 
     [Fact]
+    public async Task What_changes_a_book_while_it_is_written_out_waits_its_turn_and_holds_no_other_message_up()
+    {
+        // (It waited where the messages are read, for as long as the export took, and every message after it with it:
+        // another book, a file's grid, the server told to end. Code review of 0.3.1, G; DESIGN.md §11.268.)
+        var (rpc, client, uri, _) = await Open();
+        Take(client.Previews);
+        using var begun = new ManualResetEventSlim();
+        using var hold = new ManualResetEventSlim();
+        Server.BeforeReadingWhole = () => { begun.Set(); hold.Wait(TimeSpan.FromSeconds(60)); };
+        try
+        {
+            var exporting = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab = "items" });
+            Assert.True(begun.Wait(TimeSpan.FromSeconds(30)), "the export did not begin");
+            await Task.Delay(100);
+            // Two sorts of the table, asked while it is written out: neither is done yet, and the server answers
+            // what is no matter of this book.
+            var first = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/sort", new { uri, table = "items", column = 1 });
+            var second = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/sort", new { uri, table = "items", column = 0, descending = true });
+            await rpc.InvokeAsync<object?>("shutdown").WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.False(exporting.IsCompleted, "the export was done before it was let go");
+            Assert.False(first.IsCompleted || second.IsCompleted, "the table was sorted while the book was being written out");
+            hold.Set();
+            Assert.True(File.Exists((await exporting.WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("path").GetString()!));
+            Assert.True((await first.WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("ok").GetBoolean());
+            Assert.True((await second.WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("ok").GetBoolean());
+            // In the order they were asked: the table stands as the second sort left it.
+            Assert.Equal("b", (await Row(rpc, uri, 0)).GetProperty("cells")[0].GetString());
+        }
+        finally { Server.BeforeReadingWhole = null; hold.Set(); }
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
     {
         var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n\nchart 値段 from items\n  y price\n\npage 絵\n  ```md\n  {{ 値段 }}\n  ```\n");

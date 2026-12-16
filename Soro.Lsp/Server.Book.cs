@@ -238,7 +238,9 @@ public sealed partial class Server
     {
         if (!p.TryGetProperty("uri", out var uri) || !_documents.TryGetValue(uri.GetString() ?? "", out var doc)) return null;
         doc.Calculating?.Settled.Wait(Patience);
-        // (And for what reads the whole book away from here, an export: the book is read by one at a time. See Long.)
+        // (And for what reads the whole book away from here, an export: the book is read by one at a time. See Long.
+        // A request that came while it was going on was held back before it got here, InTurnRpc: this is the one
+        // that came as the export was beginning, in the moment before it was known to be.)
         if (doc.Busy is { IsCompleted: false } busy) try { busy.Wait(); } catch (AggregateException) { }
         return doc;
     }
@@ -463,7 +465,7 @@ public sealed partial class Server
     // export: a review of 0.2.0. DESIGN.md §11.183.)
     Task<T> Long<T>(Document doc, Func<T> read)
     {
-        var reading = Task.Run(read);
+        var reading = Task.Run(() => { BeforeReadingWhole?.Invoke(); return read(); });
         doc.Busy = reading;
         return reading;
     }

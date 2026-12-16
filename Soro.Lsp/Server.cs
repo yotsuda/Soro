@@ -79,6 +79,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// </summary>
         public volatile Task? Busy;
 
+        /// <summary>The requests held back while the book is read whole elsewhere take this one at a time, in the order they came (see Server.InTurnRpc).</summary>
+        public SemaphoreSlim Turn { get; } = new(1, 1);
+
         /// <summary>The editor closed it: what was being calculated of it is given up, and nothing more is said of it.</summary>
         public volatile bool Closed;
 
@@ -273,10 +276,52 @@ public sealed partial class Server(JsonRpc rpc)
     public static JsonRpc Listen(Stream output, Stream input)
     {
         var handler = new HeaderDelimitedMessageHandler(output, input, Formatter());
-        var rpc = new JsonRpc(handler);
-        rpc.AddLocalRpcTarget(new Server(rpc), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        var rpc = new InTurnRpc(handler);
+        var server = new Server(rpc);
+        rpc.Waits = server.WaitsForBook;
+        rpc.AddLocalRpcTarget(server, new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
         rpc.StartListening();
         return rpc;
+    }
+
+    // What is asked of a book while it is read whole away from where the messages are read (an export: see Long) is
+    // not handed to where the messages are read until that is done: there it would wait (Find), and every message
+    // after it with it, of other books and files, and the server told to end, for as long as the export takes (a PDF:
+    // up to a minute and a half). Held back here instead, before it takes its place among the messages; what is asked
+    // of the same book meanwhile is held back behind it, and they are done one at a time in the order they came, as
+    // they were. (A book is read by one at a time: with a limit of time on the wait, the book would be read by two, or
+    // a paste dropped without a word. Code review of 0.3.1, G; DESIGN.md §11.268.)
+    sealed class InTurnRpc(IJsonRpcMessageHandler handler) : JsonRpc(handler)
+    {
+        public Func<StreamJsonRpc.Protocol.JsonRpcRequest, Document?>? Waits;
+
+        protected override ValueTask<StreamJsonRpc.Protocol.JsonRpcMessage> DispatchRequestAsync(StreamJsonRpc.Protocol.JsonRpcRequest request, TargetMethod targetMethod, CancellationToken cancellationToken) =>
+            Waits?.Invoke(request) is { } doc ? After(doc, request, targetMethod, cancellationToken) : base.DispatchRequestAsync(request, targetMethod, cancellationToken);
+
+        async ValueTask<StreamJsonRpc.Protocol.JsonRpcMessage> After(Document doc, StreamJsonRpc.Protocol.JsonRpcRequest request, TargetMethod targetMethod, CancellationToken cancellationToken)
+        {
+            // (Its turn is to begin: handed on as far as a request is when it comes, to where it first waits for
+            // something, and the next one after it. One that then takes long, a solve, holds the others up no more
+            // than it would have, come at another time.)
+            ValueTask<StreamJsonRpc.Protocol.JsonRpcMessage> begun;
+            await doc.Turn.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                while (doc.Busy is { IsCompleted: false } busy) await Task.WhenAny(busy).ConfigureAwait(false);
+                begun = base.DispatchRequestAsync(request, targetMethod, cancellationToken);
+            }
+            finally { doc.Turn.Release(); }
+            return await begun.ConfigureAwait(false);
+        }
+    }
+
+    // The book a request is of that is being read whole elsewhere, or that requests held back are waiting for: the
+    // request waits its turn. Null: it is done as it comes (no book named by `uri`, or one nothing is waiting for).
+    // (A notice, a letter typed or a file closed, is taken as it comes: nothing answers it, and it reads no book.)
+    Document? WaitsForBook(StreamJsonRpc.Protocol.JsonRpcRequest request)
+    {
+        if (!request.IsResponseExpected || !request.TryGetArgumentByNameOrIndex("uri", -1, typeof(string), out object? named) || named is not string uri) return null;
+        return _documents.TryGetValue(uri, out var doc) && (doc.Busy is { IsCompleted: false } || doc.Turn.CurrentCount == 0) ? doc : null;
     }
 
     public static SystemTextJsonFormatter Formatter()
@@ -311,6 +356,9 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>For a test: run at the start of every calculation of a book, where it can hold it up and not look at being given up.</summary>
     public static Action<string>? BeforeCalculating;
+
+    /// <summary>For a test: run at the start of what reads a book whole away from where the messages are read (an export), where it can hold it up.</summary>
+    public static Action? BeforeReadingWhole;
 
     /// <summary>How long the next message of the editor waits for a book that is being calculated (see Update).</summary>
     public static TimeSpan Patience = TimeSpan.FromSeconds(1);
