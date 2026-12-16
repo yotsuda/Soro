@@ -175,6 +175,38 @@ public class ScalingProbeTests
         catch (OperationCanceledException) { return (-1, "given up after 25 s"); }
     }
 
+    // With the tests, every time: no way of writing takes the rows times the rows. Each over 4,000 rows, once; the
+    // slowest of them takes a quarter of a second where the tests are built to be stepped through, and one worked out
+    // for every row over every row took from two seconds to more than twenty-five (DESIGN.md §11.174, §11.175). So
+    // one that takes over two seconds is looked at again, over 1,000 rows and over 4,000, and is the mistake where
+    // four times the rows still take over two seconds and more than nine times as long: a machine that is slow, or
+    // busy with the other tests, is slow for both. (The times themselves are no test, and are not written: the probe
+    // below does that, when asked. What was found by it had to be looked for by hand after every change to the ways
+    // rows are found: code review of 0.3.1, J.)
+    [Fact]
+    public void No_way_of_writing_takes_the_rows_times_the_rows()
+    {
+        const double Slow = 2000;
+        var (small, large) = (TestDirs.New(), TestDirs.New());
+        foreach (var (dir, rows) in new[] { (small, 1000), (large, 4000) })
+        {
+            File.WriteAllText(Path.Combine(dir, "big.csv"), Csv(rows));
+            File.WriteAllText(Path.Combine(dir, "big2.csv"), Csv(rows));
+        }
+        Timed(Head + Cases[1].Under, small);      // (warm)
+        var slow = new List<string>();
+        foreach (var (name, under, after) in Cases)
+        {
+            string book = Head + under + "\n" + after;
+            var once = Timed(book, large);
+            if (once.Ms >= 0 && once.Ms < Slow) continue;
+            var (few, many) = (Timed(book, small), Timed(book, large));
+            if (many.Ms >= 0 && (many.Ms < Slow || few.Ms > 0 && many.Ms / few.Ms < 9)) continue;
+            slow.Add($"{name}: {(few.Ms < 0 ? few.Wrong : $"{few.Ms:F0} ms")} over 1,000 rows, {(many.Ms < 0 ? many.Wrong : $"{many.Ms:F0} ms")} over 4,000");
+        }
+        Assert.True(slow.Count == 0, "Worked out for every row over every row, by how long four times the rows take:\n" + string.Join("\n", slow));
+    }
+
     [Fact]
     public void How_the_time_of_each_way_of_writing_grows_with_the_rows()
     {

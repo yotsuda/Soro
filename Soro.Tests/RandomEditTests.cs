@@ -121,6 +121,12 @@ public class RandomEditTests
         readonly BookSources _sources;
         Workbook? _last;
         DateTime _written = new(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        // How a file on the disk is written, where not as UTF-8 without its mark: the same text in other bytes
+        // (with the mark at its beginning, as Shift_JIS). What an editor holds is text, and is not asked.
+        readonly Dictionary<string, Encoding> _encoded = new(StringComparer.OrdinalIgnoreCase);
+        static readonly Encoding Plain = new UTF8Encoding(false), Marked = new UTF8Encoding(true);
+        static Encoding Sjis { get { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); return Encoding.GetEncoding(932); } }
+        Encoding Bytes(string file) => _encoded.GetValueOrDefault(file) ?? Plain;
 
         public Desk(string sample, string how) : this(sample == "(many rows)" ? ManyRows.Book : File.ReadAllText(sample),
             sample == "(many rows)" ? ManyRows.Files() : null, how, sample == "(many rows)" ? null : Path.GetDirectoryName(sample)) { }
@@ -169,14 +175,14 @@ public class RandomEditTests
         {
             string file = At(name);
             _trees.Remove(file);
-            Files[file] = File.ReadAllText(file);
+            Files[file] = File.ReadAllText(file, Bytes(file));
         }
 
         /// <summary>A file open in an editor saved: the disk holds what the editor does.</summary>
         public void Save(string name)
         {
             string file = At(name);
-            File.WriteAllText(file, Files[file]);
+            File.WriteAllText(file, Files[file], Bytes(file));
             File.SetLastWriteTimeUtc(file, _written = _written.AddSeconds(1));
         }
 
@@ -184,7 +190,7 @@ public class RandomEditTests
         public void Open(string name)
         {
             string file = At(name);
-            _trees[file] = CsvTree.Parse(Files[file] = File.ReadAllText(file));
+            _trees[file] = CsvTree.Parse(Files[file] = File.ReadAllText(file, Bytes(file)));
         }
 
         static bool IsCsv(string file) => Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase);
@@ -242,7 +248,7 @@ public class RandomEditTests
             {
                 var target = Path.Combine(dir, Path.GetRelativePath(Dir, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllText(target, text);
+                File.WriteAllText(target, text, Bytes(file));
             }
             // (The books beside it, which it may use: `use "reading.soro"`, DESIGN.md §11.232. They are not edited.)
             foreach (var used in Directory.GetFiles(Dir, "*.soro", SearchOption.AllDirectories).Where(f => !string.Equals(f, BookPath, StringComparison.OrdinalIgnoreCase)))
@@ -378,11 +384,23 @@ public class RandomEditTests
         {
             var csv = Files.Keys.Where(IsCsv).Order(StringComparer.Ordinal).ToList();
             var others = Files.Keys.Where(f => !IsCsv(f)).Order(StringComparer.Ordinal).ToList();
+            // The bytes of a file on the disk, its text the same: written with the mark of UTF-8 at its beginning,
+            // without it, as Shift_JIS (what it cannot write is `?` from then on). Another program wrote it so; what
+            // the book makes of it is to be what it makes of the file opened anew. (Code review of 0.3.1, H: no edit
+            // changed how a file is written, only what it says.)
+            if (rng.Next(30) == 0 && Files.Keys.Where(f => !_trees.ContainsKey(f)).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } onDisk)
+            {
+                var file = onDisk[rng.Next(onDisk.Count)];
+                var (now, how) = rng.Next(3) switch { 0 => (Plain, "UTF-8 without its mark"), 1 => (Marked, "UTF-8 with its mark at the beginning"), _ => (Sjis, "Shift_JIS") };
+                _encoded[file] = now;
+                Write(file, Files[file]);
+                return $"{Path.GetFileName(file)}: written as {how}";
+            }
             int kind = rng.Next(100);
             if (kind < 45 && csv.Count > 0)
             {
                 var file = csv[rng.Next(csv.Count)];
-                string text = CsvEdit(Files[file], _atFirst[file], rng, out string what);
+                string text = CsvEdit(Files[file], _atFirst[file], rng, !_trees.ContainsKey(file), out string what);
                 Write(file, text);
                 return $"{Path.GetFileName(file)}: {what}";
             }
@@ -425,6 +443,7 @@ public class RandomEditTests
             string file = At(name);
             Files.Remove(file);
             _trees.Remove(file);
+            _encoded.Remove(file);
             File.Delete(file);
         }
 
@@ -441,7 +460,7 @@ public class RandomEditTests
                 _trees[file] = now;
                 return;
             }
-            File.WriteAllText(file, text);
+            File.WriteAllText(file, text, Bytes(file));
             File.SetLastWriteTimeUtc(file, _written = _written.AddSeconds(1));
         }
 
@@ -468,23 +487,45 @@ public class RandomEditTests
 
         // ---- the edits of a CSV file ----
 
-        static string CsvEdit(string text, string atFirst, Random rng, out string what)
+        // (`onDisk`: not open in an editor, which holds no line parted by CR alone: it reads such a file with the line
+        // breaks it writes.)
+        static string CsvEdit(string text, string atFirst, Random rng, bool onDisk, out string what)
         {
-            string eol = text.Contains("\r\n") ? "\r\n" : "\n";
-            var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            string eol = text.Contains("\r\n") ? "\r\n" : text.Contains('\n') || !text.Contains('\r') ? "\n" : "\r";
+            var lines = (eol == "\r" ? text.Split('\r') : text.Split('\n').Select(l => l.TrimEnd('\r'))).ToList();
             bool closed = lines.Count > 0 && lines[^1].Length == 0;
             if (closed) lines.RemoveAt(lines.Count - 1);
             string Joined() => string.Join(eol, lines) + (closed && lines.Count > 0 ? eol : "");
             int rows = lines.Count - 1;
-            char by = lines.Count > 0 && lines[0].Contains('\t') ? '\t' : ',';
+            char by = lines.Count > 0 && lines[0].Contains('\t') ? '\t' : lines.Count > 0 && lines[0].Contains(';') && !lines[0].Contains(',') ? ';' : ',';
             int Row() => 1 + rng.Next(rows);
             string Fresh() => "n" + rng.Next(100000);
 
             int kind = rng.Next(100);
             if (rows < 1 || kind < 6)
             {
-                switch (rng.Next(rows < 1 ? 2 : 6))
+                // (The last three: what parts the fields, what parts the lines, and a line break within a field. The
+                // text says the same cells, or nearly, in other bytes: code review of 0.3.1, H.)
+                switch (rng.Next(rows < 1 ? 2 : 9))
                 {
+                    case 6 when (by == ',' ? rng.Next(2) == 0 ? ';' : '\t' : ',') is var to && !lines.Any(l => l.Contains(to) || l.Contains('"')):
+                        what = $"its fields parted by {(to == '\t' ? "tabs" : $"'{to}'")}";
+                        for (int r = 0; r < lines.Count; r++) lines[r] = lines[r].Replace(by, to);
+                        return Joined();
+                    case 7 when onDisk:
+                        what = eol == "\r" ? "its lines parted by LF" : "its lines parted by CR alone";
+                        eol = eol == "\r" ? "\n" : "\r";
+                        return Joined();
+                    case 8:
+                    {
+                        int row = Row();
+                        var fields = lines[row].Split(by);
+                        int field = rng.Next(fields.Length);
+                        what = $"row {row}, field {field}: '{fields[field]}' → two lines in quotes";
+                        fields[field] = "\"upper" + eol + "lower\"";
+                        lines[row] = string.Join(by, fields);
+                        return Joined();
+                    }
                     case 0: what = "as it was at first"; return atFirst;
                     case 1:
                         what = "two rows more";

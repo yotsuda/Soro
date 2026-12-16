@@ -1624,28 +1624,36 @@ public sealed partial class Workbook
             {
                 Note(t.Rows);
                 var kept = new List<(long Ticks, int Row)>(t.RowCount);
+                // (The rows the rest cannot be said of, where something more is asked of the rows found, which may
+                // fail there: by their times as well. See RestOn.)
+                List<(long Ticks, int Row)>? unsaid = null;
                 bool failed = false;
                 for (int r = 0; r < t.RowCount; r++)
                 {
                     Alive();
                     // (Neither true nor false nor a failure on a row: told as each row asked would tell it.)
-                    if (RestOn(rest, ctx.Inner(t, r), ref failed) is not { } holds) return null;
+                    if (RestOn(rest, ctx.Inner(t, r), ref failed, out bool cannot) is not { } holds) return null;
                     if (holds && Moment(Read(t, r, time)) is { } at) kept.Add((at.Ticks, r));
+                    else if (cannot && asked != null && Moment(Read(t, r, time)) is { } then) (unsaid ??= []).Add((then.Ticks, r));
                 }
                 if (failed) SomeFailed(where, t);
                 // (In the order of the times; of one time, in the table's. A log read in the order of its times stays as it is.)
                 bool inOrder = true;
                 for (int i = 1; i < kept.Count && inOrder; i++) inOrder = kept[i].Ticks >= kept[i - 1].Ticks;
                 if (!inOrder) kept.Sort();
-                return new RowsInTime([.. kept.Select(k => k.Ticks)], [.. kept.Select(k => k.Row)], inOrder);
+                unsaid?.Sort();
+                return new RowsInTime([.. kept.Select(k => k.Ticks)], [.. kept.Select(k => k.Row)], inOrder,
+                    unsaid == null ? null : [.. unsaid.Select(k => k.Ticks)], unsaid == null ? null : [.. unsaid.Select(k => k.Row)]);
             });
             lock (_keptInTime) _keptInTime[(where, t)] = known;
         }
         else Recall(known);
         if (known.Made is not RowsInTime rows) return null;
 
-        // Where the moments fall: from the first row kept to the one before `to`.
-        int from = 0, to = rows.Ticks.Length;
+        // Where the moments fall: from the first row kept to the one before `to`. (As bounds on the times, to be
+        // put to the rows kept and to those the rest cannot be said of alike: `Low`, from the first not before it,
+        // or `After` it; `High`, to the last not after it, or `Before` it.)
+        var bounds = new List<(char Side, long Ticks)>();
         var outer = ctx;
         foreach (var said in moments)
         {
@@ -1653,9 +1661,9 @@ public sealed partial class Workbook
             if (said.Name == "during")
             {
                 if (Lasting(said, outer, out var atOnce) is not var (began, ended, next)) { if (atOnce is ErrorValue) return null; return []; }
-                from = Math.Max(from, Upto(rows.Ticks, began.Ticks));
-                if (ended is { } end) to = Math.Min(to, Past(rows.Ticks, end.Ticks));
-                else if (next is { } following) to = Math.Min(to, Upto(rows.Ticks, following.Ticks));
+                bounds.Add(('L', began.Ticks));
+                if (ended is { } end) bounds.Add(('H', end.Ticks));
+                else if (next is { } following) bounds.Add(('B', following.Ticks));
                 continue;
             }
             // (A moment that is none is said of the aggregate before its rows are looked for: WrongMoment.)
@@ -1664,26 +1672,48 @@ public sealed partial class Workbook
             // (After: later than it, and no later than so long after it. Before: earlier, and no earlier than so long before.)
             if (said.Name == "around")
             {
-                if (at.Ticks >= long.MinValue + within) from = Math.Max(from, Upto(rows.Ticks, at.Ticks - within));
-                if (at.Ticks <= long.MaxValue - within) to = Math.Min(to, Past(rows.Ticks, at.Ticks + within));
+                if (at.Ticks >= long.MinValue + within) bounds.Add(('L', at.Ticks - within));
+                if (at.Ticks <= long.MaxValue - within) bounds.Add(('H', at.Ticks + within));
             }
             else if (said.Name == "after")
             {
-                from = Math.Max(from, Past(rows.Ticks, at.Ticks));
-                if (within >= 0 && at.Ticks <= long.MaxValue - within) to = Math.Min(to, Past(rows.Ticks, at.Ticks + within));
+                bounds.Add(('A', at.Ticks));
+                if (within >= 0 && at.Ticks <= long.MaxValue - within) bounds.Add(('H', at.Ticks + within));
             }
             else
             {
-                to = Math.Min(to, Upto(rows.Ticks, at.Ticks));
-                if (within >= 0 && at.Ticks >= long.MinValue + within) from = Math.Max(from, Upto(rows.Ticks, at.Ticks - within));
+                bounds.Add(('B', at.Ticks));
+                if (within >= 0 && at.Ticks >= long.MinValue + within) bounds.Add(('L', at.Ticks - within));
             }
+        }
+        (int From, int To) Between(long[] ticks)
+        {
+            int low = 0, high = ticks.Length;
+            foreach (var (side, at) in bounds)
+                switch (side)
+                {
+                    case 'L': low = Math.Max(low, Upto(ticks, at)); break;
+                    case 'A': low = Math.Max(low, Past(ticks, at)); break;
+                    case 'H': high = Math.Min(high, Past(ticks, at)); break;
+                    default: high = Math.Min(high, Upto(ticks, at)); break;
+                }
+            return (low, Math.Max(low, high));
+        }
+        var (from, to) = Between(rows.Ticks);
+        // (The rows of the time the rest cannot be said of: what is asked of the rows found may fail on them, and
+        // then the condition does. Asked whole, as the rows it fails on. See RestOn.)
+        if (asked != null && rows.UnsaidTicks is { } unsaidAt)
+        {
+            var (first, past) = Between(unsaidAt);
+            if (past - first > Math.Max(rows.Rows.Length / 4, 64)) return null;
+            for (int i = first; i < past; i++) (failedOn ??= []).Add(rows.UnsaidRows![i]);
         }
         if (from >= to) return [];
         var found = new ArraySegment<int>(rows.Rows, from, to - from);
         if (asked != null)
         {
             // (Bounded by the time on neither side, or on one alone with most of the rows left: each row is asked anyway.)
-            if (to - from > Math.Max(rows.Rows.Length / 4, 64)) return null;
+            if (to - from > Math.Max(rows.Rows.Length / 4, 64)) { failedOn = null; return null; }
             var some = new List<int>();
             foreach (int r in found)
             {
@@ -1835,19 +1865,29 @@ public sealed partial class Workbook
     // false whatever the others are; and when none is false and one failed, neither (`failed`; the row is not kept, and
     // what the whole condition comes to there is asked of it: FailedBefore). As `and` reads them, in any order. Null:
     // a part is neither true nor false nor a failure (a number), which each row says.
-    bool? RestOn(List<Expr>? rest, Ctx on, ref bool failed)
+    bool? RestOn(List<Expr>? rest, Ctx on, ref bool failed) => RestOn(rest, on, ref failed, out _);
+
+    // `unsaid`: not kept because a part cannot be said of the row (an empty cell), none of them false and none a
+    // failure. Beside nothing else that is false too; but beside a part that fails there, what the condition holds
+    // against the row that asks, the condition fails on the row, and the ways that ask such parts of the rows they
+    // find, or know one to fail on every row, look at these rows as well (KeptAt, KeptInTime, PastAsker). They were
+    // left out as rows the condition is false on: `count(明細 where 金額 > 100 and 種別 = this.種別)` of a row whose
+    // 種別 failed was 0 where the only rows not over 100 had no 金額, and the mistake with a row that was over it.
+    // Code review of 0.3.1, A; DESIGN.md §11.267.
+    bool? RestOn(List<Expr>? rest, Ctx on, ref bool failed, out bool unsaid)
     {
+        unsaid = false;
         if (rest == null) return true;
-        bool fails = false, unsaid = false;
+        bool fails = false;
         foreach (var e in rest)
         {
             var v = Eval(e, on);
-            if (v is BoolValue { B: var so }) { if (!so) return false; }
+            if (v is BoolValue { B: var so }) { if (!so) { unsaid = false; return false; } }
             else if (Unsaid(v)) unsaid = true;
             else if (v is ErrorValue) fails = true;
-            else return null;
+            else { unsaid = false; return null; }
         }
-        if (fails) { failed = true; return false; }
+        if (fails) { failed = true; unsaid = false; return false; }
         return !unsaid;
     }
 
@@ -1873,7 +1913,10 @@ public sealed partial class Workbook
     // `Ask`: of these rows the condition is asked whole, each in turn (a part left is none of those the ways find
     // rows by, or something on the row is neither true nor false nor a failure).
     sealed record FailedGroup(Expr? Rest, Expr[] Bounds, int[] Rows, HashSet<int> Set, bool Ask);
-    sealed record FailedOn(int[] All, FailedGroup[] Groups);
+    // `Unsaid`: the rows on which no part is false and none fails, but one cannot be said (an empty cell in what
+    // reads only the row, or in a column held over or under something), together the same way: the condition is
+    // false on them, but beside a part that fails on every row for a row that asks (PastAsker), it fails.
+    sealed record FailedOn(int[] All, FailedGroup[] Groups, FailedGroup[] Unsaid);
 
     int[] FailedRows(Expr where, TableData t, Ctx ctx) => FailedOf(where, t, ctx).All;
 
@@ -1898,7 +1941,8 @@ public sealed partial class Workbook
                 else if (e is BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } turned && OwnColumn(t, turned.Right) is { } right && OfAsker(t, turned.Left))
                     held.Add((parts.Count - 1, right, turned.Left, turned.Op != "="));
                 // (A time: true or false of a row, never a failure of its own. What is wrong with it was said before: WrongMoment.)
-                else if (e is CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" }) { }
+                // (But `at` of a row that cannot say its time, a pair's whose end failed: HeldRows.)
+                else if (e is CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" } time) { if (time.Name == "at" && HeldRows(t) is not { Wrong.Length: 0 }) pure = false; }
                 else pure = false;
             }
             Parts(where);
@@ -1908,16 +1952,17 @@ public sealed partial class Workbook
                 Note(t.Rows);
                 var all = new List<int>();
                 var by = new Dictionary<long, List<int>>();
+                var unsaidBy = new Dictionary<long, List<int>>();
                 for (int r = 0; r < t.RowCount; r++)
                 {
                     Alive();
                     var on = ctx.Inner(t, r);
-                    bool no = false, fails = false, odd = false;
+                    bool no = false, fails = false, odd = false, unsaid = false;
                     foreach (var e in own)
                     {
                         var v = Eval(e, on);
                         if (v is BoolValue { B: var so }) { if (!so) { no = true; break; } }
-                        else if (Unsaid(v)) { }
+                        else if (Unsaid(v)) unsaid = true;
                         else if (v is ErrorValue) fails = true;
                         else odd = true;
                     }
@@ -1927,24 +1972,30 @@ public sealed partial class Workbook
                     {
                         var cell = Read(t, r, column);
                         if (cell is ErrorValue) { fails = true; if (part < 62) gone |= 1L << part; }
-                        else if (ordered && cell is EmptyValue && part < 62) gone |= 1L << part;
+                        else if (ordered && cell is EmptyValue) { unsaid = true; if (part < 62) gone |= 1L << part; }
                     }
-                    if (!fails && !odd) continue;
-                    all.Add(r);
+                    if (!fails && !odd && !unsaid) continue;
+                    bool failed = fails || odd;
+                    if (failed) all.Add(r);
                     long key = odd || !pure ? -1 : gone;
-                    if (!by.TryGetValue(key, out var rows)) by[key] = rows = [];
+                    var into = failed ? by : unsaidBy;
+                    if (!into.TryGetValue(key, out var rows)) into[key] = rows = [];
                     rows.Add(r);
                 }
-                var groups = new List<FailedGroup>();
-                foreach (var (gone, rows) in by)
+                FailedGroup[] Together(Dictionary<long, List<int>> of)
                 {
-                    if (gone < 0) { groups.Add(new(null, [], [.. rows], [], true)); continue; }
-                    var left = new List<Expr>(own);
-                    foreach (var (part, _, _, _) in held) if ((gone & 1L << part) != 0) left.Add(parts[part]);
-                    var rest = Without(where, parts, left);
-                    groups.Add(new(rest, [.. held.Where(h => h.Ordered && (gone & 1L << h.Part) == 0).Select(h => h.Asked)], [.. rows], [.. rows], false));
+                    var groups = new List<FailedGroup>();
+                    foreach (var (gone, rows) in of)
+                    {
+                        if (gone < 0) { groups.Add(new(null, [], [.. rows], [], true)); continue; }
+                        var left = new List<Expr>(own);
+                        foreach (var (part, _, _, _) in held) if ((gone & 1L << part) != 0) left.Add(parts[part]);
+                        var rest = Without(where, parts, left);
+                        groups.Add(new(rest, [.. held.Where(h => h.Ordered && (gone & 1L << h.Part) == 0).Select(h => h.Asked)], [.. rows], [.. rows], false));
+                    }
+                    return [.. groups];
                 }
-                return new FailedOn([.. all], [.. groups]);
+                return new FailedOn([.. all], Together(by), Together(unsaidBy));
             });
             lock (_failedOn) _failedRows[(where, t)] = known;
         }
@@ -1974,53 +2025,65 @@ public sealed partial class Workbook
         lock (_failedOn) noted = _failedOn.Contains((where, t));
         if (!noted && also == null) return null;
         bool Within(int r) => found < 0 || (fromLast ? r >= found : r <= found);
-        Value? Asked(int r)
-        {
-            Alive();
-            var w = Chooses(Eval(where, ctx.Inner(t, r)));
-            return w is ErrorValue ? w : w is BoolValue ? null : Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}");
-        }
         // The rows that may be the first to fail (from the end, the last): one of each group at most, and those told.
         var may = also == null ? [] : new List<int>(also);
-        if (noted)
-            foreach (var group in FailedOf(where, t, ctx).Groups)
-            {
-                var rows = group.Rows;
-                // (Nothing left to ask: every one of them fails, whoever asks.)
-                if (group is { Ask: false, Rest: null })
-                {
-                    int end = rows[fromLast ? rows.Length - 1 : 0];
-                    if (Within(end)) may.Add(end);
-                    continue;
-                }
-                IReadOnlyList<int>? kept = null;
-                List<int>? failedOn = null;
-                // (What is held over or under nothing cannot be said, and beside a failure is the failure: asked.)
-                bool ask = group.Ask || group.Bounds.Any(asked => Eval(asked, ctx.Inner(t, -1)) is EmptyValue or ErrorValue)
-                    || (kept = Found(group.Rest!, ctx, t, out failedOn)) == null || failedOn != null || kept.Count >= rows.Length;
-                if (ask)
-                {
-                    for (int i = 0; i < rows.Length; i++)
-                    {
-                        int r = rows[fromLast ? rows.Length - 1 - i : i];
-                        if (!Within(r)) break;
-                        if (Asked(r) != null) { may.Add(r); break; }
-                    }
-                    continue;
-                }
-                int first = -1;
-                foreach (int r in kept is RowsApart apart ? apart.Found : kept!)
-                    if (group.Set.Contains(r) && Within(r) && (first < 0 || (fromLast ? r > first : r < first))) first = r;
-                if (first >= 0) may.Add(first);
-            }
+        if (noted) MayFail(FailedOf(where, t, ctx).Groups, where, ctx, t, fromLast, found, may);
         may.Sort();
         for (int i = 0; i < may.Count; i++)
         {
             int r = may[fromLast ? may.Count - 1 - i : i];
             if (!Within(r)) continue;
-            if (Asked(r) is { } wrong) return wrong;
+            if (FailsOn(where, ctx, t, r) is { } wrong) return wrong;
         }
         return null;
+    }
+
+    // What a condition fails with on a row, for the row that asks; null where it is true or false there.
+    Value? FailsOn(Expr where, Ctx ctx, TableData t, int r)
+    {
+        Alive();
+        var w = Chooses(Eval(where, ctx.Inner(t, r)));
+        return w is ErrorValue ? w : w is BoolValue ? null : Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}");
+    }
+
+    // Of rows put together by what is left to ask of them (FailedOf), those on which the condition `whole` may be the
+    // first to fail for the row that asks (from the end, the last; of `first` and `last`, no further than the row
+    // `found`): one of each group at most, added to `may`. `whole`: the condition the groups are of, or one that says
+    // more (PastAsker: with the parts that fail on every row).
+    void MayFail(FailedGroup[] groups, Expr whole, Ctx ctx, TableData t, bool fromLast, int found, List<int> may)
+    {
+        bool Within(int r) => found < 0 || (fromLast ? r >= found : r <= found);
+        Value? Asked(int r) => FailsOn(whole, ctx, t, r);
+        foreach (var group in groups)
+        {
+            var rows = group.Rows;
+            // (Nothing left to ask: every one of them fails, whoever asks.)
+            if (group is { Ask: false, Rest: null })
+            {
+                int end = rows[fromLast ? rows.Length - 1 : 0];
+                if (Within(end)) may.Add(end);
+                continue;
+            }
+            IReadOnlyList<int>? kept = null;
+            List<int>? failedOn = null;
+            // (What is held over or under nothing cannot be said, and beside a failure is the failure: asked.)
+            bool ask = group.Ask || group.Bounds.Any(asked => Eval(asked, ctx.Inner(t, -1)) is EmptyValue or ErrorValue)
+                || (kept = Found(group.Rest!, ctx, t, out failedOn)) == null || failedOn != null || kept.Count >= rows.Length;
+            if (ask)
+            {
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    int r = rows[fromLast ? rows.Length - 1 - i : i];
+                    if (!Within(r)) break;
+                    if (Asked(r) != null) { may.Add(r); break; }
+                }
+                continue;
+            }
+            int first = -1;
+            foreach (int r in kept is RowsApart apart ? apart.Found : kept!)
+                if (group.Set.Contains(r) && Within(r) && (first < 0 || (fromLast ? r > first : r < first))) first = r;
+            if (first >= 0) may.Add(first);
+        }
     }
 
     // Of a condition none of the ways finds the rows of because what it holds a column of theirs against failed on
@@ -2037,6 +2100,7 @@ public sealed partial class Workbook
         wrong = null;
         if (t.Groups != null) return false;
         List<Expr>? parts = null, failing = null;
+        bool unsure = false;
         var quiet = ctx.Inner(t, -1);
         void Parts(Expr e)
         {
@@ -2051,9 +2115,12 @@ public sealed partial class Workbook
             // to open. Random edits, number 205; DESIGN.md §11.266.)
             var here = Eval(asked!, quiet);
             if (here is ErrorValue || NeverComparable(t, column, here)) (failing ??= []).Add(e);
+            // (Held over or under nothing: it cannot be said of any row, and beside the part that fails every row
+            // the other parts do not make false fails. Each row says so.)
+            else if (here is EmptyValue && held.Op != "=") unsure = true;
         }
         Parts(where);
-        if (failing == null) return false;
+        if (failing == null || unsure) return false;
         Note(t.Rows);
         // The rows that may say it, in the table's order: the first and the last the other parts keep, and those
         // they fail on.
@@ -2070,9 +2137,11 @@ public sealed partial class Workbook
                 may.Add(most);
             }
             if (failedOn != null) may.AddRange(failedOn);
-            bool noted;
-            lock (_failedOn) noted = _failedOn.Contains((others, t));
-            if (noted) may.AddRange(FailedRows(others, t, ctx));
+            // (And the rows the other parts fail on, or cannot be said of: none of them false there, so the part
+            // that fails on every row is the answer on such a row. The first of them, found without asking each.)
+            var known = FailedOf(others, t, ctx);
+            MayFail(known.Groups, where, ctx, t, fromLast, -1, may);
+            MayFail(known.Unsaid, where, ctx, t, fromLast, -1, may);
             may.Sort();
         }
         for (int i = 0; i < may.Count; i++)
@@ -2577,14 +2646,17 @@ public sealed partial class Workbook
             {
                 Note(t.Rows);
                 var holds = new bool[t.RowCount];
+                bool[]? unsaid = null;
                 bool failed = false;
                 for (int r = 0; r < holds.Length; r++)
                 {
                     Alive();
-                    if (RestOn(rest, ctx.Inner(t, r), ref failed) is not { } so) return null;
+                    if (RestOn(rest, ctx.Inner(t, r), ref failed, out bool cannot) is not { } so) return null;
                     holds[r] = so;
+                    if (cannot) (unsaid ??= new bool[holds.Length])[r] = true;
                 }
                 if (failed) SomeFailed(where, t);
+                if (unsaid != null) _unsaidOf.Add(holds, unsaid);
                 return holds;
             });
             lock (_keptInTime) _keptByRest[(where, t)] = known;
@@ -2592,6 +2664,9 @@ public sealed partial class Workbook
         else Recall(known);
         return known.Made as bool[];
     }
+
+    // Of the rows a condition's rest does not keep (RestHolds), those it cannot be said of: see RestOn. Null: none.
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<bool[], bool[]> _unsaidOf = new();
 
     // The rows a condition's rest keeps, by what a column of theirs holds, in order (of one value, by their place); a
     // cell of the column, to tell what may be held against it (null: every cell is empty).
@@ -2608,7 +2683,8 @@ public sealed partial class Workbook
 
     // The rows a condition's rest keeps, by their times in order (of one time, by their place), and whether that is the
     // table's own order.
-    sealed record RowsInTime(long[] Ticks, int[] Rows, bool InOrder);
+    // (`UnsaidTicks`, `UnsaidRows`: the rows the rest cannot be said of, the same way; null: none, or not looked for.)
+    sealed record RowsInTime(long[] Ticks, int[] Rows, bool InOrder, long[]? UnsaidTicks = null, int[]? UnsaidRows = null);
     readonly Dictionary<(Expr Where, TableData Table), Calc> _keptInTime = new();
 
     // How many of the times, in order, are no later than this one; and how many are earlier.
@@ -2690,8 +2766,25 @@ public sealed partial class Workbook
             atOnce = Err("SR303", $"'{of.Name}' has not the columns '{startName}' and '{endName}' of the pair '{pair.Name}'");
             return null;
         }
-        if (Moment(Read(of, row, startAt)) is not { } start) { atOnce = BoolValue.False; return null; }
-        if (!toNext && Moment(Read(of, row, endAt)) is { } end) return (start, end, null);
+        // (A cell that failed, or holds something that is no time, is neither "never began" nor "did not end": the
+        // mistake is said. A job whose end could not be worked out was taken as still running, until the next began or
+        // with no end at all: a moment long after was `at` it, and the lines after it `during` it. An empty cell alone
+        // is one that did not end. Code review of 0.3.1, D; DESIGN.md §11.267.)
+        var began = Read(of, row, startAt);
+        if (began is ErrorValue) { atOnce = began; return null; }
+        if (Moment(began) is not { } start)
+        {
+            atOnce = began is EmptyValue ? BoolValue.False : Err("SR303", $"'{startName}' of '{of.Name}', when a row of the pair '{pair.Name}' began, is {Kind(began)} on row {Quote(RowLabel(of, row))}: no time");
+            return null;
+        }
+        var ended = Read(of, row, endAt);
+        if (ended is ErrorValue) { atOnce = ended; return null; }
+        if (ended is not EmptyValue && Moment(ended) == null)
+        {
+            atOnce = Err("SR303", $"'{endName}' of '{of.Name}', when a row of the pair '{pair.Name}' ended, is {Kind(ended)} on row {Quote(RowLabel(of, row))}: no time");
+            return null;
+        }
+        if (!toNext && Moment(ended) is { } end) return (start, end, null);
         var starts = Starts(pair);
         int next = Array.BinarySearch(starts, start.AddTicks(1));
         if (next < 0) next = ~next;
@@ -2744,8 +2837,10 @@ public sealed partial class Workbook
 
     // The rows of a table in the order they began, with a tree over when they end (the latest end of each half, of
     // each quarter, …): the rows a moment is in are found among those begun by then, going down only where one still
-    // lasts. Null: a row could not say its time.
-    sealed record RowsHeld(long[] Began, long[] Latest, int[] Rows);
+    // lasts. `Wrong`: the rows that could not say their time (when a row of a pair began or ended is a cell that
+    // failed), in the table's order: `at` is a mistake on them whatever the moment, and they are asked the whole
+    // condition (KeptAt). Null: no row could.
+    sealed record RowsHeld(long[] Began, long[] Latest, int[] Rows, int[] Wrong);
     readonly Dictionary<TableData, Calc> _held = new(ReferenceEqualityComparer.Instance);
 
     RowsHeld? HeldRows(TableData t)
@@ -2758,12 +2853,14 @@ public sealed partial class Workbook
             {
                 Note(t.Rows);
                 var all = new List<(long Began, int Row, long Until)>(t.RowCount);
+                var wrong = new List<int>();
                 for (int r = 0; r < t.RowCount; r++)
                 {
                     Alive();
                     if (Held(t, r, out var atOnce) is var (began, until)) all.Add((began, r, until));
-                    else if (atOnce is ErrorValue) return null;
+                    else if (atOnce is ErrorValue) wrong.Add(r);
                 }
+                if (wrong.Count > 0 && wrong.Count == t.RowCount) return null;
                 all.Sort();
                 int size = 1;
                 while (size < all.Count) size <<= 1;
@@ -2771,7 +2868,7 @@ public sealed partial class Workbook
                 Array.Fill(latest, long.MinValue);
                 for (int i = 0; i < all.Count; i++) latest[size + i] = all[i].Until;
                 for (int i = size - 1; i >= 1; i--) latest[i] = Math.Max(latest[2 * i], latest[2 * i + 1]);
-                return new RowsHeld([.. all.Select(a => a.Began)], latest, [.. all.Select(a => a.Row)]);
+                return new RowsHeld([.. all.Select(a => a.Began)], latest, [.. all.Select(a => a.Row)], [.. wrong]);
             });
             lock (_held) _held[t] = known;
         }
@@ -2862,9 +2959,16 @@ public sealed partial class Workbook
         var found = new List<int>();
         StillLasting(held.Latest, 1, 0, held.Latest.Length / 2, Past(held.Began, moment), moment, found);
         var rows = new List<int>(found.Count);
+        var unsaid = holds != null && asked != null && _unsaidOf.TryGetValue(holds, out var cannot) ? cannot : null;
+        // (A row that could not say its time: `at` is a mistake on it, and so is the condition where nothing else of
+        // it is false there. Asked.)
+        foreach (int r in held.Wrong) if (holds == null || holds[r] || _unsaidOf.TryGetValue(holds, out var maybe) && maybe[r]) (failedOn ??= []).Add(r);
         foreach (int i in found)
         {
             int r = held.Rows[i];
+            // (What reads only the row cannot be said of it, and what is held against the row that asks may fail
+            // there: asked the whole condition, as a row that fails on. See RestOn.)
+            if (unsaid != null && unsaid[r]) { (failedOn ??= []).Add(r); continue; }
             if (holds != null && !holds[r]) continue;
             bool so = true;
             if (asked != null)
@@ -3525,8 +3629,26 @@ public sealed partial class Workbook
         if (c.Where != null && WrongMoment(c.Where, ctx.Amid(null).Quiet(), t) is { } wrong) return wrong;
         if (among == null && c.Sort == null && c.Where != null && KeptAt(c.Where, ctx.Amid(null), t, out var heldWrong) is { } held)
         {
-            if (Ordered(t)) held = [.. Listed(t).Where(new HashSet<int>(held).Contains)];
-            return Picked(held.Count == 0 ? -1 : held[c.Name == "first" ? 0 : held.Count - 1], heldWrong);
+            if (t.Groups == null) return Picked(held.Count == 0 ? -1 : held[c.Name == "first" ? 0 : held.Count - 1], heldWrong);
+            // (A pivot lists its rows in its own order, and not all of them (`sort`, `top`, the rows no row is behind):
+            // the first of them the time is in, or a row before it there that the condition fails on, as each row
+            // asked in that order would have met it. The rows that fail were looked for by their places in the
+            // table, before the row found by its place: one listed earlier and standing later was passed, one never
+            // listed was asked. Code review of 0.3.1, C; DESIGN.md §11.267.)
+            var asking = ctx.Amid(null);
+            var at = new HashSet<int>(held);
+            HashSet<int>? may = heldWrong == null ? null : [.. heldWrong];
+            bool noted;
+            lock (_failedOn) noted = _failedOn.Contains((c.Where, t));
+            if (noted) (may ??= []).UnionWith(FailedRows(c.Where, t, asking));
+            var listed = Listed(t);
+            for (int i = 0; i < listed.Count; i++)
+            {
+                int r = listed[c.Name == "first" ? i : listed.Count - 1 - i];
+                if (may != null && may.Contains(r) && FailsOn(c.Where, asking, t, r) is { } fails) return fails;
+                if (at.Contains(r)) return new RowValue(t.Name, r);
+            }
+            return EmptyValue.NoRow;
         }
         var rows = Listed(t);
         // (`by`: of those rows alone, in the same order. They come in the table's; a pivot may list its rows in another.)
@@ -4343,14 +4465,16 @@ public sealed partial class Workbook
                 {
                     s.Count++;
                     if (v is SpanValue span) s.Ticks += span.S.Ticks; else s.Spans = false;
-                    // (As Combine adds them: the first that is not a number, or not of a unit the first one's goes with, stops it.)
+                    // (As Combine adds them: the first that is not a number, or not of a unit that goes with the first one
+                    // that says a unit, stops it. Held against the first number, a 0 of any unit before them, the sum of
+                    // no rows, let 1円 and 1ドル after it be added to 2円. Code review of 0.3.1, B.)
                     if (s.NotNumbers == null)
                     {
                         if (v is not NumberValue n) s.NotNumbers = Err("SR303", $"cumsum needs numbers, but '{text}' is {Kind(v)}");
                         else if (s.First != null && !Unit.Compatible(s.First.Unit, n.Unit)) s.NotNumbers = Err("SR302", $"cumsum cannot mix {Kind(s.First)} and {Kind(n)} in '{text}'");
                         else
                         {
-                            s.First ??= n;
+                            if (!n.Unit.IsAny) s.First ??= n;
                             if (s.Unit.IsAny && !n.Unit.IsAny) s.Unit = n.Unit;
                             s.Percent &= n.Percent;
                             try { s.Total += n.N; }

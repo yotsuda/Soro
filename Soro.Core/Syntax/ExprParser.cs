@@ -474,7 +474,7 @@ public sealed class ExprParser
             }
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
-            if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
+            if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Here(Coalesce(), "which percentile")); }
             // `avg(一回目, 二回目, 三回目)`: two values or more, of the row, as a calculator takes them; what is empty is left
             // out (countn says how many were there). Not over rows: an aggregate of one column is. DESIGN.md §11.190.
             else if (arg != null && IsSym(",") && AcrossTheRow.Contains(name.Text))
@@ -555,7 +555,7 @@ public sealed class ExprParser
                 if (!OfTheLast.Contains(name.Text)) throw new SyntaxException(name.Text is "cumsum" or "prev" or "next" or "rank" or "only" or "first" or "last"
                     ? $"`last N` is of an aggregate over rows (sum, avg, min, max, …): {name.Text}(…) has no window of so many rows"
                     : $"`last N` is said of the aggregates over rows ({string.Join(", ", OfTheLast)})");
-                lastRows = Coalesce();
+                lastRows = Here(Coalesce(), "how many rows `last` takes");
             }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme
@@ -601,14 +601,14 @@ public sealed class ExprParser
     Expr InTime(Expr? where)
     {
         var word = Take();
-        var of = Coalesce();
+        var of = Here(Coalesce(), $"what follows `{word.Text}`");
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
         if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around 時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after 時刻 - 2s before 時刻 + 5min`");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;
-        if (IsWord("within")) { _pos++; within = Coalesce(); }
+        if (IsWord("within")) { _pos++; within = Here(Coalesce(), "how long `within` is"); }
         // (`during ジョブ to next`: from when the row began until the next of its pair begins, ended or not: what
         // came after a job that ended and before the next one, which `during` stops short of and `after 開始
         // within 1min` guesses at. DESIGN.md §11.170.)
@@ -622,6 +622,19 @@ public sealed class ExprParser
         Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
         where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
         return where;
+    }
+
+    // What an aggregate reads once, where the formula stands, not of each row it goes over: the time after `after`,
+    // `before`, `during`, `around` and `at`, how long `within` is, which percentile, how many rows `last` takes. The
+    // row there is the one that asks, and its column is the name alone (`after 開始`): `this.` is not written. (It was
+    // read as the row one further out, the row asking around the row that asks, where there was one: who wrote
+    // `after this.開始` beside `where 発信 = this.発信` meant the same row by both, and got another without a word.
+    // That row is said by its table, `稼働.開始`. Code review of 0.3.1, E; DESIGN.md §11.267.)
+    static Expr Here(Expr read, string what)
+    {
+        if (Workbook.SaysThisHere(read) is { } column)
+            throw new SyntaxException($"{what} is read where the formula stands, on the row that asks: its column is the name alone, `{column}`, not `{Workbook.This}.{column}` (`{Workbook.This}.` is written in what is read of each row gone over: where 発信 = {Workbook.This}.発信). A row further out is said by its table: TABLE.{column}");
+        return read;
     }
 
     // What a call comes to, read as far as its closing bracket.
@@ -693,7 +706,8 @@ public sealed class ExprParser
         int start = name.Start;
         Expr filled = new BinaryExpr("!=", of, new EmptyLit(of.End, of.End), of.Start, of.End) { Grouped = true };
         Expr where = filled;
-        if (IsWord("where")) { _pos++; var said = Coalesce(); where = new BinaryExpr("and", said with { Grouped = true }, filled, said.Start, said.End) { Grouped = true }; }
+        Expr? among = null;
+        if (IsWord("where")) { _pos++; var said = Coalesce(); among = said with { Grouped = true }; where = new BinaryExpr("and", among, filled, said.Start, said.End) { Grouped = true }; }
         var by = new List<string>();
         if (IsWord("by"))
         {
@@ -706,8 +720,13 @@ public sealed class ExprParser
         Expect(")");
         var before = new CallExpr("prev", true, [], of, where, by, null, start, end);
         if ((_operators += 4) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
+        // (`where …`: of those rows alone, this row too. A row the condition does not hold for is none of them, and
+        // no change: it was held against the last of them all the same, the condition being of the rows before it
+        // only. Code review of 0.3.1.)
+        Expr here = among == null ? filled : new BinaryExpr("and", among, filled, start, end);
+        if (among != null && ++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
         return new BinaryExpr("and",
-            new BinaryExpr("and", filled, new BinaryExpr("!=", before, new EmptyLit(end, end), start, end), start, end),
+            new BinaryExpr("and", here, new BinaryExpr("!=", before, new EmptyLit(end, end), start, end), start, end),
             new BinaryExpr("!=", of, before, start, end), start, end) { Grouped = true };
     }
 }

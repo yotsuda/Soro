@@ -57,6 +57,18 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 - `[books]` A column a tenth of whose cells failed (keys its type's table has not, cells that are no numbers), held
   against the asking row beside something else (`count(where 金額 > this.下限 and 組 = this.組)`), no more costs
   that tenth of the table for every row that asks (16,000 rows: nine seconds, now under one).
+- `[books]` What a second reading of the code found (of this version, before it was out). **An aggregate whose
+  condition cannot be said of a row (an empty cell) and fails on it too is the mistake, whatever rows the table
+  holds**: `count(明細 where 金額 > 100 and 種別 = this.種別)` of a row whose 種別 failed was 0 where the only rows
+  not under 100 had no 金額, and the mistake once a row was over it; so with `at` and with a time beside what is held
+  against the asking row. **`cumsum` no more adds 1円 and 1ドル** after a first number of any unit (the sum of no
+  rows). **The first and the last of a pivot's rows `at` a time** go by the order the pivot lists them in (`sort`,
+  `top`) where the condition fails on a row. **A row of a `pair` whose end (or start) is a cell that failed says that
+  mistake to `at` and `during`**: it was taken as one that did not end, going on until the next began or for ever; an
+  empty end alone is one that did not end. **`this.` is refused after `after`, `before`, `during`, `around`, `at`,
+  `within`, as the second of `percentile(…, P)` and as the N of `last N`**, with the name alone to write: read where
+  the formula stands, it named the row one further out, without a word. **`changed(版 where …)`** is no change on a
+  row the condition does not hold for (it was held against the last row it holds for).
 - `[books]` **The rows a condition keeps, by a name**: `mark 切断 = robot where 内容 has "terminated"` at the margin.
   Read as a table (`count(切断)`, `first(切断).at`, `{{ 切断 }}`), its rows starred in `robot`, and no tab of its own:
   a condition asked for once to mark a row and again to count was written twice.

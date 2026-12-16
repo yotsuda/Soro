@@ -242,6 +242,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **One of the values of a group**: `only(版)` is the one value its rows hold, and says so with the
   rows when they hold two (the version of a run that changed within it); `first(版)` and `last(版)`
   take one by the order of the rows. (`max` of texts goes by their letters: `25.9.0` above `25.10.0`.)
+- **The row of the largest, and where a value changes**: `largest(沈黙 where 発信 = "x", 長さ)` and
+  `smallest(…, 長さ)` are the row whose column is the largest, the smallest, of those a condition keeps (of
+  several alike, the last and the first; rows with no value are left out): "the one that took longest", named by
+  what it is. `changed(版 by 発信)` is whether a row's value is another than on the row before that has one (of
+  the same 発信; `where …`: among those rows alone): the rows a version or a state changes at. The first row with
+  a value is no change, and a row with none neither.
 - **Questions of groups and of rows**: `soro query BOOK "TABLE show n = count() by COLUMN having n > 10"`
   keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
   order by a name `show` gives a formula (`show 時刻, 長 = len(内容) sort 長 desc`). `lineCount()` is how
