@@ -455,6 +455,8 @@ public sealed partial class Workbook
         try { where = ExprParser.Parse(condition); }
         catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
         var kept = new List<int>();
+        // (A name it reads that nothing is called by: said, of a table of no rows too. See WrongName.)
+        if (WrongName(where.Root, RowCtx(t, 0, where, null)) is { } unknown) { said = $"error {unknown.Code}: {unknown.Message}"; return null; }
         foreach (int r in rows)
         {
             var v = Chooses(Eval(where.Root, RowCtx(t, r, where, null)));
@@ -767,7 +769,7 @@ public sealed partial class Workbook
         }
 
         var trace = new List<(string Text, Value Value)>();
-        var result = Eval(formula.Root, new Ctx(null, 0, null, formula, trace));
+        var result = Worked(formula, new Ctx(null, 0, null, formula, trace));
         var answer = new StringBuilder();
         answer.AppendLine(formula.Text);
         foreach (var (name, value) in trace)
@@ -785,7 +787,7 @@ public sealed partial class Workbook
         Formula formula;
         try { formula = ExprParser.Parse(text); }
         catch (SyntaxException ex) { return new ErrorValue(ex.Formula != null ? "SR111" : "SR110", $"cannot read '{text}': {ex.Message}"); }
-        return Eval(formula.Root, new Ctx(null, 0, null, formula, null));
+        return Worked(formula, new Ctx(null, 0, null, formula, null));
     }
 
     // The rows a question lists (`TABLE`, `TABLE where CONDITION`); null when it is no question of rows, or cannot be
@@ -1711,7 +1713,7 @@ public sealed partial class Workbook
         Formula formula;
         try { formula = ExprParser.Parse(question); }
         catch (SyntaxException ex) { return Failed(ex.Message); }
-        var value = Eval(formula.Root, new Ctx(null, 0, null, formula, null));
+        var value = Worked(formula, new Ctx(null, 0, null, formula, null));
         if (value is ErrorValue error) return Failed($"error {error.Code}: {error.Message}");
         // (A length of time of less than a second, in a sentence: `41ms`, as it is written in a formula, not `0:00:00.041`.
         // In a table it stands among others, all written alike. DESIGN.md §11.130.)

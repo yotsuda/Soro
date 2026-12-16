@@ -549,10 +549,15 @@ public sealed partial class Workbook
                     Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at {FileName(named[0])}:{place[(colon + 1)..]}", 0), m.At);
             }
         }
-        foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0 && t.RowCount > 0))
+        foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0))
             foreach (var m in MarksUnder(t).Where(m => m.Condition != null))
             {
-                var v = Chooses(Eval(m.Condition!.Root, new Ctx(t, 0, null, m.Condition, null)));
+                // (A name it reads that nothing is called by: said whatever the first row holds, and of a table of no
+                // rows. Else what it comes to on the first row. See WrongName.)
+                var on = new Ctx(t, 0, null, m.Condition!, null);
+                Value? told = WrongName(m.Condition!.Root, on);
+                if (told == null && t.RowCount == 0) continue;
+                var v = told ?? Chooses(Eval(m.Condition.Root, on));
                 // (`mark 失敗 = first(…)` under a table is a condition, `失敗` a column it does not have: the name of a
                 // mark is given at the margin, and it is said so. DESIGN.md §11.115.)
                 if (v is ErrorValue { Code: "SR201" } unknown && Syntax.BookParser.NamedMarkName(m.Condition.Text) is { } name && t.Find(name) == null)
@@ -561,7 +566,7 @@ public sealed partial class Workbook
                 // line, where it is put right. "mark: '-' needs numbers, but in 't1 - t2'…" sent one to the `mark`. Soro-Lab F0038.)
                 else if (v is ErrorValue e)
                 {
-                    if (!t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, 0, c) is ErrorValue own && own.Message == e.Message))
+                    if (t.RowCount == 0 || !t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, 0, c) is ErrorValue own && own.Message == e.Message))
                         Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
                 }
                 else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.At, t.Name);

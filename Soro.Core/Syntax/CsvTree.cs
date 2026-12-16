@@ -109,6 +109,40 @@ public sealed class CsvTree
         return new CsvTree(Chunk(Lex(text, delimiter, out _)), delimiter);
     }
 
+    // As much of a text as tells what stands between its fields (what CsvFile reads of a file's start for it).
+    const int Sample = 1 << 18;
+
+    /// <summary>
+    /// The tree of a text as a file of that ending is read from the disk: what stands between its fields is told by its
+    /// first lines (<see cref="CsvFile.DelimiterOf"/>). For a file open in an editor: it is the same table open or
+    /// closed. (Read with a comma whatever it was parted by, a file of semicolons came to one column in the book the
+    /// moment it was opened in an editor. Random edits, number 234; DESIGN.md §11.270.)
+    /// </summary>
+    public static CsvTree Read(string text, string extension = "")
+    {
+        if (text.Length > 0 && text[0] == '﻿') text = text[1..];
+        return Parse(text, CsvFile.DelimiterOf(text.Length > Sample ? text[..Sample] : text, extension));
+    }
+
+    /// <summary>
+    /// After a change (<see cref="WithChange"/>): this tree, or, when its first lines now tell another sign between the
+    /// fields, the tree of the same text read by that one, as the file written so is read.
+    /// </summary>
+    public CsvTree Reread(string extension = "")
+    {
+        var head = new System.Text.StringBuilder();
+        int lines = 0;
+        foreach (var record in From(0))
+        {
+            head.Append(record.Text);
+            lines += Math.Max(record.Newlines, 1);
+            if (lines > 200 || head.Length >= Sample) break;
+        }
+        if (head.Length > Sample) head.Length = Sample;
+        char told = CsvFile.DelimiterOf(head.ToString(), extension);
+        return told == Delimiter ? this : Parse(Text, told);
+    }
+
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GreenRecord[], object> ChunkFields = new();
     int _maxFields = -1;
 

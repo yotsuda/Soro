@@ -341,6 +341,12 @@ public sealed partial class Workbook
             by.Add(column);
         }
 
+        // (A name one of its formulas reads that nothing is called by: said whatever the rows hold, and of a table of
+        // none. See WrongName.)
+        foreach (var (word, said) in new (string, Formula?)[] { ("where", d.Where), ("y", d.Y), ("x", d.X), ("weight", d.Weight) })
+            if (said != null && WrongName(said.Root, RowCtx(t, 0, said, null)) is { } unknown)
+                return Failed(unknown.Code, $"`{word} {said.Text}`: {unknown.Message}", t.Name);
+
         string At(int row) => PlaceName(t, row) is { Length: > 0 } place ? $"at {place}" : $"row {Quote(RowLabel(t, row))}";
         var groups = new List<(Value[] By, List<(decimal X, decimal Y, decimal W)> Points, int[] Skipped)>();
         var places = new Dictionary<string, int>();

@@ -120,6 +120,28 @@ internal sealed class Calc(object key, object green)
         _foundNext = (_foundNext + 2) % found.Length;
     }
 
+    // What was found of the names a formula reads, before it is worked out (Workbook.WrongName), the last few: asked
+    // for every cell of a column, of the same formula. By the formula's root and where it stands; with what the names
+    // were looked up among noted to this unit when it was found.
+    (object Root, object? Table, object? Group, bool Pivot, ErrorValue? Wrong)[]? _names;
+    int _namesNext;
+
+    public bool Named(object root, object? table, object? group, bool pivot, out ErrorValue? wrong)
+    {
+        if (_names is { } names)
+            foreach (var n in names)
+                if (ReferenceEquals(n.Root, root) && ReferenceEquals(n.Table, table) && ReferenceEquals(n.Group, group) && n.Pivot == pivot) { wrong = n.Wrong; return true; }
+        wrong = null;
+        return false;
+    }
+
+    public void Name(object root, object? table, object? group, bool pivot, ErrorValue? wrong)
+    {
+        var names = _names ??= new (object, object?, object?, bool, ErrorValue?)[4];
+        names[_namesNext] = (root, table, group, pivot, wrong);
+        _namesNext = (_namesNext + 1) % names.Length;
+    }
+
     Calc? _last;
     bool _lastRow;
 
@@ -1336,7 +1358,7 @@ public sealed partial class Workbook
             slot.Busy = true;
             unit = Make(key, slot.Decl, () =>
             {
-                var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
+                var v = Worked(slot.Decl.Formula, new Ctx(null, 0, null, slot.Decl.Formula, null));
                 if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.At);
                 return v;
             });

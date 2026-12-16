@@ -9,6 +9,22 @@ to the GitHub Release as it is.
 What five readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
 `where`, the row that asks an aggregate is `this.`, the row of the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **A name nothing is called by is said of the formula, whatever its rows hold.** It was said only where
+  a row came to read it. So `check count(errors where levle = "Fatal") = 0` held on a day `errors` had no rows;
+  `count(log where level = "Error" and levle = "Fatal")` was 0 where no row was an Error (the other side of `and` had
+  decided, written first or last); the branch of an `if` no row took, and what stands after `??` where no cell was
+  empty, were never read; and a column of a table of no rows said nothing until the table had a row. A formula is now
+  gone through before it is worked out, each name looked for where it would be read (a column of the rows an aggregate
+  goes over, a value, a table and its column, `by` and `sort`), and one that is unknown is the answer on every row:
+  the check does not hold, the count is the error, and the column says it once with the line. Of a table without
+  rows too, and in a question, a `value`, a `mark`, a `fit` and a table's `where`. **A book whose formula read such
+  a name and came to a number or a ✓ all the same now says the name is unknown.** Nothing else changes: where it
+  cannot be told before the rows are read, the rows say what they say, as before.
+
+- `[books]` **A CSV file open in an editor is read by the sign its first lines tell, as it is from the disk.** It was
+  read with commas whatever stood between its fields: a file of semicolons (or of tabs, or bars) came to a table of one
+  column in the book for as long as it was open in the text editor, and back when it was closed.
+
 - `[books]` **The row that asks is `this.`**: in what an aggregate reads of each row it goes over, a name alone is a
   column of those rows (or a value of the book), and a column of the row the formula stands on is `this.COLUMN`:
   `count(実行 where timeStamp < this.開始)`, `first(話題表 where this.入力 has 語).話題`, and of a table's own rows, which

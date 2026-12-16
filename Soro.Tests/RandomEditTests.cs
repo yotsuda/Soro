@@ -160,7 +160,7 @@ public class RandomEditTests
             {
                 if (Path.GetExtension(file).ToLowerInvariant() is ".soro" or ".xlsx") continue;
                 Files[file] = File.ReadAllText(file);
-                if (open && IsCsv(file)) _trees[file] = CsvTree.Parse(Files[file]);
+                if (open && IsCsv(file)) _trees[file] = CsvTree.Read(Files[file]);
             }
             _atFirst = new(Files, StringComparer.OrdinalIgnoreCase);
             _sources = Sources(path => _trees.GetValueOrDefault(Path.GetFullPath(path)));
@@ -190,7 +190,7 @@ public class RandomEditTests
         public void Open(string name)
         {
             string file = At(name);
-            _trees[file] = CsvTree.Parse(Files[file] = File.ReadAllText(file, Bytes(file)));
+            _trees[file] = CsvTree.Read(Files[file] = File.ReadAllText(file, Bytes(file)));
         }
 
         static bool IsCsv(string file) => Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase);
@@ -236,7 +236,7 @@ public class RandomEditTests
         {
             var texts = new Dictionary<string, string>(Files, StringComparer.OrdinalIgnoreCase);
             var open = _trees.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            return Try(() => new Workbook(Book, Dir, Sources(path => Path.GetFullPath(path) is var full && open.Contains(full) ? CsvTree.Parse(texts[full]) : null)));
+            return Try(() => new Workbook(Book, Dir, Sources(path => Path.GetFullPath(path) is var full && open.Contains(full) ? CsvTree.Read(texts[full]) : null)));
         }
 
         // The book from nothing in another folder, the files written there as they stand: nothing made of a file before
@@ -457,7 +457,7 @@ public class RandomEditTests
                 var (startLine, startCharacter, endLine, endCharacter, put) = Difference(was, text);
                 var now = tree.WithChange(startLine, startCharacter, endLine, endCharacter, put);
                 Assert.True(now.Text == text, $"CsvTree.WithChange({startLine}, {startCharacter}, {endLine}, {endCharacter}, …) does not give the text edited.");
-                _trees[file] = now;
+                _trees[file] = now.Reread();
                 return;
             }
             File.WriteAllText(file, text, Bytes(file));

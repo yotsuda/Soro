@@ -47,6 +47,7 @@ public sealed partial class Workbook
             foreach (var c in t.Columns) Finish(t, c);
 
         foreach (var t in Tables) Failed(t);
+        foreach (var t in Tables) NamesOfNoRows(t);
         foreach (var t in Tables) OddLevels(t);
         ZonesApart();
         BeyondFits();
@@ -266,6 +267,24 @@ public sealed partial class Workbook
                     if (DataErrors.Count >= MaxDataErrors) break;
                     DataErrors.Add((t, r, c, cells.Values.FailedAt(r)!));
                 }
+        }
+    }
+
+    // Of a table without rows: the columns whose formulas read a name nothing is called by. No cell of theirs is worked
+    // out to say it, and the table has rows another day (the errors of a log that had none today). A unit for each
+    // column, which reads what the names were looked up among. See WrongName.
+    void NamesOfNoRows(TableData t)
+    {
+        if (t.RowCount > 0 || t.Key == null) return;
+        foreach (var c in t.Columns)
+        {
+            if (c.Kind is ColumnKind.Data or ColumnKind.Linked || c.Decl?.Formula is not { } formula) continue;
+            Made(new LeafKey("names", c.Name, t.Key), new Green(c.Decl, formula, c.CellIndex), () =>
+            {
+                if (WrongName(formula.Root, RowCtx(t, 0, formula, null, c)) is not { } unknown) return false;
+                Error(unknown.Code, unknown.Message, c.Decl.At, t.Name, c.Name);
+                return true;
+            });
         }
     }
 
@@ -543,7 +562,12 @@ public sealed partial class Workbook
 
         // Of a file's table, chunk by chunk, each a unit of its own (DESIGN.md §11.5): after an edit only the chunk it
         // touched is checked again.
-        var parts = t is { Segments.Count: > 0 }
+        // (A name it reads that nothing is called by: undecided, of every row and of a table of none. A check of a table
+        // without rows held, and one at the margin whose count went over no row. See WrongName.)
+        var unknown = WrongName(check.Formula.Root, RowCtx(t, 0, check.Formula, null));
+        if (unknown != null) (error, notEvaluated) = (unknown, Math.Max(rows, 1));
+        var parts = unknown != null ? []
+            : t is { Segments.Count: > 0 }
             ? t.Segments.Select(s => (First: s.FirstRow, Of: OfChunk(t, s, ("check", check), () => CheckRows(check, t, s.FirstRow, s.Cells.Rows.Length))))
             : [(First: 0, Of: CheckRows(check, t, 0, rows))];
         foreach (var (first, of) in parts)

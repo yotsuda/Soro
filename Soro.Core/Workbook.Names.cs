@@ -1,0 +1,288 @@
+using System.Collections.Concurrent;
+using Soro.Syntax;
+
+namespace Soro;
+
+public sealed partial class Workbook
+{
+    // ---- the names a formula reads, looked for before it is worked out (DESIGN.md §11.269) ----
+    //
+    // A name nothing is called by is a mistake of the formula, not of a row: it is so whatever the rows hold. Worked out
+    // row by row, it was said only where a row came to read it: not of a table of no rows (`count(errors where levle =
+    // "Fatal") = 0` held, of a day without errors), not where the other side of an `and` or an `or` had decided
+    // (`level = "Error" and levle = "Fatal"`, of rows none of which is an Error), not in the branch of an `if` no row
+    // took. A check held and a count was 0 for a name that was never read.
+    //
+    // So a formula is gone through once before it is worked out, each name looked for where it would be read: among the
+    // columns of the rows read there, the values, tables and fits of the book. The rows an aggregate goes over are told
+    // as Aggregate tells them (the table it names, the source of a pivot's row, the table of the row), and what follows
+    // `after`, `before`, `during`, `around` and `at` is read where the formula stands, as MomentOf reads it. One name
+    // unknown, and the formula comes to that error on every row, read or not.
+    //
+    // It says less than working out would, never more: where it cannot tell where a name is read (a function it does
+    // not know the arguments of, a table not made yet), it says nothing, and the rows say what they say. What it looks
+    // up is noted to the unit being made, found or not, as a cell's own lookups are: a column added, a value taken out,
+    // makes the unit again.
+
+    // What was found of a formula where no unit is being made (a question asked of a book calculated).
+    readonly ConcurrentDictionary<(Expr Root, TableData? Table, TableData? Group, bool Pivot), object> _namesOf = new();
+    static readonly object NamesKnown = new();
+
+    /// <summary>What a formula comes to on a row (or at the margin): the name it reads that nothing is called by, else what it works out to.</summary>
+    Value Worked(Formula f, Ctx ctx) => WrongName(f.Root, ctx) ?? Eval(f.Root, ctx);
+
+    /// <summary>
+    /// The error of a formula that reads a name nothing is called by, whatever row it is worked out for; null when
+    /// there is none, or it cannot be told before the rows are read. Asked with the formula's root, where it stands.
+    /// </summary>
+    ErrorValue? WrongName(Expr root, Ctx ctx)
+    {
+        if (ctx.Outer != null) return null;
+        var (table, group, pivot) = (ctx.Table, ctx.Group?.Source, ctx.Pivot != null);
+        var making = _making;
+        if (making != null) { if (making.Named(root, table, group, pivot, out var known)) return known; }
+        else if (_namesOf.TryGetValue((root, table, group, pivot), out var found)) return found as ErrorValue;
+        bool untold = false;
+        var wrong = NameWrong(root, ctx, ref untold);
+        // (A table not made yet: what reads it says so, or reads it when it is made. Nothing is kept of this.)
+        if (untold) return null;
+        if (making != null) making.Name(root, table, group, pivot, wrong);
+        else _namesOf[(root, table, group, pivot)] = (object?)wrong ?? NamesKnown;
+#if DEBUG
+        // (Under test: the rows are asked all the same, and a name said to be unknown that a row reads is a mistake
+        // of this. See Flagged.)
+        if (wrong != null && NamesAgainstRows && (table == null || ctx.Row < table.RowCount)) Eval(root, ctx.Quiet());
+#endif
+        return wrong;
+    }
+
+#if DEBUG
+    /// <summary>
+    /// For the tests: a formula found to read an unknown name is worked out all the same, and a name said to be unknown
+    /// that a row then reads as something throws. What goes through the formulas must never say more than the rows.
+    /// </summary>
+    internal static bool NamesAgainstRows;
+    readonly ConcurrentDictionary<(Expr Said, TableData? Table), bool> _flagged = new();
+    volatile bool _anyFlagged;
+
+    void Flag(Expr e, Ctx s)
+    {
+        if (!NamesAgainstRows) return;
+        _flagged[(e, s.Table)] = true;
+        _anyFlagged = true;
+    }
+
+    void Flagged(Expr e, Ctx ctx, Value v)
+    {
+        if (_anyFlagged && v is not ErrorValue { Code: "SR201" or "SR215" or "SR216" or "SR305" } && _flagged.ContainsKey((e, ctx.Table)))
+            throw new InvalidOperationException($"'{ctx.Formula.Slice(e)}' of `{ctx.Formula.Text}` was said to be a name nothing is called by, and a row of '{ctx.Table?.Name}' read it as {Kind(v)}");
+    }
+#endif
+
+    // A table whose columns are not known for what they will be: not made yet, or a pivot that could not be made (what
+    // was wrong with it is said; its columns' formulas are of rows it does not have).
+    static bool Unsure(TableData t) => !t.Built || t.Decl.IsPivot && t.Groups == null;
+
+    // A column of a table by its name, noted found or not (a cell that finds one reads it, and so notes it; this reads
+    // none). Of a table not made yet, nothing can be told.
+    Column? Named(TableData t, string name, ref bool untold)
+    {
+        if (Unsure(t)) untold = true;
+        var column = t.Find(name);
+        if (column != null) HasColumn(t, name);
+        return column;
+    }
+
+    ErrorValue? NameWrong(Expr? e, Ctx s, ref bool untold)
+    {
+        if (e == null || untold) return null;
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()) { untold = true; return null; }
+        switch (e)
+        {
+            case PathExpr p: return PathWrong(p, s, ref untold);
+            case UnaryExpr u: return NameWrong(u.Operand, s, ref untold);
+            case MemberExpr m: return NameWrong(m.Of, s, ref untold);
+            case BinaryExpr b: return NameWrong(b.Left, s, ref untold) ?? NameWrong(b.Right, s, ref untold);
+            case CallExpr { IsAggregate: true } c: return AggregateWrong(c, s, ref untold);
+            case CallExpr c: return ScalarWrong(c, s, ref untold);
+            default: return null;
+        }
+    }
+
+    // A name with what follows it, as EvalPath reads it: a column of the row, a column that came by a join, a value, a
+    // source of the row's table, a table (and its column), a fit; else nothing.
+    ErrorValue? PathWrong(PathExpr p, Ctx s, ref bool untold)
+    {
+        foreach (var seg in p.Segs)
+            if (seg is IndexSeg index)
+                foreach (var key in index.Keys)
+                    if (NameWrong(key, s, ref untold) is { } inKey) return inKey;
+        var head = ((NameSeg)p.Segs[0]).Name;
+
+        if (head == This && (p.Segs.Count > 1 || s.Table == null || Named(s.Table, This, ref untold) == null))
+        {
+            // (As OfAsking says it: no row asks, or the row that asks has no such column. Neither reads a cell.)
+            if (p.Segs.Count < 2 || p.Segs[1] is not NameSeg { Name: var asked }) return null;
+            if (s.Outer?.Table is { } asking && (asked == "at" || Named(asking, asked, ref untold) != null)) return null;
+            if (untold) return null;
+            Flag(p, s);
+            return OfAsking(p, s) as ErrorValue;
+        }
+
+        if (s.Table != null && Named(s.Table, head, ref untold) != null) return null;
+
+        bool within = false;
+        if (p.Segs.Count > 1 && p.Segs[1] is NameSeg joined)
+        {
+            if (_tables.TryGetValue(head, out var whole))
+                for (var c = s; c != null && !within; c = c.Outer) within = c.Table == whole;
+            for (var c = within ? null : s; c != null; c = c.Outer)
+                foreach (var x in c.Table?.Columns ?? [])
+                    if (x.Alias == head && x.OfName == joined.Name) return null;
+        }
+
+        if (_values.ContainsKey(head)) return null;
+        // (A source of a table of several, by its name: which row is of which is the rows'. Not gone into.)
+        if (!within && p.Segs.Count > 1 && p.Segs[1] is NameSeg && IsPartHere(head, s)) return null;
+
+        if (_tables.TryGetValue(head, out var table))
+        {
+            if (!table.Built) { untold = true; return null; }
+            if (p.Segs.Count < 2 || p.Segs[1] is not NameSeg { Name: var name }) return null;
+            if (Named(table, name, ref untold) != null || untold) return null;
+            if (p.Segs.Count > 2 && p.Segs[2] is NameSeg && HasPart(table, name)) return null;
+            Flag(p, s);
+            return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
+        }
+        if (_fits.ContainsKey(head)) return null;
+
+        // (A column of the source of a pivot's row, which an aggregate reads: said as it is, by the rows.)
+        if (s.Table is { Groups: not null, Source: { } source } && Named(source, head, ref untold) != null) return null;
+        if (head == "at" && p.Segs.Count == 1 && s.Table != null) return null;
+        if (untold) return null;
+        Flag(p, s);
+        return UnknownName(head, s);
+    }
+
+#if !DEBUG
+    static void Flag(Expr e, Ctx s) { }
+#endif
+
+    // An aggregate, as Eval takes it: the row of a table (`first(T where …)`, RowOf), or what is worked out over rows
+    // (Aggregate). What it works on and its condition are read on the rows it goes over; `by`, how many `last`, which
+    // percentile, where the formula stands.
+    ErrorValue? AggregateWrong(CallExpr c, Ctx s, ref bool untold)
+    {
+        TableData? source;
+        bool row = false;
+        var arg = c.Arg;
+        if (c.Name is "first" or "last" && (c.Arg == null
+            || c.Arg is PathExpr { Segs: [NameSeg rowOf] } && _tables.ContainsKey(rowOf.Name) && (s.Table == null || Named(s.Table, rowOf.Name, ref untold) == null)
+                && (s.Table?.Source is not { } under || Named(under, rowOf.Name, ref untold) == null) && (s.Group?.Source is not { } grouped || Named(grouped, rowOf.Name, ref untold) == null)))
+        {
+            // (RowOf.)
+            if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out source)) return null;
+            (row, arg) = (true, null);
+        }
+        else
+        {
+            // (Aggregate.)
+            if (c.IsWindow)
+            {
+                if (ReadsAsking(c) || s.Table == null) return null;
+                source = s.Table;
+            }
+            else if (c is { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } && _tables.TryGetValue(counted.Name, out var whole) && (s.Table == null || Named(s.Table, counted.Name, ref untold) == null))
+                (source, arg) = (whole, null);
+            else if (c.Name is not ("first" or "last") && c.Arg is PathExpr { Segs: [NameSeg tabled] } && _tables.TryGetValue(tabled.Name, out _) && (s.Table == null || Named(s.Table, tabled.Name, ref untold) == null))
+                return null;
+            else if (QualifiedHere(c, s, ref untold) is { } qualified) source = qualified;
+            else if (s.Pivot != null) source = s.Table!.Source;
+            else if (s.Group is { } asked) source = asked.Source;
+            else source = s.Table;
+        }
+        if (untold || source == null) return null;
+        if (Unsure(source)) { untold = true; return null; }
+
+        var inner = s.Inner(source, -1);
+        if (NameWrong(arg, inner, ref untold) is { } inArg) return inArg;
+        if (NameWrong(c.Where, inner, ref untold) is { } inWhere) return inWhere;
+        foreach (var a in c.Args)
+            if (NameWrong(a, s, ref untold) is { } inArgs) return inArgs;
+        if (NameWrong(c.Last, s, ref untold) is { } inLast) return inLast;
+        if (c.IsWindow) return null;
+        // (`by`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
+        foreach (var by in c.By)
+        {
+            if (Named(source, by, ref untold) == null) return untold ? null : Err("SR213", $"'{source.Name}' has no column '{by}' to match by (columns: {ColumnNames(source)})");
+            if (PathWrong(new PathExpr([new NameSeg(by)], 0, 0), s, ref untold) is { } here) return here;
+        }
+        if (row && c.Sort != null && Named(source, c.Sort, ref untold) == null && !untold)
+            return Err("SR213", $"'{source.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(source)})");
+        return null;
+    }
+
+    // The table an aggregate names with one of its columns, as QualifiedTable finds it.
+    TableData? QualifiedHere(CallExpr call, Ctx s, ref bool untold)
+    {
+        TableData? Visit(Expr? e, ref bool untold)
+        {
+            switch (e)
+            {
+                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && (s.Table == null || Named(s.Table, head.Name, ref untold) == null) && !IsPartHere(head.Name, s):
+                    return t;
+                case UnaryExpr u: return Visit(u.Operand, ref untold);
+                case MemberExpr m: return Visit(m.Of, ref untold);
+                case BinaryExpr b: return Visit(b.Left, ref untold) ?? Visit(b.Right, ref untold);
+                case CallExpr c:
+                    foreach (var a in c.Args) if (Visit(a, ref untold) is { } inArgs) return inArgs;
+                    return Visit(c.Arg, ref untold) ?? Visit(c.Where, ref untold);
+                default: return null;
+            }
+        }
+        return Visit(call.Arg, ref untold) ?? Visit(call.Where, ref untold);
+    }
+
+    // The functions whose arguments are each worked out where the function stands, whatever they come to.
+    static readonly HashSet<string> OfTheRow = ["if", "abs", "round", "floor", "ceil", "mod", "sqrt", "exp", "ln", "log10", "ended", "lineHas", ".at", ".xAt", ".xAtError", ".inRange"];
+
+    // The functions Scalar knows by their names (those it takes by their shape, the words of time, `in` and the values
+    // side by side, are told before). Made when first asked for: of lists of other files of this class.
+    static HashSet<string>? _scalars;
+    static HashSet<string> Scalars => _scalars ??=
+    [
+        .. PlaceFunctions, .. TextFunctions, "formula", "lineHas", "rowOf", "above", "if", "agree", "compared", "differing", "ended", "abs", "round", "floor", "ceil", "mod",
+        "workday", "workdays", "isWorkday", "sqrt", "pi", "exp", "ln", "log10", "asof", "month", "year", "day", ".at", ".xAt", ".xAtError", ".inRange",
+    ];
+
+    // A function that is no aggregate, as Scalar takes it. Of one whose arguments are not known to be read where it
+    // stands, nothing is said.
+    ErrorValue? ScalarWrong(CallExpr c, Ctx s, ref bool untold)
+    {
+        // (`after X`, `before X within W`, `around X within W`, `during ROW`, `at MOMENT`: of the rows read here, and X
+        // read where the formula stands, by the row that asks or at the margin. AfterOrBefore, During, At.)
+        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2
+            || c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }]) || c.Name == "at" && c.Args.Count == 1)
+        {
+            var on = s;
+            while (on != null && on.Table == null) on = on.Outer;
+            if (on == null) return null;
+            var outer = on.Outer ?? new Ctx(null, 0, null, s.Formula, null);
+            foreach (var a in c.Args)
+                if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
+            return null;
+        }
+        if (c.Name == "in" && c.Args is [var of, TextLit]) return NameWrong(of, s, ref untold);
+        bool across = c.Args.Count >= 2 && ExprParser.AcrossTheRow.Contains(c.Name);
+        // (A function there is none of: so on every row, as Scalar says it where a row comes to it.)
+        if (!across && !Scalars.Contains(c.Name))
+        {
+            Flag(c, s);
+            return NoFunction(c, s);
+        }
+        if (!(across || OfTheRow.Contains(c.Name) || TextFunctions.Contains(c.Name))) return null;
+        foreach (var a in c.Args)
+            if (NameWrong(a, s, ref untold) is { } inArgs) return inArgs;
+        return null;
+    }
+}

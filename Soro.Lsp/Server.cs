@@ -445,7 +445,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (!Served(uri)) return Task.CompletedTask;
         if (IsCsv(uri))
         {
-            var sheet = new Sheet { Uri = uri, Path = Path.GetFullPath(PathOf(uri)), Version = version, Tree = CsvTree.Parse(text) };
+            var sheet = new Sheet { Uri = uri, Path = Path.GetFullPath(PathOf(uri)), Version = version, Tree = CsvTree.Read(text, Path.GetExtension(PathOf(uri))) };
             _sheets[uri] = sheet;
             return SheetChanged(sheet);
         }
@@ -471,13 +471,15 @@ public sealed partial class Server(JsonRpc rpc)
                 foreach (var change in changes.EnumerateArray())
                 {
                     var text = change.GetProperty("text").GetString()!;
-                    if (!change.TryGetProperty("range", out var range)) { tree = CsvTree.Parse(text); continue; }
+                    if (!change.TryGetProperty("range", out var range)) { tree = CsvTree.Read(text, Path.GetExtension(sheet.Path)); continue; }
                     var (start, end) = (range.GetProperty("start"), range.GetProperty("end"));
                     tree = tree.WithChange(
                         start.GetProperty("line").GetInt32(), start.GetProperty("character").GetInt32(),
                         end.GetProperty("line").GetInt32(), end.GetProperty("character").GetInt32(), text);
                 }
-                sheet.Tree = tree;
+                // (What stands between its fields is told by its first lines, as of the file on the disk: after a
+                // change that makes them tell another, the text is read by that one.)
+                sheet.Tree = tree.Reread(Path.GetExtension(sheet.Path));
                 sheet.Version = version;
             }
             return SheetChanged(sheet);

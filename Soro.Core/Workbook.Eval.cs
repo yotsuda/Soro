@@ -137,7 +137,8 @@ public sealed partial class Workbook
                 // (A day before the first row of what the column is of, or after its last: nothing is known of it there.)
                 ColumnKind.Cell when Beyond(t, row, c.CellIndex) => EmptyValue.Instance,
                 _ when c.Decl?.OfSource is { } of && t.Decl.IsPivot && BeyondOf(t, row, of) => EmptyValue.Instance,
-                _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
+                // (A name its formula reads that nothing is called by: that, on every row, read there or not. See WrongName.)
+                _ => Formed(t, row, c, c.Decl!.Formula!),
             };
         }
         catch (Exception e)
@@ -158,6 +159,12 @@ public sealed partial class Workbook
         if (ReferenceEquals(c.Calc, Settling) || t_foundMeanwhile != meanwhile && FindingTime) cells.Abandon(row);
         else cells.Set(row, v);
         return v;
+    }
+
+    Value Formed(TableData t, int row, Column c, Formula formula)
+    {
+        var on = RowCtx(t, row, formula, null, c);
+        return WrongName(formula.Root, on) ?? ApplyType(Eval(formula.Root, on), c);
     }
 
     // `rows 日 = 時刻.date every day` with `across 元`: every day from the first to the last is a row, a day nothing
@@ -426,6 +433,9 @@ public sealed partial class Workbook
             case PathExpr p:
             {
                 var v = EvalPath(p, ctx);
+#if DEBUG
+                Flagged(p, ctx, v);
+#endif
                 Trace(ctx, p, v);
                 return v;
             }
@@ -456,6 +466,9 @@ public sealed partial class Workbook
             case CallExpr c:
             {
                 var v = c.IsAggregate ? AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx) : Scalar(c, ctx);
+#if DEBUG
+                Flagged(c, ctx, v);
+#endif
                 if (c.IsAggregate) Trace(ctx, c, v);
                 return v;
             }
@@ -727,14 +740,7 @@ public sealed partial class Workbook
             // (`where at = "Robot.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
             if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
-            var known = new List<string>();
-            if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table, head)}");
-            // (Asked whether there are any or not: the first value written is one the finding lists from then on.)
-            if (ValueNames() is { Length: > 0 } values) known.Add($"values: {values}");
-            known.Add($"tables: {TableNames()}");
-            // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
-            if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
-            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
+            return UnknownName(head, ctx);
         }
 
         for (int first = next; next < p.Segs.Count; next++)
@@ -759,6 +765,21 @@ public sealed partial class Workbook
             }
         }
         return v;
+    }
+
+    // A name nothing is called by where it is read: no column of the row, no value, table or fit of the book. With what
+    // there is, and where a column of that name is. (No cell is read for it: said too of a formula before it is worked
+    // out, see WrongName.)
+    ErrorValue UnknownName(string head, Ctx ctx)
+    {
+        var known = new List<string>();
+        if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table, head)}");
+        // (Asked whether there are any or not: the first value written is one the finding lists from then on.)
+        if (ValueNames() is { Length: > 0 } values) known.Add($"values: {values}");
+        known.Add($"tables: {TableNames()}");
+        // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
+        if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
+        return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
     }
 
     /// <summary>The word for the row that asks: `this.COLUMN`, in what an aggregate reads of the rows it goes over.</summary>
@@ -3426,11 +3447,17 @@ public sealed partial class Workbook
                 return Err("SR216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
             }
             default:
-                // (`長さ(cm) / 100`: the file's column of that name, which a formula cannot write. DESIGN.md §11.185.)
-                if (ctx.Table?.Columns.FirstOrDefault(x => x.Kind == ColumnKind.Data && x.Name.StartsWith(c.Name + "(", StringComparison.Ordinal)) is { } file)
-                    return Err("SR216", $"'{file.Name}' is a column of the file, and a formula cannot write its name (it reads '{c.Name}(…)' as a function): give it a name under the table, col {c.Name} from \"{file.Name}\", and write {c.Name}");
-                return Err("SR216", UnknownFunction(c.Name));
+                return NoFunction(c, ctx);
         }
+    }
+
+    // A function there is none of. (No cell is read for it: said too of a formula before it is worked out, see WrongName.)
+    static ErrorValue NoFunction(CallExpr c, Ctx ctx)
+    {
+        // (`長さ(cm) / 100`: the file's column of that name, which a formula cannot write. DESIGN.md §11.185.)
+        if (ctx.Table?.Columns.FirstOrDefault(x => x.Kind == ColumnKind.Data && x.Name.StartsWith(c.Name + "(", StringComparison.Ordinal)) is { } file)
+            return Err("SR216", $"'{file.Name}' is a column of the file, and a formula cannot write its name (it reads '{c.Name}(…)' as a function): give it a name under the table, col {c.Name} from \"{file.Name}\", and write {c.Name}");
+        return Err("SR216", UnknownFunction(c.Name));
     }
 
     /// <summary>

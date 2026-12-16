@@ -953,7 +953,7 @@ public sealed partial class Server
         if (row >= 0)
         {
             // The cursor is in an editor, so the file is open and has its tree; one that is not is read.
-            var tree = OpenTree(file) ?? CsvTree.Parse(book.ReadFile(file));
+            var tree = OpenTree(file) ?? CsvTree.Read(book.ReadFile(file), Path.GetExtension(file));
             column = book.ColumnOfField(t, new CsvSheet(tree).CellAt(line, p.GetProperty("character").GetInt32()).Column);
             // Among the columns shown (-1 for one that is not: the row is still marked).
             if (column >= 0) column = t.Shown.ToList().IndexOf(t.Columns[column]);

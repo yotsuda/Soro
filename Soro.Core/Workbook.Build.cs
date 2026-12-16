@@ -1849,7 +1849,9 @@ public sealed partial class Workbook
         for (int i = 0; i < count; i++)
         {
             At(source, first + i);
-            var v = Chooses(Eval(condition, RowCtx(source, first + i, formula, null)));
+            // (The whole of a table's `where`: a name it reads that nothing is called by, on every row. See WrongName.)
+            var on = RowCtx(source, first + i, formula, null);
+            var v = ReferenceEquals(condition, formula.Root) && WrongName(condition, on) is { } unknown ? unknown : Chooses(Eval(condition, on));
             if (v is BoolValue b) { if (b.B) rows.Add(i); continue; }
             untellable++;
             if (untold >= 0) continue;
