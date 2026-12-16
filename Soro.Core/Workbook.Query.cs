@@ -649,7 +649,7 @@ public sealed partial class Workbook
         // lines a second beside one of a few a day: so many rows says nothing there. DESIGN.md §11.105).
         if (MarkedParts(text) is var (markedOf, show, narrow, around, windowAsked) && FindTable(markedOf) is { } marking)
         {
-            if (!HasMarks(marking)) return No($"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it.");
+            if (!HasMarks(marking)) return No($"'{marking.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it.");
             string? within = null;
             List<int> about;
             (TimeSpan Before, TimeSpan After) window = default;
@@ -1149,7 +1149,7 @@ public sealed partial class Workbook
             if (Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Unanswered == null || answer.Unanswered == NotSo)) { claims++; if (answer.Unanswered == null) held++; }
             // (What a text claims and does not hold: said as that. DESIGN.md §11.146.)
             if (answer.Unanswered is { } why)
-                failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}")
+                failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}{(answer.First is { } first ? $": {first}" : "")}")
                     : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
@@ -1448,12 +1448,13 @@ public sealed partial class Workbook
     const string NotSo = "\u0001not so";
 
     // What a quote comes to in its text; and, when it could not be answered, why (as it is said, not as Markdown writes it).
-    sealed record Answer(string Text, string? Unanswered);
+    // (`First`: of a claim that nothing is so, `count(TABLE where …) = 0`, which does not hold: where the first of the rows is.)
+    sealed record Answer(string Text, string? Unanswered, string? First = null);
 
     Answer QuotedNow(string question, bool code)
     {
-        string?[] unanswered = [null];
-        return new Answer(QuotedText(question, code, unanswered), unanswered[0]);
+        string?[] unanswered = [null, null];
+        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1]);
     }
 
     string QuotedText(string question, bool code, string?[] unanswered)
@@ -1532,6 +1533,7 @@ public sealed partial class Workbook
                     && Eval(sided.Left, new Ctx(null, 0, null, written1, null)) is var left and not ErrorValue)
                     shownValue = Format(left).Trim();
                 if (!holds && named is [{ Table: null } alone] && Failing(alone.Decl.Formula) is { } notAll) fell = $" ({notAll})";
+                else if (!holds && named is [{ Table: null } counted]) unanswered[1] = FirstOfCounted(counted.Decl.Formula);
             }
             else
             {
@@ -1547,6 +1549,9 @@ public sealed partial class Workbook
                 if (!so && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } compared
                     && Eval(compared.Left, new Ctx(null, 0, null, holding, null)) is var was and not ErrorValue)
                     fell = $" ({Failing(holding) ?? $"{holding.Slice(compared.Left).Trim()} is {Format(was).Trim()}"})";
+                // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
+                // read, and another question asked to see one of the 22. Soro-Lab r48.)
+                if (!so) unanswered[1] = FirstOfCounted(holding);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
@@ -1698,7 +1703,7 @@ public sealed partial class Workbook
         if (MarkedParts(text) is var (markedOf, shown, narrow, around, windowAsked) && FindTable(markedOf) is { } marking)
         {
             Note(marking.Rows);
-            if (!HasMarks(marking)) { said = $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it."; return null; }
+            if (!HasMarks(marking)) { said = $"'{marking.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it."; return null; }
             List<int> about;
             (TimeSpan Before, TimeSpan After) window = default;
             Column? time = null;

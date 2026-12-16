@@ -494,7 +494,7 @@ public class LogReadingTests
     public void Marked_rows_are_shown_with_those_of_so_long_about_them()
     {
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark 重さ = \"Error\"\n", dir);
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark where 重さ = \"Error\"\n", dir);
         var near = wb.Query("h marked within 30s");
         Assert.Contains("1 of 3 rows are marked; shown with the rows within 30s of each, by 時刻 (3 rows", near);
         var close = wb.Query("h marked within 5s");
@@ -673,7 +673,7 @@ public class LogReadingTests
     {
         var dir = Helm();
         var path = Path.Combine(dir, "logs.soro");
-        File.WriteAllText(path, HelmAndStudio + "  mark 重さ = \"Error\"\n");
+        File.WriteAllText(path, HelmAndStudio + "  mark where 重さ = \"Error\"\n");
         Assert.Contains("rows within 1s of 1 moments", Soro.Mcp.BookTools.Query(path, "u around 2026-12-02 15:08:49.5 within 1s"));
         Assert.Contains("the row whole", Soro.Mcp.BookTools.Query(path, "u at Helm.log:3"));
         Assert.Contains("shown with the rows within 2s", Soro.Mcp.BookTools.Query(path, "u marked within 2s"));
@@ -848,7 +848,7 @@ public class LogReadingTests
     public void Around_takes_so_long_before_and_so_long_after()
     {
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark 重さ = \"Error\"\n", dir);
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark where 重さ = \"Error\"\n", dir);
         // (The times: 15:08:30.860, 15:08:30.867, 15:08:49.915.)
         Assert.Contains("h: 1 rows before 1s after 30s of 1 moments", wb.Query("h around 2026-12-02 15:08:49 before 1s after 30s"));
         Assert.Contains("h: 2 rows before 20s of 1 moments", wb.Query("h around 2026-12-02 15:08:49 before 20s"));
@@ -921,7 +921,7 @@ public class LogReadingTests
 
     // ---- the ninth time (DESIGN.md §11.109) ----
 
-    const string HelmBook = "table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark 重さ = \"Error\"\n";
+    const string HelmBook = "table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark where 重さ = \"Error\"\n";
 
     [Fact]
     public void Where_narrows_the_table_around_and_marked_look_in()

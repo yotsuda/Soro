@@ -11,7 +11,7 @@ table app from logs "app*.log"
   col took = timespan(match(message, "(\d+ms)"))
   col code = match(message, "code=(\w+)")
   col meaning = if(code = empty, empty, codes[code].meaning)
-  mark level = "ERROR"
+  mark where level = "ERROR"
 
 // What the codes the service writes mean: one list beside this book, for every case.
 table codes from codes.csv

@@ -724,7 +724,7 @@ public class RandomEditTests
                         14 => $"  col {Name("f")} = sum({u.Name}.{d} by {c})",
                         15 => $"  col {Name("f")} = count({u.Name}.{d} where {d} != empty)",
                         16 => $"  col {Name("f")} = if({c} = {value}, {c2}, empty)",
-                        17 => $"  mark {c} = {value}",
+                        17 => $"  mark where {c} = {value}",
                         18 => $"  key {c}",
                         19 => $"  show {c}, {c2}",
                         20 => $"  col {Name("f")} = prev({c} by {c2})",
@@ -861,7 +861,7 @@ public class RandomEditTests
               check price > 0
               check amount >= 0
               warn qty < 7
-              mark price >= 5090
+              mark where price >= 5090
 
             table late from items
               where month >= 2027-06

@@ -954,7 +954,7 @@ public class LspTests
               - a, 1
               - b, 5
               - c, 2
-              mark v >= 5
+              mark where v >= 5
               mark at "c", "b"
             """;
         var (rpc, _, uri, _) = await Open(book);
@@ -1023,7 +1023,7 @@ public class LspTests
               - b, 5
               - c, 2
               - d, 7
-              mark v >= 5
+              mark where v >= 5
               mark at "c", "d"
             """;
         var (rpc, _, uri, _) = await Open(book);
@@ -1051,7 +1051,7 @@ public class LspTests
     public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
     {
         // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)
-        var (rpc, _, uri, _) = await Open(Book + "\n  mark price > 150円\nmark 高い = first(items where price > 150円)\n");
+        var (rpc, _, uri, _) = await Open(Book + "\n  mark where price > 150円\nmark 高い = first(items where price > 150円)\n");
         var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "items", from = 0, count = 2 })).GetProperty("rows");
         Assert.True(rows[1].TryGetProperty("markBy", out var markBy) && markBy.ValueKind == JsonValueKind.Object, rows.ToString());
         Assert.Equal(["高い"], markBy.GetProperty("names").EnumerateArray().Select(n => n.GetString()));
@@ -1079,7 +1079,7 @@ public class LspTests
               - b, 5
               - c, 2
               - d, 7
-              mark v >= 5
+              mark where v >= 5
             """;
         var (rpc, _, uri, _) = await Open(book);
         async Task<string> Step(int row, bool back)
@@ -1122,7 +1122,7 @@ public class LspTests
               - b, y, 5
               - c, x, 2
               - d, x, 7
-              mark v >= 5
+              mark where v >= 5
 
             pivot byKind from m
               rows kind
@@ -2547,7 +2547,7 @@ public class LspTests
         var dir = TestDirs.New();
         var csv = Path.Combine(dir, "log.csv");
         File.WriteAllText(csv, "time,text\n3,ok\n1,timeout here\n2,ok\n");
-        string one = "table log from log.csv\n\ntable sorted from log\n  sort time\n  mark text has \"TIMEOUT\"\n";
+        string one = "table log from log.csv\n\ntable sorted from log\n  sort time\n  mark where text has \"TIMEOUT\"\n";
         string two = "mark at log.csv:4\n\ntable again from log.csv\n";
         string file = UriOf(csv), first = UriOf(Path.Combine(dir, "one.soro")), second = UriOf(Path.Combine(dir, "two.soro"));
         var (rpc, client) = Start();

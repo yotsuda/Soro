@@ -280,7 +280,11 @@ table 全体 from studio, robot, oidc, 実行
   before it is one of the row asking: `開始 <= 時刻` reads the asking row's 時刻 only where TABLE has no
   時刻. "The same as this row's" is `by`, after the conditions (`count(edge where 関数 = "Installing" by
   アプリID)`); "after this row's time", `after 時刻`. A name held against itself, `アプリID = アプリID`, is
-  refused: both are the row looked at.
+  refused: both are the row looked at. **The asking row's column is said with its table before it**:
+  in a column of 稼働, `count(実行 where timeStamp < 稼働.開始)`. Write it so whenever both tables may
+  have the name: a `pair` or a pivot made from TABLE puts columns into it that are not shown (the
+  `開始` and `終了` of `pair ジョブ from 実行` are columns of 実行), and a bare `開始` is then 実行's, empty
+  on most rows (said where the asking row has the name too: SR275).
 - A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. From when to when,
   at the head of a page: `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`. By the month:
   `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two
@@ -349,7 +353,7 @@ table 全体 from studio, robot, oidc, 実行
 
 ### 4. Marks, and the rows about them
 
-- By a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`.
+- By a condition, under the table: `mark where 重さ = "Error"`, `mark where 内容 has "timeout"`.
 - One row, at the margin of the book: `mark at db.csv:2, web.log:2`. It marks that row in every table
   that reads the file (a `mark NAME = first(robot where …)` too: the row is starred in `robot` and in
   `全体`). Copy the place as `at` gives it, with its folder (a name found in several
@@ -436,17 +440,20 @@ pair ジョブ from 実行
   count(全体 where 重さ >= "Error" during ジョブ)`. From its start to its end; of one that did not end,
   until the next of the pair begins, and of the last, to the end of the log. A length of time
   (`within 4min`) is a guess, and `before` a row not found finds nothing.
-  `during` takes one row. "Never while any of them ran" is the column added up: `check sum(稼働.接続失敗数
-  where 発信 = "UiPath.Service.UserHost") = 0` over `col 接続失敗数 = count(robot where 接続失敗 during
-  稼働)`, however many times it ran. (Look at the rows of the pair first: one that never wrote its
-  end runs only until the next of the pair begins, which may be seconds. Where a service writes no
-  end, two marks say when it ran: `after 起動 before 途絶`.)
+  A row of a pivot too: from the first of the rows it is made of to the last, both among them. Each
+  time a service ran is a row of `pivot 稼働 from robot`, `where 発信 = "UiPath.Service.UserHost"`, `rows
+  区間 = runs(時刻 gap 10min)`, and under it `col 接続失敗数 = count(robot where 接続失敗 during 稼働)`.
+  `during` takes one row. "Never while any of them ran" is that column added up, however many times
+  it ran: `check sum(稼働.接続失敗数) = 0`. (A service that writes no end is such a pivot, not a pair:
+  a row of a pair that never ended runs only until the next of the pair begins.)
 - **What came after one ended, before the next began: `during ROW to next`**: from its start until
   the next of the pair begins, ended or not. A timeout written thirty seconds after a job's last
   line is of that job: `col 完了待ち失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
   during ジョブ to next).時刻` (not `after 開始 within 1min`).
 - `after` and `before` take a row (`after 印`, a mark; `after first(ジョブ)`), a time (`after 開始`, a
-  column of this row; `after max(終わらない.開始)`), or a time written out.
+  column of this row; `after max(終わらない.開始)`), or a time written out. Neither takes the row or
+  the time itself: `after 開始 before 終了` leaves out the rows written at 開始 and at 終了 (`during ROW`
+  has both).
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a
   state or an event's name: the words of a message are of the language of the machine.
 - Then look at every source about each: `全体 around 終わらない.開始 before 10s after 3min`. **And the
@@ -585,7 +592,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 1. **The line says how long it took** (`end 4100ms`, `"elapsed": 2.3`):
    ```
    col 所要 = timespan(match(内容, "(\d+ms)$"))      // or: number(match(…)) * 1ms
-   mark 所要 >= 1s
+   mark where 所要 >= 1s
 
    table 遅い from app
      where 所要 >= 1000ms
@@ -648,7 +655,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 the row's when the row is of that source, else empty, in a question and in a formula alike:
 `全体 show count() by 実行.jobId`, `where 実行.totalExecutionTimeInSeconds >= 60`. To keep one as a
 column: `col 所要 = empty` with `web = elapsed_ms * 1ms` under it; then `where 所要 >= 1s` and
-`mark 所要 >= 1s` take that source's rows alone, and `percentile(全体.所要, 95%)` is of it alone.
+`mark where 所要 >= 1s` take that source's rows alone, and `percentile(全体.所要, 95%)` is of it alone.
 Per source at once: a pivot with `rows 元` and `col p95 = percentile(所要, 95%)` (`元` is `source()`).
 
 ## Logs: what went wrong for others

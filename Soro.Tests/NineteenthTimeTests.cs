@@ -61,7 +61,7 @@ public class NineteenthTimeTests
         Assert.Equal((4, Severity.Info), (said.Line, said.Severity));
         Assert.StartsWith("3 lines of the book search a text that is cut, and what they come to may miss rows: lines 4 ('robot.当'), 8 ('別.n'), 10 ('全.例'). Not looked through: what stands past the 500 characters", said.Message);
         // The column searched itself, in every kind of line: nothing to say.
-        var itself = Calc("  check 内容 not has \"fatal\"\n  mark 内容 has \"needle\"\n  col 当 = 内容 has \"needle\"\ntable 後 from robot\n  where 内容 has \"needle\"\nvalue 数 = count(robot where 内容 has \"needle\")\n", dir);
+        var itself = Calc("  check 内容 not has \"fatal\"\n  mark where 内容 has \"needle\"\n  col 当 = 内容 has \"needle\"\ntable 後 from robot\n  where 内容 has \"needle\"\nvalue 数 = count(robot where 内容 has \"needle\")\n", dir);
         Assert.DoesNotContain(itself.Diagnostics, d => d.Code == "SR258");
         Assert.Contains("=> 1", Asked(itself, "数"));
         // A search of first lines, by the function wherever it stands and through a column made of the first line.

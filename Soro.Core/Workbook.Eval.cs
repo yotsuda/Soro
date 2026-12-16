@@ -2285,11 +2285,22 @@ public sealed partial class Workbook
         var standing = outer;
         while (standing != null && standing.Table == null) standing = standing.Outer;
         Value than = c.Args[0] is PathExpr { Segs: [NameSeg named] } && standing?.Table is { } here && here.Find(named.Name) == null
-                && _tables.TryGetValue(named.Name, out var meant) && PairOf(meant) is { } theirs && ReferenceEquals(PairOf(here), theirs)
+                && _tables.TryGetValue(named.Name, out var meant)
+                && (PairOf(meant) is { } theirs && ReferenceEquals(PairOf(here), theirs) || meant.Groups != null && ReferenceEquals(meant, here))
             ? new RowValue(here.Name, standing.Row)
             : Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
+        // (A row of a pivot: from the first of the rows it is made of to the last, both among them. `rows 区間 =
+        // runs(時刻 gap 10min)` makes a row of each time something ran, and `during` it is what was written meanwhile.
+        // It had to be said by two columns of the row, `after 開始 before 終了`, which leaves the two rows at its ends
+        // out. Soro-Lab r47 and r48, DESIGN.md §11.254.)
+        if (than is RowValue ofPivot && Of(ofPivot) is { Groups: not null } pivot)
+        {
+            if (c.Args.Count != 1) { atOnce = Err("SR303", $"`during ROW to next` is of a row of a pair (until its next begins); a row of the pivot '{pivot.Name}' is from the first of its rows to the last: `during {outer.Formula.Slice(c.Args[0])}`"); return null; }
+            if (Spanned(pivot, ofPivot.Row, out atOnce) is not var (first, last)) return null;
+            return (first, last, null);
+        }
         if (than is not RowValue row || PairOf(Of(row)) is not { } pair)
         {
             atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 = empty)`), but '{outer.Formula.Slice(c.Args[0])}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: of a time, `after … before …`");
@@ -2309,6 +2320,25 @@ public sealed partial class Workbook
         int next = Array.BinarySearch(starts, start.AddTicks(1));
         if (next < 0) next = ~next;
         return (start, null, next >= starts.Length ? null : starts[next]);
+    }
+
+    // The times of the rows a row of a pivot is made of, the first and the last (asked as a column of the pivot asks them, `min(時刻)`, and noted to whoever asks, as that is: not kept here). Null: none (`atOnce`
+    // false: no row of it has a time; an error: its source has no column of times).
+    (DateTime First, DateTime Last)? Spanned(TableData pivot, int row, out Value? atOnce)
+    {
+        atOnce = null;
+        var source = pivot.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) ? under : null;
+        if (source == null || TimeOf(source) is not { } time)
+        {
+            atOnce = Err("SR216", $"`during` a row of the pivot '{pivot.Name}' is told by the times of the rows it is made of, and '{pivot.Decl.SourceTable}' has no column of times");
+            return null;
+        }
+        var of = new PathExpr([new NameSeg(time.Name)], 0, 0);
+        var ctx = new Ctx(pivot, row, null, new Formula(of, time.Name), null, grouped: true);
+        (DateTime, DateTime)? span = Moment(Eval(new CallExpr("min", true, [], of, null, [], null, 0, 0), ctx)) is { } first
+            && Moment(Eval(new CallExpr("max", true, [], of, null, [], null, 0, 0), ctx)) is { } last ? (first, last) : null;
+        if (span == null) atOnce = BoolValue.False;
+        return span;
     }
 
     // Of an `all(TABLE where …, CONDITION)` that does not hold (read as the count it is, of the rows it fails for, against

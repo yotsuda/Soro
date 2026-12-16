@@ -9,7 +9,7 @@ table app from app.log
   format "{time:datetime} [{level}] [{thread}] {message}"
   col request = match(message, "req=(\w+)")
   col took = timespan(match(message, "(\d+ms)"))
-  mark level = "ERROR"
+  mark where level = "ERROR"
 
 table all from app as app, web.jsonl as web, db.csv as db
   col time
@@ -32,7 +32,7 @@ table all from app as app, web.jsonl as web, db.csv as db
   col file = file()
   col line = line()
   sort time
-  mark took >= 2s
+  mark where took >= 2s
 
 table slow from all
   where took >= 1s

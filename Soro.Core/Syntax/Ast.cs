@@ -199,7 +199,7 @@ public sealed class ColDecl(string name, Statement at)
 /// </summary>
 /// <summary>
 /// `mark` under a table: rows that are bookmarked, to be looked at alone or with the rows about them. By a condition
-/// (`mark 内容 has "timeout"`, any formula a `where` takes), or named (`mark at web.log:120, db.csv:3`: the file and
+/// (`mark where 内容 has "timeout"`, any formula a `where` takes), or named (`mark at web.log:120, db.csv:3`: the file and
 /// the line of each; `mark at "設計"`: the key of a row).
 /// </summary>
 public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> Named, Statement At)

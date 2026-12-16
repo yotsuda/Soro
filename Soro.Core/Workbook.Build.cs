@@ -749,6 +749,7 @@ public sealed partial class Workbook
             }
 
         CheckMarks();
+        SayShadowed();
         SayExcluded();
         SayDigits();
         CountSecrets();

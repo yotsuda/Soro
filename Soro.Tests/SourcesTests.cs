@@ -235,7 +235,7 @@ public class SourcesTests
             web = level + ": " + message
             db = エラー内容
           sort 時刻
-          mark 内容 has "TIMEOUT"
+          mark where 内容 has "TIMEOUT"
 
         mark at db.csv:2
 
@@ -266,7 +266,7 @@ public class SourcesTests
         Assert.Equal(["★", "*"], alone.Where(l => l.StartsWith('*') || l.StartsWith('★')).Select(l => l[..1]));
         Assert.Equal(6, about.Length);
         Assert.True(BookModel.Build(wb).Tables.Single().Marks);
-        Assert.Contains("marks no rows", new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"\n", "").Replace("mark at db.csv:2\n", ""), Logs()).Query("全体 marked"));
+        Assert.Contains("marks no rows", new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"\n", "").Replace("mark at db.csv:2\n", ""), Logs()).Query("全体 marked"));
     }
 
     [Fact]
@@ -370,8 +370,8 @@ public class SourcesTests
         var other = new Workbook(Marked.Replace("mark at db.csv:2", "mark db.csv:2"), dir);
         Assert.Contains(other.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("mark NAME = TABLE[\"FILE:LINE\"]"));
         // Under a table it is a condition of a column the table does not have: it is said a name is given at the margin.
-        var under = new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"", "  mark 失敗 = first(全体 where 内容 has \"TIMEOUT\")"), dir);
-        Assert.Contains(under.Diagnostics, d => d.Code == "SR201" && d.Message.Contains("written at the margin of the book") && d.Message.Contains("mark 失敗 = 全体[\"FILE:LINE\"]"));
+        var under = new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"", "  mark 失敗 = first(全体 where 内容 has \"TIMEOUT\")"), dir);
+        Assert.Contains(under.Diagnostics, d => d.Message.Contains("a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book"));
     }
 
     [Fact]
@@ -401,7 +401,7 @@ public class SourcesTests
         string none = Marked.Replace("mark at db.csv:2\n", "");
         var plain = new Workbook(none, dir);
         string first = Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("全体")!, plain.FindTable("全体")!, 3));
-        Assert.EndsWith("  mark 内容 has \"TIMEOUT\"\n\nmark at db.csv:3\n\n", first);
+        Assert.EndsWith("  mark where 内容 has \"TIMEOUT\"\n\nmark at db.csv:3\n\n", first);
         Assert.StartsWith("table 全体 from", first);
         var firstBook = new Workbook(first, dir);
         Assert.Equal([2, 3], firstBook.MarkedRows(firstBook.FindTable("全体")!));
@@ -463,13 +463,13 @@ public class SourcesTests
     }
 
     [Theory]
-    [InlineData("  mark 内容\n", "a mark is a condition")]
+    [InlineData("  mark where 内容\n", "a mark is a condition")]
     [InlineData("  mark at 3\n", "'3' names no row")]
     [InlineData("  mark at db.csv:3\n", "is a row of a file: it is marked at the margin of the book")]
-    [InlineData("  mark\n", "write: mark CONDITION")]
-    [InlineData("  mark 内容 has 3\n", "`has` looks for a text")]
+    [InlineData("  mark\n", "write: mark where CONDITION")]
+    [InlineData("  mark where 内容 has 3\n", "`has` looks for a text")]
     public void A_mark_that_is_not_written_so_is_said(string line, string says) =>
-        Assert.Contains(new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"\n", "  mark 内容 has \"TIMEOUT\"\n" + line), Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
+        Assert.Contains(new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"\n", "  mark where 内容 has \"TIMEOUT\"\n" + line), Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
 
     [Fact]
     public void A_row_of_a_table_with_a_key_and_no_file_is_marked_by_its_key()
@@ -490,7 +490,7 @@ public class SourcesTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), TextLog);
-        string book = "table app from app.log\n  pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n  col 行 = line()\n  mark 重さ = \"ERROR\"\n";
+        string book = "table app from app.log\n  pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n  col 行 = line()\n  mark where 重さ = \"ERROR\"\n";
         var wb = new Workbook(book, dir);
         Assert.Empty(wb.Diagnostics);
         var t = wb.FindTable("app")!;
@@ -503,7 +503,7 @@ public class SourcesTests
         Assert.Equal("app.log:3", wb.PlaceName(t, 2));
         Assert.Equal([2], wb.MarkedRows(t));
         // A row named at the margin is found by its line too.
-        Assert.Equal([3], new Workbook("mark at app.log:7\n\n" + book.Replace("  mark 重さ = \"ERROR\"\n", ""), dir).MarkedRows(t: new Workbook("mark at app.log:7\n\n" + book.Replace("  mark 重さ = \"ERROR\"\n", ""), dir).FindTable("app")!));
+        Assert.Equal([3], new Workbook("mark at app.log:7\n\n" + book.Replace("  mark where 重さ = \"ERROR\"\n", ""), dir).MarkedRows(t: new Workbook("mark at app.log:7\n\n" + book.Replace("  mark where 重さ = \"ERROR\"\n", ""), dir).FindTable("app")!));
         // Read, never written.
         Assert.False(BookModel.Build(wb).Tables.Single().Typed);
         Assert.Contains("read from a text file", GridEditor.Set(wb, Path.Combine(dir, "b.soro"), book, t, 1, "重さ", "x").Message);
@@ -581,7 +581,7 @@ public class SourcesTests
           col 要求 = match(内容, "req=(\w+)")
           col 所要 = timespan(match(内容, "(\d+ms)$"))
           col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻
-          mark 所要 >= 1s
+          mark where 所要 >= 1s
 
         table 遅い from app
           where 所要 >= 1000ms
@@ -624,7 +624,7 @@ public class SourcesTests
     public void A_check_stays_strict_with_an_empty_cell_and_lengths_of_time_are_written_in_milliseconds()
     {
         // A check says what must hold of every row: an empty cell there is said, as it was.
-        var strict = SlowLog(SlowBook.Replace("  mark 所要 >= 1s\n", "  mark 所要 >= 1s\n  check 所要 >= 0s\n"));
+        var strict = SlowLog(SlowBook.Replace("  mark where 所要 >= 1s\n", "  mark where 所要 >= 1s\n  check 所要 >= 0s\n"));
         Assert.Contains(strict.Diagnostics, d => d.Code == "SR301" && d.Message.Contains("check"));
         var wb = SlowLog();
         Assert.Contains("=> 0:00:01.500", wb.Query("1500ms"));

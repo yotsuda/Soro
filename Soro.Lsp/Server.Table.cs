@@ -626,7 +626,7 @@ public sealed partial class Server
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
         doc.Views.TryGetValue(table.Name, out var before);
         int? around = p.TryGetProperty("around", out var a) && a.ValueKind == JsonValueKind.Number ? Math.Clamp(a.GetInt32(), 0, 100_000) : null;
-        if (around != null && !book.HasMarks(table)) return new { ok = false, message = $"'{table.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it, or mark a row here (the right button on it)." };
+        if (around != null && !book.HasMarks(table)) return new { ok = false, message = $"'{table.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it, or mark a row here (the right button on it)." };
         Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], before?.SortColumn, before?.Descending ?? false, around));
         await Republish(doc);
         var shown = doc.Looked(book, table);

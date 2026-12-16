@@ -400,7 +400,7 @@ public sealed partial class Workbook
 
     /// <summary>
     /// Why a row of a table (as it is, or as a reader looks at it) is marked: whether a `mark at` names it (by its file
-    /// and line, or its key: such a mark is taken away from the preview), and the `mark CONDITION` lines that hold for
+    /// and line, or its key: such a mark is taken away from the preview), and the `mark where CONDITION` lines that hold for
     /// it (changed only in the book). Neither: the row is not marked.
     /// </summary>
     public (bool Named, List<MarkDecl> Conditions) WhyMarked(TableData t, int row)

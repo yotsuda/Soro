@@ -1062,7 +1062,7 @@ public class IncrementalBookTests
     public void The_rows_a_table_marks_are_a_unit_taken_while_its_marks_and_rows_stay_and_told_chunk_by_chunk()
     {
         // (DESIGN.md §11.25: the grid of a file marks the rows a book marks after every version; they were asked of every row.)
-        string book = Book.Replace("  check taxed > 0円\n", "  check taxed > 0円\n  mark taxed > 3300円\n");
+        string book = Book.Replace("  check taxed > 0円\n", "  check taxed > 0円\n  mark where taxed > 3300円\n");
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(book);
         var marked = before.MarkedRows(before.FindTable("items")!);
@@ -1092,7 +1092,7 @@ public class IncrementalBookTests
         Assert.All(told, k => Assert.Same(touched, k.Chunk));
 
         // The mark changed: found anew.
-        string other = paged.Replace("mark taxed > 3300円", "mark taxed > 5400円");
+        string other = paged.Replace("mark where taxed > 3300円", "mark where taxed > 5400円");
         var changed = desk.Calculate(other);
         Assert.Equal(Enumerable.Range(4810, 190).Prepend(2500), changed.MarkedRows(changed.FindTable("items")!));
     }
@@ -1236,7 +1236,7 @@ public class IncrementalBookTests
         // (DESIGN.md §11.48: the files table sorts its rows, so it has no chunks of its own. A table chosen from it, the
         // pivots over them and its marks are still worked out in the chunks of the file under it; after an edit, only the
         // chunk the edit touched is gone through again.)
-        string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  sort month desc\n  mark price > 5000円") +
+        string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  sort month desc\n  mark where price > 5000円") +
             "\n\ntable dear from items\n  where price > 3000円\n\npivot byQty from dear\n  rows qty\n  col n = count()\n  col most = max(price)\n";
         var desk = new Desk(Csv(5000));
         string Of(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is string kind ? kind : "";

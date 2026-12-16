@@ -963,7 +963,7 @@ public static partial class BookParser
                     // At the margin: rows of files, named by the file and the line (`mark at web.log:120, db.csv:3`).
                     book.Marks.Add(s.Read("mark", () =>
                     {
-                        const string how = "at the margin a mark names rows of files, mark at FILE:LINE, FILE:LINE, or gives one row a name, mark NAME = TABLE[\"FILE:LINE\"] (a mark by a condition stands under its table: mark CONDITION)";
+                        const string how = "at the margin a mark names rows of files, mark at FILE:LINE, FILE:LINE, or gives one row a name, mark NAME = TABLE[\"FILE:LINE\"] (a mark by a condition stands under its table: mark where CONDITION)";
                         // (`mark 失敗 at Robot.log:120`, the name before `at`: that form is not taken, as the name of a row needs
                         // the table whose columns it reads. It is said how the name is written. DESIGN.md §11.115.)
                         if (MarkNamedAt().Match(rest) is { Success: true } namedAt && namedAt.Groups[1].Value != "at")
@@ -1875,7 +1875,7 @@ public static partial class BookParser
             // and at the margin of the book: it is that row in every table that reads the file, so it is said
             // once, of no table.)
             var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
-            if (named.Count == 0) throw new SyntaxException("write: mark at \"KEY\", or mark CONDITION (a row of a file is marked at the margin of the book: mark at FILE:LINE)");
+            if (named.Count == 0) throw new SyntaxException("write: mark at \"KEY\", or mark where CONDITION (a row of a file is marked at the margin of the book: mark at FILE:LINE)");
             foreach (var one in named)
             {
                 if (LineOfFile().IsMatch(one) && one[0] != '"')
@@ -1885,7 +1885,15 @@ public static partial class BookParser
             }
             return new MarkDecl(null, named, s);
         }
-        if (rest.Length == 0) throw new SyntaxException("write: mark CONDITION (mark 内容 has \"timeout\"), or mark at \"KEY\"");
+        // `mark where CONDITION`: the rows a condition holds for, said as every other condition of a table is. (It was
+        // `mark CONDITION`: `mark 終了 = empty or …` under a table stood like `mark 途絶 = first(…)` at the margin, a
+        // name given a row, and was read so twice by those who wrote it. Soro-Lab r25 and r47, DESIGN.md §11.254.)
+        if (rest != "where" && !rest.StartsWith("where ", StringComparison.Ordinal))
+            throw new SyntaxException(rest.Length == 0
+                ? "write: mark where CONDITION (mark where 内容 has \"timeout\"), or mark at \"KEY\""
+                : $"under a table the rows a condition holds for are marked with `where`: mark where {rest}  (a row by its key: mark at \"KEY\"; a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book)");
+        rest = rest[5..].Trim();
+        if (rest.Length == 0) throw new SyntaxException("write: mark where CONDITION (mark where 内容 has \"timeout\")");
         return new MarkDecl(ExprParser.Parse(rest), [], s);
     }
 

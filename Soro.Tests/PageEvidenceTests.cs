@@ -25,7 +25,7 @@ public class PageEvidenceTests
         pair ジョブ from app
           start 開始 = 内容 has "start"
           end 終了 = 内容 has "end"
-          mark 終了 - 開始 > 6s
+          mark where 終了 - 開始 > 6s
 
         check "エラーなし" count(app where 重さ = "ERROR") = 0
 
@@ -35,7 +35,7 @@ public class PageEvidenceTests
           col 時間 : int
           - A, 5
           - B, 9
-          mark 時間 > 8
+          mark where 時間 > 8
 
         page 報告
           ```md
@@ -74,11 +74,11 @@ public class PageEvidenceTests
             ~~~
             """.Replace("\r\n", "\n"), page);
         // A row of a pair: from where it began to where it ended, both marked.
-        Assert.Contains("**app.log:4** to **app.log:8** · `ジョブ` · `mark 終了 - 開始 > 6s`", page);
+        Assert.Contains("**app.log:4** to **app.log:8** · `ジョブ` · `mark where 終了 - 開始 > 6s`", page);
         Assert.Contains("> 4  2026-12-15 10:01:00 [INFO] job B start\n  5  2026-12-15 10:01:02 [ERROR] disk full", page);
         Assert.Contains("> 8  2026-12-15 10:01:09 [INFO] job B end", page);
         // A row of no file: by its key and its cells.
-        Assert.Contains("**`予定` B** · `予定` · `mark 時間 > 8`\n\n> 名前: B · 時間: 9", page);
+        Assert.Contains("**`予定` B** · `予定` · `mark where 時間 > 8`\n\n> 名前: B · 時間: 9", page);
         // Without: the page alone.
         Assert.Equal("ジョブは 3 件。\n", CsvExport.Page(wb, wb.Decl.Pages[0]));
     }
@@ -91,7 +91,7 @@ public class PageEvidenceTests
 
             table app from app.log
               format "{時刻:datetime} [{重さ}] {内容}"
-              mark 内容 has "login"
+              mark where 内容 has "login"
 
             page 報告
               ```md
@@ -110,7 +110,7 @@ public class PageEvidenceTests
             table app from app.log
               format "{時刻:datetime} [{重さ}] {内容}"
               mask 内容
-              mark 重さ = "ERROR"
+              mark where 重さ = "ERROR"
 
             page 報告
               ```md
@@ -130,7 +130,7 @@ public class PageEvidenceTests
         var (wb, _) = Make("""
             table app from app.log
               format "{時刻:datetime} [{重さ}] {内容}"
-              mark 重さ = "ERROR"
+              mark where 重さ = "ERROR"
 
             page 報告
               ```md

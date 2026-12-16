@@ -120,7 +120,7 @@ Under `table`:
 | `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result |
 | `total COLUMN, …` | columns shown in the total row |
 | `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
-| `mark CONDITION` | the rows it holds for are bookmarked: 3.6 |
+| `mark where CONDITION` | the rows it holds for are bookmarked: 3.6 |
 | `exclude COLUMN, … where CONDITION "WHY"` | those cells of the file left out of every calculation (read as empty; an aggregate leaves them out, not SR306), shown struck through, said with why (SR273). The condition reads columns of the file of its own row. `exclude none` under a `scenario`: all used again. The file is not changed |
 | `show A, B*, *` | the columns shown, in this order (`*`: any letters; alone, all the others). Under a pivot too |
 | `hide A, B*` | columns not shown (with `show`: taken from what it gives). Under a pivot too |
@@ -469,15 +469,14 @@ number, a time or a length copied from a table.
 
 | line | where | marks |
 |---|---|---|
-| `mark CONDITION` | under a table | the rows it holds for (`mark 内容 has "timeout"`) |
+| `mark where CONDITION` | under a table | the rows it holds for (`mark where 内容 has "timeout"`) |
 | `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
 | `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on |
 | `mark at "設計"` | under a table | a row of no file, by its key |
 | `value NAME = ROW` | at the margin | a name for a row of a pivot (no file, nothing to star): `value 復帰 = first(稼働 where …)`, read as a mark is, `復帰.開始` |
 
-The same words mean two things by where they stand: `mark 重さ = "Error"` under a table marks the
-rows the condition holds for; at the margin it would name a row `重さ` (and is said, when that is a
-column).
+A condition is said with `where`, as every condition of a table is: `mark where 重さ = "Error"`.
+`mark 重さ = "Error"` names a row `重さ` at the margin, and under a table is refused.
 
 - **By a name**: `mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 =
   first(全体 where 内容 has "RegisterListenerPort timed out")`. The name is a value that is that row

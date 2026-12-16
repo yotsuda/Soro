@@ -803,7 +803,7 @@ public static partial class GridEditor
     {
         if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
         if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
-            return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark CONDITION` under the table).");
+            return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark where CONDITION` under the table).");
         // A row a named mark marks (`mark 失敗 = 全体["Robot.log:120"]`): its bookmark taken away, the name stays, as a
         // value (`value 失敗 = …`), for the texts that quote it; and a `mark at` that names it too is taken out. (Taken
         // for a row no line named, it was named again by a `mark at`, and stayed marked.)

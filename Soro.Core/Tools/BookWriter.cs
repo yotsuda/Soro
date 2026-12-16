@@ -44,7 +44,12 @@ public static partial class BookWriter
 
     // The books whose last whole text proposed was refused: what was in it is not in the file. Edits made after it to that
     // text find nothing there, and are told why (DESIGN.md §11.112).
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Refused = new(Workbook.PathComparer);
+    // The text is kept for a while: `edits` with `draft: true` change it, and the whole is proposed anew, without being
+    // sent again. (One line of 150 was wrong, and all 150 were sent a second time. Soro-Lab r48, DESIGN.md §11.254.)
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Text, DateTime At)> Refused = new(Workbook.PathComparer);
+
+    /// <summary>How long a whole text that was refused is kept, for edits to it.</summary>
+    public static TimeSpan DraftKept = TimeSpan.FromMinutes(10);
 
     // The books as this process last read or wrote them: how long each was, and when it was written. A whole text put in
     // the place of a book that is other than that, one this process never read or one changed since, is not written
@@ -64,9 +69,19 @@ public static partial class BookWriter
 
     static bool SeenAsItStands(FileInfo info) => Seen.TryGetValue(info.FullName, out var seen) && seen == (info.Length, info.LastWriteTimeUtc);
 
-    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false)
+    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false, bool draft = false)
     {
         var full = Path.GetFullPath(path);
+        // (`draft`: the edits are made in the whole text proposed last and refused, and that is proposed.)
+        if (draft)
+        {
+            if (text != null || edits is not { Count: > 0 }) return (false, "Nothing was written. `draft: true` goes with `edits`: they change the whole text proposed before and refused, which is kept for ten minutes.");
+            if (!Refused.TryGetValue(full, out var kept) || DateTime.UtcNow - kept.At > DraftKept)
+                return (false, $"Nothing was written. No whole text refused in the last ten minutes is kept for {full}: propose the whole `text` (or, of a book that is there, give `edits` without `draft`).");
+            var (edited, wrong) = Edited(kept.Text.Replace("\r\n", "\n"), edits);
+            if (edited == null) return (false, wrong!.Replace("is not in the book. Copy it exactly from soro_readBook's source", "is not in the text that was refused") + " (The edits are made in the text refused, which is kept as it was.)");
+            (text, edits) = (edited, null);
+        }
         // (Before anything is calculated: what is refused here is refused whatever the text is.)
         string over = "";
         bool fresh = false;
@@ -86,9 +101,13 @@ public static partial class BookWriter
         var (written, message) = Proposed(path, text, edits, rows, brief, fresh);
         if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;
         if (written) Refused.TryRemove(full, out _);
-        else if (text != null) Refused[full] = true;
+        else if (text != null)
+        {
+            Refused[full] = (text, DateTime.UtcNow);
+            if (text.Count(c => c == '\n') >= 20) message += "\n\nThe text is kept for ten minutes: to fix it, give `edits` with `draft: true` (each `old` found in this text), and it is proposed whole again without being sent.";
+        }
         else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
-            message += " The whole text proposed before was refused, so it was not written: the book is as it was. Propose the whole `text` again, with the fix.";
+            message += " The whole text proposed before was refused, so it was not written: the book is as it was. To change the text that was refused, give these `edits` with `draft: true`; or propose the whole `text` again, with the fix.";
         return (written, message);
     }
 
@@ -118,8 +137,21 @@ public static partial class BookWriter
         string? before = null;
         if (hasEdits)
         {
-            if (!File.Exists(path)) return (false, $"No book at {path} to edit (a book that could not be read was not written): propose its whole `text`, with the fixes.");
+            if (!File.Exists(path)) return (false, $"No book at {path} to edit (a book that could not be read was not written): propose its whole `text`, with the fixes; or, within ten minutes of a whole text refused, give these `edits` with `draft: true`, and they are made in that text.");
             before = File.ReadAllText(path).Replace("\r\n", "\n");
+            var (edited, wrong) = Edited(before, edits!);
+            if (edited == null) return (false, wrong!);
+            result = edited;
+        }
+        return Checked(path, text, result, before, hasEdits, rows, brief, fresh);
+    }
+
+    // A text with edits made in it: each `old` found in the text as it stands, and what is added put at its end (a page,
+    // before the tables). Null with what is wrong: an edit that finds nothing, or two that change the same text.
+    static (string? Text, string? Wrong) Edited(string before, IReadOnlyList<TextEdit> edits)
+    {
+        string result;
+        {
             // (Each `old` is found in the book as it stands, as the one who wrote the edits read it: not in what an edit
             // before it put there, a table added with a `sort 時刻` like one already in the book. DESIGN.md §11.108.)
             var places = new List<(int At, int Length, string New, int Edit)>();
@@ -130,9 +162,9 @@ public static partial class BookWriter
                 var replacement = edits[i].New.Replace("\r\n", "\n");
                 if (edits[i].Block is { } block)
                 {
-                    if (old.Length > 0) return (false, $"Nothing was written. Edit {i + 1}: give `block` or `old`, not both.");
+                    if (old.Length > 0) return (null, $"Nothing was written. Edit {i + 1}: give `block` or `old`, not both.");
                     if (BlockAt(before, block.Trim()) is not { } span)
-                        return (false, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page 所見` or `table タイムアウト`), or more than one does: write as much of its first line as tells it.");
+                        return (null, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page 所見` or `table タイムアウト`), or more than one does: write as much of its first line as tells it.");
                     places.Add((span.At, span.Length, replacement.Length == 0 || replacement.EndsWith('\n') ? replacement : replacement + "\n", i));
                     continue;
                 }
@@ -140,14 +172,14 @@ public static partial class BookWriter
                 if (old.Length == 0) { added.Add(replacement); continue; }
                 var found = new List<int>();
                 for (int at = before.IndexOf(old, StringComparison.Ordinal); at >= 0; at = before.IndexOf(old, at + old.Length, StringComparison.Ordinal)) found.Add(at);
-                if (found.Count == 0) return (false, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
-                if (found.Count > 1 && !edits[i].All) return (false, $"Nothing was written. Edit {i + 1}: `old` occurs {found.Count} times. Add a line around it so it occurs once, or set `all`.");
+                if (found.Count == 0) return (null, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
+                if (found.Count > 1 && !edits[i].All) return (null, $"Nothing was written. Edit {i + 1}: `old` occurs {found.Count} times. Add a line around it so it occurs once, or set `all`.");
                 places.AddRange(found.Select(at => (at, old.Length, replacement, i)));
             }
             places.Sort((a, b) => a.At.CompareTo(b.At));
             for (int k = 1; k < places.Count; k++)
                 if (places[k].At < places[k - 1].At + places[k - 1].Length)
-                    return (false, $"Nothing was written. Edits {Math.Min(places[k - 1].Edit, places[k].Edit) + 1} and {Math.Max(places[k - 1].Edit, places[k].Edit) + 1} change the same text of the book: make them one edit.");
+                    return (null, $"Nothing was written. Edits {Math.Min(places[k - 1].Edit, places[k].Edit) + 1} and {Math.Max(places[k - 1].Edit, places[k].Edit) + 1} change the same text of the book: make them one edit.");
             var written = new System.Text.StringBuilder(before.Length);
             int from = 0;
             foreach (var (at, length, replacement, _) in places) { written.Append(before, from, at - from).Append(replacement); from = at + length; }
@@ -161,6 +193,11 @@ public static partial class BookWriter
                 else result = result.TrimEnd('\n') + "\n\n" + more.Trim('\n') + "\n";
             }
         }
+        return (result, null);
+    }
+
+    static (bool Written, string Message) Checked(string path, string? text, string result, string? before, bool hasEdits, int rows, bool brief, bool fresh)
+    {
         if (!result.EndsWith('\n')) result += "\n";
 
         var full = Path.GetFullPath(path);

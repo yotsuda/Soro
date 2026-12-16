@@ -10,7 +10,7 @@ public class QuotedAboutTests
 {
     const string Log = "2026-12-01 10:00:00 [INFO] boot\n2026-12-01 10:00:05 [INFO] job a start\n2026-12-01 10:00:06 [WARN] slow\n2026-12-01 10:00:30 [INFO] idle\n"
         + "2026-12-01 10:05:00 [INFO] job b start\n2026-12-01 10:05:01 [ERROR] failed | hard\n2026-12-01 10:09:00 [INFO] bye\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  mark 重さ = \"ERROR\"\ntable 始まり from app\n  where 内容 has \"start\"\n";
+    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  mark where 重さ = \"ERROR\"\ntable 始まり from app\n  where 内容 has \"start\"\n";
 
     static string Q(Workbook wb, string text) => wb.Embed(text).Replace("\r\n", "\n").Trim();
 

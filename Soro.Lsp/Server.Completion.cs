@@ -23,7 +23,7 @@ public sealed partial class Server
         ("exclude", "cells of the file left out of every calculation, with why: exclude 二回目 where 長さ = 70cm \"数え間違い\" (shown struck through; a scenario with `exclude none` uses them again)"),
         ("places", "how many places after the point a column is shown with: places T 3 (0.900 s, 1.674 s)"),
         ("sig", "how many significant figures a column is shown with: sig 濃度 3 (52.1, 5.21, 0.0350)"),
-        ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
+        ("mark", "rows that are bookmarked: by a condition (mark where 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
         ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),

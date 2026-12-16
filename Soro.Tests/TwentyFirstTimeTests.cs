@@ -204,7 +204,12 @@ public class TwentyFirstTimeTests
         var logs = BookTools.ReadGuide("tasks:logs").Replace("\r\n", "\n");
         // (A session that read logs read through budgets and estimates for it.)
         Assert.True(logs.Length < all.Length);
-        foreach (var kept in new[] { "## Always", "## Logs: what happened", "## Logs: lines that took long", "## Presenting what you found" }) Assert.Contains(kept, logs);
+        // (Of logs in two, each one answer: whole it was 55 KB, and went to a file read in pieces. Soro-Lab r48.)
+        var later = BookTools.ReadGuide("tasks:logs2").Replace("\r\n", "\n");
+        foreach (var kept in new[] { "## Always", "## Logs: what happened", "### 3. Questions", "Read `tasks:logs2` before" }) Assert.Contains(kept, logs);
+        foreach (var kept in new[] { "### 4. Marks", "### 6. Leave a book", "## Logs: lines that took long", "## Logs: what went wrong for others", "## Presenting what you found" }) { Assert.Contains(kept, later); Assert.DoesNotContain(kept, logs); }
+        foreach (var left in new[] { "## Always", "### 3. Questions", "## Budget" }) Assert.DoesNotContain(left, later);
+        Assert.True(logs.Length < 36_000 && later.Length < 36_000, $"tasks:logs is {logs.Length} characters, tasks:logs2 {later.Length}");
         foreach (var left in new[] { "## Budget", "## An estimate", "## Putting data right" }) Assert.DoesNotContain(left, logs);
         Assert.Contains("## Budget", BookTools.ReadGuide("tasks:budget"));
         Assert.Contains("There is no task 'nothing' in the guide: the tasks are logs, measure, budget, estimate, data, presenting, handing", BookTools.ReadGuide("tasks:nothing"));

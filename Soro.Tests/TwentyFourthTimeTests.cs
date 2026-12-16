@@ -112,7 +112,7 @@ public class TwentyFourthTimeTests
         var wb = Calc("table 終わらない from ジョブ\n  where 終了 = empty\n");
         Assert.Contains("take a row by what it is, first(終わらない), last(終わらない), first(終わらない where …)", Asked(wb, "終わらない[2].開始"));
         // A mark of a condition written at the margin, where it names a row: said as that, not as a name used twice.
-        var margin = Calc("mark 重さ = \"ERROR\"\n  mark 重さ = \"ERROR\"\n".Replace("mark 重さ = \"ERROR\"\n  mark", "table 別 from app\n  mark") + "mark 重さ = \"ERROR\"\n");
+        var margin = Calc("mark 重さ = \"ERROR\"\n  mark where 重さ = \"ERROR\"\n".Replace("mark 重さ = \"ERROR\"\n  mark", "table 別 from app\n  mark") + "mark 重さ = \"ERROR\"\n");
         var said = string.Join(" | ", margin.Diagnostics.Select(d => $"{d.Code}: {d.Message}"));
         Assert.Contains("SR203: '重さ' is a column of '別', and `mark 重さ = …` at the margin (line 11) makes it the name of a row too", said);
         Assert.Contains("To mark the rows a condition holds for, write the mark under its table", said);

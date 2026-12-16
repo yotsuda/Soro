@@ -136,7 +136,7 @@ table all from app as app, web.jsonl as web, db.csv as db
   col file = file()
   col line = line()
   sort time
-  mark took >= 2s
+  mark where took >= 2s
 ```
 
 - `format` writes a line as it looks, with each column in braces. For lines a format cannot read,

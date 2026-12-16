@@ -155,7 +155,7 @@ public class SmallThingsOfMeasuringTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "p.csv"), "長さ,t1,t2\n20,a,b\n30,c,d\n");
-        var wb = new Workbook("table 振り子 from p.csv\n  col 差12 = abs(t1 - t2)\n  mark 差12 > 1\n", dir);
+        var wb = new Workbook("table 振り子 from p.csv\n  col 差12 = abs(t1 - t2)\n  mark where 差12 > 1\n", dir);
         var errors = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
         var one = Assert.Single(errors);
         Assert.Equal(2, one.Line);

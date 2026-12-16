@@ -47,6 +47,24 @@ what two reviews of the code of 0.2.0 and the trials on logs and on measurements
   first of the rows it counted is and what that row says: `= 22; the first at Robot.log:75117 (Application is
   shutting down...)`. The count alone said that it failed, not why. Of counts added up, the first of the one that
   counted any; `all(…)` says its first row the same way.
+- `[books]` **A mark by a condition is `mark where CONDITION`.** `mark where 重さ = "Error"` under a table, as every
+  other condition of a table is said. **A book that says `mark 重さ = "Error"` under a table is refused**, with the
+  line to write: it stood like `mark NAME = ROW` at the margin, a name given to a row, and was read so.
+- `[books]` **`during` a row of a pivot**: from the first of the rows the pivot's row is made of to the last, both
+  among them. Each time a service ran is a row of a pivot of `rows 区間 = runs(時刻 gap 10min)`, and `col 失敗 =
+  count(robot where 接続失敗 during 稼働)` under it is what was written meanwhile (`during first(稼働)` elsewhere).
+- `[books]` A name read as a column nobody wrote is said (SR275). A pair and a pivot put columns into the table
+  they are made from, not shown: `count(実行 where timeStamp < 開始)` in a column of a table with a `開始` of its own
+  read the `開始` that `pair ジョブ from 実行` had put into 実行, and came to 0 where 64 was right. Said where it is so,
+  with how to say either: `稼働.開始` (this row's), `実行.開始`.
+- `[books]` A claim of a page that nothing is so, `{{ check count(…) = 0 }}`, which does not hold: its finding
+  (SR264) says where the first of the rows is, as a check of the book does.
+- `[ai]` `soro_proposeBook`: a whole `text` that is refused is kept for ten minutes, and `edits` with `draft: true`
+  change it: the whole is proposed again without being sent again.
+- `[ai]` `soro_inspectFile` of a folder (or a file) outside the folders the client works in answered as an error,
+  its whole answer and the draft of a book with it: saying where a book may be written marked the call as failed.
+- `[ai]` The guide to reading logs is in two parts, each one answer: `tasks:logs` (where to begin, the tables, the
+  questions) and `tasks:logs2` (marks, what ran and what did not end, the page, presenting).
 - `[books]` In the preview, a press on the ★ of a bookmarked row (or the name by it) goes to the line of the book
   that bookmarks it: `mark NAME = …`, or the `mark at …` that says its place.
 - `[books]` So many days typed in a page are said as a length of time typed (SR270) where the words after say so:

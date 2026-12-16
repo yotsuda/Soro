@@ -65,7 +65,7 @@ public class EditsOfEachKindTests
           total qty, amount
           check "prices" price > 0
           warn qty < 5
-          mark price >= 250
+          mark where price >= 250
 
         table picked from items
           where qty > 1
@@ -650,8 +650,8 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Marks_put_in_changed_and_taken_out(string how) =>
         Start(how)
-            .Book("mark price >= 250", "mark price >= 100")
-            .Book("  mark price >= 100\n", "")
+            .Book("mark where price >= 250", "mark where price >= 100")
+            .Book("  mark where price >= 100\n", "")
             .Book("check sum(byMonth.total)", "mark at items.csv:3\n\ncheck sum(byMonth.total)")
             .File("items.csv", "r1,", "r0,2027-01-01,b,10,9,new\nr1,")                          // the marked line is another row's now
             .Book("mark at items.csv:3\n", "mark at items.csv:300\n")
@@ -740,7 +740,7 @@ public class EditsOfEachKindTests
             table app from app.log
               format "{time:datetime} [{level}] {message}"
               col n = line()
-              mark level = "ERROR"
+              mark where level = "ERROR"
 
             table all from app as app, web as web
               col time

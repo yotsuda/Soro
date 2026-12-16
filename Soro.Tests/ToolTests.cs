@@ -329,7 +329,12 @@ public class ToolTests
         Assert.StartsWith("unknown table '全体' (tables: items)", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "全体[\"a\"].twice")))).Answer);
         Assert.Contains("; there is 'items'", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "Items[\"a\"].twice")))).Answer);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.ExportTab(book, "nothing", null, false)))).Failed);
-        Assert.True((await BookTools.Marked(() => Now(() => BookTools.Outside(Path.Combine(dir, "..", "x.xlsx"), [dir])!))).Failed);
+        Assert.True((await BookTools.Marked(() => Now(() => BookTools.Refused(Path.Combine(dir, "..", "x.xlsx"), [dir])!))).Failed);
+        // (Asked only where a book may be written, of data outside the client's folders: said, and the call is no error.
+        // soro_inspectFile of a folder of logs came back as a failure, its draft of a book with it. Soro-Lab r48.)
+        var where = await BookTools.Marked(() => Now(() => BookTools.WhereToWrite(Path.Combine(dir, "..", "x.csv"), [dir])));
+        Assert.Contains("A book is written in a folder this client works in", where.Answer);
+        Assert.False(where.Failed);
     }
 
 

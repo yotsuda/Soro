@@ -91,7 +91,10 @@ public static class BookTools
     // put out here, and here alone. When the SDK takes them away this no longer compiles, and the guard is decided anew.)
 #pragma warning disable MCP9005
     static async Task<string?> OutsideRoots(McpServer server, string path, CancellationToken cancel) =>
-        await Roots(server, cancel) is { } folders ? Outside(path, folders) : null;
+        await Roots(server, cancel) is { } folders ? Refused(path, folders) : null;
+
+    /// <summary>A write refused because the path is in none of the folders: why, and the call marked an error. Null: not refused.</summary>
+    public static string? Refused(string path, IReadOnlyList<string> folders) => Outside(path, folders) is { } why ? Failed(why) : null;
 
     // The folders the client works in; null when it names none, or does not answer.
     static async Task<List<string>?> Roots(McpServer server, CancellationToken cancel)
@@ -106,7 +109,12 @@ public static class BookTools
     }
 #pragma warning restore MCP9005
 
-    /// <summary>Refused, when the path is in none of the folders (none: anywhere); else null.</summary>
+    /// <summary>
+    /// Why a path may not be written, when it is in none of the folders (none: anywhere); else null. It only says: the
+    /// call that refuses for it marks itself (<see cref="Refused"/>). (It marked the call itself, and soro_inspectFile,
+    /// which asks it to say where a book may be written, answered as an error whenever the data was outside the
+    /// client's folders: the whole answer, a draft of a book with it, came back as a failure. Soro-Lab r48.)
+    /// </summary>
     public static string? Outside(string path, IReadOnlyList<string> folders)
     {
         if (folders.Count == 0) return null;
@@ -114,7 +122,7 @@ public static class BookTools
         bool Under(string folder) => string.Equals(full, folder, Workbook.PathComparison)
             || full.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, Workbook.PathComparison);
         return folders.Any(Under) ? null
-            : Failed($"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.");
+            : $"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.";
     }
 
     /// <summary>The tasks the guide tells (`tasks:NAME`), each with the words its sections are headed by.</summary>
@@ -123,6 +131,9 @@ public static class BookTools
         ("logs", ["logs:", "presenting"]), ("measure", ["measurements", "presenting"]), ("budget", ["budget"]), ("estimate", ["estimate"]), ("data", ["putting data"]), ("presenting", ["presenting"]), ("handing", ["handing"]),
     ];
     static IEnumerable<string> TaskNames => Tasks.Select(t => t.Name);
+
+    // The section a reading of logs begins with, and the heading in it from which the second part (`tasks:logs2`) runs.
+    const string LogsBegin = "Logs: what happened", LogsLater = "### 4. ";
 
     /// <summary>The sections of the guide to writing that only logs need: in `write:logs`, and in `write` as their headings alone.</summary>
     static readonly string[] OfLogs = ["### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 "];
@@ -153,21 +164,34 @@ public static class BookTools
     /// <summary>The guide to the tasks, of one task: what stands before the first task, what holds always, and the sections of that task. Null: no such task.</summary>
     public static string? OneTask(string guide, string task)
     {
+        // (`logs` in two: what a reading begins with, up to the questions (steps 1 to 3), and `logs2`, what it goes on
+        // with (marks, what ran and did not end, the book left, lines that took long, what went wrong for others,
+        // presenting). Whole it was 55 KB, more than one answer of a tool holds: it went to a file, and was read from
+        // there in pieces. Soro-Lab r48, DESIGN.md §11.254.)
+        bool rest = task == "logs2";
+        if (rest) task = "logs";
         if (Tasks.FirstOrDefault(t => t.Name == task).Headed is not { } headed) return null;
         var kept = new System.Text.StringBuilder();
-        bool keep = true;
+        bool keep = true, later = false;
         foreach (var line in guide.Replace("\r\n", "\n").Split('\n'))
         {
             if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
                 keep = line.Contains("Always", StringComparison.OrdinalIgnoreCase) || headed.Any(h => line.Contains(h, StringComparison.OrdinalIgnoreCase));
-            if (keep) kept.Append(line).Append('\n');
+                if (task == "logs" && keep) later = !line.Contains("Always", StringComparison.OrdinalIgnoreCase) && !line.Contains(LogsBegin, StringComparison.OrdinalIgnoreCase);
+            }
+            if (task == "logs" && line.StartsWith(LogsLater, StringComparison.Ordinal)) later = true;
+            if (keep && (task != "logs" || later == rest || line.StartsWith("# ", StringComparison.Ordinal))) kept.Append(line).Append('\n');
         }
-        return kept.ToString().TrimEnd('\n') + $"\n\n(This is the part of the guide to tasks for `{task}`. The others: {string.Join(", ", TaskNames.Where(n => n != task))}; `tasks` gives all of them.)\n";
+        string others = string.Join(", ", TaskNames.Where(n => n != task));
+        return kept.ToString().TrimEnd('\n') + (task != "logs" ? $"\n\n(This is the part of the guide to tasks for `{task}`. The others: {others}; `tasks` gives all of them.)\n"
+            : rest ? $"\n\n(This is the second part of the guide to reading logs, steps 4 to 6 and after. The first, `tasks:logs`: where to begin, a table for each kind of file, one table of them all, questions. The other tasks: {others}.)\n"
+            : $"\n\n(This is the first part of the guide to reading logs: enough to write the book and ask it. **Read `tasks:logs2` before marking rows, writing a `pair` or a page**: marks, when something ran and what did not end, checks and the page, lines that took long, what went wrong for others, presenting. The other tasks: {others}; `tasks` gives all of them.)\n");
     }
 
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
     [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, fit, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. What only logs need (a log written as text, a table of several sources, `zone`, marks, `mask`, `pair`) is its part `write:logs`; `write:all` is both. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), measurements (units, a line through them), budget against actuals, an estimate and what-if, putting data right, handing a book on; `tasks:NAME` gives one task alone, and is short.")]
-    public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `write:all` (both), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs, measure, budget, estimate, data, presenting, handing.")] string part = "write")
+    public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `write:all` (both), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs (and logs2, the second part of it: marks, what ran, the page), measure, budget, estimate, data, presenting, handing.")] string part = "write")
         => Reported("soro_readGuide", () =>
     {
         string asked = part.Trim().ToLowerInvariant();
@@ -273,7 +297,7 @@ public static class BookTools
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
-    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. A `text` at the path of a book you have not read or written (or one changed since) is refused, and says so: read it, write at another path, or say `replace: true`. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
+    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. A `text` at the path of a book you have not read or written (or one changed since) is refused, and says so: read it, write at another path, or say `replace: true`. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix (a whole `text` refused so is kept for ten minutes: fix it with `edits` and `draft: true`, not by sending it again). Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
     public static async Task<string> ProposeBook(McpServer server,
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
@@ -281,6 +305,7 @@ public static class BookTools
         [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
         [Description("What the answer gives of a book that was there: `all` (the default: the tables that changed, the pages, the findings) or `findings` (the lines of the pages that are new, and the findings: for a small edit of a book you have read).")] string show = "all",
         [Description("With `text`, where a book stands that this session has not read or written: put this text in its place all the same (default false: such a book is not written over).")] bool replace = false,
+        [Description("With `edits`, after a whole `text` was refused (it could not be read): the edits are made in that text, kept for ten minutes, and the whole is proposed again without being sent (default false: the edits are made in the book as it stands).")] bool draft = false,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancel = default)
         => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
@@ -288,7 +313,7 @@ public static class BookTools
         Tell(progress);
         if (show is not ("all" or "findings")) return Failed($"`show` is `all` or `findings`, not '{show}'. Nothing was written.");
         bool created = !File.Exists(path);
-        var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings", replace: replace);
+        var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
         if (!written) return Failed(message);
         if (created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
@@ -328,7 +353,7 @@ public static class BookTools
     });
 
     [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
-    [Description("Answers a question about a book without changing it. `TABLE overview`, of a log, to begin with: who wrote and when, how often each writes and where it was silent for long against that (with the rows a silence stands between), the levels, the commonest kinds of row. `TABLE` or `TABLE where CONDITION` lists rows (明細 where 金額 > 100万円); `TABLE show COLUMN, COLUMN` with or without a condition after it lists those columns of them (明細 show 品目, 金額 where 金額 > 100万円); `sort COLUMN desc` and `top N` after it put them in order and keep so many (明細 sort 金額 desc top 10), by a column or by a name `show` gives a formula (明細 show 品目, 差 = 金額 - 予算 sort 差 desc); `at` among the columns is where each row is written (web.log:120). `TABLE marked` lists the rows the table bookmarks (`mark at web.log:120` at the margin of the book, `mark 内容 has \"timeout\"` under the table), and `TABLE marked 5` each of them with 5 rows before and after it, a * before the marked ones (★ before a row a `mark at` names, bookmarked by hand, whether or not a condition marks it too): to read what happened about an event in a log; `TABLE marked within 30s` with the rows of so long before and after each, by time (`marked before 10s after 3min`: so long before, and so long after). `TABLE around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s` (or `around 他の表.時刻 within 30s`, each of its rows a moment; `before 10s after 3min` for a window that is not the same on both sides) the rows about those times, without a mark, under each moment. `where CONDITION` goes before `marked` and `around`, to look only at the rows it keeps: `全体 where 元 != \"uia\" around 2026-11-12 14:53:22 within 30s`. `TABLE at Robot.log:69864` the row written at that line, whole as the file has it, past what a cell keeps. `TABLE show count(), most = max(ms) where CONDITION by COLUMN, COLUMN top 5` counts by those columns without changing the book (`count()` when `show` is left out; what to show comes first, as in SQL), the groups of the most rows first when `count()` is shown (else the largest of the first), or as `sort most desc` after the columns says (by the names of what is shown): where the 401s are, which files are slowest. `having CONDITION` after the columns of `by`, before `sort`, keeps the groups it holds of, by the names of what is shown (`TABLE show n = count() by COLUMN having n > 10`; a condition of the rows is `where`). `TABLE col NAME = FORMULA, NAME = FORMULA show …` gives the question columns of its own, for a formula that several of the things shown, `where` or `by` read: the columns the book would have, and the answer ends with their lines to copy into it. Anything else is an expression as in a `value` line, answered with the values it used: sum(明細.金額 where 役割 = \"実装\"), count(取引.金額 where 月 = 2027-01).")]
+    [Description("Answers a question about a book without changing it. `TABLE overview`, of a log, to begin with: who wrote and when, how often each writes and where it was silent for long against that (with the rows a silence stands between), the levels, the commonest kinds of row. `TABLE` or `TABLE where CONDITION` lists rows (明細 where 金額 > 100万円); `TABLE show COLUMN, COLUMN` with or without a condition after it lists those columns of them (明細 show 品目, 金額 where 金額 > 100万円); `sort COLUMN desc` and `top N` after it put them in order and keep so many (明細 sort 金額 desc top 10), by a column or by a name `show` gives a formula (明細 show 品目, 差 = 金額 - 予算 sort 差 desc); `at` among the columns is where each row is written (web.log:120). `TABLE marked` lists the rows the table bookmarks (`mark at web.log:120` at the margin of the book, `mark where 内容 has \"timeout\"` under the table), and `TABLE marked 5` each of them with 5 rows before and after it, a * before the marked ones (★ before a row a `mark at` names, bookmarked by hand, whether or not a condition marks it too): to read what happened about an event in a log; `TABLE marked within 30s` with the rows of so long before and after each, by time (`marked before 10s after 3min`: so long before, and so long after). `TABLE around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s` (or `around 他の表.時刻 within 30s`, each of its rows a moment; `before 10s after 3min` for a window that is not the same on both sides) the rows about those times, without a mark, under each moment. `where CONDITION` goes before `marked` and `around`, to look only at the rows it keeps: `全体 where 元 != \"uia\" around 2026-11-12 14:53:22 within 30s`. `TABLE at Robot.log:69864` the row written at that line, whole as the file has it, past what a cell keeps. `TABLE show count(), most = max(ms) where CONDITION by COLUMN, COLUMN top 5` counts by those columns without changing the book (`count()` when `show` is left out; what to show comes first, as in SQL), the groups of the most rows first when `count()` is shown (else the largest of the first), or as `sort most desc` after the columns says (by the names of what is shown): where the 401s are, which files are slowest. `having CONDITION` after the columns of `by`, before `sort`, keeps the groups it holds of, by the names of what is shown (`TABLE show n = count() by COLUMN having n > 10`; a condition of the rows is `where`). `TABLE col NAME = FORMULA, NAME = FORMULA show …` gives the question columns of its own, for a formula that several of the things shown, `where` or `by` read: the columns the book would have, and the answer ends with their lines to copy into it. Anything else is an expression as in a `value` line, answered with the values it used: sum(明細.金額 where 役割 = \"実装\"), count(取引.金額 where 月 = 2027-01).")]
     public static string Query(
         [Description("The book's absolute path (.soro).")] string path,
         [Description("`TABLE`, `TABLE where CONDITION`, `TABLE show COLUMN, COLUMN [where CONDITION]`, an expression, or several expressions with commas between them (`傾き, g, text(g, \"0.000000\")`: each answered).")] string query,
