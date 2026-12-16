@@ -27,6 +27,13 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   and `during` are. It was said by the row's number, or by two columns of the row held against the time, which left
   out a job that did not end and asked every row for every row. (`TABLE at FILE:LINE` is the row written there, as
   before.)
+- `[books]` **What one side of `and` or `or` cannot say is decided by the other, a cell that failed too**: `金額 > 100
+  and 種別 = "a"` of a row whose 金額 is no number is false where 種別 is not a, whichever is written first. It was an
+  error with the failed cell on the left and false with it on the right. **A condition that was an error on a row may
+  now be true or false there.**
+- `[books]` A condition one of whose parts fails on some row no more slows the book down: an aggregate asked for by
+  every row (`count(items where dear after at)`) went over the table for each of them once one cell of the column
+  was no number (five such cells: fifty seconds for 5,000 rows, now one).
 - `[books]` **The rows a condition keeps, by a name**: `mark 切断 = robot where 内容 has "terminated"` at the margin.
   Read as a table (`count(切断)`, `first(切断).at`, `{{ 切断 }}`), its rows starred in `robot`, and no tab of its own:
   a condition asked for once to mark a row and again to count was written twice.

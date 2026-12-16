@@ -860,7 +860,7 @@ public class RandomEditTests
               col spanOf = first(spans at at).began
               col ownSpans = count(spans where kind = this.kind at at)
               col monthsAt = count(byMonth at at)
-              col sameTime = count(items where kind = "a" at at)
+              col sameTime = count(items where dear at at)
               total qty, amount
               check price > 0
               check amount >= 0
