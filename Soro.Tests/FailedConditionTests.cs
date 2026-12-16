@@ -229,6 +229,77 @@ public class FailedConditionTests
     }
 
     [Fact]
+    public void Of_many_rows_that_failed_the_one_that_fails_for_the_row_asking_is_found_as_each_asked_would_say()
+    {
+        // A seventh of 金額 is no number, a fifth of 上限 is empty, and 組 is one of 97: which of the rows that failed
+        // fails for a row that asks is found by what is left to ask of them (DESIGN.md §11.265), not by asking each.
+        // Against the answer worked out here: a part is true, false, a failure, or unsaid (held over or under nothing).
+        const int N = 400;
+        var csv = new StringBuilder("id,時刻,種別,組,数,金額,上限\n");
+        var start = new DateTime(2027, 1, 1);
+        var (time, kind, group, n, amount, top) = (new DateTime[N], new string[N], new int[N], new int[N], new int?[N], new int?[N]);
+        for (int i = 0; i < N; i++)
+        {
+            (time[i], kind[i], group[i], n[i]) = (start.AddMinutes(i * 37 % N), "abcd"[i * 7 % 4].ToString(), i % 97, i * 11 % 17);
+            (amount[i], top[i]) = (i % 7 == 3 ? null : i * 13 % 20, i % 5 == 2 ? null : i * 3 % 19);
+            csv.Append($"r{i},{time[i]:yyyy-MM-dd HH:mm:ss},{kind[i]},{group[i]},{n[i]},{(amount[i] is { } a ? a.ToString() : "x")},{top[i]}\n");
+        }
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
+        var wb = new Workbook("table t from t.csv\n  key id\n  col 組 : int\n  col 数 : int\n  col 金額 : int\n  col 上限 : int\n"
+            + "  col A = count(where 金額 > this.数 and 組 = this.組)\n"
+            + "  col B = count(where 組 = this.組 and 金額 >= this.数 and 上限 > this.数)\n"
+            + "  col C = first(t where 金額 > this.数 and 組 = this.組).id\n"
+            + "  col D = last(t where 金額 > this.数 and 組 = this.組 after 時刻).id\n"
+            + "  col E = count(where 金額 = this.数 and 種別 = this.種別)\n"
+            + "  col G = count(where 上限 > this.上限 and 金額 > this.数 and 組 = this.組)\n"
+            + "  col H = count(where 金額 > this.数 and 種別 = \"a\" and 組 = this.組)\n", dir);
+
+        const int T = 0, F = 1, E = 2, U = 3;
+        static int Is(bool so) => so ? T : F;
+        static int All(params int[] parts) => parts.Contains(F) ? F : parts.Contains(E) ? E : parts.Contains(U) ? U : T;
+        string Count(Func<int, int> held)
+        {
+            int count = 0;
+            for (int r = 0; r < N; r++)
+            {
+                int so = held(r);
+                if (so == E) return "#SR320";
+                if (so == T) count++;
+            }
+            return count.ToString();
+        }
+        string Row(Func<int, int> held, bool last)
+        {
+            for (int i = 0; i < N; i++)
+            {
+                int r = last ? N - 1 - i : i;
+                int so = held(r);
+                if (so == E) return "#SR320";
+                if (so == T) return $"r{r}";
+            }
+            return "";
+        }
+        for (int r = 0; r < N; r++)
+        {
+            int me = r;
+            int Over(int x, bool too = false) => amount[x] is { } a ? Is(too ? a >= n[me] : a > n[me]) : E;
+            int Same(int x) => Is(group[x] == group[me]);
+            Assert.Equal(Count(x => All(Over(x), Same(x))), Cell(wb, "t", r, "A"));
+            Assert.Equal(Count(x => All(Same(x), Over(x, too: true), top[x] is { } t ? Is(t > n[me]) : U)), Cell(wb, "t", r, "B"));
+            Assert.Equal(Row(x => All(Over(x), Same(x)), last: false), Cell(wb, "t", r, "C"));
+            Assert.Equal(Row(x => All(Over(x), Same(x), Is(time[x] > time[me])), last: true), Cell(wb, "t", r, "D"));
+            Assert.Equal(Count(x => All(amount[x] is { } a ? Is(a == n[me]) : E, Is(kind[x] == kind[me]))), Cell(wb, "t", r, "E"));
+            Assert.Equal(Count(x => All(top[x] is { } t && top[me] is { } mine ? Is(t > mine) : U, Over(x), Same(x))), Cell(wb, "t", r, "G"));
+            Assert.Equal(Count(x => All(Over(x), Is(kind[x] == "a"), Same(x))), Cell(wb, "t", r, "H"));
+        }
+        // (Some of each: rows that say the failure, and rows that say a number.)
+        foreach (string column in new[] { "A", "B", "E", "G", "H" }) Assert.Contains("#SR320", Column(wb, "t", column));
+        foreach (string column in new[] { "A", "B", "G", "H" }) Assert.Contains(Column(wb, "t", column), v => v != "#SR320");
+        Assert.Contains(Column(wb, "t", "C"), v => v.StartsWith('r'));
+    }
+
+    [Fact]
     public void A_row_that_holds_nothing_finds_the_rows_that_hold_nothing_as_each_row_asked_would()
     {
         // `組 = this.組` on a row with no 組: equal to the cells that hold nothing, an empty cell and the text "" alike

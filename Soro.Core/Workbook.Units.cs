@@ -390,7 +390,21 @@ public sealed partial class Workbook
 
     // This version's unit of a key, taken or made (nothing is calculated for it that this version would not calculate):
     // null when there is none yet (a table not made yet) or it is being looked at.
+    // (Asked to see whether what a unit of the version before read is the same, before the unit itself is asked for:
+    // ahead, as Settled is. A value or a fit made for it reads what it reads now, while the tables may still be being
+    // made, where the book opened anew makes it when it is asked for: `value spanned = count(spans)`, read by a column
+    // of the table the pair `spans` is made from, said SR215 after an edit. One that meets a table not made yet is not
+    // made here (NotAhead), and there is none yet: what read it is not taken, and reads it when it is made.
+    // DESIGN.md §11.265.)
     Calc? Current(object key)
+    {
+        Interlocked.Increment(ref _ahead);
+        try { return CurrentOf(key); }
+        catch (NotMadeYet) { return null; }
+        finally { Interlocked.Decrement(ref _ahead); }
+    }
+
+    Calc? CurrentOf(object key)
     {
         switch (key)
         {

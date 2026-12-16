@@ -50,7 +50,11 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 - `[books]` Typed in the editor, a book whose column reads a pair made from its own table (`col ジョブ開始 =
   first(ジョブ at 時刻).開始`) could say of every row that the pair "is read while the tables are made" (SR215)
   after an edit, where the same book opened anew said nothing: the column was worked out ahead of the pair, to
-  see whether it had come to the same. What is worked out ahead stops at a table not made yet.
+  see whether it had come to the same. What is worked out ahead stops at a table not made yet. So of a value such
+  a column reads (`value 件数 = count(ジョブ)`).
+- `[books]` A column a tenth of whose cells failed (keys its type's table has not, cells that are no numbers), held
+  against the asking row beside something else (`count(where 金額 > this.下限 and 組 = this.組)`), no more costs
+  that tenth of the table for every row that asks (16,000 rows: nine seconds, now under one).
 - `[books]` **The rows a condition keeps, by a name**: `mark 切断 = robot where 内容 has "terminated"` at the margin.
   Read as a table (`count(切断)`, `first(切断).at`, `{{ 切断 }}`), its rows starred in `robot`, and no tab of its own:
   a condition asked for once to mark a row and again to count was written twice.

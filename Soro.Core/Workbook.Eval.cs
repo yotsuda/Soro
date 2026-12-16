@@ -1862,45 +1862,94 @@ public sealed partial class Workbook
         _someFailed = true;
     }
 
-    // The rows of a table on which the parts of a condition that read only the rows fail, none of them false, and
-    // those with a cell that failed in a column the condition holds against the row that asks (`price > this.least`
-    // of a row whose price is no number): where the whole condition may fail, whatever row asks. Once for the condition.
-    int[] FailedRows(Expr where, TableData t, Ctx ctx)
+    // The rows of a table on which a condition may fail whatever row asks: those on which a part that reads only the
+    // rows fails, and those with a cell that failed in a column the condition holds against the row that asks (`price
+    // > this.least` of a row whose price is no number); none of them a row on which a part that reads only the rows
+    // is false, where the condition is false. Once for the condition.
+    // Together by what is left to ask of them (`Rest`): on a row, the parts that read only the rows are no more to be
+    // asked (none is false there), nor a part whose column failed there, or is empty there where it is held over or
+    // under something (it cannot be said, which beside a failure is the failure): the row fails for a row that asks
+    // when every other part holds, and those are found among all the rows as ever, not asked of each row here.
+    // `Ask`: of these rows the condition is asked whole, each in turn (a part left is none of those the ways find
+    // rows by, or something on the row is neither true nor false nor a failure).
+    sealed record FailedGroup(Expr? Rest, Expr[] Bounds, int[] Rows, HashSet<int> Set, bool Ask);
+    sealed record FailedOn(int[] All, FailedGroup[] Groups);
+
+    int[] FailedRows(Expr where, TableData t, Ctx ctx) => FailedOf(where, t, ctx).All;
+
+    FailedOn FailedOf(Expr where, TableData t, Ctx ctx)
     {
         Calc? known;
         lock (_failedOn) _failedRows.TryGetValue((where, t), out known);
         if (known == null)
         {
-            List<Expr>? own = null;
-            List<Column>? held = null;
+            var parts = new List<Expr>();
+            var own = new List<Expr>();
+            // (Each part that holds a column against the row asking: which part, the column, what it is held against, and whether over or under.)
+            var held = new List<(int Part, Column Column, Expr Asked, bool Ordered)>();
+            bool pure = true;
             void Parts(Expr e)
             {
-                if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-                else if (OfItsRows(t, e, ctx)) (own ??= []).Add(e);
-                else if (e is BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } against)
-                {
-                    if (OwnColumn(t, against.Left) is { } left && OfAsker(t, against.Right)) (held ??= []).Add(left);
-                    else if (OwnColumn(t, against.Right) is { } right && OfAsker(t, against.Left)) (held ??= []).Add(right);
-                }
+                if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); return; }
+                parts.Add(e);
+                if (OfItsRows(t, e, ctx)) own.Add(e);
+                else if (e is BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } against && OwnColumn(t, against.Left) is { } left && OfAsker(t, against.Right))
+                    held.Add((parts.Count - 1, left, against.Right, against.Op != "="));
+                else if (e is BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } turned && OwnColumn(t, turned.Right) is { } right && OfAsker(t, turned.Left))
+                    held.Add((parts.Count - 1, right, turned.Left, turned.Op != "="));
+                // (A time: true or false of a row, never a failure of its own. What is wrong with it was said before: WrongMoment.)
+                else if (e is CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" }) { }
+                else pure = false;
             }
             Parts(where);
+            if (parts.Count > 62) pure = false;
             known = Remember(() =>
             {
                 Note(t.Rows);
-                var rows = new List<int>();
+                var all = new List<int>();
+                var by = new Dictionary<long, List<int>>();
                 for (int r = 0; r < t.RowCount; r++)
                 {
                     Alive();
-                    bool failed = false;
-                    if (RestOn(own, ctx.Inner(t, r), ref failed) == null || failed) { rows.Add(r); continue; }
-                    if (held != null) foreach (var column in held) if (Read(t, r, column) is ErrorValue) { rows.Add(r); break; }
+                    var on = ctx.Inner(t, r);
+                    bool no = false, fails = false, odd = false;
+                    foreach (var e in own)
+                    {
+                        var v = Eval(e, on);
+                        if (v is BoolValue { B: var so }) { if (!so) { no = true; break; } }
+                        else if (Unsaid(v)) { }
+                        else if (v is ErrorValue) fails = true;
+                        else odd = true;
+                    }
+                    if (no) continue;
+                    long gone = 0;
+                    foreach (var (part, column, _, ordered) in held)
+                    {
+                        var cell = Read(t, r, column);
+                        if (cell is ErrorValue) { fails = true; if (part < 62) gone |= 1L << part; }
+                        else if (ordered && cell is EmptyValue && part < 62) gone |= 1L << part;
+                    }
+                    if (!fails && !odd) continue;
+                    all.Add(r);
+                    long key = odd || !pure ? -1 : gone;
+                    if (!by.TryGetValue(key, out var rows)) by[key] = rows = [];
+                    rows.Add(r);
                 }
-                return rows.ToArray();
+                var groups = new List<FailedGroup>();
+                foreach (var (gone, rows) in by)
+                {
+                    if (gone < 0) { groups.Add(new(null, [], [.. rows], [], true)); continue; }
+                    var left = new List<Expr>(own);
+                    foreach (var (part, _, _, _) in held) if ((gone & 1L << part) != 0) left.Add(parts[part]);
+                    var rest = Without(where, parts, left);
+                    groups.Add(new(rest, [.. held.Where(h => h.Ordered && (gone & 1L << h.Part) == 0).Select(h => h.Asked)], [.. rows], [.. rows], false));
+                }
+                return new FailedOn([.. all], [.. groups]);
             });
             lock (_failedOn) _failedRows[(where, t)] = known;
         }
         else Recall(known);
-        return (int[])known.Made!;
+        return (FailedOn)known.Made!;
     }
 
     readonly Dictionary<(Expr Where, TableData Table), Calc> _failedRows = new();
@@ -1908,10 +1957,14 @@ public sealed partial class Workbook
     // What an aggregate comes to because its condition fails on a row: asked of every row in turn, the first row the
     // condition fails on is the answer (and of `first`, only a row before the one found; of `last`, one after it).
     // The ways that find the rows without asking each (KeptInTime, KeptByMatch, KeptByOrder, KeptByAsker, KeptAt) leave
-    // out the rows on which the parts that read only the rows fail; here those rows, and they alone, are asked the
-    // whole condition, as each row asked would be. (Those ways gave up when one row failed, and every row was asked
-    // for every row that asked, up to the one that failed: five cells of a column that were no numbers took a book
-    // of 5,000 rows from one second to fifty. Random edits, number 190; DESIGN.md §11.261.)
+    // out the rows on which the parts that read only the rows fail; here those rows, and they alone, are looked at,
+    // as each row asked would be. (Those ways gave up when one row failed, and every row was asked for every row
+    // that asked, up to the one that failed: five cells of a column that were no numbers took a book of 5,000 rows
+    // from one second to fifty. Random edits, number 190; DESIGN.md §11.261.)
+    // Which of them fails for this row that asks is found, where it can be, without asking each (FailedOf): the rows
+    // that hold all that is left to ask are found among all the rows, and those of them that are rows that failed
+    // are it. (Asked each in turn, a column a tenth of whose cells failed cost that tenth of the table for every row
+    // that asked, where what else the condition says held for few of them: DESIGN.md §11.265.)
     // `found`: the row `first` or `last` found (-1: none, or an aggregate over all of them). Null: it does not fail.
     // `also`: rows the way found to fail for this row that asks alone (what is asked of the rows found: KeptInTime, KeptAt).
     Value? FailedBefore(Expr where, Ctx ctx, TableData t, bool fromLast = false, int found = -1, List<int>? also = null)
@@ -1920,16 +1973,52 @@ public sealed partial class Workbook
         bool noted;
         lock (_failedOn) noted = _failedOn.Contains((where, t));
         if (!noted && also == null) return null;
-        int[] failed = noted ? FailedRows(where, t, ctx) : [];
-        if (also != null) failed = [.. failed.Union(also).Order()];
-        for (int i = 0; i < failed.Length; i++)
+        bool Within(int r) => found < 0 || (fromLast ? r >= found : r <= found);
+        Value? Asked(int r)
         {
-            int r = failed[fromLast ? failed.Length - 1 - i : i];
-            if (found >= 0 && (fromLast ? r < found : r > found)) break;
             Alive();
             var w = Chooses(Eval(where, ctx.Inner(t, r)));
-            if (w is ErrorValue) return w;
-            if (w is not BoolValue) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}");
+            return w is ErrorValue ? w : w is BoolValue ? null : Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}");
+        }
+        // The rows that may be the first to fail (from the end, the last): one of each group at most, and those told.
+        var may = also == null ? [] : new List<int>(also);
+        if (noted)
+            foreach (var group in FailedOf(where, t, ctx).Groups)
+            {
+                var rows = group.Rows;
+                // (Nothing left to ask: every one of them fails, whoever asks.)
+                if (group is { Ask: false, Rest: null })
+                {
+                    int end = rows[fromLast ? rows.Length - 1 : 0];
+                    if (Within(end)) may.Add(end);
+                    continue;
+                }
+                IReadOnlyList<int>? kept = null;
+                List<int>? failedOn = null;
+                // (What is held over or under nothing cannot be said, and beside a failure is the failure: asked.)
+                bool ask = group.Ask || group.Bounds.Any(asked => Eval(asked, ctx.Inner(t, -1)) is EmptyValue or ErrorValue)
+                    || (kept = Found(group.Rest!, ctx, t, out failedOn)) == null || failedOn != null || kept.Count >= rows.Length;
+                if (ask)
+                {
+                    for (int i = 0; i < rows.Length; i++)
+                    {
+                        int r = rows[fromLast ? rows.Length - 1 - i : i];
+                        if (!Within(r)) break;
+                        if (Asked(r) != null) { may.Add(r); break; }
+                    }
+                    continue;
+                }
+                int first = -1;
+                foreach (int r in kept is RowsApart apart ? apart.Found : kept!)
+                    if (group.Set.Contains(r) && Within(r) && (first < 0 || (fromLast ? r > first : r < first))) first = r;
+                if (first >= 0) may.Add(first);
+            }
+        may.Sort();
+        for (int i = 0; i < may.Count; i++)
+        {
+            int r = may[fromLast ? may.Count - 1 - i : i];
+            if (!Within(r)) continue;
+            if (Asked(r) is { } wrong) return wrong;
         }
         return null;
     }

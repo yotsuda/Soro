@@ -902,6 +902,37 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_value_looked_at_ahead_does_not_read_a_table_before_it_is_made()
+    {
+        // (DESIGN.md §11.265.) `more` reads the value `spanned`, which counts the pair made from these very rows. In the
+        // next version the pair is made again, which settles the columns of `items`: whether `more` can be taken is
+        // told by whether what it read is the same, and the value was worked out there to see, before the pair was.
+        static string Of(int low) => $$"""
+            value low = {{low}}
+            value spanned = count(spans)
+            table items from items.csv
+              col price : 円
+              col qty : int
+              col more = qty + spanned
+
+            pair spans from items
+              time day
+              start started = qty = low
+              end ended = qty = 5
+            """;
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(Of(0));
+        Same(before, desk.Fresh(Of(0)));
+        Assert.DoesNotContain(before.Diagnostics, d => d.Code == "SR215");
+
+        var after = desk.Calculate(Of(1));
+        Assert.DoesNotContain(after.Diagnostics, d => d.Code == "SR215");
+        Same(after, desk.Fresh(Of(1)));
+        Assert.Equal(desk.Fresh(Of(1)).Embed("{{ spanned }}"), after.Embed("{{ spanned }}"));
+        Same(desk.Calculate(Of(1)), desk.Fresh(Of(1)));
+    }
+
+    [Fact]
     public void A_quote_not_asked_for_in_one_version_is_taken_in_the_next()
     {
         // (DESIGN.md §11.32: a version whose preview was not shown, typed on fast, asked for no quote; the next counted every
