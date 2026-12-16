@@ -191,6 +191,13 @@
   - **確かめたこと**: 直す前の版で 6 冊の本が黙ることを CLI で見た。全テスト 1,908 件（`NamesTests` に 14 件。Debug、名前の見張りつき）。1 度目の通しで 8 件落ち、上の注意 (1)(2) を見つけた。`soro check "samples/**/*.soro"` に新しい所見は無い（終わりの悪い 5 冊は前からのもの）。ランダム編集 241〜246（81 件 × 6 回 × 24 手 = 486 回、31 分。最後の形で）は全部一致。**次は 247 から**。
   - **見ていないもの**: e2e・`Check-Xlsx`（拡張にも書き出しの式にも触っていない）、速さ（`exclude` の輪は `Chooses` が 1 つ増えただけ、`PathWrong` は頭で `[ ]` の表を 1 度見る: 単位ごとに 1 度の道）。手引きは変えていない。MCP サーバーを作り直して入れ直すまで、AI が使う版は前の読み方。
 
+- **2026-12-17、同じ日の続き: ブラウザで動く形（roadmap D2）の下調べと設計の案（DESIGN §11.272）。コードは足していない**。先に、§11.271 の最後の形で全テストを通し直した（1,908 件、0 件の失敗）。
+  - **分かったこと**（作業用のフォルダで試した。リポジトリには無い）: `Soro.Core` も言語サーバーも、コードを変えずに WebAssembly（`Microsoft.NET.Sdk.WebAssembly`、workload なし）で動く。見本の 26 冊は手元の CLI と同じ報告。サーバーは本を開く・hover・表の行・並べ替え・グリッドの保存・xlsx の書き出しまで答えた。20 万行の最初の計算は 9 秒前後で、手元の 5 倍ほど（静かな窓の数字ではない）。配る大きさは 5.1 MB（brotli）。
+  - **引っかかった所**: (1) `JsonRows` と `BookModel.ToJson` のリフレクションの JSON（設定 2 つで通る。筋は生成コード）。(2) スレッドが 1 本: 計算の間サーバーは答えず、見捨て・進み具合・solve の中止が効かない（Worker に置けば画面は固まらない）。(3) `soro-lsp` は実行ファイルなので、他のプロジェクトから読むには本体をライブラリに分ける。(4) `Soro.Charts`（SkiaSharp）は持ち込まない。
+  - **案**: 下の層（サーバーを Worker で動かす `Soro.Web`）と上の層（画面）に分ける。画面は (A) vscode.dev の拡張（今の拡張に `browser` の入口）を先に、(B) Soro だけのページは (A) で足りないと分かってから。ファイルは Worker のメモリへ写し、書いたものを書き戻す。AI（MCP）はブラウザに来ない。段取りと「分かっていないこと」は DESIGN。
+  - **利用者に聞いていること**: D2 をいま進めるか、進めるなら (A) を先でよいか。AOT を測るには `dotnet workload install wasm-tools`（手元に入れるもの）が要る。
+  - **もう一度試すとき**: `Microsoft.NET.Sdk.WebAssembly` のプロジェクトから `Soro.Lsp` を読み、`JsonSerializerIsReflectionEnabledByDefault`＝true、`ValidateExecutableReferencesMatchSelfContained`＝false、`TrimmerRootAssembly` に `Soro.Core` と `soro-lsp`。`[JSExport]` で `Server.Listen(出る流れ, 入る流れ)` を起こし（`System.IO.Pipelines` の `Pipe` 2 本）、node から `_framework/dotnet.js` を読んで文を送る。
+
 - **計測データの試用（Lab の `kits/measure`、r44・r45。DESIGN §11.184）の指摘は全部済み**（F0024 §11.185、F0039 §11.187、F0026 §11.188、F0027・F0040 §11.190、F0028 §11.201、F0029 §11.202、F0031 §11.204、F0033〜F0038 ほか）。日付が下に並ぶ線の穴は §11.241 で埋めた（時の場所に描く）。型は今も単位を換算しない（SR302 が `in` を言う）。
 
 - **Soro-Lab の `feedback/open/`**: 残りは F0018 だけ（§11.212 で入れた。実物の Slack での確認待ち: 上の「次にすること」）。
