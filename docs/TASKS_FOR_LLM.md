@@ -258,6 +258,7 @@ table 全体 from studio, robot, oidc, 実行
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Robot0.log:37245 within 30s` |
 | the rows between two rows | `robot show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them), `robot after Robot0.log:37245 before 起動失敗`; so long after one, `robot after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
+| what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at 時刻).jobId` |
 | the rows where a column changes (a version, a state) | `robot show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
@@ -265,7 +266,7 @@ table 全体 from studio, robot, oidc, 実行
 | the one value all of them have | `only(失敗.機器)` (more than one: said, SR307) |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
-  `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW` and `during ROW` are conditions
+  `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW`, `during ROW` and `at MOMENT` are conditions
   of the rows as `where` is, written as an aggregate writes them (`count(robot where … after 再起動
   before 起動失敗)`), beside `where` in any order and before `around`, `sort` and `top`: not times
   copied from an answer into `時刻 > … and 時刻 < …`. In a formula a place goes in quotes:
@@ -284,7 +285,7 @@ table 全体 from studio, robot, oidc, 実行
   this.時刻 and 発信 = "x")`. A name alone that TABLE does not have is refused, with the `this.` that
   was meant: it is never read of the asking row. "The same as this row's" is `by`, after the conditions
   (`count(edge where 関数 = "Installing" by アプリID)`); "after this row's time", `after 時刻`: what
-  stands after `after`, `before`, `during`, `around` and in `by` is the asking row's as it is, with no
+  stands after `after`, `before`, `during`, `around`, `at` and in `by` is the asking row's as it is, with no
   `this.`. A name held against itself, `アプリID = アプリID`, is refused: both are the row looked at.
   (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ from 実行` are
   columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the pivot.)
@@ -451,6 +452,13 @@ pair ジョブ from 実行
   `during` takes one row. "Never while any of them ran" is that column added up, however many times
   it ran: `check sum(稼働.接続失敗数) = 0`. (A service that writes no end is such a pivot, not a pair:
   a row of a pair that never ended runs only until the next of the pair begins.)
+- **Which of them a time is in: `at MOMENT`**, the other way round: the rows of a pair or a pivot that
+  were going on at a time (a row written then would be `during` them). The job each line of a log
+  was written in, as a column of the log: `col ジョブ = first(ジョブ at 時刻).jobId`, of its own writer
+  `first(ジョブ where 発信 = this.発信 at 時刻)`; the run a silence began in, `first(稼働 at 途絶.前)`; none
+  was running: empty, and `count(ジョブ at 時刻) = 0`. A time, or a row (by its time). Not a column
+  of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
+  the row's number.
 - **What came after one ended, before the next began: `during ROW to next`**: from its start until
   the next of the pair begins, ended or not. A timeout written thirty seconds after a job's last
   line is of that job: `col 完了待ち失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
@@ -562,10 +570,10 @@ table 全体 from "C:/Logs/**/*.log"
    shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
    and a number typed in one is said as in any line.
    **A check claims what its sentence claims**: "it stopped without a line of shutdown" is `count(robot
-   where 内容 has "shutting down" during first(稼働 where 終了 = 途絶.前)) = 0`, not `途絶.内容 has
-   "Heartbeat"`, which says what the last row was. The run is said by what it is (the one that ended
-   where the silence began; `first(稼働 where 開始 <= T and 終了 >= T)`, the one a time is in), not by
-   its number, `稼働[1]`, which is counted by eye and is another run when the log grows.
+   where 内容 has "shutting down" during first(稼働 at 途絶.前)) = 0`, not `途絶.内容 has
+   "Heartbeat"`, which says what the last row was. The run is said by what it is (`first(稼働 at
+   途絶.前)`, the one the time the silence began is in), not by its number, `稼働[1]`, which is counted
+   by eye and is another run when the log grows.
    **Rows asked for more than once** have a name: `mark 切断 = robot where 内容 has "connection was
    terminated"` at the margin, then `{{ count(切断) }}`, `{{ first(切断).at }}`,
    `{{ countDistinct(切断.時刻.date) }}`: the condition is written once, the rows are starred in `robot`,

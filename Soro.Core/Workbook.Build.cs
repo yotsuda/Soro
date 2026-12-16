@@ -1664,12 +1664,21 @@ public sealed partial class Workbook
             case MemberExpr m: return SaysThis(m.Of, @out);
             case BinaryExpr b: return SaysThis(b.Left, @out) || SaysThis(b.Right, @out);
             case CallExpr c:
-                bool moment = c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" };
+                bool moment = c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" };
                 foreach (var a in c.Args) if (SaysThis(a, moment ? @out - 1 : @out)) return true;
                 return c.IsAggregate && (SaysThis(c.Arg, @out + 1) || SaysThis(c.Where, @out + 1));
             default: return false;
         }
     }
+
+    // Whether a condition says `at MOMENT` of the rows it is asked of (not of the rows of an aggregate within it).
+    static bool SaysAt(Expr? e) => e switch
+    {
+        UnaryExpr u => SaysAt(u.Operand),
+        BinaryExpr b => SaysAt(b.Left) || SaysAt(b.Right),
+        CallExpr { IsAggregate: false } c => c is { Name: "at", Args.Count: 1 } || c.Args.Any(SaysAt),
+        _ => false,
+    };
 
     // Of those, the names with more written after them: `開始.時刻`, `表[key].列`.
     internal static IEnumerable<string> NamesWithMore(Expr e) => e switch
@@ -1889,8 +1898,9 @@ public sealed partial class Workbook
 
     // Whether a condition said of a table's columns means the same said of the file's table under it, row by row: what it
     // reads of the table is the file's columns by their names, and it reads no other row.
+    // (Not `at MOMENT`: a row of a pair is at the times it lasted, the row of the file it began with at its own.)
     static bool OfFile(Expr condition, TableData t, TableData file) =>
-        Aggregate(condition) == null && Names(condition).All(n => t.Find(n) is not { } c || Down(c) is { } to && ReferenceEquals(file.Find(n), to));
+        Aggregate(condition) == null && !SaysAt(condition) && Names(condition).All(n => t.Find(n) is not { } c || Down(c) is { } to && ReferenceEquals(file.Find(n), to));
 
     /// <summary>The column of the file's table a column of a table over it is, through the tables between (null: one calculated on the way).</summary>
     internal static Column? Down(Column c)

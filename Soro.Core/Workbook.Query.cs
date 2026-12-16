@@ -244,7 +244,7 @@ public sealed partial class Workbook
         return t.Columns.FirstOrDefault(c => !Asks(c) && Times(c)) ?? t.Columns.FirstOrDefault(c => Asks(c) && Times(c));
     }
 
-    [GeneratedRegex(@"\b(after|before|during|around)\b")]
+    [GeneratedRegex(@"\b(after|before|during|around)\b|\bat\s+[\p{L}\p{Nd}_(]")]
     private static partial Regex AsksTime();
 
     // The questions that are no formula, as the question is read and as it is checked before the book is (`Unreadable`):
@@ -507,11 +507,17 @@ public sealed partial class Workbook
         return [.. ways.Where(w => w.Length > 0)];
     }
 
+    // A question for the row written at a place, `TABLE at FILE:LINE`. Null: not one; `稼働 at 2026-11-12 14:53:22`, a
+    // time and no place (no letter before its last colon, as PlaceAsked tells them), asks for the rows that time is in.
+    static Match? WholeRowAsked(string text) =>
+        WholeRowQuery.Match(text.Trim()) is { Success: true } asked && asked.Groups[2].Value.Any(char.IsLetter)
+            && !TryDateTime($"{asked.Groups[2].Value.Trim().Trim('"')}:{asked.Groups[3].Value}", out _) ? asked : null;
+
     // `全体 at Robot.log:69864`: the row written at that line, whole, as the file has it: its line and the lines under it
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
     string? WholeRow(string text)
     {
-        if (WholeRowQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is null) return null;
+        if (WholeRowAsked(text) is not { } asked || FindTable(asked.Groups[1].Value) is null) return null;
         string said = asked.Groups[2].Value.Trim().Trim('"');
         if (!int.TryParse(asked.Groups[3].Value, out int line)) return No($"no file has a line {asked.Groups[3].Value}");
         var files = DataFiles.Where(f => Names(said, f)).ToList();
@@ -1810,7 +1816,7 @@ public sealed partial class Workbook
 
     // The words that go on to what they are said of: one of `after`, `before`, `during` after them is a name (a column
     // called `before`), not the clause.
-    static readonly HashSet<string> BeforeAName = new(StringComparer.Ordinal) { "where", "show", "and", "or", "not", "by", "has", "word", "starts", "ends", "in", "line", "any", "all", "after", "before", "during", "within", "col", "distinct", "to" };
+    static readonly HashSet<string> BeforeAName = new(StringComparer.Ordinal) { "where", "show", "and", "or", "not", "by", "has", "word", "starts", "ends", "in", "line", "any", "all", "after", "before", "during", "at", "within", "col", "distinct", "to" };
     static readonly HashSet<string> AfterAName = new(StringComparer.Ordinal) { "and", "or", "has", "starts", "ends", "in", "not", "line", "where", "show", "by", "desc", "asc" };
 
     // `robot show 時刻, 内容 after 再起動 before 起動失敗`, `全体 where 重さ >= "Warn" during 途絶`, `robot after
@@ -1822,11 +1828,11 @@ public sealed partial class Workbook
     // A place stands for its row: `after Robot0.log:37245`.
     static string InTime(string text)
     {
-        if (WholeRowQuery.IsMatch(text)) return text;
+        if (WholeRowAsked(text) != null) return text;
         int end = text.Length;
         foreach (var word in new[] { " around ", " marked ", " sort ", " top ", " having ", " overview " })
             if (TopLevel(text + " ", word) is >= 0 and var at && at < end) end = at;
-        string[] words = [" where ", " show ", " by ", " after ", " before ", " during "];
+        string[] words = [" where ", " show ", " by ", " after ", " before ", " during ", " at "];
         var hits = new List<(int At, string Word)>();
         foreach (var word in words)
             for (int at = 0; (at = TopLevel(text, word, at)) >= 0 && at < end; at++)
@@ -1842,7 +1848,7 @@ public sealed partial class Workbook
                 if ("=!<>+*/,)-".Contains(after[0]) || next.Success && AfterAName.Contains(next.Value)) continue;
                 hits.Add((at, word));
             }
-        if (!hits.Any(h => h.Word is " after " or " before " or " during ")) return text;
+        if (!hits.Any(h => h.Word is " after " or " before " or " during " or " at ")) return text;
         hits.Sort();
         var said = new List<string>();
         var parts = new List<(string Word, string Body)>();
@@ -2317,7 +2323,7 @@ public sealed partial class Workbook
             }
             return window.Length == 0 ? $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s" : TryWindow(window, "around");
         }
-        if (WholeRowQuery.IsMatch(text) || OverviewQuery.IsMatch(text.Trim())) return null;
+        if (WholeRowAsked(text) != null || OverviewQuery.IsMatch(text.Trim())) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
         if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having))
         {

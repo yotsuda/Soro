@@ -515,6 +515,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (UnitOf(step, s) is { IsNone: false } stepUnit && !stepUnit.Equals(UnitOf(cut, s))) throw No("the step is in another unit than the number");
                 return $"({To($"({value})/({by})", 9)}*({by}))";
             }
+            // (Said before what it is said of is read: of the row asking, that was "the name is not known".)
+            case CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" } inTime:
+                throw No($"the rows `{inTime.Name}` a row or a time, told by their times, have no Excel formula here");
             // Working days (DESIGN.md §11.247): WORKDAY and NETWORKDAYS with the dates of the table of `holidays`, of a
             // weekend other than Saturday and Sunday their .INTL, which says the days off Monday first.
             case CallExpr { Name: "workday" or "workdays" or "isWorkday" } work:

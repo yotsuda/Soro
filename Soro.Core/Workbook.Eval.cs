@@ -2376,20 +2376,191 @@ public sealed partial class Workbook
             atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 = empty)`), but '{outer.Formula.Slice(c.Args[0])}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: of a time, `after … before …`");
             return null;
         }
-        var of = Of(row);
+        return LastingOf(Of(row), row.Row, pair, c.Args.Count != 1, out atOnce);
+    }
+
+    // The same of a row of a pair (of a table made from one), by its place. `toNext`: until the next begins, whether
+    // this one ended or not.
+    (DateTime Began, DateTime? Ended, DateTime? Next)? LastingOf(TableData of, int row, TableData pair, bool toNext, out Value? atOnce)
+    {
+        atOnce = null;
         var (startName, endName) = (pair.Decl.PairStart!.Value.Name, pair.Decl.PairEnd!.Value.Name);
         if (of.Find(startName) is not { } startAt || of.Find(endName) is not { } endAt)
         {
             atOnce = Err("SR303", $"'{of.Name}' has not the columns '{startName}' and '{endName}' of the pair '{pair.Name}'");
             return null;
         }
-        if (Moment(Read(of, row.Row, startAt)) is not { } start) { atOnce = BoolValue.False; return null; }
-        // (`during ROW to next`: until the next begins, whether this one ended or not.)
-        if (c.Args.Count == 1 && Moment(Read(of, row.Row, endAt)) is { } end) return (start, end, null);
+        if (Moment(Read(of, row, startAt)) is not { } start) { atOnce = BoolValue.False; return null; }
+        if (!toNext && Moment(Read(of, row, endAt)) is { } end) return (start, end, null);
         var starts = Starts(pair);
         int next = Array.BinarySearch(starts, start.AddTicks(1));
         if (next < 0) next = ~next;
         return (start, null, next >= starts.Length ? null : starts[next]);
+    }
+
+    // `first(稼働 at 途絶.前)`, `first(ジョブ where 発信 = this.発信 at 時刻)`: the rows a moment is in. A row of a
+    // pair and a row of a pivot stand for a time, as `during` says it (Held), and are `at` every moment of it: a row
+    // written at that moment would be `during` them. A row of any other table is at its own time. What a line of a log
+    // was written in the middle of, and the run of a pivot something happened in, were said by the row's number
+    // (`稼働[1]`, another row when the data grow) or by a column of it held against the time. Asked for in Soro-Lab r51;
+    // DESIGN.md §11.260. (The moment is read where the formula stands: a time, or a row, by its time.)
+    Value At(CallExpr c, Ctx ctx)
+    {
+        var on = ctx;
+        while (on != null && on.Table == null) on = on.Outer;
+        if (on?.Table is not { } t) return Err("SR216", "`at` is said of the rows of a table: first(TABLE at MOMENT), the row of a pair or a pivot that time is in");
+        if (MomentAt(c, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not { } moment) return atOnce!;
+        if (Held(t, on.Row, out atOnce) is not var (began, until)) return atOnce!;
+        return BoolValue.Of(began <= moment && moment <= until);
+    }
+
+    // The moment `at MOMENT` says, in ticks. Null: none (`atOnce` false: empty, no row), or what is wrong.
+    long? MomentAt(CallExpr c, Ctx outer, out Value? atOnce)
+    {
+        atOnce = null;
+        var than = Eval(c.Args[0], outer);
+        if (than is ErrorValue) { atOnce = than; return null; }
+        if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
+        DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
+        if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(稼働 at 途絶.前)`: the row of 稼働 that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}");
+        return moment?.Ticks;
+    }
+
+    // The time a row stands for, from its first tick to its last, both of it. Of a pivot, from the first of the rows it
+    // is made of to the last; of a pair (a table made from one), from when it began to when it ended, and of one that
+    // did not end, until the next of the pair began (with none after it, without end): as `during` the row says. Of any
+    // other table, the row's own time. Null: none (`atOnce` false: a row with no time), or what is wrong.
+    (long Began, long Until)? Held(TableData t, int row, out Value? atOnce)
+    {
+        if (t.Groups != null) return Spanned(t, row, out atOnce) is var (first, last) ? (first.Ticks, last.Ticks) : null;
+        if (PairOf(t) is { } pair)
+            return LastingOf(t, row, pair, false, out atOnce) is var (start, ended, next)
+                ? (start.Ticks, ended?.Ticks ?? (next is { } following ? following.Ticks - 1 : long.MaxValue)) : null;
+        atOnce = null;
+        if (TimeOf(t) is not { } time) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `at` by"); return null; }
+        if (Moment(Read(t, row, time)) is not { } at) { atOnce = BoolValue.False; return null; }
+        return (at.Ticks, at.Ticks);
+    }
+
+    // The rows of a table in the order they began, with a tree over when they end (the latest end of each half, of
+    // each quarter, …): the rows a moment is in are found among those begun by then, going down only where one still
+    // lasts. Null: a row could not say its time.
+    sealed record RowsHeld(long[] Began, long[] Latest, int[] Rows);
+    readonly Dictionary<TableData, Calc> _held = new(ReferenceEqualityComparer.Instance);
+
+    RowsHeld? HeldRows(TableData t)
+    {
+        Calc? known;
+        lock (_held) _held.TryGetValue(t, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var all = new List<(long Began, int Row, long Until)>(t.RowCount);
+                for (int r = 0; r < t.RowCount; r++)
+                {
+                    Alive();
+                    if (Held(t, r, out var atOnce) is var (began, until)) all.Add((began, r, until));
+                    else if (atOnce is ErrorValue) return null;
+                }
+                all.Sort();
+                int size = 1;
+                while (size < all.Count) size <<= 1;
+                var latest = new long[2 * size];
+                Array.Fill(latest, long.MinValue);
+                for (int i = 0; i < all.Count; i++) latest[size + i] = all[i].Until;
+                for (int i = size - 1; i >= 1; i--) latest[i] = Math.Max(latest[2 * i], latest[2 * i + 1]);
+                return new RowsHeld([.. all.Select(a => a.Began)], latest, [.. all.Select(a => a.Row)]);
+            });
+            lock (_held) _held[t] = known;
+        }
+        else Recall(known);
+        return known.Made as RowsHeld;
+    }
+
+    // Of the rows before `upto` in the order they began, those that last until a moment or longer: their places there.
+    static void StillLasting(long[] latest, int node, int from, int to, int upto, long moment, List<int> found)
+    {
+        if (from >= upto || latest[node] < moment) return;
+        if (to - from == 1) { found.Add(from); return; }
+        int mid = (from + to) >>> 1;
+        StillLasting(latest, 2 * node, from, mid, upto, moment, found);
+        StillLasting(latest, 2 * node + 1, mid, to, upto, moment, found);
+    }
+
+    // The `at MOMENT` a condition says of its rows, beside what else it says with `and`. Null: none.
+    static CallExpr? SaidAt(Expr e) => e is BinaryExpr { Op: "and" } both ? SaidAt(both.Left) ?? SaidAt(both.Right)
+        : e is CallExpr { Name: "at", IsAggregate: false, Args.Count: 1 } at ? at : null;
+
+    // What is wrong with the `at MOMENT` of an aggregate's condition whatever row of the table is asked: a moment that
+    // is none (a text, an error), a table whose rows have no times. Said of the aggregate, once, before any row is
+    // asked. (Left to the rows, it was said only where a row got as far as the `at`, past what else the condition
+    // says: `count(ジョブ where 発信 = this.発信 at 時刻)` of a row no job is of went over every job to say 0, for
+    // every row that asked, once one cell of 時刻 was no time. Random edits, number 190.) Null: nothing, or no `at`.
+    Value? WrongAt(Expr where, Ctx ctx, TableData t)
+    {
+        if (SaidAt(where) is not { } said) return null;
+        if (t.Groups != null)
+        {
+            if (!(t.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) && TimeOf(under) != null))
+                return Err("SR216", $"a row of the pivot '{t.Name}' lasts from the first to the last of the rows it is made of, by their times, and '{t.Decl.SourceTable}' has no column of times");
+        }
+        else if (PairOf(t) is { } pair)
+        {
+            var (startName, endName) = (pair.Decl.PairStart!.Value.Name, pair.Decl.PairEnd!.Value.Name);
+            if (t.Find(startName) == null || t.Find(endName) == null) return Err("SR303", $"'{t.Name}' has not the columns '{startName}' and '{endName}' of the pair '{pair.Name}'");
+        }
+        else if (TimeOf(t) == null) return Err("SR216", $"'{t.Name}' has no column of times to tell `at` by");
+        MomentAt(said, ctx, out var atOnce);
+        return atOnce as ErrorValue;
+    }
+
+    // The rows of a table a condition keeps that says `at MOMENT` beside what else it says: found by where the moment
+    // falls among the rows in the order they began (HeldRows), not by asking every row; in the table's order. What else
+    // the condition says of the rows themselves is asked of each once for the condition, as everywhere (RestHolds);
+    // what it holds against the row that asks (`発信 = this.発信`), of the rows found. Said in a column, each row of a
+    // log asks which job it was written in: by every row of the pair, the rows of the one times the rows of the other.
+    // Null: not told so, and each row is asked, which says what there is to say: no `at`, a moment that is none, a row
+    // that cannot say its time, something else than true or false of a row.
+    IReadOnlyList<int>? KeptAt(Expr where, Ctx ctx, TableData t)
+    {
+        if (t.Key == null || SaidAt(where) is not { } said) return null;
+        List<Expr>? own = null, asked = null;
+        void Parts(Expr e)
+        {
+            if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
+            else if (ReferenceEquals(e, said)) { }
+            else if (OfItsRows(t, e, ctx)) (own ??= []).Add(e);
+            else (asked ??= []).Add(e);
+        }
+        Parts(where);
+        bool[]? holds = null;
+        if (own != null && (holds = RestHolds(where, t, own, ctx)) == null) return null;
+        if (MomentAt(said, ctx, out var atOnce) is not { } moment) return atOnce is BoolValue ? [] : null;
+        if (HeldRows(t) is not { } held) return null;
+        var found = new List<int>();
+        StillLasting(held.Latest, 1, 0, held.Latest.Length / 2, Past(held.Began, moment), moment, found);
+        var rows = new List<int>(found.Count);
+        foreach (int i in found)
+        {
+            int r = held.Rows[i];
+            if (holds != null && !holds[r]) continue;
+            bool so = true;
+            if (asked != null)
+            {
+                Alive();
+                var on = ctx.Inner(t, r);
+                foreach (var e in asked)
+                {
+                    if (Chooses(Eval(e, on)) is not BoolValue { B: var kept }) return null;
+                    if (!kept) { so = false; break; }
+                }
+            }
+            if (so) rows.Add(r);
+        }
+        rows.Sort();
+        return rows;
     }
 
     // The times of the rows a row of a pivot is made of, the first and the last (asked as a column of the pivot asks them, `min(時刻)`, and noted to whoever asks, as that is: not kept here). Null: none (`atOnce`
@@ -2400,7 +2571,7 @@ public sealed partial class Workbook
         var source = pivot.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) ? under : null;
         if (source == null || TimeOf(source) is not { } time)
         {
-            atOnce = Err("SR216", $"`during` a row of the pivot '{pivot.Name}' is told by the times of the rows it is made of, and '{pivot.Decl.SourceTable}' has no column of times");
+            atOnce = Err("SR216", $"a row of the pivot '{pivot.Name}' lasts from the first to the last of the rows it is made of, by their times, and '{pivot.Decl.SourceTable}' has no column of times");
             return null;
         }
         var of = new PathExpr([new NameSeg(time.Name)], 0, 0);
@@ -2614,6 +2785,7 @@ public sealed partial class Workbook
         if (c.Name == "formula") return FormulaOf(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
+        if (c.Name == "at" && c.Args.Count == 1) return At(c, ctx);
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
         if (c.Name == "in" && c.Args is [_, TextLit]) return InUnit(c, ctx);
         // `avg(一回目, 二回目, 三回目)`: the values written, of the row. One that is empty is left out, as a measurement
@@ -2999,7 +3171,7 @@ public sealed partial class Workbook
         // length for each row: found once, every row was told the count of the first. 2nd code review, E.)
         CallExpr { Name: "after" or "before" or "around", IsAggregate: false, Args: [var than, ..] } c =>
             than is DateLit or DateTimeLit && c.Args.Skip(1).All(within => SameForEveryRow(within, ctx)),
-        CallExpr { Name: "during", IsAggregate: false } => false,
+        CallExpr { Name: "during" or "at", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         // (What is added up of the table's own rows, `price > avg(price)`, `avg(price by kind)`, `prev(price)`: of the row
         // it is asked of and the rows about it, whatever row asks. Not of another table, whose rows may read the row that
@@ -3025,6 +3197,15 @@ public sealed partial class Workbook
     Value FirstOrLast(CallExpr c, Ctx ctx, TableData t, IReadOnlyList<int>? among = null)
     {
         Note(t.Rows);
+        // (`first(稼働 at 途絶.前)`: the rows that time is in, found by where it falls among the times they began. See
+        // KeptAt. Before the rows of a pivot are listed, which is as long as it has rows, for each row that asks; of one
+        // that says how it lists them (`sort`, `top`), those it lists, as it lists them.)
+        if (c.Where != null && WrongAt(c.Where, ctx.Amid(null), t) is { } wrong) return wrong;
+        if (among == null && c.Sort == null && c.Where != null && KeptAt(c.Where, ctx.Amid(null), t) is { } held)
+        {
+            if (Ordered(t)) held = [.. Listed(t).Where(new HashSet<int>(held).Contains)];
+            return held.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, held[c.Name == "first" ? 0 : held.Count - 1]);
+        }
         var rows = Listed(t);
         // (`by`: of those rows alone, in the same order. They come in the table's; a pivot may list its rows in another.)
         if (among != null) rows = t.Groups == null ? among : [.. rows.Where(new HashSet<int>(among).Contains)];
@@ -3544,6 +3725,8 @@ public sealed partial class Workbook
     Value? KeptWhere(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows)
     {
         if (call.Where == null) return null;
+        // (`at` a moment that is none: said once, before any row is asked. See WrongAt.)
+        if (WrongAt(call.Where, ctx, source) is { } wrong) return wrong;
         if (rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
         {
             if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
@@ -3552,6 +3735,8 @@ public sealed partial class Workbook
             rows = kept;
             return null;
         }
+        // (`count(ジョブ at 時刻)`: the rows that time is in. See KeptAt.)
+        if (rows is AllRows && KeptAt(call.Where, ctx, source) is { } held) { rows = held; return null; }
         // (`count(t before 時刻)`, `sum(ms after 開始 within 5s)`: by the times of the rows in order. See KeptInTime.)
         if (rows is AllRows && KeptInTime(call.Where, ctx, source) is { } inTime) { rows = inTime; return null; }
         // (`count(t.id where gid = mine)`, asked from another table: the rows that hold the value, from the index of the column.)

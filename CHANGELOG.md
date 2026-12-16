@@ -19,6 +19,14 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   `around` and in `by` is the asking row's as it was (`after 開始`, `by 月`); a row two aggregates out is said by its
   table's name, as before. The same in a question, in a workbook of Excel, and offered after `this.` in the editor.
 
+- `[books]` **`at MOMENT`: the rows a time is in.** Of a `pair` or a pivot, the rows that were going on then (a row
+  written at that time would be `during` them: a job from its start to its end, one that did not end until the next
+  began; a pivot's row from the first of its rows to the last); of any other table, the rows of that very time.
+  `first(稼働 at 途絶.前)` is the run a silence began in, `col ジョブ = first(ジョブ at 時刻).jobId` the job each line of
+  a log was written in, `ジョブ at 2026-11-12 14:53:22` the same asked as a question. Written where `after`, `before`
+  and `during` are. It was said by the row's number, or by two columns of the row held against the time, which left
+  out a job that did not end and asked every row for every row. (`TABLE at FILE:LINE` is the row written there, as
+  before.)
 - `[books]` **The rows a condition keeps, by a name**: `mark 切断 = robot where 内容 has "terminated"` at the margin.
   Read as a table (`count(切断)`, `first(切断).at`, `{{ 切断 }}`), its rows starred in `robot`, and no tab of its own:
   a condition asked for once to mark a row and again to count was written twice.

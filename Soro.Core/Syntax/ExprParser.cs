@@ -502,7 +502,8 @@ public sealed class ExprParser
             // among them: the question's `TABLE around MOMENT within 30s`, of the rows of an aggregate. It was written
             // twice, `any(… after 時刻 within 100ms) or any(… before 時刻 within 100ms)`, in three columns. Here alone:
             // a table and a question have `around` of their own, after their `where`. DESIGN.md §11.177.)
-            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("where"))
+            // (`at MOMENT`: the rows that time is in, the row of a pair or a pivot by what was going on then. DESIGN.md §11.260.)
+            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at") || IsWord("where"))
             {
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 where = InTime(where);
@@ -588,20 +589,21 @@ public sealed class ExprParser
     // time, not go on from a name (`before > 3`, `before has "x"`, `before.x`, `before(…)`).
     bool AtInTime(bool alone)
     {
-        if (!(IsWord("after") || IsWord("before") || IsWord("during"))) return false;
+        if (!(IsWord("after") || IsWord("before") || IsWord("during") || IsWord("at"))) return false;
         if (!alone) return true;
         var next = _tokens[Math.Min(_pos + 1, _tokens.Count - 1)];
         return next.Kind is Tok.Number or Tok.String or Tok.Date or Tok.DateTime or Tok.Month
             || next.Kind == Tok.Name && !Reserved.Contains(next.Text) && next.Text is not ("starts" or "ends" or "in" or "line");
     }
 
-    // `after ROW`, `before ROW within 2min`, `during ROW`, `during ROW to next`, where the parser stands at one: one
+    // `after ROW`, `before ROW within 2min`, `during ROW`, `during ROW to next`, `at MOMENT`, where the parser stands at one: one
     // more condition of the rows, with `and`, after what was read of them (null: nothing yet).
     Expr InTime(Expr? where)
     {
         var word = Take();
         var of = Coalesce();
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
+        if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
         if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around 時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after 時刻 - 2s before 時刻 + 5min`");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)

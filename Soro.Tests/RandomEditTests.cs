@@ -857,11 +857,21 @@ public class RandomEditTests
               col soonSum = sum(qty after at within 2h)
               col above = count(where price > avg(price by kind))
               col dearSum = sum(amount where dear)
+              col spanOf = first(spans at at).began
+              col ownSpans = count(spans where kind = this.kind at at)
+              col monthsAt = count(byMonth at at)
+              col sameTime = count(items where kind = "a" at at)
               total qty, amount
               check price > 0
               check amount >= 0
               warn qty < 7
               mark where price >= 5090
+
+            pair spans from items
+              by kind
+              time at
+              start began = qty = 0
+              end ended = qty = 5
 
             table late from items
               where month >= 2027-06
