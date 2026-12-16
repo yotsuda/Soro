@@ -130,6 +130,41 @@ public class RowsInTimeTests
         }
     }
 
+    // `after at` where the table has no column `at`: `at` is the place of the row that asks (`t.csv:12`), and a place is
+    // the moment of the row written there. Found as a time is, not by asking every row where it is: 5,000 rows whose
+    // column of times was renamed did not end (run 160 of the random edits; DESIGN.md §11.249).
+    [Fact]
+    public void Rows_after_the_place_of_the_row_asking_are_those_after_its_time()
+    {
+        var rows = Rows(6000, false);
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows).Replace("id,at,kind,n", "id,when,kind,n"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook("""
+            table t from t.csv
+              col n : int
+              col nextB = first(t where kind = "b" after at).id
+              col nextB2 = first(t where kind = "b" after when).id
+              col justBefore = count(t before at within 30s)
+              col justBefore2 = count(t before when within 30s)
+              col added = sum(n after at within 2min)
+              col added2 = sum(n after when within 2min)
+              col about = count(t around at within 1min)
+              col about2 = count(t around when within 1min)
+            """, dir);
+        var t = wb.FindTable("t")!;
+        string Cell(int r, string column) => wb.Format(wb.GetCell(t, r, t.Find(column)!)).Trim();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            // (A row with no time, named by its place, is no moment: said, as a mark of such a row is.)
+            if (rows[i].At == null) { Assert.IsType<ErrorValue>(wb.GetCell(t, i, t.Find("nextB")!)); continue; }
+            foreach (string column in new[] { "nextB", "justBefore", "added", "about" }) Assert.Equal(Cell(i, column + "2"), Cell(i, column));
+        }
+        Assert.Equal("t.csv:2", wb.PlaceName(t, 0));
+        // (Rows × rows took minutes; this takes well under a second.)
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed.TotalSeconds:0.0} s");
+    }
+
     // `count(t.id where kind = mine)` in a column of another table: the rows whose column holds what the row asking
     // holds, looked up in the index of the column. The rows asking every row keeps.
     [Fact]

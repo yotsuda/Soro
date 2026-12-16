@@ -132,12 +132,15 @@ public sealed partial class Workbook
         if (colon <= 0 || !int.TryParse(said[(colon + 1)..], out int n)) return (-1, $"'{said}' is no place: a file and its line, Robot.log:120");
         string file = said[..colon].Replace('\\', '/');
         var found = new List<(int Row, string File)>();
-        for (int r = 0; r < table.RowCount; r++)
+        var (lines, rows) = _placed.GetOrAdd(table, Placed);
+        int k = Array.BinarySearch(lines, n);
+        while (k > 0 && lines[k - 1] == n) k--;
+        for (; k >= 0 && k < lines.Length && lines[k] == n; k++)
         {
-            var (under, at, _) = Under(table, r);
-            if (under == null || RowPlace(under, at) is not var (path, line) || PlaceLine(under, path, line) != n || !Names(file, path)) continue;
-            found.Add((r, path));
+            var (under, at, _) = Under(table, rows[k]);
+            if (under != null && RowPlace(under, at) is var (path, _) && Names(file, path)) found.Add((rows[k], path));
         }
+        found.Sort((a, b) => a.Row.CompareTo(b.Row));
         return found.Select(f => f.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() switch
         {
             0 => (-1, $"no row of '{table.Name}' is at {said}: a row is named by its place as `at` gives it (a question lists it)"),
@@ -146,6 +149,26 @@ public sealed partial class Workbook
         };
     });
     readonly System.Collections.Concurrent.ConcurrentDictionary<(TableData, string), (int, string?)> _rowAt = new();
+
+    // The rows of a table by the line each is written on, the lines in order (of whichever file: the files of a line are
+    // told when one is asked). Put so once for a table: each place asked went over all its rows, and a column that names
+    // every row's own place (`first(t where … after at)`, `at` no column of the table) went over the rows for each row.
+    (int[] Lines, int[] Rows) Placed(TableData table)
+    {
+        var lines = new List<int>(table.RowCount);
+        var rows = new List<int>(table.RowCount);
+        for (int r = 0; r < table.RowCount; r++)
+        {
+            var (under, at, _) = Under(table, r);
+            if (under == null || RowPlace(under, at) is not var (path, line)) continue;
+            lines.Add(PlaceLine(under, path, line));
+            rows.Add(r);
+        }
+        var (byLine, theirs) = (lines.ToArray(), rows.ToArray());
+        Array.Sort(byLine, theirs);
+        return (byLine, theirs);
+    }
+    readonly System.Collections.Concurrent.ConcurrentDictionary<TableData, (int[] Lines, int[] Rows)> _placed = new();
 
     // The row at a place, as a time is asked of it (`around Robot0.log:37245`, `after "Robot0.log:37245"`): of the table
     // looked in, or, when it reads no such row, of the first table of the book that does (the place an overview of one

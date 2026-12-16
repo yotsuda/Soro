@@ -1563,6 +1563,13 @@ public sealed partial class Workbook
             }
             var than = Eval(said.Args[0], outer);
             if (than is EmptyValue) return [];
+            // (A place, `after "Robot0.log:37245"` or the place of the row that asks (`after at`, `at` no column): the row
+            // written there, as each row asked would find it. No such row: each row says so.)
+            if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
+            {
+                if (RowAtPlace(t, place, out _) is not { } there) return null;
+                than = there;
+            }
             DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
             if (moment is not { } at) return null;
             long within = -1;

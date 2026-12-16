@@ -32,6 +32,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[books]` An aggregate of a whole column (and `first(TABLE …)`, and the row of a group) that fails is said on
   every row that asks, `[N rows, first …]`: it named one row, whichever the calculation came to first, so a book
   edited and the same book opened anew named different rows.
+- `[books]` `after`, `before` and `around` a place (`first(t where … after "Robot0.log:37245")`, or `after at` in a
+  table with no column `at`: the place of the row that asks) written in a column went over the rows of the table for
+  every row: 6,000 rows took three minutes, and a book whose column of times `at` was renamed did not end. The rows
+  are found by their times in order, as after a time: half a second.
 - `[charts]` A line, an area or a scatter over days, times or months is drawn where each is in time: a day with no
   row is a gap as wide as it is (it was drawn as the next day), and the bottom is marked in steps of time (hours,
   days, weeks, months, years) when there are more than 12. Bars stay one beside the next.
