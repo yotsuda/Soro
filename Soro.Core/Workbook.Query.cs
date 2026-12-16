@@ -1311,6 +1311,12 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])\d[\d,]*(?:\.\d+)?\s?(?:(?:ミリ秒|秒|分|時間|週間|か月|ヶ月)(?!目|\s?の\s?\d|割)|(?:ms|s|sec|secs|seconds?|min|mins|minutes?|h|hours?|days?|weeks?)\b)")]
     private static partial Regex LengthTyped();
 
+    // So many days, where the words after say that it is a length and no day of a month: `6 日以上`, `3 日後`, `2 日ぶり`
+    // (not `12 月 13 日`, `13 日前後`; `3 日間` is said as a count). A heading said "6 日以上戻らなかった" over a sentence
+    // that quoted the same length, and nothing said it. Soro-Lab r47, DESIGN.md §11.252.
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第月-])(?<!月\s)\d[\d,]*(?:\.\d+)?\s?日(?:以上|以内|以下|後|前(?!後)|ほど|近く|余り|あまり|ぶり|半)")]
+    private static partial Regex DaysTyped();
+
     void SayTypedTimes()
     {
         if (Decl.Pages.Count == 0) return;
@@ -1344,8 +1350,8 @@ public sealed partial class Workbook
                     var counts = CountTyped().Matches(plain);
                     if (counts.Count > 0) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
                     // (Not the seconds of a time of day, which SR260 says: its digits stand after a colon.)
-                    var lengths = LengthTyped().Matches(plain);
-                    if (lengths.Count > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
+                    Match[] lengths = [.. LengthTyped().Matches(plain).Concat(DaysTyped().Matches(plain)).OrderBy(m => m.Index)];
+                    if (lengths.Length > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
                     // (Not one said already as a count or a length.)
                     if (inUnits?.Matches(plain).Where(m => !NamesARow(m) && !counts.Concat(lengths).Any(o => o.Index < m.Index + m.Length && m.Index < o.Index + o.Length)).Select(m => m.Value).ToArray() is { Length: > 0 } units)
                         measures.Add((text, i, units));
@@ -1379,7 +1385,7 @@ public sealed partial class Workbook
                 string how = timed
                     ? "between two rows, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{ TABLE show median(next(時刻) - 時刻) where … }}"
                     : "a cell, {{ TABLE[KEY].COLUMN }}; the largest of a column, {{ max(TABLE.COLUMN) }}; how far apart its values are, {{ max(TABLE.COLUMN) - min(TABLE.COLUMN) }}";
-                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows). Quote it: {how}; what a check holds something to, a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}. (Said of a number before a unit of time: 秒, 分, 時間, ms, s, min, h, days.)" + Leave("30 秒", "it times out after 30 秒"), 0);
+                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows). Quote it: {how}; what a check holds something to, a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}. (Said of a number before a unit of time: 秒, 分, 時間, 日以上, 日後, ms, s, min, h, days.)" + Leave("30 秒", "it times out after 30 秒"), 0);
                 lock (_said) _said.Add((lasting[0].Text.At, 1 + lasting[0].Line, said));
             }
             if (measures.Count > 0)

@@ -2319,9 +2319,53 @@ public sealed partial class Workbook
         if (f.Root is not BinaryExpr { Op: "=", Left: CallExpr { Name: "count" } count, Right: NumberLit { Value: 0 } } all || count.Start != all.Start || count.End != all.End) return null;
         var ctx = new Ctx(null, 0, null, f, null);
         if (Eval(count, ctx) is not NumberValue { N: > 0 and var n }) return null;
-        var first = Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx);
-        string where = first is RowValue row ? PlaceName(Of(row), row.Row) is { } place ? $", the first at {place}" : $", the first row {Quote(RowLabel(Of(row), row.Row))}" : "";
-        return $"not so of {n:0} {(n == 1 ? "row" : "rows")}{where}";
+        return $"not so of {n:0} {(n == 1 ? "row" : "rows")}{(FirstCounted(count, ctx) is { } first ? ", the first " + first : "")}";
+    }
+
+    // Of a check at the margin that nothing is so, `count(TABLE where …) = 0` (or the sum of several), which does not
+    // hold: where the first of the rows it counted is, and what that row says. (The count alone, 22, said that the
+    // check failed and not why: the rows were what a service wrote as it stopped, after the row marked as its stop,
+    // and another question had to be asked to see one. Soro-Lab r47, DESIGN.md §11.252.) Null of anything else.
+    string? FirstOfCounted(Formula f)
+    {
+        if (f.Root is not BinaryExpr { Op: "=" } nought) return null;
+        var sum = nought.Right is NumberLit { Value: 0 } ? nought.Left : nought.Left is NumberLit { Value: 0 } ? nought.Right : null;
+        if (sum == null) return null;
+        var counts = new List<CallExpr>();
+        bool Terms(Expr e)
+        {
+            if (e is BinaryExpr { Op: "+" } plus) return Terms(plus.Left) && Terms(plus.Right);
+            if (e is not CallExpr { Name: "count" } count) return false;
+            counts.Add(count);
+            return true;
+        }
+        if (!Terms(sum)) return null;
+        var ctx = new Ctx(null, 0, null, f, null);
+        foreach (var count in counts)
+            if (Eval(count, ctx) is NumberValue { N: > 0 } && FirstCounted(count, ctx) is { } first)
+                return $"the first{(counts.Count > 1 ? $" of `{f.Slice(count)}`" : "")} {first}";
+        return null;
+    }
+
+    // The first row a count counted: `at Robot.log:75117 (Application is shutting down...)`, by its place and the
+    // longest of its texts that is of words (its first line; what a row of a log says: an id of a trace is longer and
+    // has no space in it), or `row "A-3"` by its key. Null: no row. (Read inside the check: what it reads is noted
+    // to the check, which is made again when the row changes.)
+    string? FirstCounted(CallExpr count, Ctx ctx)
+    {
+        if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx) is not RowValue row) return null;
+        var of = Of(row);
+        if (PlaceName(of, row.Row) is not { } place) return $"row {Quote(RowLabel(of, row.Row))}";
+        string said = "";
+        bool words = false;
+        foreach (var c in of.Shown)
+            if (GetCell(of, row.Row, c) is TextValue text && Shown(text, c.Name, of) is var shown && shown != Masked && FirstLine(shown) is var line
+                && line.Contains(' ') && line.Length > said.Length) (said, words) = (line, true);
+        // (None of words: what the format reads last, `{内容}`, is what the line says, be it one word. Of a row of
+        // another kind, a name or a level alone tells nothing the place does not.)
+        if (!words && of.Decl.Pattern is { } pattern && PatternRows.Names(pattern) is [.., var last] && of.Find(last) is { } told
+            && GetCell(of, row.Row, told) is TextValue one && Shown(one, told.Name, of) is var shownOne && shownOne != Masked) said = FirstLine(shownOne);
+        return $"at {place}{(said.Length > 0 ? $" ({(said.Length > 80 ? said[..80] + "…" : said)})" : "")}";
     }
 
     // The pair a table is, or is made from (`table 未完 from ジョブ`): its rows are rows of the pair.

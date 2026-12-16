@@ -565,6 +565,8 @@ public sealed partial class Workbook
 
         // (`all(…)` at the margin: for how many rows it does not hold, and where the first is, not `all(…) = 2`.)
         if (t == null && failedRows.Count > 0 && Failing(check.Formula) is { } notAll) details = [notAll];
+        // (`count(TABLE where …) = 0` written out: the count, and where the first of the rows is.)
+        else if (t == null && failedRows.Count > 0 && FirstOfCounted(check.Formula) is { } firstCounted) details.Add(firstCounted);
         // (The check a compare is: how its rows agree, not `count(…) = 6`. DESIGN.md §11.248.)
         if (t == null && failedRows.Count > 0 && Tables.FirstOrDefault(c => c.Decl.IsCompare && ReferenceEquals(c.Decl.At, check.At)) is { } compare && Agreement(compare) is { Length: > 0 } agreement)
             details = [$"{agreement} (the table '{compare.Name}' has the rows: {compare.Name} where {BookParser.CompareState} != \"same\")"];

@@ -246,7 +246,7 @@ table 全体 from studio, robot, oidc, 実行
 | each writer's longest silence | `全体 show 最長 = max(next(時刻) - 時刻) by 発信` |
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
-| what came before | `last(全体 where … before 印)` |
+| what came before | `last(全体 where … before 印)`; of another table than the mark's, by the times of the two: `last(studio before 再開)` (not `where 時刻 <= 再開.時刻`) |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(robot where 一行目 starts 本文 around timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around 時刻 within 100ms)` (`時刻` is this row's; not `after … or … before …` written twice) |
@@ -320,6 +320,8 @@ table 全体 from studio, robot, oidc, 実行
   in `TABLE at FILE:LINE lines "…"`.
 - A space written in a text or a pattern finds any kind of space (a no-break space, a full-width
   one): `soro_inspectFile` says where a file holds them. `=` compares as written, and says so.
+- A `"` in a text is written twice, and `\` is a letter like any other: `内容 starts "Started """`
+  (the text `Started "`), `内容 has "path ""C:\Program Files"""`. Not `\"`, and no text in `'…'`.
 - Also `timespan`, `datetime(when, "dd/MM/yyyy HH:mm:ss")`, `number`, `hex`, `text`, `left`, `right`,
   `mid`, `leftOf(題, " - ")` and `rightOf` (before and after a mark; `leftOfLast`, `rightOfLast` by the
   last of them: the name at the end of a path. Where the mark is not, `leftOf` is the text whole
@@ -434,6 +436,11 @@ pair ジョブ from 実行
   count(全体 where 重さ >= "Error" during ジョブ)`. From its start to its end; of one that did not end,
   until the next of the pair begins, and of the last, to the end of the log. A length of time
   (`within 4min`) is a guess, and `before` a row not found finds nothing.
+  `during` takes one row. "Never while any of them ran" is the column added up: `check sum(稼働.接続失敗数
+  where 発信 = "UiPath.Service.UserHost") = 0` over `col 接続失敗数 = count(robot where 接続失敗 during
+  稼働)`, however many times it ran. (Look at the rows of the pair first: one that never wrote its
+  end runs only until the next of the pair begins, which may be seconds. Where a service writes no
+  end, two marks say when it ran: `after 起動 before 途絶`.)
 - **What came after one ended, before the next began: `during ROW to next`**: from its start until
   the next of the pair begins, ended or not. A timeout written thirty seconds after a job's last
   line is of that job: `col 完了待ち失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
@@ -539,7 +546,10 @@ table 全体 from "C:/Logs/**/*.log"
    quoted: `value 窓 = 1min`, `check … <= 窓`, `{{ 窓 }} 以内 {{ check … }}` (typed, it is SR270).
    "Never again after it": `after MARK` begins right after the mark's own row, so a mark at the
    first line of a shutdown counts the rest of the shutdown; mark the row where it was over (the
-   last line of it, or the next start).
+   last line of it, or the next start). A `count(…) = 0` that does not hold says where the first
+   of the rows is and what it says (SR401: `= 22; the first at Robot.log:75117 (Application is
+   shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
+   and a number typed in one is said as in any line.
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```

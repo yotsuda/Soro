@@ -43,6 +43,12 @@ what two reviews of the code of 0.2.0 and the trials on logs and on measurements
   table with no column `at`: the place of the row that asks) written in a column went over the rows of the table for
   every row: 6,000 rows took three minutes, and a book whose column of times `at` was renamed did not end. The rows
   are found by their times in order, as after a time: half a second.
+- `[books]` A check that nothing is so, `count(robot where … after 停止) = 0`, which does not hold says where the
+  first of the rows it counted is and what that row says: `= 22; the first at Robot.log:75117 (Application is
+  shutting down...)`. The count alone said that it failed, not why. Of counts added up, the first of the one that
+  counted any; `all(…)` says its first row the same way.
+- `[books]` So many days typed in a page are said as a length of time typed (SR270) where the words after say so:
+  `6 日以上`, `3 日後`, `2 日ぶり`. Not a day of a month (`12 月 13 日`, `13 日前後`).
 - `[books]` **On a machine with .NET 11, a book gave other answers.** Soro runs on the newest .NET a machine has,
   and .NET 11 turns a number worked out in binary into every digit of it, where .NET 10 rounds to 15: `sqrt(0.04)`
   was 0.2000000000000000111…, so `check s = stdev(t.L)` did not hold there. A root, a power that is no whole number,
