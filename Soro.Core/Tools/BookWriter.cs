@@ -24,9 +24,14 @@ public static partial class BookWriter
 
     // Where a block stands: its first line, at the margin, starts with the words given (and a blank or its end after them),
     // and it runs over the lines under it, further in or empty, but not the empty ones it ends with. Null: none, or more than one.
+    // (`page 所見 ## 2.`: a section of a page, by the start of its heading: the heading and the lines under it, as far
+    // as the next heading of its depth or less, or the end of the page's text. One sentence of a long page was changed
+    // by copying it into `old` to the letter, its wide brackets and its quotes with it. Soro-Lab r50.)
     static (int At, int Length)? BlockAt(string book, string head)
     {
         if (head.Length == 0) return null;
+        if (head.IndexOf(" #", StringComparison.Ordinal) is > 0 and var cut && head.StartsWith("page ", StringComparison.Ordinal))
+            return BlockAt(book, head[..cut].TrimEnd()) is { } page ? SectionAt(book, page, head[(cut + 1)..].Trim()) : null;
         var lines = book.Split('\n');
         (int At, int Length)? found = null;
         for (int i = 0, at = 0; i < lines.Length; at += lines[i].Length + 1, i++)
@@ -40,6 +45,32 @@ public static partial class BookWriter
             found = (at, Math.Min(end, book.Length) - at);
         }
         return found;
+    }
+
+    // Where a section of a page stands, in the page's block: null, no heading starts so, or more than one does.
+    static (int At, int Length)? SectionAt(string book, (int At, int Length) page, string heading)
+    {
+        static int Depth(string line) => line.TrimStart() is var said && said.StartsWith('#') ? said.TakeWhile(c => c == '#').Count() : 0;
+        var lines = book.Substring(page.At, page.Length).Split('\n');
+        (int At, int Length)? found = null;
+        for (int i = 0, at = page.At; i < lines.Length; at += lines[i].Length + 1, i++)
+        {
+            if (Depth(lines[i]) == 0 || !lines[i].TrimStart().StartsWith(heading, StringComparison.Ordinal)) continue;
+            if (found != null) return null;
+            int depth = Depth(lines[i]), end = at + lines[i].Length + 1;
+            for (int j = i + 1, to = end; j < lines.Length && !(Depth(lines[j]) is > 0 and var next && next <= depth) && !lines[j].TrimStart().StartsWith("```", StringComparison.Ordinal); to += lines[j].Length + 1, j++)
+                if (lines[j].Trim().Length > 0) end = to + lines[j].Length + 1;
+            found = (at, Math.Min(end, page.At + page.Length) - at);
+        }
+        return found;
+    }
+
+    // What is put in the place of a section: written at the margin, it is set as far in as the heading it replaces.
+    static string SetIn(string replacement, string book, int at)
+    {
+        string indent = new(' ', book.AsSpan(at).IndexOfAnyExcept(' '));
+        if (indent.Length == 0 || replacement.Length == 0 || char.IsWhiteSpace(replacement[0])) return replacement;
+        return string.Join("\n", replacement.Split('\n').Select(line => line.Length == 0 ? line : indent + line));
     }
 
     // The books whose last whole text proposed was refused: what was in it is not in the file. Edits made after it to that
@@ -164,7 +195,8 @@ public static partial class BookWriter
                 {
                     if (old.Length > 0) return (null, $"Nothing was written. Edit {i + 1}: give `block` or `old`, not both.");
                     if (BlockAt(before, block.Trim()) is not { } span)
-                        return (null, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page 所見` or `table タイムアウト`), or more than one does: write as much of its first line as tells it.");
+                        return (null, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page 所見` or `table タイムアウト`; a section of a page, `page 所見 ## 2.`, by the start of its heading), or more than one does: write as much of its first line as tells it.");
+                    if (block.Contains(" #", StringComparison.Ordinal)) replacement = SetIn(replacement, before, span.At);
                     places.Add((span.At, span.Length, replacement.Length == 0 || replacement.EndsWith('\n') ? replacement : replacement + "\n", i));
                     continue;
                 }

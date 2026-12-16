@@ -193,7 +193,7 @@ public sealed partial class Workbook
                     sb.AppendLine($"  time {time.Name}");
                     sb.AppendLine("  gap 前 to 後 over usual");
                     sb.AppendLine("  col 長さ = 後 - 前");
-                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = first(沈黙 where … sort 長さ desc)`; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
                 }
             }
         }

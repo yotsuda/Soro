@@ -874,6 +874,7 @@ public sealed partial class Workbook
             : n >= 5 && IsSign(text[n - 5]) && Digits(text[(n - 4)..]) ? n - 5
             : n >= 3 && IsSign(text[n - 3]) && Digits(text[(n - 2)..]) ? n - 3
             : n >= 1 && text[n - 1] == 'Z' ? n - 1
+            : n >= 3 && text[^3..] is "UTC" or "GMT" ? n - 3
             : -1;
         return at > 10 ? text[at..] : [];
 
@@ -886,10 +887,10 @@ public sealed partial class Workbook
         }
     }
 
-    // How far from UTC a zone written at the end of a time is: `Z`, `+09:00`, `+0900`, `+09`. Null: none of those.
+    // How far from UTC a zone written at the end of a time is: `Z`, `UTC`, `GMT`, `+09:00`, `+0900`, `+09`. Null: none of those.
     internal static TimeSpan? OffsetWritten(ReadOnlySpan<char> zone)
     {
-        if (zone.Length == 1 && zone[0] == 'Z') return TimeSpan.Zero;
+        if (zone is "Z" or "UTC" or "GMT") return TimeSpan.Zero;
         if (zone.Length < 3 || zone[0] is not ('+' or '-') || !int.TryParse(zone.Slice(1, 2), out int hours)) return null;
         int minutes = 0;
         if (zone.Length > 3 && !int.TryParse(zone[(zone[3] == ':' ? 4 : 3)..], out minutes)) return null;

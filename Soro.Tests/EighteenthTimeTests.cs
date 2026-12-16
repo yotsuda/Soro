@@ -55,10 +55,12 @@ public class EighteenthTimeTests
         Assert.Equal("start", Cell(some, "r", 0, "内容"));
         // Nothing kept is no table.
         Assert.Contains(new Workbook("table r from Robot.log\n  format \"{_} {_}\"\n", dir).Diagnostics, d => d.Message.Contains("name the columns of a line in braces"));
-        // A time and its zone are one column still, and only so: a zone twice, or after a time without its day, is said.
-        Assert.Contains("(?<時刻>(?:Z|UTC|GMT|[+-]", PatternRows.FromFormat("{時刻:datetime} {時刻:zone} {内容}"));
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:time} {時刻:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("a zone goes with the time written before it"));
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時刻:zone} {時刻:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("'時刻' is written 3 times"));
+        // (A time's zone is read with it, a blank after it or none: no column of its own, and no name written twice.)
+        Assert.Matches(PatternRows.FromFormat("{時刻:datetime} {内容}"), "2026-12-02 15:08:30.860 +09:00 started");
+        Assert.Equal("2026-12-02 15:08:30.860 +09:00", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30.860 +09:00 started", PatternRows.FromFormat("{時刻:datetime} {内容}")).Groups["時刻"].Value);
+        Assert.Equal("2026-12-02 15:08:30", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30 Zone opened", PatternRows.FromFormat("{時刻:datetime} {内容}")).Groups["時刻"].Value);
+        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時刻:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("a time is read with the zone written after it"));
+        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時差:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("a time is read with the zone written after it"));
     }
 
     // ---- one of the values of a group ----

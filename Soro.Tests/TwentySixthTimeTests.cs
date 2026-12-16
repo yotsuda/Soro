@@ -24,7 +24,7 @@ public class TwentySixthTimeTests
     {
         var dir = Dir(("overlay.txt", Overlay));
         // (Refused, with the words that say to write it so.)
-        var wb = new Workbook("table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} {時刻:zone} - {内容}\"\n", dir);
+        var wb = new Workbook("table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} - {内容}\"\n", dir);
         NoErrors(wb);
         Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:39"], Column(wb, "ov", "時刻"));
         Assert.Equal("Current process: javaw.exe", Column(wb, "ov", "内容")[0]);
@@ -39,7 +39,7 @@ public class TwentySixthTimeTests
     public void Sources_written_in_zones_of_their_own_are_put_in_one_zone_when_each_is_known()
     {
         var dir = Dir(("overlay.txt", Overlay), ("game.txt", Game));
-        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} {時刻:zone} - {内容}\"\ntable gp from \"game.txt\"\n  zone +09:00\n  format \"[{時刻:datetime}] {内容}\"\n";
+        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} - {内容}\"\ntable gp from \"game.txt\"\n  zone +09:00\n  format \"[{時刻:datetime}] {内容}\"\n";
         // (Two logs of one machine, one in UTC: put together by `+ 9h` written by hand, and told to say a zone they had said.)
         var wb = new Workbook(tables + "table 全体 from ov, gp\n  zone +09:00\n  col 元 = source()\n  col 時刻\n  col 内容\n  sort 時刻\n", dir);
         NoErrors(wb);
@@ -88,7 +88,7 @@ public class TwentySixthTimeTests
         Assert.Matches("table \\w+ from \"\\*\\.txt\" except \"cef_log\\.previous\\.txt\", \"cef_log\\.txt\", \"overlay_r\\.txt\", \"overlay_ui\\.txt\"\n  format \"\\[\\{時刻:datetime\\}\\] \\{内容\\}\"\n", said);
         // A browser's log, and a time with the day of the week before it and its zone after: read by their formats.
         Assert.Contains("table cef from \"cef_log*.txt\"\n  format \"[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}\"\n", said);
-        Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{時刻:datetime ddd MMM d HH:mm:ss yyyy} {時刻:zone} - {内容}\"\n", said);
+        Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{時刻:datetime ddd MMM d HH:mm:ss yyyy} - {内容}\"\n", said);
         // The table of them all: which file of the many, a column some have not as one line, a level made of a word.
         Assert.Contains("  col 元 = source()\n    ", said);
         Assert.Contains(" = stem()\n", said);

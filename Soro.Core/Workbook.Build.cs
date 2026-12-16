@@ -2635,7 +2635,7 @@ public sealed partial class Workbook
     // is left out, so that a log reads as the clock of its machine showed.
     // (Digits 0 to 9: `\d` is any digit, `１０:００` among them, and int.Parse took none but these. A cell so written ended
     // the calculation of the whole book, SR191. It is a text, as a number so written is.)
-    [GeneratedRegex(@"^([0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2})[T ]([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:[.,]([0-9]{1,9}))?)?\s*(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?$")]
+    [GeneratedRegex(@"^([0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2})[T ]([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:[.,]([0-9]{1,9}))?)?\s*(?:Z|UTC|GMT|[+-][0-9]{2}(?::?[0-9]{2})?)?$")]
     private static partial Regex DateTimeRx();
 
     internal static bool TryDateTime(string s, out DateTime t)

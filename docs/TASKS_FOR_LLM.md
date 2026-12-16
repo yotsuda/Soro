@@ -46,7 +46,8 @@ went wrong for others", after the two sections on logs.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand. How
    they are said, once at the margin of the book: `times "yyyy-MM-dd HH:mm:ss"` for a time, `spans
-   "d日h時間m分s秒"` for a length of time (19秒, 6日14時間: in the language of the page). Where
+   "d日h時間m分s秒"` for a length of time (19秒, 6日14時間: in the language of the page; with blanks,
+   `spans "d 日 h 時間 m 分 s 秒"`, 6 日 14 時間). Where
    the finding is when, or where things gather, one chart of the pivot that shows it; where it is a
    row, none.
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (rows not in the order of
@@ -140,10 +141,10 @@ table 実行 from "*_Execution.log"
   A tag that says what it is, by how it begins: `[robot-request-id={要求ID}]?` reads a tag that
   begins so (another tag at that place is left to what comes after); `[{操作}]?` holds whatever tag
   stands at its place.
-- `{_}`: read and no column (`[{_}] [{_}] {内容}`), as often as there is such a place. Any other name
-  is written once.
-- A time takes the offset written straight after it (`+09:00`); one after a blank is its zone, under
-  its name: `{時刻:datetime} {時刻:zone} [{重さ:level}]` (one column, the time with its zone).
+- `{_}`: read and no column (`[{_}] [{_}] {内容}`), as often as there is such a place. A name is
+  written once.
+- A time takes the zone written after it, a blank between or none: `{時刻:datetime} [{重さ:level}]`
+  reads `2026-12-02 15:08:30.860 +09:00 [INF]`.
 - A line the format does not read goes on the row above, in its last column (a stack trace stays
   with its error), or in the column `rest NAME` names. `line()` is the row's first line.
 - `lines "^\d{2}:\d{2}:\d{2}"` leaves out, before the format, the lines it does not find: only for
@@ -235,7 +236,7 @@ table 全体 from studio, robot, oidc, 実行
 |---|---|
 | all of the below at once, to begin with | `全体 overview` |
 | what there is, the commonest first | `全体 show count() by 元, 型 = shape(firstLine(内容))` |
-| the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = exception(内容) ?? shape(firstLine(内容))` |
+| the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = exception(内容) ?? shape(firstLine(内容))`; by the exception alone, whatever it says: `by 型 = exceptionType(内容)` |
 | where something is concentrated | `全体 where 重さ = "Error" by file() top 5` |
 | several things of each group | `全体 show count(), 最長 = max(所要) by 元, 内容 sort 最長 desc top 10` |
 | by a formula of a row | `by 日 = 時刻.date`, `by 週 = 時刻.week` (the Monday of its week), `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour` |
@@ -257,7 +258,7 @@ table 全体 from studio, robot, oidc, 実行
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Robot0.log:37245 within 30s` |
 | the rows between two rows | `robot show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them), `robot after Robot0.log:37245 before 起動失敗`; so long after one, `robot after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
-| the rows where a column changes (a version, a state) | `robot show 時刻, 発信, 版, at where 版 != prev(版 by 発信) and prev(版 by 発信) != empty` |
+| the rows where a column changes (a version, a state) | `robot show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
@@ -348,7 +349,8 @@ table 全体 from studio, robot, oidc, 実行
 **Empty cells**:
 - A row whose cell is empty is not chosen by `where` or `mark` (`ms >= 1000` skips lines with no `ms`).
 - **With `or`, the whole condition fails on that row**, the other side too: write
-  `(状態 ?? 0) >= 400 or 内容 has "ERROR/CANCELLED"`.
+  `(状態 ?? 0) >= 400 or 内容 has "ERROR/CANCELLED"`. Not `= empty`, `!= empty`, `??`, `has`: those
+  take an empty cell (`終了 = empty or 失敗 != empty` is right as it stands).
 - `max`, `min`, `median`, `percentile` pick among the cells that hold a value; `sum`, `avg` and
   `check` say an empty cell. `error = ""` holds for an empty cell.
 - `and` and `or` side by side: write the parentheses; without them, how it was read is said (SR237).
@@ -411,7 +413,7 @@ pair 沈黙 from robot
   time 時刻
   gap 前 to 後 over usual
   col 長さ = 後 - 前
-mark 途絶 = first(沈黙 where 発信 = "UiPath.Service.UserHost" sort 長さ desc)
+mark 途絶 = largest(沈黙 where 発信 = "UiPath.Service.UserHost", 長さ)
 ```
 
 - A row for each row after which its `by` wrote nothing for long: `前` its time, `後` the time of the
@@ -469,8 +471,7 @@ The rows where it does, not found by the words of a message ("Started"):
 ```
 table robot from "internal/Robot*.log"
   …
-  col 前の版 = prev(版 by 発信)
-mark 更新 = first(robot where 版 != 前の版 and 前の版 != empty after 途絶)
+mark 更新 = first(robot where changed(版 by 発信) after 途絶)
 ```
 
 **A day nothing happened** is no row of a question grouped `by`. A pivot has it, with 0:
@@ -559,6 +560,9 @@ table 全体 from "C:/Logs/**/*.log"
    of the rows is and what it says (SR401: `= 22; the first at Robot.log:75117 (Application is
    shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
    and a number typed in one is said as in any line.
+   **A check claims what its sentence claims**: "it stopped without a line of shutdown" is `count(robot
+   where 内容 has "shutting down" during 稼働[1]) = 0` (a pivot's row by its key, `稼働[1]`, or
+   `first(稼働 where 版 = "25.10.19")`), not `途絶.内容 has "Heartbeat"`, which says what the last row was.
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```
@@ -688,7 +692,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
   parts). No `text(…, "…")` around each.)
 - **A day was written by hand for "from the day after"**: `時刻 >= 2026-09-12 00:00:00`. By the row
   it is after, it holds when the data grows: `時刻.date > 最初の失敗.時刻.date`; and "the largest", by
-  `first(TABLE where … sort COLUMN desc)`, not by the day it happened to be on.
+  `largest(TABLE where …, COLUMN)`, not by the day it happened to be on.
 - **A section that ended well held the errors**: `状態 = "FAILURE"` alone missed a device that did not
   start, four times. `level "^!!!" Error, …` for the section, and the lines themselves as a table
   (`table 印行 from 節 lines "^!!!"`), counted by `shape`; what each stands under, `above("…")`.

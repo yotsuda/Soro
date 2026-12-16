@@ -292,9 +292,8 @@ table 節 from "setupapi*.log"
   what comes after. Round brackets too, `({コード})?`
   (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
   line writes, the `?` says some lines do not write them.
-- A `datetime` takes the offset written straight after it (`+09:00`). One written after a blank is
-  its zone, under its name: `{時刻:datetime} {時刻:zone}` (one column, the time with its zone).
-- Any other name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
+- A `datetime` takes the zone written after it, a blank between or none (`+09:00`, `Z`, `UTC`).
+- A name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
 - **A column of a width**, for a log written in columns: `{発信:6}` is six characters of the line,
   whatever they are, without the blanks around what they hold, and empty where they are all blanks;
   `{重さ:level 21}` the first level in twenty-one (the rest of that room is read past: to keep it,
@@ -363,8 +362,7 @@ table 全体 from app, db.csv as db
   (a log in `+09:00`, another in `Z`): without it each time is read as its own clock shows it, and
   a row of one table held against the rows of another (`after`, `before`, `around`, a comparison,
   a difference) is hours from the moment it is. That is told (SR228), not put right. In a table of
-  several sources, when the zone of each is known (written with the time,
-  `{時刻:datetime} {時刻:zone}`, or said so), their times are moved to stand in one zone even so:
+  several sources, when the zone of each is known (written with the time, or said so), their times are moved to stand in one zone even so:
   the table's (`zone +09:00` under it), else the book's, else its first source's. A source whose
   zone is not known is not moved, and is told: say its zone under its table.
 - For logs of several applications looked at by time: `sort` under it.
@@ -450,7 +448,7 @@ number, a time or a length copied from a table.
   cell of many lines is its first line, with how many more. What only cuts a column
   (`left(firstLine(内容), 150)`) is headed by the column's name.
 - **A length of time** is said by its two largest parts, the smaller rounded: `41ms`, `31s`,
-  `5min 24s`, `6d 14h`. `spans "d日h時間m分s秒"` at the margin gives the words (`5分24秒`).
+  `5min 24s`, `6d 14h`. `spans "d日h時間m分s秒"` at the margin gives the words (`5分24秒`; `"d 日 h 時間 m 分 s 秒"`: `5 分 24 秒`).
   `text(x, "…")` says one another way, to the nearest of the smallest part written.
 - **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time typed to its second
@@ -544,7 +542,7 @@ Of a few marks or moments, the rows of each come under it.
 | `hex(t)` | the number a text writes in hex: `0x00000103` and `103h` are 259. A code stays a text, as the log writes it, and is compared as a number: `hex(コード) = 0x103`, `hex(コード) >= 0xe0000000` (a number is written in hex so) |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
-| `exception(t)` | the first exception a text names, with what it says on its line: `System.TimeoutException: Connect timed out` |
+| `exception(t)`, `exceptionType(t)` | the first exception a text names, with what it says on its line, `System.TimeoutException: Connect timed out` (an assembly by its name, no `Version=…`); and alone, `System.TimeoutException` |
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
@@ -554,7 +552,8 @@ Of a few marks or moments, the rows of each come under it.
 | `first(TABLE where … during ROW to next)` | from the row's start until the next of the pair begins, ended or not: what came after a job ended and before the next one |
 | `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before` and `during` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes too, and `全体 around Robot0.log:37245 within 30s` |
 | `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME "…" all(稼働 where 発信 = "x", any(全体 where 元 = "studio" before 開始 within 1min))` (`before 開始` is of the row asking; inside the inner condition its column is `this.開始`). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says for how many rows, and where the first is (`✗ (not so of 2 rows, the first at app.log:4)`). Not `内容 has any (…)`, which is of texts |
-| `first(TABLE where … sort 所要 desc)`, `last(TABLE sort 所要)` | the row of the most (the least: without `desc`) by a column: "the one that took longest", named by what it is, not by a day written by hand |
+| `largest(TABLE where …, 所要)`, `smallest(TABLE, 所要)` | the row whose column is the largest (the smallest): "the one that took longest", named by what it is, not by a day written by hand |
+| `changed(版 by 発信)` | whether the value is another than on the row before that has one (of the same 発信): the rows a version, a state changes at. The first row with a value is no change |
 | `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |
 | `min(TABLE.COLUMN where …)`, `min((TABLE where …).COLUMN)` | an aggregate of the rows a condition keeps, written either way (the second as `around` takes its moments) |
 | `first(COLUMN)`, `last(COLUMN)` | a value: that of the first, or the last, row of a group (a pivot's `col 版 = first(版)`; `last(版 sort 時刻)`) |
@@ -595,7 +594,7 @@ pair ジョブ from 実行
   ended, what it came to), empty where none does: `col 秒 = end.totalExecutionTimeInSeconds`.
 - Ends with nothing begun before them are in no row, and are counted (SR262).
 - Of a `gap`: the row is the last before the silence, and `end.COLUMN` is of the row after it. The
-  longest of a writer, named: `mark 途絶 = first(沈黙 where 発信 = "…" sort 長さ desc)` with `col 長さ =
+  longest of a writer, named: `mark 途絶 = largest(沈黙 where 発信 = "…", 長さ)` with `col 長さ =
   後 - 前` under the pair; then `途絶.後`, `count(全体 where … during 途絶)`.
 
 ### 3.10 `compare`
@@ -666,7 +665,7 @@ without a type takes the narrowest one all its cells fit.
 - Working days: `workday(日付, 3)` (as WORKDAY), `workdays(開始, 終了)` (both counted), `isWorkday(時刻)`; off are `weekend sat, sun` (so when not said) and the dates of `holidays 祝日` at the margin, none guessed.
 - Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `時刻.date = 2026-12-04`; several: `時刻.date in (2026-12-04, 2026-12-05)`; a span: `時刻 >= 2026-12-04 and 時刻 < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
 - A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
-- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, so a pivot may be named as the column it groups by). **In what an aggregate reads of each row (EXPRESSION, CONDITION), a name alone is a column of those rows or a value of the book; a column of the row the formula stands on is `this.COLUMN`**: `sum(金額 where 月 <= this.月)` (a running total), `count(実行 where 時刻 < this.開始)`, `first(価格表 where 下限 <= this.数量 sort 下限 desc).単価`. A name alone that those rows do not have is refused, not read of the asking row. Not after `after`/`before`/`during`/`around` nor in `by`: those are of the asking row as they stand (`after 開始`, `by 月`). Outside an aggregate there is no `this.`; a row two aggregates out is `TABLE.COLUMN`:
+- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, so a pivot may be named as the column it groups by). **In what an aggregate reads of each row (EXPRESSION, CONDITION), a name alone is a column of those rows or a value of the book; a column of the row the formula stands on is `this.COLUMN`**: `sum(金額 where 月 <= this.月)` (a running total), `count(実行 where 時刻 < this.開始)`, `largest(価格表 where 下限 <= this.数量, 下限).単価`. A name alone that those rows do not have is refused, not read of the asking row. Not after `after`/`before`/`during`/`around` nor in `by`: those are of the asking row as they stand (`after 開始`, `by 月`). Outside an aggregate there is no `this.`; a row two aggregates out is `TABLE.COLUMN`:
   - `avg(一回目, 二回目, 三回目)`: given two values or more, an aggregate (`sum`, `avg`, `min`, `max`, `median`,
     `stdev`, `stdevp`, `var`, `varp`, `product`, `countn`) is of those values of the row, as a calculator takes them:
     what is empty is left out (a measurement not made), and `countn(…)` says how many were there; none at all is

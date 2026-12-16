@@ -1724,7 +1724,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum count avg", Labels(table));
         // (Last, `this`: the row that asks, where an aggregate reads other rows.)
         Assert.EndsWith("limit byNote this", Labels(table));
         Assert.Contains(("this", "this.", true), table);
@@ -1742,7 +1742,7 @@ public class LspTests
 
         // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
         var pivot = await At("  col total = ");
-        Assert.StartsWith("sum count avg max min median only product countn countDistinct stdev stdevp var varp cumsum prev next rank percentile note id price twice more if round", Labels(pivot));
+        Assert.StartsWith("sum count avg max min median only product countn countDistinct stdev stdevp var varp cumsum prev next changed rank percentile note id price twice more if round", Labels(pivot));
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.
@@ -1751,7 +1751,7 @@ public class LspTests
         Assert.StartsWith("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum", Labels(await At("check ")));
+        Assert.StartsWith("if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote", Labels(await At("check ")));
         Assert.Equal(Labels(await At("check ")), Labels(await At("warn ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));

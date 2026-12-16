@@ -103,11 +103,12 @@ public static partial class PatternRows
     {
         static string Of(string type) => type switch
         {
-            // (Its offset only when written straight after it, `+09:00` or `Z`; and taken whole, never given back: a
-            // line is read as every other line is. One written after a blank is said so: `{時刻:datetime} {時刻:zone}`.)
-            "datetime" => @"(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)",
-            // (The zone of a time written apart from it, under the time's name: the two are one column, DESIGN.md §11.107.)
-            "zone" => @"(?:Z|UTC|GMT|[+-]\d{2}:?\d{2})",
+            // (With the zone written after it, `+09:00`, `Z`, `UTC`, straight after it or a blank after: a time's zone is
+            // of the time, one column. Taken whole, never given back: a line is read as every other line is. It was
+            // written apart under the time's name, `{時刻:datetime} {時刻:zone}`, the one name a format wrote twice.
+            // DESIGN.md §11.258.)
+            "datetime" => @"(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?" + ZoneAfter + ")",
+            "zone" => throw new Syntax.SyntaxException("a time is read with the zone written after it, a blank between them or none: {時刻:datetime} alone reads `2026-12-02 15:08:30.860 +09:00` (there is no column of a zone)"),
             "date" => @"\d{4}[-/]\d{2}[-/]\d{2}",
             "time" => @"\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?",
             "int" => @"[+-]?\d+",
@@ -120,8 +121,9 @@ public static partial class PatternRows
             "level" => @"[A-Za-z]+",
             // (A time written another way than Soro reads one, by how it is written: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
             // `{時刻:datetime MMM d HH:mm:ss}`. Read by that, and kept as a time is written. DESIGN.md §11.148.)
-            _ when type.StartsWith("datetime ", StringComparison.Ordinal) => "(?>" + StampShape(type["datetime ".Length..].Trim()) + ")",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, hex, text, zone, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
+            // (Its zone after it too, where how it is written says none: `{時刻:datetime MMM d HH:mm:ss yyyy}` of `… 2026 UTC`.)
+            _ when type.StartsWith("datetime ", StringComparison.Ordinal) && type["datetime ".Length..].Trim() is var how => "(?>" + StampShape(how) + (how.Contains('z') ? "" : ZoneAfter) + ")",
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, hex, text, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
@@ -144,19 +146,13 @@ public static partial class PatternRows
         }
         if (written.Length > 0) parts.Add((null, written.ToString()));
         if (!parts.Any(p => p.Name is not (null or Unkept))) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{時刻:datetime} {内容}\"");
-        // A name is one column, written once. But for a time and its zone, `{時刻:datetime} {時刻:zone}`, which are read
-        // together as one (DESIGN.md §11.107). Any other name written twice was read so too, without a word: `[{x}] [{x}]`
+        // A name is one column, written once. Written twice, what was read was put together without a word: `[{x}] [{x}]`
         // of `[UiPath.Oidc] [22.10.3.0]` made x `UiPath.Oidc22.10.3.0`. It is said; what is read and not kept is `{_}`,
         // as often as it is written (DESIGN.md §11.126).
         foreach (var twice in parts.Where(p => p.Name is not (null or Unkept)).GroupBy(p => p.Name).Where(g => g.Count() > 1))
         {
-            var types = twice.Select(p => p.Text).ToList();
-            // (A time written its own way, `{時刻:datetime MMM d HH:mm:ss yyyy} {時刻:zone}`, has its zone so too: it was
-            // refused with the words that say to write it so. DESIGN.md §11.149.)
-            if (types is not [var time, "zone"] || time != "datetime" && !time.StartsWith("datetime ", StringComparison.Ordinal))
-                throw new Syntax.SyntaxException(types.Contains("zone")
-                    ? $"'{twice.Key}' is written {types.Count} times in the format: a zone goes with the time written before it, once, {{{twice.Key}:datetime}} {{{twice.Key}:zone}}"
-                    : $"'{twice.Key}' is written {types.Count} times in the format, and a name is one column: give each its own ({{{twice.Key}}}, {{{twice.Key}2}}), or write {{{Unkept}}} for what is read and not kept");
+            if (twice.Any(p => p.Text == "zone")) _ = Of("zone");
+            throw new Syntax.SyntaxException($"'{twice.Key}' is written {twice.Count()} times in the format, and a name is one column: give each its own ({{{twice.Key}}}, {{{twice.Key}2}}), or write {{{Unkept}}} for what is read and not kept");
         }
         int last = parts.FindLastIndex(p => p.Name != null);
         // (`[{操作}]?`: a tag that some lines write and others do not, with the blanks before it: empty where it is not.
@@ -253,6 +249,10 @@ public static partial class PatternRows
         while (shorter.Count > 0) rx.Append(shorter.Pop());
         return rx.ToString();
     }
+
+    // The zone a time is written with, after it: `+09:00`, `-0500`, `Z`, `UTC`, `GMT`, a blank before it or none. Not the
+    // start of a word or of a number that goes on (`Zone …`, `+12345`).
+    const string ZoneAfter = @"(?:[ \t]?(?:(?:Z|UTC|GMT)(?![A-Za-z0-9_])|[+-]\d{2}:?\d{2}(?![\d:.])))?";
 
     static readonly Regex TagKey = new(@"^[A-Za-z][A-Za-z0-9_.-]*=", RegexOptions.CultureInvariant);
 
@@ -715,7 +715,7 @@ public static partial class PatternRows
         }
     }
 
-    // Whether a pattern may find a group more than once on a line: its name written twice (`{時刻:datetime} {時刻:zone}`),
+    // Whether a pattern may find a group more than once on a line: its name written twice (a `pattern` may write it so),
     // or a repeat after a group, `(…)+`, `(…)*`, `(…){2}`, which may hold it. (Said of more than may: then it is asked.)
     static bool MayRepeat(string pattern, string name) =>
         Count(pattern, "(?<" + name + ">") + Count(pattern, "(?'" + name + "'") > 1 || GroupRepeated().IsMatch(pattern);
@@ -783,8 +783,7 @@ public static partial class PatternRows
             else if (kind == Line.Row)
             {
                 Close();
-                // (A name read twice is one column, what was read put together: a time and its zone written a blank after
-                // it, `{時刻:datetime} {時刻:zone}`, is `15:08:49.915+09:00`. DESIGN.md §11.107.)
+                // (A group a `pattern` finds twice is one column, what was read put together.)
                 // (Of a group found once, its text without asking for its captures: a collection of them made for every cell.)
                 var row = new string[names.Length];
                 for (int c = 0; c < row.Length; c++)
@@ -1042,10 +1041,9 @@ public static partial class PatternRows
             bool bracketed = found.Count(l => l.StartsWith('[')) * 2 >= found.Count;
             string time = (bracketed ? "[" : "") + "{時刻:datetime " + written + "}" + (bracketed ? "]" : "");
             var after = found.Select(l => begins.Replace(l, "").TrimStart(']')).ToList();
-            // (Its zone after a blank, `… 2026 UTC - Current process`: under the time's name; and a dash before what it says.)
+            // (Its zone after a blank, `… 2026 UTC - Current process`: read with the time; and a dash before what it says.)
             if (after.Count(l => Regex.IsMatch(l, @"^ (?:Z|UTC|GMT|[+-]\d{2}:?\d{2})(?:\s|$)")) * 10 >= after.Count * 9)
             {
-                time += " {時刻:zone}";
                 after = [.. after.Select(l => Regex.Replace(l, @"^ \S+", ""))];
             }
             if (after.Count(l => l.StartsWith(" - ", StringComparison.Ordinal)) * 10 >= after.Count * 9)
@@ -1162,10 +1160,10 @@ public static partial class PatternRows
         bool spaced = Most((l, m) => after(l, m).StartsWith(' ') || after(l, m).StartsWith('\t'));
         bool levelBracket = level && Most((l, m) => m.Groups[2].Success && m.Groups[2].Value.StartsWith('['));
         bool dash = level && Most((l, m) => m.Groups[2].Success && l[(m.Groups[2].Index + m.Groups[2].Length)..].TrimStart().StartsWith("- "));
-        // (An offset written after a blank, `2026-12-02 15:08:30.860 +09:00`: the time's zone, under its name, `{時刻:zone}`
-        // (DESIGN.md §11.107). After a time without its day, a column of its own: a time of a day has no zone.)
+        // (An offset written after a blank, `2026-12-02 15:08:30.860 +09:00`: the time's zone, read with it (DESIGN.md
+        // §11.258). After a time without its day, a column of its own: a time of a day has no zone.)
         bool spacedOffset = Most((l, m) => Regex.IsMatch(m.Groups[1].Value, @"\s[+-]\d{2}:?\d{2}$"));
-        string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" + (spacedOffset ? " {時刻:zone}" : "") : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
+        string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
             + mark + (arrow ? " => " : spaced || mark.Length > 0 ? " " : "")
             + (level ? (levelBracket ? "[{重さ:level}]" : "{重さ:level}") + (dash ? " - " : " ") : "");
         // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the file with

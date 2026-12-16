@@ -39,7 +39,7 @@ public class FortiethTimeTests
     [Fact]
     public void The_silences_of_each_writer_are_rows_of_a_pair_of_a_gap()
     {
-        var book = Book + Silences + "mark 途絶 = first(沈黙 where 発信 = \"Svc\" sort 長さ desc)\n";
+        var book = Book + Silences + "mark 途絶 = largest(沈黙 where 発信 = \"Svc\", 長さ)\n";
         var wb = Calc(book: book);
         Assert.Empty(wb.Diagnostics);
         // A row for each row after which its writer wrote nothing for long against how often it writes: what the

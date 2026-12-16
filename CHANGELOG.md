@@ -6,8 +6,8 @@ to the GitHub Release as it is.
 
 ## 0.3.1
 
-What three readings of logs with 0.3.0 found. Two things of a book are written otherwise: a mark by a condition says
-`where`, and the row that asks an aggregate is `this.`.
+What four readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
+`where`, the row that asks an aggregate is `this.`, the row of the largest is `largest(…)`, and a time takes its zone.
 
 - `[books]` **The row that asks is `this.`**: in what an aggregate reads of each row it goes over, a name alone is a
   column of those rows (or a value of the book), and a column of the row the formula stands on is `this.COLUMN`:
@@ -18,6 +18,25 @@ What three readings of logs with 0.3.0 found. Two things of a book are written o
   alone is told the name is unknown, with the `this.` to write.** What stands after `after`, `before`, `during`,
   `around` and in `by` is the asking row's as it was (`after 開始`, `by 月`); a row two aggregates out is said by its
   table's name, as before. The same in a question, in a workbook of Excel, and offered after `this.` in the editor.
+
+- `[books]` **`changed(版 by 発信)`**: whether a row's value is another than on the row before that has one (of the same
+  発信): the rows a version or a state changes at. The first row with a value is no change, and a row with none
+  neither. It was `版 != prev(版 by 発信) and prev(版 by 発信) != empty`, whose second half was the one left out.
+- `[books]` **`largest(TABLE where …, COLUMN)` and `smallest(…)`**: the row whose column is the largest, the smallest.
+  **`first(… sort COLUMN desc)` is refused, with the `largest` to write**: turned around, it was a second way to say
+  `last(… sort COLUMN)`.
+- `[books]` **A time is read with the zone written after it**, a blank between them or none: `{時刻:datetime}` reads
+  `2026-12-02 15:08:30.860 +09:00`, `… UTC`. **`{時刻:datetime} {時刻:zone}` is refused, with what to write**, and a
+  name of a format is written once, with no exception. **A book that read the zone as a column of its own
+  (`{時刻:datetime} {tz} […]`) reads no line** until that column is taken out; its times then have their zone.
+- `[books]` `exception()` and `shape()` name an assembly by its name alone: `'X, Version=1.0.0.0, Culture=neutral,
+  PublicKeyToken=…'` and the same without a version were two kinds of one failure. `exceptionType(TEXT)` is the
+  exception without what it says. **A table that groups by them may have fewer groups.**
+- `[books]` SR277: a sentence of a page that says there is none, and then quotes the nought of the claim beside it
+  (`1 回も出ていない 0 回 ✓`): the claim without `show` is the sign alone.
+- `[ai]` `soro_proposeBook`: a section of a page is written anew by its heading, `block: "page 所見 ## 2."`.
+  `soro_query`: `width`, how many places a cell takes in the rows listed.
+
 
 - `[books]` A check that nothing is so, `count(robot where … after 停止) = 0`, which does not hold says where the
   first of the rows it counted is and what that row says: `= 22; the first at Robot.log:75117 (Application is

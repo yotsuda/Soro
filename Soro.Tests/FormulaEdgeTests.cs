@@ -221,7 +221,7 @@ public class FormulaEdgeTests
         File.WriteAllText(Path.Combine(dir, "r.csv"), "時刻,発信,内容\n2027-01-01 10:00:00,a,one\n2027-01-01 10:00:10,a,two\n2027-01-01 12:00:00,a,Started\n2027-01-01 12:00:05,a,four\n2027-01-01 12:00:10,a,five\n");
         var wb = new Workbook("""
             value 窓 = 10min
-            mark 途絶 = first(沈黙 sort 長さ desc)
+            mark 途絶 = largest(沈黙, 長さ)
             table 再開 from robot
               where 内容 starts "Started" after 途絶 within 3h
             table robot from r.csv

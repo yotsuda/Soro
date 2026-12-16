@@ -39,7 +39,7 @@ public class ThisRowTests
           col 入れ子 = count(明細 where count(売上 where 番 = this.量) > 0)
           col 外 = count(明細 where count(売上 where 番 = this.量 and 金額 > 月別.予算 * 4) > 0)
           col 最初 = first(明細 where 量 > this.予算).量
-          col 段 = first(売上 where 番 <= this.予算 sort 番 desc).金額
+          col 段 = largest(売上 where 番 <= this.予算, 番).金額
 
         pivot 月 from 明細
           rows 月 = 日.month

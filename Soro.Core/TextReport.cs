@@ -442,7 +442,13 @@ public static class TextReport
     /// </summary>
     internal static int MostWidth(Syntax.Formula? formula) =>
         formula?.Root is Syntax.CallExpr { Name: "left" or "right" or "mid", Args: [_, .., Syntax.NumberLit { Value: > 0 and <= MostSaidLength and var letters }] }
-            ? Math.Max(MostCellWidth, (int)letters * 2 + 1) : MostCellWidth;
+            ? Math.Max(CellWidth.Value ?? MostCellWidth, (int)letters * 2 + 1) : CellWidth.Value ?? MostCellWidth;
+
+    /// <summary>
+    /// The most places a cell takes in the answer being made, where the one who asks says another than the usual
+    /// (soro_query's `width`): the messages of a log were read by `left(内容, 160)` written into every question.
+    /// </summary>
+    public static readonly AsyncLocal<int?> CellWidth = new();
 
     /// <summary>That, of a column of a table: by the formula the book or a question gives it, or the pivot whose key it is.</summary>
     internal static int MostWidth(TableData t, Column c) =>

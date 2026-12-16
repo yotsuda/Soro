@@ -1324,6 +1324,11 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?<n>\d{1,2})\s?(?:つ|点|項目|種類)(?!目)|\b(?:following|these)\s+(?<n>\d{1,2})\b", RegexOptions.IgnoreCase)]
     private static partial Regex SoManyListed();
 
+    // A sentence that says there is none, and then quotes the count of a claim that it is nought: `1 回も出ていない
+    // {{ check … = 0 show "回" }}` reads "1 回も出ていない 0 回 ✓".
+    [GeneratedRegex(@"(?<said>(?:い?ない|無い|なし|無し|ません|ゼロ(?:件|回|行)?|\bnot one|\bnone|\bnever|\bno \p{L}+)[\p{P}\s]*)\{\{\s*check\b[^{}]*=\s*0\s+show\b[^{}]*\}\}", RegexOptions.IgnoreCase)]
+    private static partial Regex NoneThenItsCount();
+
     // A line that is an item of a list (`- `, `* `, `1. `), and how far in it stands.
     [GeneratedRegex(@"^(\s*)(?:[-*+]|\d+[.)])\s+\S")]
     private static partial Regex ListItem();
@@ -1366,6 +1371,13 @@ public sealed partial class Workbook
                     // (Not one said already as a count or a length.)
                     if (inUnits?.Matches(plain).Where(m => !NamesARow(m) && !counts.Concat(lengths).Any(o => o.Index < m.Index + m.Length && m.Index < o.Index + o.Length)).Select(m => m.Value).ToArray() is { Length: > 0 } units)
                         measures.Add((text, i, units));
+                    // (The sentence says "not one", and the claim beside it then says its nought again: said, with the
+                    // claim without `show`, which is the sign alone. Soro-Lab r50, DESIGN.md §11.258.)
+                    if (NoneThenItsCount().Match(lines[i]) is { Success: true } twice)
+                    {
+                        var said = new Diagnostic("SR277", Severity.Info, $"The page '{page.Name}' says `{twice.Groups["said"].Value.Trim()}` and then the number of a claim that it is 0 (line {LineOf(text.At) + 1 + i}), which reads `… 0 ✓` after it: where the sentence itself says there is none, leave `show` out of the claim ({{{{ check … = 0 }}}} is the ✓ alone).", 0);
+                        lock (_said) _said.Add((text.At, 1 + i, said));
+                    }
                     // ("The next 2" over a list of 3: how many things a sentence goes on to name is not said as a count
                     // typed (`2 つ` names the two), but the list under it can be counted. Soro-Lab r49, DESIGN.md §11.256.)
                     if (SoManyListed().Match(plain) is { Success: true } so && int.TryParse(so.Groups["n"].Value, out int saidSo))

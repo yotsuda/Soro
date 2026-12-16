@@ -10,7 +10,7 @@ public sealed record BookEdit(
     [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty, without `block`: `new` is added to the book: a table at its end, a `page` before its tables.")] string? Old,
     [property: Description("What replaces it. Empty with `block`: the block is taken out.")] string New,
     [property: Description("Replace every occurrence instead of exactly one.")] bool All = false,
-    [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it.")] string? Block = null);
+    [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it. A section of a page by the start of its heading, `page 所見 ## 2.`: the heading and what is under it, as far as the next heading (`new` written at the margin is set in as the page is).")] string? Block = null);
 
 /// <summary>A change to the rows of a CSV file; see <see cref="RowOp"/>.</summary>
 public sealed record RowChange(
@@ -360,6 +360,7 @@ public static class BookTools
         [Description("The most rows to list (default 50).")] int rows = 50,
         [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. Default: so for the rows of a table that reads files, not for a pivot or a table written in the book. (A list of marked rows always has it.)")] bool? places = null,
         [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
+        [Description("Optional: the most places a cell takes in the rows listed (default 120; a kanji takes two): 320 to read the messages of a log further without `left(内容, 160)` in the question.")] int? width = null,
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_query", () =>
     {
@@ -379,12 +380,13 @@ public static class BookTools
             // (A question that went unanswered says why in its answer, and is marked an error too: §11.235.)
             var unanswered = new System.Runtime.CompilerServices.StrongBox<bool>();
             Workbook.NotAnswered.Value = unanswered;
+            TextReport.CellWidth.Value = width is { } places1 ? Math.Clamp(places1, 20, 4000) : null;
             try
             {
                 var answer = of.Query(query, Math.Max(rows, 1), places);
                 return unanswered.Value ? Failed(answer) : answer;
             }
-            finally { Workbook.NotAnswered.Value = null; }
+            finally { (Workbook.NotAnswered.Value, TextReport.CellWidth.Value) = (null, null); }
         });
     });
 

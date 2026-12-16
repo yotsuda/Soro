@@ -21,7 +21,7 @@ public class ThirtyEighthTimeTests
         return dir;
     }
 
-    const string Table = "table c from clients.txt\n  format \"[{時刻:datetime} {時刻:zone}] [{重さ:level}] {内容}\"\n";
+    const string Table = "table c from clients.txt\n  format \"[{時刻:datetime}] [{重さ:level}] {内容}\"\n";
 
     [Fact]
     public void A_space_written_in_the_book_finds_a_space_of_another_kind()

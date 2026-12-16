@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "secret", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -59,6 +59,15 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<q>['""])(?![^'""\r\n]*://)[^'""\r\n]*[\\/][^'""\r\n]*\k<q>", RegexOptions.CultureInvariant)]
     private static partial Regex QuotedPath();
 
+    // (An assembly by its name alone, without the version, culture and key .NET writes after it in a full name:
+    // `'Microsoft.Management.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'` and the
+    // same with no version were two kinds of one failure, and two rows of a table of the top eight. Soro-Lab r50.)
+    [GeneratedRegex(@"(?:,\s*(?:Version|Culture|PublicKeyToken|processorArchitecture|Retargetable|ContentType)=[^,'""\s\]\)]+)+", RegexOptions.CultureInvariant)]
+    private static partial Regex AssemblyParts();
+
+    static string AssemblyName(string text) =>
+        text.Contains("Culture=", StringComparison.Ordinal) || text.Contains("Version=", StringComparison.Ordinal) || text.Contains("PublicKeyToken=", StringComparison.Ordinal) ? AssemblyParts().Replace(text, "") : text;
+
     /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, a path in quotes &lt;path&gt;, and each run of digits 9.</summary>
     /// <remarks>
     /// A column of a log's rows shapes every row, side by side. Each pass is made as code (no interpreter's runner made
@@ -70,6 +79,7 @@ public sealed partial class Workbook
         // (A run of blanks is one: the same message written deeper in, `dvi:      Device not started`, is the same kind.
         // DESIGN.md §11.155.)
         if (text.Contains("  ", StringComparison.Ordinal) || text.Contains('\t')) text = BlankRun().Replace(text, " ");
+        text = AssemblyName(text);
         if (text.Contains('-')) text = Guid().Replace(text, "<guid>");
         if (text.Contains('?')) text = UrlAsks().Replace(text, "?…");
         if (text.AsSpan().IndexOfAny('\\', '/') >= 0 && text.AsSpan().IndexOfAny('\'', '"') >= 0) text = QuotedPath().Replace(text, m => m.Groups["q"].Value + "<path>" + m.Groups["q"].Value);
@@ -197,9 +207,14 @@ public sealed partial class Workbook
     }
 
     // The first exception a text names, and what it says on its line: `System.TimeoutException: Connect timed out`.
-    static readonly Regex Thrown = new(@"\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*Exception\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
+    // (An assembly it names, by its name alone: see AssemblyName.)
+    static readonly Regex Thrown = new(@"\b(?<type>(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*Exception)\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
 
-    public static string Exception(string text) => Thrown.Match(text) is { Success: true } m ? m.Value.TrimEnd() : "";
+    public static string Exception(string text) => Thrown.Match(text) is { Success: true } m ? AssemblyName(m.Value.TrimEnd()) : "";
+
+    // The exception alone, without what it says: `System.TimeoutException`. What the rows of one failure share when
+    // what they say differs from row to row (a path, a count, a name): `by 型 = exceptionType(内容)`.
+    public static string ExceptionType(string text) => Thrown.Match(text) is { Success: true } m ? m.Groups["type"].Value : "";
 
     // The first line of a text that is not empty, and the lines after it (a log's row with its stack trace under it):
     // found where it ends, not by cutting the text into its lines (a row may hold a stack of thousands).
@@ -257,7 +272,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "find" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "secret" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "find" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "exceptionType" or "secret" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -394,7 +409,7 @@ public sealed partial class Workbook
                 if (TextOf(0, out var held) is { } bad) return bad;
                 return SecretIn(held) is { } kind ? new TextValue(kind) : EmptyValue.Instance;
             }
-            case "level" or "exception" or "firstLine" or "body":
+            case "level" or "exception" or "exceptionType" or "firstLine" or "body":
             {
                 if (count != 1) return Usage($"{c.Name}(TEXT)");
                 if (TextOf(0, out var s) is { } bad) return bad;
@@ -402,6 +417,7 @@ public sealed partial class Workbook
                 {
                     "level" => Level(s),
                     "exception" => Exception(s),
+                    "exceptionType" => ExceptionType(s),
                     // (A first line that is itself longer than a row keeps: from the file, whole.)
                     "firstLine" => FirstLine(s) is var line && IsCut(line) ? FirstLine(Whole(s)) : line,
                     _ => Body(s),

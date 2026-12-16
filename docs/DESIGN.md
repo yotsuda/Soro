@@ -9328,3 +9328,38 @@ r49 は Opus 5.5 の回で、`tasks:logs` と `tasks:logs2` を読み、§11.255
 
 テストは `ThisRowTests` 3 件、`EditsOfEachKindTests` の 1 件（読む表に同じ名前の列が足されても `this.列` の答えは変わらず、裸の名前はその表のものになる: 増分と開き直しの突き合わせ 3 通り）。`ScalingProbeTests` に 2 行（同じ表の `this.`）。
 
+
+### 11.258 50 回目の試用（r50）: `changed`、`largest`・`smallest`、時刻は後ろのゾーンと一緒に、例外のアセンブリ名、ページの節の `edits`（2026-12-16）
+
+r50 は Opus 5.5 の回で、`tasks:logs` と `tasks:logs2` を読み、§11.257 までの MCP サーバーを使った（Soro-Lab `trials/r50_20261216`）。断り 0、問い 13 回。`this.` が要る式は無かった。指摘は文法 8 つと道具 3 つ。この回の始めに利用者の方針が 3 度目に言われた: **実装の手間と既存の .soro の移行はコストに数えない。目指すのは使い勝手・処理速度・エレガントなソース**。「書き方が 2 通りになる」で見送っていたものは、古い書き方を消して置き換える形で入れ直した。
+
+| 指摘 | 判断 |
+|---|---|
+| 1 「版が変わった行」を一語で | **`changed(版 by 発信)` を入れた**（§11.170 の見送りを変えた） |
+| 2 「いちばん長いもの」が `first(… sort X desc)` | **`largest(表 where …, 列)`・`smallest(…)` を入れ、`first`・`last` の `desc`・`asc` を消した**（§11.158 の見送りを変えた） |
+| 3 `exception()` が `Version=…` の有無で割れる | **直した**: アセンブリは名前だけ（`shape` も）。**`exceptionType(文)`** を足した |
+| 4 「1 回も出ていない 0 回 ✓」 | **SR277（情報）**: 「ない」と言う文のすぐ後ろに `= 0 show` の主張 |
+| 5 中身の薄い check | 手引き `tasks:logs2` に「check は文が言うことを言う」と、ピボットの行の名指し（`稼働[1]`）。印の 1 行だけを見る check への所見は入れていない（文が何を言っているかは読めない） |
+| 6 `spans` に空白 | **前から書けた**（`spans "d 日 h 時間 m 分 s 秒"` → `5 分 24 秒`）。手引きに無かったので足し、テストを書いた |
+| 7 `{時刻:datetime} {時刻:zone}` | **`{時刻:datetime}` が後ろのゾーンを読む。`{…:zone}` は消した** |
+| 8 `= empty` は `or` で落ちるか | 手引きに 1 行（`= empty`・`!= empty`・`??`・`has` は空のセルを受ける） |
+| 道具: ページの一文を直す `edits` | **`block: "page 所見 ## 2."`**（見出しの始まりで節を指す） |
+| 道具: `left(内容, 160)` を毎回 | **`soro_query` の `width`** |
+| 道具: 問いの答えの「In the book, as a pivot:」 | そのまま（報告も消してほしいとは言っていない） |
+
+**`changed(X by B where C)`**。読むときの読み替え（`runs` と同じ: `ExprParser.Changed`）: `X != empty and prev(X where X != empty by B) != empty and X != prev(…)`。`prev` の呼び出しは 1 つを 2 か所で使うので、窓の索引は 1 つ。決めたこと: **空のセルは変化でなく、比べる相手にもならない**（版を書かない行を挟んでも、同じ版なら変わっていない）。最初の値のある行は偽。`BookParser.Windows` に入れたので、ピボットの `where` と `rows` の `by` は `prev` と同じに入る。実物（F:\tmp\Logs の robot）で 4 行（§11.170 が手で確かめた数と同じ）。
+
+**`largest(表 where … , 列)`・`smallest`**。`last(… sort 列)`・`first(… sort 列)` への読み替え（`ExprParser.Called`）。列は名前だけ（式で比べるなら、その式の列を表に書く）。条件は `first` と同じもの（`after`・`before`・`during`・`by`）。**`first(… sort 列 desc)` は断り、`largest` を言う**: `desc` は `last(… sort 列)` の 2 つ目の書き方だった。`rank` の `desc` は残る（数える向きを言う）。同じ大きさの行が 2 つあれば、`largest` は後の行、`smallest` は先の行（前からの `last`・`first` と同じ）。
+
+**時刻は後ろのゾーンと一緒に**。`{時刻:datetime}`（と `{時刻:datetime 書式}` で書式に `z` が無いもの）は、後ろの `+09:00`・`-0500`・`Z`・`UTC`・`GMT` を、空白 1 つを挟んでも読む（`PatternRows.ZoneAfter`）。語の頭（`Zone …`）や続く数（`+12345`）は読まない。`{名前:zone}` は断って書き方を言う。**`format` の「同じ名前は 1 度」に例外が無くなった**。セルの文字は書かれたまま（`2026-12-02 15:08:30.860 +09:00`）で、`TryDateTime` と `ZoneOf` が `UTC`・`GMT` も読む。下書き（`soro_inspectFile`）は `{時刻:zone}` を書かない。`MadeFiles.Version` は 6（入れ直した後の最初の 1 回はログを読み直す）。**読めなくなる本**: `{時刻:datetime} {時刻:zone}` と書いた本（断り文が直し方を言う）、ゾーンを別の列に読んでいた本（`{時刻:datetime} {tz} […`: どの行も当たらなくなり SR256）。**答えが変わる本**: 後者を直すと、時刻がゾーンつきになり、ゾーンの無い表と合わせた所に SR228 が出る（前はゾーンを捨てていた）。
+
+**例外**。`exception()` と `shape()` は、アセンブリの完全名の `, Version=…, Culture=…, PublicKeyToken=…` を落とす（`Workbook.AssemblyName`）。実物で `FileNotFoundException … 'Microsoft.Management.Infrastructure…'` の 24 件と 12 件が 1 つの 36 件に。報告のもう 1 つ（`Failed to resolve api registration type …`）は、型の名前が違う 2 種類で、割れるのが正しい。`exceptionType(文)` は例外の名前だけ。**答えが変わる本**: アセンブリの完全名を含む行を `exception`・`shape` でまとめていた所。
+
+**SR277**。`ない`・`無い`・`なし`・`ません`・`not one`・`none`・`never`・`no WORD` のすぐ後ろ（句読点と空白だけを挟んで）に `{{ check … = 0 show … }}`。`show` を外せば ✓ だけになる、と言う。言葉の見分けなので、外れうる（`少ない` の後ろ）: 情報。
+
+**ページの節**。`edits` の `block` が `page 名前 ## 見出しの始まり` のとき、その見出しの行から、同じ深さ以下の次の見出しか文の終わり（フェンス）の前まで。`new` を左端から書けば、ページの字下げに合わせる（`BookWriter.SectionAt`・`SetIn`）。見出しが無い・2 つあるときは断る。
+
+**`width`**。`soro_query` の `width`（20〜4000）は、その答えのセルの幅（`TextReport.CellWidth`、AsyncLocal）。
+
+**確かめたこと**: 全テスト（`FiftiethTimeTests` 8 件を含む）、実物のログで本を書いて上の全部を見た（mcp-sitter の `soro-dev`）。**見ていないもの**: VS Code の色付け（`changed`・`largest`・`smallest`・`exceptionType`。VSIX の作り直しが要る）、`shape` が全行に 3 回の `Contains` を足した分の速さ（静かな窓で）。ランダム編集は回していない（増分の作りは触っていない: 読み替えは読むとき、ゾーンは CSV を作るとき）。
+

@@ -126,6 +126,14 @@
   - **気づき（直していない）**: Excel への書き出しで、`first(表 where … sort …)` の列が値になる理由の文が「the name '下限' is not known」（`first` に式が無いことを言うべき。前から）。
   - **次の候補**: 新しい試用（r50）で `this.` が手引きどおりに書かれるか（Soro-Lab のセッション）。A2（誤差の伝播）は `NumberValue` に触るので先に利用者に聞く。D2（ブラウザ）はまず設計。幅のある mark は 3 回目の要望で作る。Lab の `feedback/open/` は F0018（利用者の Slack の確認待ち）だけ。
   - **手引き**: `write` の 4 章（集計の文）に決まり、3.8 の `all`、4 章の 2 か所、`tasks` の表の 2 行（`this.入力`・`this.本文`）と「Within first(TABLE where …)」の段。**`write` は上限の際のまま**（この回は収まった）。
+- **2026-12-16、その次のセッション: 50 回目の試用（Lab の `trials/r50_20261216`、DESIGN §11.258）**。利用者の方針が 3 度目に言われた（「実装コストと既存の .soro の移行コストは計上しない。使い勝手・処理速度・エレガントなソース」）ので、「書き方が 2 通り」で見送っていた 2 つを、古い形を消して置き換えた。
+  - **入れたもの**: `changed(版 by 発信)`（読み替え。空のセルは変化でも相手でもない）、`largest(表 where …, 列)`・`smallest`（**`first(… sort 列 desc)` は断る**。`rank` の `desc` は残る）、**`{時刻:datetime}` が後ろのゾーンを読む**（空白 1 つを挟んでも。`UTC`・`GMT` も。**`{…:zone}` は断る**。`format` の「同じ名前は 1 度」に例外なし。`MadeFiles.Version` 6）、`exception`・`shape` がアセンブリを名前だけに、`exceptionType(文)`、**SR277**（「ない」と言う文の後ろの `= 0 show`。情報）、`edits` の `block: "page 所見 ## 2."`（ページの節）、`soro_query` の `width`。手引き: `spans` に空白を書ける（前から書けた）、`= empty` は `or` で落ちない、check は文が言うことを言う（`稼働[1]`）。
+  - **読めなくなる本**: `first(… sort 列 desc)`、`{時刻:datetime} {時刻:zone}`、ゾーンを別の列に読んでいた `{時刻:datetime} {tz} […`（どの行も当たらず SR256。列を消せば読め、時刻にゾーンが付くので SR228 が出うる）。見本（`samples/`）に当たるものは無かった。
+  - **確かめたこと**: 全テスト 1,829 件（`FiftiethTimeTests` 8 件）、`npm run build`・`npm run unit`（14 件）、e2e（`-Build`）は全部通った。`soro check "samples/**/*.soro"` は読めない本なし（「よく終わらなかった」5 冊は、見本が見せるための check の外れと、利用者の未追跡の本）。実物のログ（`F:\tmp\Logs`）で、r50 の本を新しい書き方で書き直して mcp-sitter の `soro-dev` で通した: `FileNotFoundException` の 24 件と 12 件が 36 件に、`changed` は 4 行、`during 稼働[1]` の check、節の `edits`、`width`。
+  - **見ていないもの**: VS Code の色付け（`changed`・`largest`・`smallest`・`exceptionType`: VSIX の作り直しが要る。文法の正規表現に足しただけで、当たることは見ていない）、`shape` に足した 3 回の `Contains` の速さ（静かな窓で）、`Check-Xlsx`（書き出しの式は触っていない: `changed` は `prev` なので値、`largest` は `last … sort`）、ランダム編集（増分の作りは触っていない。**次は 185 から**のまま）。MCP サーバーを作り直して入れ直すまで、AI には古い手引き: **入れ直す前の版は `first(… sort 列 desc)` と `{時刻:zone}` を読み、入れ直した後は断る**。
+  - **しなかったもの**: 印の 1 行だけを見る check への所見（文が何を言っているかは読めない）、問いの答えの「In the book, as a pivot:」を縮めること。
+  - **気づき（決めていないもの）**: `soro_query` の `width` は MCP だけ（CLI の `soro query` には無い）。`largest` の列は名前だけ（式は書けない: `first`・`last` の `sort` と同じ）。
+
 
 - **計測データの試用（Lab の `kits/measure`、r44・r45。DESIGN §11.184）の指摘は全部済み**（F0024 §11.185、F0039 §11.187、F0026 §11.188、F0027・F0040 §11.190、F0028 §11.201、F0029 §11.202、F0031 §11.204、F0033〜F0038 ほか）。日付が下に並ぶ線の穴は §11.241 で埋めた（時の場所に描く）。型は今も単位を換算しない（SR302 が `in` を言う）。
 

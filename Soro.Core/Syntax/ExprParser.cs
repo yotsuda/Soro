@@ -426,6 +426,7 @@ public sealed class ExprParser
     Expr Call(Token name)
     {
         if (name.Text == "runs") return Runs(name);
+        if (name.Text == "changed") return Changed(name);
         Expect("(");
         var args = new List<Expr>();
         Expr? arg = null, where = null;
@@ -436,7 +437,12 @@ public sealed class ExprParser
         // of them. Read as the counts they are, `count(…) > 0` and `count(… and not (CONDITION)) = 0`: "every one" and
         // "not one", as a finding says them, where a count against nought was left unwritten. DESIGN.md §11.168.)
         bool some = name.Text is "any" or "all";
-        bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last" || some;
+        // (`largest(沈黙 where 発信 = "x", 長さ)`, `smallest(…, 長さ)`: the row whose 長さ is the largest, the smallest, of
+        // those rows. The last and the first by that column, `last(… sort 長さ)`, said by what is asked for: "the first,
+        // sorted by length, downwards" was read twice by who wrote it, and once left for a date copied by hand.
+        // Soro-Lab r32, r50.)
+        bool extreme = name.Text is "largest" or "smallest";
+        bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last" || some || extreme;
         Expr? every = null;
         bool turnedAround = false;
 
@@ -514,15 +520,27 @@ public sealed class ExprParser
                 by.Add(ExpectName());
                 while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
             }
-            // (`first(節 where … sort 所要 desc)`: the row of the largest, which is the last by it; and `last(… sort X desc)`
-            // the first. Said so, not kept: a call has one order. Of `first` and `last` alone.)
+            if (extreme)
+            {
+                string how = $"write {name.Text}(TABLE where …, COLUMN): the row of those whose COLUMN is the {name.Text} ({name.Text}(沈黙 where 発信 = \"x\", 長さ)); `where` may be left out";
+                if (arg is not PathExpr { Segs: [NameSeg] } || !IsSym(",")) throw new SyntaxException(how);
+                _pos++;
+                if (Cur.Kind != Tok.Name || !(_pos + 1 < _tokens.Count && _tokens[_pos + 1] is { Kind: Tok.Sym, Text: ")" })) throw new SyntaxException(how + "; by what is calculated, a column of the table that calculates it");
+                sort = ExpectName();
+            }
+            // (`first(節 … sort 所要)`, `last(節 … sort 所要)`: the first and the last by a column, as it goes. Turned around,
+            // `first(… sort 所要 desc)`, was a second way to say `last(… sort 所要)`, and is not written: the row of the
+            // largest is `largest(節 …, 所要)`. A rank says which way it counts.)
             if (IsWord("sort"))
             {
                 _pos++;
                 sort = ExpectName();
                 if (IsWord("desc") || IsWord("asc"))
                 {
-                    if (name.Text is not ("first" or "last" or "rank")) throw new SyntaxException($"`{Cur.Text}` is said of first(…), last(…) and rank(…): the first, or the last, by a column ({name.Text}(… sort {sort}) goes by {sort} as it is)");
+                    if (name.Text is "first" or "last") throw new SyntaxException(Cur.Text == "asc"
+                        ? $"{name.Text}(… sort {sort}) goes by {sort} as it is: no `asc`"
+                        : $"the row whose {sort} is the largest is largest(TABLE where …, {sort}), the smallest smallest(TABLE where …, {sort}): {name.Text}(… sort {sort}) goes by {sort} as it is, and is not turned around");
+                    if (name.Text != "rank") throw new SyntaxException($"`{Cur.Text}` is said of rank(…): 1 the largest ({name.Text}(… sort {sort}) goes by {sort} as it is)");
                     turnedAround = Take().Text == "desc";
                 }
             }
@@ -539,7 +557,9 @@ public sealed class ExprParser
                 lastRows = Coalesce();
             }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
-            if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(name.Text is "first" or "last"
+            if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme
+                ? $"in {name.Text}(…) the conditions come first, then by, then the comma and the column: {name.Text}(TABLE where … after … by …, COLUMN)"
+                : name.Text is "first" or "last"
                 ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`), then by, then sort: {name.Text}(TABLE where … after … by … sort …)"
                 : $"in {name.Text}(…) the clauses go in this order: where, by, sort, last");
             if (name.Text == "rank")
@@ -619,7 +639,8 @@ public sealed class ExprParser
             return new BinaryExpr(every != null ? "=" : ">", count, new NumberLit(0, Unit.None, false, end, end), name.Start, end) { Grouped = true };
         }
         if (name.Text == "rank") return new CallExpr("rank", true, args, null, where, by, sort, name.Start, end) { Desc = turnedAround };
-        return new CallExpr(turnedAround ? name.Text == "first" ? "last" : "first" : name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
+        string called = name.Text switch { "largest" => "last", "smallest" => "first", var said => said };
+        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end);
     }
 
     // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a
@@ -654,5 +675,37 @@ public sealed class ExprParser
             new BinaryExpr(">=", new BinaryExpr("-", of, before, start, end), gap, start, end), start, end);
         var step = new CallExpr("if", false, [breaks, new NumberLit(1, Unit.None, false, start, end), new NumberLit(0, Unit.None, false, start, end)], null, null, [], null, start, end);
         return new CallExpr("cumsum", true, [], step, where, by, null, start, end);
+    }
+
+    // `changed(版 by 発信)`: whether a row's value is another than the one before it had (of the same 発信): the row a
+    // version, a state, an address changes at. A row with none is no change and is not compared with (a line of a
+    // log that says no version stands between two that say the same), and the first that says one changed from
+    // nothing. It is what `版 != prev(版 by 発信) and prev(版 by 発信) != empty` writes, said once: the second half
+    // was the one left out, and then the first row of each writer was a change. Soro-Lab r41, r50.
+    Expr Changed(Token name)
+    {
+        const string how = "write changed(版): whether the value is another than on the row before that has one (`by 発信`: the row before of the same 発信; `where …`: of those rows alone); the first row with a value is no change";
+        Expect("(");
+        if (IsSym(")") || IsWord("where") || IsWord("by")) throw new SyntaxException(how);
+        var of = Coalesce();
+        int start = name.Start;
+        Expr filled = new BinaryExpr("!=", of, new EmptyLit(of.End, of.End), of.Start, of.End) { Grouped = true };
+        Expr where = filled;
+        if (IsWord("where")) { _pos++; var said = Coalesce(); where = new BinaryExpr("and", said with { Grouped = true }, filled, said.Start, said.End) { Grouped = true }; }
+        var by = new List<string>();
+        if (IsWord("by"))
+        {
+            _pos++;
+            by.Add(ExpectName());
+            while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+        }
+        if (!IsSym(")")) throw new SyntaxException(how);
+        int end = Cur.End;
+        Expect(")");
+        var before = new CallExpr("prev", true, [], of, where, by, null, start, end);
+        if ((_operators += 4) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
+        return new BinaryExpr("and",
+            new BinaryExpr("and", filled, new BinaryExpr("!=", before, new EmptyLit(end, end), start, end), start, end),
+            new BinaryExpr("!=", of, before, start, end), start, end) { Grouped = true };
     }
 }
