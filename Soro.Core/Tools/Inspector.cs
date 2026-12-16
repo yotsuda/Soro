@@ -342,8 +342,12 @@ public static class Inspector
     // A zip, or a folder in one: as a folder; a file in one, or a .gz: as the file. Said of the unpacked copy, and then
     // with the names the archive gives (`case.zip/logs/Robot.log`, `app.1.log.gz`), so that the book it starts reads the
     // archive. DESIGN.md §11.224.
-    static string Unpacked(string path, FileInfo archive, string[] inside, bool byCommand = false)
+    static string Unpacked(string path, FileInfo archive, string[] inside, bool byCommand = false) => Unpacked(path, archive, inside, byCommand, out _);
+
+    // `draft`: of a zip or a folder in one, the book to start from, reading the archive (null: none, or one file).
+    static string Unpacked(string path, FileInfo archive, string[] inside, bool byCommand, out string? draft)
     {
+        draft = null;
         try
         {
             if (Sheets.Is(archive.Name)) return OfWorkbook(archive, inside);
@@ -361,7 +365,10 @@ public static class Inspector
             var files = Packed.Files(archive, [.. inside, "**"]);
             if (files.Length == 0) return inside.Length == 0 ? $"{path} holds no file." : $"No file at {path}.";
             var folder = Path.Combine([Packed.Unpacked(archive), .. inside]);
-            return Said(Folder(folder, inside.Length > 0 ? inside[^1] : Path.GetFileNameWithoutExtension(archive.Name), byCommand, out _), folder, Path.Combine([archive.FullName, .. inside]));
+            string shown = Path.Combine([archive.FullName, .. inside]);
+            string said = Said(Folder(folder, inside.Length > 0 ? inside[^1] : Path.GetFileNameWithoutExtension(archive.Name), byCommand, out var made), folder, shown);
+            if (made != null) draft = Said(made, folder, shown);
+            return said;
         }
         catch (InvalidDataException e) { return e.Message; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Cannot read {path}: {e.Message}"; }
@@ -684,8 +691,10 @@ public static class Inspector
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
             // (Or the first of numbers counted from 1970, which its line in the start makes times.)
             return (columns.FirstOrDefault(c => c.Kind == "datetime").Name ?? (Regex.Match(start, @"^\s*col (\S+) : datetime unix", RegexOptions.Multiline) is { Success: true } counted ? counted.Groups[1].Value : null),
-                columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "level" or "severity" or "loglevel" or "lvl").Name,
-                columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "message" or "msg" or "text" or "body").Name, false);
+                // (By the names an event log exported as CSV gives them too, in Japanese: レベル, メッセージ. The one line of
+                // such a log that said what went wrong stood in the table of them all with no level and no text.)
+                columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "level" or "severity" or "loglevel" or "lvl" or "レベル" or "重大度" or "重要度").Name,
+                columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "message" or "msg" or "text" or "body" or "description" or "メッセージ" or "説明" or "本文").Name, false);
         }
 
         var book = new StringBuilder();
@@ -800,6 +809,19 @@ public static class Inspector
                 draft = $"zone {margin.Groups[1].Value}\n// these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it){which}\n\n" + draft;
                 wb = new Workbook(draft, root.FullName);
             }
+            // What looks like a secret in the files looked at (a token in an address, a password written out): the book
+            // to start from hides it wherever it is shown, to a reader and to an AI. Found as the book finds it, with
+            // `mask secrets` at the margin (SR227); a folder without any gets no such line. (A customer's logs are read
+            // by an AI through what the book shows: the one who starts from this book had to know to write the line.)
+            if (!Regex.IsMatch(draft, @"(?m)^\s*mask secrets\s*$"))
+            {
+                var masking = new Workbook("mask secrets\n" + draft, root.FullName);
+                if (masking.Diagnostics.Any(d => d.Code == "SR227"))
+                {
+                    draft = "mask secrets\n// some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were\n\n" + draft;
+                    wb = new Workbook(draft, root.FullName);
+                }
+            }
             var wrong = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
             checkedSaid = wrong.Count == 0 ? "It was read, on a few files of each table, with no error." : $"Read on a few files of each table, it has {wrong.Count} error(s) to put right first:\n" + string.Join("\n", wrong.Take(8).Select(TextReport.Finding));
         }
@@ -854,6 +876,11 @@ public static class Inspector
         Regex.Match(path, @"(?<=^[A-Za-z]:[\\/].*?)[A-Za-z]:[\\/]") is { Success: true } second
             ? $" It names a drive twice: two paths written as one? Ask of each: {path[..second.Index]} and {path[second.Index..]}" : "";
 
+    /// <summary>Whether a path is read as a folder: one, or a zip, or a folder in a zip.</summary>
+    public static bool AsFolder(string path) => Directory.Exists(path)
+        || path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed && Packed.IsZip(packed.Archive.Name)
+            && (packed.Inside.Length == 0 || Packed.Files(packed.Archive, packed.Inside).Length != 1);
+
     /// <summary>A book to start from for a folder (its draft, the same as `soro_inspectFile` gives) or for one file (the
     /// start its description gives), to be written at <paramref name="bookPath"/>: what it reads named from there. Null
     /// when nothing in it can be read as a table, with what was said of it. For one without an AI: `soro new`, and New
@@ -871,6 +898,18 @@ public static class Inspector
             draft = draft.Replace($"\"{full.Replace('\\', '/')}\"", $"\"{Rel(full)}\"");
             return ($"book {title}\n\n{draft}".ReplaceLineEndings("\n"), said);
         }
+        // (A zip, or a folder in one: a folder, as it is described. What a customer sends is one of these: `soro new
+        // case.zip` said that nothing in it was read as a table, under the book `soro inspect` gives for it.)
+        if (path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed && Packed.IsZip(packed.Archive.Name))
+        {
+            string said = Unpacked(path, packed.Archive, packed.Inside, true, out var draft);
+            if (draft != null)
+            {
+                string shown = Path.Combine([packed.Archive.FullName, .. packed.Inside]).Replace('\\', '/');
+                return ($"book {title}\n\n{draft.Replace($"\"{shown}\"", $"\"{Rel(shown)}\"")}".ReplaceLineEndings("\n"), said);
+            }
+            if (packed.Inside.Length == 0 || Packed.Files(packed.Archive, packed.Inside).Length != 1) return (null, said);
+        }
         string of = Describe(path, true).Replace("\r\n", "\n");
         var lines = of.Split('\n');
         int at = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
@@ -881,6 +920,8 @@ public static class Inspector
         string name = words.Count > 0 ? string.Join("_", words) : "t";
         if (BookParser.MarginWords.Contains(name) || name is "empty" or "true" or "false") name += "s";
         text.AppendLine($"table {name} from \"{Rel(Path.GetFullPath(path))}\"");
+        // (What its description says to keep out of what is shown, the book to start from does.)
+        if (of.Contains(" seem to hold ", StringComparison.Ordinal) && of.Contains("`mask secrets`", StringComparison.Ordinal)) text.AppendLine("  mask secrets");
         foreach (var l in lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !Regex.IsMatch(l, @"<[^<>]+>") && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal)))
             text.AppendLine(l.TrimEnd());
         int pair = Array.FindIndex(lines, l => l.StartsWith("pair <begun> from <name>", StringComparison.Ordinal));
@@ -903,6 +944,9 @@ public static class Inspector
         if (path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed) return Unpacked(path, packed.Archive, packed.Inside, byCommand);
         if (!File.Exists(path) && Several(path) is { } several) return several;
         if (!File.Exists(path)) return $"No file at {path}.{TwoPaths(path)}";
+        // (By its whole path from here on: a name alone, `soro inspect app.log` where the log is, has no folder to
+        // look beside it in, and a log written as text was answered "The path is empty".)
+        path = Path.GetFullPath(path);
         var name = Path.GetFileName(path);
         // (A database: no rows Soro reads, said at once, not left for the reader to judge. DESIGN.md §11.109.)
         if (Workbook.Database(new FileInfo(path)) is { } database)
@@ -1084,7 +1128,13 @@ public static class Inspector
             }
             else if (main is "date" or "yearMonth" or "datetime")
             {
-                sb.AppendLine($"  from {filled.Min(x => x.Text)} to {filled.Max(x => x.Text)}");
+                // (The earliest and the latest, by when they are: as texts, `2027/03/02 9:59:05` came after `2027/03/02
+                // 10:23:45`, and of days written 2027/1/5 and 2027/10/1 the first was the later.)
+                static DateTime When(string text) => Workbook.TryDateTime(text, out var at) ? at : Workbook.TryDate(text, out var day) ? day.ToDateTime(default)
+                    : Workbook.TryMonth(text, out var month) ? new DateTime(month.Year, month.Month, 1) : DateTime.MaxValue;
+                var placed = filled.Where(x => When(x.Text) != DateTime.MaxValue).ToList();
+                if (placed.Count == 0) placed = filled;
+                sb.AppendLine($"  from {placed.MinBy(x => (When(x.Text), x.Text))!.Text} to {placed.MaxBy(x => (When(x.Text), x.Text))!.Text}");
             }
             else if (distinct.Count is > 0 and <= 12)
             {

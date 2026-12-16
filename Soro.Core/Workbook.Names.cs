@@ -118,7 +118,11 @@ public sealed partial class Workbook
         // is said first, of every row, and the keys are not read. `targets[region]` in a pivot's column, with the key
         // of targets gone, is "has no key", not "'region' is a column of the pivot's source".)
         bool keysUnread = p.Segs.Count > 1 && p.Segs[1] is IndexSeg given && (s.Table == null || Named(s.Table, head, ref untold) == null) && !_values.ContainsKey(head)
-            && _tables.TryGetValue(head, out var keyed) && keyed.Built && (keyed.Keys.Count == 0 || given.Keys.Count != keyed.Keys.Count);
+            // (KeysOf: that the table has no key, or so many, is noted to what is made. Read without it, a column that
+            // said the mistake of what stands between the [ ] went on saying it after the table's key was taken away,
+            // where the book opened anew says the table has no key. Under test the rows are asked all the same and
+            // note it, so only a build without the watch showed it: the CI, in Release.)
+            && _tables.TryGetValue(head, out var keyed) && keyed.Built && KeysOf(keyed).Count is var keys && (keys == 0 || given.Keys.Count != keys);
         if (!keysUnread)
             foreach (var seg in p.Segs)
                 if (seg is IndexSeg index)

@@ -38,6 +38,20 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 - `[books]` The rows of a mark with a name (`mark 切断 = robot where …`) say what is wrong with their condition
   once. It was said again as a mark under the source, with how to write a mark of one row.
 
+- `[books]` **The logs a customer sends, read with nothing unpacked and nothing typed.** `soro new case.zip` writes
+  the book beside the zip (it said nothing in it was read as a table, under the book `soro inspect` gave for it);
+  `soro inspect app.log`, a log written as text named without a folder, answers (it said "The path is empty"). An
+  event log exported as CSV, `日時,レベル,ソース,イベントID,メッセージ`, stands in the table of all the logs with its
+  level and its message (the one line that said what went wrong had neither), and `level()` reads the levels
+  Windows writes in Japanese (詳細, 情報, 警告, エラー, 重大). Of a column of times, `soro inspect` says the first
+  and the last by when they are (as texts, 9:59 came after 10:23).
+- `[books]` **`mask secrets` hides tokens in addresses and settings too**: `?token=…`, the `sig=…` of a shared access
+  signature, `refresh_token: …` (what is long and holds a digit: `token: expired` is none), the keys of a connection
+  string (`AccountKey=`, `SharedAccessKey=`), `Authorization: Basic …`, and tokens that say what they are (GitHub's
+  `ghp_`, Slack's `xoxb-`, `sk_live_`, `sk-`). And a book to start from (`soro new`, the draft of a folder) says
+  `mask secrets` itself when the files it looked at hold one.
+- `[books]` A column that reads `T[key]` of a table whose key is then taken away says that the table has no key, as
+  the book opened anew does (it went on saying what was wrong between the [ ]).
 - `[books]` **A CSV file open in an editor is read by the sign its first lines tell, as it is from the disk.** It was
   read with commas whatever stood between its fields: a file of semicolons (or of tabs, or bars) came to a table of one
   column in the book for as long as it was open in the text editor, and back when it was closed.

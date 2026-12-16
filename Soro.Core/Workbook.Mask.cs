@@ -17,6 +17,14 @@ public sealed partial class Workbook
         ("a JWT", new Regex(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}", RegexOptions.CultureInvariant)),
         ("a Bearer token", new Regex(@"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
         ("a password or key written out", new Regex(@"\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret)\b[""']?\s*[:=]\s*[""']?[^\s""'&,;]{4,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
+        // (A token or a signature in an address or a setting, `?token=…`, `&sig=…` of a shared access signature,
+        // `refresh_token: …`: by a name that is often no secret (`token: expired`), so only what is long and holds a
+        // digit. The key of a storage account or a service bus in a connection string. DESIGN.md §11.274.)
+        ("a token written out", new Regex(@"(?<![A-Za-z])(?:(?:auth|refresh|id|session|bearer|sas)[_-]?token|token|sig|signature|sessionid|apikey)[""']?\s*[:=]\s*[""']?(?=[^\s""'&,;]{0,200}\d)[^\s""'&,;]{12,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
+        ("a key of a connection string", new Regex(@"\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)\s*=\s*[^\s;""']{8,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
+        ("a Basic authorization", new Regex(@"\bBasic\s+[A-Za-z0-9+/]{16,}={0,2}", RegexOptions.CultureInvariant)),
+        // (Tokens that say what they are by how they begin: GitHub, Slack, Stripe, OpenAI and their like.)
+        ("a token of a service", new Regex(@"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|sk_(?:live|test)_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{20,})", RegexOptions.CultureInvariant)),
         ("an AWS access key", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant)),
         ("a private key", new Regex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.CultureInvariant)),
     ];
@@ -62,7 +70,7 @@ public sealed partial class Workbook
     }
 
     // Words one of the shapes of a secret has in it: a cell without any of them is not looked at further.
-    static readonly string[] SecretWords = ["eyJ", "bearer", "password", "passwd", "pwd", "secret", "key", "token", "AKIA", "PRIVATE"];
+    static readonly string[] SecretWords = ["eyJ", "bearer", "password", "passwd", "pwd", "secret", "key", "token", "AKIA", "PRIVATE", "sig", "sessionid", "SharedAccess", "Basic ", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "xox", "sk_", "sk-"];
 
     // Of a table read from files with `mask secrets`: how many of its rows, in how many files, seem to hold a secret. A
     // finding of its own (a log that writes tokens out is worth telling), said by count, never by value.
@@ -144,11 +152,10 @@ public sealed partial class Workbook
     }
 
     // (A loop, not a lambda: it is asked of every cell of every row.)
-    static bool HasSecretWord(string text)
-    {
-        foreach (var w in SecretWords) if (text.Contains(w, StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
-    }
+    static bool HasSecretWord(string text) => text.AsSpan().ContainsAny(SecretWordsSought);
+
+    // (All the words looked for at once: a cell is gone over one time, however many words there are.)
+    static readonly System.Buffers.SearchValues<string> SecretWordsSought = System.Buffers.SearchValues.Create(SecretWords, StringComparison.OrdinalIgnoreCase);
 
     readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];
 

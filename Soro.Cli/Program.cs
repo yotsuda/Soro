@@ -114,7 +114,8 @@ try
     if (args[0] == "new")
     {
         var full = Path.GetFullPath(file).TrimEnd('\\', '/');
-        bool folder = Directory.Exists(full);
+        // (A zip, or a folder in one, is a folder here too: what a customer sends.)
+        bool folder = Inspector.AsFolder(full), unpacked = Directory.Exists(full);
         string target;
         if (given.Count > 1)
         {
@@ -125,8 +126,10 @@ try
         else
         {
             // (A pattern, `logs/*.log`: by the folder it looks in.)
-            string named = folder ? full : full.IndexOfAny(['*', '?']) >= 0 ? Path.GetDirectoryName(full[..full.IndexOfAny(['*', '?'])])! : full;
-            string dir = Path.GetDirectoryName(named) ?? named, stem = folder || named != full ? Path.GetFileName(named) : Path.GetFileNameWithoutExtension(named);
+            string named = unpacked ? full : full.IndexOfAny(['*', '?']) >= 0 ? Path.GetDirectoryName(full[..full.IndexOfAny(['*', '?'])])! : full;
+            // (Beside the archive, never in it: `case.zip/logs` is named by the zip.)
+            if (!unpacked && Packed.Into(named) is { Inside.Length: > 0 } within) named = within.Archive.FullName;
+            string dir = Path.GetDirectoryName(named) ?? named, stem = unpacked || named != full && !File.Exists(named) ? Path.GetFileName(named) : Path.GetFileNameWithoutExtension(named);
             if (stem.Length == 0) stem = "book";
             target = Path.Combine(dir, stem + ".soro");
             for (int n = 2; File.Exists(target); n++) target = Path.Combine(dir, $"{stem}-{n}.soro");

@@ -116,12 +116,13 @@ public sealed partial class Workbook
     // Another text is as it is: nothing a log says is lost. DESIGN.md §11.103.
     internal static readonly (string Level, string[] Spellings)[] LogLevels =
     [
-        ("Trace", ["T", "TRC", "TRACE", "V", "VRB", "VERBOSE"]),
+        // (And as Windows writes them in an event log exported in Japanese: 詳細, 情報, 警告, エラー, 重大.)
+        ("Trace", ["T", "TRC", "TRACE", "V", "VRB", "VERBOSE", "詳細"]),
         ("Debug", ["D", "DBG", "DEBUG"]),
-        ("Info", ["I", "INF", "INFO", "INFORMATION", "INFORMATIONAL", "NOTICE"]),
-        ("Warn", ["W", "WRN", "WARN", "WARNING"]),
-        ("Error", ["E", "ERR", "ERROR"]),
-        ("Fatal", ["F", "FTL", "FATAL", "CRIT", "CRITICAL"]),
+        ("Info", ["I", "INF", "INFO", "INFORMATION", "INFORMATIONAL", "NOTICE", "情報"]),
+        ("Warn", ["W", "WRN", "WARN", "WARNING", "警告"]),
+        ("Error", ["E", "ERR", "ERROR", "エラー"]),
+        ("Fatal", ["F", "FTL", "FATAL", "CRIT", "CRITICAL", "重大"]),
     ];
 
     // (Each spelling to its level, asked of the text as it stands, trimmed, in any case: a column of a log's rows asks it
