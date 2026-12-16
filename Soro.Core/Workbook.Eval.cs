@@ -633,7 +633,7 @@ public sealed partial class Workbook
         {
             if (!table.Built) return Unmade(table);
             if (p.Segs.Count < 2)
-                return Err("SR206", $"'{head}' is a table: write {head}[key].column for one cell, or an aggregate like sum({head}.column)");
+                return TableAlone(table);
 
             if (p.Segs[1] is IndexSeg index)
             {
@@ -688,14 +688,7 @@ public sealed partial class Workbook
                     if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
-                    if (at == null)
-                    {
-                        // (Of times, what was meant is from when to when: `{{ setupapi.時刻 }}` at the head of a page, told to add them up.)
-                        bool times = table.RowCount > 0 && Read(table, 0, col) is DateTimeValue or DateValue;
-                        return Err("SR207", times
-                            ? $"'{head}.{name}' is a whole column: from when to when is its ends, min({head}.{name}) and max({head}.{name}) (their days: min({head}.{name}).date); or name one row with {(table.Keys.Count > 0 ? $"{head}[key].{name}" : $"first({head} where …).{name}")}"
-                            : $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
-                    }
+                    if (at == null) return WholeColumn(head, name, table, col);
                     v = Read(table, at.Row, col);
                 }
             }
@@ -736,7 +729,7 @@ public sealed partial class Workbook
         {
             var source = ctx.Table?.Source;
             if (ctx.Table?.Groups != null && source?.Find(head) != null)
-                return Err("SR208", $"'{head}' is a column of '{source.Name}', and each row of '{ctx.Table.Name}' stands for several of its rows: use an aggregate like sum({head})");
+                return OfSeveralRows(head, source, ctx.Table);
             // (`where at = "Robot.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
             if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
@@ -766,6 +759,27 @@ public sealed partial class Workbook
         }
         return v;
     }
+
+    // What a name is that cannot stand where it is written, whatever the rows hold: a table alone, a column of a table
+    // no row of which is being read, a column of the rows a pivot's row stands for. (Said too of a formula before it is
+    // worked out, see WrongName.)
+    // (Of the rows of a mark, `mark 切断 = robot where …`: they have no key to name one by, and what was meant after
+    // `after` or in a page is one of them.)
+    static ErrorValue TableAlone(TableData table) => Err("SR206", table.Decl.OfMark
+        ? $"'{table.Name}' is the rows of a mark, not one row: one of them is first({table.Name}) or last({table.Name}) (its time: first({table.Name}).time); how many, count({table.Name})"
+        : $"'{table.Name}' is a table: write {table.Name}[key].column for one cell, or an aggregate like sum({table.Name}.column)");
+
+    ErrorValue WholeColumn(string head, string name, TableData table, Column col)
+    {
+        // (Of times, what was meant is from when to when: `{{ setupapi.時刻 }}` at the head of a page, told to add them up.)
+        bool times = table.RowCount > 0 && Read(table, 0, col) is DateTimeValue or DateValue;
+        return Err("SR207", times
+            ? $"'{head}.{name}' is a whole column: from when to when is its ends, min({head}.{name}) and max({head}.{name}) (their days: min({head}.{name}).date); or name one row with {(table.Keys.Count > 0 ? $"{head}[key].{name}" : $"first({head} where …).{name}")}"
+            : $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
+    }
+
+    static ErrorValue OfSeveralRows(string head, TableData source, TableData pivot) =>
+        Err("SR208", $"'{head}' is a column of '{source.Name}', and each row of '{pivot.Name}' stands for several of its rows: use an aggregate like sum({head})");
 
     // A name nothing is called by where it is read: no column of the row, no value, table or fit of the book. With what
     // there is, and where a column of that name is. (No cell is read for it: said too of a formula before it is worked

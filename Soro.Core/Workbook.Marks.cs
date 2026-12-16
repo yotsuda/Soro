@@ -550,7 +550,9 @@ public sealed partial class Workbook
             }
         }
         foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0))
-            foreach (var m in MarksUnder(t).Where(m => m.Condition != null))
+            // (Those written under the table: the rows of a mark with a name, `mark 切断 = robot where …`, are a table's,
+            // and what is wrong with its condition is said there, of its `where`. It was said twice.)
+            foreach (var m in MarksUnder(t).Where(m => m.Condition != null && t.Decl.Marks.Any(own => ReferenceEquals(own, m))))
             {
                 // (A name it reads that nothing is called by: said whatever the first row holds, and of a table of no
                 // rows. Else what it comes to on the first row. See WrongName.)
@@ -558,13 +560,9 @@ public sealed partial class Workbook
                 Value? told = WrongName(m.Condition!.Root, on);
                 if (told == null && t.RowCount == 0) continue;
                 var v = told ?? Chooses(Eval(m.Condition.Root, on));
-                // (`mark 失敗 = first(…)` under a table is a condition, `失敗` a column it does not have: the name of a
-                // mark is given at the margin, and it is said so. DESIGN.md §11.115.)
-                if (v is ErrorValue { Code: "SR201" } unknown && Syntax.BookParser.NamedMarkName(m.Condition.Text) is { } name && t.Find(name) == null)
-                    Error("SR201", $"mark: {unknown.Message}. A mark with a name is written at the margin of the book, not under a table: mark {name} = {t.Name}[\"FILE:LINE\"], or mark {name} = first({t.Name} where …)", m.At, t.Name);
                 // (Not of a calculated column it reads that cannot be calculated itself: that column says it, on its own
                 // line, where it is put right. "mark: '-' needs numbers, but in 't1 - t2'…" sent one to the `mark`. Soro-Lab F0038.)
-                else if (v is ErrorValue e)
+                if (v is ErrorValue e)
                 {
                     if (t.RowCount == 0 || !t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, 0, c) is ErrorValue own && own.Message == e.Message))
                         Error(e.Code, $"mark: {e.Message}", m.At, t.Name);

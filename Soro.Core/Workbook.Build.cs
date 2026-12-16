@@ -1808,6 +1808,11 @@ public sealed partial class Workbook
             }
         }
         else for (int r = 0; r < source.RowCount; r++) rows.Add(r);
+        // (Of a source without rows no row is asked: a name the condition reads that nothing is called by is said all
+        // the same. `table fatal from errors` with `where levle = "Fatal"` said nothing on a day without errors, and
+        // `check count(fatal) = 0` held. See WrongName.)
+        if (where != null && source.RowCount == 0 && WrongName(where.Root, RowCtx(source, 0, where, null)) is { } unknown)
+            Error("SR233", $"`where {where.Text}` cannot be told for any row of '{source.Name}' (it has none now): {unknown.Message}", t.Decl.WhereAt, t.Name);
         foreach (var (name, _) in sort) if (source.Find(name) is { } by) AllCellsOf(source, by);
 
         var keys = new List<(Column Column, bool Descending)>();

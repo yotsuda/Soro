@@ -96,6 +96,107 @@ public class NamesTests
         Assert.Contains("unknown name 'levle'", wb.Query("errors where levle = \"x\""));
     }
 
+    // ---- what §11.269 left to the rows (DESIGN.md §11.271) ----
+
+    const string Lengths = "id,班,長さ,メモ\n1,A,3,ok\n2,A,70,ok\n3,B,5,ok\n";
+
+    [Theory]
+    // (No row is so, and it was a warning that said so. Then: the other side of an `or` decides, and rows were left out.)
+    [InlineData("nosuch = 70")]
+    [InlineData("長さ2 = 70 or 班 = \"A\"")]
+    [InlineData("if(班 != \"Z\", false, nosuch = 1)")]
+    public void An_exclude_that_reads_an_unknown_name_leaves_nothing_out_and_says_the_name(string condition)
+    {
+        var wb = Book($"table 記録 from \"記録.csv\"\n  exclude 長さ where {condition} \"数え間違い\"\n\nvalue 計 = sum(記録.長さ)\n", ("記録.csv", Lengths));
+        var said = Assert.Single(Errors(wb));
+        Assert.StartsWith("SR201 exclude: unknown name '", said);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR273");
+        Assert.Equal("78", wb.Format(wb.Evaluate("計")).Trim());
+    }
+
+    [Fact]
+    public void An_exclude_says_the_rows_its_condition_cannot_be_told_for()
+    {
+        // (`メモ > 3` fails on every row; `長さ > 4 and メモ > 3` on the rows over 4, and the one of 3 is not so.)
+        var all = Book("table 記録 from \"記録.csv\"\n  exclude 長さ where メモ > 3 \"x\"\n", ("記録.csv", Lengths));
+        var said = Assert.Single(all.Diagnostics, d => d.Code == "SR273");
+        Assert.Equal(Severity.Error, said.Severity);
+        Assert.Contains("cannot be told for 3 of the 3 rows of '記録'", said.Message);
+        Assert.Contains("Nothing is left out there", said.Message);
+
+        var some = Book("table 記録 from \"記録.csv\"\n  exclude 長さ where 班 = \"B\" or メモ > 3 \"x\"\n\nvalue 計 = sum(記録.長さ)\n", ("記録.csv", Lengths));
+        Assert.Contains(some.Diagnostics, d => d.Code == "SR273" && d.Severity == Severity.Error && d.Message.Contains("cannot be told for 2 of the 3 rows"));
+        Assert.Contains(some.Diagnostics, d => d.Code == "SR273" && d.Severity == Severity.Info && d.Message.StartsWith("1 cell is left out"));
+        Assert.Equal("73", some.Format(some.Evaluate("計")).Trim());
+
+        // (An empty cell leaves it unsaid: the row is not so, as for a `where`, and nothing is said of it.)
+        var empty = Book("table 記録 from \"記録.csv\"\n  exclude 長さ where 重さ > 4 \"x\"\n", ("記録.csv", "id,長さ,重さ\n1,3,\n2,70,5\n"));
+        Assert.Empty(Errors(empty));
+        Assert.Contains(empty.Diagnostics, d => d.Code == "SR273" && d.Severity == Severity.Info);
+    }
+
+    [Theory]
+    [InlineData("table fatal from errors\n  where levle = \"Fatal\"\n", "fatal")]
+    [InlineData("pivot 種別 from errors\n  where levle = \"Fatal\"\n  rows level\n  col 件数 = count()\n", "種別")]
+    [InlineData("mark 致命 = errors where levle = \"Fatal\"\n", "致命")]
+    public void A_where_over_a_source_of_no_rows_says_the_name_it_reads_that_nothing_is_called_by(string made, string name)
+    {
+        var wb = Book(Tables + made, ("log.csv", Log));
+        var said = Assert.Single(Errors(wb));
+        Assert.StartsWith("SR233 `where levle = \"Fatal\"` cannot be told for any row of 'errors' (it has none now): unknown name 'levle'", said);
+        Assert.Equal(name, Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error).Table);
+        // (And nothing of a condition whose names there are.)
+        Assert.Empty(Errors(Book(Tables + made.Replace("levle", "level"), ("log.csv", Log))));
+    }
+
+    [Fact]
+    public void The_rows_of_a_mark_say_what_is_wrong_with_their_condition_once()
+    {
+        // (It was said of the table the mark is, and again as a mark under its source, with how to write a mark of
+        // one row: `mark levle = log["FILE:LINE"]`.)
+        var wb = Book("table log from \"log.csv\"\n\nmark 致命 = log where levle = \"Fatal\"\n", ("log.csv", Log));
+        var said = Assert.Single(Errors(wb));
+        Assert.StartsWith("SR233 `where levle = \"Fatal\"` cannot be told for 2 of the 2 rows of 'log'", said);
+    }
+
+    [Fact]
+    public void What_a_column_is_in_a_source_of_no_rows_says_the_name_it_reads()
+    {
+        var wb = Book("table log from \"log.csv\"\n\ntable other from \"other.csv\"\n\ntable 全体 from log, other\n  col 種 = empty\n    log = level\n    other = levle\n",
+            ("log.csv", Log), ("other.csv", "時刻,level,本文\n"));
+        var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.StartsWith("other = levle: unknown name 'levle'", said.Message);
+        Assert.Equal(("全体", "種"), (said.Table, said.Column));
+        Assert.Equal(2, wb.FindTable("全体")!.RowCount);
+    }
+
+    [Theory]
+    // (A table where a value is read, a column of a table no row of which is read there: in a branch no row takes,
+    // and over a table of no rows.)
+    [InlineData("count(log where if(level = \"Info\", true, log = 1)) = 2", "SR206")]
+    [InlineData("count(errors where log = 1) = 0", "SR206")]
+    [InlineData("count(log where level = \"Error\" and 本文 = errors.本文) = 0", "SR207")]
+    [InlineData("count(errors where 本文 = log.本文) = 0", "SR207")]
+    public void A_table_or_a_whole_column_where_a_value_is_read_is_said_of_the_formula(string check, string code)
+    {
+        var wb = Book(Tables + $"check {check}\n", ("log.csv", Log));
+        Assert.False(Assert.Single(wb.Checks).Passed);
+        Assert.StartsWith(code, Assert.Single(Errors(wb)));
+    }
+
+    [Fact]
+    public void A_column_of_the_rows_a_pivots_row_stands_for_is_said_in_a_branch_no_row_takes_and_of_a_pivot_of_no_rows()
+    {
+        string pivot = "pivot 種別 from {0}\n  rows level\n  col 件数 = count()\n  col 文 = if(件数 > 0, 1, 本文)\n";
+        foreach (var source in new[] { "log", "errors" })
+        {
+            var wb = Book(Tables + string.Format(pivot, source), ("log.csv", Log));
+            Assert.StartsWith($"SR208 '本文' is a column of '{source}', and each row of '種別' stands for several of its rows", Assert.Single(Errors(wb)));
+        }
+        // (Read by an aggregate, it is the rows': nothing is said.)
+        Assert.Empty(Errors(Book(Tables + "pivot 種別 from log\n  rows level\n  col 文 = if(count() > 0, first(本文), max(log.本文))\n", ("log.csv", Log))));
+    }
+
     [Fact]
     public void A_name_that_comes_to_be_there_and_goes_again_is_followed()
     {

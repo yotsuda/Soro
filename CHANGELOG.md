@@ -21,6 +21,23 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   a name and came to a number or a ✓ all the same now says the name is unknown.** Nothing else changes: where it
   cannot be told before the rows are read, the rows say what they say, as before.
 
+- `[books]` **And where no row is asked at all.** A `where` under a table, a pivot or the rows of a mark, over a
+  source that has no rows (`table fatal from errors` with `where levle = "Fatal"`, on a day without errors: nothing
+  was said, and `check count(fatal) = 0` held); what a column of a table of several sources is in a source without
+  rows (`other = levle` under it); a table where a value is read, a whole column of a table no row of which is read
+  there, and a column of the rows a pivot's row stands for, in a branch no row takes or over no rows (they were said
+  only by a row that came to them).
+
+- `[books]` **An `exclude` whose condition reads an unknown name leaves nothing out and says the name**: it was a
+  warning that "no row is so", and with `or` (`exclude 長さ where 長さ2 = 70 or 班 = "A"`) the rows the other side held
+  for were left out without a word of the name. One whose condition cannot be told for some rows (`メモ > 3` of a
+  column of text) says for how many, the first and why, and leaves nothing out there: it said "no row is so", or
+  nothing. **A book with such an `exclude` now has an error; and with the unknown name beside an `or`, the cells it
+  left out are back in every calculation.**
+
+- `[books]` The rows of a mark with a name (`mark 切断 = robot where …`) say what is wrong with their condition
+  once. It was said again as a mark under the source, with how to write a mark of one row.
+
 - `[books]` **A CSV file open in an editor is read by the sign its first lines tell, as it is from the disk.** It was
   read with commas whatever stood between its fields: a file of semicolons (or of tabs, or bars) came to a table of one
   column in the book for as long as it was open in the text editor, and back when it was closed.

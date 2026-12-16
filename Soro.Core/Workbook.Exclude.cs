@@ -45,29 +45,47 @@ public sealed partial class Workbook
             if (_excluded.TryGetValue(c, out known)) return known;
             var left = new bool[t.RowCount];
             foreach (var e in of.Where(e => ExcludeWrong(t, e) == null))
+            {
+                // (A row the condition cannot be told for is not left out, and is said: an `exclude` that fails on its
+                // rows left nothing out without a word, or with "no row is so". An empty cell that leaves it unsaid
+                // is a row that is not so, as for a `where`.)
+                (int First, int Count, string Why) untold = (-1, 0, "");
                 for (int r = 0; r < left.Length; r++)
-                    if (!left[r] && Eval(e.Condition.Root, new Ctx(t, r, null, e.Condition, null)) is BoolValue { B: true }) left[r] = true;
+                {
+                    if (left[r]) continue;
+                    var v = Chooses(Eval(e.Condition.Root, new Ctx(t, r, null, e.Condition, null)));
+                    if (v is BoolValue b) { left[r] = b.B; continue; }
+                    if (untold.Count++ == 0) (untold.First, untold.Why) = (r, v is ErrorValue failed ? failed.Message : $"it is {Kind(v)}, and a condition is true or false");
+                }
+                if (untold.Count > 0) _excludeUntold.TryAdd(e, untold);
+            }
             _excluded[c] = left;
             return left;
         }
     }
 
+    // Of an `exclude` whose condition could not be told for some rows: the first of them, how many, and why.
+    readonly ConcurrentDictionary<ExcludeDecl, (int First, int Count, string Why)> _excludeUntold = new(ReferenceEqualityComparer.Instance);
+
     // What is wrong with an `exclude`, or null: the columns it leaves cells out of are of the file, and its condition
     // reads columns of the file that leave nothing out (a calculated column, or one left out, would read what it is
-    // deciding).
-    string? ExcludeWrong(TableData t, ExcludeDecl e)
+    // deciding), and no name that nothing is called by (so on every row, whichever side of an `or` decides there:
+    // `exclude 長さ where 長さ2 = 70 or 班 = "A"` left out the rows of A and said nothing of 長さ2. See WrongName).
+    (string Code, string Message)? ExcludeWrong(TableData t, ExcludeDecl e)
     {
         foreach (var name in e.Columns)
-            if (t.Find(name) is not { } column) return $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})";
-            else if (column.Kind != ColumnKind.Data) return $"'{name}' is calculated: `exclude` leaves out cells of the file (a measurement as it was written). A calculated cell is made empty in its formula, if(CONDITION, empty, …)";
+            if (t.Find(name) is not { } column) return ("SR273", $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})");
+            else if (column.Kind != ColumnKind.Data) return ("SR273", $"'{name}' is calculated: `exclude` leaves out cells of the file (a measurement as it was written). A calculated cell is made empty in its formula, if(CONDITION, empty, …)");
         // (Of its own row: what other rows come to, `長さ = max(長さ)`, would be read again for each part of the file.)
-        if (Aggregate(e.Condition.Root) != null) return $"the condition `{e.Condition.Text}` adds up rows: say the rows to leave out by what each holds (長さ = 70cm, 日付 = 2027-01-31)";
+        if (Aggregate(e.Condition.Root) != null) return ("SR273", $"the condition `{e.Condition.Text}` adds up rows: say the rows to leave out by what each holds (長さ = 70cm, 日付 = 2027-01-31)");
         var targets = t.Decl.Excludes.SelectMany(x => x.Columns).ToHashSet();
         foreach (var name in Names(e.Condition.Root).Distinct())
             if (t.Find(name) is { } read && (read.Kind != ColumnKind.Data || targets.Contains(name)))
-                return read.Kind != ColumnKind.Data
+                return ("SR273", read.Kind != ColumnKind.Data
                     ? $"the condition reads '{name}', which is calculated: say the rows by the columns of the file (a key, a length, a date)"
-                    : $"the condition reads '{name}', which has cells left out itself: say the rows by columns that leave nothing out";
+                    : $"the condition reads '{name}', which has cells left out itself: say the rows by columns that leave nothing out");
+        // (After the others: what is left reads columns of the file that leave nothing out, and no cell is read for this.)
+        if (WrongName(e.Condition.Root, new Ctx(t, 0, null, e.Condition, null)) is { } unknown) return (unknown.Code, unknown.Message);
         return null;
     }
 
@@ -78,7 +96,7 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => t.Decl.Excludes.Count > 0))
             foreach (var e in t.Decl.Excludes)
             {
-                if (ExcludeWrong(t, e) is { } wrong) { Error("SR273", $"exclude: {wrong}", e.At, t.Name); continue; }
+                if (ExcludeWrong(t, e) is var (code, wrong)) { Error(code, $"exclude: {wrong}", e.At, t.Name); continue; }
                 var cells = new List<string>();
                 foreach (var name in e.Columns)
                 {
@@ -87,6 +105,15 @@ public sealed partial class Workbook
                     for (int r = 0; r < left.Length; r++)
                         if (left[r] && Eval(e.Condition.Root, new Ctx(t, r, null, e.Condition, null)) is BoolValue { B: true })
                             cells.Add($"{name} of {PlaceName(t, r) ?? $"row {r + 1}"} ({Format(ParseData(c.Raw![r], c)).Trim()})");
+                }
+                if (_excludeUntold.TryGetValue(e, out var untold))
+                {
+                    string which = untold.Count > 1
+                        ? $"{untold.Count:#,0} of the {t.RowCount:#,0} rows of '{t.Name}' (the first: {Quote(RowLabel(t, untold.First))})"
+                        : $"the row {Quote(RowLabel(t, untold.First))} of '{t.Name}'";
+                    Error("SR273", $"exclude: `{e.Condition.Text}` cannot be told for {which}: {untold.Why}. Nothing is left out there", e.At, t.Name);
+                    // (Not "no row is so" beside it: of the rows it could not be told for, that is not known.)
+                    if (cells.Count == 0) continue;
                 }
                 Say(cells.Count == 0
                     ? new Diagnostic("SR273", Severity.Warning, $"exclude {string.Join(", ", e.Columns)} where {e.Condition.Text}: no row of '{t.Name}' is so, and nothing is left out", 0, t.Name)

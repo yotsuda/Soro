@@ -74,7 +74,7 @@ public sealed partial class Workbook
 
     void Flagged(Expr e, Ctx ctx, Value v)
     {
-        if (_anyFlagged && v is not ErrorValue { Code: "SR201" or "SR215" or "SR216" or "SR305" } && _flagged.ContainsKey((e, ctx.Table)))
+        if (_anyFlagged && v is not ErrorValue { Code: "SR201" or "SR206" or "SR207" or "SR208" or "SR215" or "SR216" or "SR305" } && _flagged.ContainsKey((e, ctx.Table)))
             throw new InvalidOperationException($"'{ctx.Formula.Slice(e)}' of `{ctx.Formula.Text}` was said to be a name nothing is called by, and a row of '{ctx.Table?.Name}' read it as {Kind(v)}");
     }
 #endif
@@ -113,11 +113,17 @@ public sealed partial class Workbook
     // source of the row's table, a table (and its column), a fit; else nothing.
     ErrorValue? PathWrong(PathExpr p, Ctx s, ref bool untold)
     {
-        foreach (var seg in p.Segs)
-            if (seg is IndexSeg index)
-                foreach (var key in index.Keys)
-                    if (NameWrong(key, s, ref untold) is { } inKey) return inKey;
         var head = ((NameSeg)p.Segs[0]).Name;
+        // (What stands between [ ] is read where the path stands; not of a table that has no key, or not so many: that
+        // is said first, of every row, and the keys are not read. `targets[region]` in a pivot's column, with the key
+        // of targets gone, is "has no key", not "'region' is a column of the pivot's source".)
+        bool keysUnread = p.Segs.Count > 1 && p.Segs[1] is IndexSeg given && (s.Table == null || Named(s.Table, head, ref untold) == null) && !_values.ContainsKey(head)
+            && _tables.TryGetValue(head, out var keyed) && keyed.Built && (keyed.Keys.Count == 0 || given.Keys.Count != keyed.Keys.Count);
+        if (!keysUnread)
+            foreach (var seg in p.Segs)
+                if (seg is IndexSeg index)
+                    foreach (var key in index.Keys)
+                        if (NameWrong(key, s, ref untold) is { } inKey) return inKey;
 
         if (head == This && (p.Segs.Count > 1 || s.Table == null || Named(s.Table, This, ref untold) == null))
         {
@@ -148,16 +154,31 @@ public sealed partial class Workbook
         if (_tables.TryGetValue(head, out var table))
         {
             if (!table.Built) { untold = true; return null; }
-            if (p.Segs.Count < 2 || p.Segs[1] is not NameSeg { Name: var name }) return null;
-            if (Named(table, name, ref untold) != null || untold) return null;
+            // (A table alone, where a value is read: no cell, whatever the rows hold.)
+            if (p.Segs.Count < 2) { Flag(p, s); return TableAlone(table); }
+            if (p.Segs[1] is not NameSeg { Name: var name }) return null;
+            if (Named(table, name, ref untold) is { } whole)
+            {
+                // (A column of a table no row of which is being read here, by the row the formula stands on or by an
+                // aggregate around it: the whole column, which is no value.)
+                if (untold || within) return null;
+                Flag(p, s);
+                return WholeColumn(head, name, table, whole);
+            }
+            if (untold) return null;
             if (p.Segs.Count > 2 && p.Segs[2] is NameSeg && HasPart(table, name)) return null;
             Flag(p, s);
             return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
         }
         if (_fits.ContainsKey(head)) return null;
 
-        // (A column of the source of a pivot's row, which an aggregate reads: said as it is, by the rows.)
-        if (s.Table is { Groups: not null, Source: { } source } && Named(source, head, ref untold) != null) return null;
+        // (A column of the source of a pivot's row, which an aggregate reads: of several rows, on every row of the pivot.)
+        if (s.Table is { Groups: not null, Source: { } source } && Named(source, head, ref untold) != null)
+        {
+            if (untold) return null;
+            Flag(p, s);
+            return OfSeveralRows(head, source, s.Table);
+        }
         if (head == "at" && p.Segs.Count == 1 && s.Table != null) return null;
         if (untold) return null;
         Flag(p, s);
@@ -269,7 +290,12 @@ public sealed partial class Workbook
             if (on == null) return null;
             var outer = on.Outer ?? new Ctx(null, 0, null, s.Formula, null);
             foreach (var a in c.Args)
+            {
+                // (A table by its name alone is, here, the row of it that asks: `count(app during ジョブ)` in a column
+                // of ジョブ, or inside `all(ジョブ, …)`. Which row, or that none asks, is the rows'.)
+                if (a is PathExpr { Segs: [NameSeg alone] } && _tables.ContainsKey(alone.Name)) continue;
                 if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
+            }
             return null;
         }
         if (c.Name == "in" && c.Args is [var of, TextLit]) return NameWrong(of, s, ref untold);

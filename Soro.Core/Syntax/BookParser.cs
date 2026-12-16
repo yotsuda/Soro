@@ -2323,10 +2323,6 @@ public static partial class BookParser
     [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+at\s+(\S.*)$")]
     private static partial System.Text.RegularExpressions.Regex MarkNamedAt();
 
-    /// <summary>The name a `mark NAME = …` line gives, when that is how it is written (null: it is not); under a table it is read as a condition.</summary>
-    internal static string? NamedMarkName(string text) =>
-        NamedMark().Match(text.Trim()) is { Success: true } m && m.Groups[1].Value != "at" ? m.Groups[1].Value : null;
-
     [System.Text.RegularExpressions.GeneratedRegex(@"^fileDate\(\s*\)$")]
     private static partial System.Text.RegularExpressions.Regex FileDateCall();
 

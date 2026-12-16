@@ -275,6 +275,15 @@ public sealed partial class Workbook
     // column, which reads what the names were looked up among. See WrongName.
     void NamesOfNoRows(TableData t)
     {
+        // (A table made of several: what is said for each source is a column of that source's rows, a table the book
+        // makes of its own. Of a source without rows, `other = levle` under a column, as Failed says it of one with rows.)
+        foreach (var p in t.Decl.Parts)
+            if (_keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part)) NamesOfNoRows(part, t, p.Alias);
+        NamesOfNoRows(t, t, null);
+    }
+
+    void NamesOfNoRows(TableData t, TableData said, string? source)
+    {
         if (t.RowCount > 0 || t.Key == null) return;
         foreach (var c in t.Columns)
         {
@@ -282,7 +291,9 @@ public sealed partial class Workbook
             Made(new LeafKey("names", c.Name, t.Key), new Green(c.Decl, formula, c.CellIndex), () =>
             {
                 if (WrongName(formula.Root, RowCtx(t, 0, formula, null, c)) is not { } unknown) return false;
-                Error(unknown.Code, unknown.Message, c.Decl.At, t.Name, c.Name);
+                // (Calculated beside a column of the source's of the same name, `日時 (source 1)`: the name the book writes.)
+                var name = source == null || c.Decl.At == null ? c.Name : said.Decl.Cols.FirstOrDefault(d => d.At == c.Decl.At)?.Name ?? c.Name;
+                Error(unknown.Code, source == null ? unknown.Message : $"{source} = {formula.Text}: {unknown.Message}", c.Decl.At, said.Name, name);
                 return true;
             });
         }
