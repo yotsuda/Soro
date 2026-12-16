@@ -68,7 +68,8 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   empty end alone is one that did not end. **`this.` is refused after `after`, `before`, `during`, `around`, `at`,
   `within`, as the second of `percentile(…, P)` and as the N of `last N`**, with the name alone to write: read where
   the formula stands, it named the row one further out, without a word. **`changed(版 where …)`** is no change on a
-  row the condition does not hold for (it was held against the last row it holds for).
+  row the condition does not hold for (it was held against the last row it holds for). A calendar read before the
+  table of its `holidays` was made (a pivot written above it) no more says so of every cell that reads it after.
 - `[books]` **The rows a condition keeps, by a name**: `mark 切断 = robot where 内容 has "terminated"` at the margin.
   Read as a table (`count(切断)`, `first(切断).at`, `{{ 切断 }}`), its rows starred in `robot`, and no tab of its own:
   a condition asked for once to mark a row and again to count was written twice.

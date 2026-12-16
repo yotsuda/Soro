@@ -215,4 +215,17 @@ public class ReviewOf031Tests
         Assert.Equal(["4", "", "#SR320", ""], Column(wb, "q", "大"));
         Assert.Equal(["2", "", "#SR320", ""], Column(wb, "q", "小"));
     }
+    [Fact]
+    public void A_calendar_read_before_its_table_is_made_is_said_of_that_cell_and_not_kept()
+    {
+        // (The pivot above makes 工程 first, and its 終了 reads the calendar while 休み, which has a `where`, is not
+        // made: said of 終了. 開始は営業日 is asked for after, and reads the calendar as it is. The first answer was
+        // kept as the calendar, and every cell after said it: random edits, number 226.)
+        var wb = new Workbook("pivot p from 工程\n  rows 終了\n  col n = count()\n"
+            + "holidays 休み\ntable 休み\n  key 日付\n  col 日付 : date\n  where 日付 != empty\n  - 2027-01-01\n"
+            + "table 工程\n  key 作業\n  col 開始 : date\n  col 日数 : int\n  col 終了 = workday(開始, 日数 - 1)\n  col 開始は営業日 = isWorkday(開始)\n"
+            + "  - a, 2026-12-31, 2\n  - b, 2027-01-01, 1\n", TestDirs.New());
+        Assert.All(Column(wb, "工程", "終了"), v => Assert.Equal("#SR215", v));
+        Assert.Equal(["true", "false"], Column(wb, "工程", "開始は営業日"));
+    }
 }

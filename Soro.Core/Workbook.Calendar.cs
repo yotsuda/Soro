@@ -24,6 +24,11 @@ public sealed partial class Workbook
     {
         // (A cell worked out by the calendar is made again when the book says another: the margin is no cell it reads.)
         if (_making is { } noting) noting.Read(Fact(FactKey.Calendar, "", CalendarSaid()), false);
+        // (Read while the tables are made, before the table of the holidays is: said of the cell that read it then,
+        // and not kept as the calendar. Kept, every cell that read the calendar after, the table long made, said the
+        // same, where a book made from the one before took those cells as they were: `pivot p from 工程` written above
+        // the table of `holidays`, which has a `where`. Random edits, number 226; DESIGN.md §11.267.)
+        if (Decl.Holidays is { } named && _tables.TryGetValue(named, out var of) && !of.Built) return (null, (ErrorValue)Unmade(of));
         Calc? known;
         lock (this) known = _calendar;
         if (known != null) Recall(known);
