@@ -4,9 +4,11 @@ Notable changes to Soro are recorded here, newest first. Release notes are taken
 the topmost section is the version being tagged, and the release workflow attaches that section
 to the GitHub Release as it is.
 
-## 0.2.1
+## 0.3.0
 
-What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
+More to read (Excel workbooks, zip and `.gz`, another book with `use`), more to say (`compare`, `fit`, `rank`,
+working days, histograms), a page handed on as PDF, HTML or a Word document with its sources and evidence, and
+what two reviews of the code of 0.2.0 and the trials on logs and on measurements found.
 
 - `[books]` **`compare`: two tables that should agree, row against row.** `compare 照合 from 請求 with 入金 on
   請求番号` puts each row of the first beside the one row of the other that holds the same in the `on` columns, and

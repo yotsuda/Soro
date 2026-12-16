@@ -102,6 +102,8 @@
   - **道具の注意**: `dotnet test Soro.Tests` は `Soro.Cli` を作り直さない。CLI で確かめる前（`Check-Xlsx`・`Check-Docx`）は `dotnet build Soro.slnx`（古い CLI で docx を見て、直したはずの不具合を 1 度見直した）。`readonly record struct X(int A = -1)` の `new X()`・`default` は既定値を使わず 0。
   - **次の候補**: A2（誤差の伝播）は `NumberValue` に触るので、先に利用者に聞く。D2（ブラウザ）はまず設計。LaTeX の書き出しは順位が低い。`ScalingProbeTests` の compare の 2 行は静かな窓で。Lab の roadmap の A5 の状態は書き換えていない（Soro-Lab のセッションの仕事）。
 
+- **2026-12-16、その次のセッション: 0.3.0 を出す用意**（利用者:「v0.3.0 をリリース可能な状態かな」）。`CHANGELOG.md` のいちばん上の節を `## 0.2.1` から `## 0.3.0` に（この文書の上のほうの「CHANGELOG の 0.2.1」は、その節のこと）。README と拡張の README の「Not there yet」の古い文（ヒストグラムと散布図が無い、単位は換算しない）を直した。CI は `1d54bf1`（docx）で 3 つの OS とも緑。**タグの後に見ること**: Release の workflow で Marketplace への公開が通るか（`-p` を外して初めての公開。`VSCE_PAT` の期限は確かめていない）、成果物に `Markdig.dll` と SkiaSharp のネイティブが入り `libSkiaSharp.pdb` が入っていないこと。出たら、入れてある 0.2.0 の拡張を入れ替えた後に `%TEMP%\soro-lsp-shadow` を消す。
+
 - **計測データの試用（Lab の `kits/measure`、r44・r45。DESIGN §11.184）の指摘は全部済み**（F0024 §11.185、F0039 §11.187、F0026 §11.188、F0027・F0040 §11.190、F0028 §11.201、F0029 §11.202、F0031 §11.204、F0033〜F0038 ほか）。日付が下に並ぶ線の穴は §11.241 で埋めた（時の場所に描く）。型は今も単位を換算しない（SR302 が `in` を言う）。
 
 - **Soro-Lab の `feedback/open/`**: 残りは F0018 だけ（§11.212 で入れた。実物の Slack での確認待ち: 上の「次にすること」）。

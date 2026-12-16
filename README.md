@@ -309,8 +309,7 @@ Soro reads, writes and runs, and how the network was checked:
   larger than the machine's memory is not for Soro yet.
 - Units of one kind are converted only when asked (`長さ in m`), and there are no exchange rates:
   `USD` and `JPY` do not add up.
-- `solve` finds the best answer only when the problem is linear in the values it varies. Charts
-  are bars, lines, areas, pies and scatter plots: no histogram yet.
+- `solve` finds the best answer only when the problem is linear in the values it varies.
 - Soro was made and tried on Windows. macOS and Linux are built and tested only by CI.
 
 ## Installing

@@ -302,10 +302,11 @@ This is a preview.
 - Of a large CSV file (over 16 MB) a book reads only the columns it speaks of; the others are
   shown but not checked. What a book reads is held in memory: a book over more data than the
   machine's memory is not for Soro yet.
-- A unit is not converted into another: `USD` and `JPY` do not add up, and there are no rates.
+- A unit is converted into another of its kind only when asked (`長さ in m`), and there are no
+  rates: `USD` and `JPY` do not add up.
 - `solve` finds the best there is only for what is linear in the values it varies; where they are
   multiplied with one another it says so, and solves nothing (but one value that makes one equation
-  hold). Charts are bars, lines, areas and pies: no scatter plot, no histogram yet.
+  hold).
 - It was made and tried on Windows; macOS and Linux are built and tested by machines only, and
   the grid has been used by hand on Windows alone.
 
