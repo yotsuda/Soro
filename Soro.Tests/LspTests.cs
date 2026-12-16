@@ -1948,8 +1948,10 @@ public class LspTests
         const string text = "id,price,note\na,100,x\nb,abc,y\nc,5,z,extra\n";
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = csvUri, languageId = "csv", version = 1, text } });
 
+        // (What the file alone shows may be sent before what the book finds in it: the one that has both is waited for.
+        // On a slow machine the first held SR150 alone, and the test failed there: the CI's Linux, 2026-12-16.)
         JsonElement found = default;
-        for (int i = 0; i < 10 && found.ValueKind == JsonValueKind.Undefined; i++)
+        for (int i = 0; i < 10 && !(found.ValueKind != JsonValueKind.Undefined && found.GetProperty("diagnostics").EnumerateArray().Any(x => x.GetProperty("code").GetString() == "SR320")); i++)
         {
             var d = Take(client.Diagnostics);
             if (d.GetProperty("uri").GetString() == csvUri) found = d;
