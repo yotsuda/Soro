@@ -123,7 +123,9 @@ public sealed partial class Workbook
         int meanwhile = t_foundMeanwhile;
         // What the cell reads is noted to its column's unit. (A column of a table without a key has none: what it reads is
         // of whoever asked.)
-        Making? before = c.Calc is { Done: false } unit && !ReferenceEquals(unit, Settling) ? Enter(unit, t, row) : null;
+        var unit = c.Calc is { Done: false } making && !ReferenceEquals(making, Settling) ? making : null;
+        Making? before = unit != null ? Enter(unit, t, row) : null;
+        int said = unit?.Said.Count ?? 0;
         try
         {
             v = c.Kind switch
@@ -138,9 +140,11 @@ public sealed partial class Workbook
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };
         }
-        catch
+        catch (Exception e)
         {
             cells.Abandon(row);
+            // (Worked out ahead, and met a table not made yet: the cell says what it says when it is worked out. See NotAhead.)
+            if (e is NotMadeYet && unit != null) Unsay(unit, said);
             throw;
         }
         finally
@@ -1533,31 +1537,41 @@ public sealed partial class Workbook
         var on = ctx;
         while (on != null && on.Table == null) on = on.Outer;
         if (on?.Table is not { } t) return Err("SR216", $"`{c.Name}` is said of the rows of a table: first(TABLE where … {c.Name} ROW)");
-        if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `{c.Name}` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))");
+        if (MomentOf(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not var (moment, within)) return atOnce!;
+        if (Moment(Read(t, on.Row, TimeOf(t)!)) is not { } at) return BoolValue.False;
+        // (`around … within 100ms`: on either side of it, and at it.)
+        if (c.Name == "around") return BoolValue.Of(at - moment <= within && moment - at <= within);
+        return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
+    }
+
+    // What `after X`, `before X` and `around X within W` say of the rows of a table, read where the formula stands
+    // (`outer`): the moment, and how far from it (`within 2min`: no further than that). Null: none (`atOnce` false: X
+    // is empty, a mark not found), or what is wrong, the same whatever row of the table is asked: the table has no
+    // times, X is neither a time nor a row with one nor a place a row is written at, W is no length of time.
+    (DateTime Moment, TimeSpan? Within)? MomentOf(CallExpr c, TableData t, Ctx outer, out Value? atOnce)
+    {
+        atOnce = null;
+        if (TimeOf(t) == null) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `{c.Name}` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))"); return null; }
         // (What it is after: not a column of the rows asked of, but of where the formula stands, a value or a mark.)
-        var than = Eval(c.Args[0], on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null));
-        if (than is ErrorValue) return than;
-        if (than is EmptyValue) return BoolValue.False;
-        // (`after "Robot0.log:37245"`: the row written there, by its place as `at` and an overview say it. DESIGN.md §11.170.)
+        var than = Eval(c.Args[0], outer);
+        if (than is ErrorValue) { atOnce = than; return null; }
+        if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
+        // (`after "Robot0.log:37245"`, or the place of the row that asks (`after at`, `at` no column): the row written
+        // there, by its place as `at` and an overview say it. DESIGN.md §11.170.)
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
         {
-            if (RowAtPlace(t, place, out var wrong) is not { } there) return Err("SR310", wrong!);
+            if (RowAtPlace(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
             than = there;
         }
         DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
-        if (moment == null) return Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{ctx.Formula.Slice(c.Args[0])}' is {Kind(than)}");
-        if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
-        // (`within 2min`: no further from it than that.)
-        TimeSpan? within = null;
-        if (c.Args.Count == 2)
+        if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}"); return null; }
+        if (c.Args.Count != 2) return (moment.Value, null);
+        if (Eval(c.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero)
         {
-            if (Eval(c.Args[1], on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null)) is not SpanValue { S: var span } || span < TimeSpan.Zero)
-                return Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{ctx.Formula.Slice(c.Args[1])}' is none");
-            within = span;
+            atOnce = Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{outer.Formula.Slice(c.Args[1])}' is none");
+            return null;
         }
-        // (`around … within 100ms`: on either side of it, and at it.)
-        if (c.Name == "around") return BoolValue.Of(at - moment.Value <= within && moment.Value - at <= within);
-        return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
+        return (moment.Value, span);
     }
 
     // The rows of a table a condition keeps that says `after X` or `before X` (with `within`, or both) beside what else
@@ -1566,15 +1580,20 @@ public sealed partial class Workbook
     // (`first(t where … after 時刻)` over 4,000 rows took five seconds, `count(全体 before 開始)` of a pivot's rows a
     // log each). The rows in the table's order, as the condition asked of each would keep them. DESIGN.md §11.174.
     // Null: not told so, and each row is asked, which says what there is to say: the rest of the condition reads the row
-    // that asks or fails on a row, the moment is no moment (an error, a place, a text), the table is a pivot.
+    // that asks, the table is a pivot. (A moment that is no moment was said before this is asked: WrongMoment.)
     // `thenAsked`: what else the condition says may hold the rows against the row that asks, in whatever way (`一行目
     // starts 本文 around timestamp within 1s`: the rows of the second about a time whose first line begins as a text of
     // the row asking). The rows of the time are found as ever, and each of them is asked the rest: the rows of a second,
     // not of the table, for each row that asks. Tried last, after the ways that find rows by what a column equals or is
     // over; null too when the time bounds nothing (`after 開始` alone: nearly every row would be asked). (276 rows of one
     // log each asked 33,690 of another: the book went from half a second to fifteen. Soro-Lab F0014.)
-    IReadOnlyList<int>? KeptInTime(Expr where, Ctx ctx, TableData t, bool thenAsked = false)
+    // `failedOn`: the rows of the time on which what is asked of each (`thenAsked`) fails, none of it false: not
+    // kept, and for FailedBefore to ask, as the rows a part that reads only the rows fails on are.
+    IReadOnlyList<int>? KeptInTime(Expr where, Ctx ctx, TableData t) => KeptInTime(where, ctx, t, false, out _);
+
+    IReadOnlyList<int>? KeptInTime(Expr where, Ctx ctx, TableData t, bool thenAsked, out List<int>? failedOn)
     {
+        failedOn = null;
         if (t.Groups != null || t.Key == null) return null;
         // (What the condition says with `and`: of a moment, and the rest.)
         List<CallExpr>? moments = null;
@@ -1639,23 +1658,9 @@ public sealed partial class Workbook
                 else if (next is { } following) to = Math.Min(to, Upto(rows.Ticks, following.Ticks));
                 continue;
             }
-            var than = Eval(said.Args[0], outer);
-            if (than is EmptyValue) return [];
-            // (A place, `after "Robot0.log:37245"` or the place of the row that asks (`after at`, `at` no column): the row
-            // written there, as each row asked would find it. No such row: each row says so.)
-            if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
-            {
-                if (RowAtPlace(t, place, out _) is not { } there) return null;
-                than = there;
-            }
-            DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
-            if (moment is not { } at) return null;
-            long within = -1;
-            if (said.Args.Count == 2)
-            {
-                if (Eval(said.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero) return null;
-                within = span.Ticks;
-            }
+            // (A moment that is none is said of the aggregate before its rows are looked for: WrongMoment.)
+            if (MomentOf(said, t, outer, out var none) is not var (at, span)) { if (none is ErrorValue) return null; return []; }
+            long within = span?.Ticks ?? -1;
             // (After: later than it, and no later than so long after it. Before: earlier, and no earlier than so long before.)
             if (said.Name == "around")
             {
@@ -1683,14 +1688,10 @@ public sealed partial class Workbook
             foreach (int r in found)
             {
                 Alive();
-                var on = ctx.Inner(t, r);
-                bool holds = true;
-                foreach (var e in asked)
-                {
-                    if (Chooses(Eval(e, on)) is not BoolValue { B: var so }) return null;
-                    if (!so) { holds = false; break; }
-                }
+                bool wrong = false;
+                if (RestOn(asked, ctx.Inner(t, r), ref wrong) is not { } holds) { failedOn = null; return null; }
                 if (holds) some.Add(r);
+                else if (wrong) (failedOn ??= []).Add(r);
             }
             if (!rows.InOrder) some.Sort();
             return some;
@@ -1784,19 +1785,24 @@ public sealed partial class Workbook
 
     static bool Written(Expr e) => e is NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit;
 
+    // The column of the rows asked of that a part of a condition names alone (`price` of `price > this.least`): what
+    // the rows may be found by. Null: something else, or a value of the book.
+    Column? OwnColumn(TableData t, Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
+
     // The rows of a table a condition keeps that says a column of theirs equals something of the row that asks
     // (`count(t.id where gid = mine)` in a column of another table, `mine` a column there), beside what else it says of
     // the rows themselves: looked up in the index of the column, as `by` looks its rows up, not asked of every row for
     // every row that asks (the rows of the one table times those of the other). DESIGN.md §11.174.
-    // Null: not told so, and each row is asked: no such part, the rest reads the row that asks or fails on a row, what is
-    // held against the column is empty or of a kind its cells are not (which each row says).
+    // Null: not told so, and each row is asked: no such part, the rest reads the row that asks, what is held against
+    // the column failed or is of a kind its cells are not (which each row says). (A cell of the column that
+    // failed is not among the rows found, and its row is asked the whole condition after: FailedBefore.)
     IReadOnlyList<int>? KeptByMatch(Expr where, Ctx ctx, TableData t)
     {
         if (t.Groups != null) return null;
         Column? column = null;
         Expr? asked = null;
         List<Expr>? rest = null;
-        Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
+        Column? OfRows(Expr e) => OwnColumn(t, e);
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
@@ -1811,9 +1817,13 @@ public sealed partial class Workbook
         // (Read as each row would read it, on a row of the table with none of them read (OfAsker): `this.` is the row that
         // asks from there. No step of it is told to one who asks how the cell came about.)
         var here = Eval(asked!, ctx.Inner(t, -1));
-        if (here is ErrorValue or EmptyValue or TextValue { S.Length: 0 }) return null;
+        // (What holds nothing equals the cells that hold nothing, as `=` has it: `jobId = this.jobId` on a row with no
+        // jobId. It was asked of every row, for every such row: a log of which most lines name no job. §11.264.)
+        if (here is ErrorValue) return null;
         Note(t.Rows);
-        if (Matching(t, column, here) is not ({ } rows, _)) return null;
+        // (A cell of the column that failed: its row is not among them, and is asked the whole condition. FailedBefore.)
+        if (Matching(t, column, here, asEqual: true) is not ({ } rows, _, var failed)) return null;
+        if (failed) SomeFailed(where, t);
         if (rest == null || rows.Count == 0) return rows;
 
         // What the rest keeps of the rows, asked of each once for the condition.
@@ -1852,8 +1862,9 @@ public sealed partial class Workbook
         _someFailed = true;
     }
 
-    // The rows of a table on which the parts of a condition that read only the rows fail, none of them false: where
-    // the whole condition may fail, whatever row asks. Once for the condition.
+    // The rows of a table on which the parts of a condition that read only the rows fail, none of them false, and
+    // those with a cell that failed in a column the condition holds against the row that asks (`price > this.least`
+    // of a row whose price is no number): where the whole condition may fail, whatever row asks. Once for the condition.
     int[] FailedRows(Expr where, TableData t, Ctx ctx)
     {
         Calc? known;
@@ -1861,10 +1872,16 @@ public sealed partial class Workbook
         if (known == null)
         {
             List<Expr>? own = null;
+            List<Column>? held = null;
             void Parts(Expr e)
             {
                 if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
                 else if (OfItsRows(t, e, ctx)) (own ??= []).Add(e);
+                else if (e is BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } against)
+                {
+                    if (OwnColumn(t, against.Left) is { } left && OfAsker(t, against.Right)) (held ??= []).Add(left);
+                    else if (OwnColumn(t, against.Right) is { } right && OfAsker(t, against.Left)) (held ??= []).Add(right);
+                }
             }
             Parts(where);
             known = Remember(() =>
@@ -1875,7 +1892,8 @@ public sealed partial class Workbook
                 {
                     Alive();
                     bool failed = false;
-                    if (RestOn(own, ctx.Inner(t, r), ref failed) == null || failed) rows.Add(r);
+                    if (RestOn(own, ctx.Inner(t, r), ref failed) == null || failed) { rows.Add(r); continue; }
+                    if (held != null) foreach (var column in held) if (Read(t, r, column) is ErrorValue) { rows.Add(r); break; }
                 }
                 return rows.ToArray();
             });
@@ -1895,11 +1913,15 @@ public sealed partial class Workbook
     // for every row that asked, up to the one that failed: five cells of a column that were no numbers took a book
     // of 5,000 rows from one second to fifty. Random edits, number 190; DESIGN.md §11.261.)
     // `found`: the row `first` or `last` found (-1: none, or an aggregate over all of them). Null: it does not fail.
-    Value? FailedBefore(Expr where, Ctx ctx, TableData t, bool fromLast = false, int found = -1)
+    // `also`: rows the way found to fail for this row that asks alone (what is asked of the rows found: KeptInTime, KeptAt).
+    Value? FailedBefore(Expr where, Ctx ctx, TableData t, bool fromLast = false, int found = -1, List<int>? also = null)
     {
-        if (!_someFailed) return null;
-        lock (_failedOn) if (!_failedOn.Contains((where, t))) return null;
-        var failed = FailedRows(where, t, ctx);
+        if (!_someFailed && also == null) return null;
+        bool noted;
+        lock (_failedOn) noted = _failedOn.Contains((where, t));
+        if (!noted && also == null) return null;
+        int[] failed = noted ? FailedRows(where, t, ctx) : [];
+        if (also != null) failed = [.. failed.Union(also).Order()];
         for (int i = 0; i < failed.Length; i++)
         {
             int r = failed[fromLast ? failed.Length - 1 - i : i];
@@ -1912,6 +1934,119 @@ public sealed partial class Workbook
         return null;
     }
 
+    // Of a condition none of the ways finds the rows of because what it holds a column of theirs against failed on
+    // the row that asks (`shop = this.shop` of a row whose shop is no shop, `price > this.least` where least could
+    // not be worked out): such a part is an error on every row, whatever the row holds, so the condition is false on
+    // a row where another part is false, and an error on every other row. The rows the other parts keep are found
+    // as ever, by the condition without those parts, and the first of them (from the end, the last) says the error,
+    // or a row before it that the other parts fail on; with no such row, the condition keeps none and says nothing.
+    // (Each row was asked, for every row that asked so: a column whose type's table was taken out of the book failed
+    // on all its rows, and `count(where kind = this.kind and price > this.price)` went over them all for each. Random
+    // edits, number 204; DESIGN.md §11.264.) False: no such part, or the other parts are not found so either.
+    bool PastAsker(Expr where, Ctx ctx, TableData t, bool fromLast, out Value? wrong)
+    {
+        wrong = null;
+        if (t.Groups != null) return false;
+        List<Expr>? parts = null, failing = null;
+        var quiet = ctx.Inner(t, -1);
+        void Parts(Expr e)
+        {
+            if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); return; }
+            (parts ??= []).Add(e);
+            if (e is not BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } held) return;
+            var asked = OwnColumn(t, held.Left) != null && OfAsker(t, held.Right) ? held.Right : OwnColumn(t, held.Right) != null && OfAsker(t, held.Left) ? held.Left : null;
+            if (asked != null && Eval(asked, quiet) is ErrorValue) (failing ??= []).Add(e);
+        }
+        Parts(where);
+        if (failing == null) return false;
+        Note(t.Rows);
+        // The rows that may say it, in the table's order: the first and the last the other parts keep, and those
+        // they fail on.
+        var others = Without(where, parts!, failing);
+        var may = new List<int>();
+        if (others == null) { if (t.RowCount > 0) { may.Add(0); may.Add(t.RowCount - 1); } }
+        else
+        {
+            if (Found(others, ctx, t, out var failedOn) is not { } kept) return false;
+            if (kept.Count > 0)
+            {
+                var (least, most) = kept is RowsApart apart ? (apart.First, apart.Last) : (kept[0], kept[kept.Count - 1]);
+                may.Add(least);
+                may.Add(most);
+            }
+            if (failedOn != null) may.AddRange(failedOn);
+            bool noted;
+            lock (_failedOn) noted = _failedOn.Contains((others, t));
+            if (noted) may.AddRange(FailedRows(others, t, ctx));
+            may.Sort();
+        }
+        for (int i = 0; i < may.Count; i++)
+        {
+            int r = may[fromLast ? may.Count - 1 - i : i];
+            Alive();
+            var w = Chooses(Eval(where, ctx.Inner(t, r)));
+            if (w is ErrorValue) { wrong = w; return true; }
+            if (w is not BoolValue) { wrong = Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}"); return true; }
+        }
+        return true;
+    }
+
+    // A condition without some of the parts it says with `and`, in the order they are written; null when none is
+    // left. One for the condition and the parts left out, so that what is kept by it (the rows in order, the rows a
+    // part fails on) is found once and not for every row that asks.
+    Expr? Without(Expr where, List<Expr> parts, List<Expr> left)
+    {
+        if (parts.Count == left.Count) return null;
+        long mask = 0;
+        for (int i = 0; i < parts.Count && i < 63; i++) if (left.Contains(parts[i], ReferenceEqualityComparer.Instance)) mask |= 1L << i;
+        lock (_without)
+        {
+            if (_without.TryGetValue((where, mask), out var known)) return known;
+            Expr? made = null;
+            for (int i = 0; i < parts.Count; i++)
+                if (!left.Contains(parts[i], ReferenceEqualityComparer.Instance))
+                    made = made == null ? parts[i] : new BinaryExpr("and", made, parts[i], made.Start, parts[i].End);
+            return _without[(where, mask)] = made!;
+        }
+    }
+
+    readonly Dictionary<(Expr Where, long Left), Expr> _without = new();
+
+    // The rows of a table a condition keeps, found by one of the ways that do not ask each row (the same as an
+    // aggregate tries, in turn); or, when all it says is of the rows themselves, the rows it holds for, asked of each
+    // once for the condition. Null: none of them finds them.
+    IReadOnlyList<int>? Found(Expr where, Ctx ctx, TableData t, out List<int>? failedOn)
+    {
+        if (KeptAt(where, ctx, t, out failedOn) is { } held) return held;
+        if (KeptInTime(where, ctx, t) is { } inTime) return inTime;
+        if (KeptByMatch(where, ctx, t) is { } matched) return matched;
+        if (KeptByOrder(where, ctx, t) is { } ordered) return ordered;
+        if (KeptByAsker(where, ctx, t) is { } asked) return asked;
+        if (KeptInTime(where, ctx, t, true, out failedOn) is { } near) return near;
+        // (Of the rows themselves alone, `dear and qty > 3`: the same rows whoever asks.)
+        var own = new List<Expr>();
+        bool theirs = true;
+        void Parts(Expr e)
+        {
+            if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
+            else { own.Add(e); theirs &= OfItsRows(t, e, ctx); }
+        }
+        Parts(where);
+        if (!theirs || RestHolds(where, t, own, ctx) is not { } holds) return null;
+        lock (_keptOfOwn)
+        {
+            if (!_keptOfOwn.TryGetValue(holds, out var rows))
+            {
+                var kept = new List<int>();
+                for (int r = 0; r < holds.Length; r++) if (holds[r]) kept.Add(r);
+                _keptOfOwn.Add(holds, rows = [.. kept]);
+            }
+            return rows;
+        }
+    }
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<bool[], int[]> _keptOfOwn = new();
+
     readonly Dictionary<(Expr Where, TableData Table), Calc> _keptByRest = new();
 
     // The rows of a table a condition keeps that says a column of theirs is over, or under, something of the row that
@@ -1919,8 +2054,10 @@ public sealed partial class Workbook
     // says of the rows themselves: found among the rows in the order of the column, put so once, by where the value
     // falls among them. Of numbers of one unit, days and times, lengths of time, months: what is put in one order
     // whatever is asked. DESIGN.md §11.174.
-    // Null: not told so, and each row is asked: no such part, or of two columns, the rest reads the row that asks or
-    // fails on a row, a cell of the column failed or is of another kind, what is held against it is.
+    // Null: not told so, and each row is asked: no such part, or of two columns, the rest reads the row that asks, a
+    // cell of the column is of another kind than the others, what is held against it failed or is. (A row the rest
+    // fails on, and one whose cell of the column failed, are not among the rows found, and are asked the whole
+    // condition after: FailedBefore. DESIGN.md §11.261, §11.262.)
     IReadOnlyList<int>? KeptByOrder(Expr where, Ctx ctx, TableData t)
     {
         if (t.Groups != null) return null;
@@ -1928,7 +2065,7 @@ public sealed partial class Workbook
         List<(string Op, Expr Asked)>? bounds = null;
         List<Expr>? rest = null;
         bool two = false;
-        Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
+        Column? OfRows(Expr e) => OwnColumn(t, e);
         static string Turned(string op) => op switch { "<" => ">", "<=" => ">=", ">" => "<", _ => "<=" };
         void Bound(Column of, string op, Expr asked)
         {
@@ -1972,9 +2109,11 @@ public sealed partial class Workbook
                 {
                     Alive();
                     if (RestOn(rest, ctx.Inner(t, r), ref failed) is not { } holds) return null;
-                    // (An empty cell is over nothing and under nothing; one that failed, or of another kind, is said by each row.)
+                    // (An empty cell is over nothing and under nothing. One that failed is not among them, and its row is
+                    // asked the whole condition: FailedBefore. One of another kind is said by each row.)
                     var cell = Read(t, r, column);
                     if (cell is EmptyValue) continue;
+                    if (cell is ErrorValue) { failed = true; continue; }
                     if (Placed(cell) is not { } at || sample != null && Family(cell) != Family(sample)) return null;
                     sample ??= cell;
                     if (holds) kept.Add((at, r));
@@ -2024,7 +2163,7 @@ public sealed partial class Workbook
         List<(Column Column, string Op, Expr Asked)>? bounds = null;
         List<CallExpr>? moments = null;
         List<Expr>? rest = null;
-        Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
+        Column? OfRows(Expr e) => OwnColumn(t, e);
         static string Turned(string op) => op switch { "<" => ">", "<=" => ">=", ">" => "<", _ => "<=" };
         void Parts(Expr e)
         {
@@ -2045,6 +2184,20 @@ public sealed partial class Workbook
         if (moments != null && time == null) return null;
         Note(t.Rows);
 
+        // What is known of the rows whoever asks, first: the rows the rest fails on and those with a cell that failed
+        // in a column held over or under are noted (SomeFailed) before what the row that asks holds against them ends
+        // the search early, and are asked the whole condition after it (FailedBefore).
+        bool[]? holds = null;
+        if (rest != null && (holds = RestHolds(where, t, rest, ctx)) == null) return null;
+        var over = bounds?.GroupBy(b => b.Column).ToList() ?? [];
+        var cellsOf = new List<(decimal?[] Cells, Value? Sample)>(over.Count);
+        foreach (var of in over)
+        {
+            if (PlacedCells(t, of.Key) is not var (cells, sample, failed)) return null;
+            if (failed) SomeFailed(where, t);
+            cellsOf.Add((cells, sample));
+        }
+
         // What the row that asks holds against each. (Read as each row would read it: see KeptByMatch.)
         var quiet = ctx.Inner(t, -1);
         var matched = new List<List<int>>();
@@ -2052,17 +2205,18 @@ public sealed partial class Workbook
         foreach (var (column, asked) in equals ?? [])
         {
             var here = Eval(asked, quiet);
-            if (here is ErrorValue or EmptyValue or TextValue { S.Length: 0 }) return null;
-            if (Matching(t, column, here) is not ({ } rows, _)) return null;
+            if (here is ErrorValue) return null;
+            if (Matching(t, column, here, asEqual: true) is not ({ } rows, _, var failed)) return null;
+            if (failed) SomeFailed(where, t);
             if (rows.Count == 0) return [];
             matched.Add(rows);
-            wanted.Add(MatchKey(here));
+            wanted.Add(Blank(here) ? EmptyValue.Instance : MatchKey(here));
         }
         // (Of each column held over or under: its cells as numbers, and from where to where they may be.)
         var ranges = new List<(decimal?[] Cells, decimal From, bool FromToo, decimal To, bool ToToo)>();
-        foreach (var of in bounds?.GroupBy(b => b.Column) ?? [])
+        for (int g = 0; g < over.Count; g++)
         {
-            if (PlacedCells(t, of.Key) is not { } placed) return null;
+            var (of, placed) = (over[g], cellsOf[g]);
             decimal from = decimal.MinValue, to = decimal.MaxValue;
             bool fromToo = true, toToo = true;
             foreach (var (_, op, asked) in of)
@@ -2094,16 +2248,8 @@ public sealed partial class Workbook
                     else if (next is { } following) until = Math.Min(until, following.Ticks - 1);
                     continue;
                 }
-                var than = Eval(said.Args[0], ctx);
-                if (than is EmptyValue) return [];
-                DateTime? moment = than is RowValue row && Of(row) is var named ? TimeOf(named) is { } column ? Moment(Read(named, row.Row, column)) : null : Moment(than);
-                if (moment is not { } at) return null;
-                long within = -1;
-                if (said.Args.Count == 2)
-                {
-                    if (Eval(said.Args[1], ctx) is not SpanValue { S: var span } || span < TimeSpan.Zero) return null;
-                    within = span.Ticks;
-                }
+                if (MomentOf(said, t, ctx, out var none) is not var (at, span)) { if (none is ErrorValue) return null; return []; }
+                long within = span?.Ticks ?? -1;
                 if (said.Name == "around")
                 {
                     if (at.Ticks >= long.MinValue + within) since = Math.Max(since, at.Ticks - within);
@@ -2123,12 +2269,6 @@ public sealed partial class Workbook
                 }
             }
             if (since > until) return [];
-        }
-        bool[]? holds = null;
-        if (rest != null)
-        {
-            if (RestHolds(where, t, rest, ctx) is not { } kept) return null;
-            holds = kept;
         }
 
         // Columns that equal, and at most one thing more (a column over or under, or the time): the rows that hold the
@@ -2231,7 +2371,7 @@ public sealed partial class Workbook
                     for (int i = 0; i < key.Length && whole; i++)
                     {
                         var held = Read(t, r, columns[i]);
-                        if (held is EmptyValue or ErrorValue) whole = false; else key[i] = MatchKey(held);
+                        if (held is ErrorValue) whole = false; else key[i] = Blank(held) ? EmptyValue.Instance : MatchKey(held);
                     }
                     if (!whole) continue;
                     if (!groups.TryGetValue(key, out var group)) groups[key] = group = [];
@@ -2267,9 +2407,10 @@ public sealed partial class Workbook
 
     static string PlacedAs(Value v) => v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", SpanValue => "span", MonthValue => "month", _ => "" };
 
-    // The cells of a column as numbers to hold a value against (null: an empty cell), and one of them to tell what may be
-    // held against them (null: all empty). Null: a cell failed, or they are not all of one kind. Found once for the column.
-    (decimal?[] Cells, Value? Sample)? PlacedCells(TableData t, Column c)
+    // The cells of a column as numbers to hold a value against (null: an empty cell, or one that failed, `Failed` when
+    // there is such a one: its row is asked the whole condition, FailedBefore), and one of them to tell what may be held
+    // against them (null: none). Null: they are not all of one kind. Found once for the column.
+    (decimal?[] Cells, Value? Sample, bool Failed)? PlacedCells(TableData t, Column c)
     {
         Calc? known;
         lock (_placedCells) _placedCells.TryGetValue((t, c), out known);
@@ -2280,21 +2421,23 @@ public sealed partial class Workbook
                 Note(t.Rows);
                 var cells = new decimal?[t.RowCount];
                 Value? sample = null;
+                bool failed = false;
                 for (int r = 0; r < cells.Length; r++)
                 {
                     Alive();
                     var cell = Read(t, r, c);
                     if (cell is EmptyValue) continue;
+                    if (cell is ErrorValue) { failed = true; continue; }
                     if (Placed(cell) is not { } at || sample != null && PlacedAs(cell) != PlacedAs(sample)) return null;
                     sample ??= cell;
                     cells[r] = at;
                 }
-                return new Tuple<decimal?[], Value?>(cells, sample);
+                return new Tuple<decimal?[], Value?, bool>(cells, sample, failed);
             });
             lock (_placedCells) _placedCells[(t, c)] = known;
         }
         else Recall(known);
-        return known.Made is Tuple<decimal?[], Value?> made ? (made.Item1, made.Item2) : null;
+        return known.Made is Tuple<decimal?[], Value?, bool> made ? (made.Item1, made.Item2, made.Item3) : null;
     }
 
     readonly Dictionary<(TableData Table, Column Column), Calc> _placedCells = new();
@@ -2553,14 +2696,31 @@ public sealed partial class Workbook
     static CallExpr? SaidAt(Expr e) => e is BinaryExpr { Op: "and" } both ? SaidAt(both.Left) ?? SaidAt(both.Right)
         : e is CallExpr { Name: "at", IsAggregate: false, Args.Count: 1 } at ? at : null;
 
-    // What is wrong with the `at MOMENT` of an aggregate's condition whatever row of the table is asked: a moment that
-    // is none (a text, an error), a table whose rows have no times. Said of the aggregate, once, before any row is
-    // asked. (Left to the rows, it was said only where a row got as far as the `at`, past what else the condition
-    // says: `count(ジョブ where 発信 = this.発信 at 時刻)` of a row no job is of went over every job to say 0, for
-    // every row that asked, once one cell of 時刻 was no time. Random edits, number 190.) Null: nothing, or no `at`.
-    Value? WrongAt(Expr where, Ctx ctx, TableData t)
+    // What is wrong with a time an aggregate's condition says of its rows (`after X`, `before X`, `around X within W`,
+    // `during ROW`, `at MOMENT`, beside what else it says with `and`) whatever row of the table is asked: a moment that
+    // is none (a text, an error, a place nothing is written at), a row that is no pair's, a table whose rows have no
+    // times. Said of the aggregate, once, before any row is asked. (Left to the rows, it was said only where a row got
+    // as far as the time, past what else the condition says: `count(ジョブ where 発信 = this.発信 at 時刻)` of a row no
+    // job is of went over every job to say 0, for every row that asked, once one cell of 時刻 was no time. Random edits,
+    // number 190. And the ways that find the rows by their times gave up, so that every row was asked for every row
+    // that asked: DESIGN.md §11.249 was one such, §11.262 the rest.) Null: nothing wrong, or no time said.
+    Value? WrongMoment(Expr where, Ctx ctx, TableData t)
     {
-        if (SaidAt(where) is not { } said) return null;
+        if (where is BinaryExpr { Op: "and" } both) return WrongMoment(both.Left, ctx, t) ?? WrongMoment(both.Right, ctx, t);
+        if (where is not CallExpr { IsAggregate: false } said) return null;
+        Value? atOnce = null;
+        if (said.Name is "after" or "before" && said.Args.Count is 1 or 2 || said.Name == "around" && said.Args.Count == 2) MomentOf(said, t, ctx, out atOnce);
+        else if (said.Name == "during" && (said.Args.Count == 1 || said.Args is [_, TextLit { Value: "next" }]))
+        {
+            if (TimeOf(t) == null) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
+            Lasting(said, ctx, out atOnce);
+        }
+        else if (said.Name == "at" && said.Args.Count == 1) return WrongAt(said, ctx, t);
+        return atOnce as ErrorValue;
+    }
+
+    Value? WrongAt(CallExpr said, Ctx ctx, TableData t)
+    {
         if (t.Groups != null)
         {
             if (!(t.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) && TimeOf(under) != null))
@@ -2583,8 +2743,11 @@ public sealed partial class Workbook
     // log asks which job it was written in: by every row of the pair, the rows of the one times the rows of the other.
     // Null: not told so, and each row is asked, which says what there is to say: no `at`, a moment that is none, a row
     // that cannot say its time, something else than true or false of a row.
-    IReadOnlyList<int>? KeptAt(Expr where, Ctx ctx, TableData t)
+    // `failedOn`: the rows found on which what the condition holds against the row that asks fails, none of it false
+    // (FailedBefore asks them).
+    IReadOnlyList<int>? KeptAt(Expr where, Ctx ctx, TableData t, out List<int>? failedOn)
     {
+        failedOn = null;
         if (t.Key == null || SaidAt(where) is not { } said) return null;
         List<Expr>? own = null, asked = null;
         void Parts(Expr e)
@@ -2610,12 +2773,10 @@ public sealed partial class Workbook
             if (asked != null)
             {
                 Alive();
-                var on = ctx.Inner(t, r);
-                foreach (var e in asked)
-                {
-                    if (Chooses(Eval(e, on)) is not BoolValue { B: var kept }) return null;
-                    if (!kept) { so = false; break; }
-                }
+                bool wrong = false;
+                if (RestOn(asked, ctx.Inner(t, r), ref wrong) is not { } kept) { failedOn = null; return null; }
+                so = kept;
+                if (wrong) (failedOn ??= []).Add(r);
             }
             if (so) rows.Add(r);
         }
@@ -3140,6 +3301,7 @@ public sealed partial class Workbook
     // the join was taken out of the book.)
     Value Unmade(TableData t)
     {
+        NotAhead();
         if (_making is { } making) making.Loose = true;
         return UnmadeSaid(t);
     }
@@ -3259,15 +3421,15 @@ public sealed partial class Workbook
         Note(t.Rows);
         // (A row found without asking each: a row before it that the condition fails on, as each row asked in turn
         // would have met it, is the answer. See FailedBefore.)
-        Value Picked(int row) => FailedBefore(c.Where!, ctx.Amid(null), t, c.Name == "last", row) ?? (row < 0 ? EmptyValue.NoRow : new RowValue(t.Name, row));
+        Value Picked(int row, List<int>? also = null) => FailedBefore(c.Where!, ctx.Amid(null), t, c.Name == "last", row, also) ?? (row < 0 ? EmptyValue.NoRow : new RowValue(t.Name, row));
         // (`first(稼働 at 途絶.前)`: the rows that time is in, found by where it falls among the times they began. See
         // KeptAt. Before the rows of a pivot are listed, which is as long as it has rows, for each row that asks; of one
         // that says how it lists them (`sort`, `top`), those it lists, as it lists them.)
-        if (c.Where != null && WrongAt(c.Where, ctx.Amid(null), t) is { } wrong) return wrong;
-        if (among == null && c.Sort == null && c.Where != null && KeptAt(c.Where, ctx.Amid(null), t) is { } held)
+        if (c.Where != null && WrongMoment(c.Where, ctx.Amid(null).Quiet(), t) is { } wrong) return wrong;
+        if (among == null && c.Sort == null && c.Where != null && KeptAt(c.Where, ctx.Amid(null), t, out var heldWrong) is { } held)
         {
             if (Ordered(t)) held = [.. Listed(t).Where(new HashSet<int>(held).Contains)];
-            return Picked(held.Count == 0 ? -1 : held[c.Name == "first" ? 0 : held.Count - 1]);
+            return Picked(held.Count == 0 ? -1 : held[c.Name == "first" ? 0 : held.Count - 1], heldWrong);
         }
         var rows = Listed(t);
         // (`by`: of those rows alone, in the same order. They come in the table's; a pivot may list its rows in another.)
@@ -3301,17 +3463,18 @@ public sealed partial class Workbook
             return best < 0 ? EmptyValue.NoRow : new RowValue(t.Name, best);
         }
         // (`first(t where … after 時刻)`: the rows after the moment, found by their times in order. See KeptInTime.)
-        if (among == null && c.Where != null && KeptInTime(c.Where, ctx, t) is { } inTime)
-            return Picked(inTime.Count == 0 ? -1 : inTime is RowsApart apart ? c.Name == "first" ? apart.First : apart.Last : inTime[c.Name == "first" ? 0 : inTime.Count - 1]);
-        if (among == null && c.Where != null && KeptByMatch(c.Where, ctx, t) is { } matched)
-            return Picked(matched.Count == 0 ? -1 : matched[c.Name == "first" ? 0 : matched.Count - 1]);
-        if (among == null && c.Where != null && KeptByAsker(c.Where, ctx, t) is { } asked)
-            return Picked(asked.Count == 0 ? -1 : asked[c.Name == "first" ? 0 : asked.Count - 1]);
-        if (among == null && c.Where != null && KeptByOrder(c.Where, ctx, t) is { } ordered)
-            return Picked(ordered.Count == 0 ? -1 : ordered is RowsApart some ? c.Name == "first" ? some.First : some.Last : ordered[c.Name == "first" ? 0 : ordered.Count - 1]);
+        // (The first of the rows found, or the last, in the table's order: of rows found in another order, without
+        // putting them all in the table's. `first(t where kind = this.kind and price > this.least)` put a fifth of
+        // the table in order for every row that asked.)
+        int End(IReadOnlyList<int> found) => found.Count == 0 ? -1 : found is RowsApart apart ? c.Name == "first" ? apart.First : apart.Last : found[c.Name == "first" ? 0 : found.Count - 1];
+        if (among == null && c.Where != null && KeptInTime(c.Where, ctx, t) is { } inTime) return Picked(End(inTime));
+        if (among == null && c.Where != null && KeptByMatch(c.Where, ctx, t) is { } matched) return Picked(End(matched));
+        if (among == null && c.Where != null && KeptByAsker(c.Where, ctx, t) is { } asked) return Picked(End(asked));
+        if (among == null && c.Where != null && KeptByOrder(c.Where, ctx, t) is { } ordered) return Picked(End(ordered));
         // (`first(robot where 一行目 starts 本文 around 時刻 within 1s)`: the rows of the time, each asked the rest. See KeptInTime.)
-        if (among == null && c.Where != null && KeptInTime(c.Where, ctx, t, thenAsked: true) is { } near)
-            return Picked(near.Count == 0 ? -1 : near[c.Name == "first" ? 0 : near.Count - 1]);
+        if (among == null && c.Where != null && KeptInTime(c.Where, ctx, t, true, out var nearWrong) is { } near) return Picked(End(near), nearWrong);
+        // (What a column is held against failed on the row that asks: the error, where the other parts keep a row. See PastAsker.)
+        if (among == null && c.Where != null && PastAsker(c.Where, ctx, t, c.Name == "last", out var past)) return past ?? EmptyValue.NoRow;
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
@@ -3788,8 +3951,9 @@ public sealed partial class Workbook
     Value? KeptWhere(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows)
     {
         if (call.Where == null) return null;
-        // (`at` a moment that is none: said once, before any row is asked. See WrongAt.)
-        if (WrongAt(call.Where, ctx, source) is { } wrong) return wrong;
+        // (A time that is none, `after`, `during`, `at` what is no moment: said once, before any row is asked. See WrongMoment.)
+        // (Read without a word to one who asks how the cell came about: the ways below read it again, and tell it.)
+        if (WrongMoment(call.Where, ctx.Quiet(), source) is { } wrong) return wrong;
         if (rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
         {
             if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
@@ -3799,7 +3963,7 @@ public sealed partial class Workbook
             return null;
         }
         // (`count(ジョブ at 時刻)`: the rows that time is in. See KeptAt.)
-        if (rows is AllRows && KeptAt(call.Where, ctx, source) is { } held) { rows = held; return FailedBefore(call.Where, ctx, source); }
+        if (rows is AllRows && KeptAt(call.Where, ctx, source, out var heldWrong) is { } held) { rows = held; return FailedBefore(call.Where, ctx, source, also: heldWrong); }
         // (`count(t before 時刻)`, `sum(ms after 開始 within 5s)`: by the times of the rows in order. See KeptInTime.)
         if (rows is AllRows && KeptInTime(call.Where, ctx, source) is { } inTime) { rows = inTime; return FailedBefore(call.Where, ctx, source); }
         // (`count(t.id where gid = mine)`, asked from another table: the rows that hold the value, from the index of the column.)
@@ -3809,7 +3973,9 @@ public sealed partial class Workbook
         // (`count(t.id where price > least and kind = mine)`: by one of them, and the others held against each row found.)
         if (rows is AllRows && KeptByAsker(call.Where, ctx, source) is { } asked) { rows = asked; return FailedBefore(call.Where, ctx, source); }
         // (`any(t where 一行目 starts 本文 around 時刻 within 1s)`: the rows of the time, each asked the rest. See KeptInTime.)
-        if (rows is AllRows && KeptInTime(call.Where, ctx, source, thenAsked: true) is { } near) { rows = near; return FailedBefore(call.Where, ctx, source); }
+        if (rows is AllRows && KeptInTime(call.Where, ctx, source, true, out var nearWrong) is { } near) { rows = near; return FailedBefore(call.Where, ctx, source, also: nearWrong); }
+        // (What a column is held against failed on the row that asks: the error, where the other parts keep a row. See PastAsker.)
+        if (rows is AllRows && PastAsker(call.Where, ctx, source, false, out var past)) { rows = Array.Empty<int>(); return past; }
         var chosen = new List<int>();
         foreach (int r in rows)
         {
@@ -4135,6 +4301,7 @@ public sealed partial class Workbook
         public readonly Dictionary<string, int> Kinds = [];       // what kinds of value the column holds (empty cells aside), each with its first row
         public readonly Dictionary<string, int> Tables = [];      // the tables its cells point into, when they are rows, each with its first row
         public int Failed = -1;                                   // the first cell that failed (the search stops there), or -1
+        public readonly List<int> Blank = [];                     // the rows whose cell holds nothing: empty, or the text ""
     }
 
     readonly Dictionary<(TableData, Column), Calc> _matchIndexes = new();
@@ -4164,7 +4331,11 @@ public sealed partial class Workbook
     /// first of a kind the value cannot be compared with. (Before, the search was made for every row that asked, when a
     /// cell failed or the kinds were mixed: the rows times the rows.) Null when the value's own key cannot be told.
     /// </summary>
-    (List<int>? Rows, int Stop)? Matching(TableData table, Column column, Value here)
+    /// <param name="asEqual">As `=` holds a cell against a value, of a condition that finds its rows so (KeptByMatch,
+    /// KeptByAsker). A cell that failed does not stop it: the rows found are those of the cells that did not fail, and
+    /// <c>Failed</c> says there are others (asked the whole condition by who looks for them so: FailedBefore). And what
+    /// holds nothing, an empty cell or the text "", finds the cells that hold nothing, both kinds of them.</param>
+    (List<int>? Rows, int Stop, bool Failed)? Matching(TableData table, Column column, Value here, bool asEqual = false)
     {
         Calc? known;
         lock (_matchIndexes) _matchIndexes.TryGetValue((table, column), out known);
@@ -4177,9 +4348,10 @@ public sealed partial class Workbook
                 {
                     var v = Read(table, r, column);
                     var key = v is ErrorValue ? v : MatchKey(v);
-                    if (key is ErrorValue) { made.Failed = r; break; }
+                    if (key is ErrorValue) { if (made.Failed < 0) made.Failed = r; continue; }
                     if (v is RowValue row) made.Tables.TryAdd(row.Table, r);
                     if (v is not EmptyValue) made.Kinds.TryAdd(v is RowValue ? MatchKind(key, key) : MatchKind(key, v), r);
+                    if (Blank(v)) made.Blank.Add(r);
                     if (!made.Rows.TryGetValue(key, out var list)) made.Rows[key] = list = [];
                     list.Add(r);
                 }
@@ -4192,7 +4364,7 @@ public sealed partial class Workbook
         var wanted = MatchKey(here);
         if (wanted is ErrorValue) return null;
 
-        int stop = index.Failed >= 0 ? index.Failed : int.MaxValue;
+        int stop = index.Failed >= 0 && !asEqual ? index.Failed : int.MaxValue;
         if (here is not EmptyValue)
         {
             // Two rows are the same only in the same table; anything else is compared by kind.
@@ -4205,10 +4377,15 @@ public sealed partial class Workbook
                 if (other != kind && !(numbers && (kind == "number" || other == "number"))) stop = Math.Min(stop, first);
             }
         }
-        if (stop != int.MaxValue) return (null, stop);
+        if (stop != int.MaxValue) return (null, stop, index.Failed >= 0);
+        // (As `=` has it, Equal: an empty cell and the text "" are the same, and the same as nothing else.)
+        if (asEqual && Blank(here)) return (index.Blank, -1, index.Failed >= 0);
         // (An empty cell is not the text "" here, as a window by the column has it: DESIGN.md §11.52.)
-        return (index.Rows.GetValueOrDefault(wanted, NoRows), -1);
+        return (index.Rows.GetValueOrDefault(wanted, NoRows), -1, index.Failed >= 0);
     }
+
+    // What holds nothing: an empty cell, or the text "". The two are equal (Equal), and equal to nothing else.
+    static bool Blank(Value v) => v is EmptyValue or TextValue { S.Length: 0 };
 
     // One of the values the rows hold (DESIGN.md §11.126): `first(版)`, `last(版)`, the first and the last in the order of
     // the rows (`sort 時刻`: in that column's, rows of the same in theirs); `only(版)`, the one value they all hold, and a

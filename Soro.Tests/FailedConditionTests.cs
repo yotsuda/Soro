@@ -90,4 +90,195 @@ public class FailedConditionTests
         Assert.Contains(Column(wb, "t", "後"), v => v != "#SR320");
         Assert.Contains(Column(wb, "t", "次"), v => v.StartsWith('r'));
     }
+
+    [Fact]
+    public void A_failed_cell_of_the_column_held_against_the_row_that_asks_is_said_as_each_row_would()
+    {
+        // The cells that fail are of the columns the rows are found by (an amount over the asker's, a group equal to
+        // it), and of what is asked of the rows found (`金額 + this.数 > 600`): DESIGN.md §11.262.
+        const int N = 300;
+        int[] bad = [57, 140, 233], badGroup = [12, 201];
+        var csv = new StringBuilder("id,時刻,種別,数,金額,組,目\n");
+        var start = new DateTime(2027, 1, 1);
+        var (time, kind, n, amount, group, eye) = (new DateTime[N], new string[N], new int[N], new int?[N], new int?[N], new int[N]);
+        for (int i = 0; i < N; i++)
+        {
+            (time[i], kind[i], n[i], amount[i]) = (start.AddMinutes(i * 37 % N), "abcd"[i * 7 % 4].ToString(), i * 11 % 17, bad.Contains(i) ? null : 300 + i * 13 % 400);
+            (group[i], eye[i]) = (badGroup.Contains(i) ? null : i * 3 % 5, i * 7 % 5);
+            csv.Append($"r{i},{time[i]:yyyy-MM-dd HH:mm:ss},{kind[i]},{n[i]},{(amount[i] is { } a ? a.ToString() : "x")},{(group[i] is { } g ? g.ToString() : "x")},{eye[i]}\n");
+        }
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
+        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
+            + "  col 上で同じ = count(t where 種別 = this.種別 and 金額 >= this.数 * 40)\n"
+            + "  col 上で後 = count(t where 金額 >= this.数 * 40 after 時刻 within 20min)\n"
+            + "  col 組で後 = count(t where 組 = this.目 after 時刻 within 40min)\n"
+            + "  col 組で同じ = count(t where 組 = this.目 and 種別 = this.種別 and 数 > this.数)\n"
+            + "  col 近く = count(t where 金額 + this.数 > 600 around 時刻 within 5min)\n"
+            + "  col その時 = count(t where 金額 + this.数 > 600 at 時刻)\n"
+            + "  col 上の最初 = first(t where 種別 = this.種別 and 金額 >= this.数 * 40).id\n"
+            + "  col 近くの最後 = last(t where 金額 + this.数 > 600 around 時刻 within 5min).id\n", dir);
+
+        // A row asked in turn: false when a part is false, else a failure when a part cannot be said, else kept.
+        static bool? All(params bool?[] parts) => parts.Contains(false) ? false : parts.Contains(null) ? null : true;
+        string Count(Func<int, bool?> held)
+        {
+            int count = 0;
+            for (int r = 0; r < N; r++)
+            {
+                if (held(r) is not { } so) return "#SR320";
+                if (so) count++;
+            }
+            return count.ToString();
+        }
+        string Row(Func<int, bool?> held, bool last)
+        {
+            for (int i = 0; i < N; i++)
+            {
+                int r = last ? N - 1 - i : i;
+                if (held(r) is not { } so) return "#SR320";
+                if (so) return $"r{r}";
+            }
+            return "";
+        }
+        for (int r = 0; r < N; r++)
+        {
+            int me = r;
+            bool? Over(int x) => amount[x] is { } a ? a >= n[me] * 40 : null;
+            bool? Group(int x) => group[x] is { } g ? g == eye[me] : null;
+            bool? Summed(int x) => amount[x] is { } a ? a + n[me] > 600 : null;
+            bool After(int x, int minutes) => time[x] > time[me] && time[x] <= time[me].AddMinutes(minutes);
+            bool Near(int x) => (time[x] - time[me]).Duration() <= TimeSpan.FromMinutes(5);
+            Assert.Equal(Count(x => All(kind[x] == kind[me], Over(x))), Cell(wb, "t", r, "上で同じ"));
+            Assert.Equal(Count(x => All(Over(x), After(x, 20))), Cell(wb, "t", r, "上で後"));
+            Assert.Equal(Count(x => All(Group(x), After(x, 40))), Cell(wb, "t", r, "組で後"));
+            Assert.Equal(Count(x => All(Group(x), kind[x] == kind[me], n[x] > n[me])), Cell(wb, "t", r, "組で同じ"));
+            Assert.Equal(Count(x => All(Summed(x), Near(x))), Cell(wb, "t", r, "近く"));
+            Assert.Equal(Count(x => All(Summed(x), time[x] == time[me])), Cell(wb, "t", r, "その時"));
+            Assert.Equal(Row(x => All(kind[x] == kind[me], Over(x)), last: false), Cell(wb, "t", r, "上の最初"));
+            Assert.Equal(Row(x => All(Summed(x), Near(x)), last: true), Cell(wb, "t", r, "近くの最後"));
+        }
+        // (Some of each: rows that say the failure, and rows that say a number.)
+        foreach (string column in new[] { "上で同じ", "上で後", "組で後", "組で同じ", "近く", "その時" })
+        {
+            Assert.Contains("#SR320", Column(wb, "t", column));
+            Assert.Contains(Column(wb, "t", column), v => v != "#SR320");
+        }
+    }
+
+    [Fact]
+    public void What_failed_on_the_row_that_asks_is_said_where_the_other_parts_keep_a_row()
+    {
+        // `数 > this.金額` on a row whose 金額 is no number: an error on every row, so the condition is false where
+        // another part is false and that error elsewhere (DESIGN.md §11.264). Against the answer worked out here.
+        const int N = 300;
+        int[] bad = [57, 140, 233];
+        var csv = new StringBuilder("id,時刻,種別,数,金額\n");
+        var start = new DateTime(2027, 1, 1);
+        var (time, kind, n, amount) = (new DateTime[N], new string[N], new int[N], new int?[N]);
+        for (int i = 0; i < N; i++)
+        {
+            (time[i], kind[i], n[i], amount[i]) = (start.AddMinutes(i * 37 % N), "abcd"[i * 7 % 4].ToString(), i * 11 % 17, bad.Contains(i) ? null : i * 13 % 20);
+            csv.Append($"r{i},{time[i]:yyyy-MM-dd HH:mm:ss},{kind[i]},{n[i]},{(amount[i] is { } a ? a.ToString() : "x")}\n");
+        }
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
+        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n"
+            + "  col 上 = count(where 数 > this.金額 and 種別 = this.種別)\n  col 無 = count(where 金額 = this.金額 and 種別 = \"z\")\n"
+            + "  col 壊 = count(where 金額 > this.金額 and 数 > 15)\n  col 後 = count(where 数 >= this.金額 after 時刻 within 3min)\n"
+            + "  col 先 = first(t where 数 >= this.金額 and 種別 = this.種別).id\n  col 末 = last(t where 数 >= this.金額 after 時刻).id\n"
+            + "  col 独 = count(where 数 > this.金額)\n", dir);
+
+        static bool? All(params bool?[] parts) => parts.Contains(false) ? false : parts.Contains(null) ? null : true;
+        string Count(Func<int, bool?> held)
+        {
+            int count = 0;
+            for (int r = 0; r < N; r++)
+            {
+                if (held(r) is not { } so) return "#SR320";
+                if (so) count++;
+            }
+            return count.ToString();
+        }
+        string Row(Func<int, bool?> held, bool last)
+        {
+            for (int i = 0; i < N; i++)
+            {
+                int r = last ? N - 1 - i : i;
+                if (held(r) is not { } so) return "#SR320";
+                if (so) return $"r{r}";
+            }
+            return "";
+        }
+        for (int r = 0; r < N; r++)
+        {
+            int me = r;
+            bool? Over(int x, bool too = false) => amount[me] is { } mine ? too ? n[x] >= mine : n[x] > mine : null;
+            bool? Theirs(int x, Func<int, int, bool> so) => amount[x] is { } a && amount[me] is { } mine ? so(a, mine) : null;
+            Assert.Equal(Count(x => All(Over(x), kind[x] == kind[me])), Cell(wb, "t", r, "上"));
+            Assert.Equal(Count(x => All(Theirs(x, (a, mine) => a == mine), false)), Cell(wb, "t", r, "無"));
+            Assert.Equal(Count(x => All(Theirs(x, (a, mine) => a > mine), n[x] > 15)), Cell(wb, "t", r, "壊"));
+            Assert.Equal(Count(x => All(Over(x, too: true), time[x] > time[me] && time[x] <= time[me].AddMinutes(3))), Cell(wb, "t", r, "後"));
+            Assert.Equal(Row(x => All(Over(x, too: true), kind[x] == kind[me]), last: false), Cell(wb, "t", r, "先"));
+            Assert.Equal(Row(x => All(Over(x, too: true), time[x] > time[me]), last: true), Cell(wb, "t", r, "末"));
+            Assert.Equal(Count(x => Over(x)), Cell(wb, "t", r, "独"));
+        }
+        // (The rows whose 金額 failed say so where another row is kept by the rest, and 0 where none is.)
+        Assert.Equal("#SR320", Cell(wb, "t", 57, "上"));
+        Assert.Equal("0", Cell(wb, "t", 57, "無"));
+    }
+
+    [Fact]
+    public void A_row_that_holds_nothing_finds_the_rows_that_hold_nothing_as_each_row_asked_would()
+    {
+        // `組 = this.組` on a row with no 組: equal to the cells that hold nothing, an empty cell and the text "" alike
+        // (Equal). The rows were asked one by one for every such row (DESIGN.md §11.264): against the answer worked
+        // out here.
+        const int N = 240;
+        var csv = new StringBuilder("id,時刻,組,名,数\n");
+        var start = new DateTime(2027, 1, 1);
+        var (time, group, name, n) = (new DateTime[N], new string[N], new string[N], new int[N]);
+        for (int i = 0; i < N; i++)
+        {
+            (time[i], group[i], name[i], n[i]) = (start.AddMinutes(i * 37 % N), i % 3 == 0 ? "" : "g" + i % 4, i % 5 == 0 ? "" : "n" + i % 2, i * 11 % 17);
+            csv.Append($"r{i},{time[i]:yyyy-MM-dd HH:mm:ss},{group[i]},{name[i]},{n[i]}\n");
+        }
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
+        // (`名か`: the text "" where the cell is empty, which `=` holds the same as an empty cell.)
+        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 名か = 名 + \"\"\n"
+            + "  col 同じ組 = count(where 組 = this.組)\n  col 組と数 = count(where 組 = this.組 and 数 > this.数)\n"
+            + "  col 組と名 = count(where 組 = this.組 and 名か = this.名)\n  col 組で後 = count(where 組 = this.組 after 時刻 within 1h)\n"
+            + "  col 組の最初 = first(t where 組 = this.組 and 数 > this.数).id\n  col 名で数 = count(where 名 = this.名か and 数 >= 10)\n", dir);
+        for (int r = 0; r < N; r++)
+        {
+            int me = r;
+            int Count(Func<int, bool> held) => Enumerable.Range(0, N).Count(held);
+            Assert.Equal(Count(x => group[x] == group[me]).ToString(), Cell(wb, "t", r, "同じ組"));
+            Assert.Equal(Count(x => group[x] == group[me] && n[x] > n[me]).ToString(), Cell(wb, "t", r, "組と数"));
+            Assert.Equal(Count(x => group[x] == group[me] && name[x] == name[me]).ToString(), Cell(wb, "t", r, "組と名"));
+            Assert.Equal(Count(x => group[x] == group[me] && time[x] > time[me] && time[x] <= time[me].AddHours(1)).ToString(), Cell(wb, "t", r, "組で後"));
+            Assert.Equal(Enumerable.Range(0, N).Where(x => group[x] == group[me] && n[x] > n[me]).Select(x => $"r{x}").FirstOrDefault() ?? "", Cell(wb, "t", r, "組の最初"));
+            Assert.Equal(Count(x => name[x] == name[me] && n[x] >= 10).ToString(), Cell(wb, "t", r, "名で数"));
+        }
+    }
+
+    [Fact]
+    public void A_time_that_is_none_is_said_of_the_aggregate_whatever_its_rows_are()
+    {
+        // No row is of kind z: asked of each row in turn, none got as far as the time, and 0 was the answer.
+        var wb = new Workbook("table t\n  key id\n  col 時刻 : datetime\n  col 種別 : text\n"
+            + "  col 後 = count(t where 種別 = \"z\" after 種別)\n  col 前 = count(t where 種別 = \"z\" before 時刻 within 種別)\n"
+            + "  col 間 = count(t where 種別 = \"z\" during 時刻)\n  col 最初 = first(t where 種別 = \"z\" around 種別 within 1min).id\n"
+            + "  col 無し = count(t where 種別 = \"z\" after 無い印)\n"
+            + "  - 1, 2027-01-01 10:00:00, a\n  - 2, 2027-01-01 10:01:00, b\n"
+            + "table u\n  key id\n  col 名 : text\n  col 数 = count(u where 名 = \"z\" after 2027-01-01)\n  - 1, a\n", TestDirs.New());
+        Assert.Equal(["#SR303", "#SR303"], Column(wb, "t", "後"));
+        Assert.Equal(["#SR303", "#SR303"], Column(wb, "t", "前"));
+        Assert.Equal(["#SR303", "#SR303"], Column(wb, "t", "間"));
+        Assert.Equal(["#SR303", "#SR303"], Column(wb, "t", "最初"));
+        // (A name that is nothing is its own mistake; a table without times cannot be asked by time.)
+        Assert.All(Column(wb, "t", "無し"), v => Assert.StartsWith("#SR", v));
+        Assert.Equal(["#SR216"], Column(wb, "u", "数"));
+    }
 }

@@ -69,14 +69,19 @@ public sealed partial class Workbook
         var key = new FitKey(d.Name);
         var green = new Green(d.At, d.Source, d.Y?.Text, d.X?.Text, d.Where?.Text, d.Weight?.Text, d.Origin, string.Join("\u001f", d.By), d.Note);
         slot.Calc = Settling;
-        if (Kept(key, green) is { } kept)
-        {
-            slot.Made = (Fit)kept.Made!;
-            return slot.Calc = kept;
-        }
-        slot.Busy = true;
         Calc unit;
-        try { unit = Make(key, green, () => MakeFit(d)); }
+        try
+        {
+            if (Kept(key, green) is { } kept)
+            {
+                slot.Made = (Fit)kept.Made!;
+                return slot.Calc = kept;
+            }
+            slot.Busy = true;
+            unit = Make(key, green, () => MakeFit(d));
+        }
+        // (Worked out ahead, and met a table not made yet: not made here, and asked for again after. See NotAhead.)
+        catch (NotMadeYet) { slot.Calc = null; throw; }
         finally { slot.Busy = false; }
         slot.Made = (Fit)unit.Made!;
         return slot.Calc = unit;
@@ -324,6 +329,7 @@ public sealed partial class Workbook
         if (!t.Built)
         {
             // (Read while the tables are made, by one its table reads in turn: said by what reads it, and made anew after.)
+            NotAhead();
             if (_making is { } making) making.Loose = true;
             return none with { Wrong = (ErrorValue)UnmadeSaid(t) };
         }

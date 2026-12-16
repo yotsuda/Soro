@@ -861,6 +861,8 @@ public class RandomEditTests
               col ownSpans = count(spans where kind = this.kind at at)
               col monthsAt = count(byMonth at at)
               col sameTime = count(items where dear at at)
+              col dearer = count(where kind = this.kind and price > this.price)
+              col nearOnes = count(items where price + this.qty > 100 around at within 30min)
               total qty, amount
               check price > 0
               check amount >= 0

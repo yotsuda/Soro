@@ -369,14 +369,17 @@ public sealed partial class Workbook
             if (!old.Done || old.Loose || !old.Green.Equals(green)) continue;
             _units[key] = Settling;
             bool same = true;
-            foreach (var read in old.Reads.Keys)
-                if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
-            // (A column read at its own rows: the same when its unit is the very one read there.)
-            if (same && old.CellsRead != null)
-                foreach (var (column, read) in old.CellsRead)
-                    if (!ReferenceEquals(Current(column), read)) { same = false; break; }
-            if (same && !ChunkReadsSame(old, null)) same = false;
-            _units.Remove(key);
+            try
+            {
+                foreach (var read in old.Reads.Keys)
+                    if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
+                // (A column read at its own rows: the same when its unit is the very one read there.)
+                if (same && old.CellsRead != null)
+                    foreach (var (column, read) in old.CellsRead)
+                        if (!ReferenceEquals(Current(column), read)) { same = false; break; }
+                if (same && !ChunkReadsSame(old, null)) same = false;
+            }
+            finally { _units.Remove(key); }
             if (!same) continue;
             _units[key] = old;
             lock (_said) foreach (var said in old.Said) _said.Add(said);
@@ -645,9 +648,23 @@ public sealed partial class Workbook
         _units[key] = unit;
         var before = Enter(unit, null, -1);
         try { unit.Made = make(); }
+        // (Worked out ahead, and met a table not made yet: not made here. See NotAhead.)
+        catch (NotMadeYet) { if (_units.TryGetValue(key, out var there) && ReferenceEquals(there, unit)) _units.Remove(key); Unsay(unit, 0); throw; }
         finally { Leave(before); }
         unit.Done = true;
         return unit;
+    }
+
+    // What a unit said from there on, taken back: it was working something out ahead that is not kept (NotAhead), and
+    // says it when that is worked out.
+    void Unsay(Calc unit, int from)
+    {
+        if (unit.Said.Count <= from) return;
+        lock (_said)
+        {
+            for (int i = unit.Said.Count - 1; i >= from; i--) _said.Remove(unit.Said[i]);
+            unit.Said.RemoveRange(from, unit.Said.Count - from);
+        }
     }
 
     // The unit of a key, taken from the version before or made now; noted as read.
@@ -681,6 +698,7 @@ public sealed partial class Workbook
         var memo = new Calc("memo", "");
         var before = Enter(memo, null, -1);
         try { memo.Made = make(); }
+        catch (NotMadeYet) { Unsay(memo, 0); throw; }
         finally { Leave(before); }
         memo.Done = true;
         Recall(memo);
@@ -815,12 +833,15 @@ public sealed partial class Workbook
             Interlocked.Increment(ref _chunksLookedAt);
             _units[key] = Settling;
             bool same = true;
-            foreach (var read in old.Reads.Keys)
-                if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
-            if (same && old.BlocksRead != null)
-                foreach (var (column, block) in old.BlocksRead)
-                    if (!ReferenceEquals(BlockNow(column, key.Chunk), block)) { same = false; break; }
-            _units.Remove(key);
+            try
+            {
+                foreach (var read in old.Reads.Keys)
+                    if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
+                if (same && old.BlocksRead != null)
+                    foreach (var (column, block) in old.BlocksRead)
+                        if (!ReferenceEquals(BlockNow(column, key.Chunk), block)) { same = false; break; }
+            }
+            finally { _units.Remove(key); }
             if (!same) continue;
             lock (_said) foreach (var said in old.Said) _said.Add(said);
             ToKind(key, old);
@@ -1046,7 +1067,29 @@ public sealed partial class Workbook
         // (Once a version: after the first, its cells are all there, and the blocks of the version before it came back to
         // are taken. Asked again, AllCells would compare the blocks that changed once more.)
         lock (_columnsSettled) if (!_columnsSettled.Add(c)) return;
-        if (Settle(t, c) is { Done: false }) AllCells(t, c);
+        if (Settle(t, c) is not { Done: false }) return;
+        Interlocked.Increment(ref _ahead);
+        try { AllCells(t, c); }
+        catch (NotMadeYet) { }
+        finally { Interlocked.Decrement(ref _ahead); }
+    }
+
+    // A column worked out ahead (Settled) is worked out earlier than the book opened anew would: while the tables are
+    // made, where that book works its cells out when they are asked for, after. A cell that reads a table not made yet
+    // would say so (SR215) there and be kept, where it says nothing here: `col spanOf = first(spans at at).began` of the
+    // table a pair `spans` is made from, read at its rows by a column of the version before, said of all its rows that
+    // 'spans' is read before it is made. (Random edits, number 201; DESIGN.md §11.263.) So what is worked out ahead stops
+    // at a table not made yet, before anything of it is kept: the cell is not, nor what was being made for it (GetCell,
+    // Make, Settle and Kept leave nothing behind), and the column's other cells are worked out when they are asked for.
+    sealed class NotMadeYet : Exception;
+    int _ahead;
+
+    void NotAhead()
+    {
+        if (Volatile.Read(ref _ahead) == 0) return;
+        // (Beside others: given up there, and met again by the thread that works the column out, alone.)
+        if (t_beside != null) Alone("reading a table that is not made yet");
+        throw new NotMadeYet();
     }
 
     readonly HashSet<Column> _columnsSettled = new(ReferenceEqualityComparer.Instance);
@@ -1121,7 +1164,10 @@ public sealed partial class Workbook
         var key = new CellsKey(t.Key, c.Name);
         var green = GreenOf(t, c);
         c.Calc = Settling;
-        if (Kept(key, green) is { } kept)
+        Calc? kept;
+        try { kept = Kept(key, green); }
+        catch (NotMadeYet) { c.Calc = null; throw; }
+        if (kept != null)
         {
             // (A column left aside keeps no cells: each is read from the file when it is asked for.)
             if (kept.Made is Cells { Values: var values } && values.Count == t.RowCount) c.Cells = values;
@@ -1265,19 +1311,25 @@ public sealed partial class Workbook
         if (t_beside != null) Alone($"settling the value {slot.Decl.Name}");
         var key = new ValueKey(slot.Decl.Name);
         slot.Calc = Settling;
-        if (Kept(key, slot.Decl) is { } kept)
+        Calc unit;
+        try
         {
-            slot.Value = (Value)kept.Made!;
-            return slot.Calc = kept;
+            if (Kept(key, slot.Decl) is { } kept)
+            {
+                slot.Value = (Value)kept.Made!;
+                return slot.Calc = kept;
+            }
+            slot.Busy = true;
+            unit = Make(key, slot.Decl, () =>
+            {
+                var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
+                if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.At);
+                return v;
+            });
         }
-        slot.Busy = true;
-        var unit = Make(key, slot.Decl, () =>
-        {
-            var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
-            if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.At);
-            return v;
-        });
-        slot.Busy = false;
+        // (Worked out ahead, and met a table not made yet: not made here, and asked for again after. See NotAhead.)
+        catch (NotMadeYet) { slot.Calc = null; throw; }
+        finally { slot.Busy = false; }
         slot.Value = (Value)unit.Made!;
         return slot.Calc = unit;
     }

@@ -14,12 +14,15 @@ public class ScalingProbeTests
 {
     static string Csv(int rows)
     {
-        var sb = new StringBuilder("id,at,kind,who,gid,price,qty,msg\n");
+        // (`odd`: a number, but for one cell near the end, which is none. Read as `: int` by the ways that say so, it
+        // is a cell that failed, late enough that every row asked in turn before it would be.)
+        var sb = new StringBuilder("id,at,kind,who,gid,price,qty,msg,odd,tag\n");
         var start = new DateTime(2027, 1, 1);
         string[] words = ["started", "failed to connect", "timed out after 30s", "done", "retry 3 of 5"];
         for (int i = 0; i < rows; i++)
             sb.Append('r').Append(i).Append(',').Append(start.AddSeconds(i * 7).ToString("yyyy-MM-dd HH:mm:ss")).Append(',').Append("abcde"[i * 7 % 5]).Append(",w").Append(i * 13 % 50)
-              .Append(",g").Append(i / 10).Append(',').Append(1 + i * 37 % 997).Append(',').Append(i % 9).Append(',').Append(words[i * 3 % 5]).Append(' ').Append(i % 100).Append('\n');
+              .Append(",g").Append(i / 10).Append(',').Append(1 + i * 37 % 997).Append(',').Append(i % 9).Append(',').Append(words[i * 3 % 5]).Append(' ').Append(i % 100)
+              .Append(',').Append(i == rows - 7 ? "x" : (i * 11 % 600).ToString()).Append(',').Append(i % 3 == 0 ? "t" + i % 7 : "").Append('\n');
         return sb.ToString();
     }
 
@@ -138,7 +141,14 @@ public class ScalingProbeTests
         ("first after, a table not in time order", "", "table u from t\n  sort price\n  col a = first(u where kind = \"b\" after at).id\n  col b = last(u before at).id\n"),
         ("same table: this row's column, over and equal", "  col run = sum(qty where at <= this.at)\n  col dearer = count(where kind = this.kind and price > this.price)\n  col same = count(where who = this.who)\n", ""),
         ("same table: this row's column in a formula", "  col near = count(where price > this.price - 10 and price < this.price + 10)\n", ""),
-        ("value over the table","", "value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
+        ("a failed cell: in the column over the asking row's", "  col odd : int\n  col over = count(where odd > this.qty and kind = \"a\")\n  col f = first(t where odd > this.price).id\n", ""),
+        ("a failed cell: in the column that equals the asking row's", "  col odd : int\n  col same = count(where odd = this.qty)\n  col some = count(where odd = this.qty and msg has \"done\")\n", ""),
+        ("a failed cell: in one of two columns held against the asking row", "  col odd : int\n  col same = count(where odd = this.qty and kind = this.kind)\n  col over = count(where kind = this.kind and odd >= this.price)\n  col soon = count(where odd >= this.qty after at within 1min)\n  col f = first(t where odd > this.price and kind = this.kind).id\n", ""),
+        ("a failed cell: in what is asked of the rows found", "  col odd : int\n  col near = count(where odd + this.qty > 500 around at within 1min)\n  col held = count(where odd + this.qty > 500 at at)\n", ""),
+        ("a row that holds nothing asks for the rows equal to it", "  col n = count(where tag = this.tag)\n  col dearer = count(where tag = this.tag and price > this.price)\n  col next = first(t where tag = this.tag after at).id\n  col some = count(where tag = this.tag and msg has \"done\")\n", ""),
+        ("what the asking row holds against a column failed", "  col none = price / (qty - qty)\n  col a = count(where kind = this.kind and price > this.none)\n  col b = count(where price = this.none and msg has \"nothing\")\n  col c = first(t where qty = this.none and kind = this.kind).id\n  col d = count(where qty >= this.none after at within 1min)\n", ""),
+        ("a time that is none", "  col a = count(where kind = this.kind after msg)\n  col b = first(t where kind = \"b\" during at).id\n  col c = count(where who = this.who before at within msg)\n", ""),
+        ("value over the table","","value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
     ];
 
     static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3"];

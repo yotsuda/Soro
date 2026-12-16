@@ -868,6 +868,40 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_column_worked_out_ahead_does_not_read_a_table_before_it_is_made()
+    {
+        // (DESIGN.md §11.263; random edits, number 201.) `lasted` reads `began` at its own rows, and `began` reads the
+        // pair made from these very rows. In the next version the pair looks again for the rows that begin (the value
+        // its condition reads changed), chunk by chunk, which settles the columns of `items`; `lasted` looks whether
+        // the cells it read came to what they were, and `began` was worked out there, while the pair was being made:
+        // every cell of it said SR215. Opened anew, its cells are worked out after the tables are made.
+        static string Of(int low) => $$"""
+            value low = {{low}}
+            table items from items.csv
+              col price : 円
+              col qty : int
+              col began = first(spans at day).started
+              col lasted = day - began
+
+            pair spans from items
+              time day
+              start started = qty = low
+              end ended = qty = 5
+            """;
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(Of(0));
+        Same(before, desk.Fresh(Of(0)));
+        Assert.DoesNotContain(before.Diagnostics, d => d.Code == "SR215");
+        Assert.True(before.FindTable("items")!.Segments.Count > 1);
+
+        var after = desk.Calculate(Of(1));
+        Assert.DoesNotContain(after.Diagnostics, d => d.Code == "SR215");
+        Same(after, desk.Fresh(Of(1)));
+        // (And the version after, which takes what this one left.)
+        Same(desk.Calculate(Of(1)), desk.Fresh(Of(1)));
+    }
+
+    [Fact]
     public void A_quote_not_asked_for_in_one_version_is_taken_in_the_next()
     {
         // (DESIGN.md §11.32: a version whose preview was not shown, typed on fast, asked for no quote; the next counted every
