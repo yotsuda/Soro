@@ -1,6 +1,6 @@
 # Doing a task with Soro
 
-How to go about each kind of task, step by step. The grammar is in the other part (`write`, and `write:logs` for a log written as text, several sources, `zone`, `mask` and `pair`); this
+How to go about each kind of task, step by step. The grammar is in the other part (`write`, and `write:logs` for a log written as text, several sources, `zone`, marks, `mask` and `pair`); this
 part says which tools, in which order, and what goes wrong. Every snippet here was run.
 
 ## Always
@@ -765,6 +765,18 @@ The sample `samples/measure` is such a book.
    An `#DIV/0!` or a formula no program calculated is no number, and is said. Whether a number
    was calculated or typed: `col 手書き = formula(小計) = empty` and `check not 手書き` (a number
    typed over a column of formulas is a common slip in a workbook that was handed on).
+6. **Two tables that should agree row by row** (invoices and payments, the ledger and the bank, two
+   exports of one list): `compare 照合 from 請求 with 入金 on 請求番号` (section 3.10 of `write`), not a
+   `join` and conditions written by hand. It pairs the rows, says of each `same`, `differs` (and in
+   which columns) or `only in …`, and is a check that fails with the count of each. Before it:
+   - give the columns that are one thing one type in both (`col 金額 : 円`), or it says it cannot
+     compare a number in 円 with a plain number;
+   - where one row stands against several (an invoice paid in parts), add them up in a pivot by
+     the id (`col 入金計 = sum(入金額)`) and compare with the pivot: `same 金額 = 入金計`;
+   - what is allowed to differ is said, not ignored: `within 1円` (rounding), `within 3d` (a date
+     of posting), `except 備考`.
+   Then the rows that do not agree for the page, `{{ 照合 where state != "same" }}`, and their sums
+   (`sum(照合.金額 where state = "only in 請求")`). The sample `samples/reconcile` is such a book.
 
 ## An estimate, what-if, and finding values
 

@@ -36,6 +36,21 @@
       }
     },
     {
+      "comment": "compare NAME from TABLE with TABLE [as NAME] on COLUMN",
+      "match": "^(compare)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(from)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(with)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(as)\\s+([\\p{L}_][\\p{L}\\p{N}_]*))?(?:\\s+(on)\\b)?)?)?",
+      "captures": {
+        "1": { "name": "keyword.control.soro" },
+        "2": { "name": "entity.name.type.soro" },
+        "3": { "name": "keyword.control.soro" },
+        "4": { "name": "string.unquoted.soro" },
+        "5": { "name": "keyword.control.soro" },
+        "6": { "name": "string.unquoted.soro" },
+        "7": { "name": "keyword.control.soro" },
+        "8": { "name": "entity.name.type.soro" },
+        "9": { "name": "keyword.control.soro" }
+      }
+    },
+    {
       "comment": "value NAME =",
       "match": "^(value)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
       "captures": {
@@ -52,7 +67,7 @@
       }
     },
     {
-      "match": "^\\s*(check|warn|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|each|range|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|times|spans|holidays|weekend|day|format|pattern|begin|find|by|start|end|gap|time|around|x|y|line|fit|weight|through\\s+origin|title|xlabel|ylabel|xmin|ymin|xlog|ylog|error|bins|legend|exclude|places|sig)\\b",
+      "match": "^\\s*(check|warn|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|each|range|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|times|spans|holidays|weekend|day|format|pattern|begin|find|by|start|end|gap|time|around|x|y|line|fit|weight|through\\s+origin|title|xlabel|ylabel|xmin|ymin|xlog|ylog|error|bins|legend|exclude|places|sig|except|same)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {
@@ -78,7 +93,7 @@
         "2": { "name": "keyword.other.unit.soro" }
       }
     },
-    { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|in|has|starts|ends)\\b" },
+    { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|in|has|starts|ends|within)\\b" },
     { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
     { "name": "support.function.soro", "match": "\\b(sum|count|countDistinct|avg|min|max|median|only|percentile|cumsum|prev|next|rank|product|countn|stdev|stdevp|var|varp|timespan|if|round|floor|ceil|abs|workday|workdays|isWorkday|mod|sqrt|pi|exp|ln|log10|secret|file|stem|ext|path|folder|folderPath|fileDate|line|lineCount|source|formula|asof|first|last|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|matchAll|matchCount|find|leftOf|rightOf|leftOfLast|rightOfLast|bracket|rowOf|above|hex|series|shape|level|exception|firstLine|body)(?=\\()" },
     { "name": "keyword.operator.soro", "match": "\\?\\?|!=|<=|>=|[-+*/=<>]" }

@@ -483,9 +483,53 @@ public sealed partial class Workbook
     // and where is said (`?? 0円`). An empty cell beside it is said as ever. (DESIGN.md §11.123.)
     static Value EndOfNone(Value v, Expr e, Ctx ctx)
     {
-        if (!ReferenceEquals(v, EmptyValue.Instance) || e is not PathExpr { Segs: [NameSeg name] } || ctx.Table?.Find(name.Name) is not { } column) return v;
+        // (Asked at every `-` and `/`: what is not an empty cell goes back at once, and nothing is made for it.)
+        if (!ReferenceEquals(v, EmptyValue.Instance) || ctx.Table is not { } table) return v;
+        return OfNoRow(v, e, table, ctx.Row);
+    }
+
+    static Value OfNoRow(Value v, Expr e, TableData table, int row)
+    {
+        // (Of a compare, a column of the table that has no row in this one: `入金額 - 金額` of a row of one table alone is
+        // empty, the difference of two rows where there is one. By its name, or its table's before it. DESIGN.md §11.248.)
+        Column? column = null;
+        if (e is PathExpr { Segs: [NameSeg name] }) column = table.Find(name.Name);
+        else if (e is PathExpr { Segs: [NameSeg of, NameSeg its] } && BetweenOf(table) != null)
+        {
+            column = table.Find($"{of.Name}.{its.Name}");
+            if (column == null)
+                foreach (var c in table.Columns)
+                    if (c.Alias == of.Name && c.OfName == its.Name) { column = c; break; }
+        }
+        if (column == null) return v;
+        if (AloneThere(table, row, column)) return EmptyValue.NoRow;
         while (column is { LinkedTo: { } to }) column = to;
         return column.Decl is { OfNoRow: true } ? EmptyValue.NoRow : v;
+    }
+
+    // Whether a cell of a compare (or a table made from one) is of the table that has no row in its row.
+    static bool AloneThere(TableData t, int row, Column c)
+    {
+        while (!t.Compares)
+        {
+            if (t.Source == null || c.LinkedTo == null || c.Joined != null || row < 0 || row >= t.RowCount) return false;
+            (row, t, c) = (t.SourceRow(row), t.Source, c.LinkedTo);
+        }
+        if (t.Compared is not { } held || row < 0 || row >= t.RowCount) return false;
+        if (c.Joined is not { } parts) return c.Kind == ColumnKind.Linked && held.LeftRows[row] < 0;
+        foreach (var part in parts) if (part.Rows[row] >= 0) return false;
+        return true;
+    }
+
+    // The name a column of the second table of a compare has in the table between (`入金額`, or `入金.顧客` where the
+    // name is taken): what a formula of the compare reads it by, and what it is masked by.
+    static string NameThere(TableData between, Compared held, Column theirs)
+    {
+        foreach (var c in between.Columns)
+            if (c.Joined is { } parts)
+                foreach (var part in parts)
+                    if (ReferenceEquals(part.Table, held.Right) && ReferenceEquals(part.Column, theirs)) return c.Name;
+        return $"{held.RightName}.{theirs.Name}";
     }
 
     static bool NoStep(string op, Value l, Value r)
@@ -2411,6 +2455,60 @@ public sealed partial class Workbook
                     if (b.B) return Eval(c.Args[i + 1], ctx);
                 }
                 return Eval(c.Args[^1], ctx);
+            }
+            case "agree": return Agree(c);
+            // (Of a compare, in the table between it and its two tables: how the two rows of this row agree, and in which
+            // columns they do not. The cells are read as any formula reads them. DESIGN.md §11.248.)
+            case "compared" or "differing":
+            {
+                var at = ctx;
+                while (at != null && at.Table == null) at = at.Outer;
+                if (c.Args.Count != 0 || at?.Table is not { Compares: true } of || of.Find(BookParser.CompareDiffers) is not { } differs)
+                    return Err("SR216", $"{c.Name}() is what a `compare` calculates for its columns `{BookParser.CompareState}` and `{BookParser.CompareDiffers}`: read those ({BookParser.HowToCompare})");
+                // (The two could not be put beside each other: said where they are named.)
+                if (of.Compared is not { } held) return new ErrorValue("SR201", "the two tables could not be held against each other", Propagated: true);
+                int l = held.LeftRows[at.Row], r = held.RightRows[at.Row];
+                if (c.Name == "compared")
+                {
+                    if (r < 0) return new TextValue($"only in {held.LeftName}");
+                    if (l < 0) return new TextValue($"only in {held.RightName}");
+                    var which = Read(of, at.Row, differs);
+                    if (which is not (ErrorValue or EmptyValue)) ctx.Trace?.Add((BookParser.CompareDiffers, which));
+                    return which is ErrorValue ? which : new TextValue(which is EmptyValue ? "same" : "differs");
+                }
+                if (l < 0 || r < 0) return EmptyValue.Instance;
+                List<string>? names = null;
+                foreach (var (name, mine, theirs, near) in held.Held)
+                {
+                    Value same;
+                    Value a = EmptyValue.Instance, b = EmptyValue.Instance;
+                    if (near != null) same = Eval(near.Root, RowCtx(of, at.Row, near, null));
+                    else
+                    {
+                        a = Read(held.Left, l, mine);
+                        if (a is ErrorValue) return a;
+                        b = Read(held.Right, r, theirs);
+                        if (b is ErrorValue) return b;
+                        // (A number of seconds beside a length of time: the length it is, as `=` takes it. §11.187.)
+                        if (a is SpanValue && b is NumberValue bn && AsSpan(bn) is { } bs) b = bs;
+                        else if (b is SpanValue && a is NumberValue an && AsSpan(an) is { } asSpan) a = asSpan;
+                        if (Equal(a, b) is not { } equal)
+                            return Err("SR303", $"cannot compare {Kind(a)} with {Kind(b)}: '{mine.Name}' of '{held.LeftName}' and '{theirs.Name}' of '{held.RightName}'. Give the two columns one type where they are read (col {mine.Name} : TYPE), or leave them out: except {name}");
+                        same = BoolValue.Of(equal);
+                    }
+                    if (same is ErrorValue) return same;
+                    if (same is BoolValue { B: true }) continue;
+                    (names ??= []).Add(name);
+                    // (Asked how it came to this: the two values of each that differs, each by its table.)
+                    if (ctx.Trace != null)
+                    {
+                        if (near != null) (a, b) = (Read(held.Left, l, mine), Read(held.Right, r, theirs));
+                        // (By the names the two columns have in the compare: what it masks is masked by them.)
+                        ctx.Trace.Add((mine.Name, a));
+                        ctx.Trace.Add((NameThere(of, held, theirs), b));
+                    }
+                }
+                return names == null ? EmptyValue.Instance : new TextValue(string.Join(", ", names));
             }
             // (Of a pair: what was found of the row that ends, or no row, where nothing was. DESIGN.md §11.135.)
             case "ended":

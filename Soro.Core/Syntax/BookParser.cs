@@ -135,10 +135,11 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
+    internal static readonly string[] CompareWords = ["except", "same", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note"];
     internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
@@ -257,6 +258,18 @@ public static partial class BookParser
         {
             TakeDefaults();
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
+            // A compare shows how its rows agree first, and is a check of the book: that they all do (DESIGN.md §11.248).
+            foreach (var compare in Book.Tables.Where(t => t.IsCompare).ToList())
+            {
+                if (compare.Show.Count == 0)
+                {
+                    compare.Show.AddRange([CompareState, CompareDiffers, "*"]);
+                    compare.ShowAt = compare.At;
+                }
+                // (Of every row of the two as they are paired: `where` under a compare says which rows it lists.)
+                string agree = $"agree({compare.Name})";
+                Book.Checks.Add(compare.At.Read("compare agrees", () => new CheckDecl(ExprParser.Parse(agree), false, compare.At, $"{compare.SourceTable} and {compare.Joins[0].Alias} agree")));
+            }
             // A table of sections: its lines in `内容`, as what the rows of other logs say is (a table of them all needs no line for it), when `rest` names no column; each `find` a column of what the
             // first line written so holds, read from that column as `match` reads (whole, past what a row keeps),
             // and made what its type says. Before the columns the book writes, which may read them.
@@ -1021,6 +1034,17 @@ public static partial class BookParser
                     return pair;
                 }
 
+                // compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other (DESIGN.md §11.248).
+                case "compare":
+                {
+                    var compare = s.Read("compare", () => CompareHead(rest, s));
+                    var table = new TableDecl(compare.Name, s) { IsCompare = true, SourceTable = compare.From };
+                    table.Joins.Add(compare.With);
+                    table.Shape.Add(s);
+                    book.Tables.Add(table);
+                    return table;
+                }
+
                 case "scenario":
                 {
                     // scenario NAME: the book with other values, see ScenarioDecl.
@@ -1131,6 +1155,24 @@ public static partial class BookParser
             // column's own line. DESIGN.md §11.102.)
             if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && IsAssigned(rest))
                 throw new SyntaxException($"what '{above.Name}' is in the sources not named under it is the formula on its own line: col {above.Name} = {rest[1..].Trim()}, then a line for each source it differs in ({table.Parts[0].Alias} = …)");
+
+            if (table.IsCompare)
+            {
+                switch (keyword)
+                {
+                    case "except":
+                        if (rest.Trim().Length == 0) throw new SyntaxException("write: except COLUMN, … (columns both tables have by one name that are not held against each other: a note, the time a row was written)");
+                        table.CompareExcept.AddRange(Names(rest).Select(name => (name, s)));
+                        return null;
+                    case "same":
+                        table.CompareSame.Add(s.Read("same " + table.Joins[0].Alias, () => Same(table, rest, s)));
+                        return null;
+                }
+                if (!CompareWords.Contains(keyword))
+                    throw new SyntaxException($"'{keyword}' does not stand under compare ({string.Join(", ", CompareWords)}). `except COLUMN, …`: columns not held against each other; `same COLUMN = COLUMN_OF_THE_OTHER within 1円`: two of different names, or how far apart two may be");
+            }
+            else if (keyword is "except" or "same")
+                throw new SyntaxException($"'{keyword}' belongs under compare: `compare NAME from TABLE with TABLE on COLUMN` holds the rows of two tables against each other (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
 
             if (table.IsPair)
             {
@@ -1781,6 +1823,47 @@ public static partial class BookParser
             }
         }
         return new JoinDecl(RequireName(named[0]), RequireName(named[^1]), keyword == "join" ? "inner" : keyword, pairs, s);
+    }
+
+    internal sealed record CompareHeadDecl(string Name, string From, JoinDecl With);
+
+    /// <summary>The two columns a compare makes: how a row agrees, and in which columns it does not.</summary>
+    public const string CompareState = "state", CompareDiffers = "differs";
+
+    internal const string HowToCompare = "write: compare NAME from TABLE with TABLE on COLUMN (or `on COLUMN = COLUMN_OF_THE_OTHER`; several with commas between): each row of the first beside the one row of the other that holds the same there, and the rows of either that have none. Its columns `state` (same, differs, only in TABLE) and `differs` (which columns) say how they agree";
+
+    // compare NAME from TABLE with TABLE [as NAME] on COLUMN | COLUMN = COLUMN, …
+    static CompareHeadDecl CompareHead(string rest, Statement s)
+    {
+        var said = System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+from\s+(\S+)\s+with\s+(\S.*)$");
+        if (!said.Success) throw new SyntaxException(HowToCompare);
+        string name = RequireName(said.Groups[1].Value), from = RequireName(said.Groups[2].Value);
+        JoinDecl with;
+        try { with = Join("join", said.Groups[3].Value.Trim(), s) with { Kind = "compare" }; }
+        catch (SyntaxException wrong) when (wrong.Written == null) { throw new SyntaxException(HowToCompare); }
+        if (with.On.Count == 0) throw new SyntaxException($"a compare says what the rows of the two are paired by, `on COLUMN`: an id, or what else names a row in both. {HowToCompare}");
+        if (with.Alias == from) throw new SyntaxException($"the two tables of a compare are read by two names: compare {name} from {from} with {with.Table} as NAME on …, and the other's columns are NAME.COLUMN");
+        return new CompareHeadDecl(name, from, with);
+    }
+
+    // `same 金額 = 入金額 within 1円` under a compare: see SameDecl.
+    static SameDecl Same(TableDecl compare, string rest, Statement s)
+    {
+        const string how = "write: same COLUMN = COLUMN_OF_THE_OTHER (two columns of different names, held against each other), same COLUMN within 1円 (how far apart the two may be: a number of the column's unit, or a length of time, `within 3d`), or both: same 金額 = 入金額 within 1円";
+        var said = System.Text.RegularExpressions.Regex.Match(rest, @"^(.*?)(?:\s+within\s+(\S.*))?$");
+        var sides = said.Groups[1].Value.Split('=');
+        if (sides.Length > 2 || sides.Any(side => side.Trim().Length == 0)) throw new SyntaxException(how);
+        string left = RequireName(sides[0].Trim()), right = sides.Length == 2 ? RequireName(sides[1].Trim()) : left;
+        if (!said.Groups[2].Success)
+        {
+            if (sides.Length == 1) throw new SyntaxException($"columns of one name in both tables are held against each other without a word: `same {left}` says nothing more. {how}");
+            return new SameDecl(left, right, null, null, s);
+        }
+        string within = said.Groups[2].Value.Trim(), other = $"{compare.Joins[0].Alias}.{right}";
+        ExprParser.Parse(within);
+        // (Where one of the two is empty they are near when both are: nothing is taken from an empty cell.)
+        var near = ExprParser.Parse($"if({left} = empty or {other} = empty, {left} = {other}, {left} - {other} <= ({within}) and {other} - {left} <= ({within}))");
+        return new SameDecl(left, right, near, within, s);
     }
 
     // `mark` under a table: by a condition, or rows named by their key.

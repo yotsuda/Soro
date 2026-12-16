@@ -220,7 +220,7 @@ public sealed partial class Workbook
         var kept = new StringBuilder();
         // (Not that it searches a text that is cut: the answer says so before it.)
         foreach (var d in with.Diagnostics.Where(d => Added(d) && d.Code != "SR258")) kept.Append($"  {d.Code}, {lines[d.Line - head - 1].Trim()}: {d.Message}\n");
-        kept.Append($"In the book, under `{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : "table")} {table}`:\n{string.Join("\n", lines)}\n");
+        kept.Append($"In the book, under `{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : "table")} {table}`:\n{string.Join("\n", lines)}\n");
         int pivot = answer.ToString().IndexOf("In the book, as a pivot", StringComparison.Ordinal);
         return pivot >= 0 ? answer.Insert(pivot, kept.ToString()).ToString() : answer.Append('\n').Append(kept).ToString().TrimEnd();
     }

@@ -1,0 +1,43 @@
+book 請求と入金の突き合わせ（2026 年 11 月の請求）
+
+page 所見
+  ```md
+  ## 請求 {{ count(請求) }} 件、{{ sum(請求.金額) }} に対する入金
+
+  入金は {{ count(入金) }} 件、手数料を足して {{ sum(入金.受取) }}。
+  請求と合ったのは {{ count(照合 where state = "same") }} 件。合わないもの:
+
+  {{ 合わない }}
+
+  - 入金のない請求: {{ count(照合 where state = "only in 請求") }} 件、{{ sum(照合.金額 where state = "only in 請求") }}
+  - 金額の合わない請求の差の合計: {{ sum(照合.差 where state = "differs" and differs has "金額") }}
+  ```
+
+table 請求 from "invoices.csv"
+  key 請求番号
+  col 金額 : 円
+  col 請求日 : date
+
+table 入金 from "payments.csv"
+  col 入金額 : 円
+  col 手数料 : 円
+  col 入金日 : date
+  col 受取 = 入金額 + 手数料          // 振込手数料を引かれた入金は、手数料を足して請求と比べる
+
+// 1 つの請求に何度かに分けて入金がある: 請求ごとに足してから比べる
+pivot 請求別入金 from 入金
+  rows 請求番号
+  col 入金計 = sum(受取)
+  col 回数 = count()
+  col 名義 = first(振込名義)
+  col 最後の入金 = max(入金日)
+
+// 請求 1 件を、同じ請求番号の入金の 1 行と並べる。どちらかにしか無い行も 1 行ずつ
+compare 照合 from 請求 with 請求別入金 on 請求番号
+  same 金額 = 入金計
+  same 顧客 = 名義
+  col 差 = 入金計 - 金額
+
+table 合わない from 照合
+  where state != "same"
+  show state, differs, 請求番号, 顧客, 名義, 金額, 入金計, 差, 回数

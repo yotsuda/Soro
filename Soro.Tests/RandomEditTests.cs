@@ -96,6 +96,8 @@ public class RandomEditTests
             bool together = rng.Next(6) == 0;
             if (giveUp >= 0) log.Add($"   (given up first, after {giveUp} ms)");
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            // (Said before it is calculated too: of a step that does not end, what it was. Run 160 of the many rows.)
+            if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step} begins: {what}");
             var wrong = desk.Next(shown, step, giveUp, together);
             if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step}: {clock.ElapsedMilliseconds:#,0} ms{(shown ? "" : " (not shown)")}{(giveUp >= 0 ? $" (given up first, after {giveUp} ms)" : "")}{(together ? " (read again)" : "")}: {what}");
             if (wrong != null) return (Failed($"step {step} ({what}): {wrong}"), i);
@@ -689,7 +691,7 @@ public class RandomEditTests
                     bool everywhere = rng.Next(3) != 0;
                     what = everywhere ? $"table {t.Name} named {now}" : $"table {t.Name} named {now} where it is written, not where it is read";
                     if (everywhere) return Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(t.Name)}(?![\p{{L}}\p{{N}}_])", now);
-                    int head = lines.FindIndex(l => Regex.IsMatch(l, $@"^(table|pivot|pair) {Regex.Escape(t.Name)}(\s|$)"));
+                    int head = lines.FindIndex(l => Regex.IsMatch(l, $@"^(table|pivot|pair|compare) {Regex.Escape(t.Name)}(\s|$)"));
                     if (head < 0) continue;
                     lines[head] = Regex.Replace(lines[head], $@"^(\w+) {Regex.Escape(t.Name)}", "$1 " + now);
                     return Joined();

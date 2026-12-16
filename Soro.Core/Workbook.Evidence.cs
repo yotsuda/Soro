@@ -74,6 +74,11 @@ public sealed partial class Workbook
                     && of.Name == t.Name)
                     for (int row = 0; row < t.RowCount; row++)
                         if (Eval(where, new Ctx(t, row, null, c.Decl.Formula, null)) is BoolValue { B: true }) Reason(row, $"✗ {CheckSaid(c)}");
+            // (The check a compare is: its rows that are not the same in the two tables.)
+            if (t.Decl.IsCompare && t.Find(BookParser.CompareState) is { } state)
+                foreach (var c in Checks.Where(c => c.Table == null && c.Failed > 0 && ReferenceEquals(c.Decl.At, t.Decl.At)))
+                    for (int row = 0; row < t.RowCount; row++)
+                        if (GetCell(t, row, state) is not TextValue { S: "same" }) Reason(row, $"✗ {CheckSaid(c)}");
             foreach (var (row, why) in reasons)
             {
                 var (table, at, _) = Under(t, row);

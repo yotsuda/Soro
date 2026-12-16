@@ -352,7 +352,7 @@ public sealed partial class Workbook
         int before = Decl.Tables.Count(t => LineShown(t.At) < first);
         if (before == 0) return null;
         var top = Decl.Tables.OrderBy(t => LineShown(t.At)).First();
-        string kind = top.IsPivot ? "pivot" : top.IsPair ? "pair" : "table";
+        string kind = top.IsPivot ? "pivot" : top.IsPair ? "pair" : top.IsCompare ? "compare" : "table";
         string line = _tree.UsedAt(top.At) is var (use, _, _) ? use.Text.Trim() : $"{kind} {top.Name}";
         return $"The page '{Decl.Pages[0].Name}' stands after {(before == 1 ? "1 table" : $"{before} tables")}: the tabs of the preview are in the order the book is written in, so it is tab {before + 1}, where a reader does not look. Write the page at the top of the book, before `{line}` (one edit with `block: \"page {Decl.Pages[0].Name}\"` and an empty `new` takes it out; another puts its text there).";
     }
@@ -1358,6 +1358,63 @@ public sealed partial class Workbook
             }
         }
 
+        // A compare: what is held against what, and each column of the other table beside the one it is held against.
+        List<(string Name, Column Left, Column Right, Formula? Near)>? held = null;
+        List<string> leftOnly = [], rightOnly = [], except = [];
+        if (t.Decl.IsCompare && joins.Count == 1 && joins[0] is var pairing && pairing.Right is { } other && !pairing.Bad)
+        {
+            held = [];
+            var onLeft = pairing.On.SelectMany(o => o.Left.Where(p => p.Slot == 0).Select(p => p.Column)).ToHashSet();
+            var onRight = pairing.On.Select(o => o.Right).ToHashSet();
+            // (Not what a pivot or a pair calculates in a table for itself: no column of the table as the book writes it.)
+            static bool Hidden(TableData of, Column c) => of.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl));
+            var said = new List<(string Name, Column Left, Column Right, Formula? Near)>();
+            foreach (var same in t.Decl.CompareSame)
+            {
+                var lc = left.Find(same.Left);
+                var rc = other.Find(same.Right);
+                if (lc == null) Error("SR205", $"'{left.Name}' has no column '{same.Left}' to hold against '{pairing.Join.Alias}.{same.Right}' (columns: {ColumnNames(left)})", same.At, t.Name);
+                if (rc == null) Error("SR205", $"'{other.Name}' has no column '{same.Right}' to hold '{same.Left}' against (columns: {ColumnNames(other)}){(same.Left == same.Right ? $"; when the names differ, write `same {same.Left} = COLUMN_OF_{other.Name}`" : "")}", same.At, t.Name);
+                if (lc == null || rc == null) continue;
+                if (onLeft.Contains(lc) || onRight.Contains(rc)) Error("SR240", $"the rows are paired by '{(onLeft.Contains(lc) ? same.Left : same.Right)}' (`on`): it holds the same in the two of every pair, and is not held against anything again", same.At, t.Name);
+                else if (said.Any(h => h.Left == lc || h.Right == rc)) Error("SR240", $"what '{(said.Any(h => h.Left == lc) ? same.Left : same.Right)}' is held against is said once", same.At, t.Name);
+                else said.Add((same.Left, lc, rc, same.Near));
+            }
+            foreach (var (name, at) in t.Decl.CompareExcept)
+            {
+                if (left.Find(name) != null && other.Find(name) != null) except.Add(name);
+                else Error("SR205", $"`except {name}`: '{name}' is not a column of both '{left.Name}' and '{other.Name}', and only those are held against each other without a word (of both: {string.Join(", ", left.Columns.Where(c => !Hidden(left, c) && other.Find(c.Name) != null).Select(c => c.Name))})", at, t.Name);
+            }
+            foreach (var lc in left.Columns)
+            {
+                if (said.FindIndex(h => h.Left == lc) is >= 0 and var one) { held.Add(said[one]); continue; }
+                if (Hidden(left, lc) || onLeft.Contains(lc)) continue;
+                if (other.Find(lc.Name) is { } rc && !Hidden(other, rc) && !onRight.Contains(rc) && !said.Any(h => h.Right == rc))
+                {
+                    if (!except.Contains(lc.Name)) held.Add((lc.Name, lc, rc, null));
+                }
+                else leftOnly.Add(lc.Name);
+            }
+            rightOnly.AddRange(other.Columns.Where(rc => !Hidden(other, rc) && !onRight.Contains(rc) && !held.Any(h => h.Right == rc) && !(except.Contains(rc.Name) && left.Find(rc.Name) != null)).Select(rc => rc.Name));
+
+            // (Side by side: 金額, 入金.金額, 顧客, 入金.顧客 are read across; all of the one and then all of the other are not.)
+            var mine = columns.Where(c => c.Parts[0].Slot == 0).ToList();
+            var theirs = columns.Where(c => c.Parts[0].Slot != 0).ToList();
+            columns.Clear();
+            foreach (var c in mine)
+            {
+                columns.Add(c);
+                var against = held.FindIndex(h => h.Left == c.Parts[0].Column) is >= 0 and var hit ? held[hit].Right
+                    : pairing.On.FindIndex(o => !o.Same && ReferenceEquals(o.Left, c.Parts)) is >= 0 and var paired ? pairing.On[paired].Right : other.Find(c.OfName);
+                if (against != null && theirs.FindIndex(x => x.Parts[0].Column == against) is >= 0 and var beside)
+                {
+                    columns.Add(theirs[beside]);
+                    theirs.RemoveAt(beside);
+                }
+            }
+            columns.AddRange(theirs);
+        }
+
         // The rows: a unit, which reads the rows of the tables and the cells they are matched by.
         var key = new RowsKey($"{t.Key}/join");
         // (And what its joins came to, found above from the tables of the book as they stand: which table each joins, by
@@ -1379,6 +1436,25 @@ public sealed partial class Workbook
             between.Columns.Add(column);
         }
         Allocate(between);
+        // A compare: how each row agrees (`state`) and in which columns it does not (`differs`), calculated here, of the
+        // rows as they are paired. Each column is the same one for as long as the same columns are held against each other.
+        if (t.Decl.IsCompare)
+        {
+            between.Compares = true;
+            if (held != null)
+                between.Compared = new Compared(tables[0], tables[1], left.Name, t.Decl.Joins[0].Alias, places[0], places[1], held, leftOnly, rightOnly, except);
+            string what = held == null ? "" : $"{tables[0].Key}\u001f{tables[1].Key}\u001f" + string.Join("\u001f", held.Select(h => $"{h.Left.Name}\u001e{h.Right.Name}\u001e{h.Near?.Text}"));
+            foreach (var (name, formula) in new[] { (BookParser.CompareDiffers, "differing()"), (BookParser.CompareState, "compared()") })
+            {
+                if (between.Find(name) != null)
+                {
+                    Error("SR204", $"'{name}' is a column of the tables '{t.Name}' compares: a compare makes the columns `{BookParser.CompareState}` and `{BookParser.CompareDiffers}` itself. Read that column by another name (under a table that reads a file: col NAME from \"{name}\")", t.Decl.At, t.Name, name);
+                    continue;
+                }
+                between.Decl.Cols.Add(t.Decl.At.Read($"compare {formula}\u0001{what}", () => new ColDecl(name, t.Decl.At) { Formula = ExprParser.Parse(formula) }));
+            }
+            ApplyDeclarations(between);
+        }
         between.Built = true;
         return between;
     }
@@ -1432,19 +1508,33 @@ public sealed partial class Workbook
 
             var joined = new List<int[]>(rows.Count);
             var taken = new bool[right.RowCount];
+            Dictionary<List<int>, int>? used = null;
             bool tooMany = false;
             foreach (var row in rows)
             {
                 Alive();
                 var matches = every ?? (bad ? null : Key(on.Select(o => Cell(row, o.Left)), this) is { } key ? index.GetValueOrDefault(key) : null);
-                if (matches is { Count: > 0 })
+                // (A compare: one row of the other for each, the first of those holding the same that no row before it
+                // took; where they are used up, alone. Two payments of one sum on one day go with two entries, one each.)
+                if (j.Kind == "compare")
+                {
+                    int nth = matches == null ? 0 : (used ??= []).GetValueOrDefault(matches);
+                    if (matches != null && nth < matches.Count)
+                    {
+                        joined.Add([.. row, matches[nth]]);
+                        taken[matches[nth]] = true;
+                        used![matches] = nth + 1;
+                    }
+                    else joined.Add([.. row, -1]);
+                }
+                else if (matches is { Count: > 0 })
                 {
                     if (joined.Count + matches.Count > MaxJoinedRows) { tooMany = true; break; }
                     foreach (int m in matches) { joined.Add([.. row, m]); taken[m] = true; }
                 }
                 else if (j.Kind != "inner") joined.Add([.. row, -1]);
             }
-            if (j.Kind == "full" && !tooMany && !bad)
+            if (j.Kind is "full" or "compare" && !tooMany && !bad)
                 for (int r = 0; r < right.RowCount; r++)
                     if (!taken[r]) { var alone = new int[slot + 1]; Array.Fill(alone, -1); alone[slot] = r; joined.Add(alone); }
             if (tooMany)

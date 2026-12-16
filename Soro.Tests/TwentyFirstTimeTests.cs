@@ -218,7 +218,7 @@ public class TwentyFirstTimeTests
         var write = BookTools.ReadGuide().Replace("\r\n", "\n");
         var ofLogs = BookTools.ReadGuide("write:logs").Replace("\r\n", "\n");
         Assert.True(write.Length < 64_000, $"write is {write.Length} characters");
-        foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.7 ", "### 3.9 " })
+        foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 " })
         {
             Assert.Contains(heading, write);
             Assert.Contains(heading, ofLogs);
@@ -227,7 +227,8 @@ public class TwentyFirstTimeTests
         Assert.DoesNotContain("pair ジョブ from 実行", write);
         Assert.Contains("pair ジョブ from 実行", ofLogs);
         Assert.DoesNotContain("## 4. Types", ofLogs);
-        Assert.Contains("### 3.6 Marks", write);
+        Assert.Contains("### 3.10 `compare`", write);
+        Assert.Contains("compare 照合 from 請求 with 入金", write);
         Assert.Contains("## 9. What Soro refuses to guess", write);
         Assert.Contains("pair ジョブ from 実行", whole);
         Assert.StartsWith("There is no part 'write:nothing'", BookTools.ReadGuide("write:nothing"));

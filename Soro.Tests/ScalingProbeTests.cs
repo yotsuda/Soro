@@ -87,6 +87,8 @@ public class ScalingProbeTests
         ("join groups", "", "pivot g from t\n  rows gid\n  col n = count()\n\ntable j from t\n  join g on gid\n  col share = 1 / n\n"),
         ("join same size", "", "table other from big2.csv\n  key id\n\ntable j from t\n  join other on id\n"),
         ("left join same size", "", "table other from big2.csv\n  key id\n\ntable j from t\n  left join other on id\n"),
+        ("compare same size", "", "table other from big2.csv\n  key id\n\ncompare c from t with other on id\n  col more = other.price - price\n"),
+        ("compare by a column of few values", "", "table other from big2.csv\n\ncompare c from t with other on kind\n  except id\n"),
         ("another table added up by a column", "", "table per from kinds\n  col n = count(t.id by kind)\n  col s = sum(t.price by kind)\n  col m = max(t.at by kind)\n"),
         ("another table: a condition of the row asking", "", "table per from kinds\n  col n = count(t.id where qty > weight)\n"),
         ("big asks big by a column", "", "table other from big2.csv\n  col n = count(t.id by gid)\n  col s = sum(t.price by who)\n"),

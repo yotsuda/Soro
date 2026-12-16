@@ -233,6 +233,20 @@ public sealed partial class Workbook
                         Error(code.Key, $"{p.Alias} = {c.Decl.Formula?.Text}: {MaskedIn(cells.Values.FailedAt(first)!.Message, part, first, c)} [{rows}]", c.Decl.At, t.Name, name);
                     }
                 }
+        // (A compare: its two columns are calculated in the table between it and its two tables, of every row as they are
+        // paired. What fails there is the compare's: two columns of kinds that cannot be held against each other.)
+        if (t.Decl.IsCompare && BetweenOf(t) is { } between && !ReferenceEquals(between, t))
+            foreach (var c in between.Columns)
+            {
+                if (c.Kind != ColumnKind.Computed || c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
+                foreach (var code in cells.Failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
+                {
+                    int first = code.First(), count = code.Count();
+                    var label = LabelShown(between, first);
+                    var rows = count == 1 ? $"row {Quote(label)}" : $"{count} rows, first {Quote(label)}";
+                    Error(code.Key, $"{cells.Values.FailedAt(first)!.Message} [{rows}]", t.Decl.At, t.Name, c.Name);
+                }
+            }
         foreach (var c in t.Columns)
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
@@ -551,6 +565,9 @@ public sealed partial class Workbook
 
         // (`all(…)` at the margin: for how many rows it does not hold, and where the first is, not `all(…) = 2`.)
         if (t == null && failedRows.Count > 0 && Failing(check.Formula) is { } notAll) details = [notAll];
+        // (The check a compare is: how its rows agree, not `count(…) = 6`. DESIGN.md §11.248.)
+        if (t == null && failedRows.Count > 0 && Tables.FirstOrDefault(c => c.Decl.IsCompare && ReferenceEquals(c.Decl.At, check.At)) is { } compare && Agreement(compare) is { Length: > 0 } agreement)
+            details = [$"{agreement} (the table '{compare.Name}' has the rows: {compare.Name} where {BookParser.CompareState} != \"same\")"];
 
         // (With a label, it is named by it, and the formula is said after it: DESIGN.md §11.88.)
         var text = check.Label is { } label ? $"\"{label}\" (`{check.Formula.Text}`)" : $"`{check.Formula.Text}`";

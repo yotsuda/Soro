@@ -146,6 +146,15 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   `join 商品 on 商品コード = コード`; `left join` and `full join` keep the rows that have none).
   The joined columns are columns of the table like any other, read in a formula by their name or
   as `商品.単価`; a cell typed in it goes to the file of the table it came from.
+- **`compare`** holds two tables that should agree against each other, row by row (invoices and
+  payments, the ledger and the bank, two exports of one list): `compare 照合 from 請求 with 入金 on
+  請求番号` puts each row of the first beside the one row of the other that holds the same in the
+  `on` columns (rows that hold the same are paired one with one, in their order), and the rows of
+  either that have none, alone. Its column `state` says `same`, `differs`, `only in 請求` or `only in
+  入金`, and `differs` in which columns; every column the two have by one name is held against the
+  other's (`except 備考` leaves one out; `same 金額 = 入金額 within 1円` names two of different names,
+  and how far apart they may be). It is a check of the book that every row agrees, which says how
+  many are of each kind. What one row is less the other is empty where there is one row.
 - **The data of a book is typed in its preview**: a cell of a table's data is opened by a letter, F2
   or a double click, as in the grid of a file, and what is typed is written into the CSV file the cell
   is kept in (for a row written in the book: into that line of the book), as the column reads it

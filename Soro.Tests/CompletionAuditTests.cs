@@ -73,8 +73,17 @@ public class CompletionAuditTests
     [InlineData("pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  total ", "cell")]
     [InlineData("chart c from byKind\n  kind bar\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart c from byKind\n  kind bar\n  x ", "kind all")]
+    // A compare (DESIGN.md §11.248): its line, then its own words and the columns each takes.
+    [InlineData("compare c from items ", "with")]
+    [InlineData("compare c from items with ", "kinds items byKind")]
+    [InlineData("compare c from items with kinds ", "on as")]
+    [InlineData("compare c from items with kinds on ", "kind id price bought twice")]               // what both have first
+    [InlineData("compare c from items with kinds on kind\n  ", "except same col where sort top show hide total check warn mark places sig mask stripes note ```md")]
+    [InlineData("compare c from items with kinds on kind\n  except ", "kind")]                     // a column both have
+    [InlineData("compare c from items with kinds on kind\n  same ", "id kind price bought twice")] // a column of the first
+    [InlineData("compare c from items with kinds on kind\n  sort ", "id kind price bought twice label differs state")]   // its own columns: both tables', and the two it makes
     // Too little before:
-    [InlineData("", "table pivot pair fit view chart value check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot pair compare fit view chart value check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]

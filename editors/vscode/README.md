@@ -152,7 +152,8 @@ by the lines the text editor has them on.
 - **It is text.** It goes into git, it is reviewed as a diff, and an AI reads and writes all of
   it, where a workbook's formulas are scattered over cells nobody sees at once.
 
-What a book can say besides: `where` and `sort`, `join` (`left join`, `full join`), pivots whose
+What a book can say besides: `where` and `sort`, `join` (`left join`, `full join`), `compare` (two
+tables that should agree, row against row: what differs, and what only one has), pivots whose
 rows open to show what stands behind them, `view`, tables written in the book itself, and texts in
 Markdown that quote its numbers (`{{ sum(orders.amount) }}`), on a page of their own or over a
 table. Its preview is a grid too: a cell typed there goes to its row of the CSV file, and a pivot

@@ -196,10 +196,23 @@ internal struct GroupTotal
 /// </summary>
 internal sealed record Subtotal(bool Clean, decimal Sum, int Count, decimal Min, decimal Max, Unit Unit, bool Percent, bool Plain = false);
 
+/// <summary>
+/// Of the table between a `compare` and its two tables: the two, the row of each that stands in each of its rows (-1:
+/// none), and what is held against what (a column of the one, a column of the other, by the name it is said to differ
+/// under; with a condition, they may be so far apart). DESIGN.md §11.248.
+/// </summary>
+public sealed record Compared(TableData Left, TableData Right, string LeftName, string RightName, int[] LeftRows, int[] RightRows,
+    IReadOnlyList<(string Name, Column Left, Column Right, Syntax.Formula? Near)> Held, IReadOnlyList<string> LeftOnly, IReadOnlyList<string> RightOnly, IReadOnlyList<string> Except);
+
 public sealed class TableData(TableDecl decl)
 {
     public string Name => Decl.Name;
     public TableDecl Decl => decl;
+
+    /// <summary>Of the table between a `compare` and its two tables: what is held against what. Null: of any other table.</summary>
+    public Compared? Compared { get; internal set; }
+    /// <summary>Whether it is the table between a `compare` and its two tables (its <see cref="Compared"/> null: the two could not be put beside each other).</summary>
+    public bool Compares { get; internal set; }
     public List<Column> Columns { get; } = [];
     public List<Column> Keys { get; } = [];
     public int RowCount { get; internal set; }

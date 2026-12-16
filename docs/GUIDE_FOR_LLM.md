@@ -93,6 +93,7 @@ At the left edge:
 | `table NAME from A, B` | sources of different shapes, one under another: 3.3 |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `pair NAME from TABLE` | what the rows of a log begin and end, a row for each beginning: 3.9 |
+| `compare NAME from TABLE with TABLE on COLUMN` | two tables that should agree, row against row, and a check that they do: 3.10 |
 | `fit NAME from TABLE` | the straight line nearest the rows (least squares), `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
@@ -597,6 +598,37 @@ pair ジョブ from 実行
 - Of a `gap`: the row is the last before the silence, and `end.COLUMN` is of the row after it. The
   longest of a writer, named: `mark 途絶 = first(沈黙 where 発信 = "…" sort 長さ desc)` with `col 長さ =
   後 - 前` under the pair; then `途絶.後`, `count(全体 where … during 途絶)`.
+
+### 3.10 `compare`
+
+Two tables that should agree (invoices and payments, the ledger and the bank, yesterday's export
+and today's), row against row:
+
+```
+compare 照合 from 請求 with 入金 on 請求番号 = 番号
+  except 備考
+  same 金額 = 入金額 within 1円
+  col 差 = 入金額 - 金額
+```
+
+- **Rows**: each row of the first beside the one row of the other that holds the same in the `on`
+  columns (`on A`: one name in both; `on A = B, C`: several), and the rows of either that have
+  none, alone. Rows that hold the same are paired in their order, one with one: two payments of one
+  sum on one day go with two entries, and a third is alone. Many rows for one (payments in parts)
+  are added up first: a pivot by the id, and the compare with that.
+- **Columns**: `state` (`same`, `differs`, `only in 請求`, `only in 入金`), `differs` (which columns:
+  `金額, 顧客`), then the columns of both, the other's beside the one it is held against (`入金.顧客`
+  where the name is taken; `with 入金 as 銀行`: `銀行.顧客`).
+- **Held against each other**: every column the two have by one name, but the `on` columns and
+  those `except` names; `same A = B`: two of different names; `within 1円`, `within 3d`: how far
+  apart the two may be. Two empty cells are the same. The report says what was held against what,
+  and what only one of the two has.
+- **It is a check of the book**: it holds when every row is `same`, and says how many are not, by
+  kind and by column. `where` under it says which rows it lists (`where state != "same"`), not
+  which are compared.
+- `col 差 = 入金額 - 金額` is empty in a row of one table alone. `sort`, `top`, `show`, `hide`,
+  `total`, `check`, `warn`, `mark`, `note` as under a table; tables and pivots are made from it
+  (`pivot 内訳 from 照合`, `rows state`; `count(照合 where differs has "金額")`).
 
 
 ## 4. Types and expressions

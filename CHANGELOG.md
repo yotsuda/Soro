@@ -8,6 +8,14 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[books]` **`compare`: two tables that should agree, row against row.** `compare 照合 from 請求 with 入金 on
+  請求番号` puts each row of the first beside the one row of the other that holds the same in the `on` columns, and
+  the rows of either that have none, alone (rows that hold the same are paired one with one, in their order). Its
+  column `state` says `same`, `differs`, `only in 請求` or `only in 入金`, and `differs` in which columns. Every column
+  the two have by one name is held against the other's; `except 備考` leaves one out, `same 金額 = 入金額 within 1円`
+  names two of different names and how far apart they may be. It is a check of the book, which says how many rows
+  are of each kind; `where` under it only says which rows it lists. What one row is less the other (`col 差 = 入金額 -
+  金額`) is empty where there is one row. A sample of invoices and payments, `samples/reconcile`.
 - `[books]` **`rank`**: `rank(by 部門 sort 金額 desc)` is where a row stands among the rows of its group, 1 the
   largest (without `desc`, the smallest); the same value at the same place (1, 1, 3), an empty value at none. In a
   pivot, of its rows. To Excel as a formula (RANK.EQ with conditions) of numbers, dates, times and lengths.

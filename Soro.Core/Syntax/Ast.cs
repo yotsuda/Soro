@@ -214,6 +214,13 @@ public sealed record PartDecl(string Source, string Alias, bool IsFile, Statemen
 public sealed record JoinDecl(string Table, string Alias, string Kind, IReadOnlyList<(string Left, string Right, bool Same)> On, Statement At);
 
 /// <summary>
+/// `same 金額 = 入金額 within 1円` under a `compare`: the column of its source, the column of the other table, and, when
+/// the two may be apart, the condition that says they are near enough (a formula of the row: the source's column by its
+/// name, the other's with its table's name before it).
+/// </summary>
+public sealed record SameDecl(string Left, string Right, Formula? Near, string? Within, Statement At);
+
+/// <summary>
 /// A table, a pivot. It is made again whenever a line of it changes (it is only put together: what it is put together
 /// of, each line, is kept where it did not change). One the book makes of another (a source of a table of several, a
 /// table between, a level of a pivot) stands at that one's line.
@@ -295,6 +302,21 @@ public sealed class TableDecl(string name, Statement at)
     /// how often it writes, as `TABLE overview` counts a silence. DESIGN.md §11.169.
     /// </summary>
     public (string Start, string End, string? Over, Statement At)? PairGap { get; set; }
+
+    /// <summary>
+    /// A `compare`: the rows of its source, each beside the one row of another table that holds the same in the `on`
+    /// columns (the first with the first, the second with the second), and the rows of either no row of the other goes
+    /// with, alone. It is a table made from its source with one <see cref="Joins"/> of the kind "compare"; the table
+    /// between the two calculates its columns `state` and `differs`. DESIGN.md §11.248.
+    /// </summary>
+    public bool IsCompare { get; set; }
+    /// <summary>`except 備考, 更新日`: columns both tables have by one name that are not held against each other.</summary>
+    public List<(string Name, Statement At)> CompareExcept { get; } = [];
+    /// <summary>
+    /// `same 金額 = 入金額 within 1円`: a column of the source held against one of the other table (of another name, or
+    /// of the same), and how far apart the two may be (null: equal).
+    /// </summary>
+    public List<SameDecl> CompareSame { get; } = [];
 
     /// <summary>What a pivot calculates where a row and a column meet. Its name is "cell".</summary>
     public ColDecl? Cell { get; set; }

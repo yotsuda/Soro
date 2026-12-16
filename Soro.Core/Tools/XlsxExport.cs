@@ -95,6 +95,10 @@ public static partial class XlsxExport
                 var column = t.Columns[c];
                 try
                 {
+                    // (A compare, or a table made from one: a row may be of one of its two tables alone, where what one
+                    // row is less the other is empty. Excel takes the empty cell for 0. DESIGN.md §11.248.)
+                    if (column.Kind == ColumnKind.Computed && !t.Decl.IsPivot && Workbook.BetweenOf(t) != null)
+                        throw new NotSupportedException("a row of a compare may be of one of its two tables alone, where what is calculated of the two is empty, and Excel would take the empty cell for 0");
                     if (column.Kind is ColumnKind.Computed or ColumnKind.Cell) columnFormulas[c] = Entered(formulas, formulas.ForColumn(t, column));
                     // A table made from another shows that one's columns: each cell is the cell of the same row there.
                     else if (column.Kind == ColumnKind.Linked && t.Decl.Joins.Count > 0)

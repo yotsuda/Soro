@@ -165,7 +165,8 @@ A JSON Lines file can also be opened by itself as a table: right-click it and ch
   while a workbook's formulas are spread over cells you never see at once.
 
 A book can also filter and sort (`where`, `sort`), join tables (`join`, `left join`, `full join`),
-lay tables out side by side (`view`), hold tables written in the book itself, and show Markdown
+hold two tables that should agree against each other row by row (`compare`: what differs, and what
+only one of them has), lay tables out side by side (`view`), hold tables written in the book itself, and show Markdown
 texts that quote its numbers (`{{ sum(orders.amount) }}`). A cell typed in the preview is written
 to its row in the CSV file. A book can be exported to **an Excel workbook of formulas** (tables,
 structured references, named cells) that calculates the same by itself.
