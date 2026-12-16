@@ -580,6 +580,9 @@ public sealed partial class Workbook
             Say(new Diagnostic(check.Warn ? "SR402" : "SR401", check.Warn ? Severity.Warning : Severity.Error,
                 $"check {text} does not hold{scope}: {string.Join("; ", details)}{more}", 0, t?.Name), check.At);
         }
+        // (One that holds and could not but hold: said, for the ✓ it gets says nothing of the data.)
+        if (t == null && failed == 0 && error == null && notEvaluated == 0 && Vacuous(check.Formula) is { } vacuous)
+            Say(new Diagnostic("SR275", Severity.Warning, $"check {text} {vacuous}", 0), check.At);
         if (error != null)
             Error(error.Code, $"check {text}: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.At, t?.Name);
         else if (notEvaluated > 0)

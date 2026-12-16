@@ -25,6 +25,17 @@ What two readings of logs with 0.3.0 found. One line of a book is written otherw
   elsewhere meant. They are columns of the pair and of the pivot alone. **A book that said them of the source's rows
   from elsewhere** (`count(実行 where 開始 != empty)`, `robot where 日 = …` outside the pivot) **is told the name is
   unknown**: the pair's rows are `ジョブ`, `count(ジョブ)`.
+- `[books]` A claim that could not but hold is said (SR275): `count(robot where 発信 = "svc" after 停止後) = 0` with
+  `mark 停止後 = last(robot where 発信 = "svc")` holds whatever the data are, and its ✓ said nothing. Of a check of the
+  book and of a claim of a page; `before` the `first` of those rows too.
+- `[books]` `rows 版, runs(時刻 gap 10min)`: a formula without a name in a pivot's `rows` parts the rows and is no
+  column (it was `区間 = runs(…)` with `hide 区間` under it).
+- `[books]` `countDistinct((robot where 接続失敗).時刻.date)` was "expected ')' but found '.'": what follows the column
+  of the rows a condition keeps is read as after any column.
+- `[books]` A page that says "the next 2" over a list of 3 is told (SR276): `次の 2 つ`, `3 点`, `the following 3`
+  against the items under it.
+- `[inspect]` Of a folder, a table whose name another has is named by what tells it apart, the rest of its files'
+  name or its folder, before a number: `helm`, not `uipath_studio2`.
 - `[books]` A claim of a page that nothing is so, `{{ check count(…) = 0 }}`, which does not hold: its finding
   (SR264) says where the first of the rows is, as a check of the book does.
 - `[ai]` `soro_proposeBook`: a whole `text` that is refused is kept for ten minutes, and `edits` with `draft: true`

@@ -2352,6 +2352,36 @@ public sealed partial class Workbook
         return $"not so of {n:0} {(n == 1 ? "row" : "rows")}{(FirstCounted(count, ctx) is { } first ? ", the first " + first : "")}";
     }
 
+    // A claim that nothing is so after (before) a row which is itself the last (first) of those very rows: `count(robot
+    // where 発信 = "svc" after 停止後) = 0` with `mark 停止後 = last(robot where 発信 = "svc")`. It holds whatever the data
+    // are, and a ✓ stood beside a sentence that nothing bore out. Told by the words: the mark is `last` (`first`) of the
+    // same table, and every condition it says is one the count says too. Null of anything else. (Soro-Lab r49,
+    // DESIGN.md §11.256.)
+    string? Vacuous(Formula f)
+    {
+        var root = f.Root is UnaryExpr { Op: "not", Operand: var inner } ? inner : f.Root;
+        if (root is not BinaryExpr { Op: "=" or ">" } claim) return null;
+        var count = claim.Left as CallExpr ?? claim.Right as CallExpr;
+        if (count is not { Name: "count", IsAggregate: true, Arg: PathExpr { Segs: [NameSeg table] }, Where: not null, By.Count: 0 }
+            || (ReferenceEquals(count, claim.Left) ? claim.Right : claim.Left) is not NumberLit { Value: 0 }
+            || (claim.Op == ">") != (f.Root is UnaryExpr)) return null;
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and", Grouped: false } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        static string Said(Formula of, Expr e) => Regex.Replace(of.Slice(e), @"\s+", " ").Trim();
+        var conditions = Each(count.Where).ToList();
+        foreach (var moment in conditions.OfType<CallExpr>())
+        {
+            if (moment is not { Name: "after" or "before", IsAggregate: false, Args: [PathExpr { Segs: [NameSeg mark] }] }) continue;
+            if (Decl.Values.FirstOrDefault(v => v.Name == mark.Name)?.Formula is not { Root: CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg of] }, By.Count: 0, Sort: null } named } theirs
+                || named.Name != (moment.Name == "after" ? "last" : "first") || of.Name != table.Name) continue;
+            var others = conditions.Where(c => !ReferenceEquals(c, moment)).Select(c => Said(f, c)).ToHashSet();
+            if (named.Where != null && !Each(named.Where).All(c => others.Contains(Said(theirs, c)))) continue;
+            string kept = named.Where == null ? "" : $" that `{Said(theirs, named.Where)}` keeps";
+            return $"holds whatever the data are: '{mark.Name}' is the {named.Name} row of '{table.Name}'{kept}, so none of those rows is {moment.Name} it. "
+                + $"To say that nothing of the kind was written {moment.Name} something happened, name the row where that happened (the {(moment.Name == "after" ? "last line of a shutdown, or the next start" : "first line of it")}) and say `{moment.Name}` that";
+        }
+        return null;
+    }
+
     // Of a check at the margin that nothing is so, `count(TABLE where …) = 0` (or the sum of several), which does not
     // hold: where the first of the rows it counted is, and what that row says. (The count alone, 22, said that the
     // check failed and not why: the rows were what a service wrote as it stopped, after the row marked as its stop,

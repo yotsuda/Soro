@@ -454,9 +454,17 @@ public sealed class ExprParser
                 where = Coalesce();
                 Expect(")");
                 if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows: {name.Text}(({table.Text} where …).COLUMN), or {name.Text}({table.Text}.COLUMN where …)");
-                _pos++;
+                // (And what follows the column after a point, as after `全体.時刻`: `(robot where 接続失敗).時刻.date`. One
+                // point was read and the next was "expected ')' but found '.'". Soro-Lab r49.)
+                var segs = new List<PathSeg> { new NameSeg(table.Text) };
                 int end0 = Cur.End;
-                arg = new PathExpr([new NameSeg(table.Text), new NameSeg(ExpectName())], start, end0);
+                while (IsSym("."))
+                {
+                    _pos++;
+                    end0 = Cur.End;
+                    segs.Add(new NameSeg(ExpectName()));
+                }
+                arg = new PathExpr(segs, start, end0);
             }
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.

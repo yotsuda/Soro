@@ -1274,6 +1274,14 @@ public static partial class BookParser
                             var made = s.Read("rows " + one, () => Sourced(table, Col(one, s)));
                             rows.Add((made.Name, made, every.Success ? every.Groups[1].Value : null));
                         }
+                        // (A formula without a name, `rows 版, runs(時刻 gap 10min)`: it parts the rows and is no column
+                        // to see. `区間 = runs(…)` with `hide 区間` under it gave a name to what has none. Soro-Lab r49.)
+                        else if (one.Contains('('))
+                        {
+                            string unnamed = $"_{table.PivotRows.Count + rows.Count + 1}";
+                            var made = s.Read($"rows {unnamed} = {one}", () => Sourced(table, Col($"{unnamed} = {one}", s)));
+                            rows.Add((made.Name, made, every.Success ? every.Groups[1].Value : null));
+                        }
                         else rows.Add((RequireColumn(one), null, every.Success ? every.Groups[1].Value : null));
                     }
                     foreach (var (name, made, every) in rows)
@@ -1281,6 +1289,7 @@ public static partial class BookParser
                         if (every != null) table.PivotEvery[name] = every;
                         table.PivotRows.Add(name);
                         if (made != null) table.PivotRowsMade.Add(made);
+                        if (name.StartsWith('_') && made != null) table.Hide.Add(name);
                     }
                     return null;
                 }

@@ -36,8 +36,9 @@ went wrong for others", after the two sections on logs.
    the levels, the commonest kinds of row. Do not start from the levels.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
    shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
-5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (`hide 区間`
-   under it where the number of the run says nothing: the rows stay apart; the runs are counted
+5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (without the
+   name, `rows 発信, runs(時刻 gap 10min)`, where the number of the run says nothing: the rows stay
+   apart, and it is no column; the runs are counted
    from 1 for each of the keys written before it, 発信 A its 1, 2, 3 and 発信 B its own). A silence the overview
    listed, to name the row before it and the row after: the `pair` of a `gap` it gives. What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").

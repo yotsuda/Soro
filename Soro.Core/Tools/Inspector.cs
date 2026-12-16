@@ -652,6 +652,14 @@ public static class Inspector
             if (words.Count == 0) words = [.. Regex.Matches(k.Dir.Length > 0 ? k.Dir.Split('/')[^1] : root.Name, @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value.ToLowerInvariant())];
             string name = words.Count > 0 ? string.Join("_", words.Count > 2 && words[^1] == "prev" ? [words[0], "prev"] : words.Take(2)) : "t";
             if (BookParser.MarginWords.Contains(name) || name is "empty" or "true" or "false") name += "s";
+            // (A name taken: by the words that tell it from the other, the rest of its files' name or its folder, before a
+            // number. `Helm/*_UiPath.Studio.Helm.log` was `uipath_studio2` beside `uipath_studio`: it is `helm`. Soro-Lab r49.)
+            if (names.Contains(name))
+            {
+                var other = words.Skip(2).Concat(k.Dir.Length > 0 ? Regex.Matches(k.Dir.Split('/')[^1], @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value.ToLowerInvariant()) : [])
+                    .FirstOrDefault(w => !names.Contains(w) && !BookParser.MarginWords.Contains(w) && w is not ("empty" or "true" or "false" or "internal"));
+                if (other != null) name = other;
+            }
             string one = name;
             for (int n = 2; names.Contains(one); n++) one = name + n;
             names.Add(one);

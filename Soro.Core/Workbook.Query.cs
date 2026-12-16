@@ -1151,6 +1151,7 @@ public sealed partial class Workbook
             if (answer.Unanswered is { } why)
                 failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}{(answer.First is { } first ? $": {first}" : "")}")
                     : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
+            else if (answer.Vacuous is { } vacuous) failed.Add((of, "SR275", Severity.Warning, $"a text claims what {vacuous}: {{{{ {question} }}}}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
             string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && answer.Text.EndsWith('✓')
@@ -1317,6 +1318,14 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第月-])(?<!月\s)\d[\d,]*(?:\.\d+)?\s?日(?:以上|以内|以下|後|前(?!後)|ほど|近く|余り|あまり|ぶり|半)")]
     private static partial Regex DaysTyped();
 
+    // How many things the lines under a sentence list, as the sentence says it: `次の 2 つ`, `3 点`, `the following 3`.
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?<n>\d{1,2})\s?(?:つ|点|項目|種類)(?!目)|\b(?:following|these)\s+(?<n>\d{1,2})\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SoManyListed();
+
+    // A line that is an item of a list (`- `, `* `, `1. `), and how far in it stands.
+    [GeneratedRegex(@"^(\s*)(?:[-*+]|\d+[.)])\s+\S")]
+    private static partial Regex ListItem();
+
     void SayTypedTimes()
     {
         if (Decl.Pages.Count == 0) return;
@@ -1355,6 +1364,29 @@ public sealed partial class Workbook
                     // (Not one said already as a count or a length.)
                     if (inUnits?.Matches(plain).Where(m => !NamesARow(m) && !counts.Concat(lengths).Any(o => o.Index < m.Index + m.Length && m.Index < o.Index + o.Length)).Select(m => m.Value).ToArray() is { Length: > 0 } units)
                         measures.Add((text, i, units));
+                    // ("The next 2" over a list of 3: how many things a sentence goes on to name is not said as a count
+                    // typed (`2 つ` names the two), but the list under it can be counted. Soro-Lab r49, DESIGN.md §11.256.)
+                    if (SoManyListed().Match(plain) is { Success: true } so && int.TryParse(so.Groups["n"].Value, out int saidSo))
+                    {
+                        int under = i + 1;
+                        while (under < lines.Length && lines[under].Trim().Length == 0) under++;
+                        if (under < lines.Length && ListItem().Match(lines[under]) is { Success: true } firstItem)
+                        {
+                            string indent = firstItem.Groups[1].Value;
+                            int items = 0;
+                            for (int k = under; k < lines.Length; k++)
+                            {
+                                if (lines[k].Trim().Length == 0) { if (k + 1 < lines.Length && ListItem().Match(lines[k + 1]) is { Success: true } next && next.Groups[1].Value == indent) continue; break; }
+                                if (ListItem().Match(lines[k]) is { Success: true } item && item.Groups[1].Value == indent) items++;
+                                else if (lines[k].Length - lines[k].TrimStart().Length <= indent.Length) break;
+                            }
+                            if (items != saidSo)
+                            {
+                                var said = new Diagnostic("SR276", Severity.Info, $"The page '{page.Name}' says `{so.Value.Trim()}` (line {LineOf(text.At) + 1 + i}) over a list of {items}: one of the two is not as it was meant.", 0);
+                                lock (_said) _said.Add((text.At, 1 + i, said));
+                            }
+                        }
+                    }
                 }
             }
             string Lines<T>(List<T> of, Func<T, (TextDecl Text, int Line)> at) =>
@@ -1449,12 +1481,13 @@ public sealed partial class Workbook
 
     // What a quote comes to in its text; and, when it could not be answered, why (as it is said, not as Markdown writes it).
     // (`First`: of a claim that nothing is so, `count(TABLE where …) = 0`, which does not hold: where the first of the rows is.)
-    sealed record Answer(string Text, string? Unanswered, string? First = null);
+    // (`Vacuous`: of a claim that holds whatever the data are, why: Workbook.Vacuous.)
+    sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null);
 
     Answer QuotedNow(string question, bool code)
     {
-        string?[] unanswered = [null, null];
-        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1]);
+        string?[] unanswered = [null, null, null];
+        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1], unanswered[2]);
     }
 
     string QuotedText(string question, bool code, string?[] unanswered)
@@ -1552,6 +1585,7 @@ public sealed partial class Workbook
                 // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
                 // read, and another question asked to see one of the 22. Soro-Lab r48.)
                 if (!so) unanswered[1] = FirstOfCounted(holding);
+                else unanswered[2] = Vacuous(holding);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
