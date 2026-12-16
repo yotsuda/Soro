@@ -115,6 +115,6 @@ public class PageAsPdfTests
         File.WriteAllText(book, Book);
         Assert.Contains("the output must be a .csv file", Soro.Mcp.BookTools.ExportTab(book, "t", Path.Combine(dir, "t.pdf"), false));
         Assert.Contains("as one HTML file", Soro.Mcp.BookTools.ExportTab(book, "報告", Path.Combine(dir, "報告.html"), false));
-        Assert.Contains("must be an .md file (Markdown), .html (one HTML file) or .pdf", Soro.Mcp.BookTools.ExportTab(book, "報告", Path.Combine(dir, "報告.txt"), false));
+        Assert.Contains("must be an .md file (Markdown), .html (one HTML file), .pdf or .docx (a Word document)", Soro.Mcp.BookTools.ExportTab(book, "報告", Path.Combine(dir, "報告.txt"), false));
     }
 }

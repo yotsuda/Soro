@@ -309,7 +309,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   an Excel workbook of formulas, or one table as a CSV file of its values (the table shown in the preview). A table
   read from a log, from rows of JSON or from a text of columns at fixed places becomes a plain CSV file this way, a
   calculated column what it came to. A page shown in the preview is written as Markdown, as a PDF to hand in
-  (printed by Edge or Chrome of the machine, its charts drawn in it) or as one HTML file; with the setting
+  (printed by Edge or Chrome of the machine, its charts drawn in it), as one HTML file or as a Word document (.docx:
+  headings, tables and lists as Word has them, charts as pictures; made without Word); with the setting
   `soro.export.pageSources`, each number it quotes has a footnote of what it was worked out from, down to the files;
   with `soro.export.pageEvidence`, the rows it rests on follow it, marked or failing a check, as their files have
   them with the lines around them.

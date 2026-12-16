@@ -32,7 +32,7 @@ does not add up, naming the row and the reason.
    it calculate. It names any column it had to write as values (`cumsum`, `prev`, an aggregate of a
    formula: give that formula a column of its own first). With `tab`, one tab alone for someone
    without Soro: a page as Markdown, what it quotes put in (the answer gives it as written, to
-   send on as it is), or as a PDF to hand in (`output` ending in `.pdf`) or one HTML file (`.html`);
+   send on as it is), or as a PDF or a Word document to hand in (`output` ending in `.pdf`, `.docx`) or HTML (`.html`);
    a table or a view as CSV.
 
 ## 2. A book

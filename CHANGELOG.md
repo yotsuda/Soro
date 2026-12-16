@@ -16,6 +16,11 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   names two of different names and how far apart they may be. It is a check of the book, which says how many rows
   are of each kind; `where` under it only says which rows it lists. What one row is less the other (`col 差 = 入金額 -
   金額`) is empty where there is one row. A sample of invoices and payments, `samples/reconcile`.
+- `[books]` **A page as a Word document.** `soro export BOOK.soro 報告.docx --tab 報告`, an `output` ending in `.docx`
+  for `soro_export`, and "Word document of the page" in the preview's Export: the headings are Word's headings, the
+  tables Word's tables (the heading row repeated on each page), lists Word's lists, each chart a picture in the
+  document, footnotes of sources and the rows of evidence as in the PDF. Made by Soro itself: no Word, no browser,
+  nothing more installed.
 - `[books]` **`rank`**: `rank(by 部門 sort 金額 desc)` is where a row stands among the rows of its group, 1 the
   largest (without `desc`, the smallest); the same value at the same place (1, 1, 3), an empty value at none. In a
   pivot, of its rows. To Excel as a formula (RANK.EQ with conditions) of numbers, dates, times and lengths.

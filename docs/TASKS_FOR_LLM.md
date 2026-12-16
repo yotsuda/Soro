@@ -743,7 +743,9 @@ result with its error, and what does not fit said.
    that wide, in the column's unit or another of time; left out, a width is found).
 7. The report to hand in: `soro_export` with `tab` (the page) and an `output` that ends in `.pdf`:
    the page printed, its charts drawn in it, by Edge or Chrome of the machine. `.html` is the same
-   as one file to open in a browser. Not a PDF made by hand from a copy of the numbers.
+   as one file to open in a browser, `.docx` a Word document where Word is asked for (its headings and
+   tables Word's own, its charts pictures in it; no Word needed to make it). Not a PDF made by hand
+   from a copy of the numbers.
 
 The sample `samples/measure` is such a book.
 
@@ -854,7 +856,7 @@ are and where to look.
    the same; with the name of a table, that table as CSV. A chart the page quotes is written as a
    picture beside the page (`BOOK-PAGE.files/CHART.png`; the answer says where), and the page shows
    it over the chart's numbers. A report to hand in or print: `output` ending in `.pdf` (or `.html`,
-   one file with its charts in it). For a reader who will ask "where does this number come from"
+   one file with its charts in it; or `.docx`, a Word document to go on with in Word). For a reader who will ask "where does this number come from"
    (a manager, a reviewer, a developer the case is passed to): `sources: true`, and each number,
    table and claim the page quotes gets a footnote of what it was worked out from, the formulas as
    the book writes them down to the files read, with their rows. For one the case is escalated to,
@@ -883,10 +885,10 @@ are and where to look.
   as the preview shows them, and the Markdown in the answer; each chart it quotes as a picture beside
   it (`BOOK-PAGE.files/CHART.png`, and `.svg`), shown in the page over its numbers. With an `output`
   that ends in `.pdf`, the page printed to PDF by a browser of the machine; `.html`, one HTML file with
-  its charts drawn in it. With `attachCharts: true` (a page as Markdown), the charts to attach to a
+  its charts drawn in it; `.docx`, a Word document with its charts as pictures in it. With `attachCharts: true` (a page as Markdown), the charts to attach to a
   chat message, not linked in the page ("Presenting what you found", 5). With `sources: true`, a footnote
   to each quote of what it was worked out from; with `evidence: true`, after the page the rows it
-  rests on, as their files have them (Markdown, HTML and PDF). A table or a view as CSV,
+  rests on, as their files have them (Markdown, HTML, PDF and Word). A table or a view as CSV,
   its values.
 - The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
   was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.

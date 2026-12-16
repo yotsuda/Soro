@@ -103,7 +103,7 @@ async function writePicture(panel: GridPanel, uri: string, chart: string, as: 'p
  * a CSV file of the rows. Of a CSV file's grid: an Excel workbook, without asking. `as` and `table` say it without
  * asking (for the tests). Answers with the path of what was written.
  */
-export async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'html' | 'pdf' | 'png' | 'svg', table?: string): Promise<string | undefined> {
+export async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'html' | 'pdf' | 'docx' | 'png' | 'svg', table?: string): Promise<string | undefined> {
     const said = (written: string, rows?: number): string => {
         const open = t('Open');
         const reveal = t(process.platform === 'win32' ? 'Reveal in File Explorer' : process.platform === 'darwin' ? 'Reveal in Finder' : 'Open Containing Folder');
@@ -126,7 +126,7 @@ export async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'ht
     const shown = beside ? { uri: beside.uri, table: beside.table, panel: beside.panel } : front;
     // A chart in front, in the preview: its picture first (what a chart is exported for), then the book as ever.
     const charts = (shown ? host.book(shown.uri) as { charts?: { name: string }[] } | undefined : undefined)?.charts ?? [];
-    if (shown?.panel && shown.table && charts.some(c => c.name === shown.table) && as !== 'xlsx' && as !== 'csv' && as !== 'md' && as !== 'html' && as !== 'pdf') {
+    if (shown?.panel && shown.table && charts.some(c => c.name === shown.table) && as !== 'xlsx' && as !== 'csv' && as !== 'md' && as !== 'html' && as !== 'pdf' && as !== 'docx') {
         const pictures = [
             { label: '$(file-media) ' + t('PNG image of the chart {0}', shown.table), detail: t('As it is drawn here, twice as fine: to paste into a slide or a document.'), id: 'png' as const },
             { label: '$(file-media) ' + t('SVG image of the chart {0}', shown.table), detail: t('As it is drawn here, in lines and letters: sharp at any size, and to be edited.'), id: 'svg' as const },
@@ -154,14 +154,15 @@ export async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'ht
         // (A page also as a PDF to hand in, and as one HTML file to open in any browser. DESIGN.md §11.204.)
         const printed = page ? [
             { label: '$(file-pdf) ' + t('PDF of the page {0}', tab), detail: t('Printed as it reads, its charts drawn in it, by Edge or Chrome of this machine: to hand in.'), id: 'pdf' as const },
+            { label: '$(file-text) ' + t('Word document of the page {0}', tab), detail: t('Its headings, tables and lists as Word has them, its charts pictures in it: to go on with in Word.'), id: 'docx' as const },
             { label: '$(globe) ' + t('HTML of the page {0}', tab), detail: t('One file with its charts drawn in it, to open in any browser and print.'), id: 'html' as const },
         ] : [];
         const whole = { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('Every tab of the book; its tables calculated in Excel as they are here.'), id: 'xlsx' as const };
-        const kind = as === 'xlsx' ? 'xlsx' : as === 'csv' || as === 'md' ? 'tab' : as === 'html' || as === 'pdf' ? as
+        const kind = as === 'xlsx' ? 'xlsx' : as === 'csv' || as === 'md' ? 'tab' : as === 'html' || as === 'pdf' || as === 'docx' ? as
             : (await vscode.window.showQuickPick([ofTab, ...printed, whole], { placeHolder: t('Soro: export as') }))?.id;
         if (!kind) return undefined;
         if (kind === 'xlsx') return exportXlsx();
-        const made = kind === 'html' || kind === 'pdf' ? kind : undefined;
+        const made = kind === 'html' || kind === 'pdf' || kind === 'docx' ? kind : undefined;
         let name = tab;
         if (name === undefined) {
             const answer = await host.client().sendRequest<{ tabs?: string[] }>('soro/exportTab', { uri: shown.uri });

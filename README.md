@@ -357,7 +357,7 @@ Soro uses the language VS Code uses (Japanese with the Japanese language pack). 
   - `soro new FOLDER`: that book written beside the folder, calculated, and its overview shown: a folder of logs to who
     wrote when and how grave in one command, with no AI (in VS Code: right-click the folder, New Soro Book of This Folder)
   - `soro export BOOK.soro [OUT.xlsx]`: an Excel workbook that calculates the same
-  - `soro export BOOK.soro [OUT] --tab NAME`: one tab alone, a page as Markdown (or, by `OUT`, `.html` or `.pdf`) or a table as CSV (`--sources`: each number a page quotes with a footnote of what it was worked out from; `--evidence`: after the page, the rows it rests on as their files have them)
+  - `soro export BOOK.soro [OUT] --tab NAME`: one tab alone, a page as Markdown (or, by `OUT`, `.html`, `.pdf` or `.docx`) or a table as CSV (`--sources`: each number a page quotes with a footnote of what it was worked out from; `--evidence`: after the page, the rows it rests on as their files have them)
   - `soro solve BOOK.soro [NAME]`: solve a `solve` block and write the values into the book
 
 The language server, the MCP server and the command line use the server garbage collector: a large

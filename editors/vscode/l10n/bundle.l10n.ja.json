@@ -177,6 +177,8 @@
   "A table or a view as its values in a CSV file; a page as Markdown, what it quotes put in.": "表とビューは値を CSV ファイルに、page は式を展開して Markdown に書き出します。",
   "Markdown of the page {0}": "page {0} の Markdown",
   "PDF of the page {0}": "page {0} の PDF",
+  "Word document of the page {0}": "page {0} の Word 文書",
+  "Its headings, tables and lists as Word has them, its charts pictures in it: to go on with in Word.": "見出し・表・リストは Word のものになり、グラフは絵として入ります。Word で続きを書けます。",
   "Printed as it reads, its charts drawn in it, by Edge or Chrome of this machine: to hand in.": "プレビューと同じ内容を、グラフを描き込んで、この PC の Edge か Chrome で PDF に印刷します。提出用に。",
   "HTML of the page {0}": "page {0} の HTML",
   "One file with its charts drawn in it, to open in any browser and print.": "グラフを描き込んだ 1 つのファイル。どのブラウザでも開いて印刷できます。",

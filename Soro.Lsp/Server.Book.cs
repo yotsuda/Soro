@@ -484,7 +484,7 @@ public sealed partial class Server
         bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
         string? to = p.TryGetProperty("path", out var given) ? given.GetString() : null;
         // (`as`: a page as one HTML file or a PDF, beside the book where no path is said. DESIGN.md §11.204.)
-        if (to == null && p.TryGetProperty("as", out var made) && made.GetString() is "html" or "pdf" && TabExport.Pages(book).Contains(asked))
+        if (to == null && p.TryGetProperty("as", out var made) && made.GetString() is "html" or "pdf" or "docx" && TabExport.Pages(book).Contains(asked))
             to = Path.ChangeExtension(TabExport.PathOf(book, doc.Path, asked), "." + made.GetString());
         bool over = Overwrite(p);
         // (`sources`: of a page, a footnote to each quote of what it was worked out from. A table is written as ever. §11.230.)

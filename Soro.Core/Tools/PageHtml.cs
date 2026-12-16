@@ -14,7 +14,7 @@ namespace Soro;
 public static class PageHtml
 {
     // (Raw HTML in a page's text is written as text: a page is anyone's, and its HTML is opened in a browser.)
-    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+    internal static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
 
     const string Style = """
         @page { size: A4; margin: 18mm 16mm; }

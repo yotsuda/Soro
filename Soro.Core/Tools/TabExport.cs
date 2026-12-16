@@ -35,11 +35,11 @@ public static class TabExport
     /// <summary>The name of a chart as the name of a file: without what a file's name cannot hold.</summary>
     static string FileName(string chart) => System.Text.RegularExpressions.Regex.Replace(chart, @"[\\/:*?""<>|\s]+", "-");
 
-    /// <summary>The ends a page may be written as: Markdown, one HTML file, a PDF.</summary>
-    public static readonly string[] PageKinds = [".md", ".html", ".htm", ".pdf"];
+    /// <summary>The ends a page may be written as: Markdown, one HTML file, a PDF, a Word document.</summary>
+    public static readonly string[] PageKinds = [".md", ".html", ".htm", ".pdf", ".docx"];
 
-    /// <summary>".html" or ".pdf" when a page written to <paramref name="path"/> is HTML or a PDF; null when it is Markdown.</summary>
-    static string? AsHtml(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch { ".html" or ".htm" => ".html", ".pdf" => ".pdf", _ => null };
+    /// <summary>".html", ".pdf" or ".docx" when a page written to <paramref name="path"/> is HTML, a PDF or a Word document; null when it is Markdown.</summary>
+    static string? AsHtml(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch { ".html" or ".htm" => ".html", ".pdf" => ".pdf", ".docx" => ".docx", _ => null };
 
     /// <summary>The tabs there are to write out: the tables, the views, the pages.</summary>
     public static string[] Tabs(Workbook book) =>
@@ -73,7 +73,7 @@ public static class TabExport
         var path = Path.GetFullPath(output is { Length: > 0 } ? output : PathOf(book, bookPath, tab));
         if ((sources || evidence) && page == null) return new Written(null, Error: $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: {(sources ? "footnotes of sources are" : "the evidence is")} of a page.");
         if (attachCharts && (page == null || AsHtml(path) != null))
-            return new Written(null, Error: page == null ? $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: it has no charts to attach." : "Charts are attached to a page written as Markdown (.md): HTML and PDF draw them in the page.");
+            return new Written(null, Error: page == null ? $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: it has no charts to attach." : "Charts are attached to a page written as Markdown (.md): HTML, PDF and Word draw them in the page.");
         try
         {
             // Never over a file the book reads: that would be its data written over with what was made of it.
@@ -92,6 +92,13 @@ public static class TabExport
             if (page != null && AsHtml(path) is { } made)
             {
                 string markdown = CsvExport.Page(book, page, sources, evidence);
+                // (Or as a Word document, made here: its charts pictures in it. DESIGN.md §11.251.)
+                if (made == ".docx")
+                {
+                    byte[] docx = PageDocx.Of(book, page.Name, markdown, painter, ChartLine);
+                    Exported.Write(path, stream => stream.Write(docx));
+                    return new Written(path, Page: true, Markdown: markdown, Findings: Findings());
+                }
                 string html = PageHtml.Of(book, page.Name, markdown, painter, ChartLine);
                 if (made == ".pdf")
                 {

@@ -1072,6 +1072,12 @@ async function run(clipboardWorks) {
         const pdf = await vscode.commands.executeCommand('soro.export', undefined, 'pdf', 'report');
         assert.strictEqual(pdf.toLowerCase(), path.join(place, 'told-report.pdf').toLowerCase());
         assert.strictEqual(fs.readFileSync(pdf).subarray(0, 4).toString('ascii'), '%PDF', 'a PDF file');
+        // (And a Word document, made by the server itself: a zip, its chart a picture in it. DESIGN.md §11.251.)
+        const docx = await vscode.commands.executeCommand('soro.export', undefined, 'docx', 'report');
+        assert.strictEqual(docx.toLowerCase(), path.join(place, 'told-report.docx').toLowerCase());
+        const word = fs.readFileSync(docx);
+        assert.strictEqual(word.subarray(0, 2).toString('ascii'), 'PK', 'a zip');
+        assert.ok(word.includes('word/document.xml') && word.includes('word/media/chart1.png'), 'the document and the picture of its chart');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
