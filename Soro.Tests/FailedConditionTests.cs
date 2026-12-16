@@ -300,6 +300,42 @@ public class FailedConditionTests
     }
 
     [Fact]
+    public void What_can_never_be_compared_is_said_where_the_other_parts_keep_a_row()
+    {
+        // `数 = this.種別`, a number against a text: a mistake on every row, said where the rest of the condition keeps
+        // one, and nothing where it keeps none (DESIGN.md §11.266). 上限 is empty on a fifth of its rows, where an
+        // empty cell is no text and the condition is false: there each row is asked, as before.
+        const int N = 200;
+        var csv = new StringBuilder("id,時刻,種別,組,数,上限\n");
+        var start = new DateTime(2027, 1, 1);
+        var (time, kind, group, n, top) = (new DateTime[N], new string[N], new int[N], new int[N], new int?[N]);
+        for (int i = 0; i < N; i++)
+        {
+            (time[i], kind[i], group[i], n[i], top[i]) = (start.AddMinutes(i * 37 % N), "abcd"[i * 7 % 4].ToString(), i % 41, i * 11 % 17, i % 5 == 2 ? null : i * 3 % 19);
+            csv.Append($"r{i},{time[i]:yyyy-MM-dd HH:mm:ss},{kind[i]},{group[i]},{n[i]},{top[i]}\n");
+        }
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
+        var wb = new Workbook("table t from t.csv\n  key id\n  col 組 : int\n  col 数 : int\n  col 上限 : int\n"
+            + "  col A = count(where 数 = this.種別 and 組 = this.組)\n  col B = count(where 数 = this.種別 and 種別 = \"z\")\n"
+            + "  col C = first(t where 数 > this.時刻 and 組 = this.組).id\n  col D = count(where 組 = this.組 and 数 >= this.種別 after 時刻)\n"
+            + "  col E = count(where 上限 = this.種別 and 組 = this.組)\n  col G = count(where 数 = this.種別)\n", dir);
+        for (int r = 0; r < N; r++)
+        {
+            int me = r;
+            Assert.Equal("#SR303", Cell(wb, "t", r, "A"));
+            Assert.Equal("0", Cell(wb, "t", r, "B"));
+            Assert.Equal("#SR303", Cell(wb, "t", r, "C"));
+            // (The rows of the group after this one: the mistake where there is one, 0 where there is none.)
+            Assert.Equal(Enumerable.Range(0, N).Any(x => group[x] == group[me] && time[x] > time[me]) ? "#SR303" : "0", Cell(wb, "t", r, "D"));
+            // (A row of the group with a number there says the mistake; an empty cell is not the text, and false.)
+            Assert.Equal(Enumerable.Range(0, N).Any(x => group[x] == group[me] && top[x] != null) ? "#SR303" : "0", Cell(wb, "t", r, "E"));
+            Assert.Equal("#SR303", Cell(wb, "t", r, "G"));
+        }
+        Assert.Contains("0", Column(wb, "t", "D"));
+    }
+
+    [Fact]
     public void A_row_that_holds_nothing_finds_the_rows_that_hold_nothing_as_each_row_asked_would()
     {
         // `組 = this.組` on a row with no 組: equal to the cells that hold nothing, an empty cell and the text "" alike

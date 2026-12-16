@@ -2043,8 +2043,14 @@ public sealed partial class Workbook
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); return; }
             (parts ??= []).Add(e);
             if (e is not BinaryExpr { Op: "=" or "<" or "<=" or ">" or ">=" } held) return;
-            var asked = OwnColumn(t, held.Left) != null && OfAsker(t, held.Right) ? held.Right : OwnColumn(t, held.Right) != null && OfAsker(t, held.Left) ? held.Left : null;
-            if (asked != null && Eval(asked, quiet) is ErrorValue) (failing ??= []).Add(e);
+            var (column, asked) = OwnColumn(t, held.Left) is { } left && OfAsker(t, held.Right) ? (left, held.Right)
+                : OwnColumn(t, held.Right) is { } right && OfAsker(t, held.Left) ? (right, held.Left) : (null, null);
+            if (column == null) return;
+            // (Or what is held against the column is of another sort of thing than every cell of it, `year = this.date`:
+            // a mistake on every row as well. Each row was asked to say so: a sample of 3,000 rows took three seconds
+            // to open. Random edits, number 205; DESIGN.md §11.266.)
+            var here = Eval(asked!, quiet);
+            if (here is ErrorValue || NeverComparable(t, column, here)) (failing ??= []).Add(e);
         }
         Parts(where);
         if (failing == null) return false;
@@ -2075,7 +2081,9 @@ public sealed partial class Workbook
             Alive();
             var w = Chooses(Eval(where, ctx.Inner(t, r)));
             if (w is ErrorValue) { wrong = w; return true; }
-            if (w is not BoolValue) { wrong = Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}"); return true; }
+            if (w is not BoolValue holds) { wrong = Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(where)}' is {Kind(w)}"); return true; }
+            // (A row the condition holds for: the part was no mistake there after all. Each row is asked.)
+            if (holds.B) return false;
         }
         return true;
     }
@@ -4391,6 +4399,7 @@ public sealed partial class Workbook
         public readonly Dictionary<string, int> Tables = [];      // the tables its cells point into, when they are rows, each with its first row
         public int Failed = -1;                                   // the first cell that failed (the search stops there), or -1
         public readonly List<int> Blank = [];                     // the rows whose cell holds nothing: empty, or the text ""
+        public int Empties;                                       // how many cells are empty
     }
 
     readonly Dictionary<(TableData, Column), Calc> _matchIndexes = new();
@@ -4426,30 +4435,7 @@ public sealed partial class Workbook
     /// holds nothing, an empty cell or the text "", finds the cells that hold nothing, both kinds of them.</param>
     (List<int>? Rows, int Stop, bool Failed)? Matching(TableData table, Column column, Value here, bool asEqual = false)
     {
-        Calc? known;
-        lock (_matchIndexes) _matchIndexes.TryGetValue((table, column), out known);
-        if (known == null)
-        {
-            known = Remember(() =>
-            {
-                var made = new MatchIndex();
-                for (int r = 0; r < table.RowCount; r++)
-                {
-                    var v = Read(table, r, column);
-                    var key = v is ErrorValue ? v : MatchKey(v);
-                    if (key is ErrorValue) { if (made.Failed < 0) made.Failed = r; continue; }
-                    if (v is RowValue row) made.Tables.TryAdd(row.Table, r);
-                    if (v is not EmptyValue) made.Kinds.TryAdd(v is RowValue ? MatchKind(key, key) : MatchKind(key, v), r);
-                    if (Blank(v)) made.Blank.Add(r);
-                    if (!made.Rows.TryGetValue(key, out var list)) made.Rows[key] = list = [];
-                    list.Add(r);
-                }
-                return made;
-            });
-            lock (_matchIndexes) _matchIndexes[(table, column)] = known;
-        }
-        else Recall(known);
-        var index = (MatchIndex)known.Made!;
+        var index = IndexOfColumn(table, column);
         var wanted = MatchKey(here);
         if (wanted is ErrorValue) return null;
 
@@ -4471,6 +4457,56 @@ public sealed partial class Workbook
         if (asEqual && Blank(here)) return (index.Blank, -1, index.Failed >= 0);
         // (An empty cell is not the text "" here, as a window by the column has it: DESIGN.md §11.52.)
         return (index.Rows.GetValueOrDefault(wanted, NoRows), -1, index.Failed >= 0);
+    }
+
+    // Whether no cell of a column can be held against a value, equal or over or under, whatever row it is of: none
+    // is empty, and each is of another sort of thing than the value (a number against a day, a text against a
+    // number). Such a comparison is a mistake on every row, the same as one whose value failed (PastAsker). Said only
+    // where it is sure: a number and a length of time are made one where they meet, a row stands for its key, and of
+    // numbers of two units nothing is said here.
+    bool NeverComparable(TableData table, Column column, Value here)
+    {
+        static string Sort(string kind) => kind.StartsWith("number", StringComparison.Ordinal) ? "number"
+            : kind is nameof(TextValue) or nameof(DateTimeValue) or nameof(DateValue) or nameof(SpanValue) or nameof(MonthValue) or nameof(BoolValue) ? kind : "";
+        string mine = here switch { NumberValue => "number", TextValue { S.Length: > 0 } => nameof(TextValue), DateValue or DateTimeValue => nameof(DateTimeValue), SpanValue => nameof(SpanValue), MonthValue => nameof(MonthValue), BoolValue => nameof(BoolValue), _ => "" };
+        if (mine.Length == 0) return false;
+        var index = IndexOfColumn(table, column);
+        if (index.Empties > 0 || index.Tables.Count > 0 || index.Kinds.Count == 0) return false;
+        foreach (string kind in index.Kinds.Keys)
+        {
+            string theirs = Sort(kind) is nameof(DateValue) ? nameof(DateTimeValue) : Sort(kind);
+            if (theirs.Length == 0 || theirs == mine || (theirs, mine) is ("number", nameof(SpanValue)) or (nameof(SpanValue), "number")) return false;
+        }
+        return true;
+    }
+
+    MatchIndex IndexOfColumn(TableData table, Column column)
+    {
+        Calc? known;
+        lock (_matchIndexes) _matchIndexes.TryGetValue((table, column), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                var made = new MatchIndex();
+                for (int r = 0; r < table.RowCount; r++)
+                {
+                    var v = Read(table, r, column);
+                    var key = v is ErrorValue ? v : MatchKey(v);
+                    if (key is ErrorValue) { if (made.Failed < 0) made.Failed = r; continue; }
+                    if (v is RowValue row) made.Tables.TryAdd(row.Table, r);
+                    if (v is not EmptyValue) made.Kinds.TryAdd(v is RowValue ? MatchKind(key, key) : MatchKind(key, v), r);
+                    if (Blank(v)) made.Blank.Add(r);
+                    if (v is EmptyValue) made.Empties++;
+                    if (!made.Rows.TryGetValue(key, out var list)) made.Rows[key] = list = [];
+                    list.Add(r);
+                }
+                return made;
+            });
+            lock (_matchIndexes) _matchIndexes[(table, column)] = known;
+        }
+        else Recall(known);
+        return (MatchIndex)known.Made!;
     }
 
     // What holds nothing: an empty cell, or the text "". The two are equal (Equal), and equal to nothing else.

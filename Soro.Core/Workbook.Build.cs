@@ -75,8 +75,13 @@ public sealed partial class Workbook
                 // (Of a line of a book used: at the `use` line, with the file and line it is of. DESIGN.md §11.232.)
                 var seen = _said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(s.Said.Message) }, s.At, s.Inner)
                     : QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 ? s.At?.Text : null)).ToList();
-                // (A stable sort: those of one line in the order they were found.)
-                seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => p.i).Select(p => p.d)];
+                // (A stable sort: those of one line in the order they were found. Those of a book used all stand at
+                // its `use` line: in the order of the lines they are of there, which is not when each was found. The
+                // keys of a table were looked at earlier in a version made from the one before, to see whether what
+                // read them could be taken, and "the key appears more than once" changed places with what the pair
+                // five lines below it said. Random edits, number 216; DESIGN.md §11.266.)
+                var there = _said.Select(s => _tree.UsedAt(s.At) is var (_, path, line) ? (path, line + s.Inner) : ("", 0)).ToList();
+                seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => there[p.i].Item1, StringComparer.Ordinal).ThenBy(p => there[p.i].Item2).ThenBy(p => p.i).Select(p => p.d)];
                 _diagnostics = (_tree, _said.Count, seen);
                 return seen;
             }

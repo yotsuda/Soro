@@ -99,7 +99,7 @@ public class RandomEditTests
             // (Said before it is calculated too: of a step that does not end, what it was. Run 160 of the many rows.)
             if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step} begins: {what}");
             var wrong = desk.Next(shown, step, giveUp, together);
-            if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step}: {clock.ElapsedMilliseconds:#,0} ms{(shown ? "" : " (not shown)")}{(giveUp >= 0 ? $" (given up first, after {giveUp} ms)" : "")}{(together ? " (read again)" : "")}: {what}");
+            if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step}: {clock.ElapsedMilliseconds:#,0} ms{(shown ? "" : " (not shown)")}{(giveUp >= 0 ? $" (given up first, after {giveUp} ms)" : "")}{(together ? " (read again)" : "")}: {what}{(Desk.Spent() is { Length: > 0 } spent ? $" [{spent}]" : "")}");
             if (wrong != null) return (Failed($"step {step} ({what}): {wrong}"), i);
         }
         return null;
@@ -201,6 +201,24 @@ public class RandomEditTests
 
         // ---- calculating ----
 
+        // Where the time of a step went (SORO_FUZZ_TRACE): each part by its name, in ms, since it was last asked for.
+        [ThreadStatic] static Dictionary<string, long>? t_spent;
+
+        static T Timed<T>(string part, Func<T> work)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try { return work(); }
+            finally { var spent = t_spent ??= []; spent[part] = spent.GetValueOrDefault(part) + clock.ElapsedMilliseconds; }
+        }
+
+        public static string Spent()
+        {
+            if (t_spent is not { Count: > 0 } spent) return "";
+            string said = string.Join(", ", spent.Select(p => $"{p.Key} {p.Value:#,0}"));
+            spent.Clear();
+            return said;
+        }
+
         static (Workbook? Book, string? Threw) Try(Func<Workbook> make)
         {
             try { return (make(), null); }
@@ -253,7 +271,7 @@ public class RandomEditTests
                 catch (OperationCanceledException) { if (begun != null) _last = begun; }
                 catch (Exception e) when (e is not Xunit.Sdk.XunitException) { return $"given up after {giveUp} ms, it threw {e.GetType().Name}: {e.Message}\n{e.StackTrace}"; }
             }
-            var (kept, threw) = Try(() => new Workbook(Book, Dir, _sources, default, _last));
+            var (kept, threw) = Timed("from the one before", () => Try(() => new Workbook(Book, Dir, _sources, default, _last)));
             if (kept != null) _last = kept;
             if (!shown && threw == null) return null;
             return Compare(probe, kept: (kept, threw), together: together);
@@ -262,9 +280,9 @@ public class RandomEditTests
         public string? Compare(int probe, bool twice = false, (Workbook? Book, string? Threw)? kept = null, bool together = false)
         {
             var mine = kept ?? Try(() => _last = new Workbook(Book, Dir, _sources, default, _last));
-            var fresh = Fresh();
-            string a = Seen(fresh, probe, Dir);
-            string b = Seen(mine, probe, Dir);
+            var fresh = Timed("anew", Fresh);
+            string a = Timed("anew seen", () => Seen(fresh, probe, Dir));
+            string b = Timed("kept seen", () => Seen(mine, probe, Dir));
             if (a != b) return Parted("opened anew", a, "made from the one before", b);
             // (Shown in a second preview: told the same again. One reader at a time, as the server hands a book out: its
             // messages are answered one after another, and a book a server keeps is locked while it is asked.)
@@ -272,14 +290,14 @@ public class RandomEditTests
             // (What is read of it does not change it: read again, the same.)
             if (twice && Seen(mine, probe, Dir) is var again && again != b) return Parted("read once", b, "read again", again);
             if (twice && Seen(Fresh(), probe, Dir) is var other && other != a) return Parted("opened anew", a, "opened anew again", other);
-            var (book, threw, dir) = Elsewhere();
-            string c = Seen((book, threw), probe, dir);
+            var (book, threw, dir) = Timed("elsewhere", Elsewhere);
+            string c = Timed("elsewhere seen", () => Seen((book, threw), probe, dir));
             if (c != b) return Parted("opened anew in another folder", c, "made from the one before", b);
             // The book as a server keeps it (the MCP server): written, and asked for by its path; made from the one it kept
             // when the text or a file changed.
             if (!_cached) return null;
             File.WriteAllText(BookPath, Book);
-            var cached = Try(() => BookCache.Get(BookPath).Book);
+            var cached = Timed("as the server keeps it", () => Try(() => BookCache.Get(BookPath).Book));
             lock (cached.Book ?? new object())
                 return Seen(cached, probe, Dir) is var d && d != a ? Parted("opened anew", a, "as the server keeps it", d) : null;
         }
@@ -292,9 +310,10 @@ public class RandomEditTests
             if (made.Book is not { } wb) return made.Threw!.Split('\n')[0];
             // (The preview first, as an editor shows a book: what its texts quote is worked out as they are put together,
             // and what is to be said of a quote is said from then on. DESIGN.md §11.128.)
-            BookModel.Build(wb);
-            var sb = new StringBuilder(Equivalence.Seen(wb));
-            sb.Append("report:\n").Append(TextReport.Render(wb)).Append('\n');
+            Timed(" preview", () => BookModel.Build(wb));
+            var sb = new StringBuilder(Timed(" cells", () => Equivalence.Seen(wb)));
+            sb.Append("report:\n").Append(Timed(" report", () => TextReport.Render(wb))).Append('\n');
+            var rest = System.Diagnostics.Stopwatch.StartNew();
             foreach (var c in wb.Checks)
                 sb.Append($"check @{wb.LineOf(c.Decl.At)} {c.Table}: {c.Rows} rows, {c.Failed} failed, {c.NotEvaluated} not evaluated: {string.Join(",", c.FailedRows)}\n");
             foreach (var s in Solver.States(wb)) sb.Append("solve ").Append(s.Decl.Name).Append(": ").Append(Solver.Describe(s)).Append('\n');
@@ -334,7 +353,9 @@ public class RandomEditTests
                 }
                 catch (Exception e) when (e is not Xunit.Sdk.XunitException) { sb.Append("xlsx: ").Append(e.GetType().Name).Append(": ").Append(e.Message).Append('\n'); }
             }
-            return sb.ToString().Replace(dir, "<dir>").Replace(dir.Replace("\\", "\\\\"), "<dir>").Replace(dir.Replace('\\', '/'), "<dir>");
+            Timed(" explain, views, xlsx", () => rest.ElapsedMilliseconds is var ms ? ms : 0);
+            (t_spent ??= [])[" explain, views, xlsx"] = t_spent.GetValueOrDefault(" explain, views, xlsx") + rest.ElapsedMilliseconds;
+            return Timed(" dir", () => sb.ToString().Replace(dir, "<dir>").Replace(dir.Replace("\\", "\\\\"), "<dir>").Replace(dir.Replace('\\', '/'), "<dir>"));
         }
 
         static string Parted(string one, string a, string other, string b)

@@ -47,6 +47,8 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   asked all its rows for each of them (4,000 rows: six seconds, now a tenth of one). So a row on which what is
   held against the column failed (`kind = this.kind` where the row's kind is no kind): the error is said where the
   rest of the condition keeps a row, found without asking them all (4,000 rows: five seconds, now well under one).
+  And what is held against a column that is of another sort of thing than its cells, `year = this.date`: the
+  mistake it is on every row is said so too (a sample of 3,000 rows took three seconds to open, now a tenth).
 - `[books]` Typed in the editor, a book whose column reads a pair made from its own table (`col ジョブ開始 =
   first(ジョブ at 時刻).開始`) could say of every row that the pair "is read while the tables are made" (SR215)
   after an edit, where the same book opened anew said nothing: the column was worked out ahead of the pair, to
