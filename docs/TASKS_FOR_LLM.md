@@ -348,9 +348,10 @@ table 全体 from studio, robot, oidc, 実行
 
 **Empty cells**:
 - A row whose cell is empty is not chosen by `where` or `mark` (`ms >= 1000` skips lines with no `ms`).
-- **With `or`, the whole condition fails on that row**, the other side too: write
-  `(状態 ?? 0) >= 400 or 内容 has "ERROR/CANCELLED"`. Not `= empty`, `!= empty`, `??`, `has`: those
-  take an empty cell (`終了 = empty or 失敗 != empty` is right as it stands).
+- What an empty cell leaves unsaid (`状態 >= 400` of a row with no 状態) is decided by the other
+  side of an `or` when that is true, of an `and` when that is false: `状態 >= 400 or 内容 has
+  "ERROR"` takes the rows that say ERROR and write no status. `= empty`, `!= empty`, `=`, `!=`,
+  `has` and `??` take an empty cell as it is.
 - `max`, `min`, `median`, `percentile` pick among the cells that hold a value; `sum`, `avg` and
   `check` say an empty cell. `error = ""` holds for an empty cell.
 - `and` and `or` side by side: write the parentheses; without them, how it was read is said (SR237).
@@ -561,8 +562,14 @@ table 全体 from "C:/Logs/**/*.log"
    shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
    and a number typed in one is said as in any line.
    **A check claims what its sentence claims**: "it stopped without a line of shutdown" is `count(robot
-   where 内容 has "shutting down" during 稼働[1]) = 0` (a pivot's row by its key, `稼働[1]`, or
-   `first(稼働 where 版 = "25.10.19")`), not `途絶.内容 has "Heartbeat"`, which says what the last row was.
+   where 内容 has "shutting down" during first(稼働 where 終了 = 途絶.前)) = 0`, not `途絶.内容 has
+   "Heartbeat"`, which says what the last row was. The run is said by what it is (the one that ended
+   where the silence began; `first(稼働 where 開始 <= T and 終了 >= T)`, the one a time is in), not by
+   its number, `稼働[1]`, which is counted by eye and is another run when the log grows.
+   **Rows asked for more than once** have a name: `mark 切断 = robot where 内容 has "connection was
+   terminated"` at the margin, then `{{ count(切断) }}`, `{{ first(切断).at }}`,
+   `{{ countDistinct(切断.時刻.date) }}`: the condition is written once, the rows are starred in `robot`,
+   and there is no tab nor column for it.
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```

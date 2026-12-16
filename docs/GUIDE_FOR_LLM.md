@@ -470,6 +470,7 @@ number, a time or a length copied from a table.
 | `mark where CONDITION` | under a table | the rows it holds for (`mark where 内容 has "timeout"`) |
 | `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
 | `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on |
+| `mark NAME = TABLE where CONDITION` | at the margin | the rows of a table a condition keeps, by a name: starred in TABLE, and read as a table (`count(NAME)`, `first(NAME).at`, `{{ NAME }}`), with no tab of its own |
 | `mark at "設計"` | under a table | a row of no file, by its key |
 | `value NAME = ROW` | at the margin | a name for a row of a pivot (no file, nothing to star): `value 復帰 = first(稼働 where …)`, read as a mark is, `復帰.開始` |
 
@@ -562,9 +563,10 @@ Of a few marks or moments, the rows of each come under it.
 
 - An empty cell gives an empty one. An empty cell `= ""`.
 - A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00`.
-- **Empty cells**: a row whose cell is empty is not chosen by `where` or `mark` (no error). `max`,
-  `min`, `median` and `percentile` pick among the cells that hold a value; `sum`, `avg` and a
-  `check` still say an empty cell.
+- **Empty cells**: a row whose cell is empty is not chosen by `where` or `mark` (no error); beside
+  `or` and `and` the other side decides where it can (`状態 >= 400 or 内容 has "ERROR"` takes a row
+  with no 状態 that says ERROR). `max`, `min`, `median` and `percentile` pick among the cells that
+  hold a value; `sum`, `avg` and a `check` still say an empty cell.
 
 ### 3.9 `pair`
 

@@ -93,7 +93,7 @@ public static class TextReport
             // (The combinations no row stands behind are not counted here: "2,128 combinations no row stands behind are
             // left out" was a number nobody asked for, and not understood. The rows listed are those there are. §11.131.)
             if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
-            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
+            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.OfMark ? "mark" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
             // (A compare: how its rows agree, and what was held against what, before the rows. DESIGN.md §11.248.)
             if (t.Decl.IsCompare && wb.Agreement(t) is { Length: > 0 } agreement) rest.AppendLine($"  {agreement}");

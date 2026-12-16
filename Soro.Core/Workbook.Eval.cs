@@ -476,7 +476,10 @@ public sealed partial class Workbook
     /// empty (`ms >= 1000` of a row without `ms`) does not hold, as a filter does not take what it cannot read. Not
     /// an empty cell read from a cell that failed. (A `check` stays strict: there an empty cell is said.)
     /// </summary>
-    internal static Value Chooses(Value v) => v is ErrorValue { Code: "SR301", Propagated: false } ? BoolValue.False : v;
+    internal static Value Chooses(Value v) => Unsaid(v) ? BoolValue.False : v;
+
+    // Whether a value is what an empty cell left unsaid where it stands (not one read from a cell that failed).
+    static bool Unsaid(Value v) => v is ErrorValue { Code: "SR301", Propagated: false };
 
     // Whether an operator is of a row and one that is not there: the difference and the ratio of the two (`-`, `/`), and
     // whatever is calculated of one (`next(時刻) - 時刻`, then `/ 1min`). Not a sum: `prev(残高) + 金額` begins somewhere,
@@ -882,6 +885,17 @@ public sealed partial class Workbook
     Value EvalBinary(BinaryExpr b, Ctx ctx)
     {
         var l = Eval(b.Left, ctx);
+        // (What an empty cell leaves unsaid, `状態 >= 400` of a row with no 状態, is neither true nor false: beside
+        // `or`, what the other side says is the answer when that is true, and beside `and` when it is false. The whole
+        // condition was unsaid with it, and a row whose other side held was left out: `状態 >= 400 or 内容 has "ERROR"`
+        // missed the errors of the lines that write no status. Soro-Lab r51, DESIGN.md §11.259.)
+        if (b.Op is "and" or "or" && Unsaid(l))
+            return Eval(b.Right, ctx) switch
+            {
+                BoolValue decides when decides.B == (b.Op == "or") => decides,
+                ErrorValue wrong when !Unsaid(wrong) => wrong,
+                _ => l,
+            };
         if (l is ErrorValue) return l;
 
         if (b.Op == "??") return l is EmptyValue ? Eval(b.Right, ctx) : l;

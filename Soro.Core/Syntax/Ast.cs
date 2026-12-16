@@ -292,6 +292,13 @@ public sealed class TableDecl(string name, Statement at)
     public string? PivotCols { get; set; }
 
     /// <summary>
+    /// `mark 切断 = robot where 内容 has "terminated"` at the margin: the rows of a table a condition keeps, by a name.
+    /// A table made from that one with a `where`, read as any table is (`count(切断)`, `first(切断).at`, `{{ 切断 }}`);
+    /// its rows are starred in the table they are of, and it is no tab of its own. DESIGN.md §11.259.
+    /// </summary>
+    public bool OfMark { get; set; }
+
+    /// <summary>
     /// A `pair`: a row for each row of its source that begins something (`start 開始 = CONDITION`), with the time of the
     /// row that ends it (`end 終了 = CONDITION`): the next that ends, of the same <see cref="PairBy"/>, before another
     /// begins. It is read as a table made from its source with a `where`, and columns its source calculates for it

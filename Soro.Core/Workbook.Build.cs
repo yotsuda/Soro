@@ -758,6 +758,7 @@ public sealed partial class Workbook
         SayFindsNothing();
         SayMarkNowhere();
         SayTypedTimes();
+        SayRowsAskedTwice();
         SayOutOfOrder(); SayPairs();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is

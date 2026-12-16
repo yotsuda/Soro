@@ -51,7 +51,7 @@ public sealed partial class Workbook
     /// <summary>The `mark` lines under a table (a table looked at: under the table it is of).</summary>
     public IReadOnlyList<MarkDecl> MarksUnder(TableData t)
     {
-        lock (_found) _marksUnder ??= Decl.Tables.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<MarkDecl>)g.First().Marks);
+        lock (_found) _marksUnder ??= Decl.Tables.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<MarkDecl>)[.. g.First().Marks, .. Decl.Tables.Where(m => m.OfMark && m.SourceTable == g.Key && m.Where != null).Select(m => new MarkDecl(m.Where, [], m.At))]);
         return _marksUnder.GetValueOrDefault(t.Name) ?? [];
     }
 
@@ -479,6 +479,32 @@ public sealed partial class Workbook
         return rows;
     }
 
+    // The row a formula begins by asking for, `last(ジョブ before 時刻)` of `last(ジョブ before 時刻).jobId`, as it is
+    // written (its blanks made one); null: it begins with no such call, or is the call alone.
+    static string? RowAsked(string formula)
+    {
+        var tokens = Lexer.Tokenize(formula);
+        if (tokens.Count < 4 || tokens[0] is not { Kind: Tok.Name, Text: "first" or "last" or "largest" or "smallest" } || tokens[1] is not { Kind: Tok.Sym, Text: "(" }) return null;
+        int depth = 0;
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            if (tokens[i] is { Kind: Tok.Sym, Text: "(" or "[" }) depth++;
+            else if (tokens[i] is { Kind: Tok.Sym, Text: ")" or "]" } && --depth == 0)
+                return i + 1 < tokens.Count && tokens[i + 1] is { Kind: Tok.Sym, Text: "." } ? string.Join(" ", tokens.Take(i + 1).Select(t => t.Kind == Tok.String ? formula[t.Start..t.End] : t.Text)) : null;
+        }
+        return null;
+    }
+
+    // One row asked for by two columns of a table, `col 前のジョブ = last(ジョブ before 時刻).jobId` and `col 前のジョブの終了
+    // = last(ジョブ before 時刻).終了`: the question is written twice, and the one changed later is one of them. Said,
+    // with the column that holds the row. Soro-Lab r51, DESIGN.md §11.259.
+    void SayRowsAskedTwice()
+    {
+        foreach (var d in Decl.Tables)
+            foreach (var twice in d.Cols.Where(c => c.Formula != null && c.For == null).Select(c => (Col: c, Row: RowAsked(c.Formula!.Text))).Where(c => c.Row != null).GroupBy(c => c.Row!).Where(g => g.Count() > 1))
+                Say(new Diagnostic("SR278", Severity.Info, $"{string.Join(", ", twice.Select(c => $"'{c.Col.Name}'"))} of '{d.Name}' each ask for the same row, `{twice.Key}`: ask once, `col 行 = {twice.Key}`, and read its columns by that name (`行.COLUMN`); `hide 行` where the row itself is not to be shown", 0), twice.First().Col.At);
+    }
+
     /// <summary>What is wrong with the `mark` lines of the tables: a condition that is not one, said at its line.</summary>
     void CheckMarks()
     {
@@ -501,6 +527,12 @@ public sealed partial class Workbook
             // is read where. DESIGN.md §11.171.)
             if (m.Row is { } alike && BookMarks.Contains(m) && Tables.Where(t => t.Shown.Any(c => c.Name == alike)).Select(t => t.Name).ToList() is { Count: > 0 } having)
                 Say(new Diagnostic("SR271", Severity.Info, $"the mark '{alike}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}: on a row of {(having.Count == 1 ? "that table" : "those tables")} (its columns, `{having[0]} where {alike} = …`, `count({having[0]} where … {alike} …)`) `{alike}` alone is the column; at the margin and in a page (`after {alike}`, `{{{{ {alike}.at }}}}`) it is the mark. Another name for one of them reads the same everywhere", 0), m.At);
+            // (A time typed in what finds the row, `mark 開き直し = first(… and 開始 > 2026-11-13 00:00:00)`: the mark is of
+            // that day's data, and does not follow when the log grows. A page's typed time is said (SR260); the mark
+            // the page quotes was not. Soro-Lab r51, DESIGN.md §11.259.)
+            if (m.Row is { } found && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == found)?.Formula is { } finds
+                && Lexer.Tokenize(finds.Text).Where(t => t.Kind is Tok.DateTime or Tok.Date).Select(t => t.Text).ToList() is { Count: > 0 } typed)
+                Say(new Diagnostic("SR279", Severity.Info, $"the mark '{found}' is found by a time typed ({string.Join(", ", typed.Select(t => $"`{t}`"))}): it does not follow the data. Say the row it stands for by what it is (`last(TABLE where …)`, `after` another mark), or, where the time is given from outside, name it: `value NAME = {typed[0]}`", 0), m.At);
             foreach (var place in m.Named)
             {
                 int colon = place.LastIndexOf(':');

@@ -970,6 +970,19 @@ public static partial class BookParser
                     // A row by a name (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 = first(全体 where
                     // …)`): a value, a row, as `value` makes it, and that row marked; a finding quotes it by its name,
                     // `{{ 最後の心拍.時刻 }}`, and the preview stars it. DESIGN.md §11.115.
+                    // The rows a condition keeps, by a name (`mark 切断 = robot where 内容 has "terminated"`): a table of
+                    // them, and those rows marked in the table they are of. A condition asked for once to mark its first
+                    // row and again to count its rows was written twice, a column for it was one more column to see, and
+                    // a table for it one more tab. Soro-Lab r34, r48, r51; DESIGN.md §11.259.
+                    if (MarkedRows().Match(rest) is { Success: true } kept && kept.Groups[1].Value != "at")
+                    {
+                        var rows = new TableDecl(RequireName(kept.Groups[1].Value), s) { SourceTable = RequireName(kept.Groups[2].Value), OfMark = true };
+                        rows.Where = s.Read("formula", () => ExprParser.Parse(kept.Groups[3].Value.Trim()));
+                        rows.WhereLines.Add(s);
+                        rows.Shape.Add(s);
+                        book.Tables.Add(rows);
+                        return null;
+                    }
                     if (NamedMark().Match(rest) is { Success: true } naming && naming.Groups[1].Value != "at")
                     {
                         book.Values.Add(s.Read("value", () => new ValueDecl(RequireName(naming.Groups[1].Value), ExprParser.Parse(naming.Groups[2].Value.Trim()), s)));
@@ -2297,6 +2310,10 @@ public static partial class BookParser
 
     [System.Text.RegularExpressions.GeneratedRegex(@":\d+$")]
     private static partial System.Text.RegularExpressions.Regex LineOfFile();
+
+    // `mark NAME = TABLE where CONDITION` at the margin: the rows of a table a condition keeps, by a name.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(\S.*)$")]
+    private static partial System.Text.RegularExpressions.Regex MarkedRows();
 
     // `mark NAME = FORMULA` at the margin: a row by a name.
     [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.+)$")]

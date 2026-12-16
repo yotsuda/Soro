@@ -6,7 +6,7 @@ to the GitHub Release as it is.
 
 ## 0.3.1
 
-What four readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
+What five readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
 `where`, the row that asks an aggregate is `this.`, the row of the largest is `largest(…)`, and a time takes its zone.
 
 - `[books]` **The row that asks is `this.`**: in what an aggregate reads of each row it goes over, a name alone is a
@@ -18,6 +18,17 @@ What four readings of logs with 0.3.0 found. Some things of a book are written o
   alone is told the name is unknown, with the `this.` to write.** What stands after `after`, `before`, `during`,
   `around` and in `by` is the asking row's as it was (`after 開始`, `by 月`); a row two aggregates out is said by its
   table's name, as before. The same in a question, in a workbook of Excel, and offered after `this.` in the editor.
+
+- `[books]` **The rows a condition keeps, by a name**: `mark 切断 = robot where 内容 has "terminated"` at the margin.
+  Read as a table (`count(切断)`, `first(切断).at`, `{{ 切断 }}`), its rows starred in `robot`, and no tab of its own:
+  a condition asked for once to mark a row and again to count was written twice.
+- `[books]` **What an empty cell leaves unsaid is decided by the other side of `or` and `and`**: `状態 >= 400 or 内容
+  has "ERROR"` takes a row with no 状態 that says ERROR. The whole condition was unsaid when the empty cell stood on
+  the left, and decided by the left when it stood on the right. **A condition with `or` may choose more rows than it
+  did.**
+- `[books]` SR278: two columns of a table that ask for the same row (`last(ジョブ before 時刻).jobId`, `….終了`), with the
+  column to hold it. SR279: a mark found by a time typed in its formula.
+
 
 - `[books]` **`changed(版 by 発信)`**: whether a row's value is another than on the row before that has one (of the same
   発信): the rows a version or a state changes at. The first row with a value is no change, and a row with none
