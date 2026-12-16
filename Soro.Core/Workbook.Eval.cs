@@ -3091,6 +3091,10 @@ public sealed partial class Workbook
     Value Aggregate(CallExpr call, Ctx ctx)
     {
         bool window = call.IsWindow;
+        // (Which rows of a window count, and what is added up along them, is worked out once for all the rows that ask:
+        // nothing of the row asking is read there. The rows like it are `by`; held against it, an aggregate. §11.257.)
+        if (window && ReadsAsking(call))
+            return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
         // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).
         TableData? counted = null;
         if (CountedTable(call, ctx) is { } named) (counted, call) = (named, call with { Arg = null });

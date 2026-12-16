@@ -703,8 +703,8 @@ without a type takes the narrowest one all its cells fit.
   区間 = runs(時刻 gap 10min)`). The times it was down, between them, in the same pivot: `col 止まった =
   prev(終了)` (the run before's end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by
   発信)`), `col 前の区間から = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it wrote and how long it had not (which is "down" only of what writes all the while it runs). Whether a row falls in one of
-  them: `count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0` (`時刻` is the row's, 開始 and 終了 the run's:
-  `check count(タイムアウト where count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0) = 0`). One thing a
+  them: `count(稼働 where 開始 <= this.時刻 and this.時刻 <= 終了) > 0` (`this.時刻` is the row's, 開始 and 終了 the
+  run's: `check count(タイムアウト where count(稼働 where 開始 <= this.時刻 and this.時刻 <= 終了) > 0) = 0`). One thing a
   log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 = runs(時刻 gap
   1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
 - A time is written as a log writes it, anywhere in a formula: `if(時刻 < 2026-12-02 15:08:38, "前", "後")`.

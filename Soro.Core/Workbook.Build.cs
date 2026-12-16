@@ -1648,18 +1648,27 @@ public sealed partial class Workbook
     internal static bool SaysThis(Expr? e) => SaysThis(e, null);
 
     // (`out`: how many aggregates' rows out the row a `this` there names stands from the one asked about; null: any.)
-    static bool SaysThis(Expr? e, int? @out) => e switch
+    // (Loops, not lambdas: asked of a window on every row it is worked out for.)
+    static bool SaysThis(Expr? e, int? @out)
     {
-        PathExpr { Segs: [NameSeg { Name: This }, ..] } => @out is null or 0,
-        PathExpr p => p.Segs.OfType<IndexSeg>().Any(i => i.Keys.Any(k => SaysThis(k, @out))),
-        UnaryExpr u => SaysThis(u.Operand, @out),
-        MemberExpr m => SaysThis(m.Of, @out),
-        BinaryExpr b => SaysThis(b.Left, @out) || SaysThis(b.Right, @out),
-        CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" } c => c.Args.Any(a => SaysThis(a, @out - 1)),
-        CallExpr { IsAggregate: true } c => SaysThis(c.Arg, @out + 1) || SaysThis(c.Where, @out + 1) || c.Args.Any(a => SaysThis(a, @out)),
-        CallExpr c => c.Args.Any(a => SaysThis(a, @out)),
-        _ => false,
-    };
+        switch (e)
+        {
+            case PathExpr { Segs: [NameSeg { Name: This }, ..] }: return @out is null or 0;
+            case PathExpr p:
+                foreach (var seg in p.Segs)
+                    if (seg is IndexSeg index)
+                        foreach (var key in index.Keys) if (SaysThis(key, @out)) return true;
+                return false;
+            case UnaryExpr u: return SaysThis(u.Operand, @out);
+            case MemberExpr m: return SaysThis(m.Of, @out);
+            case BinaryExpr b: return SaysThis(b.Left, @out) || SaysThis(b.Right, @out);
+            case CallExpr c:
+                bool moment = c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" };
+                foreach (var a in c.Args) if (SaysThis(a, moment ? @out - 1 : @out)) return true;
+                return c.IsAggregate && (SaysThis(c.Arg, @out + 1) || SaysThis(c.Where, @out + 1));
+            default: return false;
+        }
+    }
 
     // Of those, the names with more written after them: `開始.時刻`, `表[key].列`.
     internal static IEnumerable<string> NamesWithMore(Expr e) => e switch

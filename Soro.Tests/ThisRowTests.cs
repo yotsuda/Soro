@@ -80,7 +80,7 @@ public class ThisRowTests
     [Fact]
     public void A_name_alone_is_not_read_of_the_row_that_asks()
     {
-        var wb = Calc("table 誤 from 月別\n  col 裸 = count(明細 where 量 > 予算)\n  col 外で = this.予算 + 1\n  col 無い = count(明細 where 量 > this.無)\n"
+        var wb = Calc("table 誤 from 月別\n  col 裸 = count(明細 where 量 > 予算)\n  col 外で = this.予算 + 1\n  col 無い = count(明細 where 量 > this.無)\n  col 窓 = cumsum(予算 where 予算 <= this.予算)\n"
             + "value 余白 = count(明細 where 量 > this.量)\n");
         // (Read so, the answer changed when 明細 came to have a column of the name, with nothing said.)
         string bare = Wrong(wb, "誤", "裸");
@@ -90,6 +90,8 @@ public class ThisRowTests
         Assert.Contains("its column is the name alone, `予算`", Wrong(wb, "誤", "外で"));
         Assert.Contains("'誤', whose row asks, has no column '無'", Wrong(wb, "誤", "無い"));
         Assert.Contains("no row asks here", Assert.IsType<ErrorValue>(wb.Evaluate("余白")).Message);
+        // Along a window the rows that count are found once for all that ask: nothing of the row asking is read there.
+        Assert.Contains("is not read in cumsum(…)", Wrong(wb, "誤", "窓"));
         // A thing held against itself is told both ways to say what was meant.
         var same = Assert.Throws<SyntaxException>(() => ExprParser.Parse("count(明細 where 量 = 量)"));
         Assert.Contains("by 量", same.Message);
