@@ -82,6 +82,13 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   rest of the condition keeps a row, found without asking them all (4,000 rows: five seconds, now well under one).
   And what is held against a column that is of another sort of thing than its cells, `year = this.date`: the
   mistake it is on every row is said so too (a sample of 3,000 rows took three seconds to open, now a tenth).
+- `[books]` Three ways of writing took the rows times the rows over a large table, found by timing every way of
+  writing over 64,000 rows and 256,000: now each grows as the rows do. `count(where tag = this.tag and msg has
+  "done")` where most rows have no tag (256,000 rows: over a minute, now two seconds); a column that equals with a
+  time and a column held over something, `first(t where who = this.who and qty >= this.least after at within
+  5min)` (18 seconds, now three); and `first(p at 時刻)` of a pivot's rows, in a column of a long table (37
+  seconds, now two and a half: the pivot was listed again, and put in its order, for every row that
+  asked).
 - `[books]` Typed in the editor, a book whose column reads a pair made from its own table (`col ジョブ開始 =
   first(ジョブ at 時刻).開始`) could say of every row that the pair "is read while the tables are made" (SR215)
   after an edit, where the same book opened anew said nothing: the column was worked out ahead of the pair, to

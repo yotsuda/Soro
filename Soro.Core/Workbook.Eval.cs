@@ -1893,8 +1893,21 @@ public sealed partial class Workbook
 
         // What the rest keeps of the rows, asked of each once for the condition.
         if (RestHolds(where, t, rest, ctx) is not { } kept) return null;
-        return [.. rows.Where(r => kept[r])];
+        // (Once for the rows found, not for every row that asks and finds the same ones: the rows of one value of the
+        // column, with what the rest keeps of them, are the same whoever asks. `count(where tag = this.tag and msg has
+        // "done")` over a log two thirds of whose lines have no tag went over those lines for each of them, the rows
+        // times the rows: 256,000 rows did not end in a minute. DESIGN.md §11.273.)
+        var both = _keptOfFound.GetValue(kept, _ => new(ReferenceEqualityComparer.Instance));
+        lock (both)
+        {
+            if (!both.TryGetValue(rows, out var known)) both[rows] = known = [.. rows.Where(r => kept[r])];
+            return known;
+        }
     }
+
+    // Of the rows an index finds by one value of a column (its list, which does not change while the index is), those
+    // the rest of a condition keeps (RestHolds: the array is the condition's, as long as it is calculated so).
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<bool[], Dictionary<List<int>, int[]>> _keptOfFound = new();
 
     // What the parts of a condition that read only the rows come to on one of them: true; false, when one of them is
     // false whatever the others are; and when none is false and one failed, neither (`failed`; the row is not kept, and
@@ -2472,15 +2485,19 @@ public sealed partial class Workbook
             if (since > until) return [];
         }
 
-        // Columns that equal, and at most one thing more (a column over or under, or the time): the rows that hold the
-        // same in those columns are kept together, in the order of the other, once for the condition; those asked for
-        // are found among them by where the value falls. (By the column that equals alone, a column of five values
-        // left a fifth of the table to hold against every row that asked.)
-        if (matched.Count > 0 && ranges.Count + (ticks != null ? 1 : 0) <= 1)
+        // Columns that equal: the rows that hold the same in those columns are kept together, once for the condition,
+        // in the order of one thing more the condition holds them by (their times, when it says a time; else a column
+        // held over or under); those asked for are found among them by where the value falls, and what else is held
+        // over or under is held against each row found so. (By the column that equals alone, a column of five values
+        // left a fifth of the table to hold against every row that asked; and with two things more, a time and a
+        // column over something, `first(t where who = this.who and qty >= this.least after at within 5min)`, the rows
+        // of the column that equals were gone over for every row, where the five minutes hold a few of them: 256,000
+        // rows took 18 seconds. DESIGN.md §11.273.)
+        if (matched.Count > 0)
         {
             var columns = equals!.Select(of => of.Column).ToArray();
-            var cells = ranges.Count == 1 ? ranges[0].Cells : null;
-            var groups = Together(where, t, columns, cells, cells == null ? ticks : null, holds);
+            var cells = ticks == null && ranges.Count > 0 ? ranges[0].Cells : null;
+            var groups = Together(where, t, columns, cells, ticks, holds);
             if (!groups.TryGetValue([.. wanted], out var group)) return [];
             int first = 0, end = group.Rows.Length;
             if (cells != null)
@@ -2496,14 +2513,28 @@ public sealed partial class Workbook
             }
             if (first >= end) return [];
             var some = new ArraySegment<int>(group.Rows, first, end - first);
-            return group.InOrder ? some : new RowsApart(some);
+            int left = cells != null ? 1 : 0;
+            if (ranges.Count == left) return group.InOrder ? some : new RowsApart(some);
+            var kept = new List<int>();
+            foreach (int r in some)
+            {
+                bool so = true;
+                for (int g = left; g < ranges.Count && so; g++)
+                {
+                    var (held, from, fromToo, to, toToo) = ranges[g];
+                    so = held[r] is { } cell && !(cell < from || cell == from && !fromToo || cell > to || cell == to && !toToo);
+                }
+                if (so) kept.Add(r);
+            }
+            if (!group.InOrder) kept.Sort();
+            return kept;
         }
 
-        // The rows to look at: those of the column that equals with the fewest of them; with none that equals, those of
-        // the time asked for, found among the rows in the order of their times; else every row.
-        IReadOnlyList<int> among = matched.Count > 0 ? matched.MinBy(m => m.Count)! : new AllRows(t.RowCount);
+        // No column that equals. The rows to look at: those of the time asked for, found among the rows in the order
+        // of their times; else every row.
+        IReadOnlyList<int> among = new AllRows(t.RowCount);
         bool apart = false;
-        if (matched.Count == 0 && ticks != null && InTimeOrder(t, ticks) is var (inOrder, theirs))
+        if (ticks != null && InTimeOrder(t, ticks) is var (inOrder, theirs))
         {
             int first = Upto(inOrder, since), end = until == long.MaxValue ? inOrder.Length : Past(inOrder, until);
             // (Rows with no time stand first there, at the least tick there is: none of them is asked for.)
@@ -2512,14 +2543,11 @@ public sealed partial class Workbook
             among = new ArraySegment<int>(theirs, first, end - first);
             apart = true;
         }
-        var others = matched.Where(m => !ReferenceEquals(m, among)).Select(m => new HashSet<int>(m)).ToList();
         var found = new List<int>();
         foreach (int r in among)
         {
             if (holds != null && !holds[r]) continue;
             bool so = true;
-            foreach (var other in others) if (!other.Contains(r)) { so = false; break; }
-            if (!so) continue;
             foreach (var (cells, from, fromToo, to, toToo) in ranges)
                 if (cells[r] is not { } cell || cell < from || cell == from && !fromToo || cell > to || cell == to && !toToo) { so = false; break; }
             if (!so) continue;
@@ -3607,6 +3635,31 @@ public sealed partial class Workbook
         return (Value)known.Made!;
     }
 
+    // Where each row of a pivot stands among the rows it lists (Listed: its own order, and not all of them), from 0;
+    // -1 for a row it does not list. Once for the pivot.
+    int[] PlacesListed(TableData t)
+    {
+        Calc? known;
+        lock (_placesListed) _placesListed.TryGetValue(t, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var listed = Listed(t);
+                var place = new int[t.RowCount];
+                Array.Fill(place, -1);
+                for (int i = 0; i < listed.Count; i++) place[listed[i]] = i;
+                return place;
+            });
+            lock (_placesListed) _placesListed[t] = known;
+        }
+        else Recall(known);
+        return (int[])known.Made!;
+    }
+
+    readonly Dictionary<TableData, Calc> _placesListed = new(ReferenceEqualityComparer.Instance);
+
     // (Apart, so that what it makes to be called later is made only here: once a call.)
     Value RowOnce(CallExpr c, Ctx ctx, TableData t)
     {
@@ -3682,10 +3735,18 @@ public sealed partial class Workbook
             bool noted;
             lock (_failedOn) noted = _failedOn.Contains((c.Where, t));
             if (noted) (may ??= []).UnionWith(FailedRows(c.Where, t, asking));
-            var listed = Listed(t);
-            for (int i = 0; i < listed.Count; i++)
+            // (Where each row stands among those listed is found once for the pivot, and the rows found, with those
+            // that may fail, are gone over by it: the pivot was listed for every row that asked, and put in its
+            // order where it says one. `first(p at 時刻).from` in a column of a log of 256,000 lines, p the runs of
+            // some of them, took 37 seconds. DESIGN.md §11.273.)
+            var place = PlacesListed(t);
+            var look = new List<int>(at.Count + (may?.Count ?? 0));
+            foreach (int r in at) if (place[r] >= 0) look.Add(r);
+            if (may != null) foreach (int r in may) if (place[r] >= 0 && !at.Contains(r)) look.Add(r);
+            look.Sort((a, b) => place[a].CompareTo(place[b]));
+            for (int i = 0; i < look.Count; i++)
             {
-                int r = listed[c.Name == "first" ? i : listed.Count - 1 - i];
+                int r = look[c.Name == "first" ? i : look.Count - 1 - i];
                 if (may != null && may.Contains(r) && FailsOn(c.Where, asking, t, r) is { } fails) return fails;
                 if (at.Contains(r)) return new RowValue(t.Name, r);
             }
