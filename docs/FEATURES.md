@@ -112,6 +112,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **What lies between two days or two times is a length of time** (`timespan`): `ended - started` is `1:30:00`. It is
   written `90min`, `1.5h`, `3d`, `45s` in a formula, compared (`took > 10min`), added to a day or a time
   (`received + 3d`), added up and averaged, and its number is `.seconds`, `.minutes`, `.hours` or `.days`.
+- **A formula of a row asks of other rows, and says which row a name is of**: in `count(実行 where timeStamp <
+  this.開始)` and `sum(金額 where 月 <= this.月)` (a running total), a name alone is a column of the rows gone over,
+  and `this.` is the row the formula stands on. A name those rows do not have is refused, not read of the other row.
 - **Soro does not guess.** An empty cell is not zero; a lookup that finds nothing is an error,
   with the row; a name means one thing. A check that fails shows both sides and every value in it.
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB

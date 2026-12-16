@@ -558,8 +558,8 @@ public class EditsOfEachKindTests
 
             table limits
               col least : int
-              col above = count(items.price where price > least)
-              col aboveBoth = count(items.price where price > least and kind = "x")
+              col above = count(items.price where price > this.least)
+              col aboveBoth = count(items.price where price > this.least and kind = "x")
               - 50
               - 190
             """, ("many.csv", "id,price,kind\n" + string.Concat(Enumerable.Range(1, 200).Select(i => $"r{i},{i},{(i % 2 == 0 ? "x" : "y")}\n")))).Clean()
@@ -570,6 +570,28 @@ public class EditsOfEachKindTests
             .Book("col above = count(where price > floor)", "col above = count(where price > floor and kind = \"y\")").Is("items", 0, "above", "80")
             // (A column of the value's name comes to stand in the row that asks: which is meant is not told, and that is said.)
             .Book("  col price : int\n", "  col price : int\n  col floor = price - 1\n").Says("SR203")
+            .Back();
+
+    // `this.列` is the row that asks whatever columns the rows read come to have, and a name alone is theirs or nobody's
+    // (it was the asking row's until those rows had a column of it, and theirs from then on, with nothing said. §11.257).
+    [Theory, MemberData(nameof(Hows))]
+    public void The_row_that_asks_is_this_whatever_columns_the_rows_read_have(string how) =>
+        new Edited(how, """
+            table items from many.csv
+              col price : int
+
+            table limits
+              col least : int
+              col above = count(items.price where price > this.least)
+              col bare = count(items.price where price > least)
+              - 50
+              - 190
+            """, ("many.csv", "id,price,kind\n" + string.Concat(Enumerable.Range(1, 200).Select(i => $"r{i},{i},{(i % 2 == 0 ? "x" : "y")}\n"))))
+            .Is("limits", 0, "above", "150").Is("limits", 1, "above", "10").Says("SR201")
+            .Book("  col price : int\n", "  col price : int\n  col least = 100\n").SaysNo("SR201")
+            .Is("limits", 0, "above", "150").Is("limits", 1, "above", "10").Is("limits", 0, "bare", "100").Is("limits", 1, "bare", "100")
+            .Book("  col least = 100\n", "").Says("SR201").Is("limits", 1, "above", "10")
+            .Book("  col least : int\n", "  col floor : int\n").Says("SR201")
             .Back();
 
     // A table that comes to have no rows, and has rows again: what is asked of none (its keys, its groups in a text)

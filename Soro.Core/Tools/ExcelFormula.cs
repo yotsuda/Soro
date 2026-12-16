@@ -144,8 +144,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 var rest = path.Segs.Skip(1).ToList();
                 Column? column = null;
                 TableData? of = null;
-                for (var scope = s; scope != null && column == null; scope = scope.Outer)
-                    if (scope.Table?.Find(head.Name) is { } c) (of, column) = (scope.Table, c);
+                if (head.Name == Workbook.This)
+                {
+                    if (rest is not [NameSeg asked, ..] || s.Outer?.Table is not { } asking || asking.Find(asked.Name) is not { } theirs) return (Time.Unknown, 0);
+                    (of, column, rest) = (asking, theirs, rest.Skip(1).ToList());
+                }
+                else if (s.Table?.Find(head.Name) is { } c) (of, column) = (s.Table, c);
                 if (column == null && rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified)
                     (of, column, rest) = (table, qualified, rest.Skip(1).ToList());
                 (Time Kind, decimal Per) kind;
@@ -293,14 +297,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         switch (e)
         {
             case NumberLit n: return n.Unit;
+            case PathExpr { Segs: [NameSeg { Name: Workbook.This }, NameSeg asked] }:
+                return s.Outer?.Table is { } asking && asking.Find(asked.Name) is { } theirs ? Held(asking, theirs) : null;
             case PathExpr { Segs: [NameSeg head] }:
-                for (var scope = s; scope != null; scope = scope.Outer)
-                    if (scope.Table?.Find(head.Name) is { } c)
-                    {
-                        for (int r = 0; r < scope.Table.RowCount; r++)
-                            if (wb.GetCell(scope.Table, r, c) is NumberValue n) return n.Unit;
-                        return null;
-                    }
+                if (s.Table?.Find(head.Name) is { } c) return Held(s.Table, c);
                 return wb.Values.FirstOrDefault(v => v.Name == head.Name).Value is NumberValue value ? value.Unit : null;
             default: return null;
         }
@@ -591,10 +591,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         string text;
         Column? column = null;
 
-        // A column of the row the formula stands on, or of a row around it.
+        // A column of the row the formula stands on; of the row that asks, `this.列` (as Workbook.EvalPath reads them).
         Scope? found = null;
-        for (var scope = s; scope != null && found == null; scope = scope.Outer)
-            if (scope.Table?.Find(head) is { } c) (found, column) = (scope, c);
+        if (head == Workbook.This)
+        {
+            if (p.Segs is not [_, NameSeg asked, ..] || s.Outer?.Table is not { } asking) throw No($"`{Workbook.This}` names no row here");
+            (found, column, next) = (s.Outer, asking.Find(asked.Name) ?? throw No($"'{asking.Name}' has no column '{asked.Name}'"), 2);
+        }
+        else if (s.Table?.Find(head) is { } own) (found, column) = (s, own);
 
         // A column that came by a `join`, read with the name its table was joined under (顧客.名前): a column of the row all the same.
         if (found == null && p.Segs is [_, NameSeg joinedName, ..])
@@ -699,10 +703,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         }
     }
 
-    static bool InScope(string name, Scope? s)
+    // (Of the row the formula stands on alone: a column of a row asking around it is `this.`, not its name.)
+    static bool InScope(string name, Scope? s) => s?.Table?.Find(name) != null;
+
+    Unit? Held(TableData t, Column c)
     {
-        for (; s != null; s = s.Outer) if (s.Table?.Find(name) != null) return true;
-        return false;
+        for (int r = 0; r < t.RowCount; r++)
+            if (wb.GetCell(t, r, c) is NumberValue n) return n.Unit;
+        return null;
     }
 
     // `rank(by 部門 sort 金額 desc)`: one more than how many of the rows of its group that count hold a larger value (of

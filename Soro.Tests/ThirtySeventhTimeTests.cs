@@ -114,7 +114,7 @@ public class ThirtySeventhTimeTests
     {
         // (As the guide writes it: nine conditions were one `if` of a line, where a table of words did it already.)
         string book = "table 話題表\n  col 語 : text\n  col 話題 : text\n  - .lys, Lily#\n  - deck, Kakiwari\n  - .kwr, Slides\n\n"
-            + "table h from history.jsonl\n  col 話題 = first(話題表 where display has 語).話題 ?? \"other\"\n";
+            + "table h from history.jsonl\n  col 話題 = first(話題表 where this.display has 語).話題 ?? \"other\"\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         // The first row that fits says the name: `a deck, x.kwr` holds two of the words.

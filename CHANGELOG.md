@@ -6,7 +6,18 @@ to the GitHub Release as it is.
 
 ## 0.3.1
 
-What two readings of logs with 0.3.0 found. One line of a book is written otherwise: a mark by a condition says `where`.
+What three readings of logs with 0.3.0 found. Two things of a book are written otherwise: a mark by a condition says
+`where`, and the row that asks an aggregate is `this.`.
+
+- `[books]` **The row that asks is `this.`**: in what an aggregate reads of each row it goes over, a name alone is a
+  column of those rows (or a value of the book), and a column of the row the formula stands on is `this.COLUMN`:
+  `count(実行 where timeStamp < this.開始)`, `first(話題表 where this.入力 has 語).話題`, and of a table's own rows, which
+  nothing could say before, `sum(金額 where 月 <= this.月)`. A name alone was read of the asking row where the rows read
+  had no column of it: which row it was of could not be told from what was written, and changed without a word when a
+  column was added to the one table or taken from the other. **A book that read the asking row's column by its name
+  alone is told the name is unknown, with the `this.` to write.** What stands after `after`, `before`, `during`,
+  `around` and in `by` is the asking row's as it was (`after 開始`, `by 月`); a row two aggregates out is said by its
+  table's name, as before. The same in a question, in a workbook of Excel, and offered after `this.` in the editor.
 
 - `[books]` A check that nothing is so, `count(robot where … after 停止) = 0`, which does not hold says where the
   first of the rows it counted is and what that row says: `= 22; the first at Robot.log:75117 (Application is

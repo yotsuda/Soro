@@ -500,6 +500,8 @@ public sealed partial class Server
                 return Types();
             // `table.`: the columns of that table.
             var dotted = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\.[\p{L}\p{N}_]*$");
+            // `this.`: the columns of the table the line is in, whose row asks what an aggregate reads of other rows.
+            if (dotted.Success && dotted.Groups[1].Value == Workbook.This && indented && table?.Find(Workbook.This) == null) return Columns(table, []).ToList();
             // `NAME.` of a table joined under another name (`join 拠点 as 出発`): that table's columns.
             if (dotted.Success && book?.FindTable(dotted.Groups[1].Value) == null && indented
                 && (table?.Decl.Joins ?? Source()?.Decl.Joins ?? []).FirstOrDefault(j => j.Alias == dotted.Groups[1].Value) is { } renamed)
@@ -596,6 +598,8 @@ public sealed partial class Server
             }
             all.AddRange(values);
             all.AddRange(tables);
+            // (`this.列`: in what an aggregate reads of the rows it goes over, the row that asks. DESIGN.md §11.257.)
+            if (indented) all.Add(Item(Workbook.This, 14 /* keyword */, "the row that asks, in what an aggregate reads of the rows it goes over: count(T where 月 <= this.月). There a name alone is a column of those rows", Workbook.This + ".", again: true, order: 990));
             // A name the list has twice (a column of the pivot and of its table) is offered once.
             var seen = new HashSet<string>();
             return all.Where(item => seen.Add((string)item.GetType().GetProperty("label")!.GetValue(item)!)).ToList();

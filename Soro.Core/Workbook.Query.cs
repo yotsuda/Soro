@@ -899,6 +899,8 @@ public sealed partial class Workbook
                 if (c.By.Count > 0) return false;
                 // (Of a table named: of its rows whatever row asks, unless it reads this table's row among them.)
                 // (`first(TABLE where …)` is a row of that table; `first(版)` the first of the values of these rows.)
+                // (`sum(金額 where 月 <= this.月)`: of the row that asks, be the rows gone over this table's or another's.)
+                if (ReadsAsking(c)) return false;
                 var named = AsksRow(c, on) ? c.Arg is PathExpr { Segs: [NameSeg of] } ? FindTable(of.Name) : null : CountedTable(c, on) ?? QualifiedTable(c, on);
                 if (named == null) { adds |= !AsksRow(c, on); return true; }
                 return ReferenceEquals(named, t) || !Names(c).Any(n => named.Find(n) == null && (t.Find(n) != null || n == t.Name));

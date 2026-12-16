@@ -566,11 +566,17 @@ public sealed partial class Workbook
         int next = 1;
         Value v;
 
-        // 1. A column of the row being calculated, or of a row around it.
+        // 0. `this.開始`: a column of the row that asks, written in what an aggregate reads of each row it goes over
+        // (`count(実行 where timeStamp < this.開始)`, `sum(金額 where 月 <= this.月)`). DESIGN.md §11.257.
+        // (A column a file calls `this` is read by its name alone, as any column.)
+        if (head == This && (p.Segs.Count > 1 || ctx.Table?.Find(This) == null)) return OfAsking(p, ctx);
+
+        // 1. A column of the row being calculated: of that row alone. (A name alone was read of the rows asking around
+        // it too, where the row had no column of the name: which row it was of could not be told from what was written,
+        // and changed when a column was added to the one table or taken from the other. That row is `this.`.)
         Ctx? found = null;
         Column? column = null;
-        for (var c = ctx; c != null && found == null; c = c.Outer)
-            if (c.Table != null && (column = c.Table.Find(head)) != null) found = c;
+        if (ctx.Table != null && (column = ctx.Table.Find(head)) != null) found = ctx;
 
         // 1b. A column that came by a `join`, read with the name its table was joined under: 顧客.名前. (Not inside an
         // aggregate over that very table, where the name means the table's own rows.)
@@ -721,7 +727,7 @@ public sealed partial class Workbook
             known.Add($"tables: {TableNames()}");
             // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
             if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
-            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){(ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
+            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
         }
 
         for (int first = next; next < p.Segs.Count; next++)
@@ -746,6 +752,48 @@ public sealed partial class Workbook
             }
         }
         return v;
+    }
+
+    /// <summary>The word for the row that asks: `this.COLUMN`, in what an aggregate reads of the rows it goes over.</summary>
+    public const string This = "this";
+
+    // `this.開始`, `this.時刻.date`, `this.at`: of the row that asks the aggregate whose rows are being read, its column
+    // (and what follows it, as after any column). Not of a row two out (its table's name says that one, `稼働.開始`), and
+    // not where no row asks: there the row's own column is its name alone, and it is not written two ways.
+    Value OfAsking(PathExpr p, Ctx ctx)
+    {
+        if (p.Segs.Count < 2 || p.Segs[1] is not NameSeg { Name: var name })
+            return Err("SR201", $"`{This}` is the row that asks, and a column of it is read: {This}.COLUMN (count(T where 月 <= {This}.月))");
+        var asking = ctx.Outer;
+        if (asking?.Table is not { } table)
+            return Err("SR201", ctx.Table == null || asking == null
+                ? $"`{This}.{name}` is a column of the row that asks, written where an aggregate reads the rows it goes over (count(T where 月 <= {This}.{name})): here {(ctx.Table == null ? "no row is read" : $"the row is the one the formula stands on, and its column is the name alone, `{name}`")}"
+                : $"`{This}.{name}` is a column of the row that asks, and no row asks here: the formula stands in no table");
+        Value v;
+        if (table.Find(name) is { } column) v = Read(table, asking.Row, column);
+        // (`this.at`: where the row that asks is written, when no column is called so.)
+        else if (name == "at") v = PlaceName(table, asking.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
+        else return Err("SR201", $"'{table.Name}', whose row asks, has no column '{name}' (columns: {ColumnNames(table, name)}){(ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
+        for (int next = 2; next < p.Segs.Count; next++)
+        {
+            if (v is ErrorValue) return v;
+            if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
+            if (next == 2) v = NoRowOf(v, column: table.Find(name));
+            v = Member(v, seg.Name);
+        }
+        return v;
+    }
+
+    // Of a name nothing here is called by: that the row asking has a column of it, and how that one is written. (Found
+    // by Find: a column of the name added to the rows read makes it theirs, and one taken from the row asking leaves
+    // this unsaid.)
+    string? OfRowAsking(Ctx ctx, string head)
+    {
+        if (ctx.Outer?.Table is { } asking && asking.Find(head) != null)
+            return $". '{head}' is a column of '{asking.Name}', whose row asks: of that row, write {This}.{head}" + (ctx.Table != null ? $" (a name alone here is a column of '{ctx.Table.Name}', the rows read, or a value of the book)" : "");
+        for (var c = ctx.Outer?.Outer; c != null; c = c.Outer)
+            if (c.Table?.Find(head) != null) return $". '{head}' is a column of '{c.Table.Name}', a row further out: write {c.Table.Name}.{head}";
+        return null;
     }
 
     // What follows a point, of what stands before it: a part of a date or of a length of time, or a column of the row it
@@ -1703,17 +1751,24 @@ public sealed partial class Workbook
         }
     }
 
-    // Whether a name the condition says is of the row that asks, not of the rows asked of (nor both, nor their table
-    // itself). (Found by Find, which notes that the rows have no column of the name: a column of it added to them later
-    // makes it theirs, and the incremental book must ask again. Looked up quietly, nothing said so; a book that went on
-    // with the old answer was not found, but nothing here made sure of it. 2nd code review, I.)
+    // Whether what the condition says there is the same for every row asked of: of the row that asks (`this.開始`, or
+    // a row further out by its table's name, `稼働.開始`) or a value of the book, not of the rows asked of (nor their
+    // table itself). Read by Asked, as on one of those rows with none of them read. (Found by Find, which notes that the
+    // rows have no column of the name: a column of it added to them later makes it theirs, and the incremental book
+    // must ask again. 2nd code review, I.)
     bool OfAsker(TableData t, Expr e) => e switch
     {
+        PathExpr { Segs: [NameSeg { Name: This }, NameSeg, ..] } p => p.Segs.All(s => s is NameSeg),
         PathExpr { Segs: [NameSeg head, ..] } p => head.Name != "at" && head.Name != t.Name && p.Segs.All(s => s is NameSeg) && t.Find(head.Name) == null
             && !t.Columns.Any(c => c.Alias == head.Name) && !HasPart(t, head.Name),
         MemberExpr m => OfAsker(t, m.Of),
+        // (`price > this.price - 10`: worked out of such a thing and what is written, the same for every row too.)
+        UnaryExpr { Op: "-" } u => OfAsker(t, u.Operand),
+        BinaryExpr { Op: "+" or "-" or "*" or "/" } b => (OfAsker(t, b.Left) || Written(b.Left)) && (OfAsker(t, b.Right) || Written(b.Right)) && (OfAsker(t, b.Left) || OfAsker(t, b.Right)),
         _ => false,
     };
+
+    static bool Written(Expr e) => e is NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit;
 
     // The rows of a table a condition keeps that says a column of theirs equals something of the row that asks
     // (`count(t.id where gid = mine)` in a column of another table, `mine` a column there), beside what else it says of
@@ -1739,8 +1794,9 @@ public sealed partial class Workbook
         if (column == null) return null;
         if (rest != null) foreach (var e in rest) if (!OfItsRows(t, e, ctx)) return null;
 
-        // (Read as each row would read it, from within its own row: no step of it is told to one who asks how the cell came about.)
-        var here = Eval(asked!, ctx.Quiet());
+        // (Read as each row would read it, on a row of the table with none of them read (OfAsker): `this.` is the row that
+        // asks from there. No step of it is told to one who asks how the cell came about.)
+        var here = Eval(asked!, ctx.Inner(t, -1));
         if (here is ErrorValue or EmptyValue or TextValue { S.Length: 0 }) return null;
         Note(t.Rows);
         if (Matching(t, column, here) is not ({ } rows, _)) return null;
@@ -1860,7 +1916,7 @@ public sealed partial class Workbook
         int from = 0, to = rows.At.Length;
         foreach (var (op, asked) in bounds!)
         {
-            var than = Eval(asked, ctx.Quiet());
+            var than = Eval(asked, ctx.Inner(t, -1));
             if (than is ErrorValue) return null;
             if (than is EmptyValue) return ReferenceEquals(than, EmptyValue.Instance) ? [] : null;
             if (rows.Sample == null) return null;       // (no cell to hold it against: each row says what it says)
@@ -1913,7 +1969,7 @@ public sealed partial class Workbook
         Note(t.Rows);
 
         // What the row that asks holds against each. (Read as each row would read it: see KeptByMatch.)
-        var quiet = ctx.Quiet();
+        var quiet = ctx.Inner(t, -1);
         var matched = new List<List<int>>();
         var wanted = new List<Value>();
         foreach (var (column, asked) in equals ?? [])
@@ -2919,10 +2975,10 @@ public sealed partial class Workbook
         UnaryExpr u => OfItsRows(t, u.Operand, ctx),
         MemberExpr m => OfItsRows(t, m.Of, ctx),
         BinaryExpr b => OfItsRows(t, b.Left, ctx) && OfItsRows(t, b.Right, ctx),
-        // (Or a value of the book, the same whatever row asks: when no row around has a column of the name, which would be read first.)
-        PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null || _values.Has(name.Name) && !IsColumnHere(name.Name, ctx),
+        // (Or a value of the book, the same whatever row asks. `this.列`, the row that asks, is none of these.)
+        PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null || _values.Has(name.Name),
         PathExpr { Segs: [NameSeg table, NameSeg name] } => table.Name == t.Name && t.Find(table.Name) == null && t.Find(name.Name) != null
-            && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
+            && !IsPartHere(table.Name, ctx),
         // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
         // these rows too. Found once for all, every row was told the first row after the first of them.)
         // So is `within`: written in it, or a value of the book (`within 猶予`, a column of the row asking, is another
@@ -4225,10 +4281,6 @@ public sealed partial class Workbook
     TableData? CountedTable(CallExpr call, Ctx ctx) =>
         call is { Name: "count", Arg: PathExpr { Segs: [NameSeg whole] } } && _tables.TryGetValue(whole.Name, out var t) && !IsColumnHere(whole.Name, ctx) ? t : null;
 
-    static bool IsColumnHere(string name, Ctx ctx)
-    {
-        for (var c = ctx; c != null; c = c.Outer)
-            if (c.Table?.Find(name) != null) return true;
-        return false;
-    }
+    // (Of the row the formula stands on alone: a column of a row asking around it is not read by its name. See EvalPath.)
+    static bool IsColumnHere(string name, Ctx ctx) => ctx.Table?.Find(name) != null;
 }

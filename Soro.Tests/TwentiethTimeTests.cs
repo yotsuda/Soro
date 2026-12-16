@@ -50,7 +50,7 @@ public class TwentiethTimeTests
     public void The_first_row_after_a_time_is_said_with_a_condition_on_the_time()
     {
         // ("19 seconds after the job with no end" was written by hand: `first(… after ROW)` was asked for. It is said so.)
-        var wb = Calc("pivot 発信別 from robot\n  rows 発信\n  col 開始 = min(時刻)\n  col 終わりまで = first(robot where 内容 = \"stop\" and 時刻 > 開始).時刻 - 開始\n  col 直前 = last(robot where 重さ = \"Error\" and 時刻 < 開始).時刻\n"
+        var wb = Calc("pivot 発信別 from robot\n  rows 発信\n  col 開始 = min(時刻)\n  col 終わりまで = first(robot where 内容 = \"stop\" and 時刻 > this.開始).時刻 - 開始\n  col 直前 = last(robot where 重さ = \"Error\" and 時刻 < this.開始).時刻\n"
             + "mark 警告 = first(robot where 重さ = \"Warn\")\nvalue 警告の後 = first(robot where 発信 = \"Js\" and 時刻 > 警告.時刻).時刻 - 警告.時刻\n");
         NoErrors(wb);
         Assert.Equal(["2:00:30.041", "2:00:10.041"], [Cell(wb, "発信別", 0, "終わりまで"), Cell(wb, "発信別", 1, "終わりまで")]);

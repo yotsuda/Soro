@@ -1688,6 +1688,7 @@ public class LspTests
               col more = price * 
               col more = round(
               col more = items.
+              col more = count(where price > this.
               col more = price.
               col more = price : 
               col note : 
@@ -1724,7 +1725,9 @@ public class LspTests
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
         Assert.StartsWith("id price note twice if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum count avg", Labels(table));
-        Assert.EndsWith("limit byNote", Labels(table));
+        // (Last, `this`: the row that asks, where an aggregate reads other rows.)
+        Assert.EndsWith("limit byNote this", Labels(table));
+        Assert.Contains(("this", "this.", true), table);
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
         Assert.Contains(("byNote", "byNote.", true), table);
@@ -1732,6 +1735,8 @@ public class LspTests
         Assert.StartsWith("id price note twice if", Labels(await At("  col more = price * ")));
         Assert.StartsWith("id price note twice if", Labels(await At("  col more = round(")));
         Assert.Equal("id price note twice", Labels(await At("  col more = items.")));
+        // After `this.`: the columns of the table the line is in, whose row asks.
+        Assert.StartsWith("id price note twice", Labels(await At("  col more = count(where price > this.")));
         // After a column and a point: nothing for a column that is no date.
         Assert.Empty(await At("  col more = price."));
 

@@ -756,7 +756,7 @@ public class LogReadingTests
     public void First_in_a_column_is_the_same_row_for_all_when_it_reads_its_own_table_and_each_rows_when_it_reads_the_row()
     {
         var wb = new Workbook("table u\n  key k\n  col v : int\n  - a, 1\n  - b, 5\n  - c, 9\n"
-            + "table t\n  key a\n  col n : int\n  - x, 0\n  - y, 4\n  - z, 7\n  col 同じ = first(u where v > 2).k\n  col 越え = first(u where v > n).k\n  col 最後 = last(u).k\n", TestDirs.New());
+            + "table t\n  key a\n  col n : int\n  - x, 0\n  - y, 4\n  - z, 7\n  col 同じ = first(u where v > 2).k\n  col 越え = first(u where v > this.n).k\n  col 最後 = last(u).k\n", TestDirs.New());
         Assert.Empty(wb.Diagnostics);
         var t = wb.FindTable("t")!;
         string[] Of(string c) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(t, r, t.Find(c)!)))];
@@ -1163,7 +1163,7 @@ public class LogReadingTests
     [Fact]
     public void A_pivot_s_where_is_of_the_windows_of_its_rows()
     {
-        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\ntable 停止 from 稼働\n  col 長さ = 開始 - (prev(終了) ?? 開始)\ntable タイムアウト from t\n  where 内容 has \"timed out\"\ncheck count(タイムアウト where count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0) = 0\nvalue 間 = text(稼働[2].開始 - 稼働[1].終了, \"h時間m分\")\n", TwoWriters());
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\ntable 停止 from 稼働\n  col 長さ = 開始 - (prev(終了) ?? 開始)\ntable タイムアウト from t\n  where 内容 has \"timed out\"\ncheck count(タイムアウト where count(稼働 where 開始 <= this.時刻 and this.時刻 <= 終了) > 0) = 0\nvalue 間 = text(稼働[2].開始 - 稼働[1].終了, \"h時間m分\")\n", TwoWriters());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var p = wb.FindTable("稼働")!;
         Assert.Equal(["1", "2"], Enumerable.Range(0, p.RowCount).Select(r => wb.Format(wb.GetCell(p, r, p.Find("区間")!)).Trim()));
@@ -1351,7 +1351,7 @@ public class LogReadingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "組,区,量\n" + string.Concat(Enumerable.Range(0, 200).Select(i => $"{(i % 2 == 0 ? "甲" : "乙")},x,{i / 2 + 1}\n")));
         File.WriteAllText(Path.Combine(dir, "b.csv"), "番,組,区,上限\n1,甲,x,10\n2,甲,x,20\n3,乙,x,10\n4,丙,x,10\n");
-        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 by 組, 区)\n  col 大 = count(t.量 where 量 > 90 by 組)\n  col 下 = sum(t.量 where 量 <= 上限 by 組, 区)\n  col 率 = percentile(t.量, 50% by 組)\n", dir);
+        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 by 組, 区)\n  col 大 = count(t.量 where 量 > 90 by 組)\n  col 下 = sum(t.量 where 量 <= this.上限 by 組, 区)\n  col 率 = percentile(t.量, 50% by 組)\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code is not ("SR303" or "SR304")));
         var u = wb.FindTable("u")!;
         string[] Cells(string column) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(u, r, u.Find(column)!)).Trim())];

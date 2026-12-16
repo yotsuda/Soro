@@ -52,9 +52,9 @@ public class RowsInTimeTests
           col when : datetime
           col mine : text
           col about = count(t around when within 10min)
-          col others = count(t where kind != mine around when within 10min)
-          col firstOther = first(t where kind != mine and n + len(mine) > 3 around when within 10min).id
-          col lastOther = last(t where kind != mine after when within 10min).id
+          col others = count(t where kind != this.mine around when within 10min)
+          col firstOther = first(t where kind != this.mine and n + len(this.mine) > 3 around when within 10min).id
+          col lastOther = last(t where kind != this.mine after when within 10min).id
           col after = count(t after when)
           col first = first(t where kind = "c" after when within 10min).id
           col grace : timespan
@@ -181,13 +181,13 @@ public class RowsInTimeTests
 
             table asks from asks.csv
               col num : int
-              col count = count(t.id where kind = mine)
-              col turned = count(t.id where mine = kind)
-              col added = sum(t.n where kind = mine and n > 3)
-              col first = first(t where kind = mine).id
-              col last = last(t where n = num and kind = "a").id
-              col none = count(t.id where kind = blank)
-              col wrong = count(t.id where n = mine)
+              col count = count(t.id where kind = this.mine)
+              col turned = count(t.id where this.mine = kind)
+              col added = sum(t.n where kind = this.mine and n > 3)
+              col first = first(t where kind = this.mine).id
+              col last = last(t where n = this.num and kind = "a").id
+              col none = count(t.id where kind = this.blank)
+              col wrong = count(t.id where n = this.mine)
             """, dir);
         var asks = wb.FindTable("asks")!;
         string Cell(int r, string column) => wb.Format(wb.GetCell(asks, r, asks.Find(column)!)).Trim();
@@ -223,16 +223,16 @@ public class RowsInTimeTests
             table asks from asks.csv
               col num : int
               col top = num + 3
-              col over = count(t.id where n > num)
-              col atLeast = count(t.id where n >= num)
-              col turned = count(t.id where num > n)
-              col between = count(t.id where n > num and n <= top)
-              col ofA = sum(t.n where n < num and kind = "a")
-              col first = first(t where n > num).id
-              col last = last(t where n <= num).id
-              col later = count(t.id where at > when)
-              col none = count(t.id where n > blank)
-              col wrong = count(t.id where kind > num)
+              col over = count(t.id where n > this.num)
+              col atLeast = count(t.id where n >= this.num)
+              col turned = count(t.id where this.num > n)
+              col between = count(t.id where n > this.num and n <= this.top)
+              col ofA = sum(t.n where n < this.num and kind = "a")
+              col first = first(t where n > this.num).id
+              col last = last(t where n <= this.num).id
+              col later = count(t.id where at > this.when)
+              col none = count(t.id where n > this.blank)
+              col wrong = count(t.id where kind > this.num)
             """, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error && d.Column != "wrong");
         var asks = wb.FindTable("asks")!;
@@ -273,26 +273,26 @@ public class RowsInTimeTests
         [
             ("sum(t.n", "", "after when"), ("avg(t.n", "", "before when within 10min"), ("max(t.n", "", "after when within 5min"), ("min(t.n", "", "before when"),
             ("count(t.id", "", "after when"), ("count(t.at", "n > 2", "before when"), ("sum(t.n", "kind = \"a\"", "after when before limit"),
-            ("sum(t.n", "n > num", ""), ("avg(t.n", "n <= num", ""), ("max(t.at", "n > num", ""), ("min(t.n", "n >= num", ""), ("count(t.at", "n > num", ""),
-            ("count(t.id", "kind = mine and n > num", ""), ("sum(t.n", "kind = mine and n >= num and n < top", ""), ("count(t.id", "n > num and at > when", ""),
-            ("count(t.id", "kind = mine", "after when within 30min"), ("max(t.n", "n > num", "after when"), ("count(t.id", "kind = mine and n = num", ""),
+            ("sum(t.n", "n > this.num", ""), ("avg(t.n", "n <= this.num", ""), ("max(t.at", "n > this.num", ""), ("min(t.n", "n >= this.num", ""), ("count(t.at", "n > this.num", ""),
+            ("count(t.id", "kind = this.mine and n > this.num", ""), ("sum(t.n", "kind = this.mine and n >= this.num and n < this.top", ""), ("count(t.id", "n > this.num and at > this.when", ""),
+            ("count(t.id", "kind = this.mine", "after when within 30min"), ("max(t.n", "n > this.num", "after when"), ("count(t.id", "kind = this.mine and n = this.num", ""),
             // (A formula of the rows, added up: worked out for each row once.)
-            ("sum(t.n * price", "", "after when within 10min"), ("max(t.n + price", "n > num", ""), ("avg(t.n * 2", "kind = mine and n > num", ""), ("count(t.n * 2", "", "before when"),
+            ("sum(t.n * price", "", "after when within 10min"), ("max(t.n + price", "n > this.num", ""), ("avg(t.n * 2", "kind = this.mine and n > this.num", ""), ("count(t.n * 2", "", "before when"),
             ("min(t.price - t.n", "", "after when"),
-            ("count(t.id", "", "around when within 5min"), ("sum(t.n", "kind = mine", "around when within 30min"), ("max(t.n", "n > num", "around when within 10min"),
+            ("count(t.id", "", "around when within 5min"), ("sum(t.n", "kind = this.mine", "around when within 30min"), ("max(t.n", "n > this.num", "around when within 10min"),
             ("count(where", "price > avg(price)", ""),
         ];
         var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from t.csv\n  col n : int\n  col price = n * 3\n\ntable asks from asks.csv\n  col num : int\n  col top = num + 4\n");
         for (int i = 0; i < cases.Length; i++)
         {
             var (asked, where, inTime) = cases[i];
-            if (asked == "count(where") { book.Append($"  col f{i} = count(t.id where {where})\n  col s{i} = count(t.id where {where} and num + 0 = num)\n"); continue; }
+            if (asked == "count(where") { book.Append($"  col f{i} = count(t.id where {where})\n  col s{i} = count(t.id where {where} and this.num + 0 = this.num)\n"); continue; }
             string fast = (where.Length > 0 ? " where " + where : "") + (inTime.Length > 0 ? " " + inTime : "");
-            string slow = " where " + (where.Length > 0 ? where + " and " : "") + "num + 0 = num" + (inTime.Length > 0 ? " " + inTime : "");
+            string slow = " where " + (where.Length > 0 ? where + " and " : "") + "this.num + 0 = this.num" + (inTime.Length > 0 ? " " + inTime : "");
             book.Append($"  col f{i} = {asked}{fast})\n  col s{i} = {asked}{slow})\n");
         }
-        book.Append("  col r1 = first(t where kind = mine and n > num).id\n  col q1 = first(t where kind = mine and n > num and num + 0 = num).id\n");
-        book.Append("  col r2 = last(t where n > num after when).id\n  col q2 = last(t where n > num and num + 0 = num after when).id\n");
+        book.Append("  col r1 = first(t where kind = this.mine and n > this.num).id\n  col q1 = first(t where kind = this.mine and n > this.num and this.num + 0 = this.num).id\n");
+        book.Append("  col r2 = last(t where n > this.num after when).id\n  col q2 = last(t where n > this.num and this.num + 0 = this.num after when).id\n");
         var wb = new Workbook(book.ToString(), dir);
         var asks = wb.FindTable("asks")!;
         string Cell(int r, string column) => wb.Format(wb.GetCell(asks, r, asks.Find(column)!));

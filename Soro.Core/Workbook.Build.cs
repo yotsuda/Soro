@@ -1627,8 +1627,10 @@ public sealed partial class Workbook
     readonly HashSet<TableData> _scratch = [];
 
     // The names an expression starts its paths with: the columns, values and tables it reads.
+    // (Of `this.開始`, the column: the name that is read, of the row that asks, as it was when written alone.)
     internal static IEnumerable<string> Names(Expr e) => e switch
     {
+        PathExpr { Segs: [NameSeg { Name: This }, NameSeg asked, ..] } => [asked.Name],
         PathExpr p => new[] { ((NameSeg)p.Segs[0]).Name }.Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(Names))),
         UnaryExpr u => Names(u.Operand),
         MemberExpr m => Names(m.Of),
@@ -1637,9 +1639,32 @@ public sealed partial class Workbook
         _ => [],
     };
 
+    // Whether an aggregate reads the row that asks it, by `this.`: in what it reads of each row it goes over (what it
+    // works on, its condition). Not in an aggregate within those, whose `this` is one of these rows; but in what such
+    // a one is said to be after or before, which is read where that one stands: on these rows.
+    internal static bool ReadsAsking(CallExpr c) => SaysThis(c.Arg, 0) || SaysThis(c.Where, 0);
+
+    /// <summary>Whether `this.` is written anywhere in a formula.</summary>
+    internal static bool SaysThis(Expr? e) => SaysThis(e, null);
+
+    // (`out`: how many aggregates' rows out the row a `this` there names stands from the one asked about; null: any.)
+    static bool SaysThis(Expr? e, int? @out) => e switch
+    {
+        PathExpr { Segs: [NameSeg { Name: This }, ..] } => @out is null or 0,
+        PathExpr p => p.Segs.OfType<IndexSeg>().Any(i => i.Keys.Any(k => SaysThis(k, @out))),
+        UnaryExpr u => SaysThis(u.Operand, @out),
+        MemberExpr m => SaysThis(m.Of, @out),
+        BinaryExpr b => SaysThis(b.Left, @out) || SaysThis(b.Right, @out),
+        CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" } c => c.Args.Any(a => SaysThis(a, @out - 1)),
+        CallExpr { IsAggregate: true } c => SaysThis(c.Arg, @out + 1) || SaysThis(c.Where, @out + 1) || c.Args.Any(a => SaysThis(a, @out)),
+        CallExpr c => c.Args.Any(a => SaysThis(a, @out)),
+        _ => false,
+    };
+
     // Of those, the names with more written after them: `開始.時刻`, `表[key].列`.
     internal static IEnumerable<string> NamesWithMore(Expr e) => e switch
     {
+        PathExpr { Segs: [NameSeg { Name: This }, NameSeg asked, ..] } p => p.Segs.Count > 2 ? [asked.Name] : [],
         PathExpr p => (p.Segs.Count > 1 ? new[] { ((NameSeg)p.Segs[0]).Name } : []).Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(NamesWithMore))),
         UnaryExpr u => NamesWithMore(u.Operand),
         MemberExpr { Of: PathExpr q } => new[] { ((NameSeg)q.Segs[0]).Name }.Concat(q.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(NamesWithMore))),

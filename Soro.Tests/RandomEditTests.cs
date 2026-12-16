@@ -729,10 +729,10 @@ public class RandomEditTests
                         19 => $"  show {c}, {c2}",
                         20 => $"  col {Name("f")} = prev({c} by {c2})",
                         // (Asked of another table by what this row holds: equal to it, over it, after its time.)
-                        22 => $"  col {Name("f")} = count({u.Name}.{d} where {d} = {c})",
-                        23 => $"  col {Name("f")} = count({u.Name}.{d} where {d} > {c})",
+                        22 => $"  col {Name("f")} = count({u.Name}.{d} where {d} = this.{c})",
+                        23 => $"  col {Name("f")} = count({u.Name}.{d} where {d} > this.{c})",
                         24 => $"  col {Name("f")} = first({u.Name} where {d} != empty after {c}).{d}",
-                        25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= {c} and {Col(u)} = {c2})",
+                        25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= this.{c} and {Col(u)} = this.{c2})",
                         26 => $"  col {Name("f")} = count(where {c} > avg({c}))",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
@@ -901,12 +901,12 @@ public class RandomEditTests
               col n = count(items.id by kind)
               col total = sum(items.amount by kind)
               col dearest = max(items.price by kind)
-              col heavier = count(items.id where qty > weight)
-              col heavySum = sum(items.amount where qty >= weight)
-              col ofLabel = count(items.id where label = label2 and qty > weight)
-              col dearest2 = max(items.price where qty <= weight and label = label2)
-              col light = first(items where qty <= weight and dear).id
-              col named = count(items.id where label = label2)
+              col heavier = count(items.id where qty > this.weight)
+              col heavySum = sum(items.amount where qty >= this.weight)
+              col ofLabel = count(items.id where label = this.label2 and qty > this.weight)
+              col dearest2 = max(items.price where qty <= this.weight and label = this.label2)
+              col light = first(items where qty <= this.weight and dear).id
+              col named = count(items.id where label = this.label2)
               col label2 = label
 
             chart trend from byMonth

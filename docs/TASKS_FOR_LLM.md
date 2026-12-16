@@ -252,7 +252,7 @@ table 全体 from studio, robot, oidc, 実行
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(robot where 一行目 starts 本文 around timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around 時刻 within 100ms)` (`時刻` is this row's; not `after … or … before …` written twice) |
 | the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
-| a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each (`table 話題表`, `col 語 : text`, `col 話題 : text`, `- .lys, Lily#`, `- LilySharp, Lily#`, `- .shosa, Shosa`), then `col 話題 = first(話題表 where 入力 has 語).話題 ?? "other"`: the rows are tried in the order written, the first that fits says the name |
+| a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each (`table 話題表`, `col 語 : text`, `col 話題 : text`, `- .lys, Lily#`, `- LilySharp, Lily#`, `- .shosa, Shosa`), then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"`: the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (no `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Robot0.log:37245 within 30s` |
 | the rows between two rows | `robot show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them), `robot after Robot0.log:37245 before 起動失敗`; so long after one, `robot after 再起動 within 2min` |
@@ -277,15 +277,16 @@ table 全体 from studio, robot, oidc, 実行
   many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
   (A table of its rows, when the rows themselves are looked at.)
-- Within `first(TABLE where …)` and `count(TABLE where …)`, a name is a column of the row looked at
-  before it is one of the row asking: `開始 <= 時刻` reads the asking row's 時刻 only where TABLE has no
-  時刻. "The same as this row's" is `by`, after the conditions (`count(edge where 関数 = "Installing" by
-  アプリID)`); "after this row's time", `after 時刻`. A name held against itself, `アプリID = アプリID`, is
-  refused: both are the row looked at. **The asking row's column is said with its table before it**:
-  in a column of 稼働, `count(実行 where timeStamp < 稼働.開始)`. Write it so whenever both tables may
-  have the name. (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ
-  from 実行` are columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the
-  pivot. Among the rows of 実行, `開始` is the asking row's.)
+- Within `first(TABLE where …)` and `count(TABLE where …)`, a name alone is a column of the row
+  looked at (or a value, a mark of the book). **The asking row's column is `this.COLUMN`**: in a column
+  of 稼働, `count(実行 where timeStamp < this.開始)`; in a table of its own rows, `count(where 時刻 <
+  this.時刻 and 発信 = "x")`. A name alone that TABLE does not have is refused, with the `this.` that
+  was meant: it is never read of the asking row. "The same as this row's" is `by`, after the conditions
+  (`count(edge where 関数 = "Installing" by アプリID)`); "after this row's time", `after 時刻`: what
+  stands after `after`, `before`, `during`, `around` and in `by` is the asking row's as it is, with no
+  `this.`. A name held against itself, `アプリID = アプリID`, is refused: both are the row looked at.
+  (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ from 実行` are
+  columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the pivot.)
 - A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. From when to when,
   at the head of a page: `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`. By the month:
   `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two

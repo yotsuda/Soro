@@ -448,7 +448,7 @@ public sealed partial class Workbook
         // nothing itself (which, over the file's table, would be over other rows).
         bool OfTheFile(Expr where)
         {
-            if (Aggregate(where) != null) return false;
+            if (Aggregate(where) != null || SaysThis(where)) return false;
             foreach (var name in Names(where))
                 if (_source.Find(name) is { } c ? InFile(c)?.Name != name : _file!.Find(name) != null && !ReferenceEquals(_file, _source)) return false;
             return true;
