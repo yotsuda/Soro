@@ -150,6 +150,9 @@ table all from app as app, web.jsonl as web, db.csv as db
 A JSON Lines file can also be opened by itself as a table: right-click it and choose
 **Open as a Grid**. So can a `.json` file that holds one array of objects.
 
+One case gone through from the zip a customer sent to the answer sent back, for someone in technical
+support: [docs/SUPPORT_LOGS.md](docs/SUPPORT_LOGS.md).
+
 ## Why a spreadsheet as code
 
 - **Names, not cell addresses.** A formula is written once for a whole column, with column names:
@@ -381,6 +384,7 @@ what Soro calculated (it needs Excel).
 ## Documents
 
 - [docs/FEATURES.md](docs/FEATURES.md): everything the grid and the book do
+- [docs/SUPPORT_LOGS.md](docs/SUPPORT_LOGS.md): a customer's logs, from the zip to the answer (for technical support)
 - [docs/GUIDE_FOR_LLM.md](docs/GUIDE_FOR_LLM.md): how to write a book (the guide the MCP server gives an AI)
 - [CHANGELOG.md](CHANGELOG.md): what each version brought
 - [docs/DESIGN.md](docs/DESIGN.md): the design and why it is so (in Japanese)
