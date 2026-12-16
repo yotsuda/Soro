@@ -119,7 +119,7 @@ public static class TextReport
             var hidden = Folded([.. t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)])
                 // (Not the column a pair keeps for itself, of the ends no start came before, `ジョブ_終了_alone`: a name nobody
                 // wrote, which said nothing to the one who read it. Soro-Lab F0019.)
-                .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
+                .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Decl?.As ?? c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)
@@ -446,7 +446,7 @@ public static class TextReport
 
     /// <summary>That, of a column of a table: by the formula the book or a question gives it, or the pivot whose key it is.</summary>
     internal static int MostWidth(TableData t, Column c) =>
-        MostWidth(c.Decl?.Formula ?? c.Shows ?? t.Decl.PivotRowsMade.FirstOrDefault(made => made.Name == c.Name)?.Formula);
+        MostWidth(c.Decl?.Formula ?? c.Shows ?? t.Decl.PivotRowsMade.FirstOrDefault(made => (made.As ?? made.Name) == c.Name)?.Formula);
 
     /// <summary>Columns a string takes in a terminal: kana, kanji and full-width forms take two.</summary>
     // The texts written with the book or a table (Markdown), as they are written: what the tables are about, in words.

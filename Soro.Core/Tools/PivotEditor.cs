@@ -65,7 +65,8 @@ public static partial class PivotEditor
     {
         if (PivotOf(wb, table) is not { } pivot || SourceOf(wb, pivot) is not { } source) return null;
         int sample = Math.Min(source.RowCount, 200);
-        var columns = source.Columns.Select(c => new PivotColumn(c.Name,
+        // (What this pivot has the source calculate for its `rows`, by the names the pivot writes; not another's.)
+        var columns = source.Columns.Where(c => c.Decl?.For == null || c.Decl is { As: not null } made && made.For == pivot.Name).Select(c => new PivotColumn(c.Decl is { For: not null, As: { } written } ? written : c.Name,
             Enumerable.Range(0, sample).Select(r => wb.GetCell(source, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue)).ToList();
         var formula = FormulaOf(pivot).Trim();
         var simple = Simple().Match(formula);

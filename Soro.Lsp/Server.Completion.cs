@@ -371,7 +371,7 @@ public sealed partial class Server
             return type == null ? $"e.g. {shown}" : $"{type}, e.g. {shown}";
         }
         IEnumerable<object> Columns(TableData? of, IEnumerable<string> taken, Func<Column, bool>? which = null) =>
-            (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
+            (of?.Sayable ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
         // After `use "`: the books beside this one (not itself), and the folders to go into (DESIGN.md §11.232).
         var using_ = System.Text.RegularExpressions.Regex.Match(before, "^use\\s+\"(?<typed>[^\"]*)$");
@@ -449,7 +449,7 @@ public sealed partial class Server
                 return last[(last.IndexOf('=') + 1)..].Trim().All(Lexer.IsNameChar) ? Columns(other, []).ToList() : null;
             if (!last.Trim().All(c => Lexer.IsNameChar(c) || c == '.')) return null;
             // (The columns both have come first: joined on by one name, nothing more is written.)
-            return (basis?.Columns ?? []).Where(c => Lexer.IsName(c.Name) || c.Alias != null).OrderBy(c => other?.Find(c.Name) == null)
+            return (basis?.Sayable ?? []).Where(c => Lexer.IsName(c.Name) || c.Alias != null).OrderBy(c => other?.Find(c.Name) == null)
                 .Select((c, n) => Item(c.Name, 5 /* field */, About(basis, c), order: n)).ToList();
         }
 
@@ -570,7 +570,7 @@ public sealed partial class Server
             // (Not the column the line itself says: a column is not calculated from itself.)
             var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
             IEnumerable<object> Named(TableData? of, int from) =>
-                (of?.Columns ?? []).Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
+                (of?.Sayable ?? []).Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
             // (Not the value the line itself says.)
             var ownValue = starts == "value" ? System.Text.RegularExpressions.Regex.Match(line, @"^value\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
             var values = (book?.Decl.Values ?? []).Where(v => v.Name != ownValue).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
@@ -740,7 +740,7 @@ public sealed partial class Server
         IEnumerable<object> Sums(TableData? of)
         {
             int i = 0;
-            foreach (var c in of?.Columns ?? [])
+            foreach (var c in of?.Sayable ?? [])
             {
                 if (!Lexer.IsName(c.Name) || Sample(of, c) is not NumberValue { Percent: false, Plain: false } n) continue;
                 // An empty cell is nothing to add: said in the formula, as zero of the column's unit.

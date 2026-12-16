@@ -548,8 +548,10 @@ public sealed partial class Workbook
     {
         Listed(FactKey.Columns, t);
         const int all = 40, first = 12, alike = 5;
-        if (t.Columns.Count <= all) return string.Join(", ", t.Columns.Select(c => c.Name));
-        var names = t.Columns.Select(c => c.Name).ToList();
+        // (Not those a pair or a pivot has it calculate for it: names nobody writes, ColDecl.As.)
+        var written = t.Sayable.ToList();
+        if (written.Count <= all) return string.Join(", ", written.Select(c => c.Name));
+        var names = written.Select(c => c.Name).ToList();
         List<string> near = wanted == null ? [] : [.. names.Select((n, i) => (n, i, far: Far(wanted, n))).Where(x => x.far >= 0).OrderBy(x => x.far).ThenBy(x => x.i).Take(alike).Select(x => x.n)];
         return (near.Count > 0 ? $"like '{wanted}': {string.Join(", ", near)}; " : "")
             + $"the first of {names.Count:#,0}: {string.Join(", ", names.Where(n => !near.Contains(n)).Take(first))}, …";

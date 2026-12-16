@@ -282,9 +282,9 @@ table 全体 from studio, robot, oidc, 実行
   アプリID)`); "after this row's time", `after 時刻`. A name held against itself, `アプリID = アプリID`, is
   refused: both are the row looked at. **The asking row's column is said with its table before it**:
   in a column of 稼働, `count(実行 where timeStamp < 稼働.開始)`. Write it so whenever both tables may
-  have the name: a `pair` or a pivot made from TABLE puts columns into it that are not shown (the
-  `開始` and `終了` of `pair ジョブ from 実行` are columns of 実行), and a bare `開始` is then 実行's, empty
-  on most rows (said where the asking row has the name too: SR275).
+  have the name. (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ
+  from 実行` are columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the
+  pivot. Among the rows of 実行, `開始` is the asking row's.)
 - A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. From when to when,
   at the head of a page: `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`. By the month:
   `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two

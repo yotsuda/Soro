@@ -749,8 +749,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             // In a pivot: the rows whose keys are this row's, and in a cell those of its spread value.
             source = behind;
             foreach (var key in pivot.Decl.PivotRows)
-                conditions.Add($"({Whole(source, key)}={Ref(s, pivot.Find(key)!)})");
-            if (s.Cell != null) conditions.Add($"({Whole(source, pivot.Decl.PivotCols!)}={Literal(pivot.Groups!.Across!.Value.Values[s.Cell.CellIndex])})");
+                conditions.Add($"({Whole(source, wb.InSource(pivot, key))}={Ref(s, pivot.Find(key)!)})");
+            if (s.Cell != null) conditions.Add($"({Whole(source, wb.InSource(pivot, pivot.Decl.PivotCols!))}={Literal(pivot.Groups!.Across!.Value.Values[s.Cell.CellIndex])})");
         }
         // (Within an aggregate of a pivot's row, one without a table's name is of the rows behind that row, as the first is
         // (DESIGN.md §11.124): `count(where 金額 > avg(金額))`. Over the whole column it would be of every row.)

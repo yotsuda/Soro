@@ -749,7 +749,6 @@ public sealed partial class Workbook
             }
 
         CheckMarks();
-        SayShadowed();
         SayExcluded();
         SayDigits();
         CountSecrets();
@@ -1083,11 +1082,12 @@ public sealed partial class Workbook
         {
             var made = source.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, c.Decl));
             // (Not what a pair of a `gap` is worked out by: how long until the next row, and whether that is long.)
-            bool own = made.Col != null && t.Decl.IsPair && made.Pivot == t.Name && made.Col.Name != t.Decl.PairLost
-                && !(t.Decl.PairGap != null && made.Col.Name.StartsWith(t.Name + "_", StringComparison.Ordinal));
+            // (Nor what the pair is worked out by and does not show: a row that ends with none begun, how long until the
+            // next row and whether that is long. Those have no name in the pair: ColDecl.As.)
+            bool own = made.Col is { As: not null } && t.Decl.IsPair && made.Pivot == t.Name;
             if (made.Col != null && !own) continue;
             if (!own && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
-            t.Columns.Add(new Column(own ? made.Col!.Name : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+            t.Columns.Add(new Column(own ? made.Col!.As! : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = own ? c.Name : null });
         }
     }
 
@@ -1605,7 +1605,14 @@ public sealed partial class Workbook
         var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount };
         Keyed(among, $"{t.Key}/among");
         among.Rows = Stand(new RowsKey(among.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
-        foreach (var c in source.Columns) among.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+        // (Of a pair: what its source calculates for it by the names the pair has them, which its own columns say, and
+        // by those of the source, which its `where` is read by. As Choose names them.)
+        foreach (var c in source.Columns)
+        {
+            var made = t.Decl.IsPair ? source.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == t.Name).Col : null;
+            if (made == null && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
+            among.Columns.Add(new Column(made?.As ?? c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = made?.As != null ? c.Name : null });
+        }
         // What is wrong with a column is said of the table itself, where the column is calculated again for the rows it has.
         int before = _said.Count;
         ApplyDeclarations(among);
@@ -2253,7 +2260,7 @@ public sealed partial class Workbook
             return c;
         }
         var rowColumns = d.PivotRows.Select(n => Need(_madeFor.GetValueOrDefault((t.Name, n), n), "make rows from")).ToList();
-        var spread = d.PivotCols == null ? null : Need(d.PivotCols, "spread into columns");
+        var spread = d.PivotCols == null ? null : Need(_madeFor.GetValueOrDefault((t.Name, d.PivotCols), d.PivotCols), "spread into columns");
         if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
         Column[] keys = [.. rowColumns.Select(c => c!)];
 
@@ -2394,6 +2401,9 @@ public sealed partial class Workbook
     // The columns pivots calculate in their sources under another name than written, as (pivot, name written) => name there.
     readonly System.Collections.Concurrent.ConcurrentDictionary<(string Pivot, string Name), string> _madeFor = new();
 
+    /// <summary>The name a column of a pivot's `rows` or `across` goes by in the pivot's source: its own, or the one the source calculates it under.</summary>
+    public string InSource(TableData pivot, string name) => _madeFor.GetValueOrDefault((pivot.Name, name), name);
+
     void ApplyDeclarations(TableData t)
     {
         foreach (var d in t.Decl.Cols)
@@ -2405,10 +2415,14 @@ public sealed partial class Workbook
             // A pivot's `rows 内容 = firstLine(内容)`, of a name its source has: the pivot's column is a new table's, and may
             // be named so. Here it is a column of a name no formula can write (`内容 (pivot エラー)`), which the pivot groups
             // by under the name written (DESIGN.md §11.107).
-            if (d.Formula != null && existing != null && t.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, d)).Pivot is { } pivot)
+            var maker = d.Formula == null ? null : t.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, d)).Pivot;
+            // (What a pair or a pivot has the table calculate for it goes by a name of its own here, ColDecl.As: the
+            // maker asks for it by the name written.)
+            if (d is { As: not null, For: not null }) _madeFor[(d.For, d.As)] = d.Name;
+            if (d.Formula != null && existing != null && maker is { } pivot)
             {
                 var inner = $"{d.Name} (pivot {pivot})";
-                _madeFor[(pivot, d.Name)] = inner;
+                _madeFor[(pivot, d.As ?? d.Name)] = inner;
                 t.Columns.Add(new Column(inner, ColumnKind.Computed) { Type = type, Decl = d });
                 continue;
             }

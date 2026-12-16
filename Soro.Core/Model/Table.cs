@@ -59,6 +59,12 @@ public sealed class Column(string name, ColumnKind kind)
 
     /// <summary>The column of the source table this one shows.</summary>
     public Column? LinkedTo { get; set; }
+    /// <summary>
+    /// Of a column of a pair that its source calculates for it (`開始`): the name it has in the source (`ジョブ_開始`,
+    /// ColDecl.As), by which the pair's own `where` and `sort` say it, asked of the source's rows. The table finds the
+    /// column by either. DESIGN.md §11.255.
+    /// </summary>
+    public string? There { get; set; }
     /// <summary>Of a column of times read from a file: the zones they are written in (`+09:00`, `Z`, "" for none), the first few. DESIGN.md §11.101.</summary>
     public string[]? Zones { get; set; }
     /// <summary>
@@ -379,6 +385,12 @@ public sealed class TableData(TableDecl decl)
         return column;
     }
 
+    /// <summary>
+    /// The columns one may write by their names: all but those a pair or a pivot has the table calculate for it, which go
+    /// by names nobody writes (ColDecl.As). For what lists a table's columns to choose from.
+    /// </summary>
+    public IEnumerable<Column> Sayable => Columns.Where(c => c.Decl?.For == null || c.There != null);
+
     /// <summary>The column of a name, looked up by the calculation itself: noted to nobody.</summary>
     internal Column? Lookup(string name)
     {
@@ -386,6 +398,7 @@ public sealed class TableData(TableDecl decl)
         {
             _byName = new Dictionary<string, Column>(Columns.Count);
             foreach (var c in Columns) _byName.TryAdd(c.Name, c);
+            foreach (var c in Columns) if (c.There != null) _byName.TryAdd(c.There, c);
             _indexed = Columns.Count;
         }
         return _byName.GetValueOrDefault(name);

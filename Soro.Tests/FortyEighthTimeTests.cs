@@ -25,22 +25,42 @@ public class FortyEighthTimeTests
     static string[] Column(Workbook wb, string table, string column) => [.. Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => Cell(wb, table, r, column))];
 
     [Fact]
-    public void A_name_read_as_a_column_a_pair_put_into_the_table_looked_at_is_said()
+    public void What_a_pair_or_a_pivot_has_its_source_calculate_is_no_column_of_the_source_by_the_name_written()
     {
         // (`開始` of the row of 稼働 was meant: `pair ジョブ from app` had put a `開始` into app, empty on all rows but one,
-        // and the count came to 0 where it was 3 and 7, with nothing said.)
-        var wb = Calc("  col 前 = count(app where 時刻 < 開始)\n  col 前の行 = count(app where 時刻 < 稼働.開始)\n  col 始まり = count(app where app.開始 != empty)\n");
-        Assert.Equal(["0", "0"], Column(wb, "稼働", "前"));
+        // and the count came to 0 where it is 0 and 6, with nothing said. DESIGN.md §11.255.)
+        var wb = Calc("  col 前 = count(app where 時刻 < 開始)\n  col 前の行 = count(app where 時刻 < 稼働.開始)\n"
+            + "table 外 from app\n  col 終わった = count(ジョブ where 終了 != empty)\n  col 自分の = 開始 ?? 0\n  col 開始 = 時刻\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["0", "6"], Column(wb, "稼働", "前"));
         Assert.Equal(["0", "6"], Column(wb, "稼働", "前の行"));
-        Assert.Equal(["1", "1"], Column(wb, "稼働", "始まり"));
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR275");
-        Assert.Equal(Severity.Warning, said.Severity);
-        Assert.StartsWith("`開始` in `count(app where 時刻 < 開始)` (the column '前') is read as a column of 'app': the one `pair ジョブ` puts there (not shown), not the `開始` of this row of '稼働'.", said.Message);
-        Assert.EndsWith("For this row's, write `稼働.開始`; for the other, `app.開始`", said.Message);
-        // (Where the row that asks has no such name, or the table looked at has it of its own: nothing to say.)
-        Assert.DoesNotContain(Calc("  col 失敗数 = count(app where 失敗 and 時刻 >= 稼働.開始)\n").Diagnostics, d => d.Code == "SR275");
-        // (In a question too.)
-        Assert.Contains("SR275", Asked(wb, "稼働 col x = count(app where 時刻 < 終了) show x"));
+        // The pair has them by the names written, in its columns, its `where` and a question of it.
+        Assert.Equal(["2026-12-01 10:30:00"], Column(wb, "ジョブ", "開始"));
+        Assert.Equal(["2026-12-01 10:31:00"], Column(wb, "ジョブ", "終了"));
+        Assert.Contains("=> 1", Asked(wb, "count(ジョブ where 終了 != empty)"));
+        Assert.Contains("=> 2", Asked(wb, "count(稼働 where 区間 != empty)"));
+        // The source has no column of those names: a table made from it may have one of its own.
+        Assert.Null(wb.FindTable("app")!.Find("開始"));
+        Assert.Null(wb.FindTable("app")!.Find("区間"));
+        Assert.Equal("2026-12-01 10:00:00", Cell(wb, "外", 0, "開始"));
+        var none = Asked(wb, "count(app where 区間 != empty)");
+        Assert.Contains("unknown name '区間'", none);
+        // (What is listed of the source's columns is what one may write.)
+        Assert.DoesNotContain("ジョブ_開始", none);
+        Assert.DoesNotContain("稼働_区間", none);
+    }
+
+    [Fact]
+    public void A_pair_and_a_pivot_say_their_own_columns_of_the_sources_rows_by_the_names_written()
+    {
+        // The pair's `where` and `sort` (asked of the source's rows), with a column of its own among them; a pivot's `where`.
+        var wb = Calc("  col 日数 = count()\n"
+            + "pair 対 from app\n  by 発信\n  start 始 = 内容 = \"up\"\n  end 終 = 内容 = \"beat\"\n  col 長 = 終 - 始\n  where 終 != empty and 長 >= 1min\n  sort 始 desc\n"
+            + "pivot 日ごと from app\n  rows 日 = 時刻.date, 発信\n  where 日 = 2026-12-01 and 発信 = \"svc\"\n  col 件 = count()\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["2026-12-01 11:00:00", "2026-12-01 10:00:00"], Column(wb, "対", "始"));
+        Assert.Equal(["0:01:00", "0:01:00"], Column(wb, "対", "長"));
+        Assert.Equal(["5"], Column(wb, "日ごと", "件"));
     }
 
     [Fact]

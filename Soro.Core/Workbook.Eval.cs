@@ -2414,7 +2414,7 @@ public sealed partial class Workbook
             if (_starts.TryGetValue(pair, out var known)) return known;
             var (from, column) = (pair, pair.Find(pair.Decl.PairStart!.Value.Name));
             if (_tables.TryGetValue(pair.Decl.SourceTable ?? "", out var source)
-                && source.Columns.FirstOrDefault(c => c.Decl?.Name == pair.Decl.PairStart!.Value.Name && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is { } made)
+                && source.Columns.FirstOrDefault(c => c.Decl?.As == pair.Decl.PairStart!.Value.Name && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is { } made)
                 (from, column) = (source, made);
             var times = new List<DateTime>();
             if (column != null)

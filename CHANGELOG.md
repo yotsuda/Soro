@@ -18,10 +18,13 @@ What two readings of logs with 0.3.0 found. One line of a book is written otherw
 - `[books]` **`during` a row of a pivot**: from the first of the rows the pivot's row is made of to the last, both
   among them. Each time a service ran is a row of a pivot of `rows 区間 = runs(時刻 gap 10min)`, and `col 失敗 =
   count(robot where 接続失敗 during 稼働)` under it is what was written meanwhile (`during first(稼働)` elsewhere).
-- `[books]` A name read as a column nobody wrote is said (SR275). A pair and a pivot put columns into the table
-  they are made from, not shown: `count(実行 where timeStamp < 開始)` in a column of a table with a `開始` of its own
-  read the `開始` that `pair ジョブ from 実行` had put into 実行, and came to 0 where 64 was right. Said where it is so,
-  with how to say either: `稼働.開始` (this row's), `実行.開始`.
+- `[books]` **What a pair or a pivot is made of is no column of its source.** The `開始` and `終了` of `pair ジョブ from
+  実行`, and what a pivot's `rows 日 = 時刻.date` calculates, were columns of the source too, not shown, by the names
+  written: `count(実行 where timeStamp < 開始)` in a column of a table with a `開始` of its own read the pair's, empty on
+  most rows, and came to 0 where 64 was right, with nothing said; a pair written later changed what a formula
+  elsewhere meant. They are columns of the pair and of the pivot alone. **A book that said them of the source's rows
+  from elsewhere** (`count(実行 where 開始 != empty)`, `robot where 日 = …` outside the pivot) **is told the name is
+  unknown**: the pair's rows are `ジョブ`, `count(ジョブ)`.
 - `[books]` A claim of a page that nothing is so, `{{ check count(…) = 0 }}`, which does not hold: its finding
   (SR264) says where the first of the rows is, as a check of the book does.
 - `[ai]` `soro_proposeBook`: a whole `text` that is refused is kept for ten minutes, and `edits` with `draft: true`

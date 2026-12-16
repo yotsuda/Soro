@@ -392,14 +392,24 @@ public static partial class BookParser
                     // 区間 = runs(時刻 gap 10min)`, the runs of each writer (DESIGN.md §11.114). The runs of every row,
                     // split by writer, are a column of the source: `col 区間 = runs(時刻 gap 10min)`, `rows 区間, 発信`.
                     var keys = pivot.PivotRows.Where(k => pivot.PivotRowsMade.FirstOrDefault(m => m.Name == k) is not { Formula: { } f } || !HasWindow(f.Text)).ToList();
+                    // In the source each goes by a name of its own, `日別_日`, which nobody writes (ColDecl.As): among the
+                    // source's rows `日` is then no column, and a formula of another table that says `日` there means its
+                    // own. What the pivot itself says of the source's rows by those names (its `where`, the keys its
+                    // windows run within) is read by the names there. DESIGN.md §11.255.
+                    var there = pivot.PivotRowsMade.Where(m => m.Formula != null).GroupBy(m => m.Name).ToDictionary(g => g.Key, g => Made(pivot.Name, g.Key));
+                    if (pivot.Where is { } narrowing && Renamed(narrowing.Text, there) is var narrowed && narrowed != narrowing.Text) pivot.Where = ExprParser.Parse(narrowed);
                     for (int i = 0; i < pivot.PivotRowsMade.Count; i++)
                     {
-                        if (pivot.PivotRowsMade[i] is not { Formula: { } formula } made || made.Name == pivot.PivotCols) continue;
-                        var over = WindowsWithin(formula.Text, keys.Where(k => k != made.Name).ToList());
-                        if (pivot.Where is { } kept) over = WindowsOver(over, kept.Text);
-                        if (over != formula.Text)
-                            pivot.PivotRowsMade[i] = made.At.Read($"rows {made.Name} = {over}",
-                                () => new ColDecl(made.Name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note });
+                        if (pivot.PivotRowsMade[i] is not { Formula: { } formula } made) continue;
+                        string over = formula.Text;
+                        if (made.Name != pivot.PivotCols)
+                        {
+                            over = WindowsWithin(over, [.. keys.Where(k => k != made.Name).Select(k => there.GetValueOrDefault(k, k))]);
+                            if (pivot.Where is { } kept) over = WindowsOver(over, kept.Text);
+                        }
+                        string name = there[made.Name];
+                        pivot.PivotRowsMade[i] = made.At.Read($"rows {name} = {over}",
+                            () => new ColDecl(name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note, As = made.Name, For = pivot.Name });
                     }
                     source.Cols.AddRange(pivot.PivotRowsMade);
                     source.ForPivots.AddRange(pivot.PivotRowsMade.Select(c => (c, pivot.Name)));
@@ -442,13 +452,14 @@ public static partial class BookParser
                 if (pair.Cols[i] is { Formula: { } said } col && OfEnd(said.Text) is var read && read != said.Text)
                     pair.Cols[i] = col.At.Read($"col {col.Name} = {read}", () => new ColDecl(col.Name, col.At) { TypeText = col.TypeText, Formula = ExprParser.Parse(read), Note = col.Note });
             if (pair.Where is { } narrowed && OfEnd(narrowed.Text) is var kept2 && kept2 != narrowed.Text) pair.Where = ExprParser.Parse(kept2);
-            (string Name, string Formula, Statement At)[] made =
+            // (`As`: the name the pair has the column by. In the source it is `ジョブ_開始`: DESIGN.md §11.255.)
+            (string Name, string Formula, Statement At, string? As)[] made =
             [
-                (startName, $"if({starts.Text}, {time}, empty)", startAt),
-                (endName, $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt),
-                (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt),
+                (Made(pair.Name, startName), $"if({starts.Text}, {time}, empty)", startAt, startName),
+                (Made(pair.Name, endName), $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt, endName),
+                (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt, null),
             ];
-            var ofEnds = ofEnd.Select(e => (e.Value, $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt));
+            var ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt, (string?)e.Value));
             // `gap 前 to 後 over …`: a row begins where the next of its `by` is long after it, and that next row ends it.
             // How long is long: a length written, or twenty times the usual time between the rows of that `by` (the
             // median), a minute at least, of a `by` of twenty rows or more: what `TABLE overview` calls a silence.
@@ -459,24 +470,29 @@ public static partial class BookParser
                 starts = ExprParser.Parse(long_);
                 made =
                 [
-                    (gap, $"next({time}{by}) - {time}", startAt),
+                    (gap, $"next({time}{by}) - {time}", startAt, null),
                     (long_, over != null ? $"{gap} != empty and {gap} >= ({over})"
-                        : $"{gap} != empty and {gap} >= 20 * median({gap}{by}) and {gap} >= 1min and count({by.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt),
-                    (startName, $"if({long_}, {time}, empty)", startAt),
-                    (endName, $"if({long_}, ended(next({time}{by})), empty)", endAt),
+                        : $"{gap} != empty and {gap} >= 20 * median({gap}{by}) and {gap} >= 1min and count({by.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt, null),
+                    (Made(pair.Name, startName), $"if({long_}, {time}, empty)", startAt, startName),
+                    (Made(pair.Name, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
                 ];
-                ofEnds = ofEnd.Select(e => (e.Value, $"if({long_}, next({e.Key}{by}), empty)", endAt));
+                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({long_}, next({e.Key}{by}), empty)", endAt, (string?)e.Value));
             }
             try
             {
-                foreach (var (name, formula, at) in made.Concat(ofEnds))
+                foreach (var (name, formula, at, shown) in made.Concat(ofEnds))
                 {
-                    var col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = name == endName });
+                    var col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = shown == endName, As = shown, For = pair.Name });
                     if (source == null) continue;
                     source.Cols.Add(col);
                     source.ForPivots.Add((col, pair.Name));
                 }
-                pair.Where = pair.Where is { } kept ? ExprParser.Parse($"({starts.Text}) and ({kept.Text})") : starts;
+                // (Which of the source's rows the pair keeps is asked of the source's rows: what its `where` says of its
+                // own columns, `where 終了 = empty`, by the names they have there. Its `sort` too.)
+                var there = made.Concat(ofEnds).Where(m => m.Item4 != null).ToDictionary(m => m.Item4!, m => m.Item1);
+                pair.Where = pair.Where is { } kept ? ExprParser.Parse($"({starts.Text}) and ({Renamed(kept.Text, there)})") : starts;
+                for (int i = 0; i < pair.Sort.Count; i++)
+                    if (there.TryGetValue(pair.Sort[i].Name, out var sorted)) pair.Sort[i] = (sorted, pair.Sort[i].Descending);
             }
             catch (SyntaxException ex)
             {
@@ -1865,6 +1881,15 @@ public static partial class BookParser
         var near = ExprParser.Parse($"if({left} = empty or {other} = empty, {left} = {other}, {left} - {other} <= ({within}) and {other} - {left} <= ({within}))");
         return new SameDecl(left, right, near, within, s);
     }
+
+    /// <summary>The name a column goes by in the source, which a pair or a pivot has it calculate for it (ColDecl.As): `ジョブ_開始`.</summary>
+    internal static string Made(string maker, string name) => $"{maker}_{name}";
+
+    // A formula's text with some names said by others, where they stand alone (not in a text, not after a point, not as
+    // the name of a function): what a pair or a pivot says of its source's rows by the names of its own columns.
+    static string Renamed(string text, IReadOnlyDictionary<string, string> names) => names.Count == 0 ? text
+        : System.Text.RegularExpressions.Regex.Replace(text, @"""(?:[^""]|"""")*""|(?<![\p{L}\p{Nd}_.])([\p{L}_][\p{L}\p{Nd}_]*)(?![\p{L}\p{Nd}_]|\s*\()",
+            m => m.Groups[1].Success && names.TryGetValue(m.Groups[1].Value, out var other) ? other : m.Value);
 
     // `mark` under a table: by a condition, or rows named by their key.
     static MarkDecl Mark(string rest, Statement s)
