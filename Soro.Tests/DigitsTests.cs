@@ -75,7 +75,7 @@ public class DigitsTests
     [InlineData(102.4, 15.5, "102 ± 16")]
     public void The_uncertainty_has_two_significant_figures_and_the_number_its_places(double value, double error, string said)
     {
-        var (both, wrong) = Workbook.PlusMinus(new NumberValue((decimal)value, Unit.None), new NumberValue((decimal)error, Unit.None));
+        var (both, wrong) = Workbook.PlusMinus(new NumberValue(Workbook.OfDouble(value), Unit.None), new NumberValue(Workbook.OfDouble(error), Unit.None));
         Assert.Null(wrong);
         Assert.Equal(said, both);
     }

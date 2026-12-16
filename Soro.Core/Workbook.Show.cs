@@ -551,7 +551,7 @@ public sealed partial class Workbook
             double rough = (most - least) / (Math.Ceiling(Math.Log2(Math.Max(read.Count, 1))) + 1);
             if (rough <= 0) rough = Math.Max(Math.Abs(most), 1) / 10;
             double power = Math.Pow(10, Math.Floor(Math.Log10(rough)));
-            width = (decimal)new[] { 1, 2, 5, 10 }.Select(m => m * power).First(s => s >= rough * 0.999999);
+            width = OfDouble(new[] { 1, 2, 5, 10 }.Select(m => m * power).First(s => s >= rough * 0.999999));
         }
         long Bin(decimal at) => (long)Math.Floor(at / width);
         long first = read.Count == 0 ? 0 : Bin(read.Min(p => p.At)), last = read.Count == 0 ? 0 : Bin(read.Max(p => p.At));

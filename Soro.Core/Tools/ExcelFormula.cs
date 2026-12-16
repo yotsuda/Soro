@@ -86,7 +86,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     /// <summary>A length of time as a number in a unit of time (s, ms, min, h, d); anything else as it is.</summary>
     public static Value InUnit(Value v, Unit unit) =>
-        v is SpanValue span && Workbook.SecondsPer(unit) is { } per ? new NumberValue((decimal)(span.S.Ticks / (double)TimeSpan.TicksPerSecond / (double)per), unit) : v;
+        v is SpanValue span && Workbook.SecondsPer(unit) is { } per ? new NumberValue(Workbook.OfDouble(span.S.Ticks / (double)TimeSpan.TicksPerSecond / (double)per), unit) : v;
 
     readonly Dictionary<(TableData, Column), (Time Kind, decimal Per, Unit? Counted)> _holds = [];
 

@@ -154,7 +154,11 @@ public static class CallRecord
         {
             try
             {
-                await using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read);
+                // (Alone while it writes. On Windows another may read it meanwhile and none write. Elsewhere the runtime
+                // holds a file by a lock that only `None` makes exclusive: with `Read`, two servers both wrote from where
+                // the end was when each opened, one over the other, and lines were lost (the tests of the CI on Linux and
+                // macOS: 182 lines of 320). DESIGN.md §11.250.)
+                await using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None);
                 await stream.WriteAsync(line, cancel);
                 stream.Flush(true);
                 return;

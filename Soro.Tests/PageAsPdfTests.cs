@@ -72,9 +72,9 @@ public class PageAsPdfTests
     {
         var dir = TestDirs.New();
         string book = Path.Combine(dir, "b.soro");
-        if (PageHtml.Browser() is not { } browser) return;      // (A machine without Edge, Chrome or Chromium: the CI's Linux.)
-        var (pdf, error) = PageHtml.Print(PageHtml.Of(new Workbook(Book, dir), "報告", "# 報告\n\n合計は 8。\n", null, new System.Text.RegularExpressions.Regex("^$")), browser);
-        Assert.Null(error);
+        if (PageHtml.Browser() == null) return;      // (A machine without Edge, Chrome or Chromium.)
+        var (pdf, error) = PageHtml.Print(PageHtml.Of(new Workbook(Book, dir), "報告", "# 報告\n\n合計は 8。\n", null, new System.Text.RegularExpressions.Regex("^$")));
+        Assert.True(error == null, error);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf!, 0, 4));
 
         var written = TabExport.Write(new Workbook(Book, dir), book, "報告", Path.Combine(dir, "報告.pdf"));
@@ -89,7 +89,7 @@ public class PageAsPdfTests
     {
         // (A picture written in a page's text, at an address that listens: the browser that prints is not to ask it. A page
         // that went out would tell the address it was printed, and what it is named. DESIGN.md §11.227.)
-        if (PageHtml.Browser() is not { } browser) return;
+        if (PageHtml.Browser() == null) return;
         var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         try
@@ -99,8 +99,8 @@ public class PageAsPdfTests
             string markdown = $"# 報告\n\n![図](http://127.0.0.1:{port}/seen.png)\n\n<img src=\"http://127.0.0.1:{port}/raw.png\">\n";
             string html = PageHtml.Of(new Workbook(Book, dir), "報告", markdown, null, new System.Text.RegularExpressions.Regex("^$"));
             Assert.Contains("Content-Security-Policy", html);
-            var (pdf, error) = PageHtml.Print(html, browser);
-            Assert.Null(error);
+            var (pdf, error) = PageHtml.Print(html);
+            Assert.True(error == null, error);
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf!, 0, 4));
             Assert.False(listener.Pending(), "the browser that printed the page asked the address in its text");
         }

@@ -32,7 +32,30 @@ public class UnitsAndRowsTests
     {
         var wb = Book($"value v = {formula}\n");
         Assert.Empty(wb.Diagnostics);
-        Is((decimal)n, unit, V(wb, "v"));
+        Is(Workbook.OfDouble(n), unit, V(wb, "v"));
+    }
+
+    // A number worked out in binary comes back to the 15 digits it tells, by Soro's own rounding: the runtime's cast
+    // gives 0.2 on .NET 10 and 0.2000000000000000111… on .NET 11, where the tests of the CI run (DESIGN.md §11.250).
+    [Theory]
+    [InlineData(0.2, "0.2")]
+    [InlineData(0.1 + 0.2, "0.3")]
+    [InlineData(0.003, "0.003")]
+    [InlineData(1.0 / 3, "0.333333333333333")]
+    [InlineData(-2.5, "-2.5")]
+    [InlineData(123456789012345, "123456789012345")]
+    [InlineData(1234567890123456789.0, "1234567890123460000")]
+    [InlineData(1.5e-20, "0.000000000000000000015")]
+    [InlineData(0, "0")]
+    public void A_number_worked_out_in_binary_is_a_number_of_15_digits_on_any_runtime(double d, string written)
+    {
+        Assert.Equal(written, Workbook.OfDouble(d).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Throws<OverflowException>(() => Workbook.OfDouble(1e30));
+        Assert.Throws<OverflowException>(() => Workbook.OfDouble(double.NaN));
+        var wb = Book("value 根 = sqrt(0.04)\nvalue 三乗根 = 8 ^ (1 / 3)\ncheck 根 = 0.2\n");
+        Assert.Empty(wb.Diagnostics);
+        Is(0.2m, "", V(wb, "根"));
+        Is(2m, "", V(wb, "三乗根"));
     }
 
     [Theory]

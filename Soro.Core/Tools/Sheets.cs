@@ -703,7 +703,7 @@ public static partial class Sheets
     {
         if (number == 0) return "0";
         if (Math.Abs(number) is var size && (size >= 7.9e27 || size < 1e-15)) return number.ToString("R", CultureInfo.InvariantCulture);
-        return ((decimal)number).ToString("0.############################", CultureInfo.InvariantCulture);
+        return Workbook.OfDouble(number).ToString("0.############################", CultureInfo.InvariantCulture);
     }
 
     // The day a serial number of Excel is (1 is 1900-01-01; Excel counts a 1900-02-29 that was not, so a day before

@@ -36,6 +36,15 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   table with no column `at`: the place of the row that asks) written in a column went over the rows of the table for
   every row: 6,000 rows took three minutes, and a book whose column of times `at` was renamed did not end. The rows
   are found by their times in order, as after a time: half a second.
+- `[books]` **On a machine with .NET 11, a book gave other answers.** Soro runs on the newest .NET a machine has,
+  and .NET 11 turns a number worked out in binary into every digit of it, where .NET 10 rounds to 15: `sqrt(0.04)`
+  was 0.2000000000000000111…, so `check s = stdev(t.L)` did not hold there. A root, a power that is no whole number,
+  `exp`, `ln`, `log10`, `stdev` and `var`, a number of a cell of Excel and what `solve` writes are rounded to 15
+  digits by Soro itself, the same on every runtime.
+- `[mcp]` On Linux and macOS, the record of what reached an AI (`SORO_MCP_RECORD`) lost lines when several servers
+  wrote to the file of one day at once: one wrote over the other's. Each has the file alone while it writes.
+- `[books]` A page as PDF: a browser that is installed and cannot print (an Edge on Linux that ends at once) is
+  passed over for the next one found, and when none prints, what each said is told.
 - `[charts]` A line, an area or a scatter over days, times or months is drawn where each is in time: a day with no
   row is a gap as wide as it is (it was drawn as the next day), and the bottom is marked in steps of time (hours,
   days, weeks, months, years) when there are more than 12. Bars stay one beside the next.

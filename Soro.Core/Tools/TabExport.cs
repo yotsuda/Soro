@@ -95,8 +95,7 @@ public static class TabExport
                 string html = PageHtml.Of(book, page.Name, markdown, painter, ChartLine);
                 if (made == ".pdf")
                 {
-                    if (PageHtml.Browser() is not { } browser) return new Written(null, Error: PageHtml.NoBrowser);
-                    var (pdf, error) = PageHtml.Print(html, browser);
+                    var (pdf, error) = PageHtml.Print(html);
                     if (pdf == null) return new Written(null, Error: error);
                     Exported.Write(path, stream => stream.Write(pdf));
                 }

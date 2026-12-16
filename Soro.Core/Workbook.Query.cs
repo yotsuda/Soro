@@ -1566,7 +1566,7 @@ public sealed partial class Workbook
             var (read, ofRest) = ChartRead(drawn, MaxQuotedRows);
             foreach (int i in read)
                 numbers.Append("| ").Append(Plain(drawn.Categories[i])).Append(" | ")
-                    .AppendJoin(" | ", drawn.Series.Select(s => s.Values[i] is { } v ? Plain(Format(new NumberValue((decimal)v, Unit.None)).Trim()) : "")).Append(" |\n");
+                    .AppendJoin(" | ", drawn.Series.Select(s => s.Values[i] is { } v ? Plain(Format(new NumberValue(OfDouble(v), Unit.None)).Trim()) : "")).Append(" |\n");
             if (ofRest != null) numbers.Append($"\n*… {Plain(ofRest)}*\n");
             return numbers.Append('\n').ToString();
         }

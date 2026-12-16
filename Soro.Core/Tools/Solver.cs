@@ -133,7 +133,7 @@ public static class Solver
     static string Written(double number, NumberLit like, int digits)
     {
         if (like.Percent) number *= 100;
-        decimal rounded = number == 0 ? 0 : Math.Round((decimal)number, Math.Clamp(digits - 1 - (int)Math.Floor(Math.Log10(Math.Abs(number))), 0, 14));
+        decimal rounded = number == 0 ? 0 : Math.Round(Workbook.OfDouble(number), Math.Clamp(digits - 1 - (int)Math.Floor(Math.Log10(Math.Abs(number))), 0, 14));
         string text = rounded.ToString("0.############", CultureInfo.InvariantCulture);
         return text + (like.Percent ? "%" : like.Unit.IsNone ? "" : like.Unit.ToString());
     }

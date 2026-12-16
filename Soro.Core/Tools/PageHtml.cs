@@ -68,9 +68,12 @@ public static class PageHtml
 
     /// <summary>The browser that prints to PDF: `SORO_BROWSER` when it names one, else Edge, Chrome or Chromium where they are
     /// put by their installers. Null: none here.</summary>
-    public static string? Browser()
+    public static string? Browser() => Browsers().FirstOrDefault();
+
+    /// <summary>The browsers of the machine that may print, the first to be tried first; `SORO_BROWSER` alone when it names one.</summary>
+    public static IReadOnlyList<string> Browsers()
     {
-        if (Environment.GetEnvironmentVariable("SORO_BROWSER") is { Length: > 0 } named) return File.Exists(named) ? named : null;
+        if (Environment.GetEnvironmentVariable("SORO_BROWSER") is { Length: > 0 } named) return File.Exists(named) ? [named] : [];
         var places = new List<string>();
         if (OperatingSystem.IsWindows())
         {
@@ -95,7 +98,7 @@ public static class PageHtml
             foreach (var name in new[] { "microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser" })
                 places.AddRange(path.Select(dir => Path.Combine(dir, name)));
         }
-        return places.FirstOrDefault(File.Exists);
+        return [.. places.Where(File.Exists)];
     }
 
     /// <summary>The words said when no browser is found to print with.</summary>
@@ -103,7 +106,23 @@ public static class PageHtml
 
     /// <summary>The PDF of <paramref name="html"/>, printed by <paramref name="browser"/> headless, in a profile of its own (a
     /// browser the user has open is not touched). Its bytes, or why there are none.</summary>
-    public static (byte[]? Pdf, string? Error) Print(string html, string browser, TimeSpan? wait = null)
+    public static (byte[]? Pdf, string? Error) Print(string html, TimeSpan? wait = null)
+    {
+        // (One that is installed and cannot print — an Edge on Linux that may not make its sandbox, which ends at once —
+        // is no reason to have no PDF where another can: each in turn, and what each said when none could.)
+        var browsers = Browsers();
+        if (browsers.Count == 0) return (null, NoBrowser);
+        var said = new List<string>();
+        foreach (var browser in browsers)
+        {
+            var (pdf, error) = Print(html, browser, wait);
+            if (pdf != null) return (pdf, null);
+            said.Add(error ?? $"{Path.GetFileName(browser)} wrote no PDF.");
+        }
+        return (null, string.Join(" ", said));
+    }
+
+    static (byte[]? Pdf, string? Error) Print(string html, string browser, TimeSpan? wait)
     {
         string folder = Path.Combine(Path.GetTempPath(), "soro-pdf-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(folder);

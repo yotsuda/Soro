@@ -1034,14 +1034,30 @@ public sealed partial class Workbook
         if (to == 0.5m) return Root(x);
         double d = Math.Pow((double)x, (double)to);
         if (double.IsNaN(d) || double.IsInfinity(d)) throw new OverflowException();
-        return (decimal)d;
+        return OfDouble(d);
+    }
+
+    /// <summary>
+    /// A number worked out in binary (a root, a power, a logarithm, what Excel holds) as a number of the book: to the 15
+    /// digits such a number tells, so that the root of 0.04 is 0.2. Not the runtime's own `(decimal)d`: .NET 10 rounds to
+    /// 15 digits, .NET 11 gives every digit of the binary number (0.2000000000000000111…), and Soro runs on the newest
+    /// runtime the machine has, so the same book gave other answers there (the tests of the CI, DESIGN.md §11.250).
+    /// What is too large for a number, or none, throws <see cref="OverflowException"/>, as the cast does.
+    /// </summary>
+    internal static decimal OfDouble(double d)
+    {
+        if (!double.IsFinite(d)) throw new OverflowException();
+        // (A whole number of 15 digits or fewer is itself.)
+        if (Math.Abs(d) < 1e15 && d == Math.Truncate(d)) return (long)d;
+        // (Its 15 digits as it is written, read as a number; the zeros at their end let go.)
+        return decimal.Parse(d.ToString("E14", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) / 1.0000000000000000000000000000m;
     }
 
     /// <summary>The square root of a number that is not less than nothing: to every digit a number holds, and exactly where it has one (the root of 6.25 is 2.5).</summary>
     internal static decimal Root(decimal n)
     {
         if (n <= 0) return 0;
-        decimal r = (decimal)Math.Sqrt((double)n);
+        decimal r = OfDouble(Math.Sqrt((double)n));
         if (r == 0) return 0;
         for (int i = 0; i < 3; i++) r = (r + n / r) / 2;
         decimal near = Math.Round(r, 13);
@@ -2619,7 +2635,7 @@ public sealed partial class Workbook
                 if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"{c.Name} takes a plain number, but '{Text(0)}' is {Kind(v)}: divide it by one of its unit first");
                 if (c.Name != "exp" && n.N <= 0) return Err("SR304", $"'{Text(0)}' is {(n.N == 0 ? "zero" : $"less than nothing ({Plain(n.N)})")}, and has no logarithm");
                 double d = c.Name switch { "exp" => Math.Exp((double)n.N), "ln" => Math.Log((double)n.N), _ => Math.Log10((double)n.N) };
-                try { return new NumberValue((decimal)d, Unit.None); }
+                try { return new NumberValue(OfDouble(d), Unit.None); }
                 catch (OverflowException) { return Err("SR303", $"'{c.Name}({Text(0)})' is too large a number"); }
             }
             // When the files the book reads were last written (the last of them): what its numbers are as of, a log
@@ -4067,7 +4083,7 @@ public sealed partial class Workbook
                     // A variance is in the unit squared (m2 of a column in m), so that its root is in the unit again and a
                     // covariance over two deviations is a plain number. A deviation is in the unit. (It was a plain number,
                     // "no unit anyone reads": with `sqrt`, a correlation came out in m. DESIGN.md §11.185.)
-                    return name is "var" or "varp" ? new NumberValue((decimal)variance, unit.Power(2) ?? Unit.None) : new NumberValue((decimal)Math.Sqrt(variance), unit, percent);
+                    return name is "var" or "varp" ? new NumberValue(OfDouble(variance), unit.Power(2) ?? Unit.None) : new NumberValue(OfDouble(Math.Sqrt(variance)), unit, percent);
                 }
                 catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
             }

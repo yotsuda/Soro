@@ -342,11 +342,14 @@ public class LogReadingTests
         Assert.Equal("Status:404 in 9ms", wb.Format(wb.GetCell(wb.FindTable("t")!, 0, wb.FindTable("t")!.Find("n")!)));
         var dir = RobotBelow();
         bool Warned(string zone) => new Workbook(RobotRest + Studio + $"  zone {zone}\ntable u from r, s\n  col 時刻\n", dir).Diagnostics.Any(d => d.Code == "SR228");
-        // (The robot writes +09:00. `local` on a machine of that zone is the same; on one of another (the machines of
-        // the CI are in UTC) the two zones are both known, and the times are moved to stand in one: nothing to warn of
-        // either way, since DESIGN.md §11.149. Before it, two zones were a warning, and this test asked for one there.)
-        Assert.False(Warned("local"));
+        // (The robot writes +09:00. In `u` the two zones are both known, and the times are moved to stand in one: nothing
+        // to warn of there, since DESIGN.md §11.149. But the book says no zone, and `r` and `s` are two tables whose
+        // clocks are apart when the other's zone is another: a row of the one held against the rows of the other is
+        // hours off, and that is said (§11.178). So `local` is quiet on a machine of +09:00, and said on one of another
+        // zone: the machines of the CI are in UTC, where this test asked for no warning and was red.)
         Assert.False(Warned("+09:00"));
+        Assert.True(Warned("+00:00"));
+        Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 3, 11, 0, 0)) != TimeSpan.FromHours(9), Warned("local"));
         // A source with no zone said beside one that writes its own: still told.
         Assert.Contains(new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n", dir).Diagnostics, d => d.Code == "SR228");
     }
