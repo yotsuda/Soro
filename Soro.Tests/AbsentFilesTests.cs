@@ -49,6 +49,22 @@ public class AbsentFilesTests
         Assert.False(Assert.Single(there.Checks).Passed);
     }
 
+    // "None of them after that line" of a log the case has not, and of rows a condition keeps none of today: the count
+    // is nought. A table of no rows had no column of times, and `after` was a mistake there.
+    [Fact]
+    public void A_table_of_no_rows_has_the_column_of_times_the_book_says()
+    {
+        var wb = new Workbook(string.Format(Reading, "?")
+            + "table 致命 from svc\n  where 重さ = \"Fatal\"\n"
+            + "check count(app where 失敗 after first(svc)) = 0\n"
+            + "check count(jobs where message has \"x\" before last(svc)) = 0\n"
+            + "check count(致命 around first(svc).時刻 within 1min) = 0\n"
+            + "check count(全体 where 元 = \"app\" after first(svc)) = 0\n", Folder());
+        Assert.Empty(wb.Diagnostics);
+        Assert.All(wb.Checks, c => Assert.True(c.Passed));
+        Assert.Contains("app: no rows", Asked(wb, "app overview"));
+    }
+
     // Without the `?` it is a mistake, said once, with the `?` to write: a pattern mistyped is not taken for no rows.
     [Fact]
     public void A_table_that_finds_no_file_is_a_mistake_said_once()

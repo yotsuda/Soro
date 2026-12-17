@@ -16,6 +16,9 @@ the largest is `largest(…)`, and a time takes its zone.
   taken for no rows), said once: it has the columns its own lines name (a `format`'s, `names`, each `col NAME :
   TYPE`), so what reads them is of no rows and no error of its own. One kind of log missing was an error of every
   formula that read a column of it.
+- `[books]` **A table of no rows has the column of times the book says**: `count(fatal after 印) = 0` was an error, "no
+  column of times", on the day no row was fatal (the column was found by reading a cell). It is the one typed a
+  time, the one a `format` reads as a time, or the one of the name the table it is made from has.
 - `[books]` **After a row of a pair until its next begins**: `after ROW to next` is the time from when a job was over
   until the next of its pair begins, the rest of `during ROW to next` after `during ROW`; of one that did not end
   there is none. A timeout written after a job had ended and one written while a job ran stood in one column.

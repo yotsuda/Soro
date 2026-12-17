@@ -228,7 +228,27 @@ public sealed partial class Workbook
         // (A column that itself asks for the table's time, `after`, `before` or `during` in its formula, last: it is no
         // column to tell them by, and read first it would be told there is none before the others were looked at.)
         static bool Asks(Column c) => c.Decl?.Formula is { } formula && AsksTime().IsMatch(formula.Text);
-        return t.Columns.FirstOrDefault(c => !Asks(c) && Times(c)) ?? t.Columns.FirstOrDefault(c => Asks(c) && Times(c));
+        var found = t.Columns.FirstOrDefault(c => !Asks(c) && Times(c)) ?? t.Columns.FirstOrDefault(c => Asks(c) && Times(c));
+        return found != null || t.RowCount > 0 ? found : TimeSaid(t);
+    }
+
+    // The column of times of a table of no rows, where no cell tells: by what the book says of it. A column typed a
+    // time (`col timeStamp : datetime`), the one a `format` reads as one (`{時刻:datetime}`, `{時刻:time}`), and of a
+    // table made from others, the column by the name theirs has. (A table of no rows had none, and `count(robot where …
+    // after 印)` was a mistake, "no column of times", on the day the log held no such line and in the case that had no
+    // such log: where the count is nought. DESIGN.md §11.283.)
+    Column? TimeSaid(TableData t)
+    {
+        if (t.Columns.FirstOrDefault(c => c.Type.Kind == TypeKind.DateTime) is { } typed) return typed;
+        foreach (var line in t.Decl.Shape)
+            if (line.Text.TrimStart().StartsWith("format ", StringComparison.Ordinal)
+                && Regex.Match(line.Text, @"\{([\p{L}_][\p{L}\p{Nd}_]*):(?:datetime|time)\b") is { Success: true } read && t.Find(read.Groups[1].Value) is { } formatted) return formatted;
+        var from = new List<string>();
+        if (t.Decl.SourceTable is { } source) from.Add(source);
+        from.AddRange(t.Decl.Parts.Where(p => !p.IsFile).Select(p => p.Source));
+        foreach (var name in from)
+            if (_tables.TryGetValue(name, out var of) && !ReferenceEquals(of, t) && TimeOf(of) is { } theirs && t.Find(theirs.Name) is { } same) return same;
+        return null;
     }
 
     [GeneratedRegex(@"\b(after|before|during|around)\b|\bat\s+[\p{L}\p{Nd}_(]")]
