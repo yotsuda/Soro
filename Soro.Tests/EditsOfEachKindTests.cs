@@ -35,7 +35,7 @@ public class EditsOfEachKindTests
 
         {{ items }}
 
-        {{ check sum(byMonth.total) = sum(items.amount) }} and {{ check "prices" }}
+        {{ check sum(byMonth.total) = sum(items.amount) }} and {{ check prices }}
         ```
 
         value rate = 10%
@@ -63,7 +63,7 @@ public class EditsOfEachKindTests
           col running = cumsum(qty)
           col share = amount / sum(amount) : %
           total qty, amount
-          check "prices" price > 0
+          check prices "prices" price > 0
           warn qty < 5
           mark where price >= 250
 
@@ -436,9 +436,9 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Checks_put_in_changed_and_taken_out(string how) =>
         Start(how)
-            .Book("check \"prices\" price > 0", "check \"prices\" price > 100").Says("SR401")
-            .Book("check \"prices\" price > 100", "warn \"prices\" price > 100")
-            .Book("warn \"prices\" price > 100", "check \"prices\" price > 0").SaysNo("SR401")
+            .Book("check prices \"prices\" price > 0", "check prices \"prices\" price > 100").Says("SR401")
+            .Book("check prices \"prices\" price > 100", "warn prices \"prices\" price > 100")
+            .Book("warn prices \"prices\" price > 100", "check prices \"prices\" price > 0").SaysNo("SR401")
             .Book("check count(picked.id) <= count(items.id)", "check count(picked.id) > count(items.id)").Says("SR401")
             .Book("check count(picked.id) > count(items.id)", "")
             .File("items.csv", "a,120,5", "a,0,5").Says("SR401")                        // the data fails a check: the page's ✗ follows
@@ -467,7 +467,7 @@ public class EditsOfEachKindTests
             edited.Book(was, now);
             // (But for what a text quotes, asked for when the preview is shown, and the looks of a reader: taken, not made.)
             // (And but for a claim of a check by its name, asked of the checks in every version.)
-            Assert.Empty(Equivalence.Remade(before, edited.Now).Where(unit => !unit.Contains("look") && !unit.Contains("Of = check \"prices\"")));
+            Assert.Empty(Equivalence.Remade(before, edited.Now).Where(unit => !unit.Contains("look") && !unit.Contains("Of = check prices")));
         }
         edited.Back();
     }
@@ -682,13 +682,13 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Values_under_a_scenario_and_a_test(string how) =>
         Start(how)
-            .Book("check sum(byMonth.total)", "scenario dear\n  rate = 50%\n\ntest \"taxed\"\n  given\n    rate = 100%\n  expect\n    sum(items.taxed) = sum(items.amount) * 2\n\ncheck sum(byMonth.total)")
+            .Book("check sum(byMonth.total)", "scenario dear\n  given rate = 50%\n\ntest \"taxed\"\n  given rate = 100%\n  expect sum(items.taxed) = sum(items.amount) * 2\n\ncheck sum(byMonth.total)")
             .Is("items", 0, "taxed", "220")                                                     // the book itself as it was
             .Book("rate = 50%", "rate = 20%")
             .Book("value rate = 10%", "value rate = 30%")
             .File("items.csv", "a,120,5", "a,130,5")
-            .Book("    sum(items.taxed) = sum(items.amount) * 2", "    sum(items.taxed) = sum(items.amount) * 3")
-            .Book("scenario dear\n  rate = 20%\n", "")
+            .Book("  expect sum(items.taxed) = sum(items.amount) * 2", "  expect sum(items.taxed) = sum(items.amount) * 3")
+            .Book("scenario dear\n  given rate = 20%\n", "")
             .Back();
 
     [Theory, MemberData(nameof(Hows))]
@@ -704,8 +704,7 @@ public class EditsOfEachKindTests
 
             solve even
               vary price
-              subject to
-                income = cost
+              subject to income = cost
             """, ("sales.csv", "day,qty\n1,5\n2,5\n")).Clean()
             .Book("value price = 12", "value price = 10")                                       // as solved: 10 * 10 = 100
             .File("sales.csv", "2,5", "2,15")                                                   // the data moves: the condition holds no more

@@ -163,12 +163,13 @@ public class ThirtyEighthTimeTests
         string book = Table + "check 全部 \"どの行も Initialising client で始まる\" count(c where not 内容 starts \"Initialising client\") = 0\n"
             + "check 一つ \"Cubase16 は 1 行だけ\" count(c where 内容 has \"Cubase16\") = 1\n";
         var wb = new Workbook(book, Dir());
-        Assert.Equal("✓, 0 件 ✓, ✓", wb.Embed("{{ check 全部 }}, {{ check 全部 show \"件\" }}, {{ check \"どの行も Initialising client で始まる\" }}").Trim());
+        Assert.Equal("✓, 0 件 ✓", wb.Embed("{{ check 全部 }}, {{ check 全部 show \"件\" }}").Trim());
         Assert.Equal("✗, 5 ✗", wb.Embed("{{ check 一つ }}, {{ check 一つ show }}").Trim());
         // (The finding says it by its label, as before; the name is the book's own word for it.)
         Assert.Contains(wb.Diagnostics, d => d.Message.Contains("\"Cubase16 は 1 行だけ\"") && d.Message.Contains("does not hold"));
         // A label a letter off: the labels there are.
-        Assert.Contains("(there are: \"どの行も Initialising client で始まる\", \"Cubase16 は 1 行だけ\")", wb.Embed("{{ check \"どの行も Initialising client\" }}"));
+        // (By its name, the one way: its label in its place is told the name.)
+        Assert.Contains("a check of the book is said by its name: {{ check 全部 }}", wb.Embed("{{ check \"どの行も Initialising client で始まる\" }}"));
         // A name alone before a formula is the formula's first word, as it was; so is a value that is true or false.
         var plain = new Workbook("value 良い = 1 = 1\ncheck 良い\ncheck not \"a\" = \"b\"\n", Dir());
         NoErrors(plain);

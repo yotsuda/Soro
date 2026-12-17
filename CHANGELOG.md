@@ -10,6 +10,18 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **Three more things are written one way** (a book that wrote the other is told the one). Under a
+  `scenario`, a `test` and a `solve` every line begins with its word, as every line of a book: `given 売上 = 1200万円`
+  under a scenario and under a test alike (a scenario's values had no word, a test's stood under a `given` alone),
+  `expect 利益 = 200万円`, `subject to 総費用 <= 450万円`, a line for each; `given`, `expect` and `subject to` alone,
+  with their lines further in, are refused. A check of the book is said in a page by its name, `{{ check 終わる }}`,
+  not by its label. And how a time is written is said after `datetime` wherever a time is read: of a column of a file
+  too, `col 日時 : datetime "M/d/yyyy h:mm:ss tt"` (and `: date "dd.MM.yyyy"`), the column itself then a time, with no
+  second column made of it; and a count from 1970 in a `format` too, `{時刻:datetime unixms}`.
+- `[books]` **A test expects any condition**, as a `check` says one: `expect 判定 = "合格"`, `expect all(明細, 金額 >
+  0円)`. Two numbers alone were compared, and `<` as `<=`: a test that expected less passed on the same.
+- `[tools]` `soro_inspectFile` and `soro inspect` say of a column of a CSV file whose times or days are written
+  another way (`12/17/2026 9:05:00 AM`, `17.12.2026`) how they are written, and the start they give types it so.
 - `[books]` **Four more things are written one way** (a book that wrote the other is told the one): the line a
   section of a log starts with is `start "…"`, as a pair's rows `start` and a run has its `runStart` (it was `begin`);
   what a chart says of itself is in quotes, `title "検量線"`, `xlabel "濃度 / mg/L"`, `ylabel "…"` (read bare too

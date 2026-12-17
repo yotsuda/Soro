@@ -11,8 +11,17 @@ public enum TypeKind { Infer, Int, Number, Text, Date, Month, Bool, Percent, Uni
 /// </summary>
 public sealed record UnixTime(long Unit, TimeSpan Offset, bool Local);
 
+/// <summary>
+/// Of a column of a file whose times or days are written another way than Soro reads one by itself
+/// (`: datetime "M/d/yyyy h:mm:ss tt"`, `: date "dd.MM.yyyy"`): how, as a `format` says it after `datetime` and
+/// `datetime()` takes it. Of a way that writes its zone (`zzz`), the zone whose clock tells the moment, when the
+/// book says one (<paramref name="Offset"/>, or <paramref name="Local"/>: this machine's); none said: each time as
+/// its own clock shows it. DESIGN.md §11.286.
+/// </summary>
+public sealed record WrittenTime(string How, TimeSpan? Offset, bool Local);
+
 /// <summary>The declared type of a column: a basic type, a unit, or a table whose rows it names.</summary>
-public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null, UnixTime? Unix = null)
+public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null, UnixTime? Unix = null, WrittenTime? Written = null)
 {
     public static readonly ColType Infer = new(TypeKind.Infer);
 

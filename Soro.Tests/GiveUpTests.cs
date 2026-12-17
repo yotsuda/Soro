@@ -50,7 +50,7 @@ public class GiveUpTests
     // DESIGN.md §11.215.)
     static string HeavySolve(string dir) =>
         Heavy(dir, 200_000).Replace("col twice = amount * 2 + id", "col twice = amount * k + id")
-        + "value k = 1\nvalue t = sum(big.twice) * k\n\nsolve s\n  vary k\n  subject to\n    t = 123456789012\n";
+        + "value k = 1\nvalue t = sum(big.twice) * k\n\nsolve s\n  vary k\n  subject to t = 123456789012\n";
 
     [Fact]
     public void A_solve_that_is_told_to_stop_stops_within_a_moment_and_writes_nothing()

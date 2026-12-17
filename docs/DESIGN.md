@@ -10246,3 +10246,45 @@ Soro-Lab の `trials/r55_20261217`（`tasks:logs`・`tasks:logs2` だけ、以�
 
 **確かめたこと**: `OneWayOfWritingTests` に 1 件（節の `start`、古い語の断り、対の書き方との取り違え）、`ChartPlacesTests` に 2 行、`ChartHistTests`・`LogReadingTests` に 1 行ずつ。全テストは HANDOFF の「いま」。
 
+### 11.286 残りの文法をコードの側から: scenario・test・solve の行、ページの check の名指し、時刻の書かれ方（2026-12-17）
+
+利用者（7 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい」。§11.285 が「まだ頭から読んでいない所」と残した 4 つを読んだ: scenario・test・solve の行（`BookParser` の枝、`ValueSet`・`RowsSet`・`SolveCondition`）、問いの文法の残り（`Showing`・`Kept`・`Around`・`GroupParts`・`WholeRow`）、ページの `{{ }}`（`QuotedText`）、`format` の中の文法（`PatternRows.FromFormat`・`Stamped`）。拾ったのは 3 つと、そこから出た 1 つ。
+
+**決まり 1: scenario・test・solve の下も、どの行も言葉で始まる 1 行**。手引きの 2 章は「A keyword starts every line」と言うのに、この 3 つのブロックだけが違った。
+- 前: scenario の値は言葉なしの `売上 = 1200万円`。test の値は `given` の下に字下げして `売上 = …`、または同じ行に `given 売上 = …`（2 通り）。`expect`・`subject to` も、頭だけの行＋字下げした行と、同じ行の 2 通り。「与える値」という同じものが、scenario と test で形が違い、test の中でも 2 通りあった。パーサーは字下げの深さ（`indent > 2`）と「いまどの頭の下か」（`test.Part`・`solve.Subject`）で読み分けていた。
+- 今: `given 売上 = 1200万円`（scenario でも test でも同じ行）、`given 表 show 列, 列` とその下の `- a, b`、`expect 条件`、`subject to 条件`。1 行に 1 つ、行ごとに言葉。字下げの深さは読み分けに使わない。
+- 頭だけの `given`・`expect`・`subject to` と、言葉なしの `名前 = 値` は断り、その行の書き方を言う（`Write: given 売上 = 1円`、`Write: expect 利益 = 0円`、`Write: subject to a <= 5`）。頭だけの行の下の行にも、どの言葉を付けるかを言えるよう、最後に見た「頭だけの言葉」だけを覚える（`TestDecl.Alone`・`SolveDecl.Alone`: 読み方には使わない、断りの文のため）。
+- `given` を選んだ訳: `value 売上 = …`（余白と同じ行）にする案は、シナリオの中で新しい値を作れるように読める。`given` は test で前から読めた形で、「この場合はこう与える」と読める。scenario と test の違いは `expect` があるかだけになった。
+- 見て、変えなかったもの: `- a, b` の行（表の行はどこでも `-` で始まる）、複数の元の表の `col` の下の `db = 日時`（元の名前が頭に立つ行。言葉を足すなら全体の設計）、`exclude none`、`vary`・`maximize`・`minimize`。
+
+**決まり 2: test が期待するのは、check と同じ「条件」**。`expect` は 2 つの数の比較しか取らず（`SolveCondition` を借りていた）、`<` は `<=` として読んでいた（solve の条件としては正しい: いくらでも近づける数。test では黙って違う意味: 「200 万円より小さい」が 200 万円で通った）。`expect 判定 = "合格"` や `expect all(明細, 金額 > 0円)` は「2 つの数を比べていない」と断られた。
+- 今: どんな条件でも（`Expectation`）。2 つの数の比較は今までどおり 1,000 万分の 1 の幅で比べる（手で計算した数を桁まで書けば合う）が、`<`・`>`・`!=` は書かれたとおり（`<` は `>=` でないこと。`Solver.Compares`）。それ以外は本の式として計算し、真偽でなければ SR253。外れたときは今までどおり両辺を言う。
+- **答えが変わる本**: `expect A < B`・`expect A > B` で、両辺が等しいもの（通っていた → 落ちる）。
+
+**決まり 3: ページが本の check を言うのは名前だけ**。`{{ check 終わる }}`（`check 終わる "ラベル" 式` の名前）と `{{ check "ラベル" }}`（ラベルを一字も違えず）の 2 通りがあった（§11.146 がラベルで作り、§11.166 が名前を足した）。ラベルの形は断り、その check に名前があれば `{{ check 名前 }}` を、無ければ名前の付け方を言う。ラベルは読む人に見せる文、名前は指すための語。
+
+**決まり 4: 時刻の書かれ方は、時刻を読む所のどこでも `datetime` の後ろに言う**。`format` は `{時刻:datetime MM/dd/yyyy HH:mm:ss}`、式は `datetime(t, "MM/dd/yyyy HH:mm:ss")`・`datetime(n, "unixms")` と言えるのに、ファイルの列の型は `: datetime unixms`・`: datetime unix` だけで、書き方（.NET の書式）は言えなかった。Soro が自分で読めない書き方の CSV の列（`12/17/2026 9:05:00 AM`: Excel やイベント ビューアーの書き出し）は、`col 時刻 = datetime(日時, "…")` と 2 つ目の列を作るしかなく、元の列は文字のまま残った。逆に `format` は 1970 年からの数を言えなかった。
+- 今、3 か所とも同じ 2 種類: 書式か、`unix`・`unixms`。
+  - 列の型: `col 日時 : datetime "M/d/yyyy h:mm:ss tt"`、`col 日 : date "dd.MM.yyyy"`。引用符の中（§11.285 の決まり 2: 行が言う文字は引用符の中。`unixms` は語なので裸のまま）。列そのものが時刻になる（表の時刻の列、`after`、ピボットの `rows 日 = 時刻.date`）。
+  - `format`・`pattern` の群: `{時刻:datetime unixms}`、`(?<時刻:datetime unix>\d+)`。
+- 作り: `ColType.Written`（`WrittenTime(How, Offset, Local)`）、`ParseData` が `PatternRows.Stamped`（`format` が時刻を読むのと同じ道）で Soro の書き方に直してから読む。書式がゾーンを書く（`zzz`）とき、本が `zone` を言っていればその時計で（`unixms` の列と同じ）、言っていなければ書かれたとおりの時計で。年の無い書式（`MMM d HH:mm:ss`）は列では断る（ログはファイルの日付から年を決めるが、CSV の列に決め手は無い）。日の無い書式、`datetime` で時の無い書式も断る。式の列に付けたら断って `datetime(…, "…")` を言う。引用符なしの `: datetime M/d/yyyy` は断って引用符つきを言う。
+- `format` の `unixms` は、読むときに UTC の時刻＋`+00:00` に直して作った CSV に書く（`Stamped`）。あとはゾーンつきの時刻と同じ道: 本の `zone` があればその時計、無ければ UTC の時計（列の型の `datetime unixms` と同じ答え）。
+- ゾーンの見張り（`Zoned`・`ZonesApart`: 生の文字を ISO として調べる）は、書式つきの列には掛けない（`Csv.cs` の `timed` から外した）。書式が `zzz` を持ち本が zone を言うときだけ、列の `Zones` を本の zone にする。
+- **`soro_inspectFile`・`soro inspect`**: CSV の文字の列の全部のセルが、よくある 1 つの書き方の時刻・日付なら、それを言い、下書きに `: datetime "…"`・`: date "…"` を書く（`Inspector.WrittenWay`: 月/日と日/月のどちらでも読めるときは月が先と読み、もう一方の書き方も添える。`format` の `OtherStamps` と同じ読み）。その列はキーの候補にしない。
+
+**読めなくなる本**: 言葉なしの scenario の行、頭だけの `given`・`expect`・`subject to` とその下の行、`{{ check "ラベル" }}`。どれも断りの文が今の書き方を言う。見本（`samples/scenarios/profit.soro`・`work.soro`、`samples/solve/plan.soro`）は書き直した。**黙って答えが変わる本**は、`expect` の `<`・`>` で両辺が等しいものだけ。
+
+**触るときの注意**: (1) scenario・test・solve の下に行を足すなら、言葉で始まる 1 行にする（頭＋字下げの形を足さない）。scenario と test が同じに読む行は `BookParser.Given` の 1 か所。(2) `Expectation` は `Left`・`Op`・`Right` を「書かれたとおり」持つ（`SolveCondition` は `<` を `<=` に直す: solve だけのもの）。(3) 時刻の書かれ方を取る所を足すなら、書式と `unix`・`unixms` の両方を取り、読むのは `PatternRows.Stamped`（書式）か `Workbook.FromUnix`（数）。列の型の文面（`ResolveType` の SR218）、`FromFormat` の `Of`、`pattern` の群の 3 か所が同じ語を言う。(4) `ColType` は record で `Written` も等しさに入る: 書式を変えた列は別の型。
+
+**見て、変えなかったもの**（次に揃えようとする前に読む。§11.284・§11.285 の同じ題の続き）:
+- 問いの `show` と `where` の順（`by` の前でどちらが先でも）、`by` の後ろの `where`（行の条件として読み、そう読んだと言う）: §11.113・§11.131 が決め、§11.285 でも見た。問いは対話で打つもので、SQL と KQL の両方の癖の人が打つ。断ると往復が 1 回増えるだけで、読み方は 1 つ（黙って違う意味にならない）。
+- 問いの `col 名前 = 式`（表に列を足して尋ねる: 窓の式は表全体の上）と `show 名前 = 式`（見せるだけ）: 別のもの。
+- 表の下の `show A, B*, *`（名前とパターン）と、問いの `show`（名前と式。パターンは無い）: 問いの `show` は式を取るので、`単価*数量` は掛け算。問いにパターンを入れると、同じ字が表の下ではパターン、問いでは積になる（黙って違う意味）。入れない。
+- `{{ check 式 show }}`・`show "件"` の `show`（後ろに列の並びが無い）: 「check して、見せる」。別の語（`with`・`as`）にしても、覚える語が増えるだけ。
+- `format` の中の波括弧 `{{`・`}}` と、ページの `\{{`: 前者は列の括弧を字として書く（括弧を 2 つ重ねる）、後者は引用の印を字として書く。別の場所の別の印。
+- `format` の列の型（`int`・`number`・`word`・`hex`・`text`・`level`・`time`）と列の型（`int`・`number`・`text`・`bool`・`%`・単位・表の名前）: 行の読み方（どこまでがその列か）と、値の種類。重なる語（`int`・`number`・`text`・`date`・`datetime`）は同じ意味。
+- 問いの `表 at FILE:LINE lines "…"`・`lines 10..20`・`context 25`: 1 つの行の中を見る 3 つの言い方で、互いに書き換えられない。
+- 複数の元の表の `col` の下の `db = 日時`・`A, B = 式`（言葉なしの行）: 元の名前が頭に立つ。`given` のような言葉を足す筋はあるが、`col` の下の行は「この列の、この元での式」で、行の頭の元の名前がその役をしている。次に見直す候補として残す。
+
+**確かめたこと**: `VariantsTests`（断りの文 7 通り、`expect` の条件 9 通り）、`SolverTests`（頭だけの `subject to`）、`OneWayOfWritingTests` に 2 件（列の型の書式・ゾーン・断り、`format` と `pattern` の `unixms`）、補完のテスト（scenario の下は `given`・`exclude none`、`given` の後ろに値と表）。既存のテストの本は、1 行の文字列は正規表現で機械的に、複数行のものは手で書き換えた。実物: `soro inspect` がイベント ビューアーの形の CSV に `col 時刻 from "Date and Time" : datetime "M/d/yyyy h:mm:ss tt"` を下書きし、その本で `after`・ピボット・check が通る（CLI）。全テストは HANDOFF の「いま」。
+

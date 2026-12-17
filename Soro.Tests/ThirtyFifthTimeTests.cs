@@ -44,10 +44,10 @@ public class ThirtyFifthTimeTests
     public void What_the_guide_of_logs_now_says_of_claims_and_of_how_many_different()
     {
         // (They were there, and the guide a session reads did not say them: `show` was proposed again, a count typed.)
-        string book = Edge + "check \"インストールはすべて 0x0\" count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) != \"0x0\") = 0\n";
+        string book = Edge + "check 成功 \"インストールはすべて 0x0\" count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) != \"0x0\") = 0\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
-        Assert.Equal("✓, 3 ✓ 行, 1 日", wb.Embed("{{ check \"インストールはすべて 0x0\" }}, {{ check count(edge) = 3 show }} 行, {{ countDistinct(edge.時刻.date) }} 日").Trim());
+        Assert.Equal("✓, 3 ✓ 行, 1 日", wb.Embed("{{ check 成功 }}, {{ check count(edge) = 3 show }} 行, {{ countDistinct(edge.時刻.date) }} 日").Trim());
         Assert.Matches(@"Updater:core\s+1\n", Asked(wb, book, "edge show 日数 = countDistinct(時刻.date) by 発信") + "\n");
         Assert.Matches(@"=> .?21624:18164", Asked(wb, book, "only((edge where 発信 = \"Updater:core\").スレッド)"));
     }

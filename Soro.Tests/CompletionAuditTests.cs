@@ -317,7 +317,7 @@ public class CompletionAuditTests
     [Fact]
     public async Task A_solve_is_shown_as_it_stands_solved_from_the_editor_and_completed_as_it_is_written()
     {
-        string book = "value price = 100\nvalue sold = 50\nvalue profit = price * sold - 8000\nvalue twice = price * 2\n\nsolve even\n  vary price\n  subject to\n    profit = 0\n";
+        string book = "value price = 100\nvalue sold = 50\nvalue profit = price * sold - 8000\nvalue twice = price * 2\n\nsolve even\n  vary price\n  subject to profit = 0\n";
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
         Server.Listen(a, a);
@@ -332,7 +332,7 @@ public class CompletionAuditTests
             .Select(lens => (Line: lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(), Title: lens.GetProperty("command").GetProperty("title").GetString(), Command: lens.GetProperty("command").GetProperty("command").GetString())).ToList();
         Assert.Contains((5, "✗ 1 of 1 conditions not met", ""), lenses);
         Assert.Contains((5, "Solve", "soro.solve"), lenses);
-        Assert.Contains((8, "✗ -3,000 = 0", ""), lenses);
+        Assert.Contains((7, "✗ -3,000 = 0", ""), lenses);
         // Solved: the line of the value, written anew.
         var solved = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/solve", new { uri, name = "even" });
         Assert.True(solved.GetProperty("ok").GetBoolean());
@@ -354,14 +354,14 @@ public class CompletionAuditTests
         Assert.Equal("price sold", await Offered(book + "solve more\n  vary "));
         Assert.Equal("sold", await Offered(book + "solve more\n  vary price, "));
         Assert.Contains("profit", (await Offered(book + "solve more\n  maximize ")).Split(' '));
-        Assert.Contains("twice", (await Offered(book + "solve more\n  subject to\n    ")).Split(' '));
-        Assert.Contains("sum", (await Offered(book + "solve more\n  subject to\n    profit <= ")).Split(' '));
+        Assert.Contains("twice", (await Offered(book + "solve more\n  subject to ")).Split(' '));
+        Assert.Contains("sum", (await Offered(book + "solve more\n  subject to profit <= ")).Split(' '));
     }
 
     [Fact]
     public async Task Scenarios_and_tests_are_shown_over_their_lines_and_completed_as_they_are_written()
     {
-        string book = "value sales = 1000\nvalue rate = 0.6\nvalue profit = sales * (1 - rate) - 200\n\nscenario good\n  sales = 1200\n\ntest the profit\n  given\n    sales = 1000\n  expect\n    profit = 300\n";
+        string book = "value sales = 1000\nvalue rate = 0.6\nvalue profit = sales * (1 - rate) - 200\n\nscenario good\n  given sales = 1200\n\ntest the profit\n  given sales = 1000\n  expect profit = 300\n";
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
         Server.Listen(a, a);
@@ -375,7 +375,7 @@ public class CompletionAuditTests
             .Select(lens => (Line: lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(), Title: lens.GetProperty("command").GetProperty("title").GetString(), Command: lens.GetProperty("command").GetProperty("command").GetString())).ToList();
         Assert.Contains((4, "2 values come out otherwise · show", "soro.showTable"), lenses);
         Assert.Contains((7, "✗ fails: 1 of 1 not as expected", ""), lenses);
-        Assert.Contains((11, "✗ 200 = 300", ""), lenses);
+        Assert.Contains((9, "✗ 200 = 300", ""), lenses);
         // The rows of the scenarios are handed to the preview as those of a view are.
         var shownRows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "scenarios", from = 0, count = 10 })).GetProperty("rows");
         Assert.Equal(["sales|1,000|1,200", "profit|200|280"], shownRows.EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
@@ -387,13 +387,14 @@ public class CompletionAuditTests
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = typed.Length - 1, character = typed[^1].Length } });
             return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()));
         }
-        // Under a scenario: the values of the book; after `=`, what a formula is made of. Under a test: its two words,
-        // the values under `given`, a formula under `expect`.
-        Assert.Equal("sales rate profit", await Offered(book + "scenario more\n  "));
-        Assert.Contains("sum", (await Offered(book + "scenario more\n  sales = ")).Split(' '));
+        // Under a scenario: its words; after `given`, the values of the book; after `=`, what a formula is made of.
+        // Under a test: its two words, the values after `given`, a formula after `expect`.
+        Assert.Equal("given exclude none", await Offered(book + "scenario more\n  "));
+        Assert.Equal("sales rate profit", await Offered(book + "scenario more\n  given "));
+        Assert.Contains("sum", (await Offered(book + "scenario more\n  given sales = ")).Split(' '));
         Assert.Equal("given expect", await Offered(book + "test more\n  "));
-        Assert.Equal("sales rate profit", await Offered(book + "test more\n  given\n    "));
-        Assert.Contains("profit", (await Offered(book + "test more\n  given\n    sales = 1\n  expect\n    ")).Split(' '));
+        Assert.Equal("sales rate profit", await Offered(book + "test more\n  given "));
+        Assert.Contains("profit", (await Offered(book + "test more\n  given sales = 1\n  expect ")).Split(' '));
     }
 
     static string Dir()
@@ -424,8 +425,8 @@ public class CompletionAuditTests
     public async Task Under_given_a_table_is_offered_with_show_and_after_it_its_columns()
     {
         // (DESIGN.md §11.89: the columns a table's rows are given by come after `show`.)
-        Assert.Equal("kinds show ", await Put(Head + "test t\n  given\n    ", "kinds show"));
-        Assert.Equal("label", await Put(Head + "test t\n  given\n    kinds show kind, ", "label"));
+        Assert.Equal("kinds show ", await Put(Head + "test t\n  given ", "kinds show"));
+        Assert.Equal("label", await Put(Head + "test t\n  given kinds show kind, ", "label"));
     }
 
     static async Task<string> Put(string text, string label, string? dir = null) =>

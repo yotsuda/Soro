@@ -795,7 +795,7 @@ public sealed partial class Workbook
         // (The columns the book says are times: their zones are looked for as those of the columns it found to be times
         // are. `col timestamp : datetime` over times written with Z stood beside times of +09:00 by its clock, nine hours
         // off, and nothing was said: only a column without a type was looked at.)
-        var timed = t.Columns.Where(c => c.Raw is FieldColumn of && c.Type is { Kind: TypeKind.DateTime, Unix: null } && !t.Aside.Contains(of.Field)).ToList();
+        var timed = t.Columns.Where(c => c.Raw is FieldColumn of && c.Type is { Kind: TypeKind.DateTime, Unix: null, Written: null } && !t.Aside.Contains(of.Field)).ToList();
         int[] fields = [.. untyped.Concat(timed).Select(c => ((FieldColumn)c.Raw!).Field)];
         // (The chunks side by side, each knowing its own: 1.46 million rows of 609 logs took 3.2 seconds read one chunk
         // after another.) A file read in outline knows it of all its rows (its chunks are an outline, without text).

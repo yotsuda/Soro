@@ -284,6 +284,7 @@ table 節 from "setupapi*.log"
   after `datetime`, as `text()` takes it: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
   `{時刻:datetime MMM d HH:mm:ss}` (a syslog's: of the year its file was written in),
   `[{時刻:datetime dd/MMM/yyyy:HH:mm:ss zzz}]`. `soro_inspectFile` gives it for the ways it knows.
+  A number counted from 1970, as a column's type says it: `{時刻:datetime unixms}`, `{時刻:datetime unix}`.
 - `{NAME:TYPE}`: `datetime`, `date`, `time`, `int`, `number`, `word`, `hex` (a code, kept as written), `text` (to what follows it),
   `level` (a log's level as `level()` writes it: INFO, Information and I are Info, so logs of
   several writers compare alike).
@@ -442,7 +443,7 @@ number, a time or a length copied from a table.
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ robot show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`); in a condition too, `where at = "Robot.log:75177"` |
-| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264). With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (without a name, by its label whole: `{{ check "始まったものは終わる" }}`) |
+| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264). With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (by its name alone: not by its label) |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
@@ -534,7 +535,7 @@ Of a few marks or moments, the rows of each come under it.
 | function | gives |
 |---|---|
 | `text(v)`, `text(v, "FORMAT")` | a value as a text |
-| `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(when, "dd/MM/yyyy HH:mm:ss")` |
+| `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(left(内容, 19), "dd/MM/yyyy HH:mm:ss")` (a whole column of a file written so is typed instead, `col when : datetime "dd/MM/yyyy HH:mm:ss"`: section 4) |
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
@@ -659,7 +660,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 
 ## 4. Types and expressions
 
-Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`; of a column of numbers counted from 1970-01-01 00:00 UTC, Unix time, `datetime unixms` for milliseconds and `datetime unix` for seconds: `col timestamp : datetime unixms`, told by the clock of the book's `zone`, UTC's when none is said), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `日付.yearMonth` makes, while `日付.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
+Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`. **How a column of a file writes its times, when otherwise, after the type**, as a `format` says it after `datetime` and `datetime(t, "…")` takes it: in quotes, `col 日時 : datetime "M/d/yyyy h:mm:ss tt"` (`12/17/2026 9:05:00 AM`; days, `col 日 : date "dd.MM.yyyy"`), the column itself then a time, no second column made of it; of numbers counted from 1970-01-01 00:00 UTC, Unix time, `datetime unixms` for milliseconds and `datetime unix` for seconds: `col timestamp : datetime unixms`, told by the clock of the book's `zone`, UTC's when none is said. `soro_inspectFile` writes these lines), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `日付.yearMonth` makes, while `日付.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
 any name), or the name of a table with one key column (the cell then names a row of it). A column
 without a type takes the narrowest one all its cells fit.
 
@@ -877,17 +878,17 @@ value 利益 = (設計工数 + 実装工数) * 12万円/人日 - 総費用
 solve 配分
   vary 設計工数, 実装工数
   maximize 利益
-  subject to
-    総費用 <= 450万円
-    設計工数 >= 10人日
-    実装工数 >= 0人日
+  subject to 総費用 <= 450万円
+  subject to 設計工数 >= 10人日
+  subject to 実装工数 >= 0人日
 ```
 
 - `vary`: values that are numbers written in the book (`value NAME = 10人日`), not calculated ones.
   `vary 人数 : int, 単価`: a value that must be a whole number (people, machines) says `: int`.
 - `maximize FORMULA` or `minimize FORMULA`: one of them, or neither (then values that meet the
-  conditions are found: `subject to` with `利益 = 0円` is "what makes the profit nothing").
-- `subject to`: one condition a line under it, `A <= B`, `A >= B` or `A = B`, with units as anywhere.
+  conditions are found: `subject to 利益 = 0円` is "what makes the profit nothing").
+- `subject to CONDITION`: a condition, `A <= B`, `A >= B` or `A = B`, with units as anywhere; a line for each
+  (no `subject to` alone with its conditions under it).
 - **A value may become anything, less than nothing too.** Say `>= 0` where that is meant; when you
   forget, the answer is `unbounded` and says so.
 - Calculating the book solves nothing: `soro_solve` does, and writes the numbers found into the
@@ -905,19 +906,20 @@ solve 配分
 
 ```
 scenario 楽観                    test 通常の利益計算
-  売上 = 1200万円                  given
-  原価率 = 55%                       売上 = 1000万円
-                                     原価率 = 60%
-                                   expect
-                                     利益 = 200万円
+  given 売上 = 1200万円            given 売上 = 1000万円
+  given 原価率 = 55%               given 原価率 = 60%
+                                   expect 利益 = 200万円
 ```
 
-- `scenario NAME`: "what if these values were other ones". Under it `VALUE = NUMBER` (or a formula),
-  one a line, for values of the book. The book is not changed: every scenario is calculated beside
-  it, and `soro_readBook` shows the table `scenarios`: a row for each value that comes out otherwise
-  in one of them, a column for the book as written and one for each scenario. Write scenarios
-  instead of copying a model to change its inputs, and instead of changing the book to see.
-- **Rows of a table can be given too**, in a scenario or under `given`: a line `TABLE show COLUMN, COLUMN`
+A line each, a word first, as every line of a book: no `given` or `expect` alone with lines under it.
+
+- `scenario NAME`: "what if these values were other ones". Under it `given VALUE = NUMBER` (or a
+  formula), a line for each, for values of the book. The book is not changed: every scenario is
+  calculated beside it, and `soro_readBook` shows the table `scenarios`: a row for each value that
+  comes out otherwise in one of them, a column for the book as written and one for each scenario.
+  Write scenarios instead of copying a model to change its inputs, and instead of changing the book
+  to see.
+- **Rows of a table can be given too**, in a scenario or a test: a line `given TABLE show COLUMN, COLUMN`
   and under it one row a line, `- a, b` (as a table written in the book has its rows). The table then
   has these rows and no others; a column not named is empty. This is how the formulas of columns are
   tested: give three rows, and say what the total must be. It works for a table that reads one CSV
@@ -925,13 +927,11 @@ scenario 楽観                    test 通常の利益計算
 
   ```
   test 2 rows come to 100万円
-    given
-      単価 = 5万円/人日
-      work show task, days
-        - design, 10
-        - build, 10
-    expect
-      総額 = 100万円
+    given 単価 = 5万円/人日
+    given work show task, days
+      - design, 10
+      - build, 10
+    expect 総額 = 100万円
   ```
 - **Ask inside a scenario or a test**: `soro_explain` and `soro_query` take `in` (the scenario's name
   or the test's title) and answer for the book as it is there; a page quotes a scenario's so,
@@ -939,8 +939,10 @@ scenario 楽観                    test 通常の利益計算
   (SR252, information: often what the scenario shows), and the table `scenarios` has a row `checks hold`
   when they differ: do not weaken a check to quiet it. A failing test is reported with how
   the left side of what it expected came out, so read that first.
-- `test WORDS`: "with these values the book must come to this". `given` with values under it,
-  `expect` with what must hold under it (`A = B`, `A <= B`, `A >= B`). A test that fails is an error
+- `test WORDS`: "with these values the book must come to this". `given …` lines as a scenario's, and
+  `expect CONDITION`, a line for each thing that must hold: any condition, as a `check` says one
+  (`expect 利益 = 200万円`, `expect 判定 = "合格"`, `expect all(明細, 金額 > 0円)`; two numbers are held equal
+  to seven digits, so a root worked out by hand is the number). A test that fails is an error
   (SR420) at the line of what was expected. A `check` is about the data; a test is about the
   formulas: it holds whatever the book's own values are. **When you write a model of several
   formulas, write a test or two with numbers you worked out by hand**, and when you change a

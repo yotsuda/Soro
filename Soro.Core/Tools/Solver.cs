@@ -47,6 +47,26 @@ public static class Solver
     static bool Holds(string op, double difference, double scale) =>
         op == "<=" ? difference <= Tolerance * scale : op == ">=" ? difference >= -Tolerance * scale : Math.Abs(difference) <= Tolerance * scale;
 
+    /// <summary>
+    /// Whether two numbers of a book compare so (`=`, `!=`, `&lt;`, `&lt;=`, `&gt;`, `&gt;=`), as near as a condition of a solve holds:
+    /// to a ten-millionth of how large they are, so that a root or a quotient worked out by hand to its digits is the
+    /// number. `&lt;` and `&gt;` are what `&gt;=` and `&lt;=` are not. Null: they are not two numbers of one unit.
+    /// </summary>
+    internal static bool? Compares(Workbook wb, string left, string op, string right)
+    {
+        if (wb.Evaluate(left) is not NumberValue || wb.Evaluate(right) is not NumberValue || wb.Evaluate($"({left}) - ({right})") is not NumberValue apart) return null;
+        double scale = Math.Max(Magnitude(wb, left, 0), Magnitude(wb, right, 0));
+        if (scale == 0) scale = 1;
+        double difference = (double)apart.N;
+        return op switch
+        {
+            "!=" => !Holds("=", difference, scale),
+            "<" => !Holds(">=", difference, scale),
+            ">" => !Holds("<=", difference, scale),
+            _ => Holds(op, difference, scale),
+        };
+    }
+
     /// <summary>The solves of a book, as it stands.</summary>
     public static List<SolveState> States(Workbook wb) => [.. wb.Decl.Solves.Select(d => State(wb, d))];
 

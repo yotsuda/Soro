@@ -2516,6 +2516,8 @@ public sealed partial class Workbook
                 existing.Decl = d;
                 // (Times counted from 1970 are told in the table's zone: known, where tables of several zones are put together.)
                 if (type.Unix != null) existing.Zones = [Decl.Zone ?? t.Decl.Zone ?? "Z"];
+                // (And those written with their zone in a way of their own, when the book says a zone: told in it.)
+                else if (type.Written is { How: var how } && how.Contains('z') && (Decl.Zone ?? t.Decl.Zone) is { } told) existing.Zones = [told];
             }
         }
 
@@ -2599,15 +2601,40 @@ public sealed partial class Workbook
             // A column of a file that keeps each time as a number counted from 1970-01-01 00:00 UTC: `: datetime unixms`
             // (its milliseconds), `: datetime unix` (its seconds). Read as the times they are, by the clock of the
             // table's zone. DESIGN.md §11.165.
-            case var counted when Regex.Match(counted!, @"^datetime\s+(\S+)$") is { Success: true } how:
-                if (UnixUnit(how.Groups[1].Value) is not { } per)
+            // A column of a file whose times (or days) are written another way than Soro reads one by itself: how, in
+            // quotes after the type, `: datetime "M/d/yyyy h:mm:ss tt"`, `: date "dd.MM.yyyy"`. What a `format` says of a
+            // column after `datetime`, and `datetime(…, "…")` takes, said of a column of a file too: it was said in the
+            // other two alone, and such a column was read by a second column made of it. DESIGN.md §11.286.
+            case var way when Regex.Match(way!, @"^(datetime|date)\s+""(.*)""$") is { Success: true } said:
+            {
+                string kind = said.Groups[1].Value, how = said.Groups[2].Value.Replace("\"\"", "\"");
+                if (d.Formula != null)
                 {
-                    Error("SR218", $"'{d.TypeText}' is not a type: a column of times is `datetime`; one of numbers counted from 1970-01-01 00:00 UTC is `datetime unix` (seconds) or `datetime unixms` (milliseconds). A time written another way in a text is read by a formula: col NAME = datetime({d.Name}, \"dd/MM/yyyy HH:mm\")", d.At, t.Name, d.Name);
+                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its {(kind == "date" ? "days" : "times")} are written. What a formula makes is made one in the formula: col {d.Name} = {kind}(…, \"{how}\")", d.At, t.Name, d.Name);
+                    return ColType.Infer;
+                }
+                string? unfit = how.Trim().Length == 0 ? "says nothing" : null;
+                try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(how, CultureInfo.InvariantCulture); }
+                catch (FormatException) { unfit = "is no way to write one"; }
+                // (Without its year a day is of no year: a log's file says the year its lines are of, a column's does not.)
+                unfit ??= !how.Contains('y') ? "says no year (yyyy)" : !how.Contains('d') || !how.Contains('M') ? "says no day (dd) and month (MM)" : kind == "datetime" && !how.Contains('H') && !how.Contains('h') ? "says no hour (HH): a column of days is `date \"…\"`" : null;
+                if (unfit != null)
+                {
+                    Error("SR218", $"\"{how}\" {unfit}: after `{kind}`, how the column's {(kind == "date" ? "days" : "times")} are written, as text() and datetime() take it: col {d.Name} : {(kind == "date" ? "date \"dd/MM/yyyy\"" : "datetime \"dd/MM/yyyy HH:mm:ss\"")}", d.At, t.Name, d.Name);
+                    return ColType.Infer;
+                }
+                return new ColType(kind == "date" ? TypeKind.Date : TypeKind.DateTime,
+                    Written: new WrittenTime(how, kind == "datetime" && how.Contains('z') && ZoneSaidFor(t.Decl) ? ZoneOffset(t.Decl) : null, kind == "datetime" && how.Contains('z') && ZoneIsLocal(t.Decl)));
+            }
+            case var counted when Regex.Match(counted!, @"^(datetime|date)\s+(.+)$") is { Success: true } how:
+                if (how.Groups[1].Value == "date" || UnixUnit(how.Groups[2].Value) is not { } per)
+                {
+                    Error("SR218", $"'{d.TypeText}' is not a type: after `{how.Groups[1].Value}`, how the column is written stands in quotes, col {d.Name} : {how.Groups[1].Value} \"{how.Groups[2].Value.Trim('"')}\" (as text() and datetime() take it: \"dd/MM/yyyy HH:mm\"); a column of numbers counted from 1970-01-01 00:00 UTC is `datetime unix` (seconds) or `datetime unixms` (milliseconds)", d.At, t.Name, d.Name);
                     return ColType.Infer;
                 }
                 if (d.Formula != null)
                 {
-                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its numbers are read. What a formula makes is made a time in the formula: col {d.Name} = datetime(…, \"{how.Groups[1].Value}\")", d.At, t.Name, d.Name);
+                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its numbers are read. What a formula makes is made a time in the formula: col {d.Name} = datetime(…, \"{how.Groups[2].Value}\")", d.At, t.Name, d.Name);
                     return ColType.Infer;
                 }
                 if (!ZoneSaidFor(t.Decl))
@@ -2813,8 +2840,21 @@ public sealed partial class Workbook
             case TypeKind.Percent:
                 if (raw.EndsWith('%') && TryNumber(raw[..^1], out var p)) return new NumberValue(p / 100, Unit.None, true);
                 return TryNumber(raw, out var q) ? new NumberValue(q, Unit.None, true) : Bad("a percentage");
+            case TypeKind.Date when type.Written is { } dayWay:
+                return DateOnly.TryParseExact(raw.AsSpan().Trim(), dayWay.How, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var on) ? new DateValue(on) : Bad($"a day written as \"{dayWay.How}\"");
             case TypeKind.Date:
                 return TryDate(raw, out var d) ? new DateValue(d) : Bad("a date like 2027-01-31");
+            case TypeKind.DateTime when type.Written is { } way:
+            {
+                // (Read as a `format` reads a time written its own way: to a time as Soro writes one, its zone after it
+                // when it writes one. The moment of such a time is told by the clock of the zone the book says; none
+                // said, by its own.)
+                string read = PatternRows.Stamped(raw, way.How, default);
+                if (ReferenceEquals(read, raw)) return Bad($"a time written as \"{way.How}\"");
+                if (way.How.Contains('z') && (way.Offset != null || way.Local) && DateTimeOffset.TryParse(read, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant))
+                    return new DateTimeValue(DateTime.SpecifyKind(way.Local ? TimeZoneInfo.ConvertTimeFromUtc(instant.UtcDateTime, TimeZoneInfo.Local) : instant.UtcDateTime + way.Offset!.Value, DateTimeKind.Unspecified));
+                return TryDateTime(read, out var told) ? new DateTimeValue(told) : Bad($"a time written as \"{way.How}\"");
+            }
             case TypeKind.DateTime when type.Unix is { } unix:
                 if (!TryNumber(raw, out var count)) return Bad($"a number counted from 1970-01-01 00:00 UTC ({(unix.Unit == TimeSpan.TicksPerSecond ? "its seconds: `datetime unix`" : "its milliseconds: `datetime unixms`")})");
                 return FromUnix(count, unix, out var moment) is { } why ? new ErrorValue("SR320", $"{why} (column '{c.Name}')") : new DateTimeValue(moment);

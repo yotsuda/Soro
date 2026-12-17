@@ -198,7 +198,7 @@ public class UseTests
     public void A_solve_does_not_vary_a_value_of_a_book_used()
     {
         var (common, _) = Folders();
-        var solved = Solver.Solve("use \"shop.soro\"\nsolve big\n  vary limit\n  maximize limit\n  subject to\n    limit <= 2000\n", common);
+        var solved = Solver.Solve("use \"shop.soro\"\nsolve big\n  vary limit\n  maximize limit\n  subject to limit <= 2000\n", common);
         Assert.Equal("wrong", solved.Status);
         Assert.Contains("'limit' is written in shop.soro", solved.Message);
     }
@@ -207,7 +207,7 @@ public class UseTests
     public void A_scenario_gives_a_value_of_a_book_used()
     {
         var (common, _) = Folders();
-        var wb = new Workbook("use \"shop.soro\"\nscenario big\n  limit = 50\n", common);
+        var wb = new Workbook("use \"shop.soro\"\nscenario big\n  given limit = 50\n", common);
         Assert.Equal("", Errors(wb));
         var scenario = Variants.Scenarios(wb).Single();
         Assert.Null(scenario.Wrong);

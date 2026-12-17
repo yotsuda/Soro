@@ -196,10 +196,9 @@ value profit = (design + build) * 1100USD/days - cost
 solve plan
   vary design, build
   maximize profit
-  subject to
-    cost <= 30000USD
-    design >= 10days
-    build >= 0days
+  subject to cost <= 30000USD
+  subject to design >= 10days
+  subject to build >= 0days
 ```
 
 After solving, the book says `value build = 30days`, and Soro reports:

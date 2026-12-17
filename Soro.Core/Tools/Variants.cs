@@ -3,11 +3,14 @@ using Soro.Syntax;
 
 namespace Soro;
 
+/// <summary>What a test expects, as it came out with the test's values: whether it holds, and what it is (both sides of one that compares).</summary>
+public sealed record ExpectState(Expectation Condition, bool Holds, string Says);
+
 /// <summary>A scenario calculated: the book with its values (null when it cannot be calculated so, and why).</summary>
 public sealed record ScenarioState(ScenarioDecl Decl, Workbook? Book, string? Wrong);
 
 /// <summary>A test as it comes out: each thing expected with both its sides, and whether all hold.</summary>
-public sealed record TestState(TestDecl Decl, List<SolveConditionState> Expect, string? Wrong)
+public sealed record TestState(TestDecl Decl, List<ExpectState> Expect, string? Wrong)
 {
     /// <summary>The book as the test has it (null when it cannot be made): to ask it how a value came out.</summary>
     public Workbook? Book { get; init; }
@@ -122,7 +125,7 @@ public static class Variants
         var of = Kept.GetOrCreateValue(wb);
         return of.Scenarios ??= [.. wb.Decl.Scenarios.Select(d =>
         {
-            if (d.Sets.Count == 0 && d.Rows.Count == 0 && !d.KeepExcluded) return new ScenarioState(d, null, "it gives no value: write VALUE = NUMBER under it (or `exclude none`: every cell left out used again)");
+            if (d.Sets.Count == 0 && d.Rows.Count == 0 && !d.KeepExcluded) return new ScenarioState(d, null, "it gives no value: write `given VALUE = NUMBER` under it (or `exclude none`: every cell left out used again)");
             var (book, wrong) = With(wb, d.Sets, d.Rows, d.KeepExcluded);
             return new ScenarioState(d, book, wrong);
         })];
@@ -133,12 +136,34 @@ public static class Variants
         var of = Kept.GetOrCreateValue(wb);
         return of.Tests ??= [.. wb.Decl.Tests.Select(d =>
         {
-            if (d.Expect.Count == 0) return new TestState(d, [], "it expects nothing: write `expect`, and under it what must hold (A = B)");
+            if (d.Expect.Count == 0) return new TestState(d, [], "it expects nothing: write what must hold, a line each: expect A = B");
             var (book, wrong) = With(wb, d.Given, d.Rows);
             if (book == null) return new TestState(d, [], wrong);
-            var (states, unread) = Solver.Conditions(book, d.Expect);
+            string? unread = null;
+            var states = d.Expect.Select(e => Expected(book, e, ref unread)).ToList();
             return new TestState(d, states, unread) { Book = book };
         })];
+    }
+
+    // What a test expects, held against the book with the test's values: any condition, as a `check` says one. Two
+    // numbers are compared as near as a condition of a solve is (a number worked out by hand to its digits is the
+    // number), each way as it is written: `<` is less, not `<=`. `wrong`: the first that cannot be told, and why.
+    // (Only two numbers were compared, `<` as `<=`: "the grade is 合格" was no test, and one that expected less
+    // passed on the same. DESIGN.md §11.286.)
+    static ExpectState Expected(Workbook book, Expectation e, ref string? wrong)
+    {
+        string? sides = null;
+        if (e.Op != null)
+        {
+            var (left, right) = (book.Evaluate(e.Left), book.Evaluate(e.Right!));
+            if (left is not ErrorValue && right is not ErrorValue) sides = $"{book.Format(left)} {e.Op} {book.Format(right)}";
+            if (Solver.Compares(book, e.Left, e.Op, e.Right!) is { } near) return new ExpectState(e, near, sides!);
+        }
+        var came = book.Evaluate(e.Text);
+        if (came is BoolValue { B: var holds }) return new ExpectState(e, holds, sides ?? (holds ? "true" : "false"));
+        string why = came is ErrorValue error ? error.Message : $"it is {book.Format(came)}, and what is expected comes to true or false (expect A = B)";
+        wrong ??= $"`expect {e.Text}` cannot be told: {why}";
+        return new ExpectState(e, false, why);
     }
 
     /// <summary>

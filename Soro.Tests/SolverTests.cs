@@ -13,11 +13,10 @@ public class SolverTests
         solve 配分
           vary 設計工数, 実装工数, 試験工数
           maximize 利益
-          subject to
-            総費用 <= 450万円
-            設計工数 >= 10人日
-            試験工数 >= 実装工数 * 0.3
-            実装工数 <= 30人日
+          subject to 総費用 <= 450万円
+          subject to 設計工数 >= 10人日
+          subject to 試験工数 >= 実装工数 * 0.3
+          subject to 実装工数 <= 30人日
 
         """;
 
@@ -49,7 +48,7 @@ public class SolverTests
         // Solved again, there is nothing to change.
         Assert.Equal("as it was", Solver.Solve(result.Text!, dir).Status);
         // As small as it can be: the other way.
-        var least = Solver.Solve(Plan.Replace("maximize 利益", "minimize 総費用").Replace("    実装工数 <= 30人日\n", "    実装工数 >= 5人日\n"), dir);
+        var least = Solver.Solve(Plan.Replace("maximize 利益", "minimize 総費用").Replace("subject to 実装工数 <= 30人日\n", "subject to 実装工数 >= 5人日\n"), dir);
         Assert.Equal("optimal", least.Status);
         Assert.Equal(["10人日", "5人日", "1.5人日"], least.Values.Select(v => v.Now));
     }
@@ -63,13 +62,13 @@ public class SolverTests
         Assert.Equal(("found", "160円"), (even.Status, even.Values.Single().Now));
         // A number that cannot be written out (2,900,000 / 35): written with the digits that tell, and what it leaves over
         // (a tenth of a yen of millions) is not the condition failing. The book says so too, as it stands.
-        string odd = "value 単価 = 12万円\nvalue 売上 = 35 * 単価\nvalue 費用 = 290万円\nvalue 利益 = 売上 - 費用\n\nsolve 損益分岐\n  vary 単価\n  subject to\n    利益 = 0円\n";
+        string odd = "value 単価 = 12万円\nvalue 売上 = 35 * 単価\nvalue 費用 = 290万円\nvalue 利益 = 売上 - 費用\n\nsolve 損益分岐\n  vary 単価\n  subject to 利益 = 0円\n";
         var cut = Solver.Solve(odd, dir);
         Assert.Equal(("found", "82857.1428571429円"), (cut.Status, cut.Values.Single().Now));
         Assert.True(Solver.States(new Workbook(cut.Text!, dir)).Single().Holds);
         Assert.False(Solver.States(new Workbook(odd, dir)).Single().Holds);
         // Not linear in the value (it is multiplied with itself): found by halving. A rate, written as a rate.
-        var rate = Solver.Solve("value 利率 = 5%\nvalue 終価 = 100 * (1 + 利率) * (1 + 利率)\n\nsolve 利回り\n  vary 利率\n  subject to\n    終価 = 121\n", dir);
+        var rate = Solver.Solve("value 利率 = 5%\nvalue 終価 = 100 * (1 + 利率) * (1 + 利率)\n\nsolve 利回り\n  vary 利率\n  subject to 終価 = 121\n", dir);
         Assert.Equal(("found", "10%"), (rate.Status, rate.Values.Single().Now));
         Assert.Contains("not linear", rate.Message);
         Assert.Contains("value 利率 = 10%\n", rate.Text);
@@ -80,7 +79,7 @@ public class SolverTests
     {
         var dir = TestDirs.New();
         // Without `: int` the best is a = 3, b = 1.5 (21); with whole numbers it is a = 4, b = 0 (20): not the first rounded.
-        string book = "value a = 0\nvalue b = 0\n\nsolve s\n  vary a : int, b : int\n  maximize 5 * a + 4 * b\n  subject to\n    6 * a + 4 * b <= 24\n    a + 2 * b <= 6\n    a >= 0\n    b >= 0\n";
+        string book = "value a = 0\nvalue b = 0\n\nsolve s\n  vary a : int, b : int\n  maximize 5 * a + 4 * b\n  subject to 6 * a + 4 * b <= 24\n  subject to a + 2 * b <= 6\n  subject to a >= 0\n  subject to b >= 0\n";
         var loose = Solver.Solve(book.Replace(" : int", ""), dir);
         Assert.Equal(("optimal", "3, 1.5"), (loose.Status, string.Join(", ", loose.Values.Select(v => v.Now))));
         var whole = Solver.Solve(book, dir);
@@ -90,19 +89,19 @@ public class SolverTests
         var mixed = Solver.Solve(book.Replace("a : int, b : int", "a, b : int"), dir);
         Assert.Equal(("optimal", "3.333333, 1"), (mixed.Status, string.Join(", ", mixed.Values.Select(v => v.Now))));
         // People: as few as do the work. And no whole number that meets an equation is said.
-        var people = Solver.Solve("value 人数 = 1人\nvalue 月数 = 20\n\nsolve 体制\n  vary 人数 : int\n  minimize 人数\n  subject to\n    人数 * 月数 >= 47人\n", dir);
+        var people = Solver.Solve("value 人数 = 1人\nvalue 月数 = 20\n\nsolve 体制\n  vary 人数 : int\n  minimize 人数\n  subject to 人数 * 月数 >= 47人\n", dir);
         Assert.Equal(("optimal", "3人"), (people.Status, people.Values.Single().Now));
-        Assert.Equal("infeasible", Solver.Solve("value a = 1\n\nsolve s\n  vary a : int\n  subject to\n    3 * a = 7\n", dir).Status);
+        Assert.Equal("infeasible", Solver.Solve("value a = 1\n\nsolve s\n  vary a : int\n  subject to 3 * a = 7\n", dir).Status);
         Assert.Contains(new Workbook("value a = 1\n\nsolve s\n  vary a : number\n", dir).Diagnostics, f => f.Message.Contains("only `: int` may stand"));
     }
 
     [Theory]
-    [InlineData("value a = 1\n\nsolve s\n  vary a\n  subject to\n    a >= 10\n    a <= 5\n", "infeasible", "no values meet all the conditions")]
-    [InlineData("value a = 1\n\nsolve s\n  vary a\n  maximize a\n  subject to\n    a >= 0\n", "unbounded", "can be made as large as wished")]
-    [InlineData("value a = 1\nvalue b = 1\n\nsolve s\n  vary a, b\n  maximize a * b\n  subject to\n    a + b <= 10\n", "not linear", "is not linear in the values varied")]
-    [InlineData("value a = 1\nvalue b = a * 2\n\nsolve s\n  vary b\n  subject to\n    b = 4\n", "wrong", "'b' is calculated")]
-    [InlineData("value a = 1\n\nsolve s\n  vary c\n  subject to\n    a = 4\n", "wrong", "'c' is not a value of the book")]
-    [InlineData("value a = 1円\n\nsolve s\n  vary a\n  subject to\n    a = 4個\n", "wrong", "does not compare two numbers")]
+    [InlineData("value a = 1\n\nsolve s\n  vary a\n  subject to a >= 10\n  subject to a <= 5\n", "infeasible", "no values meet all the conditions")]
+    [InlineData("value a = 1\n\nsolve s\n  vary a\n  maximize a\n  subject to a >= 0\n", "unbounded", "can be made as large as wished")]
+    [InlineData("value a = 1\nvalue b = 1\n\nsolve s\n  vary a, b\n  maximize a * b\n  subject to a + b <= 10\n", "not linear", "is not linear in the values varied")]
+    [InlineData("value a = 1\nvalue b = a * 2\n\nsolve s\n  vary b\n  subject to b = 4\n", "wrong", "'b' is calculated")]
+    [InlineData("value a = 1\n\nsolve s\n  vary c\n  subject to a = 4\n", "wrong", "'c' is not a value of the book")]
+    [InlineData("value a = 1円\n\nsolve s\n  vary a\n  subject to a = 4個\n", "wrong", "does not compare two numbers")]
     [InlineData("value a = 1\n\nsolve s\n  vary a\n", "wrong", "it asks for nothing")]
     [InlineData("value a = 1\n", "wrong", "the book has no `solve` block")]
     public void What_cannot_be_solved_is_said_and_nothing_is_written(string book, string status, string says)
@@ -115,9 +114,11 @@ public class SolverTests
     }
 
     [Theory]
-    [InlineData("solve s\n  vary a\n  subject to\n    a + 1\n", "a condition compares two things")]
+    [InlineData("solve s\n  vary a\n  subject to a + 1\n", "a condition compares two things")]
     [InlineData("solve s\n  vary a\n  maximize a\n  minimize a\n", "write `maximize` or `minimize` once")]
     [InlineData("solve s\n  vary a\n  subject\n", "write `subject to`")]
+    [InlineData("solve s\n  vary a\n  subject to\n    a >= 1\n", "`subject to` says its condition on its own line")]
+    [InlineData("solve s\n  vary a\n  subject to\n    a >= 1\n    a <= 5\n", "Write: subject to a <= 5")]
     [InlineData("solve s\n  change a\n", "unknown keyword 'change' under solve")]
     public void A_solve_that_is_not_written_so_is_said(string solve, string says)
     {
@@ -131,7 +132,7 @@ public class SolverTests
         // The rate that brings the cost of the rows to a budget: the values varied reach the answer through a table.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
-        string book = "value 単価 = 5万円\n\ntable work from work.csv\n  key task\n  col cost = days * 単価\n  total cost\n\nsolve 予算内\n  vary 単価\n  subject to\n    sum(work.cost) = 430万円\n";
+        string book = "value 単価 = 5万円\n\ntable work from work.csv\n  key task\n  col cost = days * 単価\n  total cost\n\nsolve 予算内\n  vary 単価\n  subject to sum(work.cost) = 430万円\n";
         var result = Solver.Solve(book, dir);
         Assert.Equal(("found", "100000円"), (result.Status, result.Values.Single().Now));
         Assert.Equal("4,300,000 円", new Workbook(result.Text!, dir).Query("sum(work.cost)").Split("=> ")[^1]);

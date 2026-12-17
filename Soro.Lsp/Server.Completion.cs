@@ -105,8 +105,11 @@ public sealed partial class Server
     [
         ("vary", "the values that may be changed: numbers written in the book (value NAME = 10)"),
         ("maximize", "what is to be as large as it can be: a formula"), ("minimize", "what is to be as small as it can be: a formula"),
-        ("subject to", "the conditions, one a line under it: A <= B, A >= B, A = B"),
+        ("subject to", "a condition, a line for each: subject to A <= B (or A >= B, A = B)"),
     ];
+    const string GivenFor = "a value of the book as another, a line for each: given NAME = NUMBER; the rows of a table: given TABLE show COLUMN, COLUMN, and `- a, b` under it";
+    static readonly (string Word, string For)[] ScenarioWords = [("given", GivenFor), ("exclude none", "every cell the tables leave out (`exclude`) used again")];
+    static readonly (string Word, string For)[] TestWords = [("given", GivenFor), ("expect", "what must hold then, a line for each: expect A = B (any condition, as a `check` says one)")];
     static readonly Dictionary<string, string> ChartLookSays = new()
     {
         ["standard"] = "as it comes: Soro's own, on the ground of the editor",
@@ -128,8 +131,8 @@ public sealed partial class Server
         ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
-        ("scenario", "scenario NAME: the book as it would be with other values (VALUE = NUMBER under it); the scenarios are laid out side by side"),
-        ("test", "test WORDS: what the book must come to with given values (`given` and `expect` under it)"),
+        ("scenario", "scenario NAME: the book as it would be with other values (`given VALUE = NUMBER` under it, a line each); the scenarios are laid out side by side"),
+        ("test", "test WORDS: what the book must come to with given values (`given VALUE = NUMBER` and `expect CONDITION` under it, a line each)"),
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
@@ -220,7 +223,7 @@ public sealed partial class Server
     ];
 
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
-    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y", "except", "same"];
+    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y", "except", "same", "given"];
 
     /// <summary>
     /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a
@@ -294,37 +297,32 @@ public sealed partial class Server
         while (head >= 0 && (head == at || lines[head].Length == 0 || char.IsWhiteSpace(lines[head][0]) || lines[head].StartsWith("//", StringComparison.Ordinal))) head--;
         var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
-        // Under a scenario, and under a test's `given`: the values of the book, each to be given a number; after its `=`,
-        // and under a test's `expect`, what a formula at the margin is made of.
+        // Under a scenario or a test, after `given `: the values of the book, each to be given a number; after its `=`,
+        // and after a test's `expect `, what a formula at the margin is made of.
         if (kind is "scenario" or "test" && before.Length > 0 && char.IsWhiteSpace(before[0]))
         {
             string under = before.TrimStart();
-            int depth = before.Length - under.Length;
-            string part = "given";
-            if (kind == "test")
+            if (under.StartsWith('-')) return null;
+            if (System.Text.RegularExpressions.Regex.Match(under, @"^given\s+(.*)$") is { Success: true } given)
             {
-                part = "";
-                for (int i = at - 1; i > head && part.Length == 0; i--)
-                    if (lines[i].TrimStart() is var above && (above == "given" || above == "expect" || above.StartsWith("given ", StringComparison.Ordinal) || above.StartsWith("expect ", StringComparison.Ordinal)))
-                        part = above.StartsWith("given", StringComparison.Ordinal) ? "given" : "expect";
-                if (depth <= 2) part = "";
+                string said = given.Groups[1].Value;
+                // (And the tables that can be given rows: those that read a CSV file or are written in the book. After
+                // `TABLE show `, the columns its rows are given by.)
+                if (said.All(Lexer.IsNameChar))
+                    return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " })
+                        .Concat((book?.Tables ?? []).Where(t => !t.Decl.IsPivot && t.Decl.SourceTable == null).Select((t, i) => (object)new { label = t.Name + " show", kind = 7, detail = "rows of this table, one a line under it: - a, b", sortText = $"{500 + i:D4}", insertText = t.Name + " show " })).ToList();
+                var rowsOf = System.Text.RegularExpressions.Regex.Match(said, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
+                if (rowsOf.Success && !said.Contains('=') && book?.FindTable(rowsOf.Groups[1].Value) is { } givenTable)
+                {
+                    var listedColumns = rowsOf.Groups[2].Value.Split(',');
+                    if (!listedColumns[^1].Trim().All(Lexer.IsNameChar)) return null;
+                    var taken = listedColumns.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                    return givenTable.Columns.Where(c => c.Kind == ColumnKind.Data && Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+                }
+                if (!said.Contains('=')) return null;
+                before = "value _ = " + said[(said.IndexOf('=') + 1)..];
             }
-            // (And the tables that can be given rows: those that read a CSV file or are written in the book. After
-            // `TABLE show `, the columns its rows are given by.)
-            if (part == "given" && under.All(Lexer.IsNameChar))
-                return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " })
-                    .Concat((book?.Tables ?? []).Where(t => !t.Decl.IsPivot && t.Decl.SourceTable == null).Select((t, i) => (object)new { label = t.Name + " show", kind = 7, detail = "rows of this table, one a line under it: - a, b", sortText = $"{500 + i:D4}", insertText = t.Name + " show " })).ToList();
-            var rowsOf = System.Text.RegularExpressions.Regex.Match(under, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
-            if (part == "given" && rowsOf.Success && !under.Contains('=') && book?.FindTable(rowsOf.Groups[1].Value) is { } givenTable)
-            {
-                var listedColumns = rowsOf.Groups[2].Value.Split(',');
-                if (!listedColumns[^1].Trim().All(Lexer.IsNameChar)) return null;
-                var taken = listedColumns.SkipLast(1).Select(n => n.Trim()).ToHashSet();
-                return givenTable.Columns.Where(c => c.Kind == ColumnKind.Data && Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
-            }
-            if (part == "given" && under.StartsWith('-')) return null;
-            if (part == "given" && under.Contains('=')) before = "value _ = " + under[(under.IndexOf('=') + 1)..];
-            else if (part == "expect") before = "value _ = " + under;
+            else if (kind == "test" && System.Text.RegularExpressions.Regex.Match(under, @"^expect\s+(.*)$") is { Success: true } expected) before = "value _ = " + expected.Groups[1].Value;
         }
         // Under a solve: after `vary `, the values that are numbers written in the book; in what is made large or small and
         // in a condition, what a formula at the margin is made of (it is asked of the book, as a `value` line is).
@@ -343,7 +341,6 @@ public sealed partial class Server
             }
             var formula = System.Text.RegularExpressions.Regex.Match(under, @"^(?:maximize|minimize|subject\s+to)\s+(.*)$");
             if (formula.Success) before = "value _ = " + formula.Groups[1].Value;
-            else if (depth > 2) before = "value _ = " + under;
         }
         var table = book?.FindTable(name);
         TableData? Source() => kind switch
@@ -714,9 +711,9 @@ public sealed partial class Server
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
                     ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
                     // (No table to draw yet: the word, and the kinds to choose from after its stroke.)
-                    : TopWords[i].Word == "scenario" ? Item("scenario", 15, TopWords[i].For, "scenario ${1:name}\n  ${2:value} = $0", order: i, pattern: true)
-                    : TopWords[i].Word == "test" ? Item("test", 15, TopWords[i].For, "test ${1:what it tests}\n  given\n    ${2:value} = ${3:number}\n  expect\n    ${4:value} = $0", order: i, pattern: true)
-                    : TopWords[i].Word == "solve" ? Item("solve", 15, TopWords[i].For, "solve ${1:name}\n  vary ${2:value}\n  maximize ${3:formula}\n  subject to\n    ${4:formula} <= ${5:limit}$0", order: i, pattern: true)
+                    : TopWords[i].Word == "scenario" ? Item("scenario", 15, TopWords[i].For, "scenario ${1:name}\n  given ${2:value} = $0", order: i, pattern: true)
+                    : TopWords[i].Word == "test" ? Item("test", 15, TopWords[i].For, "test ${1:what it tests}\n  given ${2:value} = ${3:number}\n  expect ${4:value} = $0", order: i, pattern: true)
+                    : TopWords[i].Word == "solve" ? Item("solve", 15, TopWords[i].For, "solve ${1:name}\n  vary ${2:value}\n  maximize ${3:formula}\n  subject to ${4:formula} <= ${5:limit}$0", order: i, pattern: true)
                     : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 15, TopWords[i].For, "chart ${1:name} from ${2:table}\n  kind bar\n  y $0", order: i, pattern: true)
                     : item).Append(Text()).ToList()
                 : null;
@@ -727,7 +724,7 @@ public sealed partial class Server
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "compare" => Words(CompareWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "compare" => Words(CompareWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "scenario" => Words(ScenarioWords), "test" => Words(TestWords), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
                 .Concat(kind is "table" or "pivot" or "pair" or "compare" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.

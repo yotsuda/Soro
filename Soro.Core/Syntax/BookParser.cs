@@ -799,27 +799,32 @@ public static partial class BookParser
                     // (`exclude none`: the book as if no cell were left out, beside it. Soro-Lab F0028.)
                     if (body.Trim() == "exclude none") scenario.KeepExcluded = true;
                     else if (keyword == "exclude") throw new SyntaxException("under a scenario, `exclude none`: the book with every cell its tables leave out used again");
-                    else Given(s, body, scenario.Sets, scenario.Rows, "scenario");
+                    else if (!Given(s, keyword, body, rest, scenario.Sets, scenario.Rows, "scenario"))
+                        throw new SyntaxException(ValueSaid().IsMatch(body) || RowsSet.Read(body, s) != null
+                            ? $"under a scenario, what it gives is a line that begins with `given`. Write: given {body}"
+                            : $"under a scenario, each thing it gives is a line `given …`: {GivenHow}; and `exclude none`");
                 }
                 else if (_current is TestDecl test)
                 {
-                    // `given` and `expect`, each with its lines further in (or one after it on the line).
-                    if (keyword is "given" or "expect" && indent <= 2)
+                    // A line each: `given …` (as under a scenario) and `expect CONDITION`. (They were also heads, with their
+                    // lines further in: two ways to write one test, and a third for what a scenario gives. DESIGN.md §11.286.)
+                    if (keyword is "given" or "expect" && rest.Length == 0)
                     {
-                        test.Part = keyword;
-                        if (rest.Length > 0) { if (keyword == "given") Given(s, rest, test.Given, test.Rows, "given"); else test.Expect.Add(s.Read("expect", () => SolveCondition.Read(rest, s))); }
+                        test.Alone = keyword;
+                        throw new SyntaxException(keyword == "given" ? $"`given` says what is given on its own line, a line for each: {GivenHow}"
+                            : "`expect` says what must hold on its own line, a line for each: expect A = B (any condition, as a `check` says one)");
                     }
-                    else if (indent > 2 && test.Part == "given") Given(s, body, test.Given, test.Rows, "given");
-                    else if (indent > 2 && test.Part == "expect") test.Expect.Add(s.Read("condition", () => SolveCondition.Read(body, s)));
-                    else throw new SyntaxException("under a test: `given` (values, one a line under it: NAME = NUMBER) and `expect` (what must hold then, one a line under it: A = B)");
+                    if (keyword == "expect") { test.Alone = null; test.Expect.Add(s.Read("expect", () => Expectation.Read(rest, s))); }
+                    else if (Given(s, keyword, body, rest, test.Given, test.Rows, "given")) { if (keyword == "given") test.Alone = null; }
+                    else throw new SyntaxException(test.Alone != null ? $"under a test, each line begins with its word, `given` or `expect`. Write: {test.Alone} {body}"
+                        : $"under a test, a line each: `given …` ({GivenHow}) and `expect CONDITION` (what must hold then)");
                 }
                 else if (_current is SolveDecl solve)
                 {
-                    // (Under `subject to`, further in: its conditions, one a line.)
-                    if (solve.Subject && indent > 2) solve.Conditions.Add(s.Read("condition", () => SolveCondition.Read(body, s)));
-                    else
                     {
-                        solve.Subject = false;
+                        const string subjectHow = "a condition is a line `subject to A <= B` (or `>=`, `=`), a line for each";
+                        bool underAlone = solve.Alone;
+                        solve.Alone = false;
                         switch (keyword)
                         {
                             case "vary":
@@ -846,11 +851,18 @@ public static partial class BookParser
                                 (solve.Sense, solve.Objective, solve.ObjectiveAt) = (keyword, rest, s);
                                 break;
                             case "subject":
-                                if (rest != "to" && !rest.StartsWith("to ", StringComparison.Ordinal)) throw new SyntaxException("write `subject to`, and the conditions under it, one a line (or one after it on the line)");
-                                solve.Subject = true;
-                                if (rest.Length > 2) solve.Conditions.Add(s.Read("subject", () => SolveCondition.Read(rest[3..].Trim(), s)));
+                                // (A line each, as every line of a book: `subject to` alone, with its conditions further in,
+                                // was a second way to write them. DESIGN.md §11.286.)
+                                if (rest != "to" && !rest.StartsWith("to ", StringComparison.Ordinal)) throw new SyntaxException($"write `subject to`, and the condition after it: {subjectHow}");
+                                solve.Alone = rest.Length <= 2;
+                                if (solve.Alone) throw new SyntaxException($"`subject to` says its condition on its own line: {subjectHow}");
+                                solve.Conditions.Add(s.Read("subject", () => SolveCondition.Read(rest[3..].Trim(), s)));
                                 break;
-                            default: throw new SyntaxException($"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to)");
+                            default:
+                                // (The lines under a `subject to` that stood alone: each is told, and the next after it too.)
+                                solve.Alone = underAlone;
+                                throw new SyntaxException(underAlone ? $"{subjectHow}. Write: subject to {body}"
+                                    : $"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to)");
                         }
                     }
                 }
@@ -868,19 +880,25 @@ public static partial class BookParser
             }
         }
 
-        // A line of what a scenario or a test is given: a value (`NAME = NUMBER`), the rows of a table (`TABLE show COLUMN, …`),
-        // or one of those rows (`- a, b`, under such a line). `of`: whose (a scenario reads the whole line, a test what
-        // follows `given` on it): read and kept apart, or a line read under one was taken as read so under the other.
-        static void Given(Statement s, string body, List<ValueSet> values, List<RowsSet> rows, string of)
+        // A line of what a scenario or a test is given, written alike under both: a value (`given NAME = NUMBER`), the rows
+        // of a table (`given TABLE show COLUMN, …`), or one of those rows (`- a, b`, under such a line). False: the line
+        // is none of them. `of`: whose, for what is read to be kept apart.
+        static bool Given(Statement s, string keyword, string body, string rest, List<ValueSet> values, List<RowsSet> rows, string of)
         {
             if (body == "-" || body.StartsWith("- ", StringComparison.Ordinal))
             {
-                if (rows.Count == 0) throw new SyntaxException("a row (`- a, b`) stands under the table it is of: write `TABLE show COLUMN, COLUMN` first");
+                if (rows.Count == 0) throw new SyntaxException("a row (`- a, b`) stands under the table it is of: write `given TABLE show COLUMN, COLUMN` first");
                 rows[^1].Rows.Add(s.Read($"{of} row", () => Row(body.Length > 1 ? body[2..] : "", s)));
+                return true;
             }
-            else if (RowsSet.Read(body, s) is { } table) rows.Add(table);
-            else values.Add(s.Read($"{of} value", () => ValueSet.Read(body, s)));
+            if (keyword != "given") return false;
+            if (rest.Length == 0) throw new SyntaxException($"`given` says what is given on its own line, a line for each: {GivenHow}");
+            if (RowsSet.Read(rest, s) is { } table) rows.Add(table);
+            else values.Add(s.Read($"{of} value", () => ValueSet.Read(rest, s)));
+            return true;
         }
+
+        const string GivenHow = "given NAME = NUMBER (a value of the book as another), or given TABLE show COLUMN, COLUMN with the rows a line each under it, `- a, b` (the table with those rows and no others)";
 
         object? Top(Statement s, string keyword, string rest)
         {
@@ -2351,6 +2369,10 @@ public static partial class BookParser
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^fileDate\(\s*\)$")]
     private static partial System.Text.RegularExpressions.Regex FileDateCall();
+
+    // `NAME = …`: a value said without the word before it (under a scenario, where it is `given NAME = …`).
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*\S")]
+    private static partial System.Text.RegularExpressions.Regex ValueSaid();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^[+-]\d{2}:\d{2}$")]
     private static partial System.Text.RegularExpressions.Regex ZoneOffset();

@@ -122,7 +122,10 @@ public static partial class PatternRows
             // (A time written another way than Soro reads one, by how it is written: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
             // `{時刻:datetime MMM d HH:mm:ss}`. Read by that, and kept as a time is written. DESIGN.md §11.148.)
             // (Its zone after it too, where how it is written says none: `{時刻:datetime MMM d HH:mm:ss yyyy}` of `… 2026 UTC`.)
-            _ when type.StartsWith("datetime ", StringComparison.Ordinal) && type["datetime ".Length..].Trim() is var how => "(?>" + StampShape(how) + (how.Contains('z') ? "" : ZoneAfter) + ")",
+            // (And a moment kept as a number counted from 1970-01-01 00:00 UTC, `{ts:datetime unixms}`, `{ts:datetime unix}`:
+            // what a column's type and `datetime()` say so, said in a format too. DESIGN.md §11.286.)
+            _ when type.StartsWith("datetime ", StringComparison.Ordinal) && type["datetime ".Length..].Trim() is var how =>
+                Workbook.UnixUnit(how) != null ? @"\d+(?:\.\d+)?" : "(?>" + StampShape(how) + (how.Contains('z') ? "" : ZoneAfter) + ")",
             _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, hex, text, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
@@ -331,10 +334,15 @@ public static partial class PatternRows
     // A time read by how it is written, written as Soro reads one. Without its year (a syslog's `Dec 13 10:00:00`): of
     // the year its file was last written in, or the one before when that would be after it. What cannot be read so
     // stays as it is (and is then no time, which the column says).
-    static string Stamped(string text, string how, DateTime asOf)
+    internal static string Stamped(string text, string how, DateTime asOf)
     {
         var said = Regex.Replace(text.Trim(), @"\s+", " ");
         var culture = System.Globalization.CultureInfo.InvariantCulture;
+        // (A count from 1970-01-01 00:00 UTC: the moment, written with UTC's zone after it, so that it is told by the
+        // clock of the book's zone as any time written with its zone is.)
+        if (Workbook.UnixUnit(how) is { } unit)
+            return decimal.TryParse(said, System.Globalization.NumberStyles.AllowDecimalPoint, culture, out var count) && count * unit < (DateTime.MaxValue - DateTime.UnixEpoch).Ticks - TimeSpan.TicksPerDay
+                ? DateTime.UnixEpoch.AddTicks((long)(count * unit)).ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", culture) + "+00:00" : text;
         // (Its zone, written after it under its name: read apart, and written after the time as Soro reads one.)
         if (Regex.Match(said, @"\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})$") is { Success: true } zone && !how.Contains('z')
             && Stamped(said[..zone.Index], how, asOf) is var alone && alone != said[..zone.Index])

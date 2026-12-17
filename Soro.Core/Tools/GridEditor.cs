@@ -100,11 +100,19 @@ public static partial class GridEditor
                 return Plain(percent ? n / 100 : n);
             case TypeKind.Percent:
                 return TryShownNumber(text, "", out var p, out bool isPercent, out _) ? Plain(p) + (isPercent ? "%" : "") : text;
+            // (A column that writes its times its own way, `: datetime "M/d/yyyy h:mm:ss tt"`: what is typed that way is
+            // kept, and a time typed as Soro writes one is written the column's way. DESIGN.md §11.286.)
+            case TypeKind.DateTime when type.Written is { How: var how } && !how.Contains('z'):
+                if (!ReferenceEquals(PatternRows.Stamped(text, how, default), text)) return text;
+                return Workbook.TryDateTime(text, out var at) ? at.ToString(how, CultureInfo.InvariantCulture) : text;
             case TypeKind.Date or TypeKind.Month:
             {
                 var s = text.Normalize(NormalizationForm.FormKC);
                 var m = JapaneseDate().Match(s);
                 if (m.Success) s = m.Groups[3].Success ? $"{m.Groups[1].Value}/{m.Groups[2].Value}/{m.Groups[3].Value}" : $"{m.Groups[1].Value}/{m.Groups[2].Value}";
+                if (type is { Kind: TypeKind.Date, Written.How: var dayHow })
+                    return DateOnly.TryParseExact(text, dayHow, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out _) ? text
+                        : Workbook.TryDate(s, out var written) ? written.ToString(dayHow, CultureInfo.InvariantCulture) : text;
                 if (type.Kind == TypeKind.Date && Workbook.TryDate(s, out var d)) return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 if (type.Kind == TypeKind.Month && Workbook.TryMonth(s, out var month)) return $"{month.Year:0000}-{month.Month:00}";
                 // A whole date pasted into a column of months: its month.
@@ -557,8 +565,8 @@ public static partial class GridEditor
             }
             string trimmed = line.TrimStart();
             if (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
-            // (The rows a scenario or a test gives a table: `明細 show 品目, 数量`.)
-            var giving = System.Text.RegularExpressions.Regex.Match(trimmed, @"^(\S+)\s+show\s");
+            // (The rows a scenario or a test gives a table: `given 明細 show 品目, 数量`.)
+            var giving = System.Text.RegularExpressions.Regex.Match(trimmed, @"^given\s+(\S+)\s+show\s");
             bool gives = !margin && !own && giving.Success && made.Contains(giving.Groups[1].Value) && !trimmed.Contains('=');
             // The names on the line, one after another: not what stands in quotes, and not what follows `//` (a note).
             for (int at = 0; at < line.Length;)

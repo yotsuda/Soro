@@ -1687,7 +1687,7 @@ public sealed partial class Workbook
             var (book, wrong) = Variants.BookOf(this, inScenario.Groups["n"].Value);
             return book == null ? Failed(wrong!) : book.QuotedText(inScenario.Groups["q"].Value.Trim(), code, unanswered);
         }
-        // `{{ check EXPRESSION }}`, `{{ check "LABEL" }}`: what a sentence claims, held against the data: ✓ where it
+        // `{{ check EXPRESSION }}`, `{{ check NAME }}`: what a sentence claims, held against the data: ✓ where it
         // holds, ✗ where it does not (a finding then, SR264). The numbers of a page were quoted and its sentences were
         // not: "no line says it shut down" was asked once, and written. DESIGN.md §11.146.
         if (Regex.Match(written, @"^check\s+(.+)$", RegexOptions.Singleline) is { Success: true } claim)
@@ -1705,20 +1705,23 @@ public sealed partial class Workbook
             // (By its name, `{{ check omni無し }}` of `check omni無し "…" EXPRESSION`: §11.166. A name that is no check's
             // is an expression, as it was: a value that is true or false.)
             var byName = Lexer.IsName(claimed) ? Checks.Where(c => c.Decl.Name == claimed).ToList() : [];
-            if (byName.Count > 0 || Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true })
+            // (A check of the book is said by its name, the one way: `{{ check "LABEL" }}`, by its label whole, was a
+            // second for the checks that have both. Refused, with the name the check has or the line that gives it one.
+            // DESIGN.md §11.286.)
+            if (Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true } byLabel)
             {
-                string sought = claimed.Trim('"');
-                var named = byName.Count > 0 ? byName : [.. Checks.Where(c => c.Decl.Label == sought)];
+                if (_making is { } labelled) labelled.Loose = true;
+                string sought = byLabel.Groups[1].Value;
+                var called = Checks.Where(c => c.Decl.Label == sought).Select(c => c.Decl.Name).FirstOrDefault(n => n != null);
+                return Failed(called != null ? $"a check of the book is said by its name: {{{{ check {called} }}}}"
+                    : $"a check of the book is said by its name, which stands before its label: `check NAME \"{sought}\" EXPRESSION` at the margin or under a table, then {{{{ check NAME }}}} here; or claim it here, {{{{ check EXPRESSION }}}}");
+            }
+            if (byName.Count > 0)
+            {
+                var named = byName;
                 // (Which checks have the name, and how each came out, is read off the book as it stands, which no unit
                 // read says: asked again in every version. It is no work: the checks are made already.)
                 if (_making is { } claiming) claiming.Loose = true;
-                if (named.Count == 0)
-                {
-                    // (A label a letter off: the labels there are, the nearest first.)
-                    var labels = Checks.Select(c => c.Decl.Label).OfType<string>().Distinct().OrderByDescending(l => l.Zip(sought).TakeWhile(p => p.First == p.Second).Count()).Take(4).ToList();
-                    return Failed($"no check of the book is called \"{sought}\"" + (labels.Count > 0 ? $" (there {(labels.Count == 1 ? "is" : "are")}: {string.Join(", ", labels.Select(l => $"\"{l}\""))})" : "")
-                        + $": name one, `check \"{sought}\" EXPRESSION` at the margin or under a table (with a short name before the label, `check NAME \"{sought}\" EXPRESSION`, it is {{{{ check NAME }}}} here); or claim it here, {{{{ check EXPRESSION }}}}");
-                }
                 holds = named.All(c => c.Passed);
                 if (holds && named is [var theOne]) unanswered[4] = OfNoLog(theOne.Decl.Formula, theOne.Table is { } itsTable ? FindTable(itsTable) : null);
                 // (`show` of a check of the margin that compares: what its left came to, as of a claim written here.)

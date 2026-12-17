@@ -140,7 +140,7 @@ public class MeasuredDataTests
     public void A_root_is_found_by_solve_from_close_by_and_from_far_and_written_with_the_digits_it_has(string start)
     {
         var dir = TestDirs.New();
-        string book = $"value 分散 = 0.0000877\nvalue u = {start}\n\nsolve 根\n  vary u\n  subject to\n    u * u = 分散\n    u >= 0\n";
+        string book = $"value 分散 = 0.0000877\nvalue u = {start}\n\nsolve 根\n  vary u\n  subject to u * u = 分散\n  subject to u >= 0\n";
         var result = Solver.Solve(book, dir);
         Assert.Equal("found", result.Status);
         // 0.00936482781…: with seven digits that tell, not the four that held "to a ten-millionth of 1".
@@ -150,7 +150,7 @@ public class MeasuredDataTests
     [Fact]
     public void Where_solve_finds_no_value_it_does_not_say_that_there_is_none()
     {
-        var result = Solver.Solve("value u = 1\n\nsolve s\n  vary u\n  subject to\n    u * u = 0 - 4\n", TestDirs.New());
+        var result = Solver.Solve("value u = 1\n\nsolve s\n  vary u\n  subject to u * u = 0 - 4\n", TestDirs.New());
         Assert.Equal("not found", result.Status);
         Assert.Contains("it may have none", result.Message);
     }

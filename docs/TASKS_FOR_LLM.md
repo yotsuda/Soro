@@ -199,7 +199,10 @@ on): `mark 秘密の行 = first(履歴 where secret(入力) != empty)`, `{{ coun
 **The Windows event log** is no file of text. Write it out as CSV first (PowerShell): `Get-WinEvent
 -LogName Application -MaxEvents 5000 | Select-Object TimeCreated, LevelDisplayName, ProviderName,
 Id, Message | Export-Csv app.csv -Encoding utf8BOM`. Then it is a table as any CSV is: `TimeCreated`
-is a time, `level(LevelDisplayName)` its level, `Message` holds several lines.
+is a time, `level(LevelDisplayName)` its level, `Message` holds several lines. (A CSV whose times
+are written another way, as Event Viewer saves one, `12/17/2026 9:05:00 AM`: the column says how
+after its type, `col 時刻 from "Date and Time" : datetime "M/d/yyyy h:mm:ss tt"`; `soro_inspectFile`
+writes the line.)
 
 ### 2. One table of them all, by time
 
@@ -626,8 +629,8 @@ table 全体 from "C:/Logs/**/*.log"
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
    and in the page `{{ check 全部0x0 }}` (`{{ check 全部0x0 show "件" }}` → `0 件 ✓`). The name before
-   the label is what the page says; the label is what a reader is shown. (Without a name, the page
-   says the label whole, `{{ check "インストールはすべて 0x0" }}`, letter for letter.)
+   the label is what the page says; the label is what a reader is shown. (A check is said by its
+   name alone: one a page says is given one.)
    A quote is a question, with all a question takes: rows that say one thing many times over are
    quoted as their count, `{{ 行 show 行数 = count() by 装置 top 5 }}`, and a few of many as
    `{{ 行 show 時刻, 内容 top 5 }}`, not as the table whole.
@@ -865,8 +868,8 @@ The sample `samples/measure` is such a book.
 - Inputs as `value` lines, the model as formulas over them (section 2 of `write`).
 - **What-if**: a `scenario` with other values; `soro_readBook` lays the scenarios side by side in
   the table `scenarios`. Do not copy the model to change an input.
-- **Guard the formulas**: a `test` with numbers worked out by hand (`given`, `expect`); with rows
-  under `given` (`明細 show 品目, 数量` and `- a, 3`) it tests the formulas of columns. A failing test
+- **Guard the formulas**: a `test` with numbers worked out by hand (`given 単価 = 5万円`, `expect 総額 = 100万円`,
+  a line each); with rows (`given 明細 show 品目, 数量` and `- a, 3` under it) it tests the formulas of columns. A failing test
   is reported with how its value came out; `soro_explain` with `in` (the test's title) goes deeper.
 - **Find values**: a `solve` block, then `soro_solve` (`write: false` to look first). Do not try
   values by hand. `infeasible` and `unbounded` mean a condition is wrong or missing.

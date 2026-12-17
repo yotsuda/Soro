@@ -471,22 +471,22 @@ public sealed class PageDecl(string name, Statement at)
     public List<TextDecl> Texts { get; } = [];
 }
 
-/// <summary>A value given another formula: `売上 = 1200万円`, in a scenario or under a test's `given`.</summary>
+/// <summary>A value given another formula, in a scenario or a test: `given 売上 = 1200万円`.</summary>
 public sealed record ValueSet(string Name, string Formula, Statement At)
 {
     public static ValueSet Read(string text, Statement at)
     {
         int eq = text.IndexOf('=');
-        if (eq <= 0 || eq == text.Length - 1) throw new SyntaxException($"write a value and what it is here: NAME = NUMBER (this is: {text})");
+        if (eq <= 0 || eq == text.Length - 1) throw new SyntaxException($"write a value and what it is here: given NAME = NUMBER (this is: given {text})");
         string name = text[..eq].Trim(), formula = text[(eq + 1)..].Trim();
-        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not the name of a value: write NAME = NUMBER");
+        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not the name of a value: write given NAME = NUMBER");
         ExprParser.Parse(formula);
         return new ValueSet(name, formula, at);
     }
 }
 
 /// <summary>
-/// The rows a table is to have, in a scenario or under a test's `given`: `明細: 品目, 数量` and under it one row a
+/// The rows a table is to have, in a scenario or a test: `given 明細 show 品目, 数量` and under it one row a
 /// line (`- 設計, 10`), as a table written in the book has its rows. The table then has these rows and no others;
 /// a column of it that is not named is empty in them.
 /// </summary>
@@ -507,19 +507,19 @@ public sealed record RowsSet(string Table, List<string> Columns, Statement At)
         }
         var table = m.Groups[1].Value;
         var columns = m.Groups[2].Value.Split(',').Select(c => c.Trim()).ToList();
-        if (!Lexer.IsName(table) || columns.Any(c => !Lexer.IsName(c))) throw new SyntaxException($"write the table and the columns its rows are given by: TABLE show COLUMN, COLUMN (this is: {text})");
+        if (!Lexer.IsName(table) || columns.Any(c => !Lexer.IsName(c))) throw new SyntaxException($"write the table and the columns its rows are given by: given TABLE show COLUMN, COLUMN (this is: given {text})");
         return new RowsSet(table, columns, at);
     }
 }
 
 /// <summary>
-/// `scenario NAME`: the book as it would be with other values, each a line `VALUE = FORMULA` under it. The book is
-/// not changed: the scenarios are calculated beside it and laid out side by side (the table `scenarios`: a row for
-/// each value that comes out otherwise in one of them, a column for the book as written and for each scenario).
+/// `scenario NAME`: the book as it would be with other values, each a line `given VALUE = FORMULA` under it. The
+/// book is not changed: the scenarios are calculated beside it and laid out side by side (the table `scenarios`: a
+/// row for each value that comes out otherwise in one of them, a column for the book as written and for each scenario).
 /// <code>
 /// scenario 楽観
-///   売上 = 1200万円
-///   原価率 = 55%
+///   given 売上 = 1200万円
+///   given 原価率 = 55%
 /// </code>
 /// </summary>
 public sealed class ScenarioDecl(string name, Statement at)
@@ -548,12 +548,11 @@ public sealed record ExcludeDecl(List<string> Columns, Formula Condition, string
 /// when a formula was changed into one that calculates something else.
 /// <code>
 /// test 通常の利益計算
-///   given
-///     売上 = 1000万円
-///     原価率 = 60%
-///   expect
-///     利益 = 200万円
+///   given 売上 = 1000万円
+///   given 原価率 = 60%
+///   expect 利益 = 200万円
 /// </code>
+/// A line each, as every line of a book is: what a scenario gives and what a test gives are written alike, `given …`.
 /// </summary>
 public sealed class TestDecl(string title, Statement at)
 {
@@ -561,9 +560,25 @@ public sealed class TestDecl(string title, Statement at)
     public Statement At => at;
     public List<ValueSet> Given { get; } = [];
     public List<RowsSet> Rows { get; } = [];
-    public List<SolveCondition> Expect { get; } = [];
-    /// <summary>(For the parser: which of the two the lines further in belong to.)</summary>
-    public string? Part { get; set; }
+    public List<Expectation> Expect { get; } = [];
+    /// <summary>(For the parser: a `given` or an `expect` that stood alone on its line was the last such word, so that a line under it is told how it is written.)</summary>
+    public string? Alone { get; set; }
+}
+
+/// <summary>
+/// `expect CONDITION` under a test: what must hold of the book with the test's values, any condition, as a `check`
+/// says one (`expect 利益 = 200万円`, `expect 判定 = "合格"`, `expect all(明細, 金額 > 0円)`). Of one that compares, its two
+/// sides and what stands between them, as written: a test that fails says both.
+/// </summary>
+public sealed record Expectation(string Text, string Left, string? Op, string? Right, Statement At)
+{
+    public static Expectation Read(string text, Statement at)
+    {
+        var formula = ExprParser.Parse(text);
+        return formula.Root is BinaryExpr { Op: "=" or "!=" or "<" or "<=" or ">" or ">=" } compared
+            ? new Expectation(text, formula.Slice(compared.Left).Trim(), compared.Op, formula.Slice(compared.Right).Trim(), at)
+            : new Expectation(text, text, null, null, at);
+    }
 }
 
 /// <summary>
@@ -573,9 +588,8 @@ public sealed class TestDecl(string title, Statement at)
 /// solve 配分
 ///   vary 設計工数, 実装工数, 試験工数
 ///   maximize 利益
-///   subject to
-///     総費用 &lt;= 450万円
-///     試験工数 &gt;= 実装工数 * 0.3
+///   subject to 総費用 &lt;= 450万円
+///   subject to 試験工数 &gt;= 実装工数 * 0.3
 /// </code>
 /// The book is not calculated by solving: the values varied are numbers written in it (`value 設計工数 = 12人日`), and
 /// solving (a command: `soro solve`, the tool soro_solve, the editor's CodeLens) writes other numbers there. So a book
@@ -595,8 +609,8 @@ public sealed class SolveDecl(string name, Statement at)
     public Statement? ObjectiveAt { get; set; }
     /// <summary>The conditions, each as written, with its two sides and what stands between them (&lt;=, &gt;=, =).</summary>
     public List<SolveCondition> Conditions { get; } = [];
-    /// <summary>(For the parser: the last line was `subject to`, and the lines further in are its conditions.)</summary>
-    public bool Subject { get; set; }
+    /// <summary>(For the parser: the last line was `subject to` alone, so that a line under it is told how it is written.)</summary>
+    public bool Alone { get; set; }
 }
 
 public sealed record SolveCondition(string Text, string Left, string Op, string Right, Statement At)

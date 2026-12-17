@@ -995,7 +995,7 @@ async function run(clipboardWorks) {
 
     await step('a solve is solved from the editor: the values found are written into their lines, and Undo takes them back', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-solve-'));
-        const text = 'value price = 100\nvalue sold = 50\nvalue profit = price * sold - 8000\n\nsolve even\n  vary price\n  subject to\n    profit = 0\n';
+        const text = 'value price = 100\nvalue sold = 50\nvalue profit = price * sold - 8000\n\nsolve even\n  vary price\n  subject to profit = 0\n';
         fs.writeFileSync(path.join(place, 'plan.soro'), text);
         const doc = await vscode.workspace.openTextDocument(path.join(place, 'plan.soro'));
         await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);

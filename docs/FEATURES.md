@@ -108,7 +108,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   Monday of its week, to group them by week); a day
   and a time (`datetime`: `2027-01-31 10:24:19`, read as logs write it, `2027-01-31T10:24:19.09+09:00`) has those
   and `.date`, `.hour`, `.minute`, `.second`. A column of numbers counted from 1970 (Unix time) is read as the times
-  it is, `col timestamp : datetime unixms`, by the clock of the book's `zone`.
+  it is, `col timestamp : datetime unixms`, by the clock of the book's `zone`. A column of a file whose times are
+  written another way says how after its type, as a log's `format` does: `col 日時 : datetime "M/d/yyyy h:mm:ss tt"`
+  (`12/17/2026 9:05:00 AM`), `col 日 : date "dd.MM.yyyy"`; looking at the file (`soro inspect`) writes the line.
 - **What lies between two days or two times is a length of time** (`timespan`): `ended - started` is `1:30:00`. It is
   written `90min`, `1.5h`, `3d`, `45s` in a formula, compared (`took > 10min`), added to a day or a time
   (`received + 3d`), added up and averaged, and its number is `.seconds`, `.minutes`, `.hours` or `.days`.
@@ -194,7 +196,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   before its name shows, under the row, the rows of the data it is made of; a double click on
   one of them shows it where it is written.
 - **Solve**: a `solve` block names values of the book to be found (`vary`), conditions they must meet
-  (`subject to`) and, when wished, what is to be as large or as small as it can be (`maximize`,
+  (`subject to CONDITION`, a line each) and, when wished, what is to be as large or as small as it can be (`maximize`,
   `minimize`). Solving is a command (`soro solve`, the tool `soro_solve`, "Solve" over the block in
   the editor): the numbers found are written into the book, with what they are (the best there is,
   found, none, no end, not solvable). What is linear in the values is solved to the best, with
@@ -284,12 +286,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   `firstLine`) reads the row from its file, all of it. What a page asks in `{{ }}` and is not answered
   is a finding with its line.
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
-- **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
-  are laid out side by side with the book as written (the table `scenarios`: the values that come
-  out otherwise); `test WORDS` says with `given` and `expect` what the book must come to with given
-  values, and a test that fails is an error (and `soro check` ends with 1, for CI: it takes several books or
+- **Scenarios and tests**: `scenario NAME` gives values of the book other numbers (`given NAME = NUMBER`, a line
+  each), and the scenarios are laid out side by side with the book as written (the table `scenarios`: the values
+  that come out otherwise); `test WORDS` says with `given …` and `expect CONDITION` lines what the book must come to
+  with given values (any condition, as a `check` says one), and a test that fails is an error (and `soro check` ends with 1, for CI: it takes several books or
   a pattern, `--brief` for their checks and findings alone, and `--strict` for a warning to end with 1 too). Both can give a
-  table its rows (`TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
+  table its rows (`given TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
   on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
   a test has it.
 - **A straight line through measurements**: `fit 直線 from 振り子` with `y 周期二乗` and `x L` under it is the line

@@ -331,6 +331,28 @@ public static class Inspector
     }
 
     // That, without the tags only some lines write (`[{タグ4}]?`): a format with them reads a file whose lines write none.
+    // How the cells of a column write their times, or their days, when every one is written one way that Soro does not
+    // read by itself (`12/17/2026 9:05:00 AM`, `17.12.2026`): the type that reads them, the way (as text() and
+    // datetime() take it), and, where the month and the day could each stand first and no cell tells, the other way.
+    // Null: not so written.
+    static readonly string[] TimeWays = ["M/d/yyyy h:mm:ss tt", "M/d/yyyy h:mm tt", "d/M/yyyy h:mm:ss tt", "d/M/yyyy h:mm tt", "M/d/yyyy H:mm:ss", "M/d/yyyy H:mm", "d/M/yyyy H:mm:ss", "d/M/yyyy H:mm",
+        "d.M.yyyy H:mm:ss", "d.M.yyyy H:mm", "d-MMM-yyyy H:mm:ss", "d MMM yyyy H:mm:ss", "yyyyMMdd HHmmss", "yyyyMMdd'T'HHmmss"];
+    static readonly string[] DayWays = ["M/d/yyyy", "d/M/yyyy", "d.M.yyyy", "d-MMM-yyyy", "d MMM yyyy"];
+
+    static (string Kind, string How, string? Other)? WrittenWay(List<string> cells)
+    {
+        static bool Time(string cell, string how) => !ReferenceEquals(PatternRows.Stamped(cell, how, default), cell);
+        static bool Day(string cell, string how) => DateOnly.TryParseExact(cell.AsSpan().Trim(), how, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out _);
+        foreach (var (kind, ways, reads) in new (string, string[], Func<string, string, bool>)[] { ("datetime", TimeWays, Time), ("date", DayWays, Day) })
+            foreach (var how in ways)
+            {
+                if (!cells.All(cell => reads(cell, how))) continue;
+                string? other = how.StartsWith("M/d/", StringComparison.Ordinal) && "d/M/" + how[4..] is var turned && cells.All(cell => reads(cell, turned)) ? turned : null;
+                return (kind, how, other);
+            }
+        return null;
+    }
+
     // The column a line of a start types (`  col 時刻 : datetime`), or null.
     static string? ColumnTyped(string line) => Regex.Match(line, @"^\s*col (\S+)") is { Success: true } m ? m.Groups[1].Value : null;
 
@@ -1095,6 +1117,9 @@ public static class Inspector
             bool days = main == "text" && kinds.Count == 2 && kinds.All(k => k.Key is "date" or "datetime");
             if (days) main = "datetime";
             else if (main == "text" && filled.Count > 0 && filled.All(x => Workbook.TrySpan(x.Text, out _))) main = "timespan";
+            // (Times, or days, written another way than Soro reads one, every cell alike: said, with the type that reads
+            // them, how in quotes after it. They were text, and a second column was made of each. DESIGN.md §11.286.)
+            var written = main == "text" && filled.Count > 0 ? WrittenWay([.. filled.Select(x => x.Text)]) : null;
 
             sb.AppendLine();
             sb.Append($"{header[c]}: {main}");
@@ -1135,6 +1160,13 @@ public static class Inspector
                 var placed = filled.Where(x => When(x.Text) != DateTime.MaxValue).ToList();
                 if (placed.Count == 0) placed = filled;
                 sb.AppendLine($"  from {placed.MinBy(x => (When(x.Text), x.Text))!.Text} to {placed.MaxBy(x => (When(x.Text), x.Text))!.Text}");
+            }
+            else if (written is var (ofKind, way, otherWay))
+            {
+                string eg = filled[0].Text;
+                string read = ofKind == "date" ? DateOnly.ParseExact(eg.Trim(), way, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : PatternRows.Stamped(eg, way, default);
+                sb.AppendLine($"  they look like {(ofKind == "date" ? "days" : "times")} written as \"{way}\" ('{eg}' is {read}): `col {(Lexer.IsName(header[c]) ? header[c] : spoken[c])} : {ofKind} \"{way}\"` reads them as {(ofKind == "date" ? "days" : "times")}"
+                    + (otherWay != null ? $" (the month first; if the day stands first, \"{otherWay}\": no cell tells which)" : ""));
             }
             else if (distinct.Count is > 0 and <= 12)
             {
@@ -1177,20 +1209,23 @@ public static class Inspector
             foreach (var spaced in filled.Where(x => AnySpace.Holds(x.Text)).GroupBy(x => x.Text[AnySpace.First(x.Text)]).OrderByDescending(g => g.Count()))
                 sb.AppendLine(LogShapes.SpacesSaid(spaced.Key, spaced.Count(), spaced.Count() == 1 ? "cell" : "cells", $"line {spaced.First().Line}", LogShapes.SpaceShown(spaced.First().Text, AnySpace.First(spaced.First().Text))));
 
-            if (main == "datetime" && !days || unix != null) timed = true;
+            bool times = written is { Kind: "datetime" };
+            if (main == "datetime" && !days || unix != null || times) timed = true;
             if (unix != null) counted ??= header[c];
             // (For what its rows begin and end: see Paired.)
             if (Lexer.IsName(header[c]))
             {
-                if ((main == "datetime" && !days || unix != null) && empty == 0) timeColumn ??= c;
+                if ((main == "datetime" && !days || unix != null || times) && empty == 0) timeColumn ??= c;
                 if (empty > 0 && filled.Count > 0) partly.Add(c);
-                else if (empty == 0 && main == "text" && distinct.Count > 1 && distinct.Count < filled.Count) repeated.Add(c);
+                else if (empty == 0 && main == "text" && written == null && distinct.Count > 1 && distinct.Count < filled.Count) repeated.Add(c);
             }
             // A key is a name: a date that happens not to repeat yet is not one.
-            if (key == null && main == "text" && filled.Count > 0 && distinct.Count == filled.Count && empty == 0 && Lexer.IsName(header[c])) key = header[c];
+            if (key == null && main == "text" && written == null && filled.Count > 0 && distinct.Count == filled.Count && empty == 0 && Lexer.IsName(header[c])) key = header[c];
+            string? typed = written is var (kindWritten, how, _) ? $"{kindWritten} \"{how}\"" : null;
             if (Lexer.IsName(header[c]))
             {
                 if (unix != null) skeleton.Add($"  col {header[c]} : datetime {unix}");
+                else if (typed != null) skeleton.Add($"  col {header[c]} : {typed}");
                 else if (main == "number") skeleton.Add($"  col {header[c]} : <unit, or int / number>");
                 else if (main is "date" or "yearMonth" or "datetime" or "timespan") skeleton.Add($"  col {header[c]} : {main}");
             }
@@ -1199,6 +1234,7 @@ public static class Inspector
                 // (A column whose name a formula cannot write: named, with the unit its name says where it is one.)
                 string from = $"  col {spoken[c]} from \"{header[c].Replace("\"", "\"\"")}\"";
                 skeleton.Add(unix != null ? $"{from} : datetime {unix}"
+                    : typed != null ? $"{from} : {typed}"
                     : main == "number" ? $"{from} : {unitOf[c] ?? "<unit, or int / number>"}"
                     : main is "date" or "yearMonth" or "datetime" or "timespan" ? $"{from} : {main}" : from);
             }

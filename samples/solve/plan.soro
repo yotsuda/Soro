@@ -16,15 +16,13 @@ value 利益 = 売上 - 総費用
 solve 配分
   vary 設計工数, 実装工数, 試験工数
   maximize 利益
-  subject to
-    総費用 <= 450万円
-    設計工数 >= 10人日
-    実装工数 >= 20人日
-    試験工数 >= 実装工数 * 0.3
-    試験工数 <= 実装工数 * 0.5
+  subject to 総費用 <= 450万円
+  subject to 設計工数 >= 10人日
+  subject to 実装工数 >= 20人日
+  subject to 試験工数 >= 実装工数 * 0.3
+  subject to 試験工数 <= 実装工数 * 0.5
 
 // 今の配分で、利益が出なくなる単価（損益分岐）。
 solve 損益分岐
   vary 単価
-  subject to
-    利益 = 0円
+  subject to 利益 = 0円

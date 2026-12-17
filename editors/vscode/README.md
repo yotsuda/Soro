@@ -177,10 +177,9 @@ value profit = (design + build) * 1100USD/days - cost
 solve plan
   vary design, build
   maximize profit
-  subject to
-    cost <= 30000USD
-    design >= 10days
-    build >= 0days
+  subject to cost <= 30000USD
+  subject to design >= 10days
+  subject to build >= 0days
 ```
 
 Solved, the book says `value build = 30days`, and:
@@ -204,9 +203,9 @@ with whole numbers where a value says `: int`; one value that makes an equation 
 it is not.
 
 **Scenarios and tests** are the book with other values, without changing it. A `scenario` gives
-some values other numbers (`sales = 1200`), and the scenarios are laid out side by side with the
-book as written. A `test` says what the book must come to with given values (`given`, `expect`):
-where a `check` is about the data, a test is about the formulas.
+some values other numbers (`given sales = 1200`), and the scenarios are laid out side by side with
+the book as written. A `test` says what the book must come to with given values (`given sales = 1000`,
+`expect profit = 200`): where a `check` is about the data, a test is about the formulas.
 
 ## The grid
 

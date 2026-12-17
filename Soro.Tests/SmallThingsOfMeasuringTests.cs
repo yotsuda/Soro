@@ -87,7 +87,7 @@ public class SmallThingsOfMeasuringTests
         Assert.NotNull(TabExport.Write(new Workbook(Charted, dir), book, "t", painter: painter, attachCharts: true).Error);
     }
 
-    const string TwoSolves = "value a = 1\nvalue b = 1\n\nsolve s1\n  vary a\n  subject to\n    a * 3 = 6\n\nsolve s2\n  vary b\n  subject to\n    b + a = 10\n";
+    const string TwoSolves = "value a = 1\nvalue b = 1\n\nsolve s1\n  vary a\n  subject to a * 3 = 6\n\nsolve s2\n  vary b\n  subject to b + a = 10\n";
 
     [Fact]
     public void A_book_of_two_solves_asked_without_a_name_solves_both_in_turn()
@@ -118,7 +118,7 @@ public class SmallThingsOfMeasuringTests
         var dir = TestDirs.New();
         string book = Path.Combine(dir, "s.soro");
         // (s2 varies b, and s1's condition reads b: what s1 found does not hold after s2.)
-        File.WriteAllText(book, "value a = 1\nvalue b = 1\n\nsolve s1\n  vary a\n  subject to\n    a + b = 4\n\nsolve s2\n  vary b\n  subject to\n    b * 2 = 10\n");
+        File.WriteAllText(book, "value a = 1\nvalue b = 1\n\nsolve s1\n  vary a\n  subject to a + b = 4\n\nsolve s2\n  vary b\n  subject to b * 2 = 10\n");
         var (_, report) = Solver.SolveFile(book, write: false);
         Assert.Contains("! solve s1 does not hold any more", report);
         Assert.Contains("Not written (asked to show only)", report);
@@ -236,7 +236,7 @@ public class SmallThingsOfMeasuringTests
         Assert.DoesNotContain(new Workbook("value a = 3\n\npage p\n  ```md\n  0.5 m\n  ```\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
     }
 
-    const string Scenario = "value 除く = 1\nvalue g = if(除く = 1, 9.79, 9.87)\ncheck \"g は 9.8 に近い\" abs(g - 9.8) < 0.05\n\nscenario 外れ値も入れた場合\n  除く = 0\n\npage p\n  ```md\n  除かないと g = {{ g in 外れ値も入れた場合 }}、除くと {{ g }}。\n  ```\n";
+    const string Scenario = "value 除く = 1\nvalue g = if(除く = 1, 9.79, 9.87)\ncheck \"g は 9.8 に近い\" abs(g - 9.8) < 0.05\n\nscenario 外れ値も入れた場合\n  given 除く = 0\n\npage p\n  ```md\n  除かないと g = {{ g in 外れ値も入れた場合 }}、除くと {{ g }}。\n  ```\n";
 
     [Fact]
     public void A_check_that_does_not_hold_in_a_scenario_is_said_as_that()
@@ -250,7 +250,7 @@ public class SmallThingsOfMeasuringTests
         var compared = Variants.Compared(wb)!;
         Assert.Contains(compared.Plain, r => r[0] == "checks hold" && r[1] == "1 of 1" && r[2] == "0 of 1");
         // (A book that does not calculate in it is said as before, a warning.)
-        var broken = new Workbook("value d = 1\nvalue x = 1 / d\n\nscenario 無し\n  d = 0\n", TestDirs.New());
+        var broken = new Workbook("value d = 1\nvalue x = 1 / d\n\nscenario 無し\n  given d = 0\n", TestDirs.New());
         Assert.Contains(Variants.All(broken), d => d.Code == "SR252" && d.Severity == Severity.Warning && d.Message.Contains("does not calculate"));
     }
 

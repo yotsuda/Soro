@@ -134,4 +134,67 @@ public class OneWayOfWritingTests
         Assert.IsType<CallExpr>(ExprParser.Parse("rank(by a sort b desc)").Root);
         Assert.DoesNotContain("not written", book.Query("app show n = count() by 発信 sort n desc"));
     }
+
+    // How a time is written is said after `datetime`, wherever a time is read: in a `format`, in `datetime(…, "…")`, and
+    // of a column of a file, in quotes after its type (it was said of the first two alone, and of a column only that it
+    // counts from 1970: such a column was read by a second column made of it). DESIGN.md §11.286.
+    [Fact]
+    public void How_a_time_is_written_is_said_after_datetime_of_a_column_of_a_file_too()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "events.csv"), "id,when,day,zoned\n1,12/17/2026 9:05:00 AM,17.12.2026,2026-12-17 09:05:00 +00:00\n2,12/17/2026 1:30:00 PM,18.12.2026,2026-12-17 13:30:00 +01:00\n");
+        const string book = "table e from events.csv\n  key id\n  col when : datetime \"M/d/yyyy h:mm:ss tt\"\n  col day : date \"dd.MM.yyyy\"\n  col zoned : datetime \"yyyy-MM-dd HH:mm:ss zzz\"\n";
+        var wb = new Workbook(book + "  col later = e[2].when - when\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(new DateTime(2026, 12, 17, 13, 30, 0), Assert.IsType<DateTimeValue>(wb.Evaluate("e[2].when")).T);
+        Assert.Equal(new TimeSpan(4, 25, 0), Assert.IsType<SpanValue>(wb.Evaluate("e[1].later")).S);
+        Assert.Equal(new DateOnly(2026, 12, 18), Assert.IsType<DateValue>(wb.Evaluate("e[2].day")).D);
+        // Written with its zone: as its own clock shows it; told by the clock of the book's zone when the book says one.
+        Assert.Equal(new DateTime(2026, 12, 17, 13, 30, 0), Assert.IsType<DateTimeValue>(wb.Evaluate("e[2].zoned")).T);
+        var inZone = new Workbook("zone +09:00\n" + book, dir);
+        Assert.Equal(new DateTime(2026, 12, 17, 21, 30, 0), Assert.IsType<DateTimeValue>(inZone.Evaluate("e[2].zoned")).T);
+        Assert.Equal(new DateTime(2026, 12, 17, 18, 5, 0), Assert.IsType<DateTimeValue>(inZone.Evaluate("e[1].zoned")).T);
+
+        // A cell written otherwise is said at the cell, with the way it should be written.
+        File.WriteAllText(Path.Combine(dir, "odd.csv"), "id,when\n1,12/17/2026 9:05:00 AM\n2,2026-12-17 13:30:00\n");
+        var odd = new Workbook("table o from odd.csv\n  key id\n  col when : datetime \"M/d/yyyy h:mm:ss tt\"\n  col hour = when.hour\n", dir);
+        Assert.Contains(odd.Diagnostics, d => d.Code == "SR320" && d.Message.Contains("is not a time written as \"M/d/yyyy h:mm:ss tt\""));
+
+        // Not so written: the way without its quotes, of what a formula makes, a way that says no year.
+        string Said(string line) => string.Join(" | ", new Workbook("table e from events.csv\n  key id\n" + line + "\n", dir).Diagnostics.Where(d => d.Code == "SR218").Select(d => d.Message));
+        Assert.Contains("how the column is written stands in quotes, col when : datetime \"M/d/yyyy h:mm:ss tt\"", Said("  col when : datetime M/d/yyyy h:mm:ss tt"));
+        Assert.Contains("What a formula makes is made one in the formula: col t = datetime(…, \"M/d/yyyy\")", Said("  col t = when : datetime \"M/d/yyyy\""));
+        Assert.Contains("\"h:mm:ss tt\" says no year (yyyy)", Said("  col when : datetime \"h:mm:ss tt\""));
+        Assert.Contains("says no hour (HH): a column of days is `date \"…\"`", Said("  col when : datetime \"M/d/yyyy\""));
+        // (A count from 1970 as before, a word after the type.)
+        Assert.Empty(Said("  col id : datetime unix"));
+
+        // What is typed into such a column from the preview is written the column's way: as it is when it is typed
+        // so, and a time typed as Soro writes one turned into it.
+        var whenType = wb.FindTable("e")!.Find("when")!.Type;
+        var dayType = wb.FindTable("e")!.Find("day")!.Type;
+        Assert.Equal("12/19/2026 8:00:00 AM", GridEditor.Normalize("12/19/2026 8:00:00 AM", whenType));
+        Assert.Equal("12/19/2026 8:00:00 AM", GridEditor.Normalize("2026-12-19 08:00:00", whenType));
+        Assert.Equal("19.12.2026", GridEditor.Normalize("19.12.2026", dayType));
+        Assert.Equal("19.12.2026", GridEditor.Normalize("2026/12/19", dayType));
+    }
+
+    [Fact]
+    public void A_format_reads_a_count_from_1970_as_a_column_of_a_file_and_datetime_do()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), "1700000000123 INFO started\n1700000060.5 WARN slow\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "sec.log"), "1700000060.5 WARN slow\n", new UTF8Encoding(false));
+        const string book = "table l from app.log\n  format \"{時刻:datetime unixms} {重さ} {内容}\"\ntable s from sec.log\n  format \"{時刻:datetime unix} {重さ} {内容}\"\n";
+        var wb = new Workbook(book, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (No zone said: by UTC's clock, as a column typed `datetime unixms` is.)
+        Assert.Equal(new DateTime(2023, 11, 14, 22, 13, 20, 123), Assert.IsType<DateTimeValue>(wb.Evaluate("first(l).時刻")).T);
+        Assert.Equal(new DateTime(2023, 11, 14, 22, 14, 20, 500), Assert.IsType<DateTimeValue>(wb.Evaluate("first(s).時刻")).T);
+        var inZone = new Workbook("zone +09:00\n" + book, dir);
+        Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(inZone.Evaluate("first(l).時刻")).T);
+        // (And in a pattern's group.)
+        var byPattern = new Workbook("zone +09:00\ntable l from app.log\n  pattern \"^(?<時刻:datetime unixms>\\d+) (?<内容>.*)$\"\n", dir);
+        Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(byPattern.Evaluate("first(l).時刻")).T);
+    }
 }
