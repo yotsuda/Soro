@@ -233,21 +233,8 @@ public sealed partial class Workbook
         }
         if (!ReferenceEquals(t, pair) || row < 0 || row >= pair.RowCount) return null;
         if (pair.Lookup(pair.Decl.PairEnd!.Value.Name) is not { } endColumn || Read(pair, row, endColumn) is EmptyValue or ErrorValue) return null;
-        int begun = pair.SourceRow(row);
-        var by = pair.Decl.PairBy.Select(source.Lookup).ToList();
-        if (by.Any(c => c == null)) return null;
-        string Of(int r) => string.Join('\u001f', by.Select(c => KeyText(Read(source, r, c!))));
-        string mine = Of(begun);
-        bool Holds(Formula f, int r) => Eval(f.Root, new Ctx(source, r, null, f, null)) is BoolValue { B: true };
-        var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
-        for (int r = begun + 1; r < source.RowCount; r++)
-        {
-            if (Of(r) != mine) continue;
-            if (pair.Decl.PairGap == null && !Holds(starts, r) && !Holds(ends, r)) continue;
-            if (pair.Decl.PairGap == null && !Holds(ends, r)) return null;
-            var (table, at, _) = Under(source, r);
-            return table != null && RowPlace(table, at) is var (file, line) ? (file, PlaceLine(table, file, line), table) : null;
-        }
-        return null;
+        if (EndRow(pair, source, pair.SourceRow(row)) is not (>= 0 and var ended)) return null;
+        var (table, at, _) = Under(source, ended);
+        return table != null && RowPlace(table, at) is var (file, line) ? (file, PlaceLine(table, file, line), table) : null;
     }
 }

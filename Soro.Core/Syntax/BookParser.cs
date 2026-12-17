@@ -442,16 +442,23 @@ public static partial class BookParser
             string by = pair.PairBy.Count > 0 ? " by " + string.Join(", ", pair.PairBy) : "";
             string either = $"({starts.Text}) or ({ends.Text})";
             pair.PairLost = $"{pair.Name}_{endName}_alone";
-            // `end.COLUMN` in what the pair calculates: that column of the row that ends it (how it ended, what it
-            // came to), empty where none does. A column its source calculates for it, as its two times are, by the name
-            // of the `end` and the column's. DESIGN.md §11.142.
+            // `終了.COLUMN`, a column after the name of the end: that column of the row that ends it (how it ended, what
+            // it came to, where it is written), empty where none does. The name of an end is its row: its time where a
+            // value stands, and the row's columns after a point (as `開始.COLUMN` is of the row that begins it, the pair's
+            // own). Read anywhere (Workbook.OfEndRow): those the book writes, wherever, are columns the pair's source
+            // calculates for it, as its two times are, and are read from there; one a question asks is looked for. (It was written
+            // `end.COLUMN`, under the pair alone: a page that said where a silence ended had a column added for it, and
+            // the two ends were said four ways. Soro-Lab r54, r57; DESIGN.md §11.142, §11.289.)
             var ofEnd = new Dictionary<string, string>();
-            string OfEnd(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"""[^""]*""|(?<![\p{L}\p{Nd}_.])end\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)",
-                m => m.Groups[1].Success ? ofEnd[m.Groups[1].Value] = $"{endName}_{m.Groups[1].Value}" : m.Value);
-            for (int i = 0; i < pair.Cols.Count; i++)
-                if (pair.Cols[i] is { Formula: { } said } col && OfEnd(said.Text) is var read && read != said.Text)
-                    pair.Cols[i] = col.At.Read($"col {col.Name} = {read}", () => new ColDecl(col.Name, col.At) { TypeText = col.TypeText, Formula = ExprParser.Parse(read), Note = col.Note });
-            if (pair.Where is { } narrowed && OfEnd(narrowed.Text) is var kept2 && kept2 != narrowed.Text) pair.Where = ExprParser.Parse(kept2);
+            void OfEnd(string text)
+            {
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(?<![\p{L}\p{Nd}_])" + System.Text.RegularExpressions.Regex.Escape(endName) + @"\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)"))
+                    if (!Workbook.DateParts.Contains(m.Groups[1].Value)) ofEnd[m.Groups[1].Value] = EndColumn(endName, m.Groups[1].Value);
+            }
+            // (Wherever the book writes one, a page too: found by the letters, of any table. One written of another pair
+            // whose end has the same name, or no column at all, is a column nobody reads here: what fails in it is said by
+            // nothing, ColDecl.OfEndRow.)
+            foreach (var line in _written) OfEnd(line);
             // (`As`: the name the pair has the column by. In the source it is `ジョブ_開始`: DESIGN.md §11.255.)
             (string Name, string Formula, Statement At, string? As)[] made =
             [
@@ -459,7 +466,7 @@ public static partial class BookParser
                 (Made(pair.Name, endName), $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt, endName),
                 (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt, null),
             ];
-            var ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt, (string?)e.Value));
+            var ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt, (string?)null));
             // `gap 前 to 後 over …`: a row begins where the next of its `by` is long after it, and that next row ends it.
             // How long is long: a length written, or twenty times the usual time between the rows of that `by` (the
             // median), a minute at least, of a `by` of twenty rows or more: what `TABLE overview` calls a silence.
@@ -476,13 +483,17 @@ public static partial class BookParser
                     (Made(pair.Name, startName), $"if({long_}, {time}, empty)", startAt, startName),
                     (Made(pair.Name, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
                 ];
-                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({long_}, next({e.Key}{by}), empty)", endAt, (string?)e.Value));
+                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({long_}, next({e.Key}{by}), empty)", endAt, (string?)null));
             }
             try
             {
+                var ofEndRows = ofEnds.Select(e => e.Item1).ToHashSet();
                 foreach (var (name, formula, at, shown) in made.Concat(ofEnds))
                 {
-                    var col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = shown == endName, As = shown, For = pair.Name });
+                    ColDecl col;
+                    try { col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = shown == endName, As = shown, For = pair.Name, OfEndRow = ofEndRows.Contains(name) }); }
+                    // (Letters of a page that were no column of a row: no column is made of them.)
+                    catch (SyntaxException) when (ofEndRows.Contains(name)) { continue; }
                     if (source == null) continue;
                     source.Cols.Add(col);
                     source.ForPivots.Add((col, pair.Name));
@@ -555,11 +566,16 @@ public static partial class BookParser
         readonly Dictionary<string, Statement> _usedBy = new(Workbook.PathComparer);
         Statement? _lastUse;
 
+        // Every line of the book as it was written, those of the books it uses among them: where the columns a pair's
+        // source calculates for it are looked for (Pair).
+        readonly List<string> _written = [];
+
         public void Read(Statement s, string? home)
         {
             // (Into another book, or back: what the line above takes under it is of the book it is in.)
             if (home != _home) { _current = null; _lastCol = null; }
             _home = home;
+            _written.Add(s.Text);
             if (home == null && UseOf(s.Text) != null) _lastUse = s;
             else if (home != null && _lastUse != null) _usedBy.TryAdd(home, _lastUse);
             Read(s);
@@ -1928,6 +1944,9 @@ public static partial class BookParser
 
     /// <summary>The name a column goes by in the source, which a pair or a pivot has it calculate for it (ColDecl.As): `ジョブ_開始`.</summary>
     internal static string Made(string maker, string name) => $"{maker}_{name}";
+
+    /// <summary>The name a pair's source has a column of the row that ends a row of the pair by, after the pair's own (<see cref="Made"/>).</summary>
+    internal static string EndColumn(string end, string column) => $"{end}_{column}";
 
     // A formula's text with some names said by others, where they stand alone (not in a text, not after a point, not as
     // the name of a function): what a pair or a pivot says of its source's rows by the names of its own columns.

@@ -84,13 +84,22 @@ public class FiftyFifthTimeTests
         Assert.Contains("`and runStart(時刻 gap usual)`", said.Message);
         // In a page, of the claim there.
         var page = Calc(Beats(), BeatsBook + $"page 所見\n  ```md\n  Studio の起動のあと 1 分以内にサービスが上がる {{{{ check {weak} }}}}。\n  ```\n");
-        Assert.DoesNotContain("✗", CsvExport.Page(page, page.Decl.Pages[0]));
+        // (Its sign is not the ✓ of a claim borne out, while that is said: beside a ✓ the finding was passed over. r57.)
+        Assert.Equal(Telling.Less, wb.Checks[0].Tells);
+        Assert.Contains("サービスが上がる ✓?。", page.Embed($"サービスが上がる {{{{ check {weak} }}}}。"));
+        Assert.DoesNotContain("✓", CsvExport.Page(page, page.Decl.Pages[0]));
         Assert.StartsWith("a text's claim may say less than its sentence: `any(app where", Assert.Single(page.QuoteFindings(), d => d.Code == "SR282").Message);
+        // By its name, the sign of the book's check.
+        var named = Calc(Beats(), BeatsBook + $"check 起動 \"起動の直後\" {weak}\npage 所見\n  ```md\n  上がる {{{{ check 起動 }}}}。\n  ```\n");
+        Assert.Contains("上がる ✓?。", named.Embed("上がる {{ check 起動 }}。"));
+        // (For a reader, no sign at all, as of one that holds.)
+        Assert.Contains("上がる。", named.EmbedForReaders("上がる {{ check 起動 }}。"));
         // With the start said, and of a line named by its words, the rows are far apart: nothing to tell.
         foreach (var strong in new[] { "発信 = \"Svc\" and runStart(時刻 gap usual by 発信)", "内容 has \"beat 0 ok\"" })
         {
             var so = Calc(Beats(), BeatsBook + $"check all(起動, any(app where {strong} after this.開始 within 1min))\n");
             Assert.True(Assert.Single(so.Checks).Passed);
+            Assert.Equal(Telling.All, so.Checks[0].Tells);
             Assert.DoesNotContain(so.Diagnostics, d => d.Code == "SR282");
         }
         // Nor of a while shorter than they are apart, nor of a time that is neither end of the row that asks.

@@ -44,6 +44,9 @@ public class FortyNinthTimeTests
         Assert.Contains("'最初' is the first row of 'app' that `失敗` keeps, so none of those rows is before it", said[1]);
         // In a page too, as a finding of its quotes.
         Assert.DoesNotContain("✗", CsvExport.Page(wb, wb.Decl.Pages[0]));
+        // (It holds whatever the data are: its sign is not a ✓.)
+        Assert.Contains("ない –", wb.Embed("ない {{ check count(app where 発信 = \"svc\" after 停止後) = 0 }}"));
+        Assert.Equal(Telling.Nothing, wb.Checks.Single(c => c.Decl.Label == "空").Tells);
         Assert.Contains("a text claims what holds whatever the data are", Assert.Single(wb.QuoteFindings(), d => d.Code == "SR275").Message);
     }
 

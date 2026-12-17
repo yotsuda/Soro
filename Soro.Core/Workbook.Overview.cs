@@ -229,20 +229,19 @@ public sealed partial class Workbook
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
                 if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("沈黙") == null
-                    && new[] { "前", "後", "長さ", "再開" }.All(n => t.Find(n) == null))
+                    && new[] { "前", "後", "長さ" }.All(n => t.Find(n) == null))
                 {
                     sb.AppendLine();
-                    sb.AppendLine("Kept in the book, these silences are rows (each the last row before one; `end.COLUMN` is of the row after it):");
+                    sb.AppendLine("Kept in the book, these silences are rows (each from the last row before one, `前`, to the row after it, `後`: a column of either row after its name, `後.at`):");
                     sb.AppendLine($"pair 沈黙 from {t.Name}");
                     if (writing.Count > 0) sb.AppendLine($"  by {string.Join(", ", writing.Select(k => k.Name))}");
                     sb.AppendLine($"  time {time.Name}");
                     sb.AppendLine("  gap 前 to 後 over usual");
                     sb.AppendLine("  col 長さ = 後 - 前");
-                    // (Where the row that ended it is written: it was a mark of its own, `first(… after 途絶)`, to have
-                    // its place on a page. Soro-Lab r54.)
+                    // (Where the row that ended it is written: it was a mark of its own, `first(… after 途絶)`, then a
+                    // column added under the pair, to have its place on a page. Soro-Lab r54, r57.)
                     bool placed = t.Find("at") == null;
-                    if (placed) sb.AppendLine("  col 再開 = end.at");
-                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`{(placed ? ", and where it wrote again `途絶.再開`" : "")}; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`{(placed ? ", where that row is written `途絶.前.at`, and where it wrote again `途絶.後.at`" : "")}; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
                 }
             }
         }

@@ -249,7 +249,11 @@ public static class TextReport
         // (A `warn` apart from the `check`s: "checks: 6 of 7 hold" for a warning read as a check that failed. Soro-Lab F0038.)
         var checks = wb.Checks.Where(c => !c.Decl.Warn).ToList();
         var warns = wb.Checks.Where(c => c.Decl.Warn).ToList();
-        sb.AppendLine($"checks: {checks.Count(c => c.Passed)} of {checks.Count} hold"
+        // (Of those that hold, the ones whose sign is no ✓: `✓?` may say less than it is meant to, `–` tells nothing.)
+        static string Doubts(IReadOnlyList<CheckResult> of) =>
+            (of.Count(c => c.Passed && c.Tells == Telling.Less) is > 0 and var less ? $" ({less} of them ✓?: see SR282)" : "")
+            + (of.Count(c => c.Passed && c.Tells == Telling.Nothing) is > 0 and var none ? $" ({none} of them –: see SR275, SR284)" : "");
+        sb.AppendLine($"checks: {checks.Count(c => c.Passed)} of {checks.Count} hold{Doubts(checks)}"
             + (warns.Count > 0 ? $"; warns: {warns.Count(c => c.Passed)} of {warns.Count} hold" : "")
             + (claims.All > 0 ? $"; claims of the texts ({{{{ check … }}}}): {claims.Held} of {claims.All} hold" : ""));
         // The tests: each with what it expected, and both sides of it.

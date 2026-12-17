@@ -54,8 +54,8 @@ public class FortiethTimeTests
         Assert.Contains("pair 沈黙: 1 rows from app\n  not shown: 時刻, 重さ, 版, 内容\n", report);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR262");
 
-        // A length written: every gap that long. The column of the row after, `end.COLUMN`. And without `by`, of the table.
-        var written = Book + "pair 間 from app\n  by 発信\n  gap 前 to 後 over 40s\n  col 次の版 = end.版\n";
+        // A length written: every gap that long. The column of the row after, `後.COLUMN`. And without `by`, of the table.
+        var written = Book + "pair 間 from app\n  by 発信\n  gap 前 to 後 over 40s\n  col 次の版 = 後.版\n";
         var by = Calc(book: written);
         Assert.Empty(by.Diagnostics);
         Assert.Contains("間: 30 of 30 rows", Asked(by, "間", written));
@@ -113,7 +113,7 @@ public class FortiethTimeTests
         var (written, said) = BookWriter.Propose(path, "value c = 3\n", null);
         Assert.False(written);
         Assert.StartsWith($"Not written: there is a book at {path} already (a book of 2 lines, written ", said);
-        Assert.Contains("which this session has not read. To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path.", said);
+        Assert.Contains("which this session has not read. To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path (" + Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "-2.soro") + " is free).", said);
         Assert.Equal("value a = 1\nvalue b = 2\n", File.ReadAllText(path));
         // Its edits are of a book that was read some way: they are not asked.
         Assert.True(BookWriter.Propose(path, null, [new TextEdit("value b = 2", "value b = 3")]).Written);
@@ -140,12 +140,12 @@ public class FortiethTimeTests
         // What it gives is read as it stands, and holds the silences it listed.
         int from = said.IndexOf("pair 沈黙 from app\n", StringComparison.Ordinal);
         string pair = said[from..(said.IndexOf("Then the row before", StringComparison.Ordinal))];
-        // (With where the row that ended each is written, `end.at`: a mark of its own was written for it. r54.)
-        Assert.Equal("pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\n  col 再開 = end.at\n", pair);
+        // (Where the row that ended each is written is `後.at`, of any row of it: a mark of its own, then a column, was written for it. r54, r57.)
+        Assert.Equal("pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\n", pair);
         var wb = Calc(book: Book + pair);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal(1, wb.FindTable("沈黙")!.RowCount);
-        Assert.Contains("\"app.log:", Asked(wb, "first(沈黙).再開", Book + pair));
+        Assert.Contains("\"app.log:", Asked(wb, "first(沈黙).後.at", Book + pair));
         // A book that has them is not told again.
         Assert.DoesNotContain("these silences are rows", Asked(wb, "app overview", Book + pair));
     }

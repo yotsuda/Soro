@@ -122,12 +122,20 @@ public static partial class BookWriter
             string what = $"a book of {lines:#,0} {(lines == 1 ? "line" : "lines")}, written {there.LastWriteTime:yyyy-MM-dd HH:mm}";
             if (!replace)
                 return (false, $"Not written: there is a book at {full} already ({what}), {(Seen.ContainsKey(full) ? "changed since this session read or wrote it" : "which this session has not read")}. "
-                    + "To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path.");
+                    + $"To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path ({Free(full)} is free).");
             over = $" It is in the place of {what}, which was not read.";
             // (As a new book: nothing of it is "as it was" to the one who did not read it.)
             Seen.TryRemove(full, out _);
             Told.TryRemove(full, out _);
             fresh = true;
+        }
+        // (A path beside it that no file has: `logs-2.soro`. One told to leave the book there unread had to make a name up,
+        // and two sessions of a day made up the same. Soro-Lab r57.)
+        static string Free(string taken)
+        {
+            string dir = Path.GetDirectoryName(taken) ?? "", stem = Path.GetFileNameWithoutExtension(taken);
+            for (int n = 2; ; n++)
+                if (Path.Combine(dir, $"{stem}-{n}.soro") is var free && !File.Exists(free)) return free;
         }
         var (written, message) = Proposed(path, text, edits, rows, brief, fresh);
         if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;

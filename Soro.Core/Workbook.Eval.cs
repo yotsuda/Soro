@@ -468,10 +468,11 @@ public sealed partial class Workbook
             case MemberExpr m:
             {
                 var v = Eval(m.Of, ctx);
+                ReadAt? from = null;
                 foreach (var name in m.Names)
                 {
                     if (v is ErrorValue) return v;
-                    v = Member(v, name);
+                    v = Member(v, name, ref from);
                 }
                 return v;
             }
@@ -740,6 +741,7 @@ public sealed partial class Workbook
                     // A row of T that asks, further out, is not said by the table's name: it is `this`.)
                     if (Hops(ctx, at) is > 0 and var out2) return RowFurtherOut($"{head}.{name}", table, out2, name);
                     v = Read(table, at.Row, col);
+                    (found, column) = (at, col);
                 }
             }
             next = Math.Max(next, 2);
@@ -789,6 +791,8 @@ public sealed partial class Workbook
             return UnknownName(head, ctx);
         }
 
+        // (The cell a column of the row was read from: after the name of an end of a pair, a column of that end's row.)
+        ReadAt? from = found != null && column != null ? new(found.Table!, found.Row, column) : null;
         for (int first = next; next < p.Segs.Count; next++)
         {
             if (v is ErrorValue) return v;
@@ -796,7 +800,7 @@ public sealed partial class Workbook
             // (Of a row a formula looked for and did not find, held by a column or a value: of no row.)
             if (next == first && first == 1 && (found != null || _values.ContainsKey(head))) v = NoRowOf(v, found != null ? column : null);
             var before = v;
-            v = Member(v, seg.Name);
+            v = Member(v, seg.Name, ref from);
             // (A column of the name of a table, and the table was meant: `sum(量.量 where 量.量 >= 2)` of a table 量 with a
             // column 量 said that a plain number has no `.量`, and there was no way to add the column up from outside the
             // table. What the column holds has no such part, so it is the table's column that is named: of the row of
@@ -907,12 +911,13 @@ public sealed partial class Workbook
         // (`this.at`: where the row that asks is written, when no column is called so.)
         else if (name == "at") v = PlaceName(table, asking.Row, lines: true) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
         else return Err("SR201", $"'{table.Name}', whose row {(first == 1 ? "asks" : $"is `{said}`")}, has no column '{name}' (columns: {ColumnNames(table, name)}){(!ctx.Asking && first == 1 && ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
+        ReadAt? from = column != null ? new(table, asking.Row, column) : null;
         for (int next = after; next < p.Segs.Count; next++)
         {
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
             if (next == after) v = NoRowOf(v, column);
-            v = Member(v, seg.Name);
+            v = Member(v, seg.Name, ref from);
         }
         return v;
     }
@@ -939,12 +944,22 @@ public sealed partial class Workbook
 
     // What follows a point, of what stands before it: a part of a date or of a length of time, or a column of the row it
     // names. Empty stays empty.
-    Value Member(Value v, string name)
+    // (`from`: the row and the column the value before the point was read from, where it was a cell; then, of what is
+    // read here.)
+    Value Member(Value v, string name, ref ReadAt? from)
     {
+        var came = from;
+        from = null;
         // (A column of a row that is not there, `first(全体 where … after 開始 within 2min).時刻` where nothing came: there is
         // no such row, as there is none after the last (`next`), and how long until it, `… - 開始`, is empty, not a
         // mistake: "nothing near" is the finding. A part of a date that is empty is an empty cell, as ever. §11.123, §11.133.)
         if (v is EmptyValue) return v;
+        // The name of an end of a pair is its row: `終了.message` is that column of the row that ended it, `開始.at`
+        // where the row that began it is written. (A part of the time goes first, `終了.date`: a column of that name
+        // is read by the row, `first(TABLE at …)`.) DESIGN.md §11.289.
+        // (Whether the column is an end of a pair is asked first: of any other it is two looks, at every `時刻.date` read.)
+        if (came is { } cell && v is DateTimeValue or DateValue && EndNamed(cell.Column) is var (pair, ends) && !DateParts.Contains(name))
+            return ends ? OfEndRow(pair, cell, name) : OfRow(cell.Table, cell.Row, name, ref from);
         // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
         // 2027-01). Of a month: its year and its month.
         // A length of time as a number: all of it in days, hours, minutes or seconds (90s is 1.5 .minutes).
@@ -966,16 +981,79 @@ public sealed partial class Workbook
         if (v is FitValue line) return FitPart(line, name);
         if (v is not RowValue rv)
             return Err("SR209", $"'.{name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
-        var of = Of(rv);
+        return OfRow(Of(rv), rv.Row, name, ref from);
+    }
+
+    // A column of a row, by its name after a point.
+    Value OfRow(TableData of, int row, string name, ref ReadAt? from)
+    {
         var col = of.Find(name);
         // `.at`: where the row is written, as `mark at` names it (`Robot0.log:37247`); empty for a row of no file.
-        if (col == null && name == "at") return PlaceName(of, rv.Row) is { } place ? new TextValue(place) : EmptyValue.Instance;
+        if (col == null && name == "at") return PlaceName(of, row) is { } place ? new TextValue(place) : EmptyValue.Instance;
         // `.time`: the time of the row, by the column its table goes by time with (`time COLUMN` under it, else its
         // first column of times), whatever it is named there: `時刻` in one table and `timeStamp` in another were two
         // ways to write one thing on a page of marks of both. DESIGN.md §11.143.
-        if (col == null && name == "time") return TimeOf(of) is { } time ? Read(of, rv.Row, time) : Err("SR201", $"'{of.Name}' has no column of times for `.time` (columns: {ColumnNames(of)}): say which with `time COLUMN` under it");
+        if (col == null && name == "time") return TimeOf(of) is { } time ? Read(of, row, time) : Err("SR201", $"'{of.Name}' has no column of times for `.time` (columns: {ColumnNames(of)}): say which with `time COLUMN` under it");
         if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}'{MeantOf(of, name)} (columns: {ColumnNames(of, name)}){Elsewhere(of, name)}");
-        return Read(of, rv.Row, col);
+        from = new(of, row, col);
+        return Read(of, row, col);
+    }
+
+    /// <summary>The cell a value was read from: its table, its row and its column.</summary>
+    readonly record struct ReadAt(TableData Table, int Row, Column Column);
+
+    // The pair a column is an end of, by the name the pair gave it (`start 開始 = …`, `end 終了 = …`, `gap 前 to 後`), and
+    // whether it is the one that ends its rows; null, a column that is neither.
+    (TableData Pair, bool Ends)? EndNamed(Column c)
+    {
+        while (c is { LinkedTo: { } to }) c = to;
+        if (c.Decl is not { For: { } maker, As: { } shown } || !_tables.TryGetValue(maker, out var pair)
+            || pair.Decl is not { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) }) return null;
+        return shown == end ? (pair, true) : shown == start ? (pair, false) : null;
+    }
+
+    // `終了.message`, `途絶.後.at`: a column of the row that ends a row of a pair, read from the cell of its time. One the
+    // book writes anywhere is a column the pair's source calculates for it (BookParser.Pair), and is read from there.
+    // One it does not write (a question asks it) is read of the row itself, looked for from the row that begins: the
+    // next of the source that ends one, of the same `by`, as the time was found.
+    Value OfEndRow(TableData pair, ReadAt at, string name)
+    {
+        if (pair.Source is not { } source) return Err("SR209", $"the rows '{pair.Name}' is made from cannot be read");
+        var (t, row) = (at.Table, at.Row);
+        for (int depth = 0; !ReferenceEquals(t, source); depth++)
+        {
+            if (t.Source is not { } under || depth >= 32) return Err("SR209", $"'.{name}' after the end of a row of '{pair.Name}' is read on a row of the pair, and '{at.Table.Name}' is not made of its rows");
+            (t, row) = (under, t.SourceRow(row));
+        }
+        string end = pair.Decl.PairEnd!.Value.Name;
+        // (What fails there is said here, of the cell that reads it: nothing says it of the column itself.)
+        if (source.Find(BookParser.Made(pair.Name, BookParser.EndColumn(end, name))) is { Decl: { OfEndRow: true, For: { } maker } } carried && maker == pair.Name)
+            return Read(source, row, carried) is ErrorValue failed ? Err(failed.Code, failed.Message) : Read(source, row, carried);
+        Note(source.Rows);
+        ReadAt? none = null;
+        return EndRow(pair, source, row) is >= 0 and var ended ? OfRow(source, ended, name, ref none) : EmptyValue.NoRow;
+    }
+
+    // The row of a pair's source that ends the row of it begun at a row of the source, as the pair finds it
+    // (BookParser.Pair): the next of the same `by` that begins or ends one, where it ends one; of a `gap`, the next of
+    // the same `by`. -1: none.
+    int EndRow(TableData pair, TableData source, int begun)
+    {
+        var by = pair.Decl.PairBy.Select(source.Lookup).ToList();
+        if (by.Any(c => c == null)) return -1;
+        string Of(int r) => string.Join('\u001f', by.Select(c => KeyText(Read(source, r, c!))));
+        string mine = Of(begun);
+        bool Holds(Formula f, int r) => Eval(f.Root, new Ctx(source, r, null, f, null)) is BoolValue { B: true };
+        var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
+        bool gap = pair.Decl.PairGap != null;
+        for (int r = begun + 1; r < source.RowCount; r++)
+        {
+            if (Of(r) != mine) continue;
+            if (gap) return r;
+            bool ended = Holds(ends, r);
+            if (ended || Holds(starts, r)) return ended ? r : -1;
+        }
+        return -1;
     }
 
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
@@ -2480,7 +2558,9 @@ public sealed partial class Workbook
         {
             var than = Eval(asked, ctx.Inner(t, -1));
             if (than is ErrorValue) return null;
-            if (than is EmptyValue) return ReferenceEquals(than, EmptyValue.Instance) ? [] : null;
+            // (Nothing to hold the rows against, an empty cell or a row that is not there, `this.終了.price` of what did
+            // not end: no row is over it or under it, as each row would say. A row not there was asked of every row.)
+            if (than is EmptyValue) return ReferenceEquals(than, EmptyValue.Instance) || ReferenceEquals(than, EmptyValue.NoRow) ? [] : null;
             if (rows.Sample == null) return null;       // (no cell to hold it against: each row says what it says)
             if (Order(rows.Sample, than) == null || Placed(than) is not { } at) return null;
             switch (op)

@@ -130,7 +130,7 @@ public sealed partial class Server
         }
         foreach (var c in book.Checks)
             Lens(book.LineOf(c.Decl.At), c.Failed == 0 && c.NotEvaluated == 0
-                ? (c.Table == null ? "✓ holds" : $"✓ holds for {Count(c.Rows, "row")}")
+                ? (c.Tells == Telling.Nothing ? "– holds, and tells nothing of the data: " : c.Tells == Telling.Less ? "✓? holds, and may say less than it is meant to: " : "✓ ") + (c.Table == null ? "holds" : $"holds for {Count(c.Rows, "row")}")
                 : c.Table == null ? "✗ does not hold" : $"✗ does not hold for {c.Failed + c.NotEvaluated:N0} of {Count(c.Rows, "row")}");
         return lenses;
     }

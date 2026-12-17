@@ -423,10 +423,13 @@ pivot 稼働 from 全体
 - **The line something came up at, the last before it went quiet**, as conditions of the rows:
   `runStart(時刻 gap usual by 発信)`, `runEnd(…)`, the first and the last row of each run (`gap`, `where`
   and `by` as `runs` takes them). "Each start of the service is within a minute of a start of Studio" is
-  `check all(稼働, any(studio where runStart(時刻 gap 10min) before this.開始 within 1min))`: without
+  `check all(稼働, any(studio where runStart(時刻 gap usual) before this.開始 within 1min))`: without
   `runStart` it holds of any line of Studio, an error a minute after it came up as well, and says
-  less than the sentence (the ✓ is given all the same; where those lines come closer together than
-  the minute, a finding says so: SR282). Do not tell a start by what its line says (`has "Studio version"`), nor
+  less than the sentence (where those lines come closer together than the minute, a finding says
+  so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). A long claim reads
+  better with its inner part a column of the rows it is of, which shows it row by row: `col
+  Studioの起動直後 = any(studio where runStart(時刻 gap usual) before this.開始 within 窓)` under the
+  pivot, and `check 起動はStudioから "…" all(稼働, Studioの起動直後)`. Do not tell a start by what its line says (`has "Studio version"`), nor
   take `last(studio before 復帰)` for one: that is its last line before, whatever it is.
 - What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
   "exit code (-?\d+)")` and `where 終了コード not in ("0", "1")`, the formula written once.
@@ -450,9 +453,10 @@ mark 途絶 = largest(沈黙 where 発信 = "UiPath.Service.UserHost", 長さ)
 - A row for each row after which its `by` wrote nothing for long: `前` its time, `後` the time of the
   next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and
   a minute at least, of a `by` of 20 rows or more, as `overview` counts; or a length, `over 10min`.
-- The row is the last before the silence (`途絶.at`, `途絶.内容`); `end.COLUMN` under the pair is of
-  the row after it (`col 次の版 = end.版`). `途絶.前` is when it fell silent, `途絶.後` when it came
-  back: say which end, always (`途絶.時刻`, the row's own, is `前` by a name that says neither).
+- `途絶.前` is when it fell silent, `途絶.後` when it came back, and each is its row: a column of the
+  last line before the silence is `途絶.前.at`, `途絶.前.内容`; of the line that ended it, `途絶.後.at`,
+  `途絶.後.版`. Nothing is added under the pair for them. Say which end, always (`途絶.at`, `途絶.時刻`
+  are the line before, by names that say neither).
 - It is a row of a pair, and stands for the silence: `count(robot where 接続待ち during 途絶)`,
   `count(robot where 内容 has "Heartbeat" during 途絶) = 0` (the two lines at its ends are not in it:
   the silence is between them), `全体 around 途絶.後 within 30s`. `before 途絶` is up to the line
@@ -492,13 +496,14 @@ pair ジョブ from 実行
   was running: empty, and `count(ジョブ at this.時刻) = 0`. A time, or a row (by its time). Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
   the row's number.
-- **What came after one ended, before the next began: `after ROW to next`**: from when it was over
-  until the next of the pair begins (of one that did not end there is no such time: it lasts until
-  then). A timeout written thirty seconds after a job's last line is of that job, and is not one
-  written while it ran: `col 完了後の失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
-  after this to next).時刻` beside `col 実行中の失敗 = first(… during this).時刻` (not `after this.開始
-  within 1min`). `during ROW to next` is the two together, from its start until the next begins,
-  ended or not: a column of it does not tell which.
+- **`during ROW to next` does not tell whether a line was written while the row ran or after it
+  ended**: it is the two together, from its start until the next begins. Where that matters (a
+  failure "of a job that did not end"), write the two apart: `col 実行中の失敗 = first(studio where 内容
+  has "ExecutionCompleted timed out" during this).時刻` and `col 完了後の失敗 = first(… after this to
+  next).時刻`. **`after ROW to next`** is from when it was over until the next of the pair begins (of
+  one that did not end there is no such time: it lasts until then). A timeout written thirty
+  seconds after a job's last line is of that job, and is not one written while it ran (not `after
+  this.開始 within 1min`).
 - `after` and `before` take a row (`after 印`, a mark; `after this`, the asking row), a time (`after
   this.開始`, a column of the asking row; `after max(終わらない.開始)`), or a time written out. Neither
   takes the time itself: `after this.開始 before this.終了` leaves out the rows written at 開始 and at
@@ -604,7 +609,9 @@ table 全体 from "C:/Logs/**/*.log"
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
    (`show` alone: `0 ✓`. A ✓ alone does not read as a sentence, and the 0 is not typed beside it).
    Where the sentence itself says "none" (「1 行もない」, "not one"), leave `show` out: `…には 1 行もない
-   {{ check count(…) = 0 }}` → `…には 1 行もない ✓`, and ✗ with the number where it comes not to hold.
+   {{ check count(…) = 0 }}` → `…には 1 行もない ✓`, and ✗ with the number where it comes not to hold
+   (`✓?`: it holds, and a finding says it may say less than the sentence, SR282; `–`: it holds
+   whatever the data are, or of logs that are not there. Neither is a ✓: read the finding).
    What a check holds something to ("within 1 分") is a value of the book, used in the check and
    quoted: `value 窓 = 1min`, `check … <= 窓`, `{{ 窓 }} 以内 {{ check … }}` (typed, it is SR270).
    "Never again after it": `after MARK`, of a line, begins right after that line, so a mark at the

@@ -1190,8 +1190,8 @@ public sealed partial class Workbook
             else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
-            string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Text.EndsWith('✓') || answer.Text.EndsWith(NotTold))
-                ? answer.Text[..^1].TrimEnd() : answer.Text;
+            string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && new[] { Doubted, "✓", NotTold }.FirstOrDefault(answer.Text.EndsWith) is { } sign
+                ? answer.Text[..^sign.Length].TrimEnd() : answer.Text;
             // (Its footnote, for a reader: of what was answered, and of a claim that does not hold. Not of a claim that holds
             // on a line of its own, which is nothing.)
             if (note != null && !code && !(alone && said.Length == 0) && (answer.Unanswered == null || answer.Unanswered == NotSo) && note(question) is { } mark)
@@ -1639,6 +1639,8 @@ public sealed partial class Workbook
     // (`Weak`: of a claim that holds and may say less than its sentence, how: Workbook.AnyRowDoes.)
     /// <summary>The sign of a claim that holds of no rows because the files it is of are not there: neither ✓ nor ✗.</summary>
     internal const string NotTold = "–";
+    /// <summary>The sign of a claim that holds and may say less than its sentence (SR282): it holds, and that is not all a ✓ would say.</summary>
+    internal const string Doubted = "✓?";
 
     // (`NoLog`: of a claim that holds of tables whose files this folder has none of, which: Workbook.OfNoLog.)
     sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null, string? Weak = null, string? NoLog = null);
@@ -1701,6 +1703,7 @@ public sealed partial class Workbook
             if (showIt) claimed = claimed[..^4].TrimEnd();
             string? shownValue = null;
             bool holds;
+            var tells = Telling.All;
             string fell = "";
             // (By its name, `{{ check omni無し }}` of `check omni無し "…" EXPRESSION`: §11.166. A name that is no check's
             // is an expression, as it was: a value that is true or false.)
@@ -1712,6 +1715,8 @@ public sealed partial class Workbook
                 // read says: asked again in every version. It is no work: the checks are made already.)
                 if (_making is { } claiming) claiming.Loose = true;
                 holds = named.All(c => c.Passed);
+                // (What the book says of how much it tells, where it holds: its sign here is the same.)
+                if (holds) tells = named.Max(c => c.Tells);
                 if (holds && named is [var theOne]) unanswered[4] = OfNoLog(theOne.Decl.Formula, theOne.Table is { } itsTable ? FindTable(itsTable) : null);
                 // (`show` of a check of the margin that compares: what its left came to, as of a claim written here.)
                 if (showIt && named is [{ Table: null } one] && one.Decl.Formula is { Root: BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided } written1
@@ -1756,7 +1761,11 @@ public sealed partial class Workbook
             }
             if (!holds) unanswered[0] = NotSo;
             // (Of a log this folder has no file of: it holds of no rows, which is no ✓. A dash, and a finding that says so.)
-            string held = unanswered[4] != null ? NotTold : "✓";
+            // (One that holds whatever the data are tells as little. One that may say less than its sentence holds, and
+            // its sign says that this is in doubt, while the finding stands: beside a ✓ the finding was not read.)
+            if (unanswered[4] != null || unanswered[2] != null) tells = Telling.Nothing;
+            else if (unanswered[3] != null && tells == Telling.All) tells = Telling.Less;
+            string held = tells == Telling.Nothing ? NotTold : tells == Telling.Less ? Doubted : "✓";
             return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;
         }
         // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it

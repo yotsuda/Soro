@@ -590,10 +590,14 @@ pair ジョブ from 実行
 - The other columns are those of the row that begins. Shown: `by`, the two times, its `col`s
   (`show *` for all). A table made from the pair shows the same, and what it calculates itself.
 - `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
-- `end.COLUMN` in a `col` or a `where` of the pair: that column of the row that ends it (how it
-  ended, what it came to), empty where none does: `col 秒 = end.totalExecutionTimeInSeconds`.
+- The name of an end is its row: its time as a value, and after a point a column of that row,
+  anywhere in the book. `終了.message`, `終了.at` are of the row that ends it (empty where none
+  does): `col 秒 = 終了.totalExecutionTimeInSeconds`, `{{ ジョブ["a1"].終了.at }}`,
+  `first(ジョブ at this.時刻).終了.message`. `開始.COLUMN` is of the row that begins it, the pair's
+  own row. (A part of the time goes first: `終了.date`.)
 - Ends with nothing begun before them are in no row, and are counted (SR262).
-- Of a `gap`: the row is the last before the silence, and `end.COLUMN` is of the row after it. The
+- Of a `gap`: `前.COLUMN` is of the last row before the silence, `後.COLUMN` of the row after it
+  (`途絶.前.at`, `途絶.後.at`, `途絶.後.版`). The
   longest of a writer, named: `mark 途絶 = largest(沈黙 where 発信 = "…", 長さ)` with `col 長さ =
   後 - 前` under the pair; then `count(全体 where … during 途絶)` (its two lines are not in it),
   `after 途絶` (from the line that ended it on; since it fell silent: `after 途絶.前`).

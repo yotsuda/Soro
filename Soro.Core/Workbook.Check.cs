@@ -9,7 +9,15 @@ namespace Soro;
 public sealed record CheckResult(CheckDecl Decl, string? Table, int Rows, int Failed, int NotEvaluated, IReadOnlyList<int> FailedRows)
 {
     public bool Passed => Failed == 0 && NotEvaluated == 0;
+    /// <summary>Of one that holds: how much that tells of the data.</summary>
+    public Telling Tells { get; init; }
 }
+
+/// <summary>
+/// How much a claim that holds tells: what it says (✓); less than its sentence may mean, by a finding that says how
+/// (`✓?`, SR282); or nothing, holding whatever the data are or of logs that are not there (`–`, SR275, SR284).
+/// </summary>
+public enum Telling { All, Less, Nothing }
 
 public sealed partial class Workbook
 {
@@ -251,6 +259,8 @@ public sealed partial class Workbook
         foreach (var c in t.Columns)
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
+            // (A column of the row that ends a pair's row: said by the cell that reads it, see ColDecl.OfEndRow.)
+            if (c.Decl is { OfEndRow: true }) continue;
             // (Of a pivot of several keys, a combination no row stands behind is left out where it is shown, and what fails
             // there is not said: `開始 - prev(終了)` of a writer's third run, which it never had. DESIGN.md §11.114.)
             var failed = t.Groups is { Sets.Length: >= 2 } groups ? cells.Failed.Where(r => groups.Rows(r).Count > 0) : cells.Failed;
@@ -287,7 +297,7 @@ public sealed partial class Workbook
         if (t.RowCount > 0 || t.Key == null) return;
         foreach (var c in t.Columns)
         {
-            if (c.Kind is ColumnKind.Data or ColumnKind.Linked || c.Decl?.Formula is not { } formula) continue;
+            if (c.Kind is ColumnKind.Data or ColumnKind.Linked || c.Decl?.Formula is not { } formula || c.Decl.OfEndRow) continue;
             Made(new LeafKey("names", c.Name, t.Key), new Green(c.Decl, formula, c.CellIndex), () =>
             {
                 if (WrongName(formula.Root, RowCtx(t, 0, formula, null, c)) is not { } unknown) return false;
@@ -602,21 +612,33 @@ public sealed partial class Workbook
                 $"check {text} does not hold{scope}: {string.Join("; ", details)}{more}", 0, t?.Name), check.At);
         }
         // (One that holds and could not but hold: said, for the ✓ it gets says nothing of the data.)
+        var tells = Telling.All;
         if (t == null && failed == 0 && error == null && notEvaluated == 0 && Vacuous(check.Formula) is { } vacuous)
+        {
             Say(new Diagnostic("SR275", Severity.Warning, $"check {text} {vacuous}", 0), check.At);
+            tells = Telling.Nothing;
+        }
         // (One that holds of logs this folder has no file of: said, a note. It holds of no rows, in a case that was not
         // sent them; the table said they may not be there, and a check of them is not a mistake of the case.)
         string? noLog = failed == 0 && error == null && notEvaluated == 0 ? OfNoLog(check.Formula, t) : null;
-        if (noLog != null) Say(new Diagnostic("SR284", Severity.Info, $"check {text} {noLog}", 0, t?.Name), check.At);
-        // (One that holds of any row where a beginning or an end may be meant: said, for the ✓ is of the weaker claim.)
+        if (noLog != null)
+        {
+            Say(new Diagnostic("SR284", Severity.Info, $"check {text} {noLog}", 0, t?.Name), check.At);
+            tells = Telling.Nothing;
+        }
+        // (One that holds of any row where a beginning or an end may be meant: said, for the ✓ is of the weaker claim.
+        // Its sign is `✓?` while that is said: a ✓ beside the finding was taken for the claim borne out. Soro-Lab r57.)
         else if (noLog == null && failed == 0 && error == null && notEvaluated == 0 && AnyRowDoes(check.Formula, t) is { } weak)
+        {
             Say(new Diagnostic("SR282", Severity.Info, $"check {text} may say less than it is meant to: {weak}", 0, t?.Name), check.At);
+            if (tells == Telling.All) tells = Telling.Less;
+        }
         if (error != null)
             Error(error.Code, $"check {text}: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.At, t?.Name);
         else if (notEvaluated > 0)
             Say(new Diagnostic("SR403", Severity.Warning, $"check {text} could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", 0, t?.Name), check.At);
 
-        return new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows);
+        return new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows) { Tells = tells };
     }
 
     // What a failed check saw: both sides of the comparison, then every name in it with its value.

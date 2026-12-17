@@ -10,6 +10,19 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **The name of an end of a pair is its row**: its time as a value, as it was, and after a point a column
+  of that row, anywhere in the book: `終了.message`, `ジョブ["a1"].終了.at`, and of a silence `途絶.前.at`,
+  `途絶.後.at`, `途絶.後.版` in a page, with nothing added under the pair. `end.COLUMN`, which was read under the pair
+  alone, is not written any more (**a book that writes it is told `end` is no name**: write the name the pair gave
+  its end). An overview's block for the silences no longer adds `col 再開 = end.at`. (DESIGN §11.289)
+- `[books]` **A claim that holds has one of three signs**: ✓; `✓?` where a finding says it may say less than its
+  sentence (SR282: "within a minute of a start" written as "of any line"); `–` where it holds whatever the data are
+  (SR275) or of logs that are not there (SR284). In a page, on the line of a check in the editor, and at the head of
+  the report (`checks: 2 of 2 hold (1 of them ✓?: see SR282)`). They were ✓ beside the finding, and the ✓ was read.
+- `[mcp]` `soro_proposeBook`, refusing a text at the path of a book it has not read, names a path beside it that is
+  free (`logs-2.soro`).
+- `[speed]` A condition that holds rows against something of a row that is not there (`price > this.終了.price` of a
+  job that did not end) answers at once: it asked every row.
 - `[books]` **Whether a cell holds nothing is asked with `is`**: `終了 is empty`, `終了 is not empty`
   (`col 未完 = 終了 is empty`, `start 開始 = initiatedBy is not empty`, `count(ジョブ where 終了 is empty)`). It was `=
   empty` and `!= empty`, and `col 未完 = 終了 = empty` read as one thing given to two names; `=` and `!=` beside `empty`

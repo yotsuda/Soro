@@ -108,18 +108,62 @@ public class PairTests
     }
 
     [Fact]
-    public void What_the_row_that_ends_a_pair_holds_is_read_by_end_and_its_column()
+    public void What_the_row_that_ends_a_pair_holds_is_read_by_the_name_of_the_end_and_its_column()
     {
         // (How it ended, what it came to: a column only the row that ends fills. DESIGN.md §11.142.)
-        var wb = Book(Pair + "  col 秒 = end.E\n  col 終わりの文 = upper(end.msg)\n");
+        var wb = Book(Pair + "  col 秒 = 終了.E\n  col 終わりの文 = upper(終了.msg)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["12", "", "", "9"], Column(wb, "ジョブ", "秒"));
         Assert.Equal(["END A", "", "", "END A"], Column(wb, "ジョブ", "終わりの文"));
         Assert.Equal(["id", "開始", "終了", "所要", "秒", "終わりの文"], wb.FindTable("ジョブ")!.Shown.Select(c => c.Name));
-        // In its `where` too; a text that says "end.E" is a text.
-        var kept = Book(Pair + "  where end.E > 10\n  col 文 = \"end.E\"\n");
+        // In its `where` too; a text that says "終了.E" is a text.
+        var kept = Book(Pair + "  where 終了.E > 10\n  col 文 = \"終了.E\"\n");
         Assert.DoesNotContain(kept.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["2026-12-01 10:00:00"], Column(kept, "ジョブ", "開始"));
-        Assert.Equal(["end.E"], Column(kept, "ジョブ", "文"));
+        Assert.Equal(["終了.E"], Column(kept, "ジョブ", "文"));
+    }
+
+    [Fact]
+    public void The_name_of_an_end_is_its_row_wherever_it_is_read()
+    {
+        // (Where a silence ended, on a page: a column was added under the pair for it, `col 再開 = end.at`, and the two
+        // ends of a row were said four ways. Soro-Lab r54, r57; DESIGN.md §11.289.)
+        var wb = Book(Pair + "mark 最初 = first(ジョブ)\nmark 最後 = last(ジョブ)\n"
+            + "value 終わりの文 = 最初.終了.msg\nvalue 始まりの文 = 最初.開始.msg\nvalue 終わりの場所 = 最後.終了.at\nvalue 始まりの場所 = 最後.開始.at\n"
+            + "table 未完 from ジョブ\n  where 終了 is empty\n  col 文 = 終了.msg\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.EndsWith("=> \"end a\"", Asked(wb, "終わりの文"));
+        Assert.EndsWith("=> \"start a\"", Asked(wb, "始まりの文"));
+        Assert.EndsWith("=> \"ex.csv:8\"", Asked(wb, "終わりの場所"));
+        Assert.EndsWith("=> \"ex.csv:7\"", Asked(wb, "始まりの場所"));
+        // Of a row a formula finds, of the row that asks, in a question: no column was written for any of them.
+        Assert.EndsWith("=> 12", Asked(wb, "first(ジョブ where 終了 is not empty).終了.E"));
+        Assert.EndsWith("=> 1", Asked(wb, "count(ジョブ where 終了.E > 10)"));
+        Assert.Matches(@"a\s+end a\s+\S+\s+b\s+\S+\s+a\s+\S+\s+a\s+end a", Asked(wb, "ジョブ show id, 終了.msg"));
+        Assert.EndsWith("=> 2", Asked(wb, "count(ジョブ where count(実行 where msg = this.終了.msg) > 0)"));
+        // What did not end has no such row: nothing, and no mistake.
+        Assert.Equal(["", ""], Column(wb, "未完", "文"));
+        // A part of the time goes first, as after any time; a column the source has none of is said so.
+        Assert.EndsWith("=> 2026-12-01", Asked(wb, "最初.終了.date"));
+        Assert.Contains("has no column 'nothing'", Asked(wb, "最初.終了.nothing"));
+        // Two pairs whose ends have one name, of two tables: a column of the row that ends, read of the one, is no
+        // mistake of the other, whose table has no such column.
+        var two = Book(Pair + "  col 文 = 終了.msg\ntable 別\n  col t : datetime\n  col n : int\n  - 2026-12-01 10:00:00, 1\n  - 2026-12-01 10:00:05, 2\npair 別ジョブ from 別\n  start 開始 = n = 1\n  end 終了 = n = 2\n");
+        Assert.DoesNotContain(two.Diagnostics, d => d.Severity != Severity.Info);
+        // One that the pair's own table has none of is said, of the column that reads it, once.
+        var none = Book(Pair + "  col 文 = 終了.nothing\n");
+        Assert.Single(none.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains("unknown name 'nothing'", none.Diagnostics.Single(d => d.Severity == Severity.Error).Message);
+        // The word `end` is no name here.
+        var old = Book(Pair + "  col 秒 = end.E\n");
+        Assert.Contains(old.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("unknown name 'end'"));
+
+        // Of a silence: where the row before it and the row after it are written, and what the row after says.
+        const string quiet = "t,who,msg\n2026-12-01 10:00:00,svc,one\n2026-12-01 10:00:10,svc,two\n2026-12-01 12:00:00,svc,three\n2026-12-01 12:00:10,svc,four\n";
+        var silent = Book("pair 沈黙 from 実行\n  by who\n  gap 前 to 後 over 1h\n  col 長さ = 後 - 前\nmark 途絶 = largest(沈黙, 長さ)\n", quiet);
+        Assert.EndsWith("=> \"ex.csv:3\"", Asked(silent, "途絶.前.at"));
+        Assert.EndsWith("=> \"ex.csv:4\"", Asked(silent, "途絶.後.at"));
+        Assert.EndsWith("=> \"three\"", Asked(silent, "途絶.後.msg"));
+        Assert.EndsWith("=> \"two\"", Asked(silent, "途絶.前.msg"));
     }
 }

@@ -48,7 +48,7 @@ public sealed partial class Server
     [
         ("by", "what a row that begins and the row that ends it have alike (by jobId)"),
         ("start", "start NAME = CONDITION: the rows of the source that begin; NAME holds their time"),
-        ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does"),
+        ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does, and NAME.COLUMN is a column of that row (終了.message, 終了.at), anywhere in the book"),
         ("gap", "gap NAME to NAME over usual (or over 10min), in place of start and end: a row for each silence of a `by`, from its last row before to its next"),
         ("time", "the column of times of the source, where its format does not name it"),
         ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"),

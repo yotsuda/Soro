@@ -139,6 +139,12 @@ public sealed class ColDecl(string name, Statement at)
     public string? For { get; init; }
     /// <summary>Of the column of a pair that holds the time of the row that ends: empty, it is of no row (what is taken from it is empty, and no mistake).</summary>
     public bool OfNoRow { get; init; }
+    /// <summary>
+    /// A column a pair's source calculates for it of the row that ends each of its rows (`終了.message`), found by the
+    /// letters of the book: what fails in it is said by the cell that reads it, and by nothing where none does (the
+    /// letters may be of another pair whose end has the same name). DESIGN.md §11.289.
+    /// </summary>
+    public bool OfEndRow { get; init; }
     /// <summary>`col 心拍 = count(where …) of robot` in a pivot whose rows run without a gap (`every day`): the column is of that source, and is empty on the rows before the first the source has a row at and after the last (nothing is known of it there). DESIGN.md §11.142.</summary>
     public string? OfSource { get; init; }
     /// <summary>Of a column calculated beside a source's own (<see cref="PartsBeside"/>), the name the book writes it by.</summary>
