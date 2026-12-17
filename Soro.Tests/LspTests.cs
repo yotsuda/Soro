@@ -476,8 +476,8 @@ public class LspTests
 
             table 全体 from a as a, b as b
               col 日時
-                a = 日時
-                b = 時刻
+                of a = 日時
+                of b = 時刻
               col n = 日時
               col m = k
             """;

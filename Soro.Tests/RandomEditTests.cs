@@ -832,7 +832,7 @@ public class RandomEditTests
                 // A block more, at the end of the book or at its top.
                 string block = more switch
                 {
-                    12 => $"table {Name("t")} from {t.Name} as p, {u.Name} as q\n  col k\n    p = {c}\n    q = {d}\n  col {Name("f")}\n    q = {d} != empty",
+                    12 => $"table {Name("t")} from {t.Name} as p, {u.Name} as q\n  col k\n    of p = {c}\n    of q = {d}\n  col {Name("f")}\n    of q = {d} != empty",
                     0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  across {c2}\n  cell count()\n  col n = count()\n  total cell, n",
                     1 => $"pivot {Name("p")} from {t.Name}\n  rows {c}, {c2}\n  col n = count()\n  col most = max({Col(t)})",
                     2 => $"table {Name("t")} from {t.Name}\n  where {c} != empty\n  sort {c2} desc\n  top {2 + rng.Next(6)}",

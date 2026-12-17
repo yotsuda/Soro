@@ -341,16 +341,16 @@ table 全体 from app, db.csv as db
   zone +09:00
   col 元 = source()
   col 時刻
-    db = 日時
+    of db = 日時
   col 重さ = upper(重さ)
-    db = if(code = 0, "INFO", "ERROR")
+    of db = if(code = 0, "INFO", "ERROR")
   col 版?
   sort 時刻
 ```
 
 - A table of the book by its own name; a file with `as` and a name.
-- `col NAME`, and under it a line for each source it differs in (`db = 日時`: a formula of that
-  source's columns). A source with no line: its column of that name. `A, B = x ?? y`: one formula
+- `col NAME`, and under it a line for each source it differs in (`of db = 日時`: a formula of that
+  source's columns). A source with no line: its column of that name. `of A, B = x ?? y`: one formula
   for those sources.
 - One formula for most of them on the `col` line, lines only for the others: `col 重さ =
   upper(重さ)` (a formula that reads the column's own name reads each source's).

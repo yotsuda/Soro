@@ -59,11 +59,11 @@ table service from "logs/Service.log"
 table 全体 from application, agent, service
   col 元 = source()
   col 時刻
-    application = 日時
+    of application = 日時
   col 重さ
-    application = level(レベル)
+    of application = level(レベル)
   col 内容
-    application = メッセージ
+    of application = メッセージ
   sort 時刻
 ```
 

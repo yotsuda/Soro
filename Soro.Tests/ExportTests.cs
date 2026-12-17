@@ -282,11 +282,11 @@ public class ExportTests
 
             table 全体 from app/web.log as web, db.csv as db
               col 時刻
-                web = timestamp
-                db = 日時
+                of web = timestamp
+                of db = 日時
               col 内容
-                web = message
-                db = エラー内容
+                of web = message
+                of db = エラー内容
               col 長さ = len(内容)
 
             chart 長さ別 from 全体

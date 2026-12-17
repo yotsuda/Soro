@@ -197,4 +197,33 @@ public class OneWayOfWritingTests
         var byPattern = new Workbook("zone +09:00\ntable l from app.log\n  pattern \"^(?<時刻:datetime unixms>\\d+) (?<内容>.*)$\"\n", dir);
         Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(byPattern.Evaluate("first(l).時刻")).T);
     }
+
+    // What a column is in one source of a table of several is a line that begins with its word, `of`, as a pivot's
+    // column says which source it is of (`… of robot`). It began with the source's name: the one line of a book, but a
+    // row, that no word began, and of a source named as a word of a table is, `note = at` could be read two ways.
+    // DESIGN.md §11.287.
+    [Fact]
+    public void What_a_column_is_in_one_source_is_a_line_that_begins_with_of()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "t,m\n2026-12-01 10:00:00,x\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "at,msg\n2026-12-01 10:00:05,y\n");
+        File.WriteAllText(Path.Combine(dir, "note.csv"), "at,msg\n2026-12-01 10:00:09,z\n");
+        const string head = "table all from a.csv as a, b.csv as b, note.csv as note\n";
+        var wb = new Workbook(head + "  col 時刻\n    of a = t\n    of b, note = at\n  col 内容\n    note what each said\n    of a = m\n    of b, note = msg\n  sort 時刻\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(3, wb.FindTable("all")!.RowCount);
+        Assert.Equal("z", Assert.IsType<TextValue>(wb.Evaluate("last(all).内容")).S);
+        Assert.Equal(new DateTime(2026, 12, 1, 10, 0, 5), Assert.IsType<DateTimeValue>(wb.Evaluate("first(all where 内容 = \"y\").時刻")).T);
+
+        string Said(string lines) => string.Join(" | ", new Workbook(head + lines, dir).Diagnostics.Where(d => d.Code == "SR110").Select(d => d.Message));
+        // Without the word, as it was: each line is told how it is written.
+        string old = Said("  col 時刻\n    a = t\n    b, note = at\n");
+        Assert.Contains("Write: of a = t", old);
+        Assert.Contains("Write: of b, note = at", old);
+        // A source the table has not; a source said twice; no `col` over the line; no formula.
+        Assert.Contains("'c' is no source of 'all' (sources: a, b, note)", Said("  col 時刻\n    of c = t\n"));
+        Assert.Contains("what '時刻' is in 'a' is said once", Said("  col 時刻\n    of a = t\n    of a, b = at\n"));
+        Assert.Contains("`of SOURCE = FORMULA`", Said("  col 時刻\n    of a\n"));
+    }
 }

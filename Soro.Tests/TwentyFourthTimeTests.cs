@@ -83,7 +83,7 @@ public class TwentyFourthTimeTests
     public void The_time_of_a_row_is_read_one_way_whatever_its_column_is_named()
     {
         // (`.時刻` of a mark of one table and `.timeStamp` of another stood on one page.)
-        var wb = Calc("table ev from ev.csv\n  time when\ntable 全体 from app, ev\n  col 時刻\n    ev = when\n  col 内容\n    ev = what\n"
+        var wb = Calc("table ev from ev.csv\n  time when\ntable 全体 from app, ev\n  col 時刻\n    of ev = when\n  col 内容\n    of ev = what\n"
             + "mark 印 = first(ev)\nmark 誤り = first(app where 重さ = \"ERROR\")\nvalue 差 = 印.time - 誤り.time\nvalue 始 = first(ジョブ).time\ntable 終わらない from ジョブ\n  where 終了 = empty\n  col 文 = upper(内容)\n");
         NoErrors(wb);
         Assert.Contains("=> 2026-12-01 10:05:01", Asked(wb, "印.time"));

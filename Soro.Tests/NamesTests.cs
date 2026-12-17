@@ -162,10 +162,10 @@ public class NamesTests
     [Fact]
     public void What_a_column_is_in_a_source_of_no_rows_says_the_name_it_reads()
     {
-        var wb = Book("table log from \"log.csv\"\n\ntable other from \"other.csv\"\n\ntable 全体 from log, other\n  col 種 = empty\n    log = level\n    other = levle\n",
+        var wb = Book("table log from \"log.csv\"\n\ntable other from \"other.csv\"\n\ntable 全体 from log, other\n  col 種 = empty\n    of log = level\n    of other = levle\n",
             ("log.csv", Log), ("other.csv", "時刻,level,本文\n"));
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.StartsWith("other = levle: unknown name 'levle'", said.Message);
+        Assert.StartsWith("of other = levle: unknown name 'levle'", said.Message);
         Assert.Equal(("全体", "種"), (said.Table, said.Column));
         Assert.Equal(2, wb.FindTable("全体")!.RowCount);
     }

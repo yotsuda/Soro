@@ -765,11 +765,11 @@ public class EditsOfEachKindTests
 
             table all from app as app, web as web
               col time
-                app = time
-                web = ts
+                of app = time
+                of web = ts
               col what
-                app = message
-                web = path
+                of app = message
+                of web = path
               sort time
 
             pivot byStatus from web
@@ -798,8 +798,8 @@ public class EditsOfEachKindTests
               col half = n / 2
             table both from a as a, b as b
               col n
-                a = n
-                b = n
+                of a = n
+                of b = n
             check sum(a.n) >= sum(b.n)
             """, ("data.csv", "n,word\n1,x\n2,y\n3,z\n")).Clean()
             .File("data.csv", "2,y", "20,y").File("data.csv", "1,x\n", "").File("data.csv", "", "4,w\n").Back();
@@ -815,10 +815,10 @@ public class EditsOfEachKindTests
             table all from a as a, b as b
               col n = n * 2
               col word
-                b = upper(word)
+                of b = upper(word)
               col side
-                a = "A"
-                b = "B"
+                of a = "A"
+                of b = "B"
             pivot bySide from all
               rows side
               col sum = sum(n)

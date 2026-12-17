@@ -98,18 +98,18 @@ table app from app.log
 
 table all from app as app, web.jsonl as web, db.csv as db
   col time
-    app = time
-    web = ts
-    db = at
+    of app = time
+    of web = ts
+    of db = at
   col source = source()
   col message
-    app = message
-    web = path + " " + text(status)
-    db = query + " " + error
+    of app = message
+    of web = path + " " + text(status)
+    of db = query + " " + error
   col took
-    app = took
-    web = ms * 1ms
-    db = took
+    of app = took
+    of web = ms * 1ms
+    of db = took
   col file = file()
   col line = line()
   sort time

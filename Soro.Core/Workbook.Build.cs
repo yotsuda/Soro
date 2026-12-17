@@ -2576,7 +2576,7 @@ public sealed partial class Workbook
         var having = parts.Where(p => p.Of!.Find(name) != null).Select(p => p.Alias).ToList();
         var lacking = parts.Where(p => p.Of!.Find(name) == null).Select(p => p.Alias).ToList();
         return having.Count == 0 || lacking.Count == 0 ? null
-            : $", as not each of its sources has one: {string.Join(", ", having)} {(having.Count == 1 ? "has" : "have")} it, {string.Join(", ", lacking)} {(lacking.Count == 1 ? "has" : "have")} not. Write `col {name}?`: empty in those (or say what it is there, on a line under it: {string.Join(", ", lacking)} = a formula of their columns)";
+            : $", as not each of its sources has one: {string.Join(", ", having)} {(having.Count == 1 ? "has" : "have")} it, {string.Join(", ", lacking)} {(lacking.Count == 1 ? "has" : "have")} not. Write `col {name}?`: empty in those (or say what it is there, on a line under it: of {string.Join(", ", lacking)} = a formula of their columns)";
     }
 
     /// <summary>Of a table of several sources, the columns only some of them have, which it has not: what `col NAME?` may say.</summary>

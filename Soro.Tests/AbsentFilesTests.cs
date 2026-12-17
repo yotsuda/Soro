@@ -13,7 +13,7 @@ public class AbsentFilesTests
         + "table app{0} from logs \"app*.log\"\n  format \"{{時刻:datetime}} [{{重さ:level}}] {{内容}}\"\n  col 失敗 = 内容 has \"failed\"\n"
         + "table jobs{0} from logs \"*_Execution.log\"\n  col timeStamp : datetime\n  col jobId : text\n  col message : text\n"
         + "table svc from logs \"svc.log\"\n  format \"{{時刻:datetime}} [{{重さ:level}}] {{内容}}\"\n"
-        + "table 全体 from app, jobs, svc\n  col 元 = source()\n  col 時刻\n    jobs = timeStamp\n  col 内容\n    jobs = message\n  sort 時刻\n"
+        + "table 全体 from app, jobs, svc\n  col 元 = source()\n  col 時刻\n    of jobs = timeStamp\n  col 内容\n    of jobs = message\n  sort 時刻\n"
         + "pivot 日別 from app\n  rows 日 = 時刻.date\n  col 失敗数 = count(where 失敗)\n"
         + "check count(app where 失敗) = 0\n";
 

@@ -48,8 +48,8 @@ public class SupportCaseTests
         Assert.DoesNotContain(dir.Replace('\\', '/'), text);
         Assert.Contains("table agent from \"logs/Agent*.log\"", text);
         // (The event log's level and message are columns of the table of them all, its levels as the others'.)
-        Assert.Contains("    application = level(レベル)\n", text);
-        Assert.Contains("    application = メッセージ\n", text);
+        Assert.Contains("    of application = level(レベル)\n", text);
+        Assert.Contains("    of application = メッセージ\n", text);
         // (A token is in the agent's log: the book to start from hides it.)
         Assert.StartsWith("book case-12345\n\nmask secrets\n", text);
 

@@ -109,7 +109,7 @@ public class ScalingProbeTests
         ("table from a pivot's rows", "", "pivot p from t\n  rows gid\n  col s = sum(price)\n\ntable big from p\n  where s > 4000\n  col r = cumsum(s)\n"),
         ("pair", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n"),
         ("gap", "", "pair quiet from t\n  by who\n  time at\n  gap before to after over 10min\n"),
-        ("several sources", "", "table other from big2.csv\n\ntable all from t as a, other as b\n  col when\n    a = at\n    b = at\n  col n\n    a = price\n    b = price\n  sort when\n  col gap = when - prev(when)\n"),
+        ("several sources", "", "table other from big2.csv\n\ntable all from t as a, other as b\n  col when\n    of a = at\n    of b = at\n  col n\n    of a = price\n    of b = price\n  sort when\n  col gap = when - prev(when)\n"),
         ("quotes", "", "```md\n{{ count(t.id) }} {{ sum(t.price where kind = \"a\") }}\n\n{{ t show id, price where price > 990 }}\n\n{{ t show who, count() by who }}\n\n{{ t show gid, count() by gid }}\n\n{{ t show id, msg around 2027-01-01 01:00:00 within 1min }}\n```\n"),
         ("view and chart", "", "pivot p from t\n  rows who\n  across kind\n  cell sum(price)\n  col s = sum(price)\n\nchart c from p\n  kind bar\n  y s\n"),
         ("big asks big: where a column equals the asking row's", "", "table other from big2.csv\n  col mine = gid\n  col n = count(t.id where gid = this.mine)\n"),

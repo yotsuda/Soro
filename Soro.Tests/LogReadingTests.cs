@@ -20,10 +20,10 @@ public class LogReadingTests
     [Fact]
     public void A_column_of_a_source_that_fails_on_every_row_is_said_once_with_the_source()
     {
-        var wb = new Workbook(Robot + Uia + "table 全体 from robot as robot, uia as uia\n  col 日時\n    robot = datetime(left(時刻, 19), \"yyyy-MM-ddTHH:mm:ss\")\n    uia = 時刻\n", Logs());
+        var wb = new Workbook(Robot + Uia + "table 全体 from robot as robot, uia as uia\n  col 日時\n    of robot = datetime(left(時刻, 19), \"yyyy-MM-ddTHH:mm:ss\")\n    of uia = 時刻\n", Logs());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR303");
         Assert.Equal(("全体", "日時"), (said.Table, said.Column));
-        Assert.StartsWith("robot = datetime(left(時刻, 19)", said.Message);
+        Assert.StartsWith("of robot = datetime(left(時刻, 19)", said.Message);
         Assert.Contains("left needs a text, but '時刻' is a date and time", said.Message);
         Assert.EndsWith("[3 rows of robot, first 'Robot.log:1']", said.Message);
     }
@@ -70,7 +70,7 @@ public class LogReadingTests
     [Fact]
     public void A_column_of_several_sources_says_one_formula_and_under_it_only_the_sources_it_differs_in()
     {
-        const string book = "table 全体 from robot as robot, uia as uia\n  col 重さ = upper(重さ)\n    uia = upper(level)\n";
+        const string book = "table 全体 from robot as robot, uia as uia\n  col 重さ = upper(重さ)\n    of uia = upper(level)\n";
         var wb = new Workbook(Robot + Uia + book, Logs());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("全体")!;
@@ -123,7 +123,7 @@ public class LogReadingTests
         var mixed = new Workbook(Robot.Replace("Robot.log", "mixed.log"), dir);
         Assert.Contains(mixed.Diagnostics, d => d.Code == "SR228" && d.Severity == Severity.Warning && d.Message.Contains("(+09:00, Z)"));
         // Each source in its own zone, together in a table: told there.
-        var union = new Workbook(Robot + Uia + "table 全体 from robot as robot, uia as uia\n  col 日時\n    robot = 時刻\n    uia = 時刻\n", dir);
+        var union = new Workbook(Robot + Uia + "table 全体 from robot as robot, uia as uia\n  col 日時\n    of robot = 時刻\n    of uia = 時刻\n", dir);
         // (Of the column the table says, and of the one both have by that name.)
         Assert.Equal(["日時", "時刻"], union.Diagnostics.Where(d => d.Code == "SR228").Select(d => d.Column!).Order(StringComparer.Ordinal));
         var said = union.Diagnostics.First(d => d.Code == "SR228" && d.Column == "日時");
@@ -262,7 +262,7 @@ public class LogReadingTests
     {
         Assert.Equal("E_FAIL <hex> at /api/x?…", Workbook.Shape("E_FAIL 0x80004005 at /api/x?a=1&b=2"));
         var dir = RobotBelow();
-        var said = new Workbook(RobotRest + Studio + "table u from r, s\n  col 重さ\n    r = 重さ\n    else = \"INF\"\n", dir).Diagnostics;
+        var said = new Workbook(RobotRest + Studio + "table u from r, s\n  col 重さ\n    of r = 重さ\n    else = \"INF\"\n", dir).Diagnostics;
         Assert.Contains(said, d => d.Message.Contains("the formula on its own line: col 重さ = \"INF\""));
     }
 
@@ -385,13 +385,13 @@ public class LogReadingTests
     public void One_formula_for_several_sources_on_one_line()
     {
         var dir = RobotBelow();
-        var wb = new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n  col 内容\n    r, s = 本文 ?? 内容\n", dir);
+        var wb = new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n  col 内容\n    of r, s = 本文 ?? 内容\n", dir);
         Assert.Contains(wb.Diagnostics, d => d.Message.Contains("本文"));    // s has no 本文
-        var both = new Workbook(RobotRest + RobotRest.Replace("table r ", "table q ") + "table u from r, q\n  col 時刻\n  col 内容\n    r, q = 本文 ?? 内容\n", dir);
+        var both = new Workbook(RobotRest + RobotRest.Replace("table r ", "table q ") + "table u from r, q\n  col 時刻\n  col 内容\n    of r, q = 本文 ?? 内容\n", dir);
         Assert.Empty(both.Diagnostics);
         var u = both.FindTable("u")!;
         Assert.Equal("Started", both.Format(both.GetCell(u, 2, u.Find("内容")!)).Trim());
-        Assert.Contains(new Workbook(RobotRest + Studio + "table u from r, s\n  col 内容\n    r, x = 内容\n", dir).Diagnostics, d => d.Message.Contains("'x' is no source of 'u'"));
+        Assert.Contains(new Workbook(RobotRest + Studio + "table u from r, s\n  col 内容\n    of r, x = 内容\n", dir).Diagnostics, d => d.Message.Contains("'x' is no source of 'u'"));
         // A row with no line under it: its 本文 is empty, so `??` takes 内容.
         File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-03T11:00:00+09:00 => [INFO] alone\n2026-12-03T11:00:01+09:00 => [INFO] head\nbody\n");
         var alone = new Workbook(RobotRest + "  col 何 = 本文 ?? 内容\n", dir);

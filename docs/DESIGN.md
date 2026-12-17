@@ -10284,7 +10284,37 @@ Soro-Lab の `trials/r55_20261217`（`tasks:logs`・`tasks:logs2` だけ、以�
 - `format` の中の波括弧 `{{`・`}}` と、ページの `\{{`: 前者は列の括弧を字として書く（括弧を 2 つ重ねる）、後者は引用の印を字として書く。別の場所の別の印。
 - `format` の列の型（`int`・`number`・`word`・`hex`・`text`・`level`・`time`）と列の型（`int`・`number`・`text`・`bool`・`%`・単位・表の名前）: 行の読み方（どこまでがその列か）と、値の種類。重なる語（`int`・`number`・`text`・`date`・`datetime`）は同じ意味。
 - 問いの `表 at FILE:LINE lines "…"`・`lines 10..20`・`context 25`: 1 つの行の中を見る 3 つの言い方で、互いに書き換えられない。
-- 複数の元の表の `col` の下の `db = 日時`・`A, B = 式`（言葉なしの行）: 元の名前が頭に立つ。`given` のような言葉を足す筋はあるが、`col` の下の行は「この列の、この元での式」で、行の頭の元の名前がその役をしている。次に見直す候補として残す。
+- 複数の元の表の `col` の下の `db = 日時`・`A, B = 式`（言葉なしの行）: 元の名前が頭に立つ。`given` のような言葉を足す筋はあるが、`col` の下の行は「この列の、この元での式」で、行の頭の元の名前がその役をしている。次に見直す候補として残す。**→ 同じ日に見直し、`of db = 日時` にした（§11.287）**。
 
 **確かめたこと**: `VariantsTests`（断りの文 7 通り、`expect` の条件 9 通り）、`SolverTests`（頭だけの `subject to`）、`OneWayOfWritingTests` に 2 件（列の型の書式・ゾーン・断り、`format` と `pattern` の `unixms`）、補完のテスト（scenario の下は `given`・`exclude none`、`given` の後ろに値と表）。既存のテストの本は、1 行の文字列は正規表現で機械的に、複数行のものは手で書き換えた。実物: `soro inspect` がイベント ビューアーの形の CSV に `col 時刻 from "Date and Time" : datetime "M/d/yyyy h:mm:ss tt"` を下書きし、その本で `after`・ピボット・check が通る（CLI）。全テストは HANDOFF の「いま」。
+
+### 11.287 元ごとの式の行は `of` で始まる（2026-12-17）
+
+§11.286 が「次に見直す候補」と残した最後の 1 つ。利用者:「`db = 日時` を見直して」。
+
+**決まり: 複数の元の表の `col` の下で、ある元での式を言う行は `of 元 = 式`**（いくつかの元に 1 つの式: `of robot, oidc = 本文 ?? 内容`）。
+
+```
+table 全体 from app, db.csv as db
+  col 時刻
+    of db = 日時
+  col 重さ = upper(重さ)
+    of db = if(code = 0, "INFO", "ERROR")
+```
+
+- 前は元の名前で始まる行（`db = 日時`）だった。直した訳は 2 つ。
+  1. **言葉で始まらない行が、本の中でここだけになっていた**（§11.286 で scenario・test・solve を揃えた後。残りは表の行 `- a, b`、これは `-` が印）。
+  2. **読み分けが、字下げの深さと「頭の語がたまたま元の名前か」に頼っていた**（`indent >= 4` かつ `table.Parts.Any(p => p.Alias == keyword)` かつ次が `=`）。元の名前が表の下の言葉と同じとき（`note.csv as note`）、`note = 日時` は列の注とも元 note の式とも読めた（黙って違う意味になりうる形）。`of` で始まれば、字下げにも元の名前にも頼らない。
+- **`of` を選んだ訳**: ピボットの列が同じ意味で使っている（`col 心拍 = count(…) of robot`: どの元のものか）。新しい語を足さない。`in` は 3 つの意味を持ち（§11.285）、`from` は「ファイルのどの列から」（`col 長さ from "長さ(cm)"`: 文字を取る）。
+- **1 行に畳む形は採らなかった**（`col 時刻 = 日時 of db` を元の数だけ）: 同じ名前の `col` が何行も並び（ふつうは SR204）、「この列の、この元だけ違う」というまとまりが消える。`col` の行の式は「言わなかった元の全部」のまま（§11.101）。
+- 古い形は断って、その行を言う（`Write: of db = 日時`、`Write: of b, note = at`）。`else =`・`default =` の断り（§11.102）は今までどおり。
+- 作り: `BookParser.Child` の頭の枝 1 つ（1 つの元も、コンマで並べた元も同じ道。`OfSources`）。`_lastCol` の下であること以外、字下げは見ない。下書き（`Inspector` の `table 全体`）、所見の文面（`of db = 式: …`）、脚注（`Workbook.Sources`）、Ctrl+クリック（`Server.Editor`）、改名（`GridEditor` の名前の拾い方）、色付け（行の頭の `of`）を同じ形に。
+
+**読めなくなる本**: 元の名前で始まる行。黙って答えが変わる本は無い。見本（`samples/logs/timeline.soro`、`samples/tour/logs/incident.soro`）、手引き、README、サポート向けの文書、Soro-Lab の `kits/support-uipath/uipath.soro` を書き直した。
+
+**これで、本の行は、表の行（`- a, b`）と文章（` ```md ` の中）のほかは、どれも言葉で始まる**。
+
+**触るときの注意**: `col` の下に行を足すなら言葉で始める（`note`、`of`）。行の種類を、字下げの深さや「頭の語が本の中の名前か」で見分けない。元ごとの行を字で探す所（`GridEditor` の改名、`Server.Editor` の Ctrl+クリック）は `^\s+of\s+` で始まる正規表現: パーサーの形を変えたら両方を直す。
+
+**確かめたこと**: `OneWayOfWritingTests` に 1 件（`note` という名前の元、古い形の断り 2 つ、無い元、2 度言う元、式の無い行）。全テストは HANDOFF の「いま」。
 

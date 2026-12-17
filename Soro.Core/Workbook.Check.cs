@@ -231,7 +231,7 @@ public sealed partial class Workbook
                         int first = code.First(), count = code.Count();
                         var label = LabelShown(part, first);
                         var rows = count == 1 ? $"of {p.Alias}, row {Quote(label)}" : $"{count} rows of {p.Alias}, first {Quote(label)}";
-                        Error(code.Key, $"{p.Alias} = {c.Decl.Formula?.Text}: {MaskedIn(cells.Values.FailedAt(first)!.Message, part, first, c)} [{rows}]", c.Decl.At, t.Name, name);
+                        Error(code.Key, $"of {p.Alias} = {c.Decl.Formula?.Text}: {MaskedIn(cells.Values.FailedAt(first)!.Message, part, first, c)} [{rows}]", c.Decl.At, t.Name, name);
                     }
                 }
         // (A compare: its two columns are calculated in the table between it and its two tables, of every row as they are
@@ -293,7 +293,7 @@ public sealed partial class Workbook
                 if (WrongName(formula.Root, RowCtx(t, 0, formula, null, c)) is not { } unknown) return false;
                 // (Calculated beside a column of the source's of the same name, `日時 (source 1)`: the name the book writes.)
                 var name = source == null || c.Decl.At == null ? c.Name : said.Decl.Cols.FirstOrDefault(d => d.At == c.Decl.At)?.Name ?? c.Name;
-                Error(unknown.Code, source == null ? unknown.Message : $"{source} = {formula.Text}: {unknown.Message}", c.Decl.At, said.Name, name);
+                Error(unknown.Code, source == null ? unknown.Message : $"of {source} = {formula.Text}: {unknown.Message}", c.Decl.At, said.Name, name);
                 return true;
             });
         }

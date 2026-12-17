@@ -557,7 +557,7 @@ public static partial class GridEditor
             int sourceFrom = -1;
             bool sourceMine = false;
             // (`    robot, oidc = …`: of each of those sources.)
-            if (!margin && block is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(line, @"^\s+((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)*[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
+            if (!margin && block is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(line, @"^\s+of\s+((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)*[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
                 && sourceLine.Groups[1].Value.Split(',').Select(n => block.Parts.FirstOrDefault(pt => pt.Alias == n.Trim())).ToList() is var parts && parts.All(p => p != null))
             {
                 sourceFrom = sourceLine.Length;
@@ -632,7 +632,7 @@ public static partial class GridEditor
         // source has by that name is theirs, DESIGN.md §11.97.)
         bool said = t.Decl.Parts.Count > 0 && t.Decl.Cols.Any(c => c.Name == column.Name);
         if (t.Decl.Parts.Count > 0 && !said && column.Kind == ColumnKind.Linked)
-            return GridChange.Refuse($"'{column.Name}' is the column of that name of each source of '{t.Name}': rename it in each, or say it with a `col` line and a line for each source.");
+            return GridChange.Refuse($"'{column.Name}' is the column of that name of each source of '{t.Name}': rename it in each, or say it with a `col` line and a line for each source under it (`of SOURCE = FORMULA`).");
         // (`col 版?` is the column of that name of the sources that have one.)
         if (t.Decl.Cols.Any(c => c.Name == column.Name && c.Maybe))
             return GridChange.Refuse($"'{column.Name}' is the column of that name of the sources of '{t.Name}' that have one: rename it in those.");

@@ -10,6 +10,11 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a column is in one source of a table of several begins with `of`**: `of db = 日時` under its
+  `col` (several sources of one formula, `of robot, oidc = 本文 ?? 内容`), as a pivot's column says which source it is
+  of. It began with the source's name, `db = 日時`: the one line of a book no word began, told from the lines about
+  it by how far in it stood; that line is refused now, and told how it is written. Every line of a book but a row
+  (`- a, b`) begins with its word.
 - `[books]` **Three more things are written one way** (a book that wrote the other is told the one). Under a
   `scenario`, a `test` and a `solve` every line begins with its word, as every line of a book: `given 売上 = 1200万円`
   under a scenario and under a test alike (a scenario's values had no word, a test's stood under a `given` alone),

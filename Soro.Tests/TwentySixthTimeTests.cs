@@ -92,7 +92,7 @@ public class TwentySixthTimeTests
         // The table of them all: which file of the many, a column some have not as one line, a level made of a word.
         Assert.Contains("  col 元 = source()\n    ", said);
         Assert.Contains(" = stem()\n", said);
-        Assert.Contains("  col 重さ?\n    cef = level(重さ)\n", said);
+        Assert.Contains("  col 重さ?\n    of cef = level(重さ)\n", said);
         Assert.DoesNotContain("= empty", said);
     }
 

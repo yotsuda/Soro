@@ -211,12 +211,12 @@ table 全体 from studio, robot, oidc, 実行
   zone +09:00
   col 元 = source()
   col 時刻
-    実行 = timeStamp
+    of 実行 = timeStamp
   col 重さ
-    実行 = level(level)
+    of 実行 = level(level)
   col 内容
-    oidc = 本文 ?? 内容
-    実行 = message
+    of oidc = 本文 ?? 内容
+    of 実行 = message
   col 発信?
   col 版?
   sort 時刻
@@ -226,7 +226,7 @@ table 全体 from studio, robot, oidc, 実行
 - `col NAME` says on its own line what the column is in most sources (each source's own column of
   that name), and on the lines under it only the sources it differs in (`実行 = timeStamp`: any
   formula of that source's columns). A source added later needs no line.
-- `robot, oidc = …`: one formula for several sources. `col 版?`: a column only some have, empty in
+- `of robot, oidc = …`: one formula for several sources. `col 版?`: a column only some have, empty in
   the others. `col NAME = FORMULA` on one line: the same formula for every row.
 - `source()`, `file()`, `line()`: where the row is from, to group by. A row is named by its place,
   which needs no column: each list of rows gives it as `at` (`Robot.log:69864`).

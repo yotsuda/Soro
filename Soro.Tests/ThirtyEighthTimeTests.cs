@@ -144,7 +144,7 @@ public class ThirtyEighthTimeTests
         File.WriteAllText(Path.Combine(other, "Logs", "a.csv"), "id,v\n1,10\n2,20\n");
         File.WriteAllText(Path.Combine(other, "b.csv"), "id,v\n3,30\n");
         // (Named after the tables that read them: a folder is found wherever in the book it is said.)
-        string book = "table a from data \"Logs/*.csv\"\n  key id\ntable both from data \"Logs/a.csv\" as x, data \"b.csv\" as y\n  col v\n    x = v\n    y = v\n"
+        string book = "table a from data \"Logs/*.csv\"\n  key id\ntable both from data \"Logs/a.csv\" as x, data \"b.csv\" as y\n  col v\n    of x = v\n    of y = v\n"
             + Table.Replace("from clients.txt", "from here \"clients.txt\"") + $"folder data \"{other.Replace('\\', '/')}\"\nfolder here \".\"\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);

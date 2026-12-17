@@ -1182,38 +1182,34 @@ public static partial class BookParser
                 throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under table: {tableWords})");
             // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`),
             // or in several, with commas between (`robot, oidc = 本文 ?? 内容`: one formula, DESIGN.md §11.104).
-            var several = indent >= 4 && table.Parts.Count > 1 && rest.Contains('=') && (keyword.Contains(',') || rest.Contains(','))
-                ? SeveralSources().Match(keyword + " " + rest) : null;
-            if (several is { Success: true } && _lastCol is { } among)
+            // The line begins with its word, `of`, as a pivot's column says which source it is of at its end (`… of robot`).
+            // (It began with the source's name, `web = ts`: the one line of a book, but a row, that no word began, told
+            // from the lines about it by how far in it stood and by its first word being a source's; and of a source
+            // named as a word of a table is, `note = 日時` was that source's formula or the column's note. DESIGN.md §11.287.)
+            if (keyword == "of" && table.Parts.Count > 1 && !table.IsPivot)
             {
-                var names = several.Groups[1].Value.Split(',').Select(n => n.Trim()).ToList();
+                const string how = "what a column is in one source of the table stands under its `col`: `of SOURCE = FORMULA` (several sources of one formula: `of A, B = FORMULA`)";
+                if (OfSources().Match(rest) is not { Success: true } said) throw new SyntaxException(how);
+                if (_lastCol is not { } over) throw new SyntaxException($"no `col` stands over this line: {how}");
+                var names = said.Groups[1].Value.Split(',').Select(n => n.Trim()).ToList();
                 if (names.FirstOrDefault(n => !table.Parts.Any(p => p.Alias == n)) is { } unknown)
                     throw new SyntaxException($"'{unknown}' is no source of '{table.Name}' (sources: {string.Join(", ", table.Parts.Select(p => p.Alias))})");
-                if (_bySourceAt != among.At) { _bySourceAt = among.At; _bySource.Clear(); }
-                var formula = s.Read("formula", () => ExprParser.Parse(several.Groups[2].Value.Trim()));
+                if (_bySourceAt != over.At) { _bySourceAt = over.At; _bySource.Clear(); }
+                var formula = s.Read("formula", () => ExprParser.Parse(said.Groups[2].Value.Trim()));
                 if (names.FirstOrDefault(n => _bySource.Any(b => b.Source == n)) is { } again || (again = names.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1)?.Key) != null)
-                    throw new SyntaxException($"what '{among.Name}' is in '{again}' is said once");
+                    throw new SyntaxException($"what '{over.Name}' is in '{again}' is said once");
                 foreach (var n in names) _bySource.Add((n, formula, s));
-                table.Cols[table.Cols.FindLastIndex(c => c.At == among.At)] = BySource(table, among);
-                return among;
-            }
-            if (indent >= 4 && _lastCol is { } over && table.Parts.Count > 1 && IsAssigned(rest) && table.Parts.Any(p => p.Alias == keyword))
-            {
-                if (_bySourceAt != over.At)
-                {
-                    _bySourceAt = over.At;
-                    _bySource.Clear();
-                }
-                if (_bySource.Any(b => b.Source == keyword)) throw new SyntaxException($"what '{over.Name}' is in '{keyword}' is said once");
-                _bySource.Add((keyword, s.Read("formula", () => ExprParser.Parse(rest[1..].Trim())), s));
-                var made = BySource(table, over);
-                table.Cols[table.Cols.FindLastIndex(c => c.At == over.At)] = made;
+                table.Cols[table.Cols.FindLastIndex(c => c.At == over.At)] = BySource(table, over);
                 return over;
             }
+            // (Written without the word, as it was: told the line.)
+            if (indent >= 4 && _lastCol != null && table.Parts.Count > 1 && OfSources().Match(keyword + " " + rest) is { Success: true } bare
+                && bare.Groups[1].Value.Split(',').All(n => table.Parts.Any(p => p.Alias == n.Trim())))
+                throw new SyntaxException($"what a column is in one source of the table is a line that begins with `of`. Write: of {bare.Groups[1].Value.Trim()} = {bare.Groups[2].Value.Trim()}");
             // (What the other sources are, as other languages say it, `else =` or `default =`: it is the formula on the
             // column's own line. DESIGN.md §11.102.)
             if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && IsAssigned(rest))
-                throw new SyntaxException($"what '{above.Name}' is in the sources not named under it is the formula on its own line: col {above.Name} = {rest[1..].Trim()}, then a line for each source it differs in ({table.Parts[0].Alias} = …)");
+                throw new SyntaxException($"what '{above.Name}' is in the sources not named under it is the formula on its own line: col {above.Name} = {rest[1..].Trim()}, then a line for each source it differs in (of {table.Parts[0].Alias} = …)");
 
             if (table.IsCompare)
             {
@@ -2349,8 +2345,9 @@ public static partial class BookParser
     [System.Text.RegularExpressions.GeneratedRegex(@"\s+every\s+(day|week|month|\d+(?:\.\d+)?(?:ms|s|min|h|d))\s*$")]
     private static partial System.Text.RegularExpressions.Regex EveryStep();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)+[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$")]
-    private static partial System.Text.RegularExpressions.Regex SeveralSources();
+    // `web = ts`, `robot, oidc = 本文 ?? 内容`: the sources, and the formula, of a line `of …` under a column.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)*[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$")]
+    private static partial System.Text.RegularExpressions.Regex OfSources();
 
     [System.Text.RegularExpressions.GeneratedRegex(@":\d+$")]
     private static partial System.Text.RegularExpressions.Regex LineOfFile();

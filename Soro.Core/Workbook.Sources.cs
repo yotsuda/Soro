@@ -48,7 +48,7 @@ public sealed partial class Workbook
             string name = Code($"{t.Name}.{column}");
             if (decl.Formula is { } f) Add($"col {t.Name}.{column}", name, $"{name} = {Code(f.Text)}", (f.Text, t));
             else if (decl.ByPart is { Count: > 0 } parts && t.Decl.Parts.Count == parts.Count)
-                Add($"col {t.Name}.{column}", name, $"{name}: {string.Join(", ", t.Decl.Parts.Zip(parts, (p, g) => Code($"{p.Alias} = {g.Text}")))}",
+                Add($"col {t.Name}.{column}", name, $"{name}: {string.Join(", ", t.Decl.Parts.Zip(parts, (p, g) => Code($"of {p.Alias} = {g.Text}")))}",
                     [.. t.Decl.Parts.Zip(parts, (p, g) => ((string?)g.Text, p.IsFile ? null : FindTable(p.Source)))]);
             else return false;
             return true;
