@@ -215,6 +215,7 @@ public sealed partial class Workbook
         {
             // (RowOf.)
             if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out source)) return null;
+            if (RowBySort(c, source) is { } bySort) return bySort;
             (row, arg) = (true, null);
         }
         else
@@ -297,7 +298,7 @@ public sealed partial class Workbook
     {
         // (`after X`, `before X within W`, `around X within W`, `during ROW`, `at MOMENT`: of the rows read here, and X
         // read where the formula stands, by the row that asks or at the margin. AfterOrBefore, During, At.)
-        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2
+        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count is 2 or 3
             || c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }]) || c.Name == "at" && c.Args.Count == 1)
         {
             var on = s;

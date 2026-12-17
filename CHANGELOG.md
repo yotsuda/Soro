@@ -10,6 +10,15 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **One way to write four things** (a book that wrote the other is told the one):
+  what an aggregate takes last comes after all that is said of its rows, then a comma:
+  `percentile(所要 where 種別 = "x" by 発信, 95%)` (was `percentile(所要, 95% where …)`), `all(T where … by 月, CONDITION)`,
+  `largest(T where … by 発信, 長さ)` (which was not read with a `by`). The row of a table by a column is
+  `smallest(T …, COLUMN)` or `largest(…)` alone: `first(T … sort COLUMN)` and `last(…)`, the same rows written another
+  way, are refused, and `first`, `last` of a table go by its own order (`last(版 sort 時刻)`, a value of a group, stays).
+  `around` says from so long before to so long after inside an aggregate as a question does:
+  `count(T around this.時刻 before 2s after 5min)`; it took `within` alone there. An order is as it goes or `desc`:
+  `sort A asc`, read as `sort A` under a table, in a question and in `rank(…)`, is refused there as it was in an aggregate.
 - `[books]` **Files that may not be there**: `table helm? from logs "Helm/*.log"` is a table of no rows where there is
   no such file, and nothing is said: a book kept for every case reads what a product may write, and a customer
   sends some of it. A table without the `?` that finds no file is an error as before (a pattern mistyped is not

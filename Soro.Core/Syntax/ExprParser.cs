@@ -13,6 +13,9 @@ public sealed class ExprParser
     /// <summary>The aggregates that may be of the last rows up to this one: `avg(売上 sort 月 last 3)` (DESIGN.md §11.244).</summary>
     public static readonly string[] OfTheLast = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
+
+    /// <summary>An order is said one way: as it goes, or `desc`. (`sort A asc` was read as `sort A`, where an aggregate's `sort` refused it.)</summary>
+    public const string NoAsc = "`asc` is not written: `sort A` goes from the smallest up as it is (`sort A desc`: the largest first)";
     /// <summary>The aggregates that, given two values or more, are of those values of the row: avg(a, b, c).</summary>
     public static readonly string[] AcrossTheRow = ["sum", "avg", "min", "max", "median", "stdev", "stdevp", "var", "varp", "product", "countn"];
     /// <summary>The words a formula goes on with after what it has read (`a and b`, `明細 where …`): not `not`, which only begins one.</summary>
@@ -59,6 +62,9 @@ public sealed class ExprParser
                 Expr? read = parser.AtInTime(alone: true) ? null : parser.Coalesce();
                 while (parser.AtInTime(alone: read == null)) read = parser.InTime(read);
                 var root = read!;
+                // (`where 重さ = "WARN" around 印 within 10s` under a table: the rows about moments are a line of their own
+                // there, which takes several moments and lists the rows of each. It was "unexpected 'around'".)
+                if (parser.IsWord("around") && read != null) throw parser.Here("`around MOMENTS within 30s` is a line of its own under a table, after its `where` (in a question, a clause after the `where`); within the brackets of an aggregate it is a condition of the rows: count(TABLE where … around ROW within 30s)");
                 if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
                 return new Formula(root, text);
             }
@@ -484,8 +490,15 @@ public sealed class ExprParser
                 arg = new PathExpr(segs, start, end0);
             }
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
-            // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
-            if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
+            // percentile(ms, 95%): which percentile, after the column and all that is said of its rows, as the condition
+            // of `all` and the column of `largest` are: what an aggregate goes over and its clauses come first, then a
+            // comma and what else it takes. (It stood before the clauses, `percentile(ms, 95% where …)`, alone of the three.)
+            if (name.Text == "percentile" && IsSym(","))
+            {
+                _pos++;
+                args.Add(Coalesce());
+                if (GoesOnInAggregate()) throw new SyntaxException($"in percentile(…) what is said of the rows comes before the comma, and which percentile after it: percentile(COLUMN {Cur.Text} …, 95%)");
+            }
             // `avg(一回目, 二回目, 三回目)`: two values or more, of the row, as a calculator takes them; what is empty is left
             // out (countn says how many were there). Not over rows: an aggregate of one column is. DESIGN.md §11.190.
             else if (arg != null && IsSym(",") && AcrossTheRow.Contains(name.Text))
@@ -519,18 +532,21 @@ public sealed class ExprParser
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 where = InTime(where);
             }
+            if (name.Text == "any" && arg == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
+            if (IsWord("by"))
+            {
+                _pos++;
+                by.Add(ExpectName());
+                // (A comma after the keys goes on with another key, but for the comma before what `all`, `largest` and
+                // `percentile` take last: there the name after it is not followed by a comma or the end of the keys.)
+                while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(ExpectName()); }
+            }
             if (name.Text == "all")
             {
                 if (arg == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 != empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
                 _pos++;
                 every = Coalesce();
-            }
-            else if (name.Text == "any" && arg == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
-            if (IsWord("by"))
-            {
-                _pos++;
-                by.Add(ExpectName());
-                while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+                if (GoesOnInAggregate()) throw new SyntaxException($"in all(…) what is said of the rows comes before the comma, and the condition that must hold after it: all(TABLE where … {Cur.Text} …, CONDITION)");
             }
             if (extreme)
             {
@@ -553,6 +569,7 @@ public sealed class ExprParser
                         ? $"{name.Text}(… sort {sort}) goes by {sort} as it is: no `asc`"
                         : $"the row whose {sort} is the largest is largest(TABLE where …, {sort}), the smallest smallest(TABLE where …, {sort}): {name.Text}(… sort {sort}) goes by {sort} as it is, and is not turned around");
                     if (name.Text != "rank") throw new SyntaxException($"`{Cur.Text}` is said of rank(…): 1 the largest ({name.Text}(… sort {sort}) goes by {sort} as it is)");
+                    if (IsWord("asc")) throw new SyntaxException($"rank(… sort {sort}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)");
                     turnedAround = Take().Text == "desc";
                 }
             }
@@ -568,6 +585,7 @@ public sealed class ExprParser
                     : $"`last N` is said of the aggregates over rows ({string.Join(", ", OfTheLast)})");
                 lastRows = Coalesce();
             }
+            if (name.Text == "percentile" && args.Count == 0 && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme
                 ? $"in {name.Text}(…) the conditions come first, then by, then the comma and the column: {name.Text}(TABLE where … after … by …, COLUMN)"
@@ -595,6 +613,15 @@ public sealed class ExprParser
         return Called(name, args, arg, where, by, sort, some, every, turnedAround, aggregate);
     }
 
+    // Whether the parser stands at a word that says more of the rows an aggregate goes over.
+    bool GoesOnInAggregate() => IsWord("where") || IsWord("by") || IsWord("sort") || IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at");
+
+    // Whether the comma the parser stands at, after a key of `by`, is the one before what the call takes last (the
+    // condition of `all`, the column of `largest` and `smallest`, which percentile): what follows is then not
+    // a name with another comma, `sort` or `last` after it, as a key before the last thing is.
+    bool LastOfACall(string call) => call is "all" or "largest" or "smallest" or "percentile"
+        && !(_pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && _tokens[_pos + 2] is { Kind: Tok.Sym, Text: "," } or { Kind: Tok.Name, Text: "sort" or "last" });
+
     // Whether the parser stands at `after`, `before` or `during` said of a row's time. `alone`: nothing was read before
     // it, where the word may as well be a name (a column called `before`): then what follows must begin a row or a
     // time, not go on from a name (`before > 3`, `before has "x"`, `before.x`, `before(…)`).
@@ -615,7 +642,21 @@ public sealed class ExprParser
         var of = Moment();
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.開始 within 2min`, by the column of when it began)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
-        if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this.時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after this.時刻 - 2s before this.時刻 + 5min`");
+        // (`around ROW before 2s after 5min`: from so long before it to so long after it, as a question and a table
+        // say their `around MOMENTS before 10s after 3min`: one `around`, wherever it is written. Here it took `within`
+        // alone, and the other was to be written out as `after this.時刻 - 2s before this.時刻 + 5min`, which a row cannot be.
+        // Straight after `around ROW`, `before` and `after` are of how long; further on, of a row or a time as ever.)
+        Expr? about = null;
+        if (word.Text == "around" && (IsWord("before") || IsWord("after")))
+        {
+            Expr? back = null, on = null;
+            if (IsWord("before")) { _pos++; back = Moment(); }
+            if (IsWord("after")) { _pos++; on = Moment(); }
+            if (IsWord("within")) throw new SyntaxException("`around ROW within 30s` is so long before it and after it; `around ROW before 10s after 3min` says each: not both");
+            var none = new SpanLit(TimeSpan.Zero, of.End, of.End);
+            about = new CallExpr("around", false, [of, back ?? none, on ?? none], null, null, [], null, word.Start, (on ?? back)!.End);
+        }
+        else if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this.時刻 within 100ms` (the rows no further than that before it or after it), or `around this.時刻 before 2s after 5min` (from so long before it to so long after it)");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;
@@ -638,11 +679,11 @@ public sealed class ExprParser
             afterToNext = word.Text == "after";
         }
         else if (word.Text == "after" && within != null && IsWord("to")) throw new SyntaxException("`after ROW to next` is the whole time from when the row was over until the next of its pair begins: no `within` in it (so long after it, and before the next: `after ROW within 1min and during ROW to next`)");
-        Expr than = afterToNext
+        Expr than = about ?? (afterToNext
             ? new BinaryExpr("and",
                 new CallExpr("after", false, [of], null, null, [], null, word.Start, of.End),
                 new CallExpr("during", false, [of, within!], null, null, [], null, word.Start, within!.End), word.Start, within.End)
-            : new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
+            : new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End));
         where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
         // (`after 停止 within 1h and 内容 has "Started"`: the conditions go on with `and`, in any order, as with `where`.
         // The time, and the length after `within`, took the whole of what followed, `1h and 内容 has "Started"`, and
@@ -685,7 +726,7 @@ public sealed class ExprParser
         }
         if (name.Text == "rank") return new CallExpr("rank", true, args, null, where, by, sort, name.Start, end) { Desc = turnedAround };
         string called = name.Text switch { "largest" => "last", "smallest" => "first", var said => said };
-        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end);
+        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end) { Extreme = called != name.Text };
     }
 
     // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a

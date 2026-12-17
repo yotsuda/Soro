@@ -1352,7 +1352,7 @@ public class LogReadingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "組,区,量\n" + string.Concat(Enumerable.Range(0, 200).Select(i => $"{(i % 2 == 0 ? "甲" : "乙")},x,{i / 2 + 1}\n")));
         File.WriteAllText(Path.Combine(dir, "b.csv"), "番,組,区,上限\n1,甲,x,10\n2,甲,x,20\n3,乙,x,10\n4,丙,x,10\n");
-        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 by 組, 区)\n  col 大 = count(t.量 where 量 > 90 by 組)\n  col 下 = sum(t.量 where 量 <= this.上限 by 組, 区)\n  col 率 = percentile(t.量, 50% by 組)\n", dir);
+        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 by 組, 区)\n  col 大 = count(t.量 where 量 > 90 by 組)\n  col 下 = sum(t.量 where 量 <= this.上限 by 組, 区)\n  col 率 = percentile(t.量 by 組, 50%)\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code is not ("SR303" or "SR304")));
         var u = wb.FindTable("u")!;
         string[] Cells(string column) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(u, r, u.Find(column)!)).Trim())];

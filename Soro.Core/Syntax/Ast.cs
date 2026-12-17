@@ -49,6 +49,9 @@ public sealed record CallExpr(
     /// <summary>`avg(売上 sort 月 last 3)`: of this row and the rows before it, so many in all (DESIGN.md §11.244).</summary>
     public Expr? Last { get; init; }
 
+    /// <summary>Written as `largest(TABLE …, COLUMN)` or `smallest(…)`: the row of a table by a column, which `first` and `last` of a table do not take a `sort` for.</summary>
+    public bool Extreme { get; init; }
+
     /// <summary>Whether it goes by the order of the rows, up to the row asking: cumsum, prev, next, rank, and any aggregate of `last N`.</summary>
     public bool IsWindow => IsAggregate && (Name is "cumsum" or "prev" or "next" or "rank" || Last != null);
 }

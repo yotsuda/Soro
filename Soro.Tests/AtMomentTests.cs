@@ -120,7 +120,7 @@ public class AtMomentTests
             lines.Add($"{at:yyyy-MM-dd HH:mm:ss} [INFO] [{who}] {(random.Next(3) switch { 0 => "start", 1 => "end", _ => "beat" })}");
         }
         var wb = Calc(Book + "  col 中 = count(ジョブ at this.時刻)\n  col 自分の = count(ジョブ where 発信 = this.発信 at this.時刻)\n  col 済み = count(ジョブ where 終了 != empty at this.時刻)\n"
-            + "  col 最初 = first(ジョブ at this.時刻).開始\n  col 最後 = last(ジョブ where 発信 = this.発信 at this.時刻).開始\n  col 遅い = last(ジョブ at this.時刻 sort 開始).開始\n"
+            + "  col 最初 = first(ジョブ at this.時刻).開始\n  col 最後 = last(ジョブ where 発信 = this.発信 at this.時刻).開始\n  col 遅い = largest(ジョブ at this.時刻, 開始).開始\n"
             + "pair ジョブ from app\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end 終了 = 内容 = \"end\"\n", string.Join("\n", lines) + "\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var jobs = wb.FindTable("ジョブ")!;

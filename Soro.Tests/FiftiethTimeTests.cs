@@ -48,7 +48,7 @@ public class FiftiethTimeTests
         Assert.Equal("app.log:4", Q(wb, "{{ 途絶.at }}"));
         // (Of two as small, the first; a row with none, the last of each writer, is not the smallest.)
         Assert.Equal("app.log:6", Q(wb, "{{ 最短.at }}"));
-        Assert.Equal("app.log:4", Q(wb, "{{ last(app where 発信 = \"svc\" sort 次まで).at }}"));
+        Assert.Equal("app.log:4", Q(wb, "{{ largest(app where 発信 = \"svc\", 次まで).at }}"));
         // (The first by a column turned around was a second way to say it, and is told the word.)
         var turned = Calc("mark 途絶 = first(app sort 次まで desc)\n");
         Assert.Contains(turned.Diagnostics, d => d.Message.Contains("is largest(TABLE where …, 次まで)"));

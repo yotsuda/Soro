@@ -1433,7 +1433,8 @@ public static partial class BookParser
                     foreach (var part in rest.Split(',').Select(p => p.Trim()))
                     {
                         var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                        if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc"))
+                        if (words.Length == 2 && words[1] == "asc") throw new SyntaxException(ExprParser.NoAsc) { Written = "asc" };
+                        if (words.Length is 0 or > 2 || words.Length == 2 && words[1] != "desc")
                             throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)") { Written = part };
                         sort.Add((RequireColumn(words[0]), words.Length == 2 && words[1] == "desc"));
                     }

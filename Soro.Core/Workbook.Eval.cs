@@ -1673,10 +1673,10 @@ public sealed partial class Workbook
         var on = ctx;
         while (on != null && on.Table == null) on = on.Outer;
         if (on?.Table is not { } t) return Err("SR216", $"`{c.Name}` is said of the rows of a table: first(TABLE where … {c.Name} ROW)");
-        if (MomentOf(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not var (moment, within)) return atOnce!;
+        if (MomentOf(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not var (moment, within, back)) return atOnce!;
         if (Moment(Read(t, on.Row, TimeOf(t)!)) is not { } at) return BoolValue.False;
         // (`around … within 100ms`: on either side of it, and at it.)
-        if (c.Name == "around") return BoolValue.Of(at - moment <= within && moment - at <= within);
+        if (c.Name == "around") return BoolValue.Of(at - moment <= within && moment - at <= back);
         return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
     }
 
@@ -1684,7 +1684,7 @@ public sealed partial class Workbook
     // (`outer`): the moment, and how far from it (`within 2min`: no further than that). Null: none (`atOnce` false: X
     // is empty, a mark not found), or what is wrong, the same whatever row of the table is asked: the table has no
     // times, X is neither a time nor a row with one nor a place a row is written at, W is no length of time.
-    (DateTime Moment, TimeSpan? Within)? MomentOf(CallExpr c, TableData t, Ctx outer, out Value? atOnce)
+    (DateTime Moment, TimeSpan? Within, TimeSpan? Back)? MomentOf(CallExpr c, TableData t, Ctx outer, out Value? atOnce)
     {
         atOnce = null;
         if (TimeOf(t) == null) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `{c.Name}` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))"); return null; }
@@ -1721,13 +1721,23 @@ public sealed partial class Workbook
         }
         else moment = Moment(than);
         if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}"); return null; }
-        if (c.Args.Count != 2) return (moment.Value, null);
+        if (c.Args.Count == 1) return (moment.Value, null, null);
+        // (`around X before A after B`: from so long before it to so long after it, both ends of it.)
+        if (c.Args.Count == 3)
+        {
+            if (Eval(c.Args[1], outer) is not SpanValue { S: var before } || before < TimeSpan.Zero || Eval(c.Args[2], outer) is not SpanValue { S: var after } || after < TimeSpan.Zero)
+            {
+                atOnce = Err("SR303", $"`around … before A after B` takes two lengths of time (`around this.時刻 before 2s after 5min`), but '{outer.Formula.Slice(c.Args[1])}' or '{outer.Formula.Slice(c.Args[2])}' is none");
+                return null;
+            }
+            return (moment.Value, after, before);
+        }
         if (Eval(c.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero)
         {
             atOnce = Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{outer.Formula.Slice(c.Args[1])}' is none");
             return null;
         }
-        return (moment.Value, span);
+        return (moment.Value, span, span);
     }
 
     // The rows of a table a condition keeps that says `after X` or `before X` (with `within`, or both) beside what else
@@ -1757,7 +1767,7 @@ public sealed partial class Workbook
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 }) (moments ??= []).Add((CallExpr)e);
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 }) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
@@ -1822,12 +1832,12 @@ public sealed partial class Workbook
                 continue;
             }
             // (A moment that is none is said of the aggregate before its rows are looked for: WrongMoment.)
-            if (MomentOf(said, t, outer, out var none) is not var (at, span)) { if (none is ErrorValue) return null; return []; }
+            if (MomentOf(said, t, outer, out var none) is not var (at, span, backSpan)) { if (none is ErrorValue) return null; return []; }
             long within = span?.Ticks ?? -1;
             // (After: later than it, and no later than so long after it. Before: earlier, and no earlier than so long before.)
             if (said.Name == "around")
             {
-                if (at.Ticks >= long.MinValue + within) bounds.Add(('L', at.Ticks - within));
+                if (backSpan is { Ticks: var back } && at.Ticks >= long.MinValue + back) bounds.Add(('L', at.Ticks - back));
                 if (at.Ticks <= long.MaxValue - within) bounds.Add(('H', at.Ticks + within));
             }
             else if (said.Name == "after")
@@ -2506,7 +2516,7 @@ public sealed partial class Workbook
             else if (e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(t, other.Left)) (equals ??= []).Add((right, other.Left));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(t, over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(t, under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
-            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 }) (moments ??= []).Add((CallExpr)e);
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 }) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
@@ -2582,11 +2592,11 @@ public sealed partial class Workbook
                     if (done is { } end) until = Math.Min(until, end.Ticks - 1);
                     continue;
                 }
-                if (MomentOf(said, t, ctx, out var none) is not var (at, span)) { if (none is ErrorValue) return null; return []; }
+                if (MomentOf(said, t, ctx, out var none) is not var (at, span, backSpan)) { if (none is ErrorValue) return null; return []; }
                 long within = span?.Ticks ?? -1;
                 if (said.Name == "around")
                 {
-                    if (at.Ticks >= long.MinValue + within) since = Math.Max(since, at.Ticks - within);
+                    if (backSpan is { Ticks: var back } && at.Ticks >= long.MinValue + back) since = Math.Max(since, at.Ticks - back);
                     if (at.Ticks <= long.MaxValue - within) until = Math.Min(until, at.Ticks + within);
                 }
                 else if (said.Name == "after")
@@ -3090,7 +3100,7 @@ public sealed partial class Workbook
         if (where is BinaryExpr { Op: "and" } both) return WrongMoment(both.Left, ctx, t) ?? WrongMoment(both.Right, ctx, t);
         if (where is not CallExpr { IsAggregate: false } said) return null;
         Value? atOnce = null;
-        if (said.Name is "after" or "before" && said.Args.Count is 1 or 2 || said.Name == "around" && said.Args.Count == 2) MomentOf(said, t, ctx, out atOnce);
+        if (said.Name is "after" or "before" && said.Args.Count is 1 or 2 || said.Name == "around" && said.Args.Count is 2 or 3) MomentOf(said, t, ctx, out atOnce);
         else if (said.Name == "during" && (said.Args.Count == 1 || said.Args is [_, TextLit { Value: "next" }]))
         {
             if (TimeOf(t) == null) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
@@ -3533,7 +3543,7 @@ public sealed partial class Workbook
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name == "formula") return FormulaOf(c, ctx);
-        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
+        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count is 2 or 3) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
         if (c.Name == "at" && c.Args.Count == 1) return At(c, ctx);
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
@@ -3855,10 +3865,18 @@ public sealed partial class Workbook
             || c.Arg is PathExpr { Segs: [NameSeg whole] } && _tables.ContainsKey(whole.Name) && !IsColumnHere(whole.Name, ctx)
                 && ctx.Table?.Source?.Find(whole.Name) == null && ctx.Group?.Source.Find(whole.Name) == null);
 
+    // `first(TABLE … sort COLUMN)`, `last(…)`: the row of a table by a column is said one way, `smallest(TABLE …, COLUMN)`
+    // and `largest(…)`, by what is asked for. `first` and `last` of a table are of its own order. (The same row was
+    // written two ways, and the one with `sort` could not be turned around. `first(COLUMN sort OTHER)`, the value of
+    // a group by another column's order, is not a row and stays.)
+    ErrorValue? RowBySort(CallExpr c, TableData t) => c.Sort == null || c.Extreme ? null
+        : Err("SR216", $"the row of '{t.Name}' whose {c.Sort} is the {(c.Name == "first" ? "smallest" : "largest")} is {(c.Name == "first" ? "smallest" : "largest")}({t.Name} where …, {c.Sort}) (the other end: {(c.Name == "first" ? "largest" : "smallest")}(…)): {c.Name}(TABLE …) is the {c.Name} row in the table's own order, and takes no `sort`");
+
     Value RowOf(CallExpr c, Ctx ctx)
     {
         if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t))
             return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(版))");
+        if (RowBySort(c, t) is { } bySort) return bySort;
         if (!t.Built) return Unmade(t);
         if (c.By.Count > 0) return RowOfGroup(c, ctx, t);
         // The same row on whatever row asks, when the condition reads only the table's own rows: found once, not once a

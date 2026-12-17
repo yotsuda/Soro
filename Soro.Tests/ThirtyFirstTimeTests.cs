@@ -74,11 +74,11 @@ public class ThirtyFirstTimeTests
         Assert.Contains("=> 0:00:09", Asked(wb, book, "sum(節.所要 after 印)"));
         // The row of the most, or the least, by a column: named by what it is.
         Assert.Contains("10:05:00", Asked(wb, book, "largest(節 where 題 starts \"Device\", 所要).時刻"));
-        Assert.Contains("10:01:00", Asked(wb, book, "first(節 where 題 starts \"Device\" sort 所要).時刻"));
-        Assert.Contains("10:05:00", Asked(wb, book, "last(節 sort 所要).時刻"));
+        Assert.Contains("10:01:00", Asked(wb, book, "smallest(節 where 題 starts \"Device\", 所要).時刻"));
+        Assert.Contains("10:05:00", Asked(wb, book, "largest(節, 所要).時刻"));
         Assert.Contains("10:01:00", Asked(wb, book, "smallest(節, 所要).時刻"));
         Assert.Contains("`desc` is said of rank(…)", Asked(wb, book, "max(節.所要 sort 時刻 desc)"));
-        Assert.Contains("has no column 'x' to sort by", Asked(wb, book, "first(節 sort x).時刻"));
+        Assert.Contains("has no column 'x' to sort by", Asked(wb, book, "smallest(節, x).時刻"));
     }
 
     [Fact]

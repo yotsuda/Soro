@@ -10170,3 +10170,44 @@ Soro-Lab の `trials/r55_20261217`（`tasks:logs`・`tasks:logs2` だけ、以�
 
 **見ていないもの・残り**: VS Code の画面（`?` の色、補完）、プレビューで 0 行の表のタブがどう見えるか、`soro_inspectFile`・`soro new` の下書き（`?` は書かない: その場のフォルダを読む本なので）、xlsx のシートの表（`WithoutFiles` は `names` と `col` だけを見る）。`use` される本を単独で開くとフォルダが無い誤り（SR110）が出るのは前のまま。
 
+
+
+### 11.284 書き方を 1 つに: 集計が最後に取るもの、表の行を列で選ぶ、`around` の前と後、`asc`（2026-12-17）
+
+利用者（5 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい」。新しい試用もフィードバックも無い回なので、手引き（`write`・`write:logs`）を頭から読み、「同じ仲間なのに並びが違う」「同じことを 2 通りに書ける」「同じ語なのに書ける所で形が違う」を拾った。パーサー（`ExprParser.Call`・`InTime`）で実物を確かめ、4 つを揃えた。
+
+**決まり 1: 集計の括弧の中は、なめるもの → その行について言うこと（`where`・時の節、`by`、`sort`、`last`）→ コンマ → 最後に取るもの**。最後に取るものは、`percentile` の率、`all` の条件、`largest`・`smallest` の列。
+- 前は 3 つがばらばらだった: `percentile(c, 95% where …)`（率が節の前）、`all(T where …, 条件 by 列)`（条件が `by` の前）、`largest(T where … by 列, 列)`（`by` の後ろ。ただし `by` の輪がコンマを呑み、実際には読めなかった）。
+- 今: `percentile(c where … by 列 sort 月 last 3, 95%)`、`all(T where … by 列, 条件)`、`largest(T where … by 列, 列)`。節の無い `percentile(c, 95%)`・`all(T, 条件)`・`largest(T, 列)` は前と同じ字。
+- 古い形は断って、新しい形を言う（`in percentile(…) what is said of the rows comes before the comma …`）。
+- `by a, b, 最後` のコンマ: `by` の鍵の後ろのコンマは、次が「名前＋（コンマ・`sort`・`last`）」なら鍵の続き、そうでなければ最後に取るものの前のコンマ（`ExprParser.LastOfACall`。`all`・`largest`・`smallest`・`percentile` だけ）。
+
+**決まり 2: 表の行を列の大小で選ぶのは `smallest(表 …, 列)`・`largest(表 …, 列)` だけ。`first(表 …)`・`last(表 …)` は表の並びの最初・最後で、`sort` を取らない**。
+- §11.258 は `first(… sort 列 desc)` を断ったが、昇順の `first(表 sort 列)`（= `smallest`）と `last(表 sort 列)`（= `largest`）は読めたままで、同じ行が 2 通りに書けた。断って `smallest`・`largest` を言う（SR216。`Workbook.RowBySort`、評価器の `RowOf` と `Names.cs` の同じ所）。パーサーは表か列かを知らないので、見分けは評価の側: `CallExpr.Extreme`（`largest`・`smallest` と書かれた）でない `sort` つきの行の `first`・`last`。
+- **残したもの**: 列の値の `first(版 sort 時刻)`・`last(版 sort 時刻)`（ピボットの組の中で、別の列の順の最初・最後の値）。行ではないので `largest` に寄せなかった: `largest(版, 時刻)` は「いちばん大きい版」と読める。表の上なら `largest(表 where …, 時刻).版` とも書けるので、ここには 2 通りが残っている（ピボットの `col` では表を名指せず、`sort` の形しか無い）。
+
+**決まり 3: `around` は、どこに書いても `within 長さ` か `before 長さ after 長さ`**。
+- 前は、問いと表の `around 時 before 10s after 3min` が集計の括弧の中では書けず（`within` だけ）、手引きは `after this.時刻 - 2s before this.時刻 + 5min` と書かせていた。これは行（`around 印`）には書けない形だった。
+- 今: `count(T around this.時刻 before 2s after 5min)`、`any(T where … around 印 after 10min and 重さ = "Error")`。片方だけなら、もう片方は 0（その時まで・その時から）。両端とその時刻の行を含む（`within` と同じ）。`around ROW` の直後の `before`・`after` は長さ、その先の `before`・`after` は今までどおり行か時（`around` は直後に必ず幅を取るので、読み分けは位置で決まる）。`within` と一緒には書けない。
+- 作り: `CallExpr("around", [時, 前の長さ, 後の長さ])`（引数 3 つ。`within` は 2 つのまま）。`MomentOf` は `(Moment, Within, Back)` を返し、`around` の下の境だけが `Back` を読む（`AfterOrBefore`、速い道 `KeptInTime` と `KeptByAsker` の時の境）。引数の数で `around` を見分けていた 6 か所を `2 or 3` に。
+- 問い・表の `around`（時がいくつもあり、時ごとに行をまとめて見せる）と、集計の `around`（時は 1 つ、条件）は、今も別のもの。幅の書き方が同じになった。
+
+**決まり 4: 並びは「そのまま」か `desc`。`asc` は書かない**。集計の `first(… sort 列 asc)` は前から断っていた（「goes by 列 as it is: no `asc`」）のに、表・ピボットの `sort 列 asc`、問いの `sort 列 asc`、`rank(… sort 列 asc)` は `sort 列` と同じに読んでいた。どこでも断り、同じ文で言う（`ExprParser.NoAsc`。行の `sort`、問いの 2 か所、`rank`）。見本・手引き・テストに `asc` は 1 つも無かった。
+
+**断りの文を直したもの**: 表の `where` の終わりの `around`（`where 重さ = "WARN" around 印 within 10s`）は「unexpected 'around'」だった。表には `around` の行があり、問いには節があり、集計の中では条件、と言う（`where` の終わりに条件として通すと、`around` の行と 2 通りになるので通さない）。
+
+**合わせて直した手引きの誤り**: `write` の 4 章の例 `count(全体.行 where Robotタイムアウト)` は読めない式だった（「'全体' has no column '行'」）。`count(全体 where …)` に。
+
+**読めなくなる本**: `percentile(c, 率 where/by/sort …)`、`all(T …, 条件 by 列)`、行の `first(表 … sort 列)`・`last(表 … sort 列)`。どれも断りの文が新しい書き方を言う。答えが黙って変わる本は無い。見本（`samples/`）に当たる式は無かった。テストの式は 13 か所を書き直した。
+
+**見て、変えなかったもの**（次に揃えようとする前に読む）:
+- 場所の `at`（`ROW.at`、`show … , at`、`where at = "…"`）と時の節の `at 時`、`mark at 場所`、問いの `表 at 場所`: どれも「どこに・いつ」の at で、後ろに来るもの（場所か時か）で決まる。場所を `place()` に替える案は、`file()`・`line()` と形が揃う代わりに、`ROW.at`・ページの `at` の列・所見の文と、書く量の多い所を全部変える。語の意味は割れていないので変えなかった。
+- 場所の書き方（式の中は `"Robot.log:120"`、`mark at`・問いの頭では引用符なしでも）: `from items.csv` と同じで、行の言葉の後ろのパスは裸でも書け、式の中の文字は引用符。
+- `min(T.列 where …)` と `min((T where …).列)`: 後ろは `around (T where …).列` の時の書き方を集計にも通したもの（§11.151）。断ると、片方を書いた直後の人が落ちる。
+- `mark 名前 = 表 where …`・`table … from` ＋ `where`・条件の `col`（条件に名前を付ける 3 つ。§11.281 が `let` を足さなかった訳）。
+- 問いの `by`（組）とピボットの `rows`、集計の `by`（尋ねる行と同じ値の行）: `by` は「〜ごと」で通っている。ピボットだけ `across` と対の `rows`。
+- `level "^!!!" Error, "^!\s" Warn`（裸の重さ）: 行の言葉の後ろの語（`kind bar`・`stripes blue`・`weekend sat, sun`）と同じ扱い。
+- `around 時 before 10s after 3min` の `before`・`after`（長さを取る）と、時の節の `before 時`・`after 時`: 語は同じで後ろが違う。`within -10s to 3min` のような形も考えたが、読む人（サポートのエンジニア）には今の形のほうが読める。位置で決まり、黙って別の意味にはならない。
+
+**確かめたこと**: `OneWayOfWritingTests` 4 件、全テスト 1,977 件が Debug と Release で通った。`ScalingProbeTests` に `around before and after` の 1 行（いつもの 4,000 行の回で通る）。
+

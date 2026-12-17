@@ -853,7 +853,8 @@ public sealed partial class Workbook
             foreach (var part in sort.Split(',').Select(p => p.Trim()))
             {
                 var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc")) { said = $"write the columns to sort by: {t.Name} sort A, B desc"; return null; }
+                if (words.Length == 2 && words[1] == "asc") { said = ExprParser.NoAsc; return null; }
+                if (words.Length is 0 or > 2 || words.Length == 2 && words[1] != "desc") { said = $"write the columns to sort by: {t.Name} sort A, B desc"; return null; }
                 var column = t.Find(words[0]);
                 // (A name `show` gives a formula, `show 時刻, 所要 = timespan(match(内容, "…")) sort 所要 desc`: worked out for
                 // every row the condition keeps, to put them in order by; as the same written as a column, `T col 所要 = …`,
@@ -2321,6 +2322,7 @@ public sealed partial class Workbook
             foreach (var part in TopLevelParts(sort).Where(p => p.Length > 0))
             {
                 var m = Regex.Match(part, @"^(\S+)(?:\s+(asc|desc))?$");
+                if (m.Groups[2].Value == "asc") return No(ExprParser.NoAsc);
                 int at = m.Success ? names.IndexOf(m.Groups[1].Value) : -1;
                 if (at < 0) return No($"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first");
                 by.Add((at, m.Groups[2].Value == "desc"));

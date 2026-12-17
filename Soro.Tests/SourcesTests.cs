@@ -593,8 +593,8 @@ public class SourcesTests
           where 所要 >= 1000ms
           sort 所要 desc
 
-        value p95 = percentile(app.所要, 95% where 所要 >= 0s)
-        value p50 = percentile(app.所要, 50% where 所要 >= 0s)
+        value p95 = percentile(app.所要 where 所要 >= 0s, 95%)
+        value p50 = percentile(app.所要 where 所要 >= 0s, 50%)
         value 最長の沈黙 = max(app.次まで)
 
         """;

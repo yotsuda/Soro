@@ -123,10 +123,10 @@ public class GrammarReviewTests
     }
 
     [Theory]
-    [InlineData("percentile(ms, 95% where ok)")]
-    [InlineData("percentile(ms, 50% by a, b)")]
-    [InlineData("percentile(ms, 95% where ok by a sort t)")]
-    public void Which_percentile_is_said_right_after_the_column_and_the_clauses_after_it(string written) =>
+    [InlineData("percentile(ms where ok, 95%)")]
+    [InlineData("percentile(ms by a, b, 50%)")]
+    [InlineData("percentile(ms where ok by a sort t, 95%)")]
+    public void Which_percentile_is_said_after_the_column_and_all_that_is_said_of_its_rows(string written) =>
         Assert.IsType<CallExpr>(ExprParser.Parse(written).Root);
 
     // A part of a date added later is added to the one list (Workbook.DateParts) and to what is offered after a point:
