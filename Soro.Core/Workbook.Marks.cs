@@ -210,9 +210,13 @@ public sealed partial class Workbook
     }
 
     /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
-    public string? PlaceName(TableData t, int row)
+    public string? PlaceName(TableData t, int row) => PlaceName(t, row, false);
+
+    // (`lines`: said in a cell of that very row, which then holds the line it is on: noted as `line()` notes it
+    // (Under), so that a chunk kept when a row is put in above it does not keep the line it was on.)
+    string? PlaceName(TableData t, int row, bool lines)
     {
-        var (table, at, _) = Under(t, row);
+        var (table, at, _) = Under(t, row, lines);
         if (table == null || RowPlace(table, at) is not var (file, line)) return null;
         return $"{FileName(file)}:{PlaceLine(table, file, line)}";
     }
@@ -435,6 +439,10 @@ public sealed partial class Workbook
     int[] MarkedNow(TableData t, Marks marks)
     {
         Note(t.Rows);
+        // (And what columns it has: a table of several sources whose columns come to be mistakes has the same rows and
+        // none of them is of a file any more, so that no place names one. The rows marked before were taken as they
+        // were, a ★ on a row the book opened anew does not mark. Random edits, number 263; DESIGN.md §11.275.)
+        Listed(FactKey.Columns, t);
         var marked = new bool[t.RowCount];
         // The rows a place or a key names: asked of every row only when the book names some.
         if (marks.Places.Count > 0 || marks.Keys.Count > 0)
@@ -505,9 +513,55 @@ public sealed partial class Workbook
                 Say(new Diagnostic("SR278", Severity.Info, $"{string.Join(", ", twice.Select(c => $"'{c.Col.Name}'"))} of '{d.Name}' each ask for the same row, `{twice.Key}`: ask once, `col 行 = {twice.Key}`, and read its columns by that name (`行.COLUMN`); `hide 行` where the row itself is not to be shown", 0), twice.First().Col.At);
     }
 
+    // `時刻 > 途絶.前 and 時刻 < 途絶.後`, written where `during 途絶` says the same: a time held between two times of
+    // one row of a pair or a pivot, which are the very ends of the time that row stands for. What to write in its
+    // place, for each such in a formula (or in what a page quotes); none where the two are not its ends, or not as
+    // `during` takes them (a silence without its two rows, a job and a run with theirs). The handbook says `during`,
+    // and was read, and the two times were written all the same, with nothing said. Soro-Lab r52, DESIGN.md §11.275.
+    List<string> BetweenEnds(string text)
+    {
+        var said = new List<string>();
+        List<Token> tokens;
+        try { tokens = Lexer.Tokenize(text); }
+        catch (Exception e) when (e is SyntaxException or OverflowException) { return said; }
+        bool Sym(int i, params string[] any) => i >= 0 && i < tokens.Count && tokens[i].Kind == Tok.Sym && any.Contains(tokens[i].Text);
+        bool Name(int i) => i >= 0 && i < tokens.Count && tokens[i].Kind == Tok.Name;
+        // (`時刻 > 途絶.前`: five tokens, with nothing before the name nor after the column that goes on from them.)
+        bool Held(int i) => Name(i) && Sym(i + 1, ">", ">=", "<", "<=") && Name(i + 2) && Sym(i + 3, ".") && Name(i + 4) && !Sym(i - 1, ".") && !Sym(i + 5, ".", "(", "[");
+        for (int i = 0; i + 10 < tokens.Count; i++)
+        {
+            if (!Held(i) || !(Name(i + 5) && tokens[i + 5].Text == "and") || !Held(i + 6)) continue;
+            var (one, other) = (tokens[i + 1].Text, tokens[i + 7].Text);
+            if (tokens[i].Text != tokens[i + 6].Text || tokens[i + 2].Text != tokens[i + 8].Text || one[0] == other[0]) continue;
+            int low = one[0] == '>' ? i : i + 6, high = one[0] == '>' ? i + 6 : i;
+            string name = tokens[i + 2].Text;
+            if (!_values.TryGetValue(name, out var slot) || ReadValue(slot) is not RowValue row || Of(row) is not { } of || of.Groups == null && PairOf(of) == null) continue;
+            if (of.Find(tokens[low + 4].Text) is not { } from || of.Find(tokens[high + 4].Text) is not { } to) continue;
+            if (Moment(Read(of, row.Row, from)) is not { } since || Moment(Read(of, row.Row, to)) is not { } until) continue;
+            if (this.Held(of, row.Row, out _) is not var (began, ended)) continue;
+            // (As the row's time is held: from a tick of it up to one not of it.)
+            if (since.Ticks + (tokens[low + 1].Text == ">" ? 1 : 0) != began || until.Ticks + (tokens[high + 1].Text == "<" ? 0 : 1) != ended) continue;
+            said.Add($"`{text[tokens[i].Start..tokens[i + 10].End]}` is `during {name}`: '{name}' is a row of '{of.Name}', which stands for that very time, and `during` it are the rows written in it (count(TABLE where … during {name})). One condition for the two, and it stays right when what the row is called changes");
+        }
+        return said;
+    }
+
+    void SayBetweenEnds()
+    {
+        void Look(Formula? f, Statement at) { if (f != null && f.Text.Contains(" and ", StringComparison.Ordinal)) foreach (var said in BetweenEnds(f.Text)) Say(new Diagnostic("SR280", Severity.Info, said, 0), at); }
+        foreach (var v in Decl.Values) Look(v.Formula, v.At);
+        foreach (var c in Decl.Checks) Look(c.Formula, c.At);
+        foreach (var d in Decl.Tables)
+        {
+            foreach (var c in d.Cols) if (c.For == null) Look(c.Formula, c.At);
+            foreach (var c in d.Checks) Look(c.Formula, c.At);
+        }
+    }
+
     /// <summary>What is wrong with the `mark` lines of the tables: a condition that is not one, said at its line.</summary>
     void CheckMarks()
     {
+        SayBetweenEnds();
         // A place that names more than one file the book reads (Robot.log in two folders): every one of them is marked,
         // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.
         var files = DataFiles;
@@ -526,7 +580,7 @@ public sealed partial class Workbook
             // which the one who reads `after 終了` and `where 終了 = empty` on one page cannot see. Said once, with which
             // is read where. DESIGN.md §11.171.)
             if (m.Row is { } alike && BookMarks.Contains(m) && Tables.Where(t => t.Shown.Any(c => c.Name == alike)).Select(t => t.Name).ToList() is { Count: > 0 } having)
-                Say(new Diagnostic("SR271", Severity.Info, $"the mark '{alike}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}: on a row of {(having.Count == 1 ? "that table" : "those tables")} (its columns, `{having[0]} where {alike} = …`, `count({having[0]} where … {alike} …)`) `{alike}` alone is the column; at the margin and in a page (`after {alike}`, `{{{{ {alike}.at }}}}`) it is the mark. Another name for one of them reads the same everywhere", 0), m.At);
+                Say(new Diagnostic("SR271", Severity.Info, $"the mark '{alike}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}. At the margin and in a page (`after {alike}`, `{{{{ {alike}.at }}}}`) `{alike}` is the mark, as meant, and there is nothing to change. Only within a condition of {(having.Count == 1 ? "that table's" : "those tables'")} rows (`count({having[0]} where … {alike} …)`, a column of it) is `{alike}` the column: a mark meant there needs another name", 0), m.At);
             // (A time typed in what finds the row, `mark 開き直し = first(… and 開始 > 2026-11-13 00:00:00)`: the mark is of
             // that day's data, and does not follow when the log grows. A page's typed time is said (SR260); the mark
             // the page quotes was not. Soro-Lab r51, DESIGN.md §11.259.)

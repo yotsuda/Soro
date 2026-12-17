@@ -181,6 +181,20 @@ public sealed partial class Workbook
                 sb.AppendLine($"The longest silences ({Math.Min(silences.Count, MostSilences)} of {silences.Count:#,0}):");
                 foreach (var s in silences.OrderByDescending(s => s.Gap).Take(MostSilences))
                     sb.AppendLine($"  {s.Who}: {SpanSaid(new TimeSpan(s.Gap))} (usual {Usual(s.Usual)}), from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
+                // What was written only while another was silent: a kind of row (a writer and the shape of what it
+                // says) not one of whose rows falls where a writer with silences was writing, though by how often the
+                // kind is written some would. (`Connect timed out`, 26,880 rows of one service, were all of the time
+                // another wrote nothing: the lines were that service being down, not a fault of their own. It was the
+                // finding of the trial, and came only of a pivot by day put together by hand. Soro-Lab r52, DESIGN.md
+                // §11.275.) Of the four writers of the longest silences, the five commonest such kinds.
+                if (message != null && title == null && Apart(t, rows, times, ofWriter, silences, message) is { Count: > 0 } apart)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("Written only while another was silent (not one row while it wrote, where by how often they are written some would be):");
+                    foreach (var a in apart)
+                        sb.AppendLine($"  `{(a.Kind.Length > 80 ? a.Kind[..80] + "…" : a.Kind)}` ({a.Who}), {a.Rows:#,0} rows: none while {a.Other} was writing ({SpanSaid(new TimeSpan(a.Meanwhile))} of the time they span)");
+                    sb.AppendLine($"Such rows may be of the other's being down, not a fault of their own. Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows 区間 = runs({time.Name} gap SPAN)`), under it `col n = count({t.Name} where … during PIVOT)`, and `check sum(PIVOT.n) = 0`.");
+                }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
                 if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("沈黙") == null
@@ -222,5 +236,55 @@ public sealed partial class Workbook
         sb.AppendLine();
         sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}区間 = runs({time.Name} gap SPAN)` with a gap of a few times the usual.");
         return sb.ToString();
+    }
+
+    /// <summary>The fewest rows of a kind, and the fewest of them that would fall where the other wrote were they written evenly, for "none did" to say something.</summary>
+    const int FewestOfAKind = 20, FewestExpected = 10;
+
+    // The kinds of row (a writer, and the shape of the first line of what it says) written only while another writer
+    // was silent: see Overview. `times` by the place among `rows`; `ofWriter` each writer's places, in the order of
+    // their times where it has silences. Nothing where what the rows say is masked.
+    List<(string Kind, string Who, int Rows, string Other, long Meanwhile)>? Apart(TableData t, IReadOnlyList<int> rows, long[] times,
+        Dictionary<string, List<int>> ofWriter, List<(string Who, long Gap, int From, int To, long Usual)> silences, Column message)
+    {
+        if (silences.Count == 0 || ofWriter.Count < 2) return null;
+        var kinds = new Dictionary<(string Who, string Kind), List<long>>();
+        foreach (var (who, its) in ofWriter)
+            foreach (int i in its)
+            {
+                Alive();
+                if (GetCell(t, rows[i], message) is not TextValue text) continue;
+                if (Shown(text, message.Name, t) is not { } shown || shown == Masked) return null;
+                var kind = (who, Shape(FirstLine(shown)));
+                if (!kinds.TryGetValue(kind, out var at)) kinds[kind] = at = [];
+                at.Add(times[i]);
+            }
+        var found = new List<(string Kind, string Who, int Rows, string Other, long Meanwhile)>();
+        foreach (var silent in silences.GroupBy(s => s.Who).OrderByDescending(g => g.Max(s => s.Gap)).Take(4))
+        {
+            // (When it wrote: from its first row to its last, cut where it was silent.)
+            var its = ofWriter[silent.Key];
+            long[] starts = [times[its[0]], .. silent.Select(s => times[s.To])], ends = [.. silent.Select(s => times[s.From]), times[its[^1]]];
+            Array.Sort(starts);
+            Array.Sort(ends);
+            foreach (var ((who, kind), at) in kinds)
+            {
+                if (who == silent.Key || at.Count < FewestOfAKind) continue;
+                long first = at.Min(), last = at.Max();
+                if (last == first) continue;
+                long meanwhile = 0;
+                for (int k = 0; k < starts.Length; k++) meanwhile += Math.Max(0, Math.Min(ends[k], last) - Math.Max(starts[k], first));
+                if ((double)at.Count * meanwhile / (last - first) < FewestExpected) continue;
+                bool none = true;
+                foreach (long moment in at)
+                {
+                    int run = Array.BinarySearch(starts, moment);
+                    if (run < 0) run = ~run - 1;
+                    if (run >= 0 && moment <= ends[run]) { none = false; break; }
+                }
+                if (none) found.Add((kind, who, at.Count, silent.Key, meanwhile));
+            }
+        }
+        return [.. found.OrderByDescending(f => f.Rows).Take(5)];
     }
 }

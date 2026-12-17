@@ -547,9 +547,9 @@ Of a few marks or moments, the rows of each come under it.
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
-| `first(TABLE after ROW where …)`, `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`) in either order; then `by`, then `sort`. Of any aggregate: `count(TABLE where … after ROW before ROW.終了)`, `sum(ms after ROW within 5s)` |
+| `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
 | `any(TABLE where … around ROW within 100ms)`, `count(TABLE around 時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). In the brackets of an aggregate, with `within` always; from so long before to so long after is `after 時刻 - 2s before 時刻 + 5min`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
-| `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written while a row of a `pair` ran: from its start to its end; of one that did not end, until the next of the pair begins (of the last, no end). `during ジョブ` in a column of the pair `ジョブ` (or of a table made from it): this row. `before` a row not found finds nothing: "until the next begins" is `during` |
+| `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. `during ジョブ` in a column of the pair `ジョブ`: this row |
 | `first(TABLE where … during ROW to next)` | from the row's start until the next of the pair begins, ended or not: what came after a job ended, before the next |
 | `first(稼働 at 途絶.前)`, `count(ジョブ at 時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
 | `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes, and `全体 around Robot0.log:37245 within 30s` |
@@ -598,7 +598,8 @@ pair ジョブ from 実行
 - Ends with nothing begun before them are in no row, and are counted (SR262).
 - Of a `gap`: the row is the last before the silence, and `end.COLUMN` is of the row after it. The
   longest of a writer, named: `mark 途絶 = largest(沈黙 where 発信 = "…", 長さ)` with `col 長さ =
-  後 - 前` under the pair; then `途絶.後`, `count(全体 where … during 途絶)`.
+  後 - 前` under the pair; then `count(全体 where … during 途絶)` (its two lines are not in it),
+  `after 途絶` (from the line that ended it on; since it fell silent: `after 途絶.前`).
 
 ### 3.10 `compare`
 

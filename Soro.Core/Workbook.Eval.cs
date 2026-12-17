@@ -646,7 +646,10 @@ public sealed partial class Workbook
                     if (wrong != null) return Err("SR310", wrong);
                     v = new RowValue(table.Name, at);
                 }
-                else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); {(PairOf(table) != null ? "" : $"or add `key` under table {head}; ")}or name a row of a file by its place, {head}[\"{(table.RowCount > 0 ? PlaceName(table, 0) : null) ?? "Robot.log:120"}\"] (the column `at` shows it: {head} show at)");
+                // (The place it gives as the way to write one is that of the table's first row, or a made-up one where it
+                // has no row: what it says follows the rows, and they are noted. Not noted, a table that got its
+                // first row went on saying `["Robot.log:120"]`. Random edits, number 269; DESIGN.md §11.275.)
+                else if (table.Keys.Count == 0 && RowsNoted(table)) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); {(PairOf(table) != null ? "" : $"or add `key` under table {head}; ")}or name a row of a file by its place, {head}[\"{(table.RowCount > 0 ? PlaceName(table, 0) : null) ?? "Robot.log:120"}\"] (the column `at` shows it: {head} show at)");
                 else
                 {
                     // (How many key columns it has is noted only where it is said: a row found by its key reads the index.)
@@ -732,7 +735,9 @@ public sealed partial class Workbook
                 return OfSeveralRows(head, source, ctx.Table);
             // (`where at = "Robot.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
-            if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
+            // (The line the row is on is read: a cell that says `at`, a pair timed by it where no column is called so,
+            // was kept with its chunk when a row was put in above, and said the line before. Random edits, number 269.)
+            if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row, lines: true) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
             return UnknownName(head, ctx);
         }
 
@@ -1567,6 +1572,9 @@ public sealed partial class Workbook
         }
     }
 
+    // (That what is being made read the rows of a table, where it is said in the middle of a condition.)
+    bool RowsNoted(TableData t) { Note(t.Rows); return true; }
+
     Value AfterOrBefore(CallExpr c, Ctx ctx)
     {
         var on = ctx;
@@ -1598,7 +1606,25 @@ public sealed partial class Workbook
             if (RowAtPlace(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
             than = there;
         }
-        DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
+        DateTime? moment;
+        // (A row of a pair or of a pivot stands for a time, from its beginning to its end, as `during` and `at` take it
+        // (Held): `after` it is after it ended, `before` it before it began, and the three share out the times with
+        // nothing twice. `after` a row of a pair was after it began, the lines `during` it among them: who marked where
+        // a service began to stop and claimed that nothing was written after, counted the rest of its stopping, twice
+        // (Soro-Lab r47, r52). After when it began is said by the column: `after ジョブ.開始`. A row that did not end
+        // lasts until the next of its pair begins; with none after it, nothing is after it. DESIGN.md §11.275.)
+        if (than is RowValue row && Of(row) is var of)
+        {
+            if (c.Name != "around" && (of.Groups != null || PairOf(of) != null))
+            {
+                if (Held(of, row.Row, out var none) is not var (began, over)) { atOnce = none ?? BoolValue.False; return null; }
+                if (c.Name == "after" && over == long.MaxValue) { atOnce = BoolValue.False; return null; }
+                // (`after` a moment is later than it: from when the row is over on, that moment among them.)
+                moment = new DateTime(c.Name == "after" ? over - 1 : began);
+            }
+            else moment = TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null;
+        }
+        else moment = Moment(than);
         if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}"); return null; }
         if (c.Args.Count != 2) return (moment.Value, null);
         if (Eval(c.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero)
@@ -1695,10 +1721,9 @@ public sealed partial class Workbook
             // (`during ROW`: from when the row of the pair began to when it ended, or to the next.)
             if (said.Name == "during")
             {
-                if (Lasting(said, outer, out var atOnce) is not var (began, ended, next)) { if (atOnce is ErrorValue) return null; return []; }
+                if (Lasting(said, outer, out var atOnce) is not var (began, over)) { if (atOnce is ErrorValue) return null; return []; }
                 bounds.Add(('L', began.Ticks));
-                if (ended is { } end) bounds.Add(('H', end.Ticks));
-                else if (next is { } following) bounds.Add(('B', following.Ticks));
+                if (over is { } end) bounds.Add(('B', end.Ticks));
                 continue;
             }
             // (A moment that is none is said of the aggregate before its rows are looked for: WrongMoment.)
@@ -2456,10 +2481,10 @@ public sealed partial class Workbook
             {
                 if (said.Name == "during")
                 {
-                    if (Lasting(said, ctx, out var atOnce) is not var (began, ended, next)) { if (atOnce is ErrorValue) return null; return []; }
+                    if (Lasting(said, ctx, out var atOnce) is not var (began, done)) { if (atOnce is ErrorValue) return null; return []; }
                     since = Math.Max(since, began.Ticks);
-                    if (ended is { } end) until = Math.Min(until, end.Ticks);
-                    else if (next is { } following) until = Math.Min(until, following.Ticks - 1);
+                    // (Here the bounds are both among the times: the last tick of the span.)
+                    if (done is { } end) until = Math.Min(until, end.Ticks - 1);
                     continue;
                 }
                 if (MomentOf(said, t, ctx, out var none) is not var (at, span)) { if (none is ErrorValue) return null; return []; }
@@ -2778,17 +2803,20 @@ public sealed partial class Workbook
         if (on?.Table is not { } t) return Err("SR216", "`during` is said of the rows of a table: count(TABLE where … during ROW), ROW a row of a pair");
         if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
         var outer = on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null);
-        if (Lasting(c, outer, out var atOnce) is not var (start, ended, next)) return atOnce!;
+        if (Lasting(c, outer, out var atOnce) is not var (start, over)) return atOnce!;
         if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
-        if (at < start) return BoolValue.False;
-        return BoolValue.Of(ended is { } end ? at <= end : next is not { } following || at < following);
+        return BoolValue.Of(at >= start && (over is not { } end || at < end));
     }
 
-    // The time `during ROW` says, of the row of a pair it names (read where the formula stands, `outer`): from when it
-    // began, among the times, to when it ended, among them too (`Ended`); of one that did not end, and of `during ROW to
-    // next`, until the next of the pair began, not among them (`Next`); with none after it, with no end (both null).
+    // The time `during ROW` says, of the row of a pair or a pivot it names (read where the formula stands, `outer`): from
+    // the moment it began, that moment of it, up to the moment it was over, that moment not of it: a half-open span,
+    // the one way a row's time is held anywhere (`during`, `at`, `after`, `before`), so that the times before a row,
+    // during it and after it share no moment and leave none out, and neither do rows that follow one another. A row
+    // that ended is over the moment after its last line (the line is of it); one that did not end, and `during ROW to
+    // next`, when the next of the pair began; a silence begins the moment after the line before it and is over when
+    // the next line is written; with none after it, there is no end (`Over` null). DESIGN.md §11.275.
     // Null: no such time (`atOnce` false: no row, or one that never began), or what is wrong (`atOnce` an error).
-    (DateTime Began, DateTime? Ended, DateTime? Next)? Lasting(CallExpr c, Ctx outer, out Value? atOnce)
+    (DateTime Began, DateTime? Over)? Lasting(CallExpr c, Ctx outer, out Value? atOnce)
     {
         atOnce = null;
         var standing = outer;
@@ -2808,7 +2836,7 @@ public sealed partial class Workbook
         {
             if (c.Args.Count != 1) { atOnce = Err("SR303", $"`during ROW to next` is of a row of a pair (until its next begins); a row of the pivot '{pivot.Name}' is from the first of its rows to the last: `during {outer.Formula.Slice(c.Args[0])}`"); return null; }
             if (Spanned(pivot, ofPivot.Row, out atOnce) is not var (first, last)) return null;
-            return (first, last, null);
+            return (first, last.AddTicks(1));
         }
         if (than is not RowValue row || PairOf(Of(row)) is not { } pair)
         {
@@ -2820,7 +2848,7 @@ public sealed partial class Workbook
 
     // The same of a row of a pair (of a table made from one), by its place. `toNext`: until the next begins, whether
     // this one ended or not.
-    (DateTime Began, DateTime? Ended, DateTime? Next)? LastingOf(TableData of, int row, TableData pair, bool toNext, out Value? atOnce)
+    (DateTime Began, DateTime? Over)? LastingOf(TableData of, int row, TableData pair, bool toNext, out Value? atOnce)
     {
         atOnce = null;
         var (startName, endName) = (pair.Decl.PairStart!.Value.Name, pair.Decl.PairEnd!.Value.Name);
@@ -2847,11 +2875,16 @@ public sealed partial class Workbook
             atOnce = Err("SR303", $"'{endName}' of '{of.Name}', when a row of the pair '{pair.Name}' ended, is {Kind(ended)} on row {Quote(RowLabel(of, row))}: no time");
             return null;
         }
-        if (!toNext && Moment(ended) is { } end) return (start, end, null);
+        // (A silence, `gap 前 to 後`, is the time between its two rows, neither of them in it: the row before it and
+        // the row that ended it are what was written, and the silence is when nothing was. With them in it, nothing of
+        // its own writer could be claimed absent `during` it, and the two times were held against by hand, `時刻 >
+        // 途絶.前 and 時刻 < 途絶.後`; and the row that ended it was not `after` it. Soro-Lab r52, DESIGN.md §11.275.)
+        bool silence = pair.Decl.PairGap != null;
+        if (!toNext && Moment(ended) is { } end) return silence ? (start.AddTicks(1), end) : (start, end.AddTicks(1));
         var starts = Starts(pair);
         int next = Array.BinarySearch(starts, start.AddTicks(1));
         if (next < 0) next = ~next;
-        return (start, null, next >= starts.Length ? null : starts[next]);
+        return (silence ? start.AddTicks(1) : start, next >= starts.Length ? null : starts[next]);
     }
 
     // `first(稼働 at 途絶.前)`, `first(ジョブ where 発信 = this.発信 at 時刻)`: the rows a moment is in. A row of a
@@ -2866,8 +2899,8 @@ public sealed partial class Workbook
         while (on != null && on.Table == null) on = on.Outer;
         if (on?.Table is not { } t) return Err("SR216", "`at` is said of the rows of a table: first(TABLE at MOMENT), the row of a pair or a pivot that time is in");
         if (MomentAt(c, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not { } moment) return atOnce!;
-        if (Held(t, on.Row, out atOnce) is not var (began, until)) return atOnce!;
-        return BoolValue.Of(began <= moment && moment <= until);
+        if (Held(t, on.Row, out atOnce) is not var (began, over)) return atOnce!;
+        return BoolValue.Of(began <= moment && moment < over);
     }
 
     // The moment `at MOMENT` says, in ticks. Null: none (`atOnce` false: empty, no row), or what is wrong.
@@ -2886,16 +2919,16 @@ public sealed partial class Workbook
     // is made of to the last; of a pair (a table made from one), from when it began to when it ended, and of one that
     // did not end, until the next of the pair began (with none after it, without end): as `during` the row says. Of any
     // other table, the row's own time. Null: none (`atOnce` false: a row with no time), or what is wrong.
-    (long Began, long Until)? Held(TableData t, int row, out Value? atOnce)
+    // (Half-open, in ticks: from `Began`, of it, up to `Over`, not of it; without end, the last tick there is.)
+    (long Began, long Over)? Held(TableData t, int row, out Value? atOnce)
     {
-        if (t.Groups != null) return Spanned(t, row, out atOnce) is var (first, last) ? (first.Ticks, last.Ticks) : null;
+        if (t.Groups != null) return Spanned(t, row, out atOnce) is var (first, last) ? (first.Ticks, last.Ticks + 1) : null;
         if (PairOf(t) is { } pair)
-            return LastingOf(t, row, pair, false, out atOnce) is var (start, ended, next)
-                ? (start.Ticks, ended?.Ticks ?? (next is { } following ? following.Ticks - 1 : long.MaxValue)) : null;
+            return LastingOf(t, row, pair, false, out atOnce) is var (start, over) ? (start.Ticks, over?.Ticks ?? long.MaxValue) : null;
         atOnce = null;
         if (TimeOf(t) is not { } time) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `at` by"); return null; }
         if (Moment(Read(t, row, time)) is not { } at) { atOnce = BoolValue.False; return null; }
-        return (at.Ticks, at.Ticks);
+        return (at.Ticks, at.Ticks + 1);
     }
 
     // The rows of a table in the order they began, with a tree over when they end (the latest end of each half, of
@@ -2942,7 +2975,7 @@ public sealed partial class Workbook
     // Of the rows before `upto` in the order they began, those that last until a moment or longer: their places there.
     static void StillLasting(long[] latest, int node, int from, int to, int upto, long moment, List<int> found)
     {
-        if (from >= upto || latest[node] < moment) return;
+        if (from >= upto || latest[node] <= moment) return;
         if (to - from == 1) { found.Add(from); return; }
         int mid = (from + to) >>> 1;
         StillLasting(latest, 2 * node, from, mid, upto, moment, found);
@@ -3129,8 +3162,30 @@ public sealed partial class Workbook
         var ctx = new Ctx(null, 0, null, f, null);
         foreach (var count in counts)
             if (Eval(count, ctx) is NumberValue { N: > 0 } && FirstCounted(count, ctx) is { } first)
-                return $"the first{(counts.Count > 1 ? $" of `{f.Slice(count)}`" : "")} {first}";
+                return $"the first{(counts.Count > 1 ? $" of `{f.Slice(count)}`" : "")} {first}{AfterALine(count, ctx, f)}";
         return null;
+    }
+
+    // Of a count that was to be nought `after MARK`, MARK one line of a log: how long after that line the first row
+    // counted was written, and how the end of what the line began is said. (The line marked was where a service began
+    // to stop, the 22 rows counted were the rest of its stopping, and the claim was that nothing came after: the mark
+    // was to be the last of those lines, or the claim `after` the run they are in. Stumbled on in Soro-Lab r47 and
+    // again in r52, the handbook's word on it read both times. DESIGN.md §11.275.) Empty of anything else.
+    string AfterALine(CallExpr count, Ctx ctx, Formula f)
+    {
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        if (count.Where == null) return "";
+        foreach (var said in Each(count.Where).OfType<CallExpr>())
+        {
+            if (said is not { Name: "after", IsAggregate: false, Args: [var than] }) continue;
+            if (Eval(than, ctx) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
+            if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
+            if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx) is not RowValue row
+                || Of(row) is not { } counted || TimeOf(counted) is not { } time || Moment(Read(counted, row.Row, time)) is not { } at) continue;
+            string name = f.Slice(than).Trim();
+            return $", {SpanSaid(at - then)} after the line '{name}' is: if that is still of what the line began (a service stopping), `after` is to be said of where it ends, or of the run the line is in: a row of a pair or of a pivot is a time, and `after` it is after its end (after first(RUNS at {name}), RUNS a pivot with `rows 区間 = runs(時刻 gap 10min)`)";
+        }
+        return "";
     }
 
     // The first row a count counted: `at Robot.log:75117 (Application is shutting down...)`, by its place and the

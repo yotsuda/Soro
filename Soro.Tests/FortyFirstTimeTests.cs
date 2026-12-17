@@ -64,10 +64,11 @@ public class FortyFirstTimeTests
         Assert.Equal(29, kept.FindTable("後")!.RowCount);
         Assert.Equal(29, kept.FindTable("間")!.RowCount);
         // During a row of a pair; and until the next of the pair begins (here there is none: to the end).
-        Assert.StartsWith("app: 33 of 111 rows\n", Asked(wb, "app during 途絶"));
+        // (A silence is between its two lines, neither of them in it: the 31 rows of the others. DESIGN.md §11.275.)
+        Assert.StartsWith("app: 31 of 111 rows\n", Asked(wb, "app during 途絶"));
         Assert.StartsWith("app: 31 of 111 rows\n", Asked(wb, "app where 発信 != \"Svc\" during 途絶"));
-        Assert.StartsWith("app: 72 of 111 rows\n", Asked(wb, "app during 途絶 to next"));
-        Assert.Contains("=> 72", Asked(wb, "count(app during 途絶 to next)"));
+        Assert.StartsWith("app: 71 of 111 rows\n", Asked(wb, "app during 途絶 to next"));
+        Assert.Contains("=> 71", Asked(wb, "count(app during 途絶 to next)"));
         Assert.Contains("after `during ROW to`, `next`", Asked(wb, "count(app during 途絶 to 道具)"));
         // In a page.
         var page = wb.Embed("{{ count(app after 最初のJs before 道具) }} 行: {{ app show 発信 after 最初のJs before 道具 top 1 }}");

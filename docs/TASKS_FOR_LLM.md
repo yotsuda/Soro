@@ -33,7 +33,9 @@ went wrong for others", after the two sections on logs.
 2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read.
 3. **`soro_query` `全体 overview`**, before anything else is asked: who wrote and when, how often each
    writes and where it was silent for long against that (with the rows a silence stands between),
-   the levels, the commonest kinds of row. Do not start from the levels.
+   the levels, the commonest kinds of row. Do not start from the levels. Where it says a kind of
+   row was "written only while another was silent", those rows may be that other being down (a
+   client that cannot connect), not a fault of their own: read them so before counting them as errors.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
    shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
 5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (without the
@@ -424,7 +426,11 @@ mark 途絶 = largest(沈黙 where 発信 = "UiPath.Service.UserHost", 長さ)
 - The row is the last before the silence (`途絶.at`, `途絶.内容`); `end.COLUMN` under the pair is of
   the row after it (`col 次の版 = end.版`). `途絶.後` is when it came back. (`途絶.時刻` is the same
   time as `途絶.前`, the row's own: in a page write `前` and `後`, which read as the two ends.)
-- It is a row of a pair: `count(robot where 接続待ち during 途絶)`, `全体 around 途絶.後 within 30s`.
+- It is a row of a pair, and stands for the silence: `count(robot where 接続待ち during 途絶)`,
+  `count(robot where 内容 has "Heartbeat" during 途絶) = 0` (the two lines at its ends are not in it:
+  the silence is between them), `全体 around 途絶.後 within 30s`. `before 途絶` is up to the line
+  before it, that line too; `after 途絶` from the line that ended it on. What came after it fell
+  silent, the silence itself among it, is by the time: `after 途絶.前`.
 - **Do not name such a row by a version or a time typed** (`last(robot where 版 = "25.10.19.0")`):
   when the log has grown and another version came, that is another row.
 
@@ -463,10 +469,17 @@ pair ジョブ from 実行
   the next of the pair begins, ended or not. A timeout written thirty seconds after a job's last
   line is of that job: `col 完了待ち失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
   during ジョブ to next).時刻` (not `after 開始 within 1min`).
-- `after` and `before` take a row (`after 印`, a mark; `after first(ジョブ)`), a time (`after 開始`, a
-  column of this row; `after max(終わらない.開始)`), or a time written out. Neither takes the row or
-  the time itself: `after 開始 before 終了` leaves out the rows written at 開始 and at 終了 (`during ROW`
-  has both).
+- `after` and `before` take a row (`after 印`, a mark), a time (`after 開始`, a column of this row;
+  `after max(終わらない.開始)`), or a time written out. Neither takes the row or the time itself:
+  `after 開始 before 終了` leaves out the rows written at 開始 and at 終了 (`during ROW` has both).
+- **A row of a pair or a pivot is a time, from its first line to its last, and `before` it, `during`
+  it and `after` it share out all the times, no line twice and none left out**: `after ジョブ` is
+  after its last line, `before ジョブ` before its first. "After the service stopped": `count(robot
+  where … after first(稼働 at 停止)) = 0`, the run the line 停止 is in, with no counting of how many
+  lines the stopping wrote. After it *began* is by the column, `after ジョブ.開始`. One that did not
+  end lasts until the next of the pair begins; with none after it, nothing is `after` it.
+- More conditions go on with `and` after any of them: `count(robot where 発信 = "x" after 停止 within
+  1h and 内容 has "Started")`. An `or` beside them is written in brackets, `where (A or B) after 印`.
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a
   state or an event's name: the words of a message are of the language of the machine.
 - Then look at every source about each: `全体 around 終わらない.開始 before 10s after 3min`. **And the
@@ -480,7 +493,7 @@ The rows where it does, not found by the words of a message ("Started"):
 ```
 table robot from "internal/Robot*.log"
   …
-mark 更新 = first(robot where changed(版 by 発信) after 途絶)
+mark 更新 = first(robot where changed(版 by 発信) after 途絶.前)
 ```
 
 **A day nothing happened** is no row of a question grouped `by`. A pivot has it, with 0:
@@ -563,9 +576,10 @@ table 全体 from "C:/Logs/**/*.log"
    {{ check count(…) = 0 }}` → `…には 1 行もない ✓`, and ✗ with the number where it comes not to hold.
    What a check holds something to ("within 1 分") is a value of the book, used in the check and
    quoted: `value 窓 = 1min`, `check … <= 窓`, `{{ 窓 }} 以内 {{ check … }}` (typed, it is SR270).
-   "Never again after it": `after MARK` begins right after the mark's own row, so a mark at the
-   first line of a shutdown counts the rest of the shutdown; mark the row where it was over (the
-   last line of it, or the next start). A `count(…) = 0` that does not hold says where the first
+   "Never again after it": `after MARK`, of a line, begins right after that line, so a mark at the
+   first line of a shutdown counts the rest of the shutdown: say it of the run the line is in,
+   `after first(稼働 at 停止)` (a row of a pivot of `runs`, or of a pair: after its last line), or
+   mark the line where it was over. A `count(…) = 0` that does not hold says where the first
    of the rows is and what it says (SR401: `= 22; the first at Robot.log:75117 (Application is
    shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
    and a number typed in one is said as in any line.

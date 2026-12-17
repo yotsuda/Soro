@@ -601,14 +601,14 @@ public sealed class ExprParser
     Expr InTime(Expr? where)
     {
         var word = Take();
-        var of = Here(Coalesce(), $"what follows `{word.Text}`");
-        if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
+        var of = Here(Moment(), $"what follows `{word.Text}`");
+        if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.開始 within 2min`, by the column of when it began)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
         if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around 時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after 時刻 - 2s before 時刻 + 5min`");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;
-        if (IsWord("within")) { _pos++; within = Here(Coalesce(), "how long `within` is"); }
+        if (IsWord("within")) { _pos++; within = Here(Moment(), "how long `within` is"); }
         // (`during ジョブ to next`: from when the row began until the next of its pair begins, ended or not: what
         // came after a job that ended and before the next one, which `during` stops short of and `after 開始
         // within 1min` guesses at. DESIGN.md §11.170.)
@@ -621,7 +621,27 @@ public sealed class ExprParser
         }
         Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
         where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
+        // (`after 停止 within 1h and 内容 has "Started"`: the conditions go on with `and`, in any order, as with `where`.
+        // The time, and the length after `within`, took the whole of what followed, `1h and 内容 has "Started"`, and
+        // said it was no length. Soro-Lab r52, DESIGN.md §11.275.)
+        while (IsWord("and"))
+        {
+            _pos++;
+            if (AtInTime(alone: true)) return InTime(where);
+            where = Binary("and", where, Not());
+        }
+        if (IsWord("or")) throw Here($"`or` after `{word.Text} …` could be read two ways: write what is either way in parentheses, before or after it (where (A or B) {word.Text} …)");
         return where;
+    }
+
+    // The time `after`, `before`, `during`, `around` and `at` say, and the length after `within`: a value, or what is
+    // worked out of some (`after 時刻 - 2s`, `within 窓 * 2`, `after 終了 ?? 開始`), as far as the next word of the
+    // condition: an `and` goes on with the rows, it is not of the time. A comparison in it is written in parentheses.
+    Expr Moment()
+    {
+        var left = Add();
+        while (IsSym("??")) { _pos++; left = Binary("??", left, Add()); }
+        return left;
     }
 
     // What an aggregate reads once, where the formula stands, not of each row it goes over: the time after `after`,

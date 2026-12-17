@@ -9,6 +9,27 @@ to the GitHub Release as it is.
 What five readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
 `where`, the row that asks an aggregate is `this.`, the row of the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **A row of a pair or of a pivot is a time, and `before` it, `during` it and `after` it share out the
+  times.** The time is half-open: from the moment it began, up to the moment it was over. A job or a run is over the
+  moment after its last line (the line is of it); one that did not end, when the next of its pair begins; a silence
+  (`gap 前 to 後`) begins the moment after the line before it and is over when the next line is written, so neither
+  of its two lines is in it. `after ROW` is from when it was over on, `before ROW` before it began, and every line is
+  before, during or after a row, never two of them. "Nothing after the service stopped" is said of the run the line
+  is in, `count(robot where … after first(稼働 at 停止)) = 0`, and no longer counts the rest of its stopping; a count
+  that should be nought `after` a line says how long after that line its first row is, and this way of writing it.
+  **Answers that change**: `after` a row of a pair was after it *began* (now `after ROW.開始`, `after 途絶.前`);
+  `during` a silence, and `at` among silences, had its two lines in it; `before` a silence left the line before it
+  out. `after` and `before` a row of a pivot were refused.
+- `[books]` **The conditions go on with `and` after a time**: `count(robot where 発信 = "x" after 停止 within 1h and
+  内容 has "Started")`. The time and the length after `within` took everything that followed ("`1h and 内容 has …` is
+  none"); they now end at the next `and`. An `or` there is refused, with the brackets to write.
+- `[books]` Two times of one row held against, `時刻 > 途絶.前 and 時刻 < 途絶.後`, where `during 途絶` says the same:
+  said (SR280, info), in a formula and in a page.
+- `[books]` **`TABLE overview` says what was written only while another was silent**: a kind of row (a writer and
+  the shape of its line) not one of which falls where a writer with silences was writing. `Connect timed out`, 26,880
+  rows of one service, were the time another was down.
+- `[books]` A question's `around TABLE where …).COLUMN`, its opening bracket left out, says the brackets. What is
+  said of a mark with the name of a column (SR271) says outright that at the margin and in a page nothing is to change.
 - `[books]` **A name nothing is called by is said of the formula, whatever its rows hold.** It was said only where
   a row came to read it. So `check count(errors where levle = "Fatal") = 0` held on a day `errors` had no rows;
   `count(log where level = "Error" and levle = "Fatal")` was 0 where no row was an Error (the other side of `and` had

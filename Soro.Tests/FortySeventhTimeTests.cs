@@ -36,7 +36,10 @@ public class FortySeventhTimeTests
         var said = wb.Diagnostics.Where(d => d.Code == "SR401").Select(d => d.Message).ToList();
         Assert.Equal(2, said.Count);
         // (What the row says, not the longest of its texts: an id of a trace is longer, and says nothing.)
-        Assert.EndsWith("after 停止) = 2; the first at app.log:4 (Application is shutting down...)", said[0]);
+        Assert.Contains("after 停止) = 2; the first at app.log:4 (Application is shutting down...), ", said[0]);
+        // (And how long after the line marked it is, with how the end of what that line began is said: §11.275.)
+        Assert.Contains(" after the line '停止' is: ", said[0]);
+        Assert.EndsWith("(after first(RUNS at 停止), RUNS a pivot with `rows 区間 = runs(時刻 gap 10min)`)", said[0]);
         // (Of several counts added up, the first of the one that counted any.)
         Assert.EndsWith("; the first of `count(app where 重さ = \"WARN\")` at app.log:2 (slow)", said[1]);
     }

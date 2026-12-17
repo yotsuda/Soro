@@ -441,6 +441,13 @@ public sealed partial class Workbook
             said = $"the rows of '{after.Groups[1].Value}' a condition keeps, as the moments, are written in brackets: around ({after.Groups[1].Value} where {after.Groups[3].Value.Trim()}).{after.Groups[2].Value} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)";
             return null;
         }
+        // (`around ジョブ where 終了 = empty).開始`, the bracket that opens left out: said, not "unexpected 'where'" or
+        // "is no time". Soro-Lab r52.)
+        if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } unopened)
+        {
+            said = $"a bracket is closed that none opens: the rows of '{unopened.Groups[1].Value}' a condition keeps, as the moments, stand in brackets, around ({unopened.Groups[1].Value} where {unopened.Groups[2].Value.Trim()}).{unopened.Groups[3].Value}";
+            return null;
+        }
         return (whole, null);
     }
 
@@ -1386,6 +1393,11 @@ public sealed partial class Workbook
                         var said = new Diagnostic("SR277", Severity.Info, $"The page '{page.Name}' says `{twice.Groups["said"].Value.Trim()}` and then the number of a claim that it is 0 (line {LineOf(text.At) + 1 + i}), which reads `… 0 ✓` after it: where the sentence itself says there is none, leave `show` out of the claim ({{{{ check … = 0 }}}} is the ✓ alone).", 0);
                         lock (_said) _said.Add((text.At, 1 + i, said));
                     }
+                    // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
+                    if (lines[i].Contains(" and ", StringComparison.Ordinal))
+                        foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                            foreach (var between in BetweenEnds(quote.Groups[1].Value))
+                                lock (_said) _said.Add((text.At, 1 + i, new Diagnostic("SR280", Severity.Info, $"The page '{page.Name}' (line {LineOf(text.At) + 1 + i}): {between}", 0)));
                     // ("The next 2" over a list of 3: how many things a sentence goes on to name is not said as a count
                     // typed (`2 つ` names the two), but the list under it can be counted. Soro-Lab r49, DESIGN.md §11.256.)
                     if (SoManyListed().Match(plain) is { Success: true } so && int.TryParse(so.Groups["n"].Value, out int saidSo))
