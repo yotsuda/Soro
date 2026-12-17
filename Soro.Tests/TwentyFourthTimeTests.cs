@@ -152,7 +152,7 @@ public class TwentyFourthTimeTests
         Assert.Equal("✗ and ✓", wb.Embed("{{ check 終わる }} and {{ check ある }}").Trim());
         // What is no claim, and a label no check has: said.
         Assert.Contains("a claim comes to true or false", wb.Embed("{{ check count(app) }}"));
-        Assert.Contains("a check of the book is said by its name, which stands before its label", wb.Embed("{{ check \"無い\" }}"));
+        Assert.Contains("or the name of a check of the book, {{ check NAME }}", wb.Embed("{{ check \"無い\" }}"));
         // A claim that does not hold is a finding of the book, with its line; one that holds is none.
         var page = Calc("page 所見\n  ```md\n  Ended: {{ check count(ジョブ where 終了 is empty) = 0 }}\n  Rows: {{ check count(app) > 0 }}\n  ```\n");
         var report = TextReport.Render(page).Replace("\r\n", "\n");

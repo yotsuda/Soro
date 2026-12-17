@@ -472,7 +472,7 @@ public class SourcesTests
     [InlineData("  mark where 内容\n", "a mark is a condition")]
     [InlineData("  mark at 3\n", "'3' names no row")]
     [InlineData("  mark at db.csv:3\n", "is a row of a file: it is marked at the margin of the book")]
-    [InlineData("  mark\n", "write: mark where CONDITION")]
+    [InlineData("  mark\n", "under a table: mark where CONDITION")]
     [InlineData("  mark where 内容 has 3\n", "`has` looks for a text")]
     public void A_mark_that_is_not_written_so_is_said(string line, string says) =>
         Assert.Contains(new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"\n", "  mark where 内容 has \"TIMEOUT\"\n" + line), Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));

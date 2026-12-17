@@ -1705,17 +1705,6 @@ public sealed partial class Workbook
             // (By its name, `{{ check omni無し }}` of `check omni無し "…" EXPRESSION`: §11.166. A name that is no check's
             // is an expression, as it was: a value that is true or false.)
             var byName = Lexer.IsName(claimed) ? Checks.Where(c => c.Decl.Name == claimed).ToList() : [];
-            // (A check of the book is said by its name, the one way: `{{ check "LABEL" }}`, by its label whole, was a
-            // second for the checks that have both. Refused, with the name the check has or the line that gives it one.
-            // DESIGN.md §11.286.)
-            if (Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true } byLabel)
-            {
-                if (_making is { } labelled) labelled.Loose = true;
-                string sought = byLabel.Groups[1].Value;
-                var called = Checks.Where(c => c.Decl.Label == sought).Select(c => c.Decl.Name).FirstOrDefault(n => n != null);
-                return Failed(called != null ? $"a check of the book is said by its name: {{{{ check {called} }}}}"
-                    : $"a check of the book is said by its name, which stands before its label: `check NAME \"{sought}\" EXPRESSION` at the margin or under a table, then {{{{ check NAME }}}} here; or claim it here, {{{{ check EXPRESSION }}}}");
-            }
             if (byName.Count > 0)
             {
                 var named = byName;
@@ -1748,7 +1737,7 @@ public sealed partial class Workbook
                     }
                     return Failed($"error {wrong.Code}: {wrong.Message}");
                 }
-                if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}");
+                if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME \"LABEL\" EXPRESSION`)");
                 holds = so;
                 // (What it came to, where it does not hold: `✗ (count(…) is 3)`. A ✗ alone said that a claim failed,
                 // and not by how much. DESIGN.md §11.158.)

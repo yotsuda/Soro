@@ -168,8 +168,8 @@ public class ThirtyEighthTimeTests
         // (The finding says it by its label, as before; the name is the book's own word for it.)
         Assert.Contains(wb.Diagnostics, d => d.Message.Contains("\"Cubase16 は 1 行だけ\"") && d.Message.Contains("does not hold"));
         // A label a letter off: the labels there are.
-        // (By its name, the one way: its label in its place is told the name.)
-        Assert.Contains("a check of the book is said by its name: {{ check 全部 }}", wb.Embed("{{ check \"どの行も Initialising client で始まる\" }}"));
+        // (By its name, the one way: a label in its place is a text, which is no claim.)
+        Assert.Contains("or the name of a check of the book, {{ check NAME }}", wb.Embed("{{ check \"どの行も Initialising client で始まる\" }}"));
         // A name alone before a formula is the formula's first word, as it was; so is a value that is true or false.
         var plain = new Workbook("value 良い = 1 = 1\ncheck 良い\ncheck not \"a\" = \"b\"\n", Dir());
         NoErrors(plain);

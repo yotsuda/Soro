@@ -32,8 +32,9 @@ the largest is `largest(…)`, and a time takes its zone.
   apart.
 - `[books]` **Not told any more: what only a book of an earlier way wrote.** A line under a `col` that begins with
   a source's name, a line of a `scenario` without `given`, the lines under a `given`, an `expect` or a `subject to`
-  that stands alone, and `{時刻:zone}` in a `format` were each recognised and told the new way; they are read as any
-  line or type nobody knows.
+  that stands alone, `{時刻:zone}` in a `format`, a check named in a page by its label (`{{ check "…" }}`) and a
+  `mark CONDITION` under a table were each recognised and told the new way; they are read as any line, type or
+  text nobody knows, and told how such a thing is written now.
 - `[books]` **What a column is in one source of a table of several begins with `of`**: `of db = 日時` under its
   `col` (several sources of one formula, `of robot, oidc = 本文 ?? 内容`), as a pivot's column says which source it is
   of. It began with the source's name, `db = 日時`: the one line of a book no word began, told from the lines about

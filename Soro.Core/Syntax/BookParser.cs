@@ -1954,13 +1954,9 @@ public static partial class BookParser
             }
             return new MarkDecl(null, named, s);
         }
-        // `mark where CONDITION`: the rows a condition holds for, said as every other condition of a table is. (It was
-        // `mark CONDITION`: `mark 終了 is empty or …` under a table stood like `mark 途絶 = first(…)` at the margin, a
-        // name given a row, and was read so twice by those who wrote it. Soro-Lab r25 and r47, DESIGN.md §11.254.)
+        // `mark where CONDITION`: the rows a condition holds for, said as every other condition of a table is.
         if (rest != "where" && !rest.StartsWith("where ", StringComparison.Ordinal))
-            throw new SyntaxException(rest.Length == 0
-                ? "write: mark where CONDITION (mark where 内容 has \"timeout\"), or mark at \"KEY\""
-                : $"under a table the rows a condition holds for are marked with `where`: mark where {rest}  (a row by its key: mark at \"KEY\"; a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book)");
+            throw new SyntaxException("under a table: mark where CONDITION (mark where 内容 has \"timeout\"), or mark at \"KEY\" (a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book)");
         rest = rest[5..].Trim();
         if (rest.Length == 0) throw new SyntaxException("write: mark where CONDITION (mark where 内容 has \"timeout\")");
         return new MarkDecl(ExprParser.Parse(rest), [], s);

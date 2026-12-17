@@ -82,9 +82,9 @@ public class FortyEighthTimeTests
         var wb = new Workbook("table t\n  col a : number\n  mark where a >= 2\n  - 1\n  - 2\n  - 3\n", TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal([1, 2], wb.MarkedRows(wb.FindTable("t")!));
-        // (As it was written: refused, with the line to write.)
+        // (Without the word: told what a mark under a table is.)
         var old = new Workbook("table t\n  col a : number\n  mark a >= 2\n  - 1\n", TestDirs.New());
-        Assert.Contains("under a table the rows a condition holds for are marked with `where`: mark where a >= 2", Assert.Single(old.Diagnostics, d => d.Severity == Severity.Error).Message);
+        Assert.Contains("under a table: mark where CONDITION", Assert.Single(old.Diagnostics, d => d.Severity == Severity.Error).Message);
     }
 
     [Fact]

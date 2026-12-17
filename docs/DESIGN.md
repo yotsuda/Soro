@@ -10357,7 +10357,14 @@ Soro-Lab の `trials/r56_20261217`（`tasks:logs`・`tasks:logs2` だけ、以�
 - 元ごとの式を元の名前で始めた行（`db = 日時` → 「Write: of db = 日時」。§11.287）。見分けは字下げの深さと「頭の語が元の名前か」に頼っていて、§11.287 がやめた読み方そのものだった。今は表の下の「unknown keyword」。
 - scenario の言葉なしの行（「Write: given 売上 = …」）、test の頭だけの `given`・`expect` の下の行、solve の頭だけの `subject to` の下の行（「Write: subject to …」）と、そのための覚え `TestDecl.Alone`・`SolveDecl.Alone`（§11.286）。頭だけの `given`・`expect`・`subject to` は、後ろが無いことを言う（これは今の文法の断り）。
 - `format` の `{時刻:zone}`（§11.258）。今は「'zone' is no type of a format」と型の一覧。
-- **残したもの**（古い形でもあるが、他の言語の癖や自然な推測として新しい書き手が書く）: `first(… sort 列 desc)`（r56 が書いた）、`asc`、`percentile(c, 95% where …)` の順、裸のリストの `has ("a", "b")`、`mark 条件`（`where` なし）、`{{ check "ラベル" }}`、`else =`・`default =`、裸の `title`・`folder`、`bins 0.05 s`、`value 名前 = 行`（SR281）、`during 表の名前`（SR206）。
+- ページの `{{ check "ラベル" }}`（§11.286。ラベルから check を探して名前を言う枝）。今はラベルが「文字で、主張でない」と言われ、その文が `{{ check NAME }}` の書き方も言う。
+- 表の下の `mark 条件`（`where` なし）を新しい形に写して言う枝（「mark where {書かれた条件}」。§11.254）。今は、表の下の mark の書き方を 1 つの文で言う。
+
+**線引き**（利用者:「残した断りの線引きを直して」。1 度目は「新しい書き手も書きそうな形」を広く残し、古い形を見分ける枝が 2 つ残っていた）。**消すのは、古い形を見分けるためだけにある枝**（古い形を拾い、新しい形に写して言う。そのための覚え・探し物）。**残すのは次の 3 種類だけ**:
+- **(a) 今の文法の決まりとして要る断り**: 無ければ同じことが 2 通りに書ける、または黙って別の意味になる。`= empty`・`!= empty`（無ければ `is empty` と 2 通り）、行の `first(表 … sort 列)`（`smallest`・`largest` と 2 通り: `RowBySort`）、`value 名前 = 行`・行でない `mark`（SR281）、表の名前だけ・`表.列` で尋ねる行を読む形（SR206・SR207）、集計の中の裸の尋ねる行の列（SR201 が `this.列` を言う）、`round(金額, -2)`、`percentile(c, 95% where …)`（率の後ろの節を読むと順が 2 通りになる）。
+- **(b) 他の言語の書き方への案内**（§11.95 の `ExprParser.OtherWays` と同じ種類。Soro で書けたことがあるかによらない）: `asc`、`first(… sort 列 desc)`（SQL の `order by … desc limit 1`）、`is null`、`else =`・`default =`、`isblank(…)`。
+- **(c) 構文上どのみち出る断りの文面**: その場所で読めないものを、今の書き方で言うだけ。裸のリストの `has ("a", "b")`（リストは式でない）、裸の `title`・`folder`、`bins 0.05 s`、頭だけの `given`・`expect`・`subject to`、`all(…)` の条件の後ろの節、表の下の `mark` の書き方。
+- 見分け方: その枝を消したとき、(1) 古い形が読めてしまうなら (a)、(2) 「unexpected …」「unknown keyword …」になるだけで、枝が古い形を名指していたなら消す、(3) 枝が古い形を名指さず今の書き方を言うだけなら (c)。**次に文法を置き換えるとき、古い形を新しい形に写して言う枝（「Write: …」）を足さない**。
 
 **C `latest`・`earliest` は足さない**。行を列の大小で選ぶのは `largest(表 …, 列)`・`smallest`（§11.284 の決まり 2）で、`latest(表 …)` は `largest(表 …, 時刻)` の 2 つ目の書き方になる。r56 が言う「表が時刻で並んでいるかを覚えておく必要」は、`largest(…, 時刻)` なら無い。r56 がつまずいたのは、`first(… sort 開始 desc)` の断りが `largest` だけを言い、時刻の順に並んだ表（対、ログ）でいちばん自然な `last(TABLE where …)` を言わなかったこと: 断りの文に足した。
 
