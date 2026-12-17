@@ -166,6 +166,10 @@ table agent? from logs "logs/Agent*.log"
   format "[{時刻:datetime}] [{重さ:level}] {内容}"
 ```
 
+A claim a page makes of a log that was not sent (`{{ check … }}` of a table of no file) is shown with `–`, not ✓,
+and is a warning (SR284): it holds of no rows, and the logs bore nothing out. Take the sentence out of that case's
+answer, or say that the log was not there.
+
 When a new version of the product writes a line the format does not read, Soro says how many lines it could
 not read and shows the first: the book is put right once, for everyone.
 

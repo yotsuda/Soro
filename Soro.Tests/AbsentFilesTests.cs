@@ -32,7 +32,7 @@ public class AbsentFilesTests
     public void Files_that_may_not_be_there_are_a_table_of_no_rows()
     {
         var wb = new Workbook(string.Format(Reading, "?"), Folder());
-        Assert.Empty(wb.Diagnostics);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Code != "SR284"));
         Assert.True(Assert.Single(wb.Checks).Passed);
         Assert.Equal(0, wb.FindTable("app")!.RowCount);
         Assert.Equal(2, wb.FindTable("全体")!.RowCount);
@@ -60,9 +60,38 @@ public class AbsentFilesTests
             + "check count(jobs where message has \"x\" before last(svc)) = 0\n"
             + "check count(致命 around first(svc).時刻 within 1min) = 0\n"
             + "check count(全体 where 元 = \"app\" after first(svc)) = 0\n", Folder());
-        Assert.Empty(wb.Diagnostics);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Code != "SR284"));
         Assert.All(wb.Checks, c => Assert.True(c.Passed));
         Assert.Contains("app: no rows", Asked(wb, "app overview"));
+    }
+
+    // "Not one failure while the service ran" held, with its ✓, in a case that sent no log of the service: a claim of
+    // tables whose files are not there holds of no rows. Said; in a page, with a sign that is no ✓.
+    [Fact]
+    public void A_claim_of_a_log_that_is_not_there_is_not_borne_out()
+    {
+        const string page = "page 所見\n  ```md\n  失敗は無い {{ check count(app where 失敗) = 0 }}。日別も {{ check sum(日別.失敗数) = 0 show }}。svc は {{ check count(svc where 重さ = \"Fatal\") = 0 }}。\n  ```\n";
+        var wb = new Workbook(string.Format(Reading, "?") + page, Folder());
+        // The check of the book: a note (the table said its files may not be there).
+        var noted = Assert.Single(wb.Diagnostics);
+        Assert.Equal(("SR284", Severity.Info), (noted.Code, noted.Severity));
+        Assert.Contains("is of 'app', of which this folder holds no file (a table of files that may not be there, `table app? from …`): it holds of no rows", noted.Message);
+        // The page: the claims of the log that is not there are neither ✓ nor ✗, and are warnings; the one of a log
+        // that is there is a ✓ as ever.
+        Assert.Equal("失敗は無い –。日別も 0 –。svc は ✓。", wb.Embedded(wb.Decl.Pages[0].Texts[0].Text).Text.Trim());
+        var said = wb.QuoteFindings().Where(d => d.Code == "SR284").ToList();
+        Assert.Equal(2, said.Count);
+        Assert.All(said, d => Assert.Equal(Severity.Warning, d.Severity));
+        Assert.Contains("is of '日別', and this folder holds no file of 'app'", said[1].Message);
+        // For a reader, without the sign, as a ✓ is.
+        Assert.StartsWith("失敗は無い。日別も 0。svc は。", CsvExport.Page(wb, wb.Decl.Pages[0]).Trim());
+        // With the log there, they are claims as any.
+        var dir = Folder();
+        File.WriteAllText(Path.Combine(dir, "Logs", "app1.log"), "2026-12-01 09:00:00 [INFO] login ok\n", new UTF8Encoding(false));
+        var there = new Workbook(string.Format(Reading, "?") + page, dir);
+        Assert.Empty(there.Diagnostics);
+        Assert.Equal("失敗は無い ✓。日別も 0 ✓。svc は ✓。", there.Embedded(there.Decl.Pages[0].Texts[0].Text).Text.Trim());
+        Assert.Empty(there.QuoteFindings());
     }
 
     // Without the `?` it is a mistake, said once, with the `?` to write: a pattern mistyped is not taken for no rows.
@@ -92,7 +121,7 @@ public class AbsentFilesTests
         var dir = Folder();
         File.WriteAllText(Path.Combine(dir, "reading.soro"), string.Format(Reading, "?").Replace("folder logs \"Logs\"\n", ""), new UTF8Encoding(false));
         var wb = new Workbook("use \"reading.soro\"\nfolder logs \"Logs\"\n", dir);
-        Assert.Empty(wb.Diagnostics);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Code != "SR284"));
         Assert.Equal(2, wb.FindTable("全体")!.RowCount);
     }
 }

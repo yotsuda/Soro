@@ -604,8 +604,12 @@ public sealed partial class Workbook
         // (One that holds and could not but hold: said, for the ✓ it gets says nothing of the data.)
         if (t == null && failed == 0 && error == null && notEvaluated == 0 && Vacuous(check.Formula) is { } vacuous)
             Say(new Diagnostic("SR275", Severity.Warning, $"check {text} {vacuous}", 0), check.At);
+        // (One that holds of logs this folder has no file of: said, a note. It holds of no rows, in a case that was not
+        // sent them; the table said they may not be there, and a check of them is not a mistake of the case.)
+        string? noLog = failed == 0 && error == null && notEvaluated == 0 ? OfNoLog(check.Formula, t) : null;
+        if (noLog != null) Say(new Diagnostic("SR284", Severity.Info, $"check {text} {noLog}", 0, t?.Name), check.At);
         // (One that holds of any row where a beginning or an end may be meant: said, for the ✓ is of the weaker claim.)
-        else if (failed == 0 && error == null && notEvaluated == 0 && AnyRowDoes(check.Formula, t) is { } weak)
+        else if (noLog == null && failed == 0 && error == null && notEvaluated == 0 && AnyRowDoes(check.Formula, t) is { } weak)
             Say(new Diagnostic("SR282", Severity.Info, $"check {text} may say less than it is meant to: {weak}", 0, t?.Name), check.At);
         if (error != null)
             Error(error.Code, $"check {text}: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.At, t?.Name);

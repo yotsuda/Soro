@@ -425,7 +425,11 @@ public sealed partial class Workbook
                 said = $"the row at {written} has no time to look about";
                 return null;
             }
-            if (Evaluate(part) is DateTimeValue { T: var at }) { moments.Add(at); continue; }
+            // (A moment that is none, `途絶.後` of a mark that found no row: no moment, and no rows about it. It was "no
+            // time: write a time as a formula does", of a time written as one, in a case whose log held no such row.)
+            var moment = Evaluate(part);
+            if (moment is DateTimeValue { T: var at }) { moments.Add(at); continue; }
+            if (moment is EmptyValue) continue;
             said = $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
             return null;
         }
@@ -1175,11 +1179,12 @@ public sealed partial class Workbook
             if (answer.Unanswered is { } why)
                 failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}{(answer.First is { } first ? $": {first}" : "")}")
                     : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
+            else if (answer.NoLog is { } none) failed.Add((of, "SR284", Severity.Warning, $"a text claims what {none}: {{{{ {question} }}}}"));
             else if (answer.Vacuous is { } vacuous) failed.Add((of, "SR275", Severity.Warning, $"a text claims what {vacuous}: {{{{ {question} }}}}"));
             else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
-            string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && answer.Text.EndsWith('✓')
+            string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Text.EndsWith('✓') || answer.Text.EndsWith(NotTold))
                 ? answer.Text[..^1].TrimEnd() : answer.Text;
             // (Its footnote, for a reader: of what was answered, and of a claim that does not hold. Not of a claim that holds
             // on a line of its own, which is nothing.)
@@ -1626,12 +1631,16 @@ public sealed partial class Workbook
     // (`First`: of a claim that nothing is so,`count(TABLE where …) = 0`, which does not hold: where the first of the rows is.)
     // (`Vacuous`: of a claim that holds whatever the data are, why: Workbook.Vacuous.)
     // (`Weak`: of a claim that holds and may say less than its sentence, how: Workbook.AnyRowDoes.)
-    sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null, string? Weak = null);
+    /// <summary>The sign of a claim that holds of no rows because the files it is of are not there: neither ✓ nor ✗.</summary>
+    internal const string NotTold = "–";
+
+    // (`NoLog`: of a claim that holds of tables whose files this folder has none of, which: Workbook.OfNoLog.)
+    sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null, string? Weak = null, string? NoLog = null);
 
     Answer QuotedNow(string question, bool code)
     {
-        string?[] unanswered = [null, null, null, null];
-        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1], unanswered[2], unanswered[3]);
+        string?[] unanswered = [null, null, null, null, null];
+        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1], unanswered[2], unanswered[3], unanswered[4]);
     }
 
     string QuotedText(string question, bool code, string?[] unanswered)
@@ -1705,6 +1714,7 @@ public sealed partial class Workbook
                         + $": name one, `check \"{sought}\" EXPRESSION` at the margin or under a table (with a short name before the label, `check NAME \"{sought}\" EXPRESSION`, it is {{{{ check NAME }}}} here); or claim it here, {{{{ check EXPRESSION }}}}");
                 }
                 holds = named.All(c => c.Passed);
+                if (holds && named is [var theOne]) unanswered[4] = OfNoLog(theOne.Decl.Formula, theOne.Table is { } itsTable ? FindTable(itsTable) : null);
                 // (`show` of a check of the margin that compares: what its left came to, as of a claim written here.)
                 if (showIt && named is [{ Table: null } one] && one.Decl.Formula is { Root: BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided } written1
                     && Eval(sided.Left, new Ctx(null, 0, null, written1, null)) is var left and not ErrorValue)
@@ -1729,7 +1739,7 @@ public sealed partial class Workbook
                 // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
                 // read, and another question asked to see one of the 22. Soro-Lab r48.)
                 if (!so) unanswered[1] = FirstOfCounted(holding);
-                else if ((unanswered[2] = Vacuous(holding)) == null) unanswered[3] = AnyRowDoes(holding, null);
+                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = AnyRowDoes(holding, null);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
@@ -1737,7 +1747,9 @@ public sealed partial class Workbook
                     shownValue = Format(came2).Trim();
             }
             if (!holds) unanswered[0] = NotSo;
-            return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? "✓" : "✗")}" : holds ? "✓" : "✗" + fell;
+            // (Of a log this folder has no file of: it holds of no rows, which is no ✓. A dash, and a finding that says so.)
+            string held = unanswered[4] != null ? NotTold : "✓";
+            return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;
         }
         // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it
         // is read, the numbers it draws, as a chart is read anywhere (no more of them than of a table quoted), under

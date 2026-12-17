@@ -3232,6 +3232,66 @@ public sealed partial class Workbook
         return null;
     }
 
+    // A claim every table of which is one whose files are not there (`table robot? from …` in a folder with no such
+    // log, and what is made from such alone: a pair, a pivot, a mark of their rows): it holds of no rows, "not one
+    // timeout while the service ran" of a case that sent no log of the service, and a ✓ by it says the logs bore it
+    // out. What it is of, and that there is no file of it; null of a claim that reads any rows there are, and of one
+    // that names no table. `under`: the table a check is written under. DESIGN.md §11.283.
+    string? OfNoLog(Formula f, TableData? under)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var read = new List<TableData>();
+        // (The tables whose rows it goes over: of an aggregate, the one it is of, not those its condition asks about.
+        // `count(robot where … after first(oidc)) = 0` goes over the rows of robot, and of none it is nought whatever
+        // oidc holds; `all(稼働, any(全体 where …))` over those of 稼働.)
+        void Named(string name)
+        {
+            if (!seen.Add(name)) return;
+            if (_tables.TryGetValue(name, out var t)) read.Add(t);
+            else if (Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula is { } named) Of(named.Root);
+        }
+        void Of(Expr? e)
+        {
+            switch (e)
+            {
+                case PathExpr p: foreach (var name in Names(p).Take(1)) Named(name); break;
+                case UnaryExpr u: Of(u.Operand); break;
+                case MemberExpr m: Of(m.Of); break;
+                case BinaryExpr b: Of(b.Left); Of(b.Right); break;
+                case CallExpr { IsAggregate: true, Arg: not null } c: Of(c.Arg); break;
+                case CallExpr c: foreach (var a in c.Args) Of(a); break;
+            }
+        }
+        Of(f.Root);
+        if (under != null) read.Add(under);
+        var lacking = new List<string>();
+        if (read.Count == 0 || !read.All(t => NoFiles(t, lacking, 0))) return null;
+        var files = lacking.Distinct().ToList();
+        var of = read.Select(t => t.Name).Distinct().ToList();
+        string said = string.Join(", ", of.Select(n => $"'{n}'"));
+        return (of.SequenceEqual(files) ? $"is of {said}, of which this folder holds no file" : $"is of {said}, and this folder holds no file of {string.Join(", ", files.Select(n => $"'{n}'"))}")
+            + $" (a table of files that may not be there, `table {files[0]}? from …`): it holds of no rows, and says nothing of this case";
+    }
+
+    // Whether a table has no rows because the files it is of are not there: a table that says they may not be and
+    // found none, or one made from such tables alone. `lacking`: those tables of files.
+    bool NoFiles(TableData t, List<string> lacking, int depth)
+    {
+        if (depth > 16) return false;
+        if (t.Decl.SourceFile != null && t.Decl.LinesOf == null)
+        {
+            if (!t.Decl.MayBeAbsent || t.Files.Count > 0) return false;
+            lacking.Add(t.Name);
+            return true;
+        }
+        var from = new List<string>();
+        if (t.Decl.LinesOf is { } lines) from.Add(lines);
+        else if (t.Decl.SourceTable is { } source) from.Add(source);
+        from.AddRange(t.Decl.Parts.Where(p => !p.IsFile).Select(p => p.Source));
+        if (from.Count == 0 || t.Decl.Parts.Any(p => p.IsFile)) return false;
+        return from.All(name => _tables.TryGetValue(name, out var of) && !ReferenceEquals(of, t) && NoFiles(of, lacking, depth + 1));
+    }
+
     // A claim that something was written within a while of where a row that is a time (of a pair, of a pivot) begins or
     // ends, `all(稼働, any(全体 where 元 = "studio" before this.開始 within 1min))`, where the rows it looks among come
     // closer to one another than that while as a rule: it holds wherever they were being written at all, of any row

@@ -16,6 +16,9 @@ the largest is `largest(…)`, and a time takes its zone.
   taken for no rows), said once: it has the columns its own lines name (a `format`'s, `names`, each `col NAME :
   TYPE`), so what reads them is of no rows and no error of its own. One kind of log missing was an error of every
   formula that read a column of it.
+- `[books]` **A claim of a log that is not there is not borne out** (SR284): `{{ check sum(稼働.失敗数) = 0 }}` of a table
+  whose files this folder has none of holds of no rows; a page shows `–` for it, not ✓, with a warning, and a
+  check of the book carries a note.
 - `[books]` **A table of no rows has the column of times the book says**: `count(fatal after 印) = 0` was an error, "no
   column of times", on the day no row was fatal (the column was found by reading a cell). It is the one typed a
   time, the one a `format` reads as a time, or the one of the name the table it is made from has.
