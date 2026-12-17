@@ -90,6 +90,8 @@ went wrong for others", after the two sections on logs.
   `use "../common/uipath.soro"`, `folder logs "Logs"` and its page: the tables, checks and pairs are
   that book's, read from this case's logs. Put what a case teaches about reading the logs into the
   common book, in its own file; what is of this case alone (its marks, its page) into the case's.
+  A kind of log a case may lack is `table helm? from logs "…"` there: of no rows where there is no
+  such file, and no error (of rows of JSON, the columns the book reads are written, `col jobId : text`).
 - `soro_proposeBook` checks a table of many files on its first few and writes the book (it says so);
   the whole is read when the book is asked, with progress.
 - The MCP server keeps the last two books calculated for ten minutes: the first question about a

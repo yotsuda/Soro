@@ -156,6 +156,16 @@ use "../common/product-logs.soro"
 folder logs "case-12399.zip"
 ```
 
+A customer rarely sends every kind of log the product writes. In the common book, a table whose files may not
+be there says so by a `?` after its name, and is a table of no rows in a case that has none of them (its columns
+are those its `format` names, and each `col NAME : TYPE` written under it); without the `?`, a table that finds
+no file is an error, so that a pattern mistyped is not taken for a log that was not sent:
+
+```
+table agent? from logs "logs/Agent*.log"
+  format "[{時刻:datetime}] [{重さ:level}] {内容}"
+```
+
 When a new version of the product writes a line the format does not read, Soro says how many lines it could
 not read and shows the first: the book is put right once, for everyone.
 

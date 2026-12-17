@@ -10,6 +10,12 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **Files that may not be there**: `table helm? from logs "Helm/*.log"` is a table of no rows where there is
+  no such file, and nothing is said: a book kept for every case reads what a product may write, and a customer
+  sends some of it. A table without the `?` that finds no file is an error as before (a pattern mistyped is not
+  taken for no rows), said once: it has the columns its own lines name (a `format`'s, `names`, each `col NAME :
+  TYPE`), so what reads them is of no rows and no error of its own. One kind of log missing was an error of every
+  formula that read a column of it.
 - `[books]` **After a row of a pair until its next begins**: `after ROW to next` is the time from when a job was over
   until the next of its pair begins, the rest of `during ROW to next` after `during ROW`; of one that did not end
   there is none. A timeout written after a job had ended and one written while a job ran stood in one column.

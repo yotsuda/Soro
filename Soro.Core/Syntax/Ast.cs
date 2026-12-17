@@ -397,6 +397,15 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>A `format` or a `pattern` was written under the table and could not be read: its file is not read another way (as fields with commas between, a finding for every line).</summary>
     public bool Unread { get; set; }
 
+    /// <summary>
+    /// `table helm? from logs "Helm/*.log"`: the files may not be there, and the table is one of no rows then, with the
+    /// columns its lines name (a `format`'s, `names`, each `col NAME : TYPE`), and nothing is said. Without the `?` a table
+    /// that finds no file is a mistake (a pattern mistyped is not taken for no rows), with the same columns. A book kept for
+    /// every case (`use`d by each case's book) reads what a product may write, and a customer sends some of it: one kind of
+    /// log missing was a chain of errors, each formula that read a column of it. DESIGN.md §11.283.
+    /// </summary>
+    public bool MayBeAbsent { get; init; }
+
     /// <summary>`names A, B, C`: the names of the columns of a file whose first line is not them (a CSV file without a line of names, a text of columns at fixed places). The first line is then a row.</summary>
     public List<string>? ColumnNames { get; set; }
 

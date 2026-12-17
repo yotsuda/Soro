@@ -401,7 +401,7 @@ public sealed partial class Server
         }
 
         // After the name of a block: `from`.
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\??\s+\p{L}*$"))
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.

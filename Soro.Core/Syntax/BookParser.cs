@@ -1026,7 +1026,7 @@ public static partial class BookParser
                 case "table":
                 {
                     var head = s.Read("table", () => Head(rest, s));
-                    var table = new TableDecl(head.Name, s) { SourceFile = head.SourceFile, SourceTable = head.SourceTable };
+                    var table = new TableDecl(head.Name, s) { SourceFile = head.SourceFile, SourceTable = head.SourceTable, MayBeAbsent = head.MayBeAbsent };
                     table.Except.AddRange(head.Except);
                     if (head.LinesOf != null) (table.LinesOf, table.Lines) = (head.LinesOf, head.Lines);
                     table.Parts.AddRange(head.Parts);
@@ -1753,9 +1753,22 @@ public static partial class BookParser
         /// <summary>`from 節 lines "^!!!"`: the table of sections whose lines these are, and which of them.</summary>
         public string? LinesOf { get; init; }
         public string? Lines { get; init; }
+        /// <summary>`table helm? from …`: its files may not be there (see TableDecl.MayBeAbsent).</summary>
+        public bool MayBeAbsent { get; init; }
     }
 
+    // (`table helm? from logs "Helm/*.log"`: the `?` after the name, as after a column some sources have not, `col 版?`.)
     static TableHead Head(string rest, Statement s)
+    {
+        int end = rest.IndexOf(' ') is >= 0 and var at ? at : rest.Length;
+        if (end == 0 || rest[end - 1] != '?') return HeadOf(rest, s);
+        var head = HeadOf(rest[..(end - 1)] + rest[end..], s);
+        if (head.SourceFile == null || head.LinesOf != null)
+            throw new SyntaxException($"`table {head.Name}?` is of a table that reads files, where there may be none of them (table {head.Name}? from \"Helm/*.log\": of no rows then, with the columns its lines name): a table made from tables, or written in the book, is always there");
+        return head with { MayBeAbsent = true };
+    }
+
+    static TableHead HeadOf(string rest, Statement s)
     {
         int space = rest.IndexOf(' ');
         var name = RequireName(space < 0 ? rest : rest[..space]);

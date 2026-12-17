@@ -172,6 +172,9 @@ Under `table`:
   `times`, `spans`, are this book's when this book says them: a case is `use "…"`, `folder logs
   "Logs"` and a page. A name both write is SR202; its findings are said at the `use` line
   (`uipath.soro:12: …`). Change it in its own file (the preview and `soro_solve` do not).
+- **`table helm? from logs "Helm/*.log"`**: files that may not be there (a kind of log a case has not).
+  The table is of no rows then, its columns those its lines name (a `format`'s, each `col NAME : TYPE`).
+  Without the `?`, no file found is an error (SR222).
 - **A space written in the book finds any kind of space** the data writes (a no-break space,
   U+00A0, the full-width one of Japanese text): in `has`, `starts`, `ends`, `leftOf`, `rightOf`,
   `replace`, `find`, a `format`, and a pattern (`match`, `pattern`, `lines`, `above`). `=` and `in`

@@ -255,6 +255,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   written, as an overview counts a silence and a pair's `gap … over usual` keeps one. `runStart(時刻 gap usual by
   発信)` and `runEnd(…)` are whether a row is the first, the last of its run: the line something came up at, and
   the last before it went quiet, as conditions of the rows.
+- **Files that may not be there**: `table helm? from logs "Helm/*.log"` is of no rows where a case has no such
+  file, with the columns its lines name; without the `?`, no file found is an error, said once.
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over
   until its next begins; `during ROW` while it ran, `during ROW to next` the two together.
 - **A claim that says less than its sentence** is told: `any(TABLE where … before this.開始 within 1min)` holds of any

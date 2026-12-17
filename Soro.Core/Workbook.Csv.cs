@@ -484,12 +484,22 @@ public sealed partial class Workbook
                 // (A file named whole that is not there, as a pattern that finds none: once it is there, what the book read
                 // has changed. A server that keeps the book went on saying "no file matches" of a file written since.)
                 lock (_foundNothing) _foundNothing.Add(full);
+                // (`table helm? from …`: files that may not be there are none, and that is nothing to say.)
+                if (t.Decl.MayBeAbsent) continue;
                 // (Of a book used: as it writes it, and where its path led.)
-                Error("SR222", t.Decl.Written is { } written ? $"no file matches '{written}' of {Path.GetFileName(t.Decl.Home)} (looked for {full.Replace('\\', '/')})"
-                    : $"no file matches '{part}' (looked in {FilesDir})", t.Decl.At, t.Name);
+                Error("SR222", (t.Decl.Written is { } written ? $"no file matches '{written}' of {Path.GetFileName(t.Decl.Home)} (looked for {full.Replace('\\', '/')})"
+                    : $"no file matches '{part}' (looked in {FilesDir})")
+                    + $"; where a folder may well hold no such file (a kind of log a customer did not send), the table says so by a `?` after its name, `table {t.Name}? from …`, and is one of no rows then", t.Decl.At, t.Name);
+                WithoutFiles(t);
                 return;
             }
             foreach (var file in of) if (seen.Add(file)) found.Add(file);
+        }
+        if (found.Count == 0)
+        {
+            t.Origin = $"{string.Join(", ", parts)} (no file)";
+            WithoutFiles(t);
+            return;
         }
         string[] files = [.. found];
         // (Files that are few bytes all told are read whole all the same: 0.5 MB of logs read 5 of 12 files, and the
@@ -608,6 +618,27 @@ public sealed partial class Workbook
             // (One a question named is spoken of as well: see Wider.)
             if (t.Outlined && !Text.Contains(rows.Header[k], StringComparison.Ordinal) && _spoken?.Contains(rows.Header[k]) != true) t.Aside.Add(k);
         }
+    }
+
+    // A table whose files are none: of no rows, with the columns its own lines name, which is all that is known of them
+    // without a file: those a `format` or a `pattern` reads (and `rest`), those of `names`, and each column written
+    // without a formula (`col timeStamp : datetime`, `col 長さ from "長さ(cm)"`: a column of the file by what the book
+    // says of it). What reads them is of no rows, and is no mistake; a name none of these lines says is unknown, as of
+    // any table. (It had no column at all, and every formula that read one was an error of its own: `内容` of a table
+    // with a `format` that names it was "unknown name". DESIGN.md §11.283.)
+    void WithoutFiles(TableData t)
+    {
+        var names = new List<string>();
+        void Named(string name) { if (!names.Contains(name)) names.Add(name); }
+        if (t.Decl.ColumnNames != null) foreach (var name in t.Decl.ColumnNames) Named(name);
+        else if (t.Decl.Pattern is { } pattern)
+        {
+            foreach (var name in PatternRows.Names(pattern)) Named(name);
+            if (t.Decl.Rest is { } rest) Named(rest);
+        }
+        foreach (var c in t.Decl.Cols) if (c.Formula == null) Named(c.Name);
+        for (int k = 0; k < names.Count; k++)
+            if (!t.Columns.Any(c => c.Name == names[k])) t.Columns.Add(new Column(names[k], ColumnKind.Data) { Raw = new FieldColumn(t, k) });
     }
 
     /// <summary>
