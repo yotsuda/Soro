@@ -2924,7 +2924,7 @@ public sealed partial class Workbook
         // out. Soro-Lab r47 and r48, DESIGN.md §11.254.)
         if (than is RowValue ofPivot && Of(ofPivot) is { Groups: not null } pivot)
         {
-            if (c.Args.Count != 1) { atOnce = Err("SR303", $"`during ROW to next` is of a row of a pair (until its next begins); a row of the pivot '{pivot.Name}' is from the first of its rows to the last: `during {outer.Formula.Slice(c.Args[0])}`"); return null; }
+            if (c.Args.Count != 1) { atOnce = Err("SR303", $"`ROW to next` is of a row of a pair (until its next begins); a row of the pivot '{pivot.Name}' is from the first of its rows to the last: `during {outer.Formula.Slice(c.Args[0])}`, and after it `after {outer.Formula.Slice(c.Args[0])}`"); return null; }
             if (Spanned(pivot, ofPivot.Row, out atOnce) is not var (first, last)) return null;
             return (first, last.AddTicks(1));
         }
@@ -3228,6 +3228,65 @@ public sealed partial class Workbook
             string kept = named.Where == null ? "" : $" that `{Said(theirs, named.Where)}` keeps";
             return $"holds whatever the data are: '{mark.Name}' is the {named.Name} row of '{table.Name}'{kept}, so none of those rows is {moment.Name} it. "
                 + $"To say that nothing of the kind was written {moment.Name} something happened, name the row where that happened (the {(moment.Name == "after" ? "last line of a shutdown, or the next start" : "first line of it")}) and say `{moment.Name}` that";
+        }
+        return null;
+    }
+
+    // A claim that something was written within a while of where a row that is a time (of a pair, of a pivot) begins or
+    // ends, `all(稼働, any(全体 where 元 = "studio" before this.開始 within 1min))`, where the rows it looks among come
+    // closer to one another than that while as a rule: it holds wherever they were being written at all, of any row
+    // of them, and the sentence beside it may say that they began then ("the service came up right after Studio was
+    // started"). A ✓ stood by the weaker claim in two trials running, the handbook's warning of this very example read
+    // both times. Told by the data, not by the sentence: the claim with `runStart(…)` in it looks among rows far
+    // apart, and so does one that names a line by its words; of those nothing is said. Null of anything else.
+    // `under`: the table a check is written under (its rows ask); null at the margin and in a page, where the rows
+    // that ask are those of `all(TABLE, …)`, `count(TABLE where …)`. (Soro-Lab r54 and r55, DESIGN.md §11.281.)
+    string? AnyRowDoes(Formula f, TableData? under)
+    {
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        // (The aggregates of an expression, not those within them.)
+        static IEnumerable<CallExpr> Aggregates(Expr? e) => e switch
+        {
+            CallExpr { IsAggregate: true } c => [c],
+            CallExpr c => c.Args.SelectMany(Aggregates),
+            UnaryExpr u => Aggregates(u.Operand),
+            BinaryExpr b => Aggregates(b.Left).Concat(Aggregates(b.Right)),
+            MemberExpr m => Aggregates(m.Of),
+            _ => [],
+        };
+        var asked = new List<(TableData Asking, CallExpr Of)>();
+        if (under != null) asked.AddRange(Aggregates(f.Root).Select(a => (under, a)));
+        else
+            foreach (var over in Aggregates(f.Root))
+                if (over is { Arg: PathExpr { Segs: [NameSeg rows] }, Where: not null } && _tables.TryGetValue(rows.Name, out var asking))
+                    asked.AddRange(Aggregates(over.Where).Select(a => (asking, a)));
+        foreach (var (asking, any) in asked)
+        {
+            if (any is not { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: not null, By.Count: 0 } || !_tables.TryGetValue(among.Name, out var looked)) continue;
+            if (asking.RowCount == 0 || looked.RowCount == 0 || asking.Groups == null && PairOf(asking) == null || TimeOf(looked) is not { } time) continue;
+            var conditions = Each(any.Where).ToList();
+            var near = conditions.OfType<CallExpr>().Where(c => c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" }).ToList();
+            if (near is not [{ Name: not ("during" or "at"), Args: [PathExpr { Segs: [NameSeg { Name: This }, ..] } end, var within and not TextLit] } moment]) continue;
+            var rest = conditions.Where(c => !ReferenceEquals(c, moment)).ToList();
+            if (rest.Any(SaysThis)) continue;
+            // (Where the row that asks begins or ends: its first moment or its last, or the row itself.)
+            var ctx = RowCtx(asking, 0, f, null).Asked();
+            if (Held(asking, 0, out _) is not var (began, over) || Eval(within, ctx) is not SpanValue { S: var span } || span <= TimeSpan.Zero) continue;
+            var said = Eval(end, ctx);
+            if (!(said is RowValue || Moment(said) is { Ticks: var at } && (at == began || at == over - 1))) continue;
+            // (How far apart the rows looked among are as a rule, and whether there are enough of them to have one.)
+            string kept = string.Join(" and ", rest.Select(c => $"({f.Slice(c)})"));
+            Formula apart, many;
+            try
+            {
+                apart = ExprParser.Parse(kept.Length == 0 ? $"median({time.Name} - prev({time.Name}))" : $"median({time.Name} - prev({time.Name} where {kept}) where {kept})");
+                many = ExprParser.Parse(kept.Length == 0 ? "count()" : $"count(where {kept})");
+            }
+            catch (SyntaxException) { continue; }
+            if (Eval(many.Root, RowCtx(looked, 0, many, null)) is not NumberValue { N: >= 20 }
+                || Eval(apart.Root, RowCtx(looked, 0, apart, null)) is not SpanValue { S: var usual } || usual > span) continue;
+            return $"`{Regex.Replace(f.Slice(any), @"\s+", " ").Trim()}` holds wherever those rows of '{looked.Name}' were being written at all: they come {SpanSaid(usual)} apart as a rule, closer than the {SpanSaid(span)} it looks within. "
+                + $"If the sentence is that they began just then (a start, not any line), say the first row of a run in the condition: `and runStart({time.Name} gap usual)`, with `by` the column that tells the writers where there are several; that they stopped then, `runEnd(…)`";
         }
         return null;
     }

@@ -1156,6 +1156,7 @@ public sealed partial class Workbook
                 failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}{(answer.First is { } first ? $": {first}" : "")}")
                     : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
             else if (answer.Vacuous is { } vacuous) failed.Add((of, "SR275", Severity.Warning, $"a text claims what {vacuous}: {{{{ {question} }}}}"));
+            else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
             string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && answer.Text.EndsWith('✓')
@@ -1382,6 +1383,9 @@ public sealed partial class Workbook
             // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
             // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
             var asked = new HashSet<long>();
+            // The rows the page's formulas ask for by a condition written out, `count(T where 内容 has "…")`: each
+            // (table, condition) with the lines it is written on. SR283.
+            var sameRows = new Dictionary<(string Table, string Where), List<(TextDecl Text, int Line)>>();
             foreach (var text in page.Texts)
                 foreach (Match quote in Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
                     foreach (Match length in LengthWritten().Matches(quote.Groups[1].Value))
@@ -1412,6 +1416,13 @@ public sealed partial class Workbook
                         var said = new Diagnostic("SR277", Severity.Info, $"The page '{page.Name}' says `{twice.Groups["said"].Value.Trim()}` and then the number of a claim that it is 0 (line {LineOf(text.At) + 1 + i}), which reads `… 0 ✓` after it: where the sentence itself says there is none, leave `show` out of the claim ({{{{ check … = 0 }}}} is the ✓ alone).", 0);
                         lock (_said) _said.Add((text.At, 1 + i, said));
                     }
+                    if (lines[i].Contains(" where ", StringComparison.Ordinal))
+                        foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                            foreach (var rows in RowsAskedFor(quote.Groups[1].Value))
+                            {
+                                if (!sameRows.TryGetValue(rows, out var at)) sameRows[rows] = at = [];
+                                at.Add((text, i));
+                            }
                     // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
                     if (lines[i].Contains(" and ", StringComparison.Ordinal))
                         foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
@@ -1449,6 +1460,15 @@ public sealed partial class Workbook
             // which a report to be handed in cannot have. Soro-Lab F0035.)
             static string Leave(string example, string sentence) =>
                 $" (A number that is none of the data, the {example} of \"{sentence}\": write it as a text quoted, {{{{ \"{example}\" }}}}, and it stands in the sentence as it is, and is not said.)";
+            // (The same rows asked for by the same condition written out again: one copy changed and the other not, and
+            // two numbers of one sentence are of different rows, each right. Named once, they cannot. A condition
+            // was written three times in a page, the ways to name it known and none taken. Soro-Lab r55, DESIGN.md §11.281.)
+            foreach (var ((table, where), at) in sameRows.Where(s => s.Value.Count > 1).Take(3))
+            {
+                var said = new Diagnostic("SR283", Severity.Info, $"The page '{page.Name}' asks for `{table} where {where}` {at.Count} times ({Lines(at.Distinct().ToList(), t => t)}): written once, the copies cannot come to differ. "
+                    + $"A name for the condition, among the columns of '{table}': `col NAME = {where}`, then `count({table} where NAME)`, `first({table} where NAME)` (`hide NAME` under the table where the column is not to be shown)", 0);
+                lock (_said) _said.Add((at[0].Text.At, 1 + at[0].Line, said));
+            }
             if (typed.Count > 0)
             {
                 int times = typed.Sum(t => t.Count);
@@ -1533,14 +1553,65 @@ public sealed partial class Workbook
     const string NotSo = "\u0001not so";
 
     // What a quote comes to in its text; and, when it could not be answered, why (as it is said, not as Markdown writes it).
-    // (`First`: of a claim that nothing is so, `count(TABLE where …) = 0`, which does not hold: where the first of the rows is.)
+    // The rows a formula quoted in a page asks a table for by a condition written out: `count(T where C)`, `first(T
+    // where C after 印)`, `min((T where C).時刻)`, each as (T, C), C without the times it is asked about and as it is
+    // written (its spaces apart). Not what asks by a name alone (`where 接続失敗`: named already), nor what reads the
+    // row that asks, nor of a pivot or a compare (no column of a condition is written under those: the name would be
+    // a table more, with its tab). None of a question (`T show … where …`) or of what cannot be read.
+    List<(string Table, string Where)> RowsAskedFor(string quoted)
+    {
+        var found = new List<(string, string)>();
+        string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+""[^""]*"")?\s*$", "");
+        Formula f;
+        try { f = ExprParser.Parse(text); }
+        catch (SyntaxException) { return found; }
+        void Walk(Expr? e)
+
+        {
+            switch (e)
+            {
+                case UnaryExpr u: Walk(u.Operand); break;
+                case MemberExpr m: Walk(m.Of); break;
+                case BinaryExpr b: Walk(b.Left); Walk(b.Right); break;
+                case CallExpr c:
+                    foreach (var a in c.Args) Walk(a);
+                    Walk(c.Arg);
+                    Walk(c.Where);
+                    if (c is not { IsAggregate: true, Where: { } where, Arg: PathExpr { Segs: [NameSeg table, ..] } } || !_tables.TryGetValue(table.Name, out var asked) || asked.Groups != null || asked.Decl.IsCompare) break;
+                    // (As it is written, from where it begins to the bracket that closes it or the comma after it (`all(T
+                    // where C, CONDITION)`), and no further than a time, `by` or `sort`: what is read of a condition is
+                    // not always where it was written, `has all (…)` being two conditions of one place.)
+                    int depth = 0, to = where.Start;
+                    for (bool inText = false; to < text.Length; to++)
+                    {
+                        char ch = text[to];
+                        if (ch == '"') inText = !inText;
+                        else if (inText) continue;
+                        else if (ch is '(' or '[') depth++;
+                        else if (ch is ')' or ']' && --depth < 0 || ch == ',' && depth == 0) break;
+                    }
+                    string said = text[where.Start..to];
+                    foreach (var word in new[] { " after ", " before ", " during ", " around ", " at ", " by ", " sort ", " last " })
+                        if (TopLevel(said + " ", word) is >= 0 and var cut) said = said[..cut];
+                    said = Regex.Replace(said, @"\s+", " ").Trim();
+                    if (said.Length == 0 || Regex.IsMatch(said, @"\bthis\b|^(after|before|during|around|at)\b") || Regex.IsMatch(said, @"^(not\s+)?[\p{L}_][\p{L}\p{Nd}_]*$")) break;
+                    found.Add((table.Name, said));
+                    break;
+            }
+        }
+        Walk(f.Root);
+        return found;
+    }
+
+    // (`First`: of a claim that nothing is so,`count(TABLE where …) = 0`, which does not hold: where the first of the rows is.)
     // (`Vacuous`: of a claim that holds whatever the data are, why: Workbook.Vacuous.)
-    sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null);
+    // (`Weak`: of a claim that holds and may say less than its sentence, how: Workbook.AnyRowDoes.)
+    sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null, string? Weak = null);
 
     Answer QuotedNow(string question, bool code)
     {
-        string?[] unanswered = [null, null, null];
-        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1], unanswered[2]);
+        string?[] unanswered = [null, null, null, null];
+        return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1], unanswered[2], unanswered[3]);
     }
 
     string QuotedText(string question, bool code, string?[] unanswered)
@@ -1638,7 +1709,7 @@ public sealed partial class Workbook
                 // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
                 // read, and another question asked to see one of the 22. Soro-Lab r48.)
                 if (!so) unanswered[1] = FirstOfCounted(holding);
-                else unanswered[2] = Vacuous(holding);
+                else if ((unanswered[2] = Vacuous(holding)) == null) unanswered[3] = AnyRowDoes(holding, null);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
@@ -1893,7 +1964,7 @@ public sealed partial class Workbook
             if (word is " where " or " show " or " by ") { parts.Add((word, body)); continue; }
             // (A place without quotes, as it was copied: in quotes, as a formula reads one.)
             string name = word.Trim(), of = body.Trim(), more = "";
-            if (name == "during" && Regex.Match(of, @"\s+to\s+next$") is { Success: true } toNext) (of, more) = (of[..toNext.Index], " to next");
+            if (name is "during" or "after" && Regex.Match(of, @"\s+to\s+next$") is { Success: true } toNext) (of, more) = (of[..toNext.Index], " to next");
             else if (TopLevel(of, " within ") is >= 0 and var within) (of, more) = (of[..within].Trim(), " " + of[(within + 1)..].Trim());
             if (PlaceAsked(of) is { } place) of = $"\"{place}\"";
             said.Add($"{name} {of}{more}");
@@ -1957,7 +2028,7 @@ public sealed partial class Workbook
     // `Having`: `having CONDITION` after the keys, before `sort` and `top`: the groups it holds of, said of what is shown
     // of each by its name, `robot show 件数 = count() by 発信 having 件数 > 1000` (SQL's HAVING, where SQL has it: a
     // `where` there could be of the rows, and is not read. DESIGN.md §11.127).
-    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort, (string Moments, string Window)? Around, string? Having)? GroupParts(string text)
+    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort, (string Moments, string Window)? Around, string? Having, string? Named)? GroupParts(string text)
     {
         text = text.Trim();
         int by = TopLevel(text, " by ");
@@ -1973,6 +2044,16 @@ public sealed partial class Workbook
             else unread = $"after `around`, the moments and {WindowHow}: … around 2026-11-12 14:53:22 within 30s by …";
         }
         string head = text[..by].Trim(), tail = text[(by + 4)..].Trim();
+        // (`… by 発信, 版 sort 最初 as 稼働`: the name the pivot is to have in the book, said last. The pivot the answer
+        // ends with was named of its table and keys, `全体_by_発信_版_runs_時刻_gap_usual`, and named again by hand each
+        // time it was copied. Soro-Lab r55, DESIGN.md §11.281.)
+        string? named = null, badName = null;
+        if (Regex.Match(tail, @"\s+as(?:\s+(\S+))?\s*$") is { Success: true } called)
+        {
+            named = called.Groups[1].Value;
+            tail = tail[..called.Index].Trim();
+            if (!Lexer.IsName(named)) badName = $"after `as`, the name the pivot is to have in the book (the answer ends with the pivot, to copy): … by 発信 sort 最初 as 稼働{(named.Length > 0 ? $"; '{named}' is no name" : "")}";
+        }
         int? top = null;
         if (Regex.Match(tail, @"\s+top\s+([0-9]+)\s*$") is { Success: true } topped) { top = int.TryParse(topped.Groups[1].Value, out var most) ? most : int.MaxValue; tail = tail[..topped.Index].Trim(); }
         string? sort = null;
@@ -2014,7 +2095,8 @@ public sealed partial class Workbook
             wrong = $"write the condition of the groups after `having`, by the names of what is shown: {table} show n = count() by … having n > 10";
         else if (keys.Count == 0)
             wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
-        return (table, shown, condition, keys, top, wrong ?? unread, sort, around, having);
+        wrong ??= badName;
+        return (table, shown, condition, keys, top, wrong ?? unread, sort, around, having, named);
     }
 
     // Why a condition written after `by` is of the groups, not of the rows: it adds up rows without naming a table
@@ -2058,12 +2140,13 @@ public sealed partial class Workbook
 
     string? Grouped(string text, int maxRows, GroupsShown? into = null)
     {
-        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having)) return null;
+        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having, named)) return null;
         if (FindTable(tableName) is not { } table) return null;
         // (Which rows the table has is read, of a table of no rows too: a quote that grouped none was taken as it was once
         // the table had rows.)
         Note(table.Rows);
         if (wrong != null) return No(wrong);
+        if (named != null && (FindTable(named) != null || Decl.Values.Any(v => v.Name == named))) return No($"`as {named}`: the book has a '{named}' already, and the pivot is to be copied into it: another name");
         // (The rows about some moments: those alone are grouped.)
         IReadOnlyList<int> listed = Listed(table);
         string? aboutSaid = null, aboutWhere = null;
@@ -2244,7 +2327,7 @@ public sealed partial class Workbook
         if (into != null) (into.Rows, into.Right, into.Wide, into.More) = (grid, right, wide, results.Count - shown);
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
-        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"
+        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")}{(named != null ? $" as {named}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"
             + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "")
                 : inOrder ? (shown < results.Count ? $", the first {shown:#,0} in the order of {keyed[0].Name}" : $", in the order of {keyed[0].Name}")
                 : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
@@ -2297,15 +2380,19 @@ public sealed partial class Workbook
             sb.AppendLine($"    {aboutSaid.Trim()}");
         }
         else sb.AppendLine("In the book, as a pivot:");
-        sb.AppendLine($"  pivot {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))} from {from}");
+        string pivot = named ?? $"{table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}";
+        sb.AppendLine($"  pivot {pivot} from {from}");
         if (aboutSaid == null && condition.Length > 0) sb.AppendLine($"    where {condition}");
         // (A key named other than it is written, `実行.jobId` as jobId: by its name, `rows jobId = 実行.jobId`.)
-        sb.AppendLine($"    rows {string.Join(", ", keyed.Select(k => k.Name == k.Formula.Text.Trim() ? k.Name : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
+        // (Runs the question gave no name: none in the pivot either, where they tell the rows apart and are no column.)
+        sb.AppendLine($"    rows {string.Join(", ", keyed.Select((k, i) => k.Name == k.Formula.Text.Trim() ? k.Name
+            : k.Formula.Text.TrimStart().StartsWith("runs(", StringComparison.Ordinal) && !Regex.IsMatch(keys[i], @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)") ? k.Formula.Text.Trim()
+            : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
         // (The groups `having` keeps: a table of the pivot's rows, which chooses them, then puts them in order.)
         if (having != null)
         {
-            sb.AppendLine($"  table {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}_having from {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}");
+            sb.AppendLine($"  table {pivot}_having from {pivot}");
             sb.AppendLine($"    where {having}");
         }
         sb.AppendLine($"    sort {sort ?? (inOrder ? keyed[0].Name : columns[largest].Name + " desc")}");
@@ -2358,7 +2445,7 @@ public sealed partial class Workbook
         }
         if (WholeRowAsked(text) != null || OverviewQuery.IsMatch(text.Trim())) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
-        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having))
+        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having, _))
         {
             if (wrong != null) return wrong;
             if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
@@ -2412,7 +2499,7 @@ public sealed partial class Workbook
 
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
         var formulas = new List<string>();
-        if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _, _))
+        if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _, _, _))
         {
             NamedInShow(what, keys, columns.Contains);
             if (condition.Length > 0) formulas.Add(condition);

@@ -10,6 +10,17 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **After a row of a pair until its next begins**: `after ROW to next` is the time from when a job was over
+  until the next of its pair begins, the rest of `during ROW to next` after `during ROW`; of one that did not end
+  there is none. A timeout written after a job had ended and one written while a job ran stood in one column.
+  (The 55th trial.)
+- `[books]` **A claim that holds of any row where a start may be meant is told** (SR282, a note): `all(稼働, any(全体
+  where 元 = "studio" before this.開始 within 1min))` holds wherever Studio was writing at all when its lines come
+  closer together than the minute; the finding says how far apart they come and how the start is said
+  (`runStart(…)`). Nothing is said of a claim that looks among rows further apart than its while.
+- `[books]` **One condition written out twice in a page is told** (SR283, a note), with the column that names it.
+- `[MCP]` `[CLI]` **A question names the pivot its answer ends with**: `… by 発信, runs(時刻 gap usual) sort 最初 as
+  稼働`. Runs the question gave no name have none in that pivot either.
 - `[books]` **The first and the last row of a run are conditions of the rows**: `runStart(時刻 gap 10min by 発信)`,
   `runEnd(…)`, with what `runs(…)` takes, cut at the same rows. "Each start of the service is within a minute of a
   start of Studio" was checked as "of some line of Studio", for want of a way to say the line it came up at but by

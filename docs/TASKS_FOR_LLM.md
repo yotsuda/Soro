@@ -278,12 +278,16 @@ table 全体 from studio, robot, oidc, 実行
   `first(robot where … after "Robot0.log:37245")`. Without `sort`: groups by a time (a day, a month, an hour)
   in its order, any others the most rows first; the answer says which. `by`
   takes a column, a formula of a row (`by 日 = 時刻.date`), or a name `show` gives one (`show 日 =
-  時刻.date, n = count() by 日`).
+  時刻.date, n = count() by 日`). The answer ends with the same as a pivot, to copy into the book;
+  `as NAME` at the very end names it (`robot show 最初 = min(時刻) by 発信, runs(時刻 gap usual) sort
+  最初 as 稼働`).
 - **A condition asked again and again is a column**: `col 失敗 = 状態 = "FAILURE"` is true or false,
   and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. So the first, the last and how
   many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
-  (A table of its rows, when the rows themselves are looked at.)
+  (A table of its rows, when the rows themselves are looked at.) A page that writes one condition
+  out twice (`count(T where 内容 has "…")` and the days it was on) is told (SR283): a copy changed
+  alone is two numbers of different rows.
 - Between the brackets of `first(TABLE where …)`, `count(TABLE where …)` and any aggregate, a name
   alone is a column of the row looked at (or a value, a mark of the book), and **the asking row is
   `this`**, its column `this.COLUMN`, in the condition and in the time alike. In a column of 稼働:
@@ -416,7 +420,8 @@ pivot 稼働 from 全体
   and `by` as `runs` takes them). "Each start of the service is within a minute of a start of Studio" is
   `check all(稼働, any(studio where runStart(時刻 gap 10min) before this.開始 within 1min))`: without
   `runStart` it holds of any line of Studio, an error a minute after it came up as well, and says
-  less than the sentence. Do not tell a start by what its line says (`has "Studio version"`), nor
+  less than the sentence (the ✓ is given all the same; where those lines come closer together than
+  the minute, a finding says so: SR282). Do not tell a start by what its line says (`has "Studio version"`), nor
   take `last(studio before 復帰)` for one: that is its last line before, whatever it is.
 - What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
   "exit code (-?\d+)")` and `where 終了コード not in ("0", "1")`, the formula written once.
@@ -482,10 +487,13 @@ pair ジョブ from 実行
   was running: empty, and `count(ジョブ at this.時刻) = 0`. A time, or a row (by its time). Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
   the row's number.
-- **What came after one ended, before the next began: `during ROW to next`**: from its start until
-  the next of the pair begins, ended or not. A timeout written thirty seconds after a job's last
-  line is of that job: `col 完了待ち失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
-  during this to next).時刻` (not `after this.開始 within 1min`).
+- **What came after one ended, before the next began: `after ROW to next`**: from when it was over
+  until the next of the pair begins (of one that did not end there is no such time: it lasts until
+  then). A timeout written thirty seconds after a job's last line is of that job, and is not one
+  written while it ran: `col 完了後の失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
+  after this to next).時刻` beside `col 実行中の失敗 = first(… during this).時刻` (not `after this.開始
+  within 1min`). `during ROW to next` is the two together, from its start until the next begins,
+  ended or not: a column of it does not tell which.
 - `after` and `before` take a row (`after 印`, a mark; `after this`, the asking row), a time (`after
   this.開始`, a column of the asking row; `after max(終わらない.開始)`), or a time written out. Neither
   takes the time itself: `after this.開始 before this.終了` leaves out the rows written at 開始 and at

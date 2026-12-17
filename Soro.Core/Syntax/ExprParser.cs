@@ -623,14 +623,26 @@ public sealed class ExprParser
         // (`during ジョブ to next`: from when the row began until the next of its pair begins, ended or not: what
         // came after a job that ended and before the next one, which `during` stops short of and `after 開始
         // within 1min` guesses at. DESIGN.md §11.170.)
-        else if (word.Text == "during" && IsWord("to"))
+        // (`after ジョブ to next`: from when it was over until the next begins: the rest of `during ジョブ to next` after
+        // `during ジョブ`, so that the three share no moment and leave none out. Of a row that did not end there is no
+        // such time: it lasts until the next begins. What came after a job had ended, a timeout waiting for a
+        // completion that never arrived, stood in one column with what came while a job ran. Soro-Lab r55, DESIGN.md
+        // §11.281. Read as the two conditions it is: after the row, and before the next of its pair begins.)
+        bool afterToNext = false;
+        if (within == null && word.Text is "during" or "after" && IsWord("to"))
         {
             _pos++;
-            if (!IsWord("next")) throw new SyntaxException("after `during ROW to`, `next`: until the next row of the pair begins (`during this to next`, in a column of the pair); up to another row or time it is `after ROW before OTHER`");
+            if (!IsWord("next")) throw new SyntaxException($"after `{word.Text} ROW to`, `next`: until the next row of the pair begins (`{word.Text} this to next`, in a column of the pair); up to another row or time it is `after ROW before OTHER`");
             within = new TextLit("next", Cur.Start, Cur.End);
             _pos++;
+            afterToNext = word.Text == "after";
         }
-        Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
+        else if (word.Text == "after" && within != null && IsWord("to")) throw new SyntaxException("`after ROW to next` is the whole time from when the row was over until the next of its pair begins: no `within` in it (so long after it, and before the next: `after ROW within 1min and during ROW to next`)");
+        Expr than = afterToNext
+            ? new BinaryExpr("and",
+                new CallExpr("after", false, [of], null, null, [], null, word.Start, of.End),
+                new CallExpr("during", false, [of, within!], null, null, [], null, word.Start, within!.End), word.Start, within.End)
+            : new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
         where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
         // (`after 停止 within 1h and 内容 has "Started"`: the conditions go on with `and`, in any order, as with `where`.
         // The time, and the length after `within`, took the whole of what followed, `1h and 内容 has "Started"`, and
