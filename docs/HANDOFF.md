@@ -399,7 +399,7 @@
   - **答えが変わる本・読めなくなる本**: 組の集計の条件の中で別の集計が表を名指す本、`subject to` の `<`・`>`（読めなくなる）、`if` で折れる式の solve（`not linear`）、ゾーンあり・なしのログを別の表で読む本に SR228（情報）。見本（`samples/`）に当たるものは無い（全テストの見本のテストが通った）。
   - **確かめたこと**: 全テスト 2,055 件が Debug と Release で通った（`SmallThingsOfMeasuringTests` に 5 件足した）。ランダム編集の深い回 337〜342（Release、81 件 × 6 回 × 24 手、20 分）は全部一致: **次は 343 から**。実物: `soro-dev` で、シナリオの `in`、組の集計、`order by` の案内、`tasks:logs`・`tasks:logs2` の読み出し。
   - **見ていないもの**: e2e（補完の説明の文字を変えただけ: `Server.Completion.cs`）、`Check-Xlsx`（集計の対象の決め方を変えた: ピボットの条件の中の `avg(表.列)` を Excel へどう書くかは見ていない）、VS Code の画面、`ScalingProbeTests`。手引きの `tasks` の中の例は、置き換えた名前では走らせ直していない（名前を変えただけ）。
-  - **MCP サーバー（`soro`）は配置し直していない**: `tools/Deploy-Mcp.ps1` を回して `/mcp` でつなぎ直すまで、AI には古い手引き（UiPath の名前、削る前の `tasks`）と古い答えが見える。
+  - **コミットは `a6fadcd`**（push していない。未 push は `087c9b3` からの 6 つ）。**この版で MCP サーバー（`soro`）を配置し直した**（`tools/Deploy-Mcp.ps1`）: `/mcp reconnect soro` でつなぎ直すと、AI には新しい手引きと答えが見える。
   - **次の候補**: 新しい試用（r60）を、削った `tasks` で回す（Soro-Lab のセッション。文法の言い直しを消したので、`write:logs` を読まずに `tasks:logs` だけで書く回が困らないかを見る: 困るなら、指す先を読ませる 1 文を `tasks:logs` の頭に足す）。Lab の `kits/` の文に UiPath の名前や古い例があれば Lab のセッションが直す。DESIGN §11.293 の「直していないもの」。
 
 
