@@ -140,6 +140,19 @@ public class GrammarReviewTests
         Assert.Equal(["day", "month", "week", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
     }
 
+    // After the name of an end of a pair: the parts of its time, and the columns of the row at that end (DESIGN.md §11.289).
+    [Fact]
+    public async Task After_the_name_of_an_end_of_a_pair_the_columns_of_its_row_are_offered()
+    {
+        const string book = "table stamped from items\n  col stamp = datetime(bought, \"10:00:00\")\n\npair spans from stamped\n  time stamp\n  start began = stamp is not empty\n  end ended = stamp is not empty\n";
+        var offered = await CompletionAuditTests.Offered(book + "  col what = ended.");
+        Assert.Contains("at", offered);
+        Assert.Contains("bought", offered);
+        Assert.Contains("date", offered);
+        // Of a mark of its rows, at the margin.
+        Assert.Contains("bought", await CompletionAuditTests.Offered(book + "mark one = first(spans)\nvalue where = one.ended."));
+    }
+
     // Which percentile is a part of a hundred, written with %: Excel says 0.95 and numpy 95, and either, read as the other,
     // gives a value that looks right (DESIGN.md §11.99).
     [Theory]

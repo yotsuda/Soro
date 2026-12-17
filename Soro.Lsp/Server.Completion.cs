@@ -516,7 +516,7 @@ public sealed partial class Server
                 var owner = (indented ? table?.Find(dotted.Groups[1].Value) : null) ?? Source()?.Find(dotted.Groups[1].Value);
                 var holder = indented && table?.Find(dotted.Groups[1].Value) != null ? table : Source();
                 var first = owner == null || holder == null ? null : Enumerable.Range(0, Math.Min(holder.RowCount, 50)).Select(r => book!.GetCell(holder, r, owner)).FirstOrDefault(v => v is not EmptyValue);
-                return first switch
+                var parts = first switch
                 {
                     DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
                         Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3),
@@ -531,6 +531,16 @@ public sealed partial class Server
                         Item("week", 10, "its day cut at its week: the Monday it begins with, 2027-01-04", order: 8)],
                     _ => (List<object>?)null,
                 };
+                // After the name of an end of a pair (`終了.`, `途絶.後.`): the columns of the row at that end, those of the
+                // pair's source, and where it is written; after the parts of its time. DESIGN.md §11.289.
+                string end = dotted.Groups[1].Value;
+                if (book?.Tables.FirstOrDefault(t => t.Decl is { IsPair: true } d && (d.PairStart?.Name == end || d.PairEnd?.Name == end))?.Source is { } ended)
+                {
+                    parts ??= [];
+                    parts.AddRange(ended.Sayable.Where(c => Lexer.IsName(c.Name)).Select((c, i) => Item(c.Name, 5 /* field */, About(ended, c), order: 100 + i)));
+                    if (ended.Find("at") == null) parts.Add(Item("at", 5, "where the row at that end is written: Robot.log:120", order: 99));
+                }
+                return parts;
             }
             if (dotted.Success)
             {
