@@ -94,6 +94,21 @@ public class AbsentFilesTests
         Assert.Empty(there.QuoteFindings());
     }
 
+    // What the preview is given of such a book: every table, those of no file with their columns and no rows. (And,
+    // when SORO_CHART_OUT names a folder, written there for the preview's test page:
+    // editors/vscode/test/book-harness.html?book=data/absent-book.json.)
+    [Fact]
+    public void The_preview_has_the_tables_of_no_file_with_their_columns()
+    {
+        var wb = new Workbook(string.Format(Reading, "?") + "chart 日別の失敗 from 日別\n  kind bar\n  y 失敗数\n"
+            + "page 所見\n  ```md\n  失敗は無い {{ check count(app where 失敗) = 0 }}。\n\n  {{ 日別の失敗 }}\n\n  {{ app }}\n  ```\n", Folder());
+        var model = BookModel.Build(wb);
+        var json = System.Text.Json.JsonSerializer.Serialize(model, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        // (Names not in ASCII are written as escapes there: asked of the model.)
+        foreach (var name in new[] { "\"app\"", "\"jobs\"", "\"svc\"", "\"jobId\"", "\"timeStamp\"" }) Assert.Contains(name, json);
+        if (Environment.GetEnvironmentVariable("SORO_CHART_OUT") is { Length: > 0 } dir) File.WriteAllText(Path.Combine(dir, "absent-book.json"), json);
+    }
+
     // Without the `?` it is a mistake, said once, with the `?` to write: a pattern mistyped is not taken for no rows.
     [Fact]
     public void A_table_that_finds_no_file_is_a_mistake_said_once()

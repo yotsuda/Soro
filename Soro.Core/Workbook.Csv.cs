@@ -490,6 +490,7 @@ public sealed partial class Workbook
                 Error("SR222", (t.Decl.Written is { } written ? $"no file matches '{written}' of {Path.GetFileName(t.Decl.Home)} (looked for {full.Replace('\\', '/')})"
                     : $"no file matches '{part}' (looked in {FilesDir})")
                     + $"; where a folder may well hold no such file (a kind of log a customer did not send), the table says so by a `?` after its name, `table {t.Name}? from …`, and is one of no rows then", t.Decl.At, t.Name);
+                t.Origin = $"{string.Join(", ", parts)} (no file)";
                 WithoutFiles(t);
                 return;
             }
