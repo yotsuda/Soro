@@ -379,7 +379,7 @@ public sealed class TableDecl(string name, Statement at)
     public string[] Clocks { get; set; } = [];
     public string[] Levels { get; set; } = [];        // the columns a `format` reads as levels, `{重さ:level}`
     public string[] Times { get; set; } = [];         // those it reads as a day and a time, `{時刻:datetime}`
-    // (A log written in sections, `begin`: `<tab>begin`, and `<tab>end<tab>REGEX` for the line a section ends with. With the
+    // (A log written in sections, `start`: `<tab>start`, and `<tab>end<tab>REGEX` for the line a section ends with. With the
     // levels and the stamps, what the lines are read by. `find`: what is found in the lines of a section, a column each.)
     public string[] Sections { get; set; } = [];
     public List<(string Format, Statement At)> Finds { get; } = [];
@@ -790,7 +790,7 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public decimal? YMin { get; set; }
     /// <summary>`legend "測定値", "最小二乗直線"`: what each of the things drawn is called, in the order they are drawn.</summary>
     public List<string> Legend { get; } = [];
-    /// <summary>`bins 0.05 s` under a `kind hist`: how wide each bin is, and in what (empty: as the values are). Null: a width found from the values. DESIGN.md §11.242.</summary>
+    /// <summary>`bins 0.05s` under a `kind hist`: how wide each bin is, and in what (empty: as the values are). Null: a width found from the values. DESIGN.md §11.242.</summary>
     public decimal? Bins { get; set; }
     public string BinsUnit { get; set; } = "";
     /// <summary>`error 周期の誤差`: the columns of how far each value of `y` may be off, one for each, in that order; drawn as a bar through the point, from value − error to value + error. DESIGN.md §11.243.</summary>

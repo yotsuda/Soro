@@ -21,7 +21,7 @@ public class TwentyEighthTimeTests
     const string Head = "[Device Install Log]\n     OS Version = 10.0.26300\n\n[BeginLog]\n\n[Boot Session: 2026/09/11 10:13:26.500]\n\n";
 
     const string Book =
-        "table 節 from \"*.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
+        "table 節 from \"*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
         + "  find \"<<<  [Exit status: {状態:word}\"\n  find \"<<<  [Exit status: {_}({終了コード})\"\n  end \"<<<  [Exit status\"\n"
         + "  col 元 = stem()\n  col 種類 = leftOf(題, \" - \")\n  col 対象 = rightOf(題, \" - \")\n  col 誤り数 = matchCount(内容, \"^!!!\")\n  col 誤り = matchAll(内容, \"^!!!\\s+\\w+:\\s+(.*)$\")\n  col 長さ = len(内容)\n";
 
@@ -83,7 +83,7 @@ public class TwentyEighthTimeTests
         File.WriteAllText(Path.Combine(more, "setupapi.dev.log"), Head + string.Concat(Enumerable.Range(0, 5).Select(i => Section($"Install - {i}", i == 2 ? "FAILURE(0x00000005)" : "SUCCESS", 3))), new UTF8Encoding(false));
         var told = Inspector.Describe(Path.Combine(more, "setupapi.dev.log")).Replace("\r\n", "\n");
         Assert.Contains("is a text written in sections", told);
-        Assert.Contains("  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"", told);
+        Assert.Contains("  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"", told);
     }
 
     [Fact]
@@ -92,10 +92,10 @@ public class TwentyEighthTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), Head + Section("A", "SUCCESS", 1), new UTF8Encoding(false));
         string Wrong(string under) => string.Join("\n", new Workbook("table 節 from a.log\n" + under, dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
-        Assert.Contains("`encoding` is not written: how a file is written is told from the file", Wrong("  begin \">>>  [{題}]\"\n  encoding 932\n"));
-        Assert.Contains("`end` says where a section ends: it goes with `begin`", Wrong("  format \">>>  [{題}]\"\n  end \"<<<\"\n"));
-        Assert.Contains("a `find` names what it finds, a column in braces", Wrong("  begin \">>>  [{題}]\"\n  find \"Section start\"\n"));
-        Assert.Contains("'題' is a column of '節' already", Wrong("  begin \">>>  [{題}]\"\n  find \"Section start {題}\"\n"));
+        Assert.Contains("`encoding` is not written: how a file is written is told from the file", Wrong("  start \">>>  [{題}]\"\n  encoding 932\n"));
+        Assert.Contains("`end` says where a section ends: it goes with `start`", Wrong("  format \">>>  [{題}]\"\n  end \"<<<\"\n"));
+        Assert.Contains("a `find` names what it finds, a column in braces", Wrong("  start \">>>  [{題}]\"\n  find \"Section start\"\n"));
+        Assert.Contains("'題' is a column of '節' already", Wrong("  start \">>>  [{題}]\"\n  find \"Section start {題}\"\n"));
     }
 
     [Fact]

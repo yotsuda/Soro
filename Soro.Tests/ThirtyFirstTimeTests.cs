@@ -17,7 +17,7 @@ public class ThirtyFirstTimeTests
         + $"<<<  Section end 2026/09/11 10:0{i}:0{i}.000\n<<<  [Exit status: {(i == 4 ? "FAILURE(0x00000103)" : "SUCCESS")}]\n\n"));
 
     const string Book =
-        "table 節 from \"setupapi.dev.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
+        "table 節 from \"setupapi.dev.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
         + "  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n  level \"^!!!\" Error, \"^!\\s\" Warn\n  col 所要 = 終了 - 時刻\n  col 名 = rightOfLast(題, \"\\\")\n  col 道 = leftOfLast(題, \"\\\")\n  sort 時刻\n";
 
     static string Dir()

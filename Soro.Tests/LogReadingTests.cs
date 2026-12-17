@@ -98,7 +98,9 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(other, "Robot.log"), "2026-12-09T10:00:00+09:00 => [INFO] only\n");
         var after = new Workbook($"folder \"{other.Replace('\\', '/')}\"\n\n" + Robot, wb.BaseDir, previous: wb);
         Assert.Equal(1, after.FindTable("robot")!.RowCount);
-        Assert.Contains("`folder` is said once", string.Join("\n", new Workbook("folder a\nfolder b\n", dir).Diagnostics.Select(d => d.Message)));
+        Assert.Contains("`folder` is said once", string.Join("\n", new Workbook("folder \"a\"\nfolder \"b\"\n", dir).Diagnostics.Select(d => d.Message)));
+        // In quotes, as the folder of a name is: one written bare is told how (a name whose quotes were forgotten was a folder "logs C:/logs").
+        Assert.Contains("write the folder in quotes: folder \"logs C:/logs\" (one of several by a name before it: folder logs \"C:/logs\")", string.Join("\n", new Workbook("folder logs C:/logs\n", dir).Diagnostics.Select(d => d.Message)));
     }
 
     [Fact]

@@ -68,14 +68,14 @@ public sealed partial class Workbook
             keys.Add(c);
             writers *= values[c].Count;
         }
-        // A log written in sections (`begin`): a row is a section, and what a `find` took of it, how it ended, is no
+        // A log written in sections (`start`): a row is a section, and what a `find` took of it, how it ended, is no
         // writer of it. Who wrote is its file, when a column says that (`stem()`, `file()`, `source()`), else no one
         // apart; and its kinds are by what its first line names, its title. (`SUCCESS, setupapi.dev` and `FAILURE,
         // setupapi.dev` were two writers, each silent while the other wrote; and the kinds of 1,575 sections were two,
         // by the line of their time. DESIGN.md §11.155.)
         // (Of the table itself, the one it is made of, or the ones it puts together when all of them are so.)
-        var sectioned = new[] { t, t.Source }.FirstOrDefault(x => x != null && x.Decl.Sections.Contains("\tbegin"))?.Decl
-            ?? (t.Decl.Parts.Count > 0 && t.Decl.Parts.Select(p => p.IsFile ? null : FindTable(p.Source)).ToList() is var parts && parts.All(p => p != null && p.Decl.Sections.Contains("\tbegin")) ? parts[0]!.Decl : null);
+        var sectioned = new[] { t, t.Source }.FirstOrDefault(x => x != null && x.Decl.Sections.Contains("\tstart"))?.Decl
+            ?? (t.Decl.Parts.Count > 0 && t.Decl.Parts.Select(p => p.IsFile ? null : FindTable(p.Source)).ToList() is var parts && parts.All(p => p != null && p.Decl.Sections.Contains("\tstart")) ? parts[0]!.Decl : null);
         Column? title = sectioned?.Pattern is { } begun && PatternRows.Names(begun) is [var named, ..] ? t.Find(named) : null;
         if (sectioned != null)
         {

@@ -1618,7 +1618,7 @@ public sealed partial class Workbook
         int bound = 0;
         foreach (var sections in Tables)
         {
-            if (!sections.Decl.Sections.Contains("\tbegin") || !sections.Built || ReferenceEquals(sections, t)) continue;
+            if (!sections.Decl.Sections.Contains("\tstart") || !sections.Built || ReferenceEquals(sections, t)) continue;
             if (!sections.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) continue;
             Note(sections.Rows);
             if (Begun(sections).TryGetValue(file, out var rows))

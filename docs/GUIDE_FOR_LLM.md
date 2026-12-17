@@ -207,14 +207,14 @@ Under `table`:
 | `day fileDate()`, `day 2026-12-01` | the day of the times read as `{NAME:time}`; a time an hour or more earlier than the line before is of the next day |
 | `rest 本文` | the lines under a row go into a column of that name, not the last column |
 | `lines "REGEX"` | only the lines this finds are read; the others are left out first |
-| `begin ">>>  [{題}]"`, `find "…{時刻:datetime …}"`, `end "<<<  [Exit"` | a log written in sections of many lines, a section a row (below) |
+| `start ">>>  [{題}]"`, `find "…{時刻:datetime …}"`, `end "<<<  [Exit"` | a log written in sections of many lines, a section a row (below) |
 
 **A log written in sections** (each begins with a line of one mark and ends with a line of another,
 its time on a line inside it: Windows' device install log). `soro_inspectFile` gives it:
 
 ```
 table 節 from "setupapi*.log"
-  begin ">>>  [{題}]"
+  start ">>>  [{題}]"
   find ">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"
   find "<<<  [Exit status: {状態:word}"
   find "<<<  [Exit status: {_}({終了コード})"
@@ -224,7 +224,7 @@ table 節 from "setupapi*.log"
   sort 時刻
 ```
 
-- `begin`: the line a section begins with, written as a `format`. The lines before the first are no rows.
+- `start`: the line a section starts with, written as a `format`. The lines before the first are no rows.
   Say in it no more than every such line writes: a section it does not read is no row (SR259 says
   how many). The title whole, `[{題}]`, and its parts in columns of their own (`leftOf(題, " - ")`).
 - `find`: a column of what the first line of the section written so holds; the line may begin with
@@ -233,7 +233,7 @@ table 節 from "setupapi*.log"
   (`find "<<<  [Exit status: {状態:word}({コード})?"`: FAILURE and 0x00000103, SUCCESS and empty).
 - **A pattern is written as it is**: `\w`, `\d`, `\(` with one `\`. Nothing is doubled in a text of
   Soro (in JSON the `\` itself is, once: `"\\w"` there is `\w` here).
-- `end`: how the line a section ends with begins. What follows, to the next `begin`, is of no section.
+- `end`: how the line a section ends with begins. What follows, to the next `start`, is of no section.
 - The lines of a section are in `内容`, as what a row of any log says is (a table of several logs
   needs no line for it; `rest NAME` names another column): `内容 has "…"`, `内容 line has all (…)`,
   `matchAll(内容, "^!!!.*")`. They are read whole from the file where they are searched, however many.
@@ -327,7 +327,7 @@ trace's id) `<hex>`, what a URL asks after `?` `?…`. `shape(内容, "Status:\d
 | finding | what it says |
 |---|---|
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
-| SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows. Of sections: lines that begin as a section does and its `begin` does not read |
+| SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows. Of sections: lines that begin as a section does and its `start` does not read |
 | SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours, or one file that is not in order |
 | SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
 | SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
@@ -784,7 +784,7 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   rows are what is left of the key. A pivot spreads one value; a view shows several side by side.
 - `chart NAME from TABLE`, and under it `kind KIND`, one of `bar` (bars side by side; the kind when
   none is said), `barh` (bars lying, the names down the left: for long names, or many), `stack` (bars
-  one on another: parts of each whole), `hist` (how many rows have a value of `y` in each bin, `bins 0.05 s`
+  one on another: parts of each whole), `hist` (how many rows have a value of `y` in each bin, `bins 0.05s`
   wide; left out, a width is found), `line`, `area` (a line with what is under it filled) and `pie`
   (the parts of one whole: one `y` column, a slice for each row, no `by`; what is zero or less is left
   out). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each

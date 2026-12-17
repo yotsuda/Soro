@@ -97,6 +97,8 @@ public class ChartPlacesTests
     [InlineData("  kind scatter\n  x 濃度\n  line 回帰線\n", "SR233", "names its points too")]
     [InlineData("  kind scatter\n  line\n", "SR110", "write: line COLUMN")]
     [InlineData("  title\n", "SR110", "write: title \"WHAT IT SAYS\"")]
+    [InlineData("  title 検量線\n", "SR110", "write what it says in quotes: title \"検量線\"")]
+    [InlineData("  xlabel 濃度 / mg/L\n", "SR110", "write what it says in quotes: xlabel \"濃度 / mg/L\"")]
     public void What_cannot_be_drawn_is_said(string lines, string code, string says)
     {
         var wb = new Workbook(Curve + "chart 図 from 検量線\n" + lines, TestDirs.New());

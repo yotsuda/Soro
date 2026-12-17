@@ -539,7 +539,7 @@ public sealed partial class Workbook
                 if (SpanSeconds(d.BinsUnit) is { } from && SpanSeconds(unit) is { } to) width = said * from / to;
                 else
                 {
-                    Error("SR233", $"`bins {said} {d.BinsUnit}` is not in what '{string.Join(", ", values.Select(c => c!.Name))}' {(read.Count == 0 ? "is" : $"holds ({(unit.Length == 0 ? "numbers" : unit)})")}: write the width in that", d.At, t.Name);
+                    Error("SR233", $"`bins {said}{d.BinsUnit}` is not in what '{string.Join(", ", values.Select(c => c!.Name))}' {(read.Count == 0 ? "is" : $"holds ({(unit.Length == 0 ? "numbers" : unit)})")}: write the width in that", d.At, t.Name);
                     return null;
                 }
             }
@@ -559,7 +559,7 @@ public sealed partial class Workbook
         long count = last - first + 1;
         if (count > MostCategories)
         {
-            Error("SR233", $"bins {Normal(width)}{(unit.Length > 0 ? " " + unit : "")} wide make {count:N0} bins of '{t.Name}': a histogram has at most {MostCategories} (a wider bin: `bins {Normal(width * (count / MostCategories + 1))}{(unit.Length > 0 ? " " + unit : "")}`)", d.At, t.Name);
+            Error("SR233", $"bins {Normal(width)}{unit} wide make {count:N0} bins of '{t.Name}': a histogram has at most {MostCategories} (a wider bin: `bins {Normal(width * (count / MostCategories + 1))}{unit}`)", d.At, t.Name);
             return null;
         }
         var names = by != null ? each!.Select(e => Shown(t, e.Value, by)).ToList() : values.Select(c => c!.Name).ToList();

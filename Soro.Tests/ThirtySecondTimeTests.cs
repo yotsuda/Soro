@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Soro.Tests;
 
-/// <summary>What the 32nd trial reported (Soro-Lab r32, DESIGN.md §11.158): sections a `begin` did not read were gone without a word.</summary>
+/// <summary>What the 32nd trial reported (Soro-Lab r32, DESIGN.md §11.158): sections a `start` did not read were gone without a word.</summary>
 public class ThirtySecondTimeTests
 {
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
@@ -28,18 +28,18 @@ public class ThirtySecondTimeTests
         var dir = Dir();
         // (`{種類}` ran to the next blank: `Delete` of `Delete Device - …`, and the line was no row. 126 sections of 130
         // were gone, with no finding.) To the ` - `, blanks and all.
-        var wb = new Workbook("table s from setupapi.dev.log\n  begin \">>>  [{種類} - {対象}]\"\n" + Rest, dir);
+        var wb = new Workbook("table s from setupapi.dev.log\n  start \">>>  [{種類} - {対象}]\"\n" + Rest, dir);
         NoErrors(wb);
         Assert.Equal(["Delete Device", "Delete Device", "Device Install (Hardware initiated)", "SetupVerifyInfFile", "Delete Device"], Column(wb, "s", "種類"));
         Assert.Equal("usb\\1", Column(wb, "s", "対象")[0]);
         // The one that writes no ` - ` is no row: said, with where it is.
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR259");
         Assert.Equal(Severity.Warning, said.Severity);
-        Assert.Contains("1 line of the files of 's' begins as a section does, and is not read by its `begin` (at setupapi.dev.log:28)", said.Message);
+        Assert.Contains("1 line of the files of 's' begins as a section does, and is not read by its `start` (at setupapi.dev.log:28)", said.Message);
         Assert.Contains("`col 種類 = leftOf(題, \" - \")`", said.Message);
-        // A `begin` that reads every one of them says nothing; one that reads none says them all.
-        Assert.DoesNotContain(new Workbook("table s from setupapi.dev.log\n  begin \">>>  [{題}]\"\n" + Rest, dir).Diagnostics, d => d.Code == "SR259");
-        var none = new Workbook("table s from setupapi.dev.log\n  begin \">>>  [{種類} = {対象}]\"\n" + Rest, dir);
+        // A `start` that reads every one of them says nothing; one that reads none says them all.
+        Assert.DoesNotContain(new Workbook("table s from setupapi.dev.log\n  start \">>>  [{題}]\"\n" + Rest, dir).Diagnostics, d => d.Code == "SR259");
+        var none = new Workbook("table s from setupapi.dev.log\n  start \">>>  [{種類} = {対象}]\"\n" + Rest, dir);
         Assert.Contains("6 lines of the files of 's' begin as a section does", Assert.Single(none.Diagnostics, d => d.Code == "SR259").Message);
     }
 
@@ -47,7 +47,7 @@ public class ThirtySecondTimeTests
     public void A_code_written_in_hex_is_a_number_where_it_is_compared()
     {
         var dir = Dir();
-        const string book = "table s from setupapi.dev.log\n  begin \">>>  [{題}]\"\n" + Rest + "  col 数 = hex(コード)\n";
+        const string book = "table s from setupapi.dev.log\n  start \">>>  [{題}]\"\n" + Rest + "  col 数 = hex(コード)\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         // (As it is written, a text: what is looked for in the log. `コード = "0x00000103"`, its eight digits, was the

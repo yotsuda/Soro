@@ -119,7 +119,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | brackets after brackets, as many as the line has (`[time][writer][pid:tid][function][0x0][{guid}][type:9]`, an updater's) | `format "[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{発信}][{スレッド}][{関数}]{内容}"` for those every line writes; the rest by their place in `内容`, `col 結果 = bracket(内容, 1)`, `col 種類 = bracket(内容, 3)` (empty where a line has fewer) |
 | many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
-| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `begin ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")`; those lines as rows, `table 印行 from 節 lines "^!!!"` (its `時刻` and every column but `内容` are the section's: the line has no time of its own), and what each stands under, `col 機器 = above("Hardware Id\s*=\s*(\S+)")`: the nearest line above it in its section that the pattern finds, what its group holds (no group: what the pattern found) |
+| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `start ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")`; those lines as rows, `table 印行 from 節 lines "^!!!"` (its `時刻` and every column but `内容` are the section's: the line has no time of its own), and what each stands under, `col 機器 = above("Hardware Id\s*=\s*(\S+)")`: the nearest line above it in its section that the pattern finds, what its group holds (no group: what the pattern found) |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
 | the Windows event log | written out as CSV first (below) |
 | a line no format says | `pattern "REGEX"`, its named groups the columns |
@@ -819,7 +819,7 @@ result with its error, and what does not fit said.
    Each point with how far it may be off: `error 周期の誤差` under the chart, a column for each of `y` in
    its order, in the unit of its values (a bar through each point; a bar of a `kind bar` too). What spans
    powers of ten (a dilution series, 1 to 1000): `xlog` or `ylog`; 0 and less are not drawn there.
-   How repeated measurements of one thing spread: a `kind hist` of the column, `bins 0.01 s` (each bin
+   How repeated measurements of one thing spread: a `kind hist` of the column, `bins 0.01s` (each bin
    that wide, in the column's unit or another of time; left out, a width is found).
 7. The report to hand in: `soro_export` with `tab` (the page) and an `output` that ends in `.pdf`:
    the page printed, its charts drawn in it, by Edge or Chrome of the machine. `.html` is the same

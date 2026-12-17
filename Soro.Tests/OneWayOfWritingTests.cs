@@ -100,6 +100,27 @@ public class OneWayOfWritingTests
         Assert.Contains(line.Diagnostics, d => d.Code == "SR111" && d.Message.Contains("a line of its own under a table"));
     }
 
+    // What starts is `start` wherever it is said: the rows of a pair, the row of a run (`runStart`), and the line a
+    // section of a log starts with, which was `begin` (DESIGN.md §11.285).
+    [Fact]
+    public void A_section_of_a_log_starts_with_a_line_as_a_pair_starts_with_a_row()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "setup.log"), ">>>  [Install - a]\n  line one\n<<<  [Exit status: SUCCESS]\n>>>  [Delete - b]\n!!! bad\n<<<  [Exit status: FAILURE]\n", new UTF8Encoding(false));
+        const string head = "table 節 from setup.log\n";
+        var wb = new Workbook(head + "  start \">>>  [{題}]\"\n  end \"<<<  [Exit status\"\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(2, wb.FindTable("節")!.RowCount);
+        // (The word it was is no word of a table, and the words there are say which is.)
+        var old = Assert.Single(new Workbook(head + "  begin \">>>  [{題}]\"\n", dir).Diagnostics, d => d.Code == "SR110");
+        Assert.Contains("unknown keyword 'begin' under table", old.Message);
+        Assert.Contains("around, start, find, end, level", old.Message);
+        // (Written as a pair's, under a table that reads a file: told how each is written. Under a table of the book it
+        // is a pair's alone.)
+        Assert.Contains(new Workbook(head + "  start 開始 = 題 has \"Install\"\n", dir).Diagnostics, d => d.Message.Contains("write the line a section starts with in quotes") && d.Message.Contains("pair NAME from TABLE"));
+        Assert.Contains(new Workbook(head + "  start \">>>  [{題}]\"\ntable 写し from 節\n  start \">>>\"\n", dir).Diagnostics, d => d.Message.Contains("'start' belongs under pair"));
+    }
+
     [Fact]
     public void An_order_is_said_as_it_goes_or_turned_around_and_never_as_asc()
     {

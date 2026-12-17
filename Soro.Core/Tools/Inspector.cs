@@ -98,7 +98,7 @@ public static class Inspector
     // can be written from them. (DESIGN.md §11.100: a `.log` was said to hold no rows of JSON, and nothing more.)
     // A log written in sections: lines that begin with a mark of three signs or more (`>>>`), each followed in time by
     // lines that begin with another (`<<<`), and a time on some of them. The start of a table that reads a section as
-    // a row: `begin`, a `find` for each time, `end`. Null: it is not written so. (Windows' device install log,
+    // a row: `start`, a `find` for each time, `end`. Null: it is not written so. (Windows' device install log,
     // setupapi: "no time at the start of its lines" was all that was said of it. DESIGN.md §11.154.)
     // How a file is written, when it is not UTF-8: said, so that what was told of it is seen (and a file read wrongly is
     // known for one). DESIGN.md §11.154.
@@ -138,7 +138,7 @@ public static class Inspector
         var draft = new List<string>();
         var bracket = Regex.Match(begins[0], @"^(\S+\s+)\[.*\]$");
         bool titled = bracket.Success && begins.Count(b => Regex.IsMatch(b, @"^\S+\s+\[.*\]$")) * 10 >= begins.Count * 9;
-        draft.Add(titled ? $"  begin \"{Said(bracket.Groups[1].Value)}[{{題}}]\"" : $"  begin \"{Said(Regex.Match(begins[0], @"^\S+\s+").Value)}{{題:text}}\"");
+        draft.Add(titled ? $"  start \"{Said(bracket.Groups[1].Value)}[{{題}}]\"" : $"  start \"{Said(Regex.Match(begins[0], @"^\S+\s+").Value)}{{題:text}}\"");
         // A time on a line of each sign: what stands before it, and how it is written.
         var stamp = new Regex(@"(\d{4})([-/.])\d{2}\2\d{2}([ T])\d{2}:\d{2}:\d{2}(?:([.,])(\d{1,7}))?");
         foreach (var (sign, name) in new[] { (open, "時刻"), (close, "終了") })
@@ -188,7 +188,7 @@ public static class Inspector
         if (Sections(path) is { } sections)
         {
             var written = new StringBuilder();
-            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `begin` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column 内容.{Written(path)}");
+            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `start` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column 内容.{Written(path)}");
             written.AppendLine();
             written.AppendLine("Its first lines:");
             foreach (var line in PatternRows.AllLines(path).Take(14).Select(Workbook.WithoutSecrets)) written.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
@@ -547,7 +547,7 @@ public static class Inspector
         // (Logs of sections are alike when they begin and end alike: what else is said of each, a code some write, a
         // mark some lines begin with, is of the lines looked at, and the fullest of them is said of all.)
         string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))
-            .Where(l => !Regex.IsMatch(start, "^\\s*begin \"", RegexOptions.Multiline) || Regex.IsMatch(l, "^\\s*(?:begin|end) \""))));
+            .Where(l => !Regex.IsMatch(start, "^\\s*start \"", RegexOptions.Multiline) || Regex.IsMatch(l, "^\\s*(?:start|end) \""))));
         // (Those of one folder a table reads alike, all at once: the pattern is what their names have alike, at the start
         // and at the end. When that finds a file of another kind there, they stay tables of their own.)
         foreach (var alike in kinds.Where(k => Bare(k.Start).Length > 0).GroupBy(k => (k.Dir, Bare(k.Start))).Where(g => g.Count() > 1).ToList())
@@ -686,7 +686,7 @@ public static class Inspector
                     Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, typed);
             }
             // (Of sections: by the first time a `find` takes, and what they say is their lines.)
-            if (Regex.IsMatch(start, "^\\s*begin \"", RegexOptions.Multiline))
+            if (Regex.IsMatch(start, "^\\s*start \"", RegexOptions.Multiline))
                 return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, Regex.IsMatch(start, "^\\s*level \"", RegexOptions.Multiline) ? "重さ" : null, "内容", true);
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
             // (Or the first of numbers counted from 1970, which its line in the start makes times.)
@@ -738,7 +738,7 @@ public static class Inspector
                 book.AppendLine("  // 内容 is the line's. Every other column is of the section the line is in: its 時刻 is when the section began, not when the line was written.");
                 // (With what stands above these lines in these files: the example was `Device: (\S+)` for every log, of no
                 // line of this one, and the pattern was guessed, `(?:Driver|INF|Device|…)[^:]*:\s*(\S.*)`. DESIGN.md §11.164.)
-                var above = LabelsAbove(k.Files, marked.Groups[1].Value, Regex.Match(k.Start, "^\\s*begin \"([^\"{]*)", RegexOptions.Multiline).Groups[1].Value);
+                var above = LabelsAbove(k.Files, marked.Groups[1].Value, Regex.Match(k.Start, "^\\s*start \"([^\"{]*)", RegexOptions.Multiline).Groups[1].Value);
                 book.AppendLine(above.Count == 0
                     ? "  // What a line stands under, the nearest line above it in its section that a pattern finds: col 装置 = above(\"Device: (\\S+)\") (what the group holds)"
                     : $"  // What a line stands under, the nearest line above it in its section that a pattern finds: col 上 = above(\"{above[0].Label}: (.*)\") (what the group holds). Above these lines, in their sections, stand: "

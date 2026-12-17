@@ -10,6 +10,13 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **Four more things are written one way** (a book that wrote the other is told the one): the line a
+  section of a log starts with is `start "…"`, as a pair's rows `start` and a run has its `runStart` (it was `begin`);
+  what a chart says of itself is in quotes, `title "検量線"`, `xlabel "濃度 / mg/L"`, `ylabel "…"` (read bare too
+  before, the quotes of one way the text of the other); a `folder` is in quotes, with a name before it or without
+  (`folder logs C:/logs`, the quotes forgotten, was one folder of that whole name); and the width of a histogram's
+  bins has its unit right after the number, `bins 0.05s`, as a number is written anywhere (`bins 0.05 s` was read
+  there alone).
 - `[books]` **One way to write four things** (a book that wrote the other is told the one):
   what an aggregate takes last comes after all that is said of its rows, then a comma:
   `percentile(所要 where 種別 = "x" by 発信, 95%)` (was `percentile(所要, 95% where …)`), `all(T where … by 月, CONDITION)`,

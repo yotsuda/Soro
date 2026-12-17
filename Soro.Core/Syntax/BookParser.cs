@@ -136,7 +136,7 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "start", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
     internal static readonly string[] CompareWords = ["except", "same", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note"];
@@ -275,9 +275,9 @@ public static partial class BookParser
             // and made what its type says. Before the columns the book writes, which may read them.
             foreach (var t in Book.Tables.Where(t => t.Sections.Length > 0 || t.Finds.Count > 0 || t.LevelBy.Count > 0))
             {
-                bool sections = t.Sections.Contains("\tbegin");
-                if (!sections && t.Sections.Length > 0) { Say(t.At, "SR110", "`end` says where a section ends: it goes with `begin`, the line a section begins with"); continue; }
-                if (t.Pattern == null) { Say(t.Finds.Count > 0 ? t.Finds[0].At : t.LevelAt!, "SR110", "`find` and `level` read the lines under a row of a text: they go with `begin` (or `format` or `pattern`)"); continue; }
+                bool sections = t.Sections.Contains("\tstart");
+                if (!sections && t.Sections.Length > 0) { Say(t.At, "SR110", "`end` says where a section ends: it goes with `start`, the line a section begins with"); continue; }
+                if (t.Pattern == null) { Say(t.Finds.Count > 0 ? t.Finds[0].At : t.LevelAt!, "SR110", "`find` and `level` read the lines under a row of a text: they go with `start` (or `format` or `pattern`)"); continue; }
                 if (sections) t.Rest ??= PatternRows.Names(t.Pattern).Contains("内容") ? "本文" : "内容";
                 string under = t.Rest ?? PatternRows.Names(t.Pattern)[^1];
                 int at = 0;
@@ -363,7 +363,7 @@ public static partial class BookParser
                 if (of?.SourceFile == null || of.Pattern == null || of.LinesOf != null)
                 {
                     Say(t.At, "SR110", of == null ? $"'{t.LinesOf}' is no table of the book: `from TABLE lines \"PATTERN\"` is the lines inside the rows of a table that reads a text file"
-                        : $"'{t.LinesOf}' reads no text file by a `begin`, `format` or `pattern`: `from TABLE lines \"PATTERN\"` is the lines inside the rows of a table that does (the sections of a log)");
+                        : $"'{t.LinesOf}' reads no text file by a `start`, `format` or `pattern`: `from TABLE lines \"PATTERN\"` is the lines inside the rows of a table that does (the sections of a log)");
                     (t.SourceFile, t.Pattern, t.Lines) = (null, null, null);
                     continue;
                 }
@@ -695,11 +695,15 @@ public static partial class BookParser
                             if (rest.Trim().Length == 0) throw new SyntaxException("write: fit NAME (the fit whose line a scatter draws through its points: `fit NAME from TABLE` at the margin, with `y` and `x` under it)");
                             chart.Fits.AddRange(rest.Split(',').Select(n => RequireName(n.Trim())).ToList());
                             break;
+                        // (In quotes, as every text a line says beside its word is: `legend`, `times`, a check's label. Written
+                        // bare it was read too, the quotes of one way the text of the other. DESIGN.md §11.285.)
                         case "title" or "xlabel" or "ylabel":
                         {
                             string said = rest.Trim();
-                            if (said.Length >= 2 && said[0] == '"' && said[^1] == '"') said = said[1..^1].Replace("\"\"", "\"");
-                            if (said.Length == 0) throw new SyntaxException($"write: {keyword} \"WHAT IT SAYS\"");
+                            if (said.Trim('"').Trim().Length == 0) throw new SyntaxException($"write: {keyword} \"WHAT IT SAYS\"");
+                            if (said.Length < 2 || said[0] != '"' || said[^1] != '"' || said[1..^1].Replace("\"\"", "").Contains('"'))
+                                throw new SyntaxException($"write what it says in quotes: {keyword} \"{said.Trim('"').Replace("\"", "\"\"")}\"");
+                            said = said[1..^1].Replace("\"\"", "\"");
                             if (keyword == "title") chart.Title = said; else if (keyword == "xlabel") chart.XLabel = said; else chart.YLabel = said;
                             break;
                         }
@@ -725,13 +729,16 @@ public static partial class BookParser
                         // (How wide each bin of a histogram is: a number, and its unit when it has one. DESIGN.md §11.242.)
                         case "bins":
                         {
-                            const string how = "write: bins WIDTH (how wide each bin of a `kind hist` is, in what its values are: bins 0.05 s, bins 100ms, bins 5)";
+                            const string how = "write: bins WIDTH (how wide each bin of a `kind hist` is, in what its values are: bins 0.05s, bins 100ms, bins 5)";
                             if (chart.Bins != null) throw new SyntaxException("a histogram has one width of bin: write `bins` once");
-                            var m = System.Text.RegularExpressions.Regex.Match(rest.Trim(), @"^(\d+(?:\.\d+)?)\s*(\S.*)?$");
+                            var m = System.Text.RegularExpressions.Regex.Match(rest.Trim(), @"^(\d+(?:\.\d+)?)(\s*)(\S.*)?$");
                             if (!m.Success || !decimal.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var width) || width <= 0)
                                 throw new SyntaxException(how);
-                            string unit = m.Groups[2].Success ? m.Groups[2].Value.Trim() : "";
+                            string unit = m.Groups[3].Success ? m.Groups[3].Value.Trim() : "";
                             if (unit.Length > 0 && !Unit.TryParse(unit, out _)) throw new SyntaxException($"'{unit}' is not a unit: {how}");
+                            // (The unit right after the number, as a number is written anywhere: `bins 0.05 s` was read too,
+                            // alone of all the places a number stands with its unit. DESIGN.md §11.285.)
+                            if (unit.Length > 0 && m.Groups[2].Length > 0) throw new SyntaxException($"a unit stands right after its number, as in a formula: bins {m.Groups[1].Value}{unit}");
                             chart.Bins = width;
                             chart.BinsUnit = unit.Length > 0 && Unit.TryParse(unit, out var said) ? said.ToString() : "";
                             break;
@@ -909,7 +916,12 @@ public static partial class BookParser
                         return null;
                     }
                     if (book.Folder != null) throw new SyntaxException("`folder` is said once for a book without a name (the folder of the files whose paths are not whole); any other by a name of its own: folder logs \"C:/logs\", and table NAME from logs \"*.log\"");
-                    var folder = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : rest;
+                    // (In quotes, as the folder of a name is and the book of a `use`: written bare, `folder logs C:/logs`, a
+                    // name whose quotes were forgotten, was the one folder "logs C:/logs". DESIGN.md §11.285.)
+                    if (rest.Length < 2 || rest[0] != '"' || rest[^1] != '"' || rest.IndexOf('"', 1) != rest.Length - 1)
+                        throw new SyntaxException(rest.Trim('"').Trim().Length == 0 ? "write the folder the files are in: folder \"C:/logs\""
+                            : $"write the folder in quotes: folder \"{rest.Trim('"')}\" (one of several by a name before it: folder logs \"C:/logs\")");
+                    var folder = rest[1..^1].Trim();
                     if (folder.Length == 0) throw new SyntaxException("write the folder the files are in: folder \"C:/logs\"");
                     book.Folder = folder;
                     return null;
@@ -1264,8 +1276,8 @@ public static partial class BookParser
                 table.PairTime = RequireColumn(rest);
                 return null;
             }
-            // (`end "…"` under a table that reads a file: the line a section ends with, see `begin`.)
-            else if (keyword is "start" or "end" or "time" or "by" && !(keyword == "end" && table.SourceFile != null && !table.IsPivot))
+            // (`start "…"`, `end "…"` under a table that reads a file: the lines a section starts and ends with, below.)
+            else if (keyword is "start" or "end" or "time" or "by" && !(keyword is "start" or "end" && table.SourceFile != null && !table.IsPivot))
                 throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
 
             switch (keyword)
@@ -1589,17 +1601,17 @@ public static partial class BookParser
                     table.DayAt = s;
                     return null;
                 }
-                // A log written in sections, each of many lines: `begin "FORMAT"` the line a section begins with (its columns
+                // A log written in sections, each of many lines: `start "FORMAT"` the line a section begins with (its columns
                 // as a format's), `find "FORMAT"` what is found in the lines of a section (a column each, of the first line
                 // written so), `end "FORMAT"` the line it ends with (what follows, to the next that begins, is of no
                 // section). The lines of a section are in `内容`, or the column `rest` names. DESIGN.md §11.154, §11.156.
-                case "begin":
+                case "start":
                 {
-                    if (table.SourceFile == null) throw new SyntaxException("`begin` says the line a section of a text file begins with: it stands under `table NAME from FILE.log`");
-                    if (table.Pattern != null) throw new SyntaxException("a text is read by one `format`, `pattern` or `begin`");
-                    if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `begin`, not both");
+                    if (table.SourceFile == null) throw new SyntaxException("`start` says the line a section of a text file begins with: it stands under `table NAME from FILE.log`");
+                    if (table.Pattern != null) throw new SyntaxException("a text is read by one `format`, `pattern` or `start`");
+                    if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `start`, not both");
                     var text = rest.Trim();
-                    if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the line a section begins with in quotes, as a format: begin \">>>  [{題}]\"");
+                    if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the line a section starts with in quotes, as a format: start \">>>  [{題}]\" (the rows that start and end something are a pair's: `pair NAME from TABLE`, with `start NAME = CONDITION` under it)");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
                     table.Clocks = PatternRows.Clocks(text[1..^1]);
                     table.Levels = PatternRows.Levels(text[1..^1]);
@@ -1607,12 +1619,12 @@ public static partial class BookParser
                     table.Stamps = PatternRows.Stamps(text[1..^1]);
                     // (How such a line begins, before its first column: a line that begins so and is not read is said.)
                     string before = text[1..^1].Split('{')[0].TrimEnd();
-                    table.Sections = before.Length >= 2 ? ["\tbegin", "\tmark\t" + PatternRows.LineBegins(before), .. table.Sections] : ["\tbegin", .. table.Sections];
+                    table.Sections = before.Length >= 2 ? ["\tstart", "\tmark\t" + PatternRows.LineBegins(before), .. table.Sections] : ["\tstart", .. table.Sections];
                     return null;
                 }
                 case "end":
                 {
-                    if (table.SourceFile == null) throw new SyntaxException("`end` says the line a section of a text file ends with: it stands under `table NAME from FILE.log`, with `begin`");
+                    if (table.SourceFile == null) throw new SyntaxException("`end` says the line a section of a text file ends with: it stands under `table NAME from FILE.log`, with `start`");
                     if (table.Sections.Any(x => x.StartsWith("\tend\t", StringComparison.Ordinal))) throw new SyntaxException("`end` is said once for a table: the line a section ends with");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write how the line a section ends with begins, in quotes: end \"<<<  [Exit status\"");
@@ -1624,7 +1636,7 @@ public static partial class BookParser
                     // `level "^!!!" Error, "^!\s" Warn`: how grave a row of many lines is, by the lines it holds: the first
                     // written that finds a line, else Info. A column 重さ, as the rows of other logs have one: a section
                     // that ends well with lines of `!!!` in it is found by `重さ = "Error"`. DESIGN.md §11.157.
-                    if (table.SourceFile == null) throw new SyntaxException("`level` says how grave a row is by the lines it holds: it stands under `table NAME from FILE.log`, with `begin` (or `format` or `pattern`)");
+                    if (table.SourceFile == null) throw new SyntaxException("`level` says how grave a row is by the lines it holds: it stands under `table NAME from FILE.log`, with `start` (or `format` or `pattern`)");
                     if (table.LevelBy.Count > 0) throw new SyntaxException("`level` is said once for a table, the gravest first: level \"^!!!\" Error, \"^!\\s\" Warn");
                     var said = System.Text.RegularExpressions.Regex.Matches(rest, "\\G\\s*\"((?:[^\"]|\"\")*)\"\\s+([A-Za-z]+)\\s*(?:,|$)");
                     if (said.Count == 0 || said.Sum(m => m.Length) < rest.Length)
@@ -1642,7 +1654,7 @@ public static partial class BookParser
                 }
                 case "find":
                 {
-                    if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from FILE.log`, with `begin` (or `format` or `pattern`)");
+                    if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from FILE.log`, with `start` (or `format` or `pattern`)");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the line to find in quotes, as a format, its columns in braces: find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
                     // (Read here, so that what is wrong with it is said at its line.)

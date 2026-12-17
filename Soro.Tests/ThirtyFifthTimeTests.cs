@@ -82,7 +82,7 @@ public class ThirtyFifthTimeTests
     }
 
     const string Sections =
-        "table 節 from \"setupapi.dev*.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n  col 元 = series()\n  sort 時刻\n";
+        "table 節 from \"setupapi.dev*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n  col 元 = series()\n  sort 時刻\n";
 
     [Fact]
     public void An_overview_of_sections_says_on_how_many_days_and_a_pattern_of_several_ways_how_many_each_finds()

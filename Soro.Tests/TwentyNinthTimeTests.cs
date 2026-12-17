@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Soro.Tests;
 
-/// <summary>What the 29th trial reported (Soro-Lab r29, DESIGN.md §11.155): the first to read a log of sections by `begin` and `find`.</summary>
+/// <summary>What the 29th trial reported (Soro-Lab r29, DESIGN.md §11.155): the first to read a log of sections by `start` and `find`.</summary>
 public class TwentyNinthTimeTests
 {
     static readonly Encoding Sjis = CodePagesEncodingProvider.Instance.GetEncoding(932)!;
@@ -18,7 +18,7 @@ public class TwentyNinthTimeTests
         + $"<<<  Section end 2026/09/11 10:25:41.826\n<<<  [Exit status: {status}]\n\n";
 
     const string Book =
-        "table 節 from \"*.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
+        "table 節 from \"*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
         + "  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n  col 元 = stem()\n";
 
     static string Logs(Encoding encoding, int lines = 3)

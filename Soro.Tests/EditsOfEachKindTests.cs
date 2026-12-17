@@ -849,12 +849,12 @@ public class EditsOfEachKindTests
     public void The_line_a_section_begins_with_and_the_line_it_ends_with(string how) =>
         new Edited(how, """
             table 節 from setup.log
-              begin ">>>  [{題}]"
+              start ">>>  [{題}]"
               end "<<<  [Exit"
               col 行数 = lineCount()
             value 節の数 = count(節)
             """, ("setup.log", ">>>  [A]\none\n###  [B]\ntwo\n<<<  [Exit status: 0]\nbetween\n===  [Done]\n>>>  [C]\nthree\n<<<  [Exit status: 1]\n")).Clean()
-            .Book("begin \">>>  [{題}]\"", "begin \"###  [{題}]\"")
+            .Book("start \">>>  [{題}]\"", "start \"###  [{題}]\"")
             .Book("end \"<<<  [Exit\"", "end \"===  [Done\"")
             .Book("  end \"===  [Done\"\n", "")
             .Back();

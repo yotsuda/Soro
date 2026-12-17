@@ -20,7 +20,7 @@ public class ThirtyThirdTimeTests
         "<<<  [Exit status: FAILURE(0x00000005)]\n\n";
 
     const string Sections =
-        "table 節 from \"setupapi.dev*.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n"
+        "table 節 from \"setupapi.dev*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n"
         + "  level \"^!!!\" Error\n  col 元 = series()\n  sort 時刻\n";
 
     static string Dir()
@@ -56,7 +56,7 @@ public class ThirtyThirdTimeTests
         string Wrong(string under) => string.Join("\n", new Workbook(Sections + under, dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
         Assert.Contains("'無い' is no table of the book", Wrong("table 行 from 無い lines \"^!\"\n"));
         Assert.Contains("the pattern of `lines` cannot be read", Wrong("table 行 from 節 lines \"^(!\"\n"));
-        Assert.Contains("reads no text file by a `begin`, `format` or `pattern`", Wrong("table 表 from 節\ntable 行 from 表 lines \"^!\"\n"));
+        Assert.Contains("reads no text file by a `start`, `format` or `pattern`", Wrong("table 表 from 節\ntable 行 from 表 lines \"^!\"\n"));
     }
 
     [Fact]

@@ -10213,3 +10213,36 @@ Soro-Lab の `trials/r55_20261217`（`tasks:logs`・`tasks:logs2` だけ、以�
 
 **確かめたこと**: `OneWayOfWritingTests` 4 件、全テスト 1,977 件が Debug と Release で通った。`ScalingProbeTests` に `around before and after` の 1 行（いつもの 4,000 行の回で通る）。
 
+### 11.285 行の文法をコードの側から: 節の `start`、引用符で書く文字、数のすぐ後ろの単位（2026-12-17）
+
+利用者（6 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい」。§11.284 が「まだ見ていない所」と残した `BookParser`（行の文法）を、行の言葉の枝を頭から読んで見た（余白・表・ピボット・対・compare・fit・図・view・solve・scenario・test、表の頭、`mark`・`check`）。問いの文法（`Workbook.Query`）は、部品の切り分け（`RowParts`・`AroundParts`・`MarkedParts`・`GroupParts`・`InTime`・`WholeRowQuery`）を読んだ。拾ったのは「同じことを言う語が 2 つ」「同じ行が引用符あり・なしの 2 通りに読める」「数と単位の書き方がそこだけ違う」。
+
+**決まり 1: 始まるものは、どこでも `start`**。対は `start 開始 = 条件`・`end 終了 = 条件`、走りは `runStart`・`runEnd` なのに、節で書かれたログだけ `begin "…"`・`end "…"` だった。`start "…"` に置き換えた（`begin` は表の言葉でなくなり、「unknown keyword」が今の言葉の一覧で `start` を言う）。
+- 見分け: ファイルを読む表の下の `start`・`end` は節の行（引用符の中に format）、対の下では行の条件（`名前 = 条件`）。対は表から作るので、同じ表の下で 2 つが出会うことは無い。ファイルを読む表の下に `start 開始 = …` と書いたら、節の書き方と、対の書き方（`pair NAME from TABLE`）を言う。表から作った表の下の `start` は今までどおり「pair の下に書く」。
+- 中の印（`TableDecl.Sections` の `"\tbegin"`）も `"\tstart"` に。下書き（`Inspector`）、補完、色付け、手引き、テストを一緒に直した。
+
+**決まり 2: 行が言う文字は引用符の中**。図の `title`・`xlabel`・`ylabel` は、引用符があれば外し、無ければそのまま読んでいた（引用符が、片方の書き方では文法、もう片方では文字）。`legend "…", "…"`・`times "…"`・`spans "…"`・check のラベル・`exclude … "訳"` と同じく、引用符つきだけにした。裸は断って、引用符つきの形を言う。
+- 行そのものが文である `book`・`note`・`test` は今までどおり行の終わりまで（引用符を書けば、それも文字）。
+- **`folder` も引用符つきだけ**。名前つきの `folder logs "C:/logs"` は前から引用符が要ったのに、名前なしは裸でも読んだので、引用符を忘れた `folder logs C:/logs` が「`logs C:/logs` という 1 つのフォルダ」になっていた（黙って違う意味）。`use "…"` と同じ。
+- 残る裸: ファイルの名前（`from items.csv`、`except`）と場所（`mark at Robot.log:120`）。空白の無い名前は裸、あれば引用符（§11.284 の「見て、変えなかったもの」のとおり）。
+
+**決まり 3: 単位は数のすぐ後ろ**。`bins 0.05 s` だけが、数と単位の間の空白を読んでいた（手引きもその形で教えていた）。式の中の数（`400万円`・`10cm`・`5min`）、`every 5min`・`gap 5min`・`within 30s` と同じく `bins 0.05s`。空白つきは断って、詰めた形を言う。SR233 の文面の `bins 5 cm` も `bins 5cm` に。
+
+**読めなくなる本**: 節の `begin "…"`、裸の `title 検量線`・`xlabel …`・`ylabel …`、裸の `folder C:/logs`、`bins 0.05 s`。どれも断りの文が今の書き方を言う。答えが黙って変わる本は無い。見本（`samples/`）に当たる行は無かった。
+
+**見て、変えなかったもの**（次に揃えようとする前に読む。§11.284 の同じ題の続き）:
+- `in` の 3 つの意味（`重さ in ("Error", "Warn")`、`長さ in m`、ページの `{{ g in シナリオ }}`）: 後ろに来るもの（括弧、単位、シナリオの名前）で決まる。ページの `in 名前` は、その名前のシナリオがあるときだけシナリオ（`Workbook.Query.cs` の `inScenario`）。シナリオに単位と同じ名前（`m`・`min`）を付けた本でだけ `{{ L in m }}` がシナリオになる。`in scenario 名前` と書かせる案は、道具の引数 `in` と形が離れる。名前の付け方の話として残した。
+- 対の `gap 前 to 後 over usual` と走りの `runs(時刻 gap usual)`: 対では `gap` が行の言葉で、後ろに列の名前 2 つが来るので、境の前に `over` が要る。走りでは `gap` の後ろが境だけ。
+- 問いの `表 marked 5`（前後 5 行）と `表 at FILE:LINE context 25`（1 つの行の中の、その行の前後 25 行）: 数えるものが違う（表の行と、ファイルの行）。`around` に行数の形（`around 印 5`）は無い: 時のまわりを行数で言う問いは `marked 5` に印を付けて尋ねる。`within 5 rows` に揃える案は、集計の `around … within` にも行数を入れることになり、借金（時の速い道に行数の枝）が先に立つ。
+- `lines "…"` が、ファイルを読む表では下の行、表の行の中の行では頭（`table 印行 from 節 lines "^!!!"`）: 後ろは「何から読むか」の一部（節の表の行の中の行）で、下の行の `lines` は「読んだファイルのどの行か」。手引きの「`lines "PATTERN"` はいつも、そのパターンが見つける行」のとおり。
+- 名前つきの check（`check 名前 "ラベル" 式`）に `=` が無いこと: `check 残高 = 0` は「残高が 0」なので、`名前 = 式` の形は取れない。名前はラベルと一緒にだけ書ける。
+- check のラベルは前（`check "ラベル" 式`）、`exclude` の訳は後ろ（`exclude 列 where 条件 "訳"`）: ラベルは長い式の前で何の主張かを言い、訳は「除く、なぜなら」の順。
+- `mask secrets` の `secrets`（列の名前と並ぶ語）、`level "…" Error`（裸の重さ）、`weekend sat, sun`、`through origin`、`subject to`: 行の言葉の後ろの決まった語。
+- fit の `NAME.at(X)`・`NAME.xAt(Y)` と、行の `.at`（場所）: fit は呼び出し（括弧）で、行の `.at` は括弧なし。fit の名前と行の名前は別のもの。
+- 関数の名前の綴り（`countn`・`stdevp`・`varp`・`cumsum`・`log10` は Excel などの名前のまま、ほかは `countDistinct`・`firstLine` の形）。
+- 図の `by`（1 つ）と fit・対の `by`（いくつも）、view とピボットの `across`。
+
+**問いの文法で見たこと**: 並び（表、`col`、`show`、`where`、`by`、`having`、`sort`、`top`、`as`）と、時の節（`after`・`before`・`during`・`at`: `where` と並べてどの順でも）、`around`・`marked`（`by` の前か終わり）は、1 通りずつ。`show` と `where` は `by` の前でどちらが先でも読む（§11.113 が決めた、読み方は 1 つ）。直すものは見つけなかった。
+
+**確かめたこと**: `OneWayOfWritingTests` に 1 件（節の `start`、古い語の断り、対の書き方との取り違え）、`ChartPlacesTests` に 2 行、`ChartHistTests`・`LogReadingTests` に 1 行ずつ。全テストは HANDOFF の「いま」。
+

@@ -51,7 +51,7 @@ public class ThirtiethTimeTests
     public void One_line_of_a_section_holds_all_that_is_asked_or_the_section_does()
     {
         var dir = Folder();
-        const string book = "table 節 from \"setupapi.app.log\"\n  begin \">>>  [{題}]\"\n  end \"<<<  [Exit status\"\n";
+        const string book = "table 節 from \"setupapi.app.log\"\n  start \">>>  [{題}]\"\n  end \"<<<  [Exit status\"\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         // (Two sections name the device and the failure; in one of them, on lines of their own.)
@@ -70,7 +70,7 @@ public class ThirtiethTimeTests
         var dir = Folder();
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-09-11 10:25:40 [INFO] started\n2026-09-11 10:25:42 [ERROR] failed\n");
         // (A table of them all needs no line to say which column is which.)
-        const string book = "table 節 from \"setupapi.app.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  end \"<<<  [Exit status\"\n"
+        const string book = "table 節 from \"setupapi.app.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  end \"<<<  [Exit status\"\n"
             + "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n"
             + "table 全体 from 節, app\n  col 元 = source()\n  col 時刻\n  col 内容\n  sort 時刻\n";
         var wb = new Workbook(book, dir);
@@ -78,7 +78,7 @@ public class ThirtiethTimeTests
         Assert.Equal(7, wb.FindTable("全体")!.RowCount);
         Assert.Contains("=> 3", Asked(wb, book, "count(全体 where 内容 has \"failed\")"));
         // Where the line a section begins with names a column so, its lines are in 本文.
-        var named = new Workbook("table 節 from \"setupapi.app.log\"\n  begin \">>>  [{内容}]\"\n", dir);
+        var named = new Workbook("table 節 from \"setupapi.app.log\"\n  start \">>>  [{内容}]\"\n", dir);
         Assert.NotNull(named.FindTable("節")!.Find("本文"));
     }
 
@@ -102,7 +102,7 @@ public class ThirtiethTimeTests
     public void An_overview_of_tables_of_sections_put_together_is_of_sections()
     {
         var dir = Folder();
-        const string one = "  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n";
+        const string one = "  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n";
         string book = "table a from \"setupapi.app.log\"\n" + one + "table d from \"setupapi.dev*.log\"\n" + one + "table 全体 from a, d\n  col 元 = source()\n  col 時刻\n  col 題\n  col 状態\n  col 内容\n  sort 時刻\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);

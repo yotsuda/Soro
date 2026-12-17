@@ -612,7 +612,7 @@ public static partial class PatternRows
     // of those how many begin each way, with the first of each (its line in the piece, from 1); and how its first row
     // begins (-1: it has none).
     // (`mark`: of a log of sections, how the line a section begins with begins, `>>>  [`. A line that begins so and is
-    // no row is one the `begin` does not read: counted as the lines that begin with a time are. DESIGN.md §11.158.)
+    // no row is one the `start` does not read: counted as the lines that begin with a time are. DESIGN.md §11.158.)
     sealed class Counted(Regex? mark = null)
     {
         public long Lines, Rows, Others;
@@ -640,7 +640,7 @@ public static partial class PatternRows
         // begin so are those counted.
         public static LinesRead Together(Counted[] pieces)
         {
-            // (Of sections with no row at all, every line that begins as one would: a `begin` that reads none of them.)
+            // (Of sections with no row at all, every line that begins as one would: a `start` that reads none of them.)
             int how = pieces.FirstOrDefault(p => p.RowBegins >= 0)?.RowBegins ?? (pieces.Any(p => p.Like[3] > 0) ? 3 : 0);
             long unread = how == 0 ? 0 : pieces.Sum(p => p.Like[how]), first = 0, before = 0;
             foreach (var p in pieces)
@@ -740,9 +740,9 @@ public static partial class PatternRows
         // than once on a line (a name written twice, or a group inside a repeat): asked once, not of every row.
         readonly int[] _groups = [.. names.Select(rx.GroupNumberFromName)];
         readonly bool[] _twice = [.. names.Select(n => MayRepeat(rx.ToString(), n))];
-        // (A log written in sections, `begin` and `end`: the lines before the first section are no rows, and those after
+        // (A log written in sections, `start` and `end`: the lines before the first section are no rows, and those after
         // the line a section ends with are not of it. DESIGN.md §11.154.)
-        readonly bool _sections = levels?.Contains("\tbegin") == true;
+        readonly bool _sections = levels?.Contains("\tstart") == true;
         readonly Regex? _end = levels?.FirstOrDefault(l => l.StartsWith("\tend\t", StringComparison.Ordinal)) is { } ends ? Compiled(ends[5..]) : null;
         bool _ended;
         string[]? _row;
