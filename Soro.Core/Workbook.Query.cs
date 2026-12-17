@@ -1328,6 +1328,30 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])\d[\d,]*(?:\.\d+)?\s?(?:(?:ミリ秒|秒|分|時間|週間|か月|ヶ月)(?!目|\s?の\s?\d|割)|(?:ms|s|sec|secs|seconds?|min|mins|minutes?|h|hours?|days?|weeks?)\b)")]
     private static partial Regex LengthTyped();
 
+    // A length as a formula writes it, within what a page quotes: `30s`, `10min`, `1.5h`.
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}_.""])\d+(?:\.\d+)?(?:d|h|min|ms|s)(?![\p{L}\p{Nd}_])")]
+    private static partial Regex LengthWritten();
+
+    // How long a length typed in a page is (`30 秒`, `約 10 分` without its 約, `2 hours`, `6 日以上`); null of one that
+    // is no fixed time (か月).
+    static long? TypedTicks(string typed)
+    {
+        var m = Regex.Match(typed, @"^(\d[\d,]*(?:\.\d+)?)\s?(\p{L}+)");
+        if (!m.Success || !decimal.TryParse(m.Groups[1].Value.Replace(",", ""), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var n)) return null;
+        string word = m.Groups[2].Value;
+        decimal? seconds = word switch
+        {
+            "ミリ秒" or "ms" => 0.001m,
+            "秒" or "s" or "sec" or "secs" or "second" or "seconds" => 1m,
+            "分" or "min" or "mins" or "minute" or "minutes" => 60m,
+            "時間" or "h" or "hour" or "hours" => 3600m,
+            "day" or "days" => 86400m,
+            "週間" or "week" or "weeks" => 7 * 86400m,
+            _ => word.StartsWith('日') ? 86400m : null,
+        };
+        return seconds is { } s && n * s < 1e9m ? (long)(n * s * TimeSpan.TicksPerSecond) : null;
+    }
+
     // So many days, where the words after say that it is a length and no day of a month: `6 日以上`, `3 日後`, `2 日ぶり`
     // (not `12 月 13 日`, `13 日前後`; `3 日間` is said as a count). A heading said "6 日以上戻らなかった" over a sentence
     // that quoted the same length, and nothing said it. Soro-Lab r47, DESIGN.md §11.252.
@@ -1366,6 +1390,14 @@ public sealed partial class Workbook
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
             var measures = new List<(TextDecl Text, int Line, string[] Written)>();
+            // The lengths the page's own formulas are written with (`within 30s`, `長さ >= 10min`): the same length
+            // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
+            // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
+            var asked = new HashSet<long>();
+            foreach (var text in page.Texts)
+                foreach (Match quote in Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
+                    foreach (Match length in LengthWritten().Matches(quote.Groups[1].Value))
+                        if (TrySpan(length.Value, out var span)) asked.Add(span.Ticks);
             foreach (var text in page.Texts)
             {
                 bool block = false;
@@ -1380,7 +1412,7 @@ public sealed partial class Workbook
                     var counts = CountTyped().Matches(plain);
                     if (counts.Count > 0) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
                     // (Not the seconds of a time of day, which SR260 says: its digits stand after a colon.)
-                    Match[] lengths = [.. LengthTyped().Matches(plain).Concat(DaysTyped().Matches(plain)).OrderBy(m => m.Index)];
+                    Match[] lengths = [.. LengthTyped().Matches(plain).Concat(DaysTyped().Matches(plain)).Where(m => !(TypedTicks(m.Value) is { } ticks && asked.Contains(ticks))).OrderBy(m => m.Index)];
                     if (lengths.Length > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
                     // (Not one said already as a count or a length.)
                     if (inUnits?.Matches(plain).Where(m => !NamesARow(m) && !counts.Concat(lengths).Any(o => o.Index < m.Index + m.Length && m.Index < o.Index + o.Length)).Select(m => m.Value).ToArray() is { Length: > 0 } units)

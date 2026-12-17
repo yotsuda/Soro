@@ -9996,3 +9996,37 @@ Soro-Lab の `trials/r53_20261217`（opus-5-5、`tasks:logs`・`tasks:logs2` だ
 - **触るときの注意**: `Remember` の覚えを使い回す所は、必ず `Recall(known)` を通してから `known.Made` を読む。通さずに読むと、探している間の仮の答えを読みうる。
 - エディタで打っている利用者の本でも、時刻の列が無い表で `after`・`before` を使う列と、それを集計する列があると、開き直したときだけ SR305 が出えた（どちらも誤りの本なので、答えが正しく出る本には当たらない）。
 
+
+
+### 11.278 overview の「ほかが黙っている間だけ書かれた行」を、貼れる塊で言う（2026-12-17、実物のログを AI なしの入口から）
+
+最優先の筋（§11.274: テクサポのエンジニアに勧められる形）で、実物の製品のログ（`F:\tmp\Logs`、25 ファイル・48 MB）を、AI なしの入口から Release の `soro` で通した: `inspect` → `new`（5 秒、8 表、`全体 overview`）→ 問い（`around`、`where … show count() by`）→ overview が言う `pair 沈黙`・`mark 途絶 = largest(…)` → ピボットと check → ページ → 書き出し（md・html・docx・pdf、`--evidence --sources`）。断られた所は、ページの文を ` ```md ` で囲まなかった 1 回だけ（SR110 が書き方を言う）。
+
+引っかかったのは 1 か所。overview の「Written only while another was silent」は、見つけたことを本に残す書き方を散文で言っていた（「a pivot of when the other wrote (`where` its rows, `rows 区間 = runs(時刻 gap SPAN)`), under it `col n = count(全体 where … during this)`」）。すぐ下の沈黙は貼れる塊（`pair 沈黙 from …`）なのに、こちらは `where …` と `SPAN` を自分で埋める。AI は手引きを読んで埋めるが、AI のいない人には名前の一覧と散文しかない。埋めて書いたピボットも `区間 1, 2` と数だけで、いつの稼働かが見えなかった。
+
+- **決まり**: 見つけたもののうち最初の 1 つ（行の多いもの）を、そのまま貼れる塊で言う。
+
+  ```
+  pivot 稼働 from 全体
+    where 元 = "robot" and 発信 = "UiPath.Service.UserHost"
+    rows 区間 = runs(時刻 gap 10min)
+    col 最初 = min(時刻)
+    col 最後 = max(時刻)
+    col その間 = count(全体 where 元 = "robot" and 発信 = "UiPath.RobotJS.UserHost" and shape(firstLine(内容)) = "System.TimeoutException: Connect timed out." during this)
+  check sum(稼働.その間) = 0
+  ```
+
+- **塊は overview が数えたものと同じことを言う**（貼った直後に check が成り立たなければ、案内が嘘になる）。書き手の条件は、沈黙を数えた列（版を除く `writing`）の値。種類の条件は overview が種類を分けた式そのもの（`shape(firstLine(内容)) = "…"`: `has "…"` に言い換えない）。`gap` は沈黙の境（その書き手の普段の 20 倍、1 分以上）。普段が 30.0529 秒なら境は 601.058612 秒で、人は `10min` と書く: 丸めた値（5 分以上は分に、未満は秒に）と元の値の間に入る行の間隔がその書き手に 1 つも無ければ丸めた値、あれば元の値をそのまま書く。`runs` は `>=` で切り、overview も `>=` で沈黙とするので、区間は同じになる。
+- 種類の文が、見せる文と式が読む文とで違うとき（`mask secrets` が種類の中の秘密を隠した）は、塊にせず前の散文のまま（`Apart` の `Sayable`）。名前 `稼働` が本にあれば `稼働2`…。
+- **しなかったもの**: `runs(時刻 gap usual)`（対の `gap … over usual` と同じ境を `runs` でも言う文法）。境を 3 か所（overview、対、`runs`）で同じ言葉にできるが、`runs` は `cumsum`・`prev` への読み替えで、普段（中央値）を群ごとに求める新しい集計が要る。数を書いた塊で足りるかを先に見る。2 つ目以降の発見の塊（1 つ目の名前を替えれば書ける。5 つ並べると overview が長くなる）。
+- テスト: `FiftySecondTimeTests.An_overview_says_what_was_written_only_while_another_was_silent`（overview の塊を切り出してそのまま本に足し、所見なし・区間 2 つ・check が成り立つ）。実物のログでも、塊を貼った本の check は成り立った（区間 2 つ、その間 0・0）。
+
+**実物のログで見た、ほかのこと（直していない）**: 下書きの列名 `タグ2`・`タグ4`（`発信` と `版` が 1・3 番目を取るので番号が飛ぶ。注が中身を言う）。`soro check` は表を全部書くので、6 表の本で 2.9 万字（`--brief` で check と所見だけ）。LiteDB の `.db` 2 つは「Not read」と言うだけ（読むかは利用者の判断待ちのまま）。
+
+### 11.279 ページに手で書いた長さが、そのページの式の長さと同じなら言わない（SR270、2026-12-17）
+
+§11.274 が残したもの。ページに「再開の前後 30 秒の行は {{ count(全体 around 途絶.後 within 30s) }} 行」と書くと、SR270（手で書いた長さ: データに付いて動かない）が `30 秒` に出た。この 30 秒はデータから目で読んだ値ではなく、すぐ隣の式に書いた窓で、読む人に窓を伝えるには書くしかない。所見の勧め（印の差を引用する、`value 許容差` にする）も当たらない。窓を説明するページ全部に出るので、本当に目で読んだ長さ（r41 の「21 秒後」は 46 秒だった）の所見が埋もれる。
+
+- **決まり**: 手で書いた長さが、そのページの `{{ }}` の中に書かれた長さ（`30s`・`10min`・`1.5h`: 式の書き方の長さ）のどれかと等しいとき、その長さは言わない。言葉は問わない（`30 秒`・`0.5 分`・`30s`）。同じ行に限らない（文の下の行に表を引用する書き方が多い）。ページの外（本の check）の長さは見ない: `value 窓 = 1min` と `{{ 窓 }}` の勧めはそのまま。
+- 見落としうるもの: 目で読んだ長さが、たまたまページの式の長さと同じとき。言いすぎる今より害が小さい。
+- `Workbook.Query.cs` の `LengthWritten`（引用の中の長さ。文字の中 `"30s"`、名前の続き `x30s` は取らない）と `TypedTicks`（`か月` は長さが決まらないので比べない）。テスト: `FortyFirstTimeTests.A_length_of_time_typed_in_a_page_is_said` に 4 行。

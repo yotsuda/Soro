@@ -126,11 +126,17 @@ public sealed partial class Workbook
         // How often each writes, and where it was silent for long against that. A silence: twenty times the usual
         // time between its rows, and a minute at least. (Of the writers with rows enough to have a usual time.)
         var ofWriter = new Dictionary<string, List<int>>();
+        // (What its columns hold, for a condition that says it: `元 = "robot" and 発信 = "Svc"`.)
+        var valuesOf = new Dictionary<string, string[]>();
         for (int i = 0; i < rows.Count; i++)
         {
             if (times[i] == long.MinValue) continue;
             string who = writing.Count == 0 ? t.Name : string.Join(", ", writing.Select(k => GetCell(t, rows[i], k) is TextValue { S: var s } ? s : ""));
-            if (!ofWriter.TryGetValue(who, out var its)) ofWriter[who] = its = [];
+            if (!ofWriter.TryGetValue(who, out var its))
+            {
+                ofWriter[who] = its = [];
+                valuesOf[who] = [.. writing.Select(k => GetCell(t, rows[i], k) is TextValue { S: var s } ? s : "")];
+            }
             its.Add(i);
         }
         var silences = new List<(string Who, long Gap, int From, int To, long Usual)>();
@@ -193,7 +199,38 @@ public sealed partial class Workbook
                     sb.AppendLine("Written only while another was silent (not one row while it wrote, where by how often they are written some would be):");
                     foreach (var a in apart)
                         sb.AppendLine($"  `{(a.Kind.Length > 80 ? a.Kind[..80] + "…" : a.Kind)}` ({a.Who}), {a.Rows:#,0} rows: none while {a.Other} was writing ({SpanSaid(new TimeSpan(a.Meanwhile))} of the time they span)");
-                    sb.AppendLine($"Such rows may be of the other's being down, not a fault of their own. Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows 区間 = runs({time.Name} gap SPAN)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
+                    sb.AppendLine("Such rows may be of the other's being down, not a fault of their own.");
+                    // The first of them as a claim of the book, to paste: when the other wrote (its runs, cut where
+                    // it was silent as counted here), and how many rows of the kind each run holds. (It was said in
+                    // words, with `where …` and `gap SPAN` to fill in: someone with no AI beside them has the names
+                    // above and no handbook. DESIGN.md §11.278.) Where the kind as shown is not what a formula reads
+                    // (a secret hidden in it), in words as before.
+                    if (apart.FirstOrDefault(a => a.Sayable) is { Kind: not null } claim)
+                    {
+                        string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = \"{v.Replace("\"", "\"\"")}\"" : $"{k.Name} = empty"));
+                        long threshold = Math.Max(silences.First(s => s.Who == claim.Other).Usual * 20, TimeSpan.TicksPerMinute);
+                        // (The gap as one would write it, `10min` for 601.058612 s, where it cuts the runs at the same
+                        // rows: no two rows of the writer are apart by a time between the two. Else to the tick.)
+                        long unit = threshold >= 5 * TimeSpan.TicksPerMinute ? TimeSpan.TicksPerMinute : TimeSpan.TicksPerSecond;
+                        long round = (threshold + unit / 2) / unit * unit;
+                        var wrote = ofWriter[claim.Other];
+                        bool same = true;
+                        for (int k = 1; k < wrote.Count && same; k++)
+                            same = times[wrote[k]] - times[wrote[k - 1]] is var g && !(g >= Math.Min(round, threshold) && g < Math.Max(round, threshold));
+                        if (same) threshold = round;
+                        string gap = threshold % TimeSpan.TicksPerMinute == 0 ? $"{threshold / TimeSpan.TicksPerMinute}min" : (threshold / (decimal)TimeSpan.TicksPerSecond).ToString(System.Globalization.CultureInfo.InvariantCulture) + "s";
+                        string name = "稼働";
+                        for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "稼働" + n;
+                        sb.AppendLine($"Kept in the book as a claim (the first of them; its `check` holds now, and says so when a later log has such a row while the other wrote):");
+                        sb.AppendLine($"pivot {name} from {t.Name}");
+                        sb.AppendLine($"  where {Is(claim.Other)}");
+                        sb.AppendLine($"  rows 区間 = runs({time.Name} gap {gap})");
+                        sb.AppendLine($"  col 最初 = min({time.Name})");
+                        sb.AppendLine($"  col 最後 = max({time.Name})");
+                        sb.AppendLine($"  col その間 = count({t.Name} where {Is(claim.Who)} and shape(firstLine({message.Name})) = \"{claim.Kind.Replace("\"", "\"\"")}\" during this)");
+                        sb.AppendLine($"check sum({name}.その間) = 0");
+                    }
+                    else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows 区間 = runs({time.Name} gap SPAN)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
                 }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
@@ -244,11 +281,14 @@ public sealed partial class Workbook
     // The kinds of row (a writer, and the shape of the first line of what it says) written only while another writer
     // was silent: see Overview. `times` by the place among `rows`; `ofWriter` each writer's places, in the order of
     // their times where it has silences. Nothing where what the rows say is masked.
-    List<(string Kind, string Who, int Rows, string Other, long Meanwhile)>? Apart(TableData t, IReadOnlyList<int> rows, long[] times,
+    // `Sayable`: the kind is what `shape(firstLine(MESSAGE))` gives of each of its rows (not where what is shown hides
+    // a secret the formula reads), so that a condition of a book can say it.
+    List<(string Kind, string Who, int Rows, string Other, long Meanwhile, bool Sayable)>? Apart(TableData t, IReadOnlyList<int> rows, long[] times,
         Dictionary<string, List<int>> ofWriter, List<(string Who, long Gap, int From, int To, long Usual)> silences, Column message)
     {
         if (silences.Count == 0 || ofWriter.Count < 2) return null;
         var kinds = new Dictionary<(string Who, string Kind), List<long>>();
+        var hidden = new HashSet<(string Who, string Kind)>();
         foreach (var (who, its) in ofWriter)
             foreach (int i in its)
             {
@@ -258,8 +298,9 @@ public sealed partial class Workbook
                 var kind = (who, Shape(FirstLine(shown)));
                 if (!kinds.TryGetValue(kind, out var at)) kinds[kind] = at = [];
                 at.Add(times[i]);
+                if (!ReferenceEquals(shown, text.S) && shown != text.S && Shape(FirstLine(text.S)) != kind.Item2) hidden.Add(kind);
             }
-        var found = new List<(string Kind, string Who, int Rows, string Other, long Meanwhile)>();
+        var found = new List<(string Kind, string Who, int Rows, string Other, long Meanwhile, bool Sayable)>();
         foreach (var silent in silences.GroupBy(s => s.Who).OrderByDescending(g => g.Max(s => s.Gap)).Take(4))
         {
             // (When it wrote: from its first row to its last, cut where it was silent.)
@@ -282,7 +323,7 @@ public sealed partial class Workbook
                     if (run < 0) run = ~run - 1;
                     if (run >= 0 && moment <= ends[run]) { none = false; break; }
                 }
-                if (none) found.Add((kind, who, at.Count, silent.Key, meanwhile));
+                if (none) found.Add((kind, who, at.Count, silent.Key, meanwhile, !hidden.Contains((who, kind))));
             }
         }
         return [.. found.OrderByDescending(f => f.Rows).Take(5)];

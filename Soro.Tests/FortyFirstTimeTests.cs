@@ -144,6 +144,12 @@ public class FortyFirstTimeTests
         Assert.Contains("`21 秒`, `5 分`, `40秒`, `19s`, …", said.Message);
         // Quoted, between backticks, a day of a date, a share, a time of day: none.
         Assert.Empty(Typed("{{ 途絶.後 - 途絶.時刻 }} 後。`30 秒` で時間切れ。12 月 13 日。3 分の 1。10:56:00 に。第2分。Robot5s。"));
+        // The length a formula of the page is written with, told to its reader: what was asked, not what was found.
+        // Of that length alone, in whatever words; another beside it is said. (§11.279.)
+        Assert.Empty(Typed("再開の前後 30 秒の行は {{ count(app around 途絶.後 within 30s) }} 行。"));
+        Assert.Empty(Typed("前後 0.5 分。\n\n  10 分以上の途切れ {{ count(app where 時刻 - prev(時刻) >= 10min) }} と {{ app around 途絶.後 within 30s }}"));
+        Assert.Contains(": `45 秒`)", Assert.Single(Typed("前後 30 秒、その 45 秒後。{{ count(app around 途絶.後 within 30s) }}")).Message);
+        Assert.Single(Typed("前後 30 秒。{{ \"30s\" }} {{ x30s }}"));
         // A count written with no space before it is a count.
         Assert.Contains("`5回`", Assert.Single(Typed("更新は5回あった。", "SR268")).Message);
         Assert.Empty(Typed("第5回の更新。", "SR268"));

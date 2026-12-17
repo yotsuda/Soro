@@ -123,6 +123,19 @@ public class FiftySecondTimeTests
         string said = Asked(wb, "app overview");
         Assert.Contains("Written only while another was silent", said);
         Assert.Contains("`System.TimeoutException: Connect timed out.` (Js), 400 rows: none while Svc was writing", said);
+        // And how it is kept in the book, to paste as it stands: the names and the gap filled in (no `…`, no `SPAN`),
+        // read with no finding, the claim holding. (§11.278.)
+        var lines = said.Replace("\r\n", "\n").Split('\n');
+        int from = Array.FindIndex(lines, l => l.StartsWith("pivot 稼働 from app")), to = Array.FindIndex(lines, l => l.StartsWith("check sum(稼働.その間) = 0"));
+        Assert.True(from > 0 && to > from, said);
+        string block = string.Join("\n", lines[from..(to + 1)]);
+        Assert.Contains("  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 10min)\n", block);
+        Assert.Contains("count(app where 発信 = \"Js\" and shape(firstLine(内容)) = \"System.TimeoutException: Connect timed out.\" during this)", block);
+        Assert.DoesNotContain("…", block);
+        var kept = new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n\n" + block + "\n", dir);
+        Assert.Empty(kept.Diagnostics.Where(d => d.Severity != Severity.Info));
+        Assert.Equal(2, kept.FindTable("稼働")!.RowCount);
+        Assert.True(Assert.Single(kept.Checks).Passed);
         // Not where some of them were written while it wrote.
         File.AppendAllText(Path.Combine(dir, "app.log"), $"{at.AddHours(6).AddMinutes(6):yyyy-MM-dd HH:mm:ss} [INFO] [Js] [1.0.0] System.TimeoutException: Connect timed out.\n");
         Assert.DoesNotContain("Written only while", Asked(new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n", dir), "app overview"));

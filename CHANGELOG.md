@@ -28,7 +28,12 @@ the largest is `largest(…)`, and a time takes its zone.
   said (SR280, info), in a formula and in a page.
 - `[books]` **`TABLE overview` says what was written only while another was silent**: a kind of row (a writer and
   the shape of its line) not one of which falls where a writer with silences was writing. `Connect timed out`, 26,880
-  rows of one service, were the time another was down.
+  rows of one service, were the time another was down. Under it, the first of them as a claim to paste into the book
+  as it stands: a pivot of when the other wrote (its `where`, `runs(時刻 gap 10min)` with the gap the silences were
+  counted by, the first and the last of each run), how many rows of the kind each run holds, and the `check` that
+  they are none.
+- `[books]` A length typed in a page is not said (SR270) where a formula the page quotes is written with that length:
+  "the rows 30 秒 about it" beside `{{ … within 30s }}` is what was asked, not something read off the data.
 - `[books]` A question's `around TABLE where …).COLUMN`, its opening bracket left out, says the brackets. What is
   said of a mark with the name of a column (SR271) says outright that at the margin and in a page nothing is to change.
 - `[books]` **A name nothing is called by is said of the formula, whatever its rows hold.** It was said only where
