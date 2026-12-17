@@ -200,9 +200,12 @@ public class CsvStoreShapeTests
         var (data, backup) = (Path.Combine(dir, "data.csv"), Path.Combine(dir, "backup"));
         File.WriteAllText(data, "a,b\n1,2\n");
         File.WriteAllText(backup, "a,b\n1,3\n");
-        var before = Directory.GetFiles(temp, $"soro-restored-{Environment.ProcessId}-*.csv");
+        // (The store says which: the files of this process in the folder are not counted, for a save in a test of
+        // another class, run meanwhile, writes one of the same name there for a moment.)
         var store = CsvStore.Open(data, backup);
-        var copy = Assert.Single(Directory.GetFiles(temp, $"soro-restored-{Environment.ProcessId}-*.csv").Except(before));
+        var copy = store.CopyReadFrom!;
+        Assert.StartsWith($"soro-restored-{Environment.ProcessId}-", Path.GetFileName(copy));
+        Assert.True(File.Exists(copy));
         Assert.Equal("3", store.Shown(0, 1).Single().Cells[1]);
         store.Close();
         Assert.False(File.Exists(copy));
@@ -308,16 +311,15 @@ public class CsvStoreShapeTests
         store.Close();
 
         // Opened again with it: the file as it lies, with the changes on it, and counted as changed. Nothing is copied.
-        // (This process's copies alone: another Soro on the machine makes and sweeps its own, and the count of all of them
-        // changed under the test once.)
-        var mine = $"soro-restored-{Environment.ProcessId}-*.csv";
-        var temp = Directory.GetFiles(Path.GetTempPath(), mine).Length;
+        // (Asked of the store, not counted in the folder of temporary files: another Soro on the machine makes and sweeps
+        // its own there, and so does a save in a test of another class run meanwhile, under this process's own number.
+        // The count changed under the test twice.)
         var again = CsvStore.Open(path, backup);
+        Assert.Null(again.CopyReadFrom);
         Assert.Null(again.Notice);
         Assert.True(again.IsChanged);
         Assert.Equal(expected.Count, again.RowCount);
         Assert.Equal(expected, Enumerable.Range(0, again.RowCount).Select(r => string.Join("|", again.Shown(r, 1).Single().Cells)));
-        Assert.Equal(temp, Directory.GetFiles(Path.GetTempPath(), mine).Length);
         // Saved, the file holds them.
         again.Save();
         Assert.False(again.IsChanged);

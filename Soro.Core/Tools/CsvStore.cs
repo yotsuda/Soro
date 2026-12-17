@@ -180,6 +180,9 @@ public sealed partial class CsvStore
 
     string? _kept;
 
+    /// <summary>The copy of its own this store reads from, when it was opened with a backup that is the whole file; else null.</summary>
+    internal string? CopyReadFrom => _kept;
+
     /// <summary>Whether the file is only read: rows of JSON (see <see cref="JsonRows"/>). Nothing is typed into it and it is not saved.</summary>
     public bool ReadOnly { get; private init; }
 
