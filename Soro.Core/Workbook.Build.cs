@@ -734,14 +734,21 @@ public sealed partial class Workbook
             if (!shown.SequenceEqual(t.Columns)) t.Visible = shown;
         }
 
-        // A table made from a pair, without a `show` or a `hide` of its own, shows what the pair shows and what it
-        // calculates itself: the columns of the row that begins are there, as in the pair, and are not all laid out
-        // (a table of what did not end showed the 22 columns of the log beside the three of the pair. §11.143).
+        // A table made from another (its rows, some of them: `table 失敗 from 全体`, `mark 過多 = 全体 where …`), without a
+        // `show` or a `hide` of its own, shows what that one shows and what it calculates itself. Of a pair: the columns
+        // of the row that begins are there, as in the pair, and are not all laid out (a table of what did not end showed
+        // the 22 columns of the log beside the three of the pair. §11.143). Of any table: what it hides stays hidden (the
+        // rows of a mark, which has no line to say `hide` on, were listed with the five columns of conditions their
+        // table hid. Soro-Lab r60, DESIGN.md §11.294).
         foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count + t.Decl.Hide.Count == 0 && t.Visible == null && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
-            if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs && (from.Decl.IsPair || _asPair.Contains(from)))
+            if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs)
             {
                 var shown = theirs.Select(c => t.Find(c.Name)).OfType<Column>().Concat(t.Columns.Where(c => t.Decl.Cols.Any(d => ReferenceEquals(d, c.Decl)))).Distinct().ToList();
-                if (shown.Count > 0 && !shown.SequenceEqual(t.Columns)) { t.Visible = shown; _asPair.Add(t); }
+                if (shown.Count > 0 && !shown.SequenceEqual(t.Columns))
+                {
+                    t.Visible = shown;
+                    if (from.Decl.IsPair || _asPair.Contains(from)) _asPair.Add(t);
+                }
             }
 
         CheckMarks();

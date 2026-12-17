@@ -214,9 +214,7 @@ public static class TextReport
             if (wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name) is { } chartDecl) Texts(rest, wb, chartDecl.Texts);
             var names = new List<string> { c.X };
             names.AddRange(c.Series.Select(s => s.Name));
-            var (read, said) = Workbook.ChartRead(c, maxRows);
-            var rows = read
-                .Select(i => new[] { c.Categories[i] }.Concat(c.Series.Select(s => s.Values[i] is { } n ? n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture) : "")).ToArray()).ToList();
+            var (rows, said) = Workbook.ChartLines(c, maxRows, n => n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture));
             // (Of a chart of more than are shown: its largest, said so, not "… N more rows" after the first of them.)
             Plain(rest, names, [.. names.Select((_, i) => i > 0)], rows, said == null ? c.Categories.Count : rows.Count);
             if (said != null) rest.AppendLine($"  … {said}");

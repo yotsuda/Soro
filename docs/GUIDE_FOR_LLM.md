@@ -125,7 +125,7 @@ Under `table`:
 | `mark where CONDITION` | the rows it holds for are bookmarked: 3.6 |
 | `exclude COLUMN, … where CONDITION "WHY"` | those cells of the file left out of every calculation (read as empty; an aggregate leaves them out, not SR306), shown struck through, said with why (SR273). The condition reads columns of the file of its own row. `exclude none` under a `scenario`: all used again. The file is not changed |
 | `show A, B*, *` | the columns shown, in this order (`*`: any letters; alone, all the others). Under a pivot too |
-| `hide A, B*` | columns not shown (with `show`: taken from what it gives). Under a pivot too |
+| `hide A, B*` | columns not shown (with `show`: taken from what it gives). Under a pivot too. A table or a mark made of its rows, with no `show` or `hide` of its own, shows the same |
 | `where`, `sort`, `top`, `join` | which rows, in what order, beside which: 3.4 |
 | `names`, `widths`, `range`, `each` | how a file is read: 3.1 |
 | `format`, `pattern`, `lines`, `rest`, `day`, `level`, `start`, `find`, `end` | how a log written as text is read: 3.2 |

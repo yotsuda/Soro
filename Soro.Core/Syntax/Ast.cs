@@ -52,6 +52,12 @@ public sealed record CallExpr(
     /// <summary>Written as `largest(TABLE …, COLUMN)` or `smallest(…)`: the row of a table by a column, which `first` and `last` of a table do not take a `sort` for.</summary>
     public bool Extreme { get; init; }
 
+    /// <summary>
+    /// Made of `gap usual` within `runs`, `runStart`, `runEnd`: how often the rows are written, a part of what is said
+    /// of each row (it is no adding up of rows that the one who wrote the word asked for).
+    /// </summary>
+    public bool OfARun { get; init; }
+
     /// <summary>Whether it goes by the order of the rows, up to the row asking: cumsum, prev, next, rank, and any aggregate of `last N`.</summary>
     public bool IsWindow => IsAggregate && (Name is "cumsum" or "prev" or "next" or "rank" || Last != null);
 }

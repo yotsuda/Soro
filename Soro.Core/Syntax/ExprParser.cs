@@ -187,6 +187,11 @@ public sealed class ExprParser
         // comparison with a value (it is said of every cell, where a comparison is said of what a cell holds), and
         // `col 未完 = 終了 = empty` read as one thing given to two names. (It was `= empty` and `!= empty`. Soro-Lab r56,
         // DESIGN.md §11.288.)
+        // (What is compared, where the word or sign that compares it stands, and whether it said `not`: for Chained.)
+        var operand = left;
+        int wordAt = Cur.Start, opAt = IsWord("not") && _pos + 1 < _tokens.Count ? _tokens[_pos + 1].Start : Cur.Start;
+        string? word = null;
+        bool negated = false;
         if (IsWord("is"))
         {
             _pos++;
@@ -194,10 +199,12 @@ public sealed class ExprParser
             if (not) _pos++;
             if (!IsWord("empty")) throw Here("`is` asks whether a cell holds nothing: A is empty, A is not empty (what a thing equals is said with `=`: A = 0, A = \"x\", A = B)");
             var empty = Take();
-            return Binary(not ? "!=" : "=", left, new EmptyLit(empty.Start, empty.End));
+            left = Binary(not ? "!=" : "=", left, new EmptyLit(empty.Start, empty.End));
+            (word, negated) = ("is", not);
         }
-        if (Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text))
+        else if (Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text))
         {
+            word = "=";
             var said = Cur;
             var op = Take().Text;
             var right = Add();
@@ -227,6 +234,7 @@ public sealed class ExprParser
         else if (IsWord("line") && At(1, "has") || IsWord("not") && At(1, "line") && At(2, "has"))
         {
             bool not = IsWord("not");
+            (word, negated) = ("has", not);
             _pos += not ? 3 : 2;
             bool any = IsWord("any") && At(1, "(");
             bool which = (IsWord("any") || IsWord("all")) && At(1, "(");
@@ -251,6 +259,7 @@ public sealed class ExprParser
         else if (TextOps.FirstOrDefault(op => IsWord(op) || IsWord("not") && At(1, op)) is { } textOp)
         {
             bool not = IsWord("not");
+            (word, negated) = ("has", not);
             _pos += not ? 2 : 1;
             if (textOp == "has" && IsWord("word") && _pos + 1 < _tokens.Count && (_tokens[_pos + 1].Kind == Tok.String || At(1, "(") || (At(1, "any") || At(1, "all")) && At(2, "("))) { _pos++; textOp = "has word"; }
             // (`has any ("a", "b")`, `has all ("a", "b")`: which of a list is said. A list alone is any of them, as `in`
@@ -288,8 +297,37 @@ public sealed class ExprParser
             var any = values.Select(v => (Expr)Binary("=", left, v))
                 .Aggregate((a, b) => Binary("or", a, b, counted: false));
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
+            (word, negated) = ("in", not);
         }
+        if (word != null && Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text)) throw Chained(operand, left, wordAt, opAt, word, negated);
         return left;
+    }
+
+    // A comparison after a comparison, `内容 has "timeout" = false`, `1 < A < 5`: what the first comes to is true or
+    // false already, and Soro reads one at a time. Said by what was written, in the way Soro writes it: that it does not
+    // hold is `not` (`内容 not has "timeout"`), that it holds is the condition alone, a value between two is two
+    // comparisons with `and`. (It was "unexpected '='", at a place and with no way on: one who wrote `has … = false` as
+    // another language's `contains(…) == false` found `not (…)` by trying. Soro-Lab r60, DESIGN.md §11.294.)
+    SyntaxException Chained(Expr operand, Expr compared, int wordAt, int opAt, string word, bool negated)
+    {
+        string Written(int from, int to, string or) => from >= 0 && to <= _text.Length && from < to ? _text[from..to].Trim() : or;
+        string whole = Written(operand.Start, compared.End, "A = B"), of = Written(operand.Start, wordAt, "A"), rest = Written(opAt, compared.End, "= B");
+        string op = Cur.Text;
+        bool? holds = op is "=" or "!=" && _pos + 1 < _tokens.Count && _tokens[_pos + 1] is { Kind: Tok.Name, Text: "true" or "false" } said
+            ? (said.Text == "true") == (op == "=") : null;
+        // (How the same is said the other way about: `A not has "x"`, `A is not empty`, `A not in (…)`; of a sign, `not (A = B)`.)
+        string other = word switch
+        {
+            "is" => negated ? $"{of} is empty" : $"{of} is not empty",
+            "has" or "in" => negated ? $"{of} {rest}" : $"{of} not {rest}",
+            _ => $"not ({whole})",
+        };
+        return Here(holds switch
+        {
+            true => $"a condition is true or false as it stands: write `{whole}` alone, with no `{op} {_tokens[_pos + 1].Text}` after it",
+            false => $"that a condition does not hold is said with `not`: write `{other}`",
+            _ => $"one comparison at a time (`{whole}` is true or false already): a value between two is `A > 1 and A < 5`; what a comparison comes to, held against another thing, goes in brackets, `({whole}) {op} …`",
+        });
     }
 
     // A list after `has`, `starts`, `ends` or `line has` says which of it is meant, `any` or `all`. (A list alone was
@@ -798,9 +836,9 @@ public sealed class ExprParser
         Expr Number(decimal n) => new NumberLit(n, Unit.None, false, start, end);
         Expr long_ = gap != null ? new BinaryExpr(">=", apart, gap, start, end)
             : new BinaryExpr("and", new BinaryExpr("and",
-                new BinaryExpr(">=", apart, new BinaryExpr("*", Number(20), new CallExpr("median", true, [], apart, where, by, null, start, end), start, end), start, end),
+                new BinaryExpr(">=", apart, new BinaryExpr("*", Number(20), new CallExpr("median", true, [], apart, where, by, null, start, end) { OfARun = true }, start, end), start, end),
                 new BinaryExpr(">=", apart, new SpanLit(TimeSpan.FromMinutes(1), start, end), start, end), start, end),
-                new BinaryExpr(">=", new CallExpr("count", true, [], null, where, by, null, start, end), Number(Workbook.FewestRowsOfARhythm), start, end), start, end) { Grouped = true };
+                new BinaryExpr(">=", new CallExpr("count", true, [], null, where, by, null, start, end) { OfARun = true }, Number(Workbook.FewestRowsOfARhythm), start, end), start, end) { Grouped = true };
         if ((_operators += usual ? 8 : 3) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
         // (With no row beside it, where its own time is one: the first row of all, its time a cell that failed, was the
         // first of a run, the mistake taken up by the `or`; and with no time at all, likewise. Now it says what every

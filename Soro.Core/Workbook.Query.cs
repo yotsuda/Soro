@@ -355,23 +355,35 @@ public sealed partial class Workbook
         // of the first two alone. Of very many, the rows in order, and where they stop is said. DESIGN.md §11.109.)
         if (moments.Count is > 1 and <= MostMomentsApart)
         {
-            int each = Math.Max(MinRowsAMoment, maxRows / moments.Count);
             // (How many rows of each are given: `rows` is of them all, shared out. A question of four moments and 506
             // rows did not say whether its 80 were of each or of all. DESIGN.md §11.144.)
-            if (about.Count > each) told.AppendLine($"(Of each moment, its first {each} rows, rows alike one after another as one: `rows` is shared among the moments. More of one: ask about that moment alone.)");
-            foreach (var m in moments)
+            // What a moment of few rows leaves of its share goes to those of more, the fewest first. (Of three moments
+            // and `rows` 30, one had 1 row, and the other two, of 63 and 26, were cut at 10 each: 21 rows given of 30.
+            // Soro-Lab r60, DESIGN.md §11.294.)
+            var ofEach = moments.Select(m => (Moment: m,
+                Its: about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList())).ToList();
+            var share = new int[ofEach.Count];
+            int left = Math.Max(maxRows, MinRowsAMoment * ofEach.Count), waiting = ofEach.Count;
+            foreach (int i in Enumerable.Range(0, ofEach.Count).OrderBy(i => ofEach[i].Its.Count))
             {
-                var its = about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();
+                share[i] = Math.Min(ofEach[i].Its.Count, left / waiting--);
+                left -= share[i];
+            }
+            if (ofEach.Where((of, i) => of.Its.Count > share[i]).ToList() is { Count: > 0 } cut)
+                told.AppendLine($"(`rows` is shared among the moments, what one of few rows leaves going to the others: {(cut.Count == ofEach.Count ? "each" : $"{cut.Count} of them")} cut short, rows alike one after another as one. More of one: ask about that moment alone.)");
+            for (int k = 0; k < ofEach.Count; k++)
+            {
+                var (m, its) = ofEach[k];
                 told.AppendLine();
                 told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
                 if (its.Count == 0) continue;
                 // (More than are given: rows alike that stand one after another are given by their first, and how many
                 // each stands for is said. The twenty rows of a moment were one warning written twenty times, a DLL's
                 // name apart, and the question was asked again with a `where` to see past them. DESIGN.md §11.167.)
-                var runs = its.Count > each ? Alike(t, its, only ?? t.Shown, time) : null;
+                var runs = its.Count > share[k] ? Alike(t, its, only ?? t.Shown, time) : null;
                 var given = runs == null ? its : [.. runs.Select(run => run.Row)];
-                TextReport.Grid(told, this, t, [.. given.Take(each)], its.Count, totals: false, only, places: true);
-                if (runs?.Take(each).Where(run => run.Count > 1).ToList() is { Count: > 0 } folded)
+                TextReport.Grid(told, this, t, [.. given.Take(share[k])], its.Count, totals: false, only, places: true);
+                if (runs?.Take(share[k]).Where(run => run.Count > 1).ToList() is { Count: > 0 } folded)
                     told.AppendLine($"  (rows alike, one after another, are given by their first: {string.Join(", ", folded.Take(8).Select(run => $"{PlaceName(t, run.Row) ?? RowLabel(t, run.Row)} ×{run.Count}"))}{(folded.Count > 8 ? ", …" : "")})");
             }
             return told.ToString().TrimEnd();
@@ -1603,13 +1615,20 @@ public sealed partial class Workbook
     // where C after 印)`, `min((T where C).時刻)`, each as (T, C), C without the times it is asked about and as it is
     // written (its spaces apart). Not what asks by a name alone (`where 接続失敗`: named already), nor what reads the
     // row that asks, nor of a pivot or a compare (no column of a condition is written under those: the name would be
-    // a table more, with its tab). None of a question (`T show … where …`) or of what cannot be read.
+    // a table more, with its tab). Of a question of rows a page quotes, `T where C`, `T show A, B where C`, the rows it
+    // lists (a page counted the rows of a mark's condition and listed them by the condition written out again, and
+    // nothing was said: Soro-Lab r60, DESIGN.md §11.294). None of what cannot be read.
     // (`under`: the table whose rows an aggregate that names none is of, `count(where C)` in a column of a table or
     // of a pivot of it; null where there is none, at the margin and in a page.)
     List<(string Table, string Where)> RowsAskedFor(string quoted, string? under = null)
     {
         var found = new List<(string, string)>();
         string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+""[^""]*"")?\s*$", "");
+        if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.TryGetValue(listed, out var rows) && rows.Groups == null && !rows.Decl.IsCompare)
+        {
+            if (ConditionWritten(keeps) is { } condition) found.Add((listed, condition));
+            return found;
+        }
         Formula f;
         try { f = ExprParser.Parse(text); }
         catch (SyntaxException) { return found; }
@@ -1756,7 +1775,7 @@ public sealed partial class Workbook
                 string name = $"name the condition among the columns of '{table}', `col NAME = {where}`, and say `{table} where NAME`; in a pivot of '{table}', `count(where NAME)`";
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "
                     + (kept.GetValueOrDefault((table, where)) is { } rows
-                        ? $"'{rows.Name}' (line {LineOf(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`); where a column of a pivot counts them, {name}"
+                        ? $"'{rows.Name}' (line {LineOf(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`, in a page `{{{{ {rows.Name} show A, B }}}}`); where a column of a pivot counts them, {name}"
                         : char.ToUpperInvariant(name[0]) + name[1..]), 0);
             }
             lock (_said) _said.Add((first.At, first.Inner, said));
@@ -1909,10 +1928,8 @@ public sealed partial class Workbook
             numbers.Append($"**{ChartCaption}{Plain(drawn.Name)}** ({drawn.Kind}{(drawn.Unit.Length > 0 ? ", " + Plain(drawn.Unit) : "")})\n\n");
             numbers.Append("| ").Append(Plain(drawn.X)).Append(" | ").AppendJoin(" | ", drawn.Series.Select(s => Plain(s.Name))).Append(" |\n");
             numbers.Append("|---|").AppendJoin('|', drawn.Series.Select(_ => "---:")).Append("|\n");
-            var (read, ofRest) = ChartRead(drawn, MaxQuotedRows);
-            foreach (int i in read)
-                numbers.Append("| ").Append(Plain(drawn.Categories[i])).Append(" | ")
-                    .AppendJoin(" | ", drawn.Series.Select(s => s.Values[i] is { } v ? Plain(Format(new NumberValue(OfDouble(v), Unit.None)).Trim()) : "")).Append(" |\n");
+            var (read, ofRest) = ChartLines(drawn, MaxQuotedRows, v => Format(new NumberValue(OfDouble(v), Unit.None)).Trim());
+            foreach (var line in read) numbers.Append("| ").AppendJoin(" | ", line.Select(Plain)).Append(" |\n");
             if (ofRest != null) numbers.Append($"\n*… {Plain(ofRest)}*\n");
             return numbers.Append('\n').ToString();
         }
@@ -2285,7 +2302,19 @@ public sealed partial class Workbook
         Formula said;
         try { said = ExprParser.Parse(condition); }
         catch (SyntaxException) { return null; }
-        if (Aggregate(said.Root) != null) return "adds up rows, so it";
+        // (Not what is said of each row by the rows beside it or of its own group: `runStart(時刻 gap usual by 元)`,
+        // `changed(版)`, `prev(…)`, `count(where … by ID) > 1`. "The kinds of line each came up at", `… by 元, 型 where
+        // runStart(…)`, was refused as a `having`. DESIGN.md §11.294.)
+        static bool AddsUp(Expr e) => e switch
+        {
+            CallExpr { IsAggregate: true } c => !c.IsWindow && !c.OfARun && c.By.Count == 0,
+            CallExpr c => c.Args.Any(AddsUp),
+            UnaryExpr u => AddsUp(u.Operand),
+            MemberExpr m => AddsUp(m.Of),
+            BinaryExpr b => AddsUp(b.Left) || AddsUp(b.Right),
+            _ => false,
+        };
+        if (AddsUp(said.Root)) return "adds up rows, so it";
         var names = shown.Select(s => Regex.Match(s, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet();
         return Names(said.Root).FirstOrDefault(names.Contains) is { } name ? $"names '{name}', which is shown of each group, so it" : null;
     }
@@ -2653,10 +2682,15 @@ public sealed partial class Workbook
         if (AroundParts(text) is var (_, _, aroundWhere, aroundMoments, aroundWindow)) return TryWhere(aroundWhere) ?? TryAround(aroundMoments, aroundWindow);
         if (MarkedParts(text) is var (_, _, markedWhere, _, markedWindow)) return TryWhere(markedWhere) ?? (markedWindow != null ? TryWindow(markedWindow, "marked") : null);
         if (RowParts(SortTop(text).Asked) is var (_, _, where)) return TryWhere(where);
-        // (Several with commas between them, as Asked answers them: each read.)
+        // (Several with commas between them, as Asked answers them: each read. One of them that cannot be read is said
+        // by what is wrong with it: of the whole it was "unexpected ','", the comma after the first, and what the one
+        // was told, how it is written, was lost. Soro-Lab r60, DESIGN.md §11.294.)
         if (Try($"'{text}'", text) is { } unread)
-            return BookParser.SplitOutside(text, ',') is { Count: > 1 } several && several.All(p => p.Trim().Length > 0) && !Regex.IsMatch(text, @"\d,\d")
-                && several.All(p => Try("", p.Trim()) == null) ? null : unread;
+        {
+            if (BookParser.SplitOutside(text, ',') is not { Count: > 1 } several || several.Any(p => p.Trim().Length == 0) || Regex.IsMatch(text, @"\d,\d")) return unread;
+            var each = several.Select(p => Try($"'{p.Trim()}'", p.Trim())).ToList();
+            return each.All(bad => bad == null) ? null : each.All(bad => bad != null) ? unread : each.First(bad => bad != null);
+        }
         return null;
     }
 

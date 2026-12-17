@@ -10,6 +10,22 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixtieth reading of logs found** (DESIGN §11.294). No word of a book is written otherwise.
+  - **A comparison after a comparison is told how it is written**, in the words that were written: `内容 has
+    "timeout" = false` is answered with `内容 not has "timeout"`, `… = true` with the condition alone, `1 < A < 5`
+    with `A > 1 and A < 5` (each was "unexpected '='"). Of several things asked with commas between them, the one
+    that cannot be read is told by itself.
+  - **A table or a mark made of another table's rows shows what that table shows**, where it says no `show` or
+    `hide` of its own: the rows of `mark 過多 = 全体 where …` were listed with the columns 全体 hides.
+  - **A page that lists the rows of a condition written out elsewhere is told** (SR283): `{{ 全体 show 時刻, 内容
+    where … }}` under a count of the same rows, or beside a mark found by them (`{{ 過多 show 時刻, 内容 }}`).
+  - **A chart along days, times, months or numbers, read as numbers, says where it leaves a stretch out**: a line
+    `2026-11-13 … 2026-11-24 (12)` with what those days come to, where they stand (the twenty largest were listed,
+    and that twelve days of nothing lay between two of them was a note under the table).
+  - A question: the rows about several moments share out what a moment of few rows leaves of `rows`; a condition
+    of the rows after `by` that looks at the rows beside each (`runStart(…)`, `changed(…)`) is no `having`.
+  - `[mcp]` The guide: `tasks:logs` says to read `write:logs` before the book is written; conditions that are
+    columns are hidden in one line; what each writer writes as it comes up, as a question.
 - `[books]` **What an audit of the guide against the tool found** (DESIGN §11.293). Every statement of the guide was
   run; where the tool was wrong, answers change:
   - **An aggregate within another does not say which rows the outer one goes over**: `count(where 金額 >

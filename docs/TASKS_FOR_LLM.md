@@ -22,7 +22,10 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 ## Logs: what happened, across applications, by time
 
 Rules and examples first. Why each rule is there (what went wrong without it) is in "Logs: what
-went wrong for others", after the two sections on logs.
+went wrong for others", after the two sections on logs. **How each line is written is not said
+again here: read `write:logs` once before the book is written** (a `format`, a table of several
+sources, marks, `pair` and the rows at its ends, the rows `after`, `during` and `at` a time, runs),
+and `write` 4 for conditions (`has`, `not has`, `is empty`, `this`).
 
 **In short**:
 
@@ -232,6 +235,7 @@ table 全体 from designer, agent, auth, 実行
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
+| what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
 | a row whole | `全体 at Agent.log:69864`; of a long one, its lines written some way, `全体 at Agent.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Agent.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
@@ -253,7 +257,11 @@ table 全体 from designer, agent, auth, 実行
   many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
   (A table of its rows, when the rows themselves are looked at.) In a pivot of the table the column
-  is read the same, `col 失敗数 = count(where 失敗)`. A condition written out twice, wherever in the
+  is read the same, `col 失敗数 = count(where 失敗)`. Such columns say true or false on every row
+  listed: `hide 失敗, GPU` under the table (one line for all of them) keeps them out of what it
+  shows, and out of what a table or a mark made of its rows shows; a formula reads them all the
+  same. That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"` (not `… =
+  false`). A condition written out twice, wherever in the
   book (a page, a mark, a check, a column of a pivot), is told (SR283), and where the table has a
   column that is that condition, by the column's name: a copy changed alone is two numbers of
   different rows.
@@ -292,7 +300,8 @@ table 全体 from designer, agent, auth, 実行
   gives it, with its folder (a name found in several folders is not enough: SR235).
 - A mark is a star on rows a reader is to look at, the few a finding rests on. The rows a condition
   keeps, starred and named in one line: `mark 過多 = agent where 内容 has "response 429"`, then
-  `count(過多)`, `all(過多, …)`, `{{ 過多 }}`. Not for a name alone: the name of a condition is a
+  `count(過多)`, `all(過多, …)`, and in a page `{{ 過多 show 時刻, 内容, at }}` (the columns to read:
+  without `show`, every column its table shows). Not for a name alone: the name of a condition is a
   column of its table (`col 接続失敗 = …`, `count(agent where 接続失敗)`, no star), and a mark that
   stars most of a table is told (SR285). `count(NAME)` is of such rows; of a mark that is one row
   (`first(…)`), its columns, `NAME.時刻`.
@@ -393,7 +402,9 @@ pair ジョブ from 実行
   col 所要 = 終了 - 開始
 ```
 
-- Not ended: `ジョブ where 終了 is empty`. The rest is in "Logs: lines that took long", 2.
+- Not ended: `ジョブ where 終了 is empty`. The name of an end is its row, as of a silence: where a job
+  ended is `終了.at`, what that line said `終了.message` (no column added for them). The rest is in
+  "Logs: lines that took long", 2.
 - **The lines of one of them, by its key**: `by`, in a column of the pair (or wherever a row of it
   asks): `col アプリ = first(実行 where program is not empty by jobId).program`,
   `count(ジョブ where 終了 is empty and any(実行 where program has "hangprobe" by jobId))`.

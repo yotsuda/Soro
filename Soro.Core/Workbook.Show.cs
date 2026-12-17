@@ -41,6 +41,12 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     /// </summary>
     public string? Time { get; init; }
     /// <summary>
+    /// Whether what is along the bottom runs on, one column of days, times, months or numbers (of bars too, which
+    /// <see cref="Time"/> does not say): the places between two of them are then something, and read as numbers, with
+    /// some left out, each stretch left out is a line where it stands (<see cref="Workbook.ChartLines"/>).
+    /// </summary>
+    public bool Run { get; init; }
+    /// <summary>
     /// Of a histogram (`kind hist`): where its bins begin and end, one more than there are bins, and each as it is written
     /// along the bottom (the unit is said once, by the axis). Null: not a histogram. DESIGN.md §11.242.
     /// </summary>
@@ -90,13 +96,64 @@ public sealed partial class Workbook
             int count = c.Categories.Count;
             if (count <= most) return ([.. Enumerable.Range(0, count)], null);
             double Largest(int i) => c.Series.Max(s => Math.Abs(s.Values[i] ?? 0));
-            var shown = Enumerable.Range(0, count).OrderByDescending(Largest).ThenBy(i => i).Take(most).Order().ToList();
+            var byLargest = Enumerable.Range(0, count).OrderByDescending(Largest).ThenBy(i => i).ToList();
+            // Along days, times, months or numbers, what is left out is said where it stands, a line for each stretch
+            // (ChartLines): so many of the largest that they and those lines are no more than `most`, and none of nothing (a
+            // 0 is no "largest": it is said by the line of its stretch). One place alone
+            // between two shown is shown, a line either way. (Twenty of thirty-two days were listed, and the day after
+            // 11-12 was 11-25: that twelve days of nothing lay between was a note under the table. Soro-Lab r60,
+            // DESIGN.md §11.294.)
+            if (c.Run)
+                for (int k = Math.Clamp(byLargest.Count(i => Largest(i) > 0), 1, most); k >= 1; k--)
+                {
+                    var some = byLargest.Take(k).ToHashSet();
+                    for (int i = 1; i < count - 1; i++) if (!some.Contains(i) && some.Contains(i - 1) && some.Contains(i + 1)) some.Add(i);
+                    if (!some.Contains(0) && some.Contains(1)) some.Add(0);
+                    if (!some.Contains(count - 1) && some.Contains(count - 2)) some.Add(count - 1);
+                    int stretches = Enumerable.Range(0, count).Count(i => !some.Contains(i) && (i == 0 || some.Contains(i - 1)));
+                    if (some.Count + stretches > most && k > 1) continue;
+                    double over = Enumerable.Range(0, count).Where(i => !some.Contains(i)).Select(Largest).DefaultIfEmpty(0).Max();
+                    return ([.. some.Order()], some.Count == count ? null
+                        : $"{some.Count} of {count:N0} {c.X} ({c.Categories[0]} to {c.Categories[^1]}), the largest; where `…` stands, so many are left out, {(over == 0 ? "all of them 0" : $"none of them over {over.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture)}")}");
+                }
+            var shown = byLargest.Take(most).Order().ToList();
             var kept = shown.ToHashSet();
             int nothing = Enumerable.Range(0, count).Count(i => !kept.Contains(i) && Largest(i) == 0);
             double next = Enumerable.Range(0, count).Where(i => !kept.Contains(i)).Max(Largest);
             string rest = nothing == count - most ? $"the other {count - most:N0} are 0"
                 : $"{(nothing == 0 ? $"none of the other {count - most:N0}" : $"of the other {count - most:N0}, {nothing:N0} are 0 and none")} is over {next.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture)}";
             return (shown, $"the {most} largest of {count:N0} {c.X}, in their order ({c.Categories[0]} to {c.Categories[^1]}); {rest}");
+        }
+
+        /// <summary>
+        /// A chart as lines of numbers, for one who reads it so: what is along the bottom, then each series, written by
+        /// `number`; and what is said of those left out (ChartRead). Along what runs on (<see cref="Chart.Run"/>), each
+        /// stretch left out is a line where it stands, `A … B (N)`: of a series, the number all N have, `≤` the largest
+        /// where they differ (… where some are below 0), nothing where none has one.
+        /// </summary>
+        public static (List<string[]> Lines, string? Said) ChartLines(Chart c, int most, Func<double, string> number)
+        {
+            var (places, said) = ChartRead(c, most);
+            var lines = new List<string[]>();
+            void LeftOut(int from, int to)
+            {
+                if (!c.Run || said == null || from > to) return;
+                lines.Add([$"{c.Categories[from]} … {c.Categories[to]} ({to - from + 1:N0})", .. c.Series.Select(s =>
+                {
+                    var among = s.Values[from..(to + 1)];
+                    return among.All(v => v == null) ? "" : among.All(v => v == among[0]) ? number(among[0]!.Value)
+                        : among.All(v => v is null or >= 0) ? "≤ " + number(among.Max(v => v ?? 0)) : "…";
+                })]);
+            }
+            int next = 0;
+            foreach (int i in places)
+            {
+                LeftOut(next, i - 1);
+                lines.Add([c.Categories[i], .. c.Series.Select(s => s.Values[i] is { } v ? number(v) : "")]);
+                next = i + 1;
+            }
+            LeftOut(next, c.Categories.Count - 1);
+            return (lines, said);
         }
 
     // The unit of each chart, by its name: what quotes a chart in a text reads it.
@@ -332,8 +389,11 @@ public sealed partial class Workbook
         // beside the next, and a straight line bent at 1). Soro-Lab F0020, DESIGN.md §11.186.
         // So too over days, times and months: where each is in time (a day left out of a log was no gap, and the line ran
         // on as if it were the next). DESIGN.md §11.241.
-        var there = d.Kind is "line" or "area" or "scatter" && along.Count == 1 && !rows.Take(1).Any(r => Shown(t, r, along[0]) == Masked)
+        var one = along.Count == 1 && !rows.Take(1).Any(r => Shown(t, r, along[0]) == Masked)
             ? rows.Select(r => GetCell(t, r, along[0])).Where(v => v is not EmptyValue).ToList() : [];
+        // (Whether what is along the bottom runs on, of any kind of chart: see Chart.Run.)
+        bool run = one.Count > 0 && (one.All(v => v is DateValue or DateTimeValue) || one.All(v => v is MonthValue) || one.All(v => v is NumberValue));
+        var there = d.Kind is "line" or "area" or "scatter" ? one : [];
         string? time = there.Count == 0 ? null
             : there.All(v => v is DateValue or DateTimeValue) ? "day"
             : there.All(v => v is MonthValue) ? "month" : null;
@@ -482,7 +542,7 @@ public sealed partial class Workbook
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
-            Places = places?.ToArray(), Time = time, Errors = errors.Count > 0 ? errors : null, XLog = xLog, YLog = yLog, Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
+            Places = places?.ToArray(), Time = time, Run = run, Errors = errors.Count > 0 ? errors : null, XLog = xLog, YLog = yLog, Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
             XMin = numbers != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
         };
     }
