@@ -10196,6 +10196,8 @@ Soro-Lab の `trials/r55_20261217`（`tasks:logs`・`tasks:logs2` だけ、以�
 
 **断りの文を直したもの**: 表の `where` の終わりの `around`（`where 重さ = "WARN" around 印 within 10s`）は「unexpected 'around'」だった。表には `around` の行があり、問いには節があり、集計の中では条件、と言う（`where` の終わりに条件として通すと、`around` の行と 2 通りになるので通さない）。
 
+**コンマで並べた問いの断り**（`soro_query` の `A, B`）: 1 つが読めないと、全体について「unexpected ','」と言っていた。ほかの 1 つが読めるなら、読めない 1 つをその訳で言う（`cannot read 'percentile(c, 50% where …)': in percentile(…) what is said of the rows comes before the comma …`）。古い書き方を並べて尋ねた AI に、新しい書き方が届く。
+
 **合わせて直した手引きの誤り**: `write` の 4 章の例 `count(全体.行 where Robotタイムアウト)` は読めない式だった（「'全体' has no column '行'」）。`count(全体 where …)` に。
 
 **読めなくなる本**: `percentile(c, 率 where/by/sort …)`、`all(T …, 条件 by 列)`、行の `first(表 … sort 列)`・`last(表 … sort 列)`。どれも断りの文が新しい書き方を言う。答えが黙って変わる本は無い。見本（`samples/`）に当たる式は無かった。テストの式は 13 か所を書き直した。

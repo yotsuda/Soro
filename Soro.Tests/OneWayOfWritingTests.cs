@@ -67,6 +67,10 @@ public class OneWayOfWritingTests
         // (The value of a group by another column's order is no row of a table, and is written as it was.)
         Assert.Equal("INFO", Q(wb, "{{ 発信別[\"svc\"].重 }}"));
         Assert.Contains("smallest(app where …, 次まで)", Q(wb, "{{ first(app sort 次まで).at }}"));
+        // (Of several things asked with commas between them, the one that cannot be read is told what it was to be: of
+        // the whole it was "unexpected ','".)
+        Assert.Contains("cannot read 'percentile(app.次まで, 50% where 発信 = \"svc\")': in percentile(…) what is said of the rows comes before the comma",
+            wb.Query("count(app), percentile(app.次まで, 50% where 発信 = \"svc\")"));
         Assert.Equal("app.log:4", Q(wb, "{{ largest(app where 発信 = \"svc\", 次まで).at }}"));
     }
 

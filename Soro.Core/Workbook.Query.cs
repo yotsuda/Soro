@@ -778,9 +778,14 @@ public sealed partial class Workbook
             if (Syntax.BookParser.SplitOutside(text, ',') is { Count: > 1 } several && several.All(p => p.Trim().Length > 0) && !Regex.IsMatch(text, @"\d,\d"))
             {
                 var each = several.Select(p => p.Trim()).ToList();
+                // (One of them that cannot be read is said by what is wrong with it, when another of them can be: of
+                // the whole it was "unexpected ','", and what the one was told, how it is written, was lost.)
+                (string One, string Why)? unread = null;
+                int read = 0;
                 foreach (var one in each)
-                    try { ExprParser.Parse(one); }
-                    catch (SyntaxException) { return No($"cannot read '{text}': {ex.Message}"); }
+                    try { ExprParser.Parse(one); read++; }
+                    catch (SyntaxException wrong) { unread ??= (one, wrong.Message); }
+                if (unread is var (part, why)) return No(read > 0 ? $"cannot read '{part}': {why}" : $"cannot read '{text}': {ex.Message}");
                 return string.Join("\n\n", each.Select(one => Asked(one, maxRows, places)));
             }
             return No($"cannot read '{text}': {ex.Message}");

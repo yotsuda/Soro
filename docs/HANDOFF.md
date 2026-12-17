@@ -276,11 +276,11 @@
   - **決まり 2: 表の行を列で選ぶのは `smallest`・`largest` だけ**。行の `first(表 … sort 列)`・`last(…)` は SR216 で断る（`Workbook.RowBySort`、`CallExpr.Extreme`）。列の値の `last(版 sort 時刻)` は残る。
   - **決まり 3: `around` は集計の中でも `before 長さ after 長さ`**（`count(T around this.時刻 before 2s after 5min)`。片方だけも可、両端を含む）。`CallExpr("around", [時, 前, 後])`、`MomentOf` は `(Moment, Within, Back)`。
   - **決まり 4: `asc` はどこでも断る**（表・ピボットの `sort`、問いの `sort`、`rank`。集計の `first`・`last` は前から断っていた）。`ExprParser.NoAsc`。
-  - 表の `where` の終わりの `around` は「unexpected」でなく、`around` の行を言う。手引きの読めない例 `count(全体.行 where …)` を直した。
+  - 表の `where` の終わりの `around` は「unexpected」でなく、`around` の行を言う。コンマで並べた問いは、読めない 1 つをその訳で言う（前は全体について「unexpected ','」）。手引きの読めない例 `count(全体.行 where …)` を直した。
   - **読めなくなる本**: `percentile(c, 率 where/by/sort …)`、`all(T …, 条件 by 列)`、行の `first`／`last(表 … sort 列)`、`sort 列 asc`。どれも断りの文が書き方を言う。黙って答えが変わる本は無い。見本に当たる式は無い。
   - **触るときの注意**: (1) 集計にコンマの後ろの引数を足すなら、節を全部読んだ後で読み、`ExprParser.LastOfACall` に名前を足す（`by a, b, 最後` のコンマの見分け）。(2) `around` を引数の数で見分ける所は `2 or 3`（3 が `before`／`after` の形）。`MomentOf` の 3 つ目（`Back`）は `around` の下の境だけが読む: 時の境を読む速い道を足したら、`around` の枝で `Back` を使う。(3) 行の `first`・`last` を内部で組み立てて `sort` を付けるなら `Extreme = true`（付けないと SR216）。
   - **見て、変えなかったもの**は DESIGN §11.284 の終わり（場所の `at` と時の `at`、場所の引用符、`min((T where …).列)`、条件に名前を付ける 3 つの書き方、問いの `by` とピボットの `rows`、`around … before 10s after 3min` の語）。**次に文法を見直すときは、そこを先に読む**。まだ見ていない所: `BookParser`（行の文法）と `Workbook.Query`（問いの文法、正規表現で読む）をコードの側から。手引きの側からは一通り見た。
-  - **確かめたこと**: 全テスト 1,977 件が Debug（名前の見張りつき）と Release で通った（最後の形で。`OneWayOfWritingTests` 4 件、既存のテストの式 13 か所を新しい書き方に）。CLI で断りの文面と `around … before … after …` の問いを見た。ランダム編集は回していない（パーサーと、時の境の読み方 1 か所。増分の作りは触っていない。**次は 307 から**のまま）。e2e・`Check-Xlsx` も回していない（拡張にも書き出しの式にも触っていない: `around` の 3 引数は今までどおり値で書く）。`ScalingProbeTests` に `around before and after` の 1 行（いつもの 4,000 行の回に入る。静かな窓では測っていない）。VS Code の補完・色付けは変えていない（`asc` は元から色が無い）。
+  - **確かめたこと**: 全テスト 1,977 件が Debug（名前の見張りつき）と Release で通った（最後の形で。`OneWayOfWritingTests` 4 件、既存のテストの式 13 か所を新しい書き方に）。CLI で断りの文面と `around … before … after …` の問いを見た。ランダム編集は回していない（パーサーと、時の境の読み方 1 か所。増分の作りは触っていない。**次は 307 から**のまま）。e2e・`Check-Xlsx` も回していない（拡張にも書き出しの式にも触っていない: `around` の 3 引数は今までどおり値で書く）。`ScalingProbeTests` に `around before and after` の 1 行（いつもの 4,000 行の回に入る。静かな窓では測っていない）。VS Code の補完・色付けは変えていない（`asc` は元から色が無い）。MCP は `soro-dev`（Debug）で新しい書き方と断りを通し、**登録してある MCP サーバー（`soro`）をこの版で配置し直した**（`tools/Deploy-Mcp.ps1`。つなぎ直すと、AI には新しい手引きが見え、古い書き方は断られる）。
 
 - **計測データの試用（Lab の `kits/measure`、r44・r45。DESIGN §11.184）の指摘は全部済み**（F0024 §11.185、F0039 §11.187、F0026 §11.188、F0027・F0040 §11.190、F0028 §11.201、F0029 §11.202、F0031 §11.204、F0033〜F0038 ほか）。日付が下に並ぶ線の穴は §11.241 で埋めた（時の場所に描く）。型は今も単位を換算しない（SR302 が `in` を言う）。
 
