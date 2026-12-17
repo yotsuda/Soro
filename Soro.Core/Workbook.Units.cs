@@ -1359,7 +1359,14 @@ public sealed partial class Workbook
             unit = Make(key, slot.Decl, () =>
             {
                 var v = Worked(slot.Decl.Formula, new Ctx(null, 0, null, slot.Decl.Formula, null));
-                if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.At);
+                // (A row by a name is a mark, of whatever table it is; what is no row, a value: one word for each. A row
+                // of a file was a `mark` and a row of a pivot a `value`, by what could be starred, and one who knew the
+                // one wrote it for the other. Soro-Lab r53, DESIGN.md §11.276.)
+                if (v is RowValue row && !slot.Decl.OfMark)
+                    v = Err("SR281", $"is a row of '{row.Table}', and a row is given its name by `mark`: mark {slot.Decl.Name} = {slot.Decl.Formula.Text} (read the same, {slot.Decl.Name}.COLUMN; the row is starred where it is shown). `value` names what is no row");
+                else if (slot.Decl.OfMark && v is not (RowValue or EmptyValue or ErrorValue))
+                    v = Err("SR281", $"is {Kind(v)}, not a row: a mark names a row, mark {slot.Decl.Name} = first(TABLE where …), TABLE[key] or TABLE[\"FILE:LINE\"]; what is no row is `value {slot.Decl.Name} = …`, and the rows a condition holds for, `mark {slot.Decl.Name} = TABLE where CONDITION`");
+                if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"{(slot.Decl.OfMark ? "mark" : "value")} '{slot.Decl.Name}'{(e.Code == "SR281" ? " " : ": ")}{e.Message}", slot.Decl.At);
                 return v;
             });
         }

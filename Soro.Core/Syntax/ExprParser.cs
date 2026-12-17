@@ -190,8 +190,8 @@ public sealed class ExprParser
             left = Binary(op, left, right);
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
-        // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses is any of them, `内容 has ("A",
-        // "B")`, said with `or` as `in` is (§11.107); `not has (…)`, none of them. `has word "429"`: as a word of its own,
+        // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses says which of it, `内容 has any
+        // ("A", "B")`, `has all (…)`; `not has any (…)`, none of them (WhichOfAList). `has word "429"`: as a word of its own,
         // with no letter or digit beside it (not in `Duration 14290ms`, §11.108).
         // `内容 line has all ("a", "b")`: one line of the text holds them all (of a text of many lines; `has all` holds
         // where each is on a line of its own). With one text, or `any`, it is `has`: one line holds it. §11.156.
@@ -200,7 +200,8 @@ public sealed class ExprParser
             bool not = IsWord("not");
             _pos += not ? 3 : 2;
             bool any = IsWord("any") && At(1, "(");
-            if ((IsWord("any") || IsWord("all")) && At(1, "(")) _pos++;
+            bool which = (IsWord("any") || IsWord("all")) && At(1, "(");
+            if (which) _pos++;
             var parts = new List<Expr>();
             int end;
             if (IsSym("(") && ListAhead())
@@ -212,6 +213,7 @@ public sealed class ExprParser
                 Expect(")");
             }
             else { parts.Add(Add()); end = parts[0].End; }
+            if (parts.Count > 1 && !which) throw WhichOfAList("line has", not);
             Expr held = any
                 ? parts.Select(p => (Expr)new CallExpr("lineHas", false, [left, p], null, null, [], null, left.Start, end)).Aggregate((a, b) => Binary("or", a, b, counted: false)) is BinaryExpr or ? or with { End = end } : new CallExpr("lineHas", false, [left, parts[0]], null, null, [], null, left.Start, end)
                 : new CallExpr("lineHas", false, [left, .. parts], null, null, [], null, left.Start, end);
@@ -224,8 +226,8 @@ public sealed class ExprParser
             if (textOp == "has" && IsWord("word") && _pos + 1 < _tokens.Count && (_tokens[_pos + 1].Kind == Tok.String || At(1, "(") || (At(1, "any") || At(1, "all")) && At(2, "("))) { _pos++; textOp = "has word"; }
             // (`has any ("a", "b")`, `has all ("a", "b")`: which of a list is said. A list alone is any of them, as `in`
             // is; one who meant both of two wrote it, and found neither a word nor fewer rows. DESIGN.md §11.143.)
-            bool all = false;
-            if ((IsWord("any") || IsWord("all")) && At(1, "(")) { all = IsWord("all"); _pos++; }
+            bool all = false, which = false;
+            if ((IsWord("any") || IsWord("all")) && At(1, "(")) { all = IsWord("all"); which = true; _pos++; }
             var parts = new List<Expr>();
             int end;
             if (IsSym("(") && ListAhead())
@@ -237,6 +239,7 @@ public sealed class ExprParser
                 Expect(")");
             }
             else { parts.Add(Add()); end = parts[0].End; }
+            if (parts.Count > 1 && !which) throw WhichOfAList(textOp, not);
             var any = parts.Select(p => (Expr)Binary(textOp, left, p))
                 .Aggregate((a, b) => Binary(all ? "and" : "or", a, b, counted: false));
             if (any is BinaryExpr { Op: "or" or "and" } or && parts.Count > 1) any = or with { End = end };
@@ -259,6 +262,14 @@ public sealed class ExprParser
         }
         return left;
     }
+
+    // A list after `has`, `starts`, `ends` or `line has` says which of it is meant, `any` or `all`. (A list alone was
+    // any of them after `has`, as `in` is, and all of them after `line has`; one who meant both of two wrote `has ("a",
+    // "b")` and found neither a word said nor fewer rows, DESIGN.md §11.143, and the next wrote `has any` beside a
+    // handbook that showed the list alone: one thing written two ways. Soro-Lab r53, DESIGN.md §11.276.)
+    static SyntaxException WhichOfAList(string op, bool not) => new(
+        $"a list after `{op}` says which of it: `{(not ? "not " : "")}{op} any (\"a\", \"b\")`, {(not ? "none of them" : "one of them or more")}; `{(not ? "not " : "")}{op} all (\"a\", \"b\")`, {(not ? "not every one of them" : "every one of them")}"
+        + (op == "line has" ? " on one line" : ""));
 
     static readonly string[] TextOps = ["has", "starts", "ends"];
 
@@ -474,7 +485,7 @@ public sealed class ExprParser
             }
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
-            if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Here(Coalesce(), "which percentile")); }
+            if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             // `avg(一回目, 二回目, 三回目)`: two values or more, of the row, as a calculator takes them; what is empty is left
             // out (countn says how many were there). Not over rows: an aggregate of one column is. DESIGN.md §11.190.
             else if (arg != null && IsSym(",") && AcrossTheRow.Contains(name.Text))
@@ -555,7 +566,7 @@ public sealed class ExprParser
                 if (!OfTheLast.Contains(name.Text)) throw new SyntaxException(name.Text is "cumsum" or "prev" or "next" or "rank" or "only" or "first" or "last"
                     ? $"`last N` is of an aggregate over rows (sum, avg, min, max, …): {name.Text}(…) has no window of so many rows"
                     : $"`last N` is said of the aggregates over rows ({string.Join(", ", OfTheLast)})");
-                lastRows = Here(Coalesce(), "how many rows `last` takes");
+                lastRows = Coalesce();
             }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme
@@ -601,21 +612,21 @@ public sealed class ExprParser
     Expr InTime(Expr? where)
     {
         var word = Take();
-        var of = Here(Moment(), $"what follows `{word.Text}`");
+        var of = Moment();
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.開始 within 2min`, by the column of when it began)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
-        if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around 時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after 時刻 - 2s before 時刻 + 5min`");
+        if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this.時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after this.時刻 - 2s before this.時刻 + 5min`");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;
-        if (IsWord("within")) { _pos++; within = Here(Moment(), "how long `within` is"); }
+        if (IsWord("within")) { _pos++; within = Moment(); }
         // (`during ジョブ to next`: from when the row began until the next of its pair begins, ended or not: what
         // came after a job that ended and before the next one, which `during` stops short of and `after 開始
         // within 1min` guesses at. DESIGN.md §11.170.)
         else if (word.Text == "during" && IsWord("to"))
         {
             _pos++;
-            if (!IsWord("next")) throw new SyntaxException("after `during ROW to`, `next`: until the next row of the pair begins (`during ジョブ to next`); up to another row or time it is `after ROW before OTHER`");
+            if (!IsWord("next")) throw new SyntaxException("after `during ROW to`, `next`: until the next row of the pair begins (`during this to next`, in a column of the pair); up to another row or time it is `after ROW before OTHER`");
             within = new TextLit("next", Cur.Start, Cur.End);
             _pos++;
         }
@@ -635,26 +646,13 @@ public sealed class ExprParser
     }
 
     // The time `after`, `before`, `during`, `around` and `at` say, and the length after `within`: a value, or what is
-    // worked out of some (`after 時刻 - 2s`, `within 窓 * 2`, `after 終了 ?? 開始`), as far as the next word of the
+    // worked out of some (`after this.時刻 - 2s`, `within 窓 * 2`, `after this.終了 ?? this.開始`), as far as the next word of the
     // condition: an `and` goes on with the rows, it is not of the time. A comparison in it is written in parentheses.
     Expr Moment()
     {
         var left = Add();
         while (IsSym("??")) { _pos++; left = Binary("??", left, Add()); }
         return left;
-    }
-
-    // What an aggregate reads once, where the formula stands, not of each row it goes over: the time after `after`,
-    // `before`, `during`, `around` and `at`, how long `within` is, which percentile, how many rows `last` takes. The
-    // row there is the one that asks, and its column is the name alone (`after 開始`): `this.` is not written. (It was
-    // read as the row one further out, the row asking around the row that asks, where there was one: who wrote
-    // `after this.開始` beside `where 発信 = this.発信` meant the same row by both, and got another without a word.
-    // That row is said by its table, `稼働.開始`. Code review of 0.3.1, E; DESIGN.md §11.267.)
-    static Expr Here(Expr read, string what)
-    {
-        if (Workbook.SaysThisHere(read) is { } column)
-            throw new SyntaxException($"{what} is read where the formula stands, on the row that asks: its column is the name alone, `{column}`, not `{Workbook.This}.{column}` (`{Workbook.This}.` is written in what is read of each row gone over: where 発信 = {Workbook.This}.発信). A row further out is said by its table: TABLE.{column}");
-        return read;
     }
 
     // What a call comes to, read as far as its closing bracket.

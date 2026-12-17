@@ -30,9 +30,9 @@ public class ThirtyNinthTimeTests
     {
         // (A job that did not end was looked about `within 4min`, a guess: "until the next began" was a column and a
         // formula to write, and of the last of them `before` nothing found nothing.)
-        var wb = Calc("  col 間のエラー = count(app where 重さ = \"ERROR\" during ジョブ)\n  col 間の行 = count(app during ジョブ)\n"
-            + "table 終わらない from ジョブ\n  where 終了 = empty\n  col 最後 = last(app during 終わらない).内容\n"
-            + "value 未完 = first(ジョブ where 終了 = empty)\n");
+        var wb = Calc("  col 間のエラー = count(app where 重さ = \"ERROR\" during this)\n  col 間の行 = count(app during this)\n"
+            + "table 終わらない from ジョブ\n  where 終了 = empty\n  col 最後 = last(app during this).内容\n"
+            + "mark 未完 = first(ジョブ where 終了 = empty)\n");
         NoMistake(wb);
         // To its end, both rows among them; not ended: until the next begins (c), and with none after it, no end (d).
         Assert.Equal(["0", "1", "0", "1"], Column(wb, "ジョブ", "間のエラー"));
@@ -50,7 +50,7 @@ public class ThirtyNinthTimeTests
     [Fact]
     public void What_during_takes_is_said_and_before_nothing_stays_nothing()
     {
-        var wb = Calc("  col 次の開始 = next(開始)\n  col 次のエラー = first(app where 重さ = \"ERROR\" after 開始 before 次の開始).内容\n");
+        var wb = Calc("  col 次の開始 = next(開始)\n  col 次のエラー = first(app where 重さ = \"ERROR\" after this.開始 before this.次の開始).内容\n");
         NoMistake(wb);
         // (`before` a row not found finds none: the last row of all would be told of a mark that is not there.)
         Assert.Equal(["", "failed", "", ""], Column(wb, "ジョブ", "次のエラー"));
@@ -73,9 +73,9 @@ public class ThirtyNinthTimeTests
         Assert.Equal("true", Is("all(ジョブ where 終了 != empty, 所要 < 1min)"));
         Assert.Equal("false", Is("all(ジョブ, 終了 != empty)"));
         // One in the other, of each row: what did not end had an error while it ran; not within two minutes of its start.
-        Assert.Equal("true", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" during ジョブ))"));
-        Assert.Equal("false", Is("all(ジョブ, any(app where 重さ = \"ERROR\" during ジョブ))"));
-        Assert.Equal("false", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" after 開始 within 2min))"));
+        Assert.Equal("true", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" during this))"));
+        Assert.Equal("false", Is("all(ジョブ, any(app where 重さ = \"ERROR\" during this))"));
+        Assert.Equal("false", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" after this.開始 within 2min))"));
         // An `or` before the comma is its own: nothing said of `and` and `or` together.
         var either = Asked(wb, "all(app where 重さ = \"WARN\" or 重さ = \"ERROR\", 内容 != empty)");
         Assert.EndsWith("=> true", either);

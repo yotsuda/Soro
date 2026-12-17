@@ -236,7 +236,7 @@ public class GrammarReviewTests
         // (Its `or`s were counted too: 251 values were "too long".)
         ExprParser.Parse($"k in ({List(500)})");
         Assert.Contains("too long", Assert.Throws<SyntaxException>(() => ExprParser.Parse($"k in ({List(501)})")).Message);
-        ExprParser.Parse($"k has ({List(500)})");
+        ExprParser.Parse($"k has any ({List(500)})");
 
         // In Excel, one OR of them all (OR(OR(…)) 69 deep is past the 64 Excel takes); and a formula past the 8,192
         // characters Excel takes is written as values, and said.

@@ -41,10 +41,10 @@ public class FortySecondTimeTests
         Assert.Equal("1", Is(wb, "min(稼働.件数)"));
         Assert.Equal("0", Is(wb, "count(稼働 where 件数 = 0)"));
         // One in another, reading the row around it: only the first of all has nothing before it.
-        Assert.Equal("1", Is(wb, "count(稼働 where count(app before 開始) <= 0)"));
-        Assert.Equal("6", Is(wb, "count(稼働 where count(app before 開始) > 0)"));
-        Assert.Equal("true", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before 開始 within 10min))"));
-        Assert.Equal("false", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before 開始 within 1min))"));
+        Assert.Equal("1", Is(wb, "count(稼働 where count(app before this.開始) <= 0)"));
+        Assert.Equal("6", Is(wb, "count(稼働 where count(app before this.開始) > 0)"));
+        Assert.Equal("true", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 10min))"));
+        Assert.Equal("false", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 1min))"));
         Assert.Equal("true", Is(wb, "all(稼働, 開始 != empty)"));
         Assert.Equal("false", Is(wb, "any(稼働 where 開始 = empty)"));
         Assert.Equal("✓", Q(wb, "{{ check 始まる }}"));
@@ -109,7 +109,7 @@ public class FortySecondTimeTests
     [Fact]
     public void What_a_check_holds_something_to_is_a_value_quoted_in_the_page()
     {
-        var wb = Calc("value 窓 = 1min\ncheck 近い \"警告は始まりの近く\" all(app where 重さ = \"WARN\", 時刻 - last(app where 内容 ends \"start\" before 時刻).時刻 <= 窓)\n"
+        var wb = Calc("value 窓 = 1min\ncheck 近い \"警告は始まりの近く\" all(app where 重さ = \"WARN\", 時刻 - last(app where 内容 ends \"start\" before this.時刻).時刻 <= 窓)\n"
             + "page 所見\n  ```md\n  警告は始まりから {{ 窓 }} 以内 {{ check 近い }}\n  ```\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR270");
         Assert.Equal("警告は始まりから 1min 以内 ✓", Q(wb, "警告は始まりから {{ 窓 }} 以内 {{ check 近い }}"));

@@ -35,11 +35,24 @@ public sealed partial class Workbook
         /// <summary>The rows the table of this row is narrowed to; null when it is whole here.</summary>
         public RowSet? Narrowed => Among is { } among && ReferenceEquals(among.Source, table) ? among : null;
 
-        public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped) { Group = Group, Among = Among };
+        /// <summary>
+        /// Where an aggregate reads what it reads once, not of each row it goes over: the time after `after`, `before`,
+        /// `during`, `around` and `at`, how long `within` is, which percentile, how many rows `last` takes. Between the
+        /// brackets of an aggregate the row that asks is `this` wherever it is written: here `this` is this row itself
+        /// (`during this`), `this.開始` its column, and a name alone is no column of it, but a name of the book (a value,
+        /// a mark, a table). DESIGN.md §11.276.
+        /// </summary>
+        public bool Asking { get; init; }
+
+        public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped) { Group = Group, Among = Among, Asking = Asking };
         // (On a row of the table narrowed, it stays so: what a window there reads of another row is read among the same rows.)
         public Ctx Inner(TableData t, int r) => new(t, r, this, formula, null) { Among = Among is { } among && ReferenceEquals(among.Source, t) ? among : null };
         /// <summary>The same place, the table narrowed to these rows (null: whole again, as an aggregate of a table named goes over it).</summary>
-        public Ctx Amid(RowSet? rows) => ReferenceEquals(rows, Among) ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = rows };
+        public Ctx Amid(RowSet? rows) => ReferenceEquals(rows, Among) ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = rows, Asking = Asking };
+        /// <summary>The same place, as what an aggregate reads once is read there (see <see cref="Asking"/>).</summary>
+        public Ctx Asked() => Asking ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = Among, Asking = true };
+        /// <summary>The same place, as the row itself reads: an aggregate written in what is read once stands on this row, as any on it.</summary>
+        public Ctx Plain() => !Asking ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = Among };
     }
 
     /// <summary>
@@ -465,6 +478,8 @@ public sealed partial class Workbook
 
             case CallExpr c:
             {
+                // (An aggregate in what another reads once, `after first(稼働 at this.時刻)`: it stands on the row that asks.)
+                if (c.IsAggregate && ctx.Asking) ctx = ctx.Plain();
                 var v = c.IsAggregate ? AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx) : Scalar(c, ctx);
 #if DEBUG
                 Flagged(c, ctx, v);
@@ -589,14 +604,19 @@ public sealed partial class Workbook
         // 0. `this.開始`: a column of the row that asks, written in what an aggregate reads of each row it goes over
         // (`count(実行 where timeStamp < this.開始)`, `sum(金額 where 月 <= this.月)`). DESIGN.md §11.257.
         // (A column a file calls `this` is read by its name alone, as any column.)
-        if (head == This && (p.Segs.Count > 1 || ctx.Table?.Find(This) == null)) return OfAsking(p, ctx);
+        // (In what an aggregate reads once, the time it is after, `this` alone is the row that asks: `during this`.)
+        if (head == This && (ctx.Asking || p.Segs.Count > 1 || ctx.Table?.Find(This) == null)) return OfAsking(p, ctx);
 
         // 1. A column of the row being calculated: of that row alone. (A name alone was read of the rows asking around
         // it too, where the row had no column of the name: which row it was of could not be told from what was written,
         // and changed when a column was added to the one table or taken from the other. That row is `this.`.)
+        // (Not in what an aggregate reads once: there the row is the one that asks, and its column is `this.列`, as in
+        // the condition beside it. `after 開始` named a column of the row that asks, `where 発信 = this.発信` in the same
+        // brackets named one by `this.`, and a name alone there was now of the rows read, now of the row asking. Soro-Lab
+        // r53; DESIGN.md §11.276.)
         Ctx? found = null;
         Column? column = null;
-        if (ctx.Table != null && (column = ctx.Table.Find(head)) != null) found = ctx;
+        if (!ctx.Asking && ctx.Table != null && (column = ctx.Table.Find(head)) != null) found = ctx;
 
         // 1b. A column that came by a `join`, read with the name its table was joined under: 顧客.名前. (Not inside an
         // aggregate over that very table, where the name means the table's own rows.)
@@ -633,7 +653,7 @@ public sealed partial class Workbook
         {
             if (!table.Built) return Unmade(table);
             if (p.Segs.Count < 2)
-                return TableAlone(table);
+                return TableAlone(table, ctx);
 
             if (p.Segs[1] is IndexSeg index)
             {
@@ -730,6 +750,7 @@ public sealed partial class Workbook
         }
         else
         {
+            if (ctx.Asking) return UnknownName(head, ctx);
             var source = ctx.Table?.Source;
             if (ctx.Table?.Groups != null && source?.Find(head) != null)
                 return OfSeveralRows(head, source, ctx.Table);
@@ -770,6 +791,14 @@ public sealed partial class Workbook
     // worked out, see WrongName.)
     // (Of the rows of a mark, `mark 切断 = robot where …`: they have no key to name one by, and what was meant after
     // `after` or in a page is one of them.)
+    // (Where an aggregate reads the time it is after, the table of the row that asks, or the pair that one is made
+    // from: the row was meant, and it is `this`. `during 稼働` in a column of 稼働 was read as that row, and read by one
+    // who had not been told as "during all of 稼働", the table its name is everywhere else. Soro-Lab r53.)
+    ErrorValue TableAlone(TableData table, Ctx ctx) =>
+        ctx.Asking && ctx.Table is { } here && (ReferenceEquals(here, table) || PairOf(table) is { } pair && ReferenceEquals(PairOf(here), pair))
+            ? Err("SR206", $"'{table.Name}' is the table, every row of it: the row of it that asks is `{This}` (during {This}, after {This}; a column of it, {This}.COLUMN)")
+            : TableAlone(table);
+
     static ErrorValue TableAlone(TableData table) => Err("SR206", table.Decl.OfMark
         ? $"'{table.Name}' is the rows of a mark, not one row: one of them is first({table.Name}) or last({table.Name}) (its time: first({table.Name}).time); how many, count({table.Name})"
         : $"'{table.Name}' is a table: write {table.Name}[key].column for one cell, or an aggregate like sum({table.Name}.column)");
@@ -792,6 +821,15 @@ public sealed partial class Workbook
     ErrorValue UnknownName(string head, Ctx ctx)
     {
         var known = new List<string>();
+        // (In what an aggregate reads once: a column of the row that asks, or where it is written, by its name alone.)
+        if (ctx.Asking)
+        {
+            if (ValueNames() is { Length: > 0 } named) known.Add($"values: {named}");
+            string of = ctx.Table == null ? "" : ctx.Table.Find(head) != null || head == "at"
+                ? $". '{head}' is {(ctx.Table.Find(head) != null ? "a column of" : "where a row is written, here that of")} '{ctx.Table.Name}', whose row asks: of that row, write {This}.{head} (between the brackets of an aggregate the row that asks is `{This}` wherever it is written: where 発信 = {This}.発信 after {This}.開始; the row itself, `during {This}`)"
+                : $" (a column of '{ctx.Table.Name}', whose row asks, is written {This}.COLUMN here: {ColumnNames(ctx.Table, head)})";
+            return Err("SR201", $"unknown name '{head}'{(known.Count > 0 ? $" ({known[0]})" : "")}{of}");
+        }
         if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table, head)}");
         // (Asked whether there are any or not: the first value written is one the finding lists from then on.)
         if (ValueNames() is { Length: > 0 } values) known.Add($"values: {values}");
@@ -809,18 +847,25 @@ public sealed partial class Workbook
     // not where no row asks: there the row's own column is its name alone, and it is not written two ways.
     Value OfAsking(PathExpr p, Ctx ctx)
     {
-        if (p.Segs.Count < 2 || p.Segs[1] is not NameSeg { Name: var name })
-            return Err("SR201", $"`{This}` is the row that asks, and a column of it is read: {This}.COLUMN (count(T where 月 <= {This}.月))");
-        var asking = ctx.Outer;
+        // (In what the aggregate reads once the place is the row that asks itself; on a row it goes over, one out.)
+        var asking = ctx.Asking ? ctx : ctx.Outer;
+        if (p.Segs.Count < 2)
+        {
+            // (`during this`, `after this`, `at this`: the row, by the time it stands for.)
+            if (ctx.Asking) return asking!.Table is { } its ? new RowValue(its.Name, asking.Row)
+                : Err("SR201", $"`{This}` is the row that asks, and no row asks here: the formula stands in no table");
+            return Err("SR201", $"`{This}` is the row that asks: a column of it is {This}.COLUMN (count(T where 月 <= {This}.月)), and the row itself is said of a time (count(T where … during {This}), after {This}, at {This})");
+        }
+        if (p.Segs[1] is not NameSeg { Name: var name }) return Err("SR209", "[ ] follows the name of a table");
         if (asking?.Table is not { } table)
-            return Err("SR201", ctx.Table == null || asking == null
+            return Err("SR201", !ctx.Asking && (ctx.Table == null || asking == null)
                 ? $"`{This}.{name}` is a column of the row that asks, written where an aggregate reads the rows it goes over (count(T where 月 <= {This}.{name})): here {(ctx.Table == null ? "no row is read" : $"the row is the one the formula stands on, and its column is the name alone, `{name}`")}"
                 : $"`{This}.{name}` is a column of the row that asks, and no row asks here: the formula stands in no table");
         Value v;
         if (table.Find(name) is { } column) v = Read(table, asking.Row, column);
         // (`this.at`: where the row that asks is written, when no column is called so.)
-        else if (name == "at") v = PlaceName(table, asking.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
-        else return Err("SR201", $"'{table.Name}', whose row asks, has no column '{name}' (columns: {ColumnNames(table, name)}){(ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
+        else if (name == "at") v = PlaceName(table, asking.Row, lines: true) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
+        else return Err("SR201", $"'{table.Name}', whose row asks, has no column '{name}' (columns: {ColumnNames(table, name)}){(!ctx.Asking && ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
         for (int next = 2; next < p.Segs.Count; next++)
         {
             if (v is ErrorValue) return v;
@@ -1595,7 +1640,9 @@ public sealed partial class Workbook
     {
         atOnce = null;
         if (TimeOf(t) == null) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `{c.Name}` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))"); return null; }
-        // (What it is after: not a column of the rows asked of, but of where the formula stands, a value or a mark.)
+        // (What it is after: not a column of the rows asked of, but of where the formula stands: a value or a mark of
+        // the book by its name, the row that asks by `this`.)
+        outer = outer.Asked();
         var than = Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
@@ -2795,7 +2842,7 @@ public sealed partial class Workbook
     // (what is told by time alone runs one at a time), and with none after it, with no end. What `after X before Y`
     // cannot say: `before` nothing is before nothing, no row, as a mark not found has to be; so the last of a pair
     // found nothing, and the length of time was guessed (`within 4min`). Asked for three times. DESIGN.md §11.167.
-    // (`during ジョブ` in a column of the pair `ジョブ`, or of a table made from it: this row of it.)
+    // (`during this` in a column of the pair `ジョブ`, or of a table made from it: this row of it.)
     Value During(CallExpr c, Ctx ctx)
     {
         var on = ctx;
@@ -2819,13 +2866,8 @@ public sealed partial class Workbook
     (DateTime Began, DateTime? Over)? Lasting(CallExpr c, Ctx outer, out Value? atOnce)
     {
         atOnce = null;
-        var standing = outer;
-        while (standing != null && standing.Table == null) standing = standing.Outer;
-        Value than = c.Args[0] is PathExpr { Segs: [NameSeg named] } && standing?.Table is { } here && here.Find(named.Name) == null
-                && _tables.TryGetValue(named.Name, out var meant)
-                && (PairOf(meant) is { } theirs && ReferenceEquals(PairOf(here), theirs) || meant.Groups != null && ReferenceEquals(meant, here))
-            ? new RowValue(here.Name, standing.Row)
-            : Eval(c.Args[0], outer);
+        outer = outer.Asked();
+        var than = Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
         // (A row of a pivot: from the first of the rows it is made of to the last, both among them. `rows 区間 =
@@ -2907,6 +2949,7 @@ public sealed partial class Workbook
     long? MomentAt(CallExpr c, Ctx outer, out Value? atOnce)
     {
         atOnce = null;
+        outer = outer.Asked();
         var than = Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
@@ -3178,7 +3221,7 @@ public sealed partial class Workbook
         foreach (var said in Each(count.Where).OfType<CallExpr>())
         {
             if (said is not { Name: "after", IsAggregate: false, Args: [var than] }) continue;
-            if (Eval(than, ctx) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
+            if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
             if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
             if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx) is not RowValue row
                 || Of(row) is not { } counted || TimeOf(counted) is not { } time || Moment(Read(counted, row.Row, time)) is not { } at) continue;
@@ -3737,12 +3780,11 @@ public sealed partial class Workbook
         PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null || _values.Has(name.Name),
         PathExpr { Segs: [NameSeg table, NameSeg name] } => table.Name == t.Name && t.Find(table.Name) == null && t.Find(name.Name) != null
             && !IsPartHere(table.Name, ctx),
-        // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
-        // these rows too. Found once for all, every row was told the first row after the first of them.)
-        // So is `within`: written in it, or a value of the book (`within 猶予`, a column of the row asking, is another
-        // length for each row: found once, every row was told the count of the first. 2nd code review, E.)
-        CallExpr { Name: "after" or "before" or "around", IsAggregate: false, Args: [var than, ..] } c =>
-            than is DateLit or DateTimeLit && c.Args.Skip(1).All(within => SameForEveryRow(within, ctx)),
+        // (`after this.開始`: what it is after is of the row asking. Found once for all, every row was told the first
+        // row after the first of them. A time written, or a value or a mark of the book by its name, `after 印`, is the
+        // same whatever row asks. So with `within`: `within this.猶予` is another length for each row; found once, every
+        // row was told the count of the first. 2nd code review, E.)
+        CallExpr { Name: "after" or "before" or "around", IsAggregate: false } c => c.Args.All(SameForEveryRow),
         CallExpr { Name: "during" or "at", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         // (What is added up of the table's own rows, `price > avg(price)`, `avg(price by kind)`, `prev(price)`: of the row
@@ -3755,14 +3797,14 @@ public sealed partial class Workbook
         _ => false,
     };
 
-    // What is read where the formula stands and is the same whatever row asks: written in it, or a value of the book that
-    // no column of a row around is named as.
-    bool SameForEveryRow(Expr e, Ctx ctx) => e switch
+    // What an aggregate reads once that is the same whatever row asks: written in it, or a value of the book (a name
+    // alone there is no column: the row that asks is `this`).
+    bool SameForEveryRow(Expr e) => e switch
     {
         NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
-        UnaryExpr u => SameForEveryRow(u.Operand, ctx),
-        BinaryExpr b => SameForEveryRow(b.Left, ctx) && SameForEveryRow(b.Right, ctx),
-        PathExpr { Segs: [NameSeg name] } => _values.Has(name.Name) && !IsColumnHere(name.Name, ctx),
+        UnaryExpr u => SameForEveryRow(u.Operand),
+        BinaryExpr b => SameForEveryRow(b.Left) && SameForEveryRow(b.Right),
+        PathExpr { Segs: [NameSeg { Name: not This } name] } => _values.Has(name.Name),
         _ => false,
     };
 
@@ -3973,7 +4015,9 @@ public sealed partial class Workbook
         }
 
         // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
-        bool whole = direct != null && (entire || rows is AllRows) && call.By.Count == 0 && call.Where == null && !window;
+        // (Not where which percentile is of the row that asks, `percentile(t.数, this.率)`: every row was told what the
+        // first to ask came to.)
+        bool whole = direct != null && (entire || rows is AllRows) && call.By.Count == 0 && call.Where == null && !window && (call.Args.Count == 0 || call.Args.All(SameForEveryRow));
         return whole ? OfWholeColumn(call, ctx, source, rows, direct) : OverRows(call, ctx, source, rows, direct);
     }
 
@@ -4375,7 +4419,10 @@ public sealed partial class Workbook
         int? last = null;
         if (call.Last != null)
         {
-            var n = Eval(call.Last, ctx.Quiet());
+            // (The window is made once for all the rows that ask: not of the row asking, whose column a name alone was.)
+            if (!SameForEveryRow(call.Last))
+                return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{ctx.Formula.Slice(call.Last)}'");
+            var n = Eval(call.Last, ctx.Quiet().Asked());
             if (n is ErrorValue) return n;
             if (n is not NumberValue { Percent: false } count || !(count.Unit.IsNone || count.Unit.IsAny) || count.N < 1 || count.N != decimal.Truncate(count.N) || count.N > int.MaxValue)
                 return Err("SR303", $"`last` needs how many rows, a whole number of 1 or more: '{ctx.Formula.Slice(call.Last)}' is {Kind(n)}");
@@ -4894,7 +4941,7 @@ public sealed partial class Workbook
         if (call.Name == "percentile")
         {
             if (call.Args.Count != 1) return Err("SR216", $"write percentile({text}, P): P as a part of a hundred (95%: the value 95% of them are at or under)");
-            var p = Eval(call.Args[0], ctx);
+            var p = Eval(call.Args[0], ctx.Asked());
             if (p is ErrorValue) return p;
             if (p is not NumberValue { Percent: true, Unit.IsNone: true, N: >= 0 and <= 1 } part)
                 return Err("SR303", $"percentile takes from 0% to 100% after the column, not '{ctx.Formula.Slice(call.Args[0])}': percentile({text}, 95%)");

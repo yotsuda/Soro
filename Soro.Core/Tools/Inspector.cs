@@ -1232,7 +1232,7 @@ public static class Inspector
             sb.AppendLine($"  start 開始 = {header[begins]} != empty");
             sb.AppendLine($"  end 終了 = {header[ends]} != empty");
             sb.AppendLine($"  col 所要 = 終了 - 開始");
-            sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after 開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
+            sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after this.開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
         }
         return sb.ToString().TrimEnd();
     }

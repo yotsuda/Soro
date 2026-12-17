@@ -41,14 +41,14 @@ public class RowsFoundOnceTests
             ("札と文", "札 = this.札 and 文 has \"done\"", "(札 = this.札 and 文 has \"done\") or false"),
             ("組と文", "文 has \"done\" and 組 = this.組", "(文 has \"done\" and 組 = this.組) or false"),
             // (A column that equals, a column over something and a time: found among the group by the time.)
-            ("後", "組 = this.組 and 金額 >= this.下限 after 時刻 within 40min", "(組 = this.組 and 金額 >= this.下限 and 時刻 > this.時刻 and 時刻 <= this.時刻 + 40min) or false"),
-            ("後ずっと", "組 = this.組 and 金額 >= this.下限 after 時刻", "(組 = this.組 and 金額 >= this.下限 and 時刻 > this.時刻) or false"),
-            ("前", "金額 < this.下限 and 組 = this.組 before 時刻 within 1h", "(金額 < this.下限 and 組 = this.組 and 時刻 < this.時刻 and 時刻 >= this.時刻 - 1h) or false"),
-            ("近く", "組 = this.組 and 上限 > this.下限 around 時刻 within 30min", "(組 = this.組 and 上限 > this.下限 and 時刻 >= this.時刻 - 30min and 時刻 <= this.時刻 + 30min) or false"),
-            ("文と後", "文 has \"done\" and 組 = this.組 and 上限 > this.下限 after 時刻 within 2h", "(文 has \"done\" and 組 = this.組 and 上限 > this.下限 and 時刻 > this.時刻 and 時刻 <= this.時刻 + 2h) or false"),
+            ("後", "組 = this.組 and 金額 >= this.下限 after this.時刻 within 40min", "(組 = this.組 and 金額 >= this.下限 and 時刻 > this.時刻 and 時刻 <= this.時刻 + 40min) or false"),
+            ("後ずっと", "組 = this.組 and 金額 >= this.下限 after this.時刻", "(組 = this.組 and 金額 >= this.下限 and 時刻 > this.時刻) or false"),
+            ("前", "金額 < this.下限 and 組 = this.組 before this.時刻 within 1h", "(金額 < this.下限 and 組 = this.組 and 時刻 < this.時刻 and 時刻 >= this.時刻 - 1h) or false"),
+            ("近く", "組 = this.組 and 上限 > this.下限 around this.時刻 within 30min", "(組 = this.組 and 上限 > this.下限 and 時刻 >= this.時刻 - 30min and 時刻 <= this.時刻 + 30min) or false"),
+            ("文と後", "文 has \"done\" and 組 = this.組 and 上限 > this.下限 after this.時刻 within 2h", "(文 has \"done\" and 組 = this.組 and 上限 > this.下限 and 時刻 > this.時刻 and 時刻 <= this.時刻 + 2h) or false"),
             // (A column that equals and two columns held over and under: found among the group by the first of them.)
             ("二つ", "組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60", "(組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60) or false"),
-            ("二つと後", "組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60 after 時刻", "(組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60 and 時刻 > this.時刻) or false"),
+            ("二つと後", "組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60 after this.時刻", "(組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60 and 時刻 > this.時刻) or false"),
         ];
         var book = new StringBuilder("table t from t.csv\n  key id\n  col 時刻 : datetime\n  col 金額 : int\n  col 上限 : int\n  col 下限 = 上限 - 20\n");
         void Columns()
@@ -91,7 +91,7 @@ public class RowsFoundOnceTests
         foreach (string listing in new[] { "", "  sort n desc\n", "  sort n desc\n  top 8\n", "  sort から\n  top 5\n" })
         {
             var wb = new Workbook("table t from t.csv\n  key id\n  col 時刻 : datetime\n"
-                + "  col 初 = first(p at 時刻).から\n  col 終 = last(p at 時刻).から\n"
+                + "  col 初 = first(p at this.時刻).から\n  col 終 = last(p at this.時刻).から\n"
                 + "  col 初_each = first(p where (から <= this.時刻 and まで >= this.時刻) or false).から\n  col 終_each = last(p where (から <= this.時刻 and まで >= this.時刻) or false).から\n"
                 + "pivot p from t\n  rows 誰, 走り = runs(時刻 gap 90s)\n  col n = count()\n  col から = min(時刻)\n  col まで = max(時刻)\n" + listing, dir);
             foreach (string of in new[] { "初", "終" })

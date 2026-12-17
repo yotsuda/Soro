@@ -74,7 +74,7 @@ public class TwentySecondTimeTests
     [Fact]
     public void The_first_row_after_another_within_a_while_and_a_column_that_holds_the_row()
     {
-        var wb = Calc("table 始まり from robot\n  where 内容 = \"start\"\n  col 次 = first(robot where 重さ >= \"Warn\" after 時刻 within 20s)\n  col 次まで = 次.時刻 - 時刻\n  col 場所 = 次.at\n  col 前 = last(robot where 内容 has \"Connect\" before 時刻 within 1h).at\nvalue 警告 = first(robot where 重さ = \"Warn\")\n");
+        var wb = Calc("table 始まり from robot\n  where 内容 = \"start\"\n  col 次 = first(robot where 重さ >= \"Warn\" after this.時刻 within 20s)\n  col 次まで = 次.時刻 - 時刻\n  col 場所 = 次.at\n  col 前 = last(robot where 内容 has \"Connect\" before this.時刻 within 1h).at\nmark 警告 = first(robot where 重さ = \"Warn\")\n");
         NoErrors(wb);
         // (The first error after a job was one of sixteen minutes later, of nothing to do with it.)
         Assert.Equal(["", "Robot.log:6"], [Cell(wb, "始まり", 0, "場所"), Cell(wb, "始まり", 1, "場所")]);
@@ -84,7 +84,7 @@ public class TwentySecondTimeTests
         Assert.Contains("`within` takes a length of time", Asked(wb, "first(robot after 2026-12-01 10:00:00 within 3).at"));
         // (The row was looked for three times, for its time, its text and its place: a column holds it, and says where it is.)
         Assert.Equal(["", "Robot.log:6"], [Cell(wb, "始まり", 0, "次"), Cell(wb, "始まり", 1, "次")]);
-        Assert.Contains("value 警告 = Robot.log:6 of robot\n", TextReport.Render(wb).Replace("\r\n", "\n"));
+        Assert.Contains("mark 警告 = Robot.log:6 of robot\n", TextReport.Render(wb).Replace("\r\n", "\n"));
         // No row found is no row: empty, equal to empty, and how long until it is empty too, straight or through a column
         // or a value that holds it. (A difference, not a sum: that begins somewhere, and where is said.)
         Assert.Contains("=> true", Asked(wb, "first(robot where 重さ = \"Fatal\") = empty"));
@@ -119,10 +119,10 @@ public class TwentySecondTimeTests
     {
         var wb = Calc();
         // (`has ("429", "WebSocketException", …)`: 182 rows, most of them a 429 inside an id or a time, by one who had read of `has word`.)
-        var anywhere = Asked(wb, "count(robot where 内容 has (\"429\", \"timed out\"))");
-        Assert.StartsWith("(`has \"429\"` also finds 429 within a longer number, an id or a time (14290ms): as a number of its own it is `has word \"429\"`, of several `has word (\"429\", …)`.)\n", anywhere);
+        var anywhere = Asked(wb, "count(robot where 内容 has any (\"429\", \"timed out\"))");
+        Assert.StartsWith("(`has \"429\"` also finds 429 within a longer number, an id or a time (14290ms): as a number of its own it is `has word \"429\"`, of several `has word any (\"429\", …)`.)\n", anywhere);
         Assert.Contains("=> 4", anywhere);
-        Assert.Contains("=> 2", Asked(wb, "count(robot where 内容 has word (\"429\", \"503\"))"));
+        Assert.Contains("=> 2", Asked(wb, "count(robot where 内容 has word any (\"429\", \"503\"))"));
         foreach (var asked in new[] { "count(robot where 内容 has word \"429\")", "count(robot where 内容 has \"Connect\")", "count(robot where 版 = \"429\")", "count(robot where 内容 has \"14290\")" })
             Assert.DoesNotContain("within a longer number", Asked(wb, asked));
     }

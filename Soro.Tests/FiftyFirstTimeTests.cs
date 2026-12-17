@@ -56,10 +56,10 @@ public class FiftyFirstTimeTests
     [Fact]
     public void A_row_asked_for_twice_and_a_time_typed_in_a_mark_are_told()
     {
-        var wb = Calc("  col 前の内容 = last(app before 時刻).内容\n  col 前の重さ = last(app before 時刻).重さ\n  col 次 = first(app after 時刻).内容\n"
+        var wb = Calc("  col 前の内容 = last(app before this.時刻).内容\n  col 前の重さ = last(app before this.時刻).重さ\n  col 次 = first(app after this.時刻).内容\n"
             + "mark 二日目 = first(app where 時刻 > 2026-12-02 00:00:00)\nmark 初 = first(app)\n");
         var twice = Assert.Single(wb.Diagnostics, d => d.Code == "SR278");
-        Assert.Contains("'前の内容', '前の重さ' of 'app' each ask for the same row, `last ( app before 時刻 )`", twice.Message);
+        Assert.Contains("'前の内容', '前の重さ' of 'app' each ask for the same row, `last(app before this.時刻)`", twice.Message);
         var typed = Assert.Single(wb.Diagnostics, d => d.Code == "SR279");
         Assert.Contains("the mark '二日目' is found by a time typed (`2026-12-02 00:00:00`)", typed.Message);
     }

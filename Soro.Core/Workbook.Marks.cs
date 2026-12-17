@@ -14,6 +14,7 @@ public sealed partial class Workbook
     {
         public HashSet<string> Places = new(StringComparer.OrdinalIgnoreCase);       // file:line, the file by its name and by its path from the book
         public HashSet<string> Keys = new(StringComparer.Ordinal);
+        public HashSet<int> Rows = [];                                                 // the table's own rows a mark names, of no file
         public List<Formula> Conditions = [];
         public bool?[] Known = [];
         public int[]? All;
@@ -58,20 +59,36 @@ public sealed partial class Workbook
     Marks? MarksOf(TableData t)
     {
         var under = MarksUnder(t);
-        if (t.Decl.IsPivot || under.Count == 0 && BookMarks.Count == 0) return null;
+        // (A pivot's rows are of no file and no condition marks them: only a mark that names one of them.)
+        bool pivot = t.Decl.IsPivot;
+        if (pivot ? !BookMarks.Any(m => m.Row != null) : under.Count == 0 && BookMarks.Count == 0) return null;
         lock (_found) if (_found.TryGetValue(t, out var known)) return known;
         var marks = new Marks { Known = new bool?[t.RowCount] };
         // (The book's own, at its margin: rows of files, marked in every table that reads them. Then the table's.)
-        foreach (var m in BookMarks.Concat(under))
+        foreach (var m in pivot ? BookMarks : BookMarks.Concat(under))
         {
+            // (A row of no file a mark names, `mark 復帰 = first(稼働 where …)` of a pivot, a row written in the book:
+            // marked where it stands, in its own table.)
+            if (NamedMarkRow(m) is var (of, own) && ReferenceEquals(of, t)) marks.Rows.Add(own);
+            if (pivot) continue;
             if (m.Condition != null) marks.Conditions.Add(m.Condition);
             if (NamedMarkPlace(m) is { } row) marks.Places.Add(row);
             foreach (var at in m.Named)
                 if (at.StartsWith('"')) marks.Keys.Add(at[1..^1].Replace("\"\"", "\""));
                 else marks.Places.Add(at.Replace('\\', '/'));
         }
+        if (pivot && marks.Rows.Count == 0) return null;
         lock (_found) return _found.TryAdd(t, marks) ? marks : _found[t];
     }
+
+    // The row a named mark is, where it is written in no file (a row of a pivot, a row written in the book): its
+    // table and its place there. A mark names any row; one of a file is marked by where it is written, in every
+    // table that reads it (NamedMarkPlace), one of no file in its own table. (It was no mark: "the name for such a
+    // row is a value", and one word for a row by a name became two by what table the row was of. Soro-Lab r53,
+    // DESIGN.md §11.276.) Null: no row, or a row of a file.
+    (TableData Of, int Row)? NamedMarkRow(MarkDecl m) =>
+        m.Row is { } name && _values.TryGetValue(name, out var slot) && ReadValue(slot) is RowValue row && Of(row) is { } of && PlaceName(of, row.Row) == null
+            ? (of, row.Row) : null;
 
     // Where the row a named mark is is written (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`), as `at` gives it:
     // it is marked as `mark at` marks it, in every table that reads that row. Null: the value is no row, or a row of no
@@ -88,8 +105,13 @@ public sealed partial class Workbook
     /// The names a row of a table is bookmarked by (`mark 最後の心拍 = 全体["Robot0.log:37245"]` at the margin), in the order of
     /// their lines: for the grid to show by its number, and say when it is gone to. Empty: no named mark is that row.
     /// </summary>
-    public IReadOnlyList<string> MarkNames(TableData t, int row) =>
-        BookMarks.Any(m => m.Row != null) && PlaceName(t, row) is { } place ? [.. NamedMarksAt(place).Select(m => m.Row!)] : [];
+    public IReadOnlyList<string> MarkNames(TableData t, int row)
+    {
+        if (!BookMarks.Any(m => m.Row != null)) return [];
+        if (PlaceName(t, row) is { } place) return [.. NamedMarksAt(place).Select(m => m.Row!)];
+        var (own, at) = Named(t, row);
+        return [.. BookMarks.Where(m => NamedMarkRow(m) is var (of, r) && ReferenceEquals(of, own) && r == at).Select(m => m.Row!)];
+    }
 
     /// <summary>
     /// The lines of the book that bookmark a row of a table (as it is, or as a reader looks at it): `mark NAME = ROW`
@@ -110,13 +132,16 @@ public sealed partial class Workbook
             foreach (var said in m.Named)
                 if (!said.StartsWith('"')) places.Add(said.Replace('\\', '/'));
             if (table != null && places.Count > 0 && NamedRows(table, places).Contains(at)
-                || key != null && m.Named.Any(said => said.StartsWith('"') && said[1..^1].Replace("\"\"", "\"") == key)) found.Add(m);
+                || key != null && m.Named.Any(said => said.StartsWith('"') && said[1..^1].Replace("\"\"", "\"") == key)
+                || NamedMarkRow(m) is var (of, own) && ReferenceEquals(of, t) && own == row) found.Add(m);
         }
         return [.. found.OrderBy(m => m.Row == null)];
     }
 
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
-    public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
+    public bool HasMarks(TableData t) => Named(t, 0).Table is { } named
+        && (!named.Decl.IsPivot && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null)
+            || BookMarks.Any(m => m.Row != null) && MarksOf(named) is { Rows.Count: > 0 });
 
     // The table of the book a table looked at is of, and the row of it a row is: the same, or the one a reader's
     // filter and sort were laid on (a table without a name of its own, over the table that has the name).
@@ -356,6 +381,7 @@ public sealed partial class Workbook
     // Whether a `mark at` names a row: by the place it is written (its file and line), or by its key.
     bool NamedHere(TableData t, int row, Marks marks)
     {
+        if (marks.Rows.Contains(row)) return true;
         if (marks.Places.Count > 0)
         {
             // The row of the table that reads the file: is it one of those the places name? (Which rows those are is
@@ -389,10 +415,10 @@ public sealed partial class Workbook
     public int[] NamedMarkedRows(TableData t)
     {
         t = Named(t, 0).Table;
-        if (MarksOf(t) is not { } marks || marks.Places.Count == 0 && marks.Keys.Count == 0) return [];
+        if (MarksOf(t) is not { } marks || marks.Places.Count == 0 && marks.Keys.Count == 0 && marks.Rows.Count == 0) return [];
         if (marks.NamedAll != null) return marks.NamedAll;
         int[] rows;
-        if (marks.Keys.Count == 0 && t.RowCount > 0 && ReferenceEquals(Under(t, 0).Table, t))
+        if (marks.Keys.Count == 0 && marks.Rows.Count == 0 && t.RowCount > 0 && ReferenceEquals(Under(t, 0).Table, t))
         {
             HashSet<int>? named;
             lock (marks.Named) if (!marks.Named.TryGetValue(t, out named)) marks.Named[t] = named = NamedRows(t, marks.Places);
@@ -413,8 +439,9 @@ public sealed partial class Workbook
         var conditions = new List<MarkDecl>();
         if (MarksOf(t) is not { } marks || row < 0 || row >= t.RowCount) return (false, conditions);
         bool named = NamedHere(t, row, marks);
-        foreach (var m in BookMarks.Concat(MarksUnder(t)))
-            if (m.Condition is { } condition && Eval(condition.Root, new Ctx(t, row, null, condition, null)) is BoolValue { B: true }) conditions.Add(m);
+        if (!t.Decl.IsPivot)
+            foreach (var m in BookMarks.Concat(MarksUnder(t)))
+                if (m.Condition is { } condition && Eval(condition.Root, new Ctx(t, row, null, condition, null)) is BoolValue { B: true }) conditions.Add(m);
         return (named, conditions);
     }
 
@@ -432,7 +459,7 @@ public sealed partial class Workbook
         // (A table of no unit of its own, made to look at another: worked out, not kept.)
         if (t.Key == null || !ReferenceEquals(TableOf(t.Key), t)) return marks.All = MarkedNow(t, marks);
         // (And where the rows named marks are: `first(全体 where …)` finds another row when the files change.)
-        var green = new Green([.. BookMarks.Concat(MarksUnder(t)).Select(m => m.At), .. BookMarks.Select(NamedMarkPlace)]);
+        var green = new Green([.. BookMarks.Concat(MarksUnder(t)).Select(m => m.At), .. BookMarks.Select(NamedMarkPlace), .. marks.Rows.Order().Select(r => (object)r)]);
         lock (_units) { _asked = true; return marks.All = Made(new LeafKey("marked", t.Key, t.Name), green, () => MarkedNow(t, marks)); }
     }
 
@@ -445,11 +472,11 @@ public sealed partial class Workbook
         Listed(FactKey.Columns, t);
         var marked = new bool[t.RowCount];
         // The rows a place or a key names: asked of every row only when the book names some.
-        if (marks.Places.Count > 0 || marks.Keys.Count > 0)
+        if (marks.Places.Count > 0 || marks.Keys.Count > 0 || marks.Rows.Count > 0)
         {
             // (A key is asked of its cells as they are, which notes nothing: its columns are noted.)
             if (marks.Keys.Count > 0) foreach (var k in KeysOf(t)) Note(t, k);
-            var named = new Marks { Places = marks.Places, Keys = marks.Keys, Known = new bool?[t.RowCount], Named = marks.Named };
+            var named = new Marks { Places = marks.Places, Keys = marks.Keys, Rows = marks.Rows, Known = new bool?[t.RowCount], Named = marks.Named };
             for (int r = 0; r < t.RowCount; r++) marked[r] = IsMarked(t, r, named);
         }
         // The rows a condition holds for: of a file's table, the rows its chunks keep; else (or when a row of it cannot
@@ -498,9 +525,25 @@ public sealed partial class Workbook
         {
             if (tokens[i] is { Kind: Tok.Sym, Text: "(" or "[" }) depth++;
             else if (tokens[i] is { Kind: Tok.Sym, Text: ")" or "]" } && --depth == 0)
-                return i + 1 < tokens.Count && tokens[i + 1] is { Kind: Tok.Sym, Text: "." } ? string.Join(" ", tokens.Take(i + 1).Select(t => t.Kind == Tok.String ? formula[t.Start..t.End] : t.Text)) : null;
+                return i + 1 < tokens.Count && tokens[i + 1] is { Kind: Tok.Sym, Text: "." } ? Spaced(tokens.Take(i + 1), formula) : null;
         }
         return null;
+
+        // (As one writes it: no blank inside the brackets, about a point, before a comma.)
+        static string Spaced(IEnumerable<Token> said, string formula)
+        {
+            var text = new System.Text.StringBuilder();
+            Token? before = null;
+            foreach (var t in said)
+            {
+                bool tight = before is not { } last || last is { Kind: Tok.Sym, Text: "(" or "[" or "." } || t is { Kind: Tok.Sym, Text: ")" or "]" or "." or "," }
+                    || t is { Kind: Tok.Sym, Text: "(" or "[" } && last.Kind == Tok.Name;
+                if (!tight) text.Append(' ');
+                text.Append(t.Kind == Tok.String ? formula[t.Start..t.End] : t.Text);
+                before = t;
+            }
+            return text.ToString();
+        }
     }
 
     // One row asked for by two columns of a table, `col 前のジョブ = last(ジョブ before 時刻).jobId` and `col 前のジョブの終了
@@ -570,12 +613,7 @@ public sealed partial class Workbook
         {
             // (A named mark marks its row, or it is said why it marks nothing. DESIGN.md §11.115.)
             if (m.Row is { } name && NamedMarkPlace(m) == null && _values.TryGetValue(name, out var slot) && ReadValue(slot) is var v && v is not ErrorValue)
-                Say(new Diagnostic("SR254", Severity.Warning, v switch
-                {
-                    EmptyValue => $"'{name}' finds no row: the mark marks nothing",
-                    RowValue row => $"'{name}' is a row of '{row.Table}', which is of no file (a pivot's, or one written in the book): nothing is starred for it. The name for such a row is a value, `value {name} = …`, read the same (`{name}.COLUMN`)",
-                    _ => $"'{name}' is {Kind(v)}, not a row: a mark at the margin names a row, `mark {name} = first(TABLE where …)` or `TABLE[\"FILE:LINE\"]` (a value that is no row is `value {name} = …`; to mark the rows a condition holds for, the mark stands under its table, two spaces in)",
-                }, 0), m.At);
+                if (v is EmptyValue) Say(new Diagnostic("SR254", Severity.Warning, $"'{name}' finds no row: the mark marks nothing", 0), m.At);
             // (A mark with the name of a column, `mark 終了 = last(…)` beside `ジョブ.終了`: each is read where it stands,
             // which the one who reads `after 終了` and `where 終了 = empty` on one page cannot see. Said once, with which
             // is read where. DESIGN.md §11.171.)

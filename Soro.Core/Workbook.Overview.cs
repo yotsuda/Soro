@@ -193,7 +193,7 @@ public sealed partial class Workbook
                     sb.AppendLine("Written only while another was silent (not one row while it wrote, where by how often they are written some would be):");
                     foreach (var a in apart)
                         sb.AppendLine($"  `{(a.Kind.Length > 80 ? a.Kind[..80] + "…" : a.Kind)}` ({a.Who}), {a.Rows:#,0} rows: none while {a.Other} was writing ({SpanSaid(new TimeSpan(a.Meanwhile))} of the time they span)");
-                    sb.AppendLine($"Such rows may be of the other's being down, not a fault of their own. Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows 区間 = runs({time.Name} gap SPAN)`), under it `col n = count({t.Name} where … during PIVOT)`, and `check sum(PIVOT.n) = 0`.");
+                    sb.AppendLine($"Such rows may be of the other's being down, not a fault of their own. Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows 区間 = runs({time.Name} gap SPAN)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
                 }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.

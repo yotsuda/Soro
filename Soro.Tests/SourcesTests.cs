@@ -302,7 +302,7 @@ public class SourcesTests
     }
 
     [Fact]
-    public void A_row_is_bookmarked_with_a_name_from_the_preview_and_the_name_stays_when_the_bookmark_goes()
+    public void A_row_is_bookmarked_with_a_name_from_the_preview_and_the_name_goes_with_the_bookmark()
     {
         var dir = Logs();
         string path = Path.Combine(dir, "b.soro");
@@ -347,16 +347,22 @@ public class SourcesTests
         Assert.Contains("\n始まり: {{ 開始.at }}\n", renamedAgain);
         Assert.Empty(new Workbook(renamedAgain, dir).Diagnostics.Where(d => d.Severity == Severity.Error));
         Assert.False(GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "始まり").Ok);
-        // Its bookmark taken away: the row is not marked; the name stays, a value, for what quotes it. (It was named
-        // again by a `mark at`, and stayed marked.)
+        // Its bookmark taken away: the line goes, and the name with it. (It was named again by a `mark at`, and stayed
+        // marked; then the name stayed as a `value`, a row by a name written the other way.)
         var gone = GridEditor.Mark(nb, path, named, nt, nt, 0);
-        Assert.Contains("stays, as a value", gone.Message);
+        Assert.Contains("taken away, and its name with it ('始まり')", gone.Message);
         string after = Applied(named, gone);
-        Assert.Contains("\nvalue 始まり = 全体[\"web.log:1\"]\n", after);
+        Assert.DoesNotContain("始まり", after);
         var ab = new Workbook(after, dir);
         Assert.Empty(ab.Diagnostics);
         Assert.Equal([1, 2], ab.MarkedRows(ab.FindTable("全体")!));
-        Assert.Contains("web.log:1", ab.Embed("{{ 始まり.at }}"));
+        // Not while the book reads the name: a row with a name is a mark.
+        var read = GridEditor.Mark(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0);
+        Assert.False(read.Ok);
+        Assert.Contains("The book reads '始まり' (2 places, the first at line", read.Message);
+        // (And a `value` holds no row: the name of a row is a mark's.)
+        var asValue = new Workbook(named.Replace("mark 始まり =", "value 始まり ="), dir);
+        Assert.Contains(asValue.Diagnostics, d => d.Code == "SR281" && d.Message.Contains("a row is given its name by `mark`: mark 始まり = 全体[\"web.log:1\"]"));
     }
 
     [Fact]

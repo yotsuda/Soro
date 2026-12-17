@@ -793,7 +793,7 @@ public class RandomEditTests
                         // (Asked of another table by what this row holds: equal to it, over it, after its time.)
                         22 => $"  col {Name("f")} = count({u.Name}.{d} where {d} = this.{c})",
                         23 => $"  col {Name("f")} = count({u.Name}.{d} where {d} > this.{c})",
-                        24 => $"  col {Name("f")} = first({u.Name} where {d} != empty after {c}).{d}",
+                        24 => $"  col {Name("f")} = first({u.Name} where {d} != empty after this.{c}).{d}",
                         25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= this.{c} and {Col(u)} = this.{c2})",
                         26 => $"  col {Name("f")} = count(where {c} > avg({c}))",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
@@ -914,17 +914,17 @@ public class RandomEditTests
               col share = amount / sum(amount) : %
               col ofKind = sum(amount by kind)
               col rank = count(where price > floor)
-              col nextDear = first(items where dear after at).id
-              col earlier = count(items before at within 30min)
-              col soonSum = sum(qty after at within 2h)
+              col nextDear = first(items where dear after this.at).id
+              col earlier = count(items before this.at within 30min)
+              col soonSum = sum(qty after this.at within 2h)
               col above = count(where price > avg(price by kind))
               col dearSum = sum(amount where dear)
-              col spanOf = first(spans at at).began
-              col ownSpans = count(spans where kind = this.kind at at)
-              col monthsAt = count(byMonth at at)
-              col sameTime = count(items where dear at at)
+              col spanOf = first(spans at this.at).began
+              col ownSpans = count(spans where kind = this.kind at this.at)
+              col monthsAt = count(byMonth at this.at)
+              col sameTime = count(items where dear at this.at)
               col dearer = count(where kind = this.kind and price > this.price)
-              col nearOnes = count(items where price + this.qty > 100 around at within 30min)
+              col nearOnes = count(items where price + this.qty > 100 around this.at within 30min)
               total qty, amount
               check price > 0
               check amount >= 0

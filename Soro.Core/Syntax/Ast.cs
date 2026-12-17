@@ -92,7 +92,11 @@ public sealed class Statement(string text)
     public override string ToString() => text;
 }
 
-public sealed record ValueDecl(string Name, Formula Formula, Statement At);
+public sealed record ValueDecl(string Name, Formula Formula, Statement At)
+{
+    /// <summary>`mark NAME = ROW` at the margin: the value is the row the mark names. A `value` holds what is no row.</summary>
+    public bool OfMark { get; init; }
+}
 
 /// <summary>
 /// A text written in Markdown between a line that starts with ```md and a line that is ```: what the book, or a

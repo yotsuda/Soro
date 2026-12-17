@@ -95,7 +95,7 @@
     },
     { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|in|has|starts|ends|within)\\b" },
     { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
-    { "comment": "this.列: the row that asks, in what an aggregate reads of the rows it goes over", "name": "variable.language.this.soro", "match": "\\bthis(?=\\.)" },
+    { "comment": "this.列, during this: the row that asks, between the brackets of an aggregate (its column, or the row itself after a word of time)", "name": "variable.language.this.soro", "match": "\\bthis(?=\\.)|(?<=after |before |during |around |at )this\\b" },
     { "name": "support.function.soro", "match": "\\b(sum|count|countDistinct|avg|min|max|median|only|percentile|cumsum|prev|next|changed|rank|largest|smallest|exceptionType|product|countn|stdev|stdevp|var|varp|timespan|if|round|floor|ceil|abs|workday|workdays|isWorkday|mod|sqrt|pi|exp|ln|log10|secret|file|stem|ext|path|folder|folderPath|fileDate|line|lineCount|source|formula|asof|first|last|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|matchAll|matchCount|find|leftOf|rightOf|leftOfLast|rightOfLast|bracket|rowOf|above|hex|series|shape|level|exception|firstLine|body)(?=\\()" },
     { "name": "keyword.operator.soro", "match": "\\?\\?|!=|<=|>=|[-+*/=<>]" }
   ],

@@ -707,8 +707,8 @@ public class LogReadingTests
         // (Large and small letters alike, as `has`: Studio's `Failed` ends so.)
         Assert.Equal(wb.Embed("{{ count(u where right(lower(内容), 6) = \"failed\") }}"), wb.Embed("{{ count(u where 内容 ends \"failed\") }}"));
         // Any of several, as `in` is; `not has (…)`: none of them.
-        Assert.Equal(wb.Embed("{{ count(u where 内容 has \"OpenProject\" or 内容 has \"Startup\") }}"), wb.Embed("{{ count(u where 内容 has (\"OpenProject\", \"Startup\")) }}"));
-        Assert.Equal(wb.Embed("{{ count(u where not (内容 has \"OpenProject\" or 内容 has \"Startup\")) }}"), wb.Embed("{{ count(u where 内容 not has (\"OpenProject\", \"Startup\")) }}"));
+        Assert.Equal(wb.Embed("{{ count(u where 内容 has \"OpenProject\" or 内容 has \"Startup\") }}"), wb.Embed("{{ count(u where 内容 has any (\"OpenProject\", \"Startup\")) }}"));
+        Assert.Equal(wb.Embed("{{ count(u where not (内容 has \"OpenProject\" or 内容 has \"Startup\")) }}"), wb.Embed("{{ count(u where 内容 not has any (\"OpenProject\", \"Startup\")) }}"));
         // (Parentheses that are no list stay a text: `has ("Open" + "Project")`.)
         Assert.Equal(wb.Embed("{{ count(u where 内容 has \"OpenProject\") }}"), wb.Embed("{{ count(u where 内容 has (\"Open\" + \"Project\")) }}"));
         var t = new Workbook("table t\n  key k\n  col a : text\n  - a, xy\n  col s = a starts \"x\"\n", TestDirs.New());
@@ -840,7 +840,7 @@ public class LogReadingTests
         Assert.Empty(wb.Diagnostics);
         Assert.Equal("2", wb.Format(wb.Evaluate("count(t where 内容 has word \"429\")")));
         Assert.Equal("4", wb.Format(wb.Evaluate("count(t where 内容 has \"429\")")));
-        Assert.Equal("1", wb.Format(wb.Evaluate("count(t where 内容 has word (\"response\", \"nothing\"))")));
+        Assert.Equal("1", wb.Format(wb.Evaluate("count(t where 内容 has word any (\"response\", \"nothing\"))")));
         Assert.Equal("2", wb.Format(wb.Evaluate("count(t where 内容 not has word \"429\")")));
     }
 
@@ -1113,13 +1113,13 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void A_row_named_by_its_place_with_its_folder_is_a_value_with_its_columns()
+    public void A_row_named_by_its_place_with_its_folder_is_a_mark_with_its_columns()
     {
         var dir = TestDirs.New();
         Directory.CreateDirectory(Path.Combine(dir, "internal"));
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 Info outer\n");
         File.WriteAllText(Path.Combine(dir, "internal", "a.log"), "2026-12-01 09:00:00 Info stop\n2026-12-01 09:05:00 Info start\n");
-        var wb = new Workbook("table t from a.log, internal/a.log\n  format \"{時刻:datetime} {重さ} {内容}\"\nvalue 停止 = t[\"internal/a.log:1\"]\nvalue 起動 = t[\"internal/a.log:2\"]\nvalue 間 = 起動.時刻 - 停止.時刻\nvalue 二つ = t[\"a.log:1\"]\n", dir);
+        var wb = new Workbook("table t from a.log, internal/a.log\n  format \"{時刻:datetime} {重さ} {内容}\"\nmark 停止 = t[\"internal/a.log:1\"]\nmark 起動 = t[\"internal/a.log:2\"]\nvalue 間 = 起動.時刻 - 停止.時刻\nmark 二つ = t[\"a.log:1\"]\n", dir);
         Assert.Equal("stop", wb.Format(wb.Evaluate("停止.内容")).Trim());
         Assert.Equal("0:05:00", wb.Format(wb.Evaluate("間")).Trim());
         Assert.Contains("names 2 files", Assert.IsType<ErrorValue>(wb.Evaluate("二つ")).Message);
@@ -1430,7 +1430,7 @@ public class LogReadingTests
         Assert.Equal(["mark at a.log:8, a.log:2"], Enumerable.Range(0, looked.RowCount).Where(r => r != 7).SelectMany(r => both.MarksNaming(looked, r)).Select(m => m.At.Text.Trim()));
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Contains(said, m => m.Contains("'無い' finds no row"));
-        Assert.Contains(said, m => m.Contains("'数' is a plain number, not a row"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR281" && d.Message.Contains("mark '数' is a plain number, not a row: a mark names a row"));
         Assert.Contains("mark 落ちた = a.log:8 of t", TextReport.Render(wb, 0));
     }
 

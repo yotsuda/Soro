@@ -103,7 +103,7 @@ public sealed partial class Workbook
             case UnaryExpr u: return NameWrong(u.Operand, s, ref untold);
             case MemberExpr m: return NameWrong(m.Of, s, ref untold);
             case BinaryExpr b: return NameWrong(b.Left, s, ref untold) ?? NameWrong(b.Right, s, ref untold);
-            case CallExpr { IsAggregate: true } c: return AggregateWrong(c, s, ref untold);
+            case CallExpr { IsAggregate: true } c: return AggregateWrong(c, s.Plain(), ref untold);
             case CallExpr c: return ScalarWrong(c, s, ref untold);
             default: return null;
         }
@@ -129,17 +129,20 @@ public sealed partial class Workbook
                     foreach (var key in index.Keys)
                         if (NameWrong(key, s, ref untold) is { } inKey) return inKey;
 
-        if (head == This && (p.Segs.Count > 1 || s.Table == null || Named(s.Table, This, ref untold) == null))
+        if (head == This && (s.Asking || p.Segs.Count > 1 || s.Table == null || Named(s.Table, This, ref untold) == null))
         {
             // (As OfAsking says it: no row asks, or the row that asks has no such column. Neither reads a cell.)
-            if (p.Segs.Count < 2 || p.Segs[1] is not NameSeg { Name: var asked }) return null;
-            if (s.Outer?.Table is { } asking && (asked == "at" || Named(asking, asked, ref untold) != null)) return null;
+            // (In what an aggregate reads once, the row that asks is where it is read, and `this` alone is that row.)
+            var from = s.Asking ? s : s.Outer;
+            if (p.Segs.Count < 2) { if (s.Asking && s.Table != null) return null; Flag(p, s); return OfAsking(p, s) as ErrorValue; }
+            if (p.Segs[1] is not NameSeg { Name: var asked }) return null;
+            if (from?.Table is { } asking && (asked == "at" || Named(asking, asked, ref untold) != null)) return null;
             if (untold) return null;
             Flag(p, s);
             return OfAsking(p, s) as ErrorValue;
         }
 
-        if (s.Table != null && Named(s.Table, head, ref untold) != null) return null;
+        if (!s.Asking && s.Table != null && Named(s.Table, head, ref untold) != null) return null;
 
         bool within = false;
         if (p.Segs.Count > 1 && p.Segs[1] is NameSeg joined)
@@ -159,7 +162,7 @@ public sealed partial class Workbook
         {
             if (!table.Built) { untold = true; return null; }
             // (A table alone, where a value is read: no cell, whatever the rows hold.)
-            if (p.Segs.Count < 2) { Flag(p, s); return TableAlone(table); }
+            if (p.Segs.Count < 2) { Flag(p, s); return TableAlone(table, s); }
             if (p.Segs[1] is not NameSeg { Name: var name }) return null;
             if (Named(table, name, ref untold) is { } whole)
             {
@@ -177,13 +180,15 @@ public sealed partial class Workbook
         if (_fits.ContainsKey(head)) return null;
 
         // (A column of the source of a pivot's row, which an aggregate reads: of several rows, on every row of the pivot.)
-        if (s.Table is { Groups: not null, Source: { } source } && Named(source, head, ref untold) != null)
+        if (!s.Asking && s.Table is { Groups: not null, Source: { } source } && Named(source, head, ref untold) != null)
         {
             if (untold) return null;
             Flag(p, s);
             return OfSeveralRows(head, source, s.Table);
         }
-        if (head == "at" && p.Segs.Count == 1 && s.Table != null) return null;
+        if (!s.Asking && head == "at" && p.Segs.Count == 1 && s.Table != null) return null;
+        // (What UnknownName says there follows the columns of the row that asks: looked for, so that it is noted.)
+        if (s.Asking && s.Table != null) Named(s.Table, head, ref untold);
         if (untold) return null;
         Flag(p, s);
         return UnknownName(head, s);
@@ -232,9 +237,12 @@ public sealed partial class Workbook
         var inner = s.Inner(source, -1);
         if (NameWrong(arg, inner, ref untold) is { } inArg) return inArg;
         if (NameWrong(c.Where, inner, ref untold) is { } inWhere) return inWhere;
+        // (Which percentile, how many rows: read once, the row that asks `this` there.)
+        var once = s.Asked();
         foreach (var a in c.Args)
-            if (NameWrong(a, s, ref untold) is { } inArgs) return inArgs;
-        if (NameWrong(c.Last, s, ref untold) is { } inLast) return inLast;
+            if (NameWrong(a, once, ref untold) is { } inArgs) return inArgs;
+        // (How many rows `last` takes is a number written or a value of the book: what else stands there is the rows' to say.)
+        if (c.Last != null && SameForEveryRow(c.Last) && NameWrong(c.Last, once, ref untold) is { } inLast) return inLast;
         if (c.IsWindow) return null;
         // (`by`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
         foreach (var by in c.By)
@@ -292,14 +300,10 @@ public sealed partial class Workbook
             var on = s;
             while (on != null && on.Table == null) on = on.Outer;
             if (on == null) return null;
-            var outer = on.Outer ?? new Ctx(null, 0, null, s.Formula, null);
+            // (Read as the rows read it: the row that asks is `this`, a name alone a name of the book. Ctx.Asking.)
+            var outer = (on.Outer ?? new Ctx(null, 0, null, s.Formula, null)).Asked();
             foreach (var a in c.Args)
-            {
-                // (A table by its name alone is, here, the row of it that asks: `count(app during ジョブ)` in a column
-                // of ジョブ, or inside `all(ジョブ, …)`. Which row, or that none asks, is the rows'.)
-                if (a is PathExpr { Segs: [NameSeg alone] } && _tables.ContainsKey(alone.Name)) continue;
                 if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
-            }
             return null;
         }
         if (c.Name == "in" && c.Args is [var of, TextLit]) return NameWrong(of, s, ref untold);

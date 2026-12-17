@@ -60,8 +60,9 @@ went wrong for others", after the two sections on logs.
   `has word any ("429", "503")`. Words that end in a number too: `has word "exit code 1"`, which
   `exit code 1073807364` is not.
 - The page of what was found is written **first in the book**: the tabs of the preview are in the
-  order written, and a page after fifty tables is found by nobody.
-- "The first error after" takes one of an hour later as readily: `first(… after 時刻 within 2min)`.
+  order written, and a page after fifty tables is found by nobody. Added to a book that has its
+  tables: one edit of `soro_proposeBook` with `old: ""` and the page as `new` puts it before them.
+- "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: `soro_inspectFile` on it says which, and how to export its tables.
 - The levels lie: look at the whole first (step 3), then narrow down.
 - `lines` leaves lines out before they are read: never the lines under a row of a log that writes its
@@ -252,15 +253,15 @@ table 全体 from studio, robot, oidc, 実行
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)`; of another table than the mark's, by the times of the two: `last(studio before 再開)` (not `where 時刻 <= 再開.時刻`) |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
-| the row of another table that goes with this one, kept in a column | `col 元の行 = first(robot where 一行目 starts this.本文 around timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
-| whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around 時刻 within 100ms)` (`時刻` is this row's; not `after … or … before …` written twice) |
+| the row of another table that goes with this one, kept in a column | `col 元の行 = first(robot where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
+| whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around this.時刻 within 100ms)` (`this.時刻` is this row's; not `after … or … before …` written twice) |
 | the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each (`table 話題表`, `col 語 : text`, `col 話題 : text`, `- .lys, Lily#`, `- LilySharp, Lily#`, `- .shosa, Shosa`), then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"`: the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (no `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Robot0.log:37245 within 30s` |
 | the rows between two rows | `robot show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them), `robot after Robot0.log:37245 before 起動失敗`; so long after one, `robot after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
-| what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at 時刻).jobId` |
+| what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `robot show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
@@ -281,14 +282,16 @@ table 全体 from studio, robot, oidc, 実行
   many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
   (A table of its rows, when the rows themselves are looked at.)
-- Within `first(TABLE where …)` and `count(TABLE where …)`, a name alone is a column of the row
-  looked at (or a value, a mark of the book). **The asking row's column is `this.COLUMN`**: in a column
-  of 稼働, `count(実行 where timeStamp < this.開始)`; in a table of its own rows, `count(where 時刻 <
-  this.時刻 and 発信 = "x")`. A name alone that TABLE does not have is refused, with the `this.` that
-  was meant: it is never read of the asking row. "The same as this row's" is `by`, after the conditions
-  (`count(edge where 関数 = "Installing" by アプリID)`); "after this row's time", `after 時刻`: what
-  stands after `after`, `before`, `during`, `around`, `at` and in `by` is the asking row's as it is, with no
-  `this.`. A name held against itself, `アプリID = アプリID`, is refused: both are the row looked at.
+- Between the brackets of `first(TABLE where …)`, `count(TABLE where …)` and any aggregate, a name
+  alone is a column of the row looked at (or a value, a mark of the book), and **the asking row is
+  `this`**, its column `this.COLUMN`, in the condition and in the time alike. In a column of 稼働:
+  `count(実行 where timeStamp < this.開始)`, `count(robot where 接続失敗 during this)`; in a table of
+  its own rows: `count(where 時刻 < this.時刻 and 発信 = "x")`, `first(全体 where 重さ >= "Error" after
+  this.時刻 within 2min)`. A name alone that TABLE does not have is refused, with the `this.` that
+  was meant: it is never read of the asking row; and the name of the asking row's table is the table,
+  all its rows, never that row. "The same as this row's" is `by`, after the conditions
+  (`count(edge where 関数 = "Installing" by アプリID)`), the one word that names a column of both.
+  A name held against itself, `アプリID = アプリID`, is refused: both are the row looked at.
   (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ from 実行` are
   columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the pivot.)
 - A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. From when to when,
@@ -305,7 +308,7 @@ table 全体 from studio, robot, oidc, 実行
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,
   `ends`. Several at once, saying which: `内容 has any ("429", "503")`, `内容 has all
-  ("ExecutionCompleted", "timed out")` (both), `内容 not has ("Connect timed out", "HeartbeatV2")` (none; of one, `内容 not has "Connect timed out"`).
+  ("ExecutionCompleted", "timed out")` (both), `内容 not has any ("Connect timed out", "HeartbeatV2")` (none; of one, `内容 not has "Connect timed out"`).
   The first or the last time of rows a condition keeps is of the column: `max(studio.時刻 where 内容 has
   "NU1801")` (`first(studio where …)` is the row, and `.時刻` of it the same time).
   A `\` in the text is that letter: `内容 has "HKR(Driver)\DeviceData"`, `題 has "C:\drv"`. (In a
@@ -404,7 +407,7 @@ pivot 稼働 from 全体
 - What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
   "exit code (-?\d+)")` and `where 終了コード not in ("0", "1")`, the formula written once.
 - A row of it by what it is: `first(稼働 where 発信 = "…" and 前の区間から > 1h).開始`; kept by a name,
-  `value 復帰 = first(稼働 where …)` (a row of a pivot is a `value`, not a `mark`).
+  `mark 復帰 = first(稼働 where …)` (a row of a pivot is marked as any row is, and starred there).
 - A gap between runs is when nothing was written, which is not when nothing ran: of a writer that
   writes only when something is wrong, the gaps are the hours all was well.
 
@@ -424,13 +427,13 @@ mark 途絶 = largest(沈黙 where 発信 = "UiPath.Service.UserHost", 長さ)
   next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and
   a minute at least, of a `by` of 20 rows or more, as `overview` counts; or a length, `over 10min`.
 - The row is the last before the silence (`途絶.at`, `途絶.内容`); `end.COLUMN` under the pair is of
-  the row after it (`col 次の版 = end.版`). `途絶.後` is when it came back. (`途絶.時刻` is the same
-  time as `途絶.前`, the row's own: in a page write `前` and `後`, which read as the two ends.)
+  the row after it (`col 次の版 = end.版`). `途絶.前` is when it fell silent, `途絶.後` when it came
+  back: say which end, always (`途絶.時刻`, the row's own, is `前` by a name that says neither).
 - It is a row of a pair, and stands for the silence: `count(robot where 接続待ち during 途絶)`,
   `count(robot where 内容 has "Heartbeat" during 途絶) = 0` (the two lines at its ends are not in it:
   the silence is between them), `全体 around 途絶.後 within 30s`. `before 途絶` is up to the line
-  before it, that line too; `after 途絶` from the line that ended it on. What came after it fell
-  silent, the silence itself among it, is by the time: `after 途絶.前`.
+  before it, that line too; **`after 途絶` is after the silence was over**, from the line that ended
+  it on. What came after it fell silent, the silence itself among it, is by the time: `after 途絶.前`.
 - **Do not name such a row by a version or a time typed** (`last(robot where 版 = "25.10.19.0")`):
   when the log has grown and another version came, that is another row.
 
@@ -449,34 +452,35 @@ pair ジョブ from 実行
 - **What was written while one ran: `during ROW`**, a row of the pair (or of a table made from it).
   `last(uia where 内容 has "GetAttachableWindows" during 未完B)`, `count(全体 where 重さ >= "Error" during
   first(ジョブ where 終了 = empty))`; in a column of the pair, of each of its rows: `col エラー =
-  count(全体 where 重さ >= "Error" during ジョブ)`. From its start to its end; of one that did not end,
+  count(全体 where 重さ >= "Error" during this)` (`this`: the row of the pair the column is of). From its start to its end; of one that did not end,
   until the next of the pair begins, and of the last, to the end of the log. A length of time
   (`within 4min`) is a guess, and `before` a row not found finds nothing.
   A row of a pivot too: from the first of the rows it is made of to the last, both among them. Each
   time a service ran is a row of `pivot 稼働 from robot`, `where 発信 = "UiPath.Service.UserHost"`, `rows
-  区間 = runs(時刻 gap 10min)`, and under it `col 接続失敗数 = count(robot where 接続失敗 during 稼働)`.
+  区間 = runs(時刻 gap 10min)`, and under it `col 接続失敗数 = count(robot where 接続失敗 during this)`.
   `during` takes one row. "Never while any of them ran" is that column added up, however many times
   it ran: `check sum(稼働.接続失敗数) = 0`. (A service that writes no end is such a pivot, not a pair:
   a row of a pair that never ended runs only until the next of the pair begins.)
 - **Which of them a time is in: `at MOMENT`**, the other way round: the rows of a pair or a pivot that
   were going on at a time (a row written then would be `during` them). The job each line of a log
-  was written in, as a column of the log: `col ジョブ = first(ジョブ at 時刻).jobId`, of its own writer
-  `first(ジョブ where 発信 = this.発信 at 時刻)`; the run a silence began in, `first(稼働 at 途絶.前)`; none
-  was running: empty, and `count(ジョブ at 時刻) = 0`. A time, or a row (by its time). Not a column
+  was written in, as a column of the log: `col ジョブ = first(ジョブ at this.時刻).jobId`, of its own writer
+  `first(ジョブ where 発信 = this.発信 at this.時刻)`; the run a silence began in, `first(稼働 at 途絶.前)`; none
+  was running: empty, and `count(ジョブ at this.時刻) = 0`. A time, or a row (by its time). Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
   the row's number.
 - **What came after one ended, before the next began: `during ROW to next`**: from its start until
   the next of the pair begins, ended or not. A timeout written thirty seconds after a job's last
   line is of that job: `col 完了待ち失敗 = first(studio where 内容 has "ExecutionCompleted timed out"
-  during ジョブ to next).時刻` (not `after 開始 within 1min`).
-- `after` and `before` take a row (`after 印`, a mark), a time (`after 開始`, a column of this row;
-  `after max(終わらない.開始)`), or a time written out. Neither takes the row or the time itself:
-  `after 開始 before 終了` leaves out the rows written at 開始 and at 終了 (`during ROW` has both).
+  during this to next).時刻` (not `after this.開始 within 1min`).
+- `after` and `before` take a row (`after 印`, a mark; `after this`, the asking row), a time (`after
+  this.開始`, a column of the asking row; `after max(終わらない.開始)`), or a time written out. Neither
+  takes the time itself: `after this.開始 before this.終了` leaves out the rows written at 開始 and at
+  終了 (`during this` has both).
 - **A row of a pair or a pivot is a time, from its first line to its last, and `before` it, `during`
-  it and `after` it share out all the times, no line twice and none left out**: `after ジョブ` is
-  after its last line, `before ジョブ` before its first. "After the service stopped": `count(robot
+  it and `after` it share out all the times, no line twice and none left out**: `after ROW` is
+  after its last line, `before ROW` before its first. "After the service stopped": `count(robot
   where … after first(稼働 at 停止)) = 0`, the run the line 停止 is in, with no counting of how many
-  lines the stopping wrote. After it *began* is by the column, `after ジョブ.開始`. One that did not
+  lines the stopping wrote. After it *began* is by the column, `after ROW.開始` (`after this.開始`). One that did not
   end lasts until the next of the pair begins; with none after it, nothing is `after` it.
 - More conditions go on with `and` after any of them: `count(robot where 発信 = "x" after 停止 within
   1h and 内容 has "Started")`. An `or` beside them is written in brackets, `where (A or B) after 印`.
@@ -567,7 +571,7 @@ table 全体 from "C:/Logs/**/*.log"
    `{{ check count(robot where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
    finding when the data come to say otherwise. "Every one" and "not one" are `all` and `any`:
    `{{ check all(稼働 where 発信 = "UiPath.Service.UserHost", any(全体 where 元 in ("studio", "helm")
-   before 開始 within 1min)) }}` (each start of the service has a row of Studio within the minute
+   before this.開始 within 1min)) }}` (each start of the service has a row of Studio within the minute
    before it; where it fails, for how many rows and where the first is), `{{ check not any(robot
    where 内容 has "Shutdown" after 最後の心拍) }}`. With `show` at its end it is the number and the
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
@@ -663,7 +667,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      (`show 開始, 所要, 内容`, `show *`, `where 発信 = "Svc"`). `where`, `sort`, `top`, `check`, `warn`,
      `mark` under it as under a table. Without `by`: one thing at a time, the next row that ends.
    - An end with nothing begun before it (the file begins in the middle) is in no row: SR262 counts them.
-   - what came next after each of them: `col 次 = first(全体 where 重さ >= "Error" after 開始).at`; the
+   - what came next after each of them: `col 次 = first(全体 where 重さ >= "Error" after this.開始).at`; the
      rows about them, of any table: `全体 around 要求ごと.開始 within 30s`. Not their times typed. In a
      page the same, quoted: `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}`.
 
@@ -749,8 +753,8 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A 0 of a day before the log's first line** was read as "nothing happened": it was "no row left".
 - **A gap between a writer's runs was named "stopped for"**, of a writer that writes only when it
   cannot connect: for a day and nine hours it had been connected, and had nothing to say.
-- **"Both of two" was written `has ("a", "b")`**, which is any of them: 26,887 rows where 2 held
-  both. `has all (…)`.
+- **"Both of two" was written `has ("a", "b")`**, read then as any of them: 26,887 rows where 2 held
+  both. A list alone is refused now: `has all (…)`, or `has any (…)`.
 
 
 ## Measurements: a line through them, and what it gives

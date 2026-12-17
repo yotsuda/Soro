@@ -56,24 +56,27 @@ public class TwentyFourthTimeTests
     }
 
     [Fact]
-    public void Which_of_a_list_a_text_holds_is_said_and_a_list_alone_is_told()
+    public void Which_of_a_list_a_text_holds_is_said_and_a_list_alone_is_not_written()
     {
-        var wb = Calc("  col 両方 = 内容 has all (\"Completed\", \"timed out\")\n  col どれか = 内容 has any (\"Completed\", \"timed out\")\n  col 無し = 内容 not has (\"Completed\", \"timed out\")\n");
+        var wb = Calc("  col 両方 = 内容 has all (\"Completed\", \"timed out\")\n  col どれか = 内容 has any (\"Completed\", \"timed out\")\n  col 無し = 内容 not has any (\"Completed\", \"timed out\")\n");
         NoErrors(wb);
         // ("Both of two" was written `has ("a", "b")`, which is any of them: and rows of one alone came with it.)
         Assert.Contains("=> 1", Asked(wb, "count(app where 内容 has all (\"Completed\", \"timed out\"))"));
         Assert.Contains("=> 3", Asked(wb, "count(app where 内容 has any (\"Completed\", \"timed out\"))"));
         Assert.Contains("=> 1", Asked(wb, "count(app where 内容 has word all (\"Completed\", \"fine\"))"));
-        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR263");
-        // A list alone is any of them, and says so: before an answer, and once for the lines of a book.
-        var alone = Asked(wb, "count(app where 内容 has (\"Completed\", \"timed out\"))");
-        Assert.StartsWith("(`has (\"a\", \"b\")` is read as any of them", alone);
-        Assert.Contains("=> 3", alone);
-        Assert.DoesNotContain("is read as any", Asked(wb, "count(app where 内容 not has (\"Completed\", \"timed out\"))"));
-        var book = Calc("  col どれか = 内容 has (\"a\", \"b\")\ntable t from app\n  where 内容 has word (\"a\", \"b\")\n");
-        var said = Assert.Single(book.Diagnostics, d => d.Code == "SR263");
-        Assert.Equal(Severity.Info, said.Severity);
-        Assert.StartsWith("2 lines write `has (\"a\", \"b\")` (lines 9, 10): `has (\"a\", \"b\")` is read as any of them", said.Message);
+        Assert.Contains("=> 3", Asked(wb, "count(app where 内容 not has any (\"Completed\", \"timed out\"))"));
+        // A list alone is not written: which of it is meant is said. (It was any of them after `has`, all of them after
+        // `line has`, and told only in a note: Soro-Lab r24, r53.)
+        static string Refused(string formula) => Assert.Throws<Soro.Syntax.SyntaxException>(() => Soro.Syntax.ExprParser.Parse(formula)).Message;
+        Assert.Contains("`has any (\"a\", \"b\")`, one of them or more; `has all (\"a\", \"b\")`, every one of them", Refused("内容 has (\"Completed\", \"timed out\")"));
+        Assert.Contains("`not has any (\"a\", \"b\")`, none of them", Refused("内容 not has (\"a\", \"b\")"));
+        Assert.Contains("`has word any (\"a\", \"b\")`", Refused("内容 has word (\"a\", \"b\")"));
+        Assert.Contains("`starts any (\"a\", \"b\")`", Refused("内容 starts (\"a\", \"b\")"));
+        Assert.EndsWith("`line has all (\"a\", \"b\")`, every one of them on one line", Refused("内容 line has (\"a\", \"b\")"));
+        // (One text in parentheses is no list.)
+        Soro.Syntax.ExprParser.Parse("内容 has (\"a\")");
+        var book = Calc("  col どれか = 内容 has (\"a\", \"b\")\n");
+        Assert.Contains(book.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("`has any (\"a\", \"b\")`"));
     }
 
     [Fact]
@@ -116,11 +119,22 @@ public class TwentyFourthTimeTests
         var said = string.Join(" | ", margin.Diagnostics.Select(d => $"{d.Code}: {d.Message}"));
         Assert.Contains("SR203: '重さ' is a column of '別', and `mark 重さ = …` at the margin (line 11) makes it the name of a row too", said);
         Assert.Contains("To mark the rows a condition holds for, write the mark under its table", said);
-        Assert.Contains("SR254: '重さ' is text, not a row: a mark at the margin names a row", said);
-        // A row of a pivot by a name is a value: a mark of it is told so, and reads the same.
-        var pivot = Calc("pivot 重さ別 from app\n  rows 重さ\n  col n = count()\nmark 多い = first(重さ別 where n > 1)\n");
-        Assert.Contains("The name for such a row is a value, `value 多い = …`", Assert.Single(pivot.Diagnostics, d => d.Code == "SR254").Message);
+        Assert.Contains("SR281: mark '重さ' is text, not a row: a mark names a row", said);
+        // A row of a pivot by a name is a mark too, starred where it stands, in the pivot: one word for a row by a
+        // name, whatever table it is of. (It was a `value`, as nothing was starred for it. Soro-Lab r25, r53.)
+        const string byLevel = "pivot 重さ別 from app\n  rows 重さ\n  col n = count()\n";
+        var pivot = Calc(byLevel + "mark 多い = first(重さ別 where n > 1)\n");
+        Assert.DoesNotContain(pivot.Diagnostics, d => d.Code is "SR254" or "SR281");
         Assert.Contains("=> \"INFO\"", Asked(pivot, "多い.重さ"));
+        var levels = pivot.FindTable("重さ別")!;
+        Assert.True(pivot.HasMarks(levels));
+        var starred = Assert.Single(Enumerable.Range(0, levels.RowCount), r => pivot.IsMarked(levels, r));
+        Assert.Equal("INFO", pivot.Format(pivot.GetCell(levels, starred, levels.Find("重さ")!)));
+        Assert.Equal(["多い"], pivot.MarkNames(levels, starred));
+        Assert.Equal(["mark 多い = first(重さ別 where n > 1)"], pivot.MarksNaming(levels, starred).Select(m => m.At.Text.Trim()));
+        // A `value` holds what is no row.
+        Assert.Contains("value '多い' is a row of '重さ別', and a row is given its name by `mark`: mark 多い = first(重さ別 where n > 1)",
+            Assert.Single(Calc(byLevel + "value 多い = first(重さ別 where n > 1)\n").Diagnostics, d => d.Code == "SR281").Message);
         // The words of `spans` in quotes of their own, as a format of .NET writes them.
         var spans = Calc("spans \"d'日'h'時間'm'分's'秒'\"\nvalue 長 = 5min + 24s\n");
         Assert.True(spans.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", spans.Diagnostics.Select(d => d.Message)));

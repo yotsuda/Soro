@@ -1645,36 +1645,18 @@ public sealed partial class Workbook
         _ => [],
     };
 
-    // Whether an aggregate reads the row that asks it, by `this.`: in what it reads of each row it goes over (what it
-    // works on, its condition). Not in an aggregate within those, whose `this` is one of these rows; but in what such
-    // a one is said to be after or before, which is read where that one stands: on these rows.
-    internal static bool ReadsAsking(CallExpr c) => SaysThis(c.Arg, 0) || SaysThis(c.Where, 0);
+    // Whether an aggregate reads the row that asks it, by `this`: in what it reads of each row it goes over (what it
+    // works on, its condition), in the time its rows are after or before, in which percentile and how many rows. Not
+    // in an aggregate within those, whose `this` is one of these rows.
+    internal static bool ReadsAsking(CallExpr c)
+    {
+        if (SaysThis(c.Arg, 0) || SaysThis(c.Where, 0) || SaysThis(c.Last, 0)) return true;
+        foreach (var a in c.Args) if (SaysThis(a, 0)) return true;
+        return false;
+    }
 
     /// <summary>Whether `this.` is written anywhere in a formula.</summary>
     internal static bool SaysThis(Expr? e) => SaysThis(e, null);
-
-    /// <summary>The column `this.` names in what is read where a formula stands (not in what an aggregate there reads of
-    /// its own rows), where it is written so: `this.開始` of `after this.開始`. Null: not written there.</summary>
-    internal static string? SaysThisHere(Expr? e)
-    {
-        switch (e)
-        {
-            case PathExpr { Segs: [NameSeg { Name: This }, ..] } p: return p.Segs.Count > 1 && p.Segs[1] is NameSeg named ? named.Name : "COLUMN";
-            case PathExpr p:
-                foreach (var seg in p.Segs)
-                    if (seg is IndexSeg index)
-                        foreach (var key in index.Keys) if (SaysThisHere(key) is { } inKey) return inKey;
-                return null;
-            case UnaryExpr u: return SaysThisHere(u.Operand);
-            case MemberExpr m: return SaysThisHere(m.Of);
-            case BinaryExpr b: return SaysThisHere(b.Left) ?? SaysThisHere(b.Right);
-            // (Of an aggregate, what it is asked with; what it reads of its rows is another `this`.)
-            case CallExpr c:
-                foreach (var a in c.Args) if (SaysThisHere(a) is { } inArg) return inArg;
-                return c.IsAggregate ? null : SaysThisHere(c.Arg) ?? SaysThisHere(c.Where);
-            default: return null;
-        }
-    }
 
     // (`out`: how many aggregates' rows out the row a `this` there names stands from the one asked about; null: any.)
     // (Loops, not lambdas: asked of a window on every row it is worked out for.)
@@ -1692,9 +1674,11 @@ public sealed partial class Workbook
             case MemberExpr m: return SaysThis(m.Of, @out);
             case BinaryExpr b: return SaysThis(b.Left, @out) || SaysThis(b.Right, @out);
             case CallExpr c:
-                bool moment = c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" };
-                foreach (var a in c.Args) if (SaysThis(a, moment ? @out - 1 : @out)) return true;
-                return c.IsAggregate && (SaysThis(c.Arg, @out + 1) || SaysThis(c.Where, @out + 1));
+                // (Between the brackets of an aggregate `this` is the row that asks it, wherever it is written: in what
+                // is read of each row, in the time the rows are after, in which percentile and how many rows.)
+                int? within = c.IsAggregate ? @out + 1 : @out;
+                foreach (var a in c.Args) if (SaysThis(a, within)) return true;
+                return c.IsAggregate && (SaysThis(c.Arg, within) || SaysThis(c.Where, within) || SaysThis(c.Last, within));
             default: return false;
         }
     }

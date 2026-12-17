@@ -603,7 +603,12 @@ public sealed partial class Server
             all.AddRange(values);
             all.AddRange(tables);
             // (`this.列`: in what an aggregate reads of the rows it goes over, the row that asks. DESIGN.md §11.257.)
-            if (indented) all.Add(Item(Workbook.This, 14 /* keyword */, "the row that asks, in what an aggregate reads of the rows it goes over: count(T where 月 <= this.月). There a name alone is a column of those rows", Workbook.This + ".", again: true, order: 990));
+            // (After a word of time it is the row itself, `during this`: no point put after it. DESIGN.md §11.276.)
+            if (indented)
+            {
+                bool row = System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(during|after|before|around|at)\s+[\p{L}_]*$");
+                all.Add(Item(Workbook.This, 14 /* keyword */, "the row that asks, between the brackets of an aggregate: its column this.月 (count(T where 月 <= this.月 after this.開始)), the row itself after a word of time (during this). A name alone there is a column of the rows gone over, or a value or a mark of the book", row ? Workbook.This : Workbook.This + ".", again: !row, order: 990));
+            }
             // A name the list has twice (a column of the pivot and of its table) is offered once.
             var seen = new HashSet<string>();
             return all.Where(item => seen.Add((string)item.GetType().GetProperty("label")!.GetValue(item)!)).ToList();

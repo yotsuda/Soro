@@ -66,7 +66,7 @@ public class FortyEighthTimeTests
     [Fact]
     public void During_a_row_of_a_pivot_is_from_the_first_of_its_rows_to_the_last()
     {
-        var wb = Calc("  col 間の失敗 = count(app where 失敗 during 稼働)\n  col 間の行 = count(app during 稼働)\n  col 挟んだ行 = count(app after 開始 before 終了)\n");
+        var wb = Calc("  col 間の失敗 = count(app where 失敗 during this)\n  col 間の行 = count(app during this)\n  col 挟んだ行 = count(app after this.開始 before this.終了)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (Both ends among them: `after 開始 before 終了` leaves the two rows out.)
         Assert.Equal(["3", "3"], Column(wb, "稼働", "間の行"));

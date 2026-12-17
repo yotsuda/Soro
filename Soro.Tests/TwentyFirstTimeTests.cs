@@ -40,7 +40,7 @@ public class TwentyFirstTimeTests
     {
         // (As `… and 時刻 > 印.時刻` it was long enough that the row was looked for by eye, and its line typed.)
         var wb = Calc("mark 警告 = first(robot where 重さ = \"Warn\")\nvalue 終わりまで = first(robot where 内容 = \"stop\" after 警告).時刻 - 警告.時刻\n"
-            + "pivot 発信別 from robot\n  rows 発信\n  col 開始 = min(時刻)\n  col 次の誤り = first(robot where 重さ >= \"Warn\" after 開始).時刻 - 開始\n  col 前 = last(robot before 開始).at\n");
+            + "pivot 発信別 from robot\n  rows 発信\n  col 開始 = min(時刻)\n  col 次の誤り = first(robot where 重さ >= \"Warn\" after this.開始).時刻 - 開始\n  col 前 = last(robot before this.開始).at\n");
         NoErrors(wb);
         Assert.Contains("=> 0:05:24.075", Asked(wb, "終わりまで"));
         Assert.Contains("=> \"Robot.log:7\"", Asked(wb, "first(robot after 警告).at"));
@@ -78,7 +78,7 @@ public class TwentyFirstTimeTests
         const string pair = "  by jobId\n  time timeStamp\n  start 開始 = initiatedBy != empty\n  end 終了 = totalSeconds != empty\n  col 所要 = 終了 - 開始\n";
         Assert.Contains("pair <begun> from <name>\n" + pair, said);
         // As it says: each beginning with its end and how long it took; what is not ended; and what came next, of each.
-        var wb = new Workbook("table 実行 from run.jsonl\npair ジョブ from 実行\n" + pair + "  col 次の誤り = first(実行 where level = \"Error\" after timeStamp).jobId\n  col 前 = last(実行 where initiatedBy != empty before timeStamp).jobId\n", dir);
+        var wb = new Workbook("table 実行 from run.jsonl\npair ジョブ from 実行\n" + pair + "  col 次の誤り = first(実行 where level = \"Error\" after this.timeStamp).jobId\n  col 前 = last(実行 where initiatedBy != empty before this.timeStamp).jobId\n", dir);
         NoErrors(wb);
         Assert.Equal(["0:00:03", "", "0:00:07"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "所要")));
         Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, 開始 where 終了 = empty"));

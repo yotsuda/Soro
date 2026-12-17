@@ -880,7 +880,7 @@ public class IncrementalBookTests
             table items from items.csv
               col price : 円
               col qty : int
-              col began = first(spans at day).started
+              col began = first(spans at this.day).started
               col lasted = day - began
 
             pair spans from items

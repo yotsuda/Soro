@@ -7,7 +7,8 @@ to the GitHub Release as it is.
 ## 0.3.1
 
 What five readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
-`where`, the row that asks an aggregate is `this.`, the row of the largest is `largest(…)`, and a time takes its zone.
+`where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
+the largest is `largest(…)`, and a time takes its zone.
 
 - `[books]` **A row of a pair or of a pivot is a time, and `before` it, `during` it and `after` it share out the
   times.** The time is half-open: from the moment it began, up to the moment it was over. A job or a run is over the
@@ -77,20 +78,37 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   read with commas whatever stood between its fields: a file of semicolons (or of tabs, or bars) came to a table of one
   column in the book for as long as it was open in the text editor, and back when it was closed.
 
-- `[books]` **The row that asks is `this.`**: in what an aggregate reads of each row it goes over, a name alone is a
-  column of those rows (or a value of the book), and a column of the row the formula stands on is `this.COLUMN`:
-  `count(実行 where timeStamp < this.開始)`, `first(話題表 where this.入力 has 語).話題`, and of a table's own rows, which
-  nothing could say before, `sum(金額 where 月 <= this.月)`. A name alone was read of the asking row where the rows read
-  had no column of it: which row it was of could not be told from what was written, and changed without a word when a
-  column was added to the one table or taken from the other. **A book that read the asking row's column by its name
-  alone is told the name is unknown, with the `this.` to write.** What stands after `after`, `before`, `during`,
-  `around` and in `by` is the asking row's as it was (`after 開始`, `by 月`); a row two aggregates out is said by its
-  table's name, as before. The same in a question, in a workbook of Excel, and offered after `this.` in the editor.
+- `[books]` **The row that asks is `this`**: between the brackets of an aggregate, a name alone is a column of the rows
+  it goes over (or a value, a mark of the book), and the row the formula stands on is `this`. Its column is
+  `this.COLUMN`, in the condition and in the time alike: `count(実行 where timeStamp < this.開始)`, `first(全体 where 重さ >=
+  "Error" after this.時刻 within 2min)`, `first(話題表 where this.入力 has 語).話題`, and of a table's own rows, which
+  nothing could say before, `sum(金額 where 月 <= this.月)`. The row itself is said where a time is: in a column of a
+  pair or a pivot, `count(robot where 接続失敗 during this)`, `during this to next`, `after this`. One row was said three
+  ways in one pair of brackets: a name alone was read of the asking row where the rows read had no column of it (which
+  row it was of could not be told from what was written, and changed without a word when a column was added to the one
+  table or taken from the other), after `after`, `before`, `during`, `around`, `at` and `within` a name alone was the
+  asking row's column always, and in a column of a pair or a pivot the name of its table was its row, where everywhere
+  else it is the table. **A book that read the asking row's column by its name alone, or the row by its table's
+  name, is told the `this` to write.** Only `by` names a column of both rows (`by 月`); a mark or a value of the book is
+  its name alone, as ever (`after 再起動`); a row two aggregates out is said by its table's name. The same in a
+  question, in a workbook of Excel, and offered in the editor.
+- `[books]` **A list after `has` says which of it**: `内容 has any ("429", "503")`, `has all (…)`, `not has any (…)`
+  (none of them), and so after `starts`, `ends`, `has word` and `line has`. A list alone, `has ("a", "b")`, was any of
+  them after `has` and all of them after `line has`, and one who meant both of two got the rows of either: it is
+  refused, with the two ways to write it. (SR263, which told of it, is gone.)
+- `[books]` **A row by a name is a `mark`, whatever table it is of**: a row of a pivot too, `mark 復帰 = first(稼働
+  where …)`, starred in the pivot's own tab with its name, as a row written in the book is. It was a `value`, since
+  nothing could be starred for it, and one word for a row by a name was two. **A `value` that holds a row is refused
+  (SR281), with the `mark` to write**; so is a `mark` of what is no row. A named bookmark taken away in the preview
+  takes its line out of the book (it left the name behind as a `value`), and is not taken away while the book reads
+  the name.
+- `[books]` `percentile(t.ms, P)` with a P of the asking row gave every row what the first to ask came to. `last N`
+  takes a number written or a value of the book, the same for every row, and says so of a column.
 
 - `[books]` **`at MOMENT`: the rows a time is in.** Of a `pair` or a pivot, the rows that were going on then (a row
   written at that time would be `during` them: a job from its start to its end, one that did not end until the next
   began; a pivot's row from the first of its rows to the last); of any other table, the rows of that very time.
-  `first(稼働 at 途絶.前)` is the run a silence began in, `col ジョブ = first(ジョブ at 時刻).jobId` the job each line of
+  `first(稼働 at 途絶.前)` is the run a silence began in, `col ジョブ = first(ジョブ at this.時刻).jobId` the job each line of
   a log was written in, `ジョブ at 2026-11-12 14:53:22` the same asked as a question. Written where `after`, `before`
   and `during` are. It was said by the row's number, or by two columns of the row held against the time, which left
   out a job that did not end and asked every row for every row. (`TABLE at FILE:LINE` is the row written there, as
@@ -120,12 +138,12 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 - `[books]` Three ways of writing took the rows times the rows over a large table, found by timing every way of
   writing over 64,000 rows and 256,000: now each grows as the rows do. `count(where tag = this.tag and msg has
   "done")` where most rows have no tag (256,000 rows: over a minute, now two seconds); a column that equals with a
-  time and a column held over something, `first(t where who = this.who and qty >= this.least after at within
-  5min)` (18 seconds, now three); and `first(p at 時刻)` of a pivot's rows, in a column of a long table (37
+  time and a column held over something, `first(t where who = this.who and qty >= this.least after this.at within
+  5min)` (18 seconds, now three); and `first(p at this.時刻)` of a pivot's rows, in a column of a long table (37
   seconds, now two and a half: the pivot was listed again, and put in its order, for every row that
   asked).
 - `[books]` Typed in the editor, a book whose column reads a pair made from its own table (`col ジョブ開始 =
-  first(ジョブ at 時刻).開始`) could say of every row that the pair "is read while the tables are made" (SR215)
+  first(ジョブ at this.時刻).開始`) could say of every row that the pair "is read while the tables are made" (SR215)
   after an edit, where the same book opened anew said nothing: the column was worked out ahead of the pair, to
   see whether it had come to the same. What is worked out ahead stops at a table not made yet. So of a value such
   a column reads (`value 件数 = count(ジョブ)`).
@@ -152,7 +170,7 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   has "ERROR"` takes a row with no 状態 that says ERROR. The whole condition was unsaid when the empty cell stood on
   the left, and decided by the left when it stood on the right. **A condition with `or` may choose more rows than it
   did.**
-- `[books]` SR278: two columns of a table that ask for the same row (`last(ジョブ before 時刻).jobId`, `….終了`), with the
+- `[books]` SR278: two columns of a table that ask for the same row (`last(ジョブ before this.時刻).jobId`, `….終了`), with the
   column to hold it. SR279: a mark found by a time typed in its formula.
 
 
@@ -184,7 +202,7 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
   line to write: it stood like `mark NAME = ROW` at the margin, a name given to a row, and was read so.
 - `[books]` **`during` a row of a pivot**: from the first of the rows the pivot's row is made of to the last, both
   among them. Each time a service ran is a row of a pivot of `rows 区間 = runs(時刻 gap 10min)`, and `col 失敗 =
-  count(robot where 接続失敗 during 稼働)` under it is what was written meanwhile (`during first(稼働)` elsewhere).
+  count(robot where 接続失敗 during this)` under it is what was written meanwhile (`during first(稼働)` elsewhere).
 - `[books]` **What a pair or a pivot is made of is no column of its source.** The `開始` and `終了` of `pair ジョブ from
   実行`, and what a pivot's `rows 日 = 時刻.date` calculates, were columns of the source too, not shown, by the names
   written: `count(実行 where timeStamp < 開始)` in a column of a table with a `開始` of its own read the pair's, empty on

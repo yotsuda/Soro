@@ -34,33 +34,33 @@ public class RowsInTimeTests
 
         table t from t.csv
           col n : int
-          col nextB = first(t where kind = "b" after at).id
-          col lastB = last(t where kind = "b" before at).id
-          col soon = first(t after at within 1min).id
-          col later = count(t after at)
-          col near = count(t after at within 1min)
-          col justBefore = count(t before at within 30s)
-          col between = count(t where kind = "a" after at before limit)
-          col added = sum(n after at within 2min)
-          col most = max(t.n where n > 3 before at within 5min)
-          col about = count(t around at within 1min)
-          col aboutB = any(t where kind = "b" around at within 20s)
-          col firstAbout = first(t around at within 1min).id
-          col aboutSoon = count(t around at within 2min after at)
+          col nextB = first(t where kind = "b" after this.at).id
+          col lastB = last(t where kind = "b" before this.at).id
+          col soon = first(t after this.at within 1min).id
+          col later = count(t after this.at)
+          col near = count(t after this.at within 1min)
+          col justBefore = count(t before this.at within 30s)
+          col between = count(t where kind = "a" after this.at before limit)
+          col added = sum(n after this.at within 2min)
+          col most = max(t.n where n > 3 before this.at within 5min)
+          col about = count(t around this.at within 1min)
+          col aboutB = any(t where kind = "b" around this.at within 20s)
+          col firstAbout = first(t around this.at within 1min).id
+          col aboutSoon = count(t around this.at within 2min after this.at)
 
         table asks
           col when : datetime
           col mine : text
-          col about = count(t around when within 10min)
-          col others = count(t where kind != this.mine around when within 10min)
-          col firstOther = first(t where kind != this.mine and n + len(this.mine) > 3 around when within 10min).id
-          col lastOther = last(t where kind != this.mine after when within 10min).id
-          col after = count(t after when)
-          col first = first(t where kind = "c" after when within 10min).id
+          col about = count(t around this.when within 10min)
+          col others = count(t where kind != this.mine around this.when within 10min)
+          col firstOther = first(t where kind != this.mine and n + len(this.mine) > 3 around this.when within 10min).id
+          col lastOther = last(t where kind != this.mine after this.when within 10min).id
+          col after = count(t after this.when)
+          col first = first(t where kind = "c" after this.when within 10min).id
           col grace : timespan
-          col lastIn = last(t after 2027-01-01 00:00:00 within grace).id
-          col countIn = count(t after 2027-01-01 00:00:00 within grace)
-          col countInA = count(t where kind = "a" after 2027-01-01 00:00:00 within grace)
+          col lastIn = last(t after 2027-01-01 00:00:00 within this.grace).id
+          col countIn = count(t after 2027-01-01 00:00:00 within this.grace)
+          col countInA = count(t where kind = "a" after 2027-01-01 00:00:00 within this.grace)
           - 2027-01-01 00:00:00, a, 1min
           - 2027-01-01 00:33:20, b, 20min
           - 2030-01-01 00:00:00, c, 5min
@@ -143,14 +143,14 @@ public class RowsInTimeTests
         var wb = new Workbook("""
             table t from t.csv
               col n : int
-              col nextB = first(t where kind = "b" after at).id
-              col nextB2 = first(t where kind = "b" after when).id
-              col justBefore = count(t before at within 30s)
-              col justBefore2 = count(t before when within 30s)
-              col added = sum(n after at within 2min)
-              col added2 = sum(n after when within 2min)
-              col about = count(t around at within 1min)
-              col about2 = count(t around when within 1min)
+              col nextB = first(t where kind = "b" after this.at).id
+              col nextB2 = first(t where kind = "b" after this.when).id
+              col justBefore = count(t before this.at within 30s)
+              col justBefore2 = count(t before this.when within 30s)
+              col added = sum(n after this.at within 2min)
+              col added2 = sum(n after this.when within 2min)
+              col about = count(t around this.at within 1min)
+              col about2 = count(t around this.when within 1min)
             """, dir);
         var t = wb.FindTable("t")!;
         string Cell(int r, string column) => wb.Format(wb.GetCell(t, r, t.Find(column)!)).Trim();
@@ -271,15 +271,15 @@ public class RowsInTimeTests
         // (What is asked, where its conditions go, and the conditions; `after` and `before` stand after them.)
         (string Asked, string Where, string InTime)[] cases =
         [
-            ("sum(t.n", "", "after when"), ("avg(t.n", "", "before when within 10min"), ("max(t.n", "", "after when within 5min"), ("min(t.n", "", "before when"),
-            ("count(t.id", "", "after when"), ("count(t.at", "n > 2", "before when"), ("sum(t.n", "kind = \"a\"", "after when before limit"),
+            ("sum(t.n", "", "after this.when"), ("avg(t.n", "", "before this.when within 10min"), ("max(t.n", "", "after this.when within 5min"), ("min(t.n", "", "before this.when"),
+            ("count(t.id", "", "after this.when"), ("count(t.at", "n > 2", "before this.when"), ("sum(t.n", "kind = \"a\"", "after this.when before limit"),
             ("sum(t.n", "n > this.num", ""), ("avg(t.n", "n <= this.num", ""), ("max(t.at", "n > this.num", ""), ("min(t.n", "n >= this.num", ""), ("count(t.at", "n > this.num", ""),
             ("count(t.id", "kind = this.mine and n > this.num", ""), ("sum(t.n", "kind = this.mine and n >= this.num and n < this.top", ""), ("count(t.id", "n > this.num and at > this.when", ""),
-            ("count(t.id", "kind = this.mine", "after when within 30min"), ("max(t.n", "n > this.num", "after when"), ("count(t.id", "kind = this.mine and n = this.num", ""),
+            ("count(t.id", "kind = this.mine", "after this.when within 30min"), ("max(t.n", "n > this.num", "after this.when"), ("count(t.id", "kind = this.mine and n = this.num", ""),
             // (A formula of the rows, added up: worked out for each row once.)
-            ("sum(t.n * price", "", "after when within 10min"), ("max(t.n + price", "n > this.num", ""), ("avg(t.n * 2", "kind = this.mine and n > this.num", ""), ("count(t.n * 2", "", "before when"),
-            ("min(t.price - t.n", "", "after when"),
-            ("count(t.id", "", "around when within 5min"), ("sum(t.n", "kind = this.mine", "around when within 30min"), ("max(t.n", "n > this.num", "around when within 10min"),
+            ("sum(t.n * price", "", "after this.when within 10min"), ("max(t.n + price", "n > this.num", ""), ("avg(t.n * 2", "kind = this.mine and n > this.num", ""), ("count(t.n * 2", "", "before this.when"),
+            ("min(t.price - t.n", "", "after this.when"),
+            ("count(t.id", "", "around this.when within 5min"), ("sum(t.n", "kind = this.mine", "around this.when within 30min"), ("max(t.n", "n > this.num", "around this.when within 10min"),
             ("count(where", "price > avg(price)", ""),
         ];
         var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from t.csv\n  col n : int\n  col price = n * 3\n\ntable asks from asks.csv\n  col num : int\n  col top = num + 4\n");
@@ -292,7 +292,7 @@ public class RowsInTimeTests
             book.Append($"  col f{i} = {asked}{fast})\n  col s{i} = {asked}{slow})\n");
         }
         book.Append("  col r1 = first(t where kind = this.mine and n > this.num).id\n  col q1 = first(t where kind = this.mine and n > this.num and this.num + 0 = this.num).id\n");
-        book.Append("  col r2 = last(t where n > this.num after when).id\n  col q2 = last(t where n > this.num and this.num + 0 = this.num after when).id\n");
+        book.Append("  col r2 = last(t where n > this.num after this.when).id\n  col q2 = last(t where n > this.num and this.num + 0 = this.num after this.when).id\n");
         var wb = new Workbook(book.ToString(), dir);
         var asks = wb.FindTable("asks")!;
         string Cell(int r, string column) => wb.Format(wb.GetCell(asks, r, asks.Find(column)!));
@@ -314,7 +314,7 @@ public class RowsInTimeTests
         // turn: as deep as the rows looked at, until every such cell said its formulas were too deep.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,day,n\n" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"r{i},2027-01-{1 + i % 28:00},{i % 7}\n")));
-        var wb = new Workbook("table t from t.csv\n  col next = first(t where n > 3 after day).id\n  col through = next\n  col earlier = count(t before day)\n", dir);
+        var wb = new Workbook("table t from t.csv\n  col next = first(t where n > 3 after this.day).id\n  col through = next\n  col earlier = count(t before this.day)\n", dir);
         var t = wb.FindTable("t")!;
         for (int r = 0; r < t.RowCount; r += 97)
             foreach (var column in new[] { "next", "earlier" })
@@ -341,7 +341,7 @@ public class RowsInTimeTests
         var wb = new Workbook("""
             table t from t.csv
               col n : int
-              col wrong = count(t where kind > 3 after at)
+              col wrong = count(t where kind > 3 after this.at)
               col own = count(t where n > n after at)
             """, dir);
         var t = wb.FindTable("t")!;

@@ -32,7 +32,7 @@ public class AtMomentTests
     public void The_row_of_a_pair_a_time_is_in_is_the_one_that_was_going_on_then()
     {
         // (From its start to its end, both of it; one that did not end, until the next began.)
-        var wb = Calc(Book + "  col 中 = first(ジョブ at 時刻).開始\n  col 済みの中 = count(ジョブ where 終了 != empty at 時刻)\n" + Pair);
+        var wb = Calc(Book + "  col 中 = first(ジョブ at this.時刻).開始\n  col 済みの中 = count(ジョブ where 終了 != empty at this.時刻)\n" + Pair);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(Times(null, null, null, "10:30:00", "10:30:00", "10:30:00", "10:40:00", "10:40:00", "10:50:00", "10:50:00", null, null, null), Column(wb, "app", "中"));
         Assert.Equal(["0", "0", "0", "1", "1", "1", "0", "0", "1", "1", "0", "0", "0"], Column(wb, "app", "済みの中"));
@@ -54,7 +54,7 @@ public class AtMomentTests
     [Fact]
     public void The_row_of_a_pivot_a_time_is_in_is_the_one_whose_rows_are_about_it()
     {
-        var wb = Calc(Book + "  col 走 = count(稼働 at 時刻)\n" + Pivot
+        var wb = Calc(Book + "  col 走 = count(稼働 at this.時刻)\n" + Pivot
             + "mark 三度目 = last(app where 失敗)\nvalue 当時 = first(稼働 at 三度目).開始\nvalue その間 = count(app during first(稼働 at 三度目))\n"
             + "table 当時の稼働 from 稼働\n  where at 三度目\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -99,7 +99,7 @@ public class AtMomentTests
         Assert.Contains("no `within` after it", Asked(wb, "count(ジョブ at 2026-12-01 10:45:00 within 1min)"));
         // (A moment that is none is said of every row that asks, also of one that no row of the pair is of by what else
         // the condition says: it was said only where a row got as far as the `at`, and each row went over all the others.)
-        var text = Calc(Book + "  col 昼 = \"昼\"\n  col 中 = count(ジョブ where 発信 = this.発信 at 昼)\n" + Pair);
+        var text = Calc(Book + "  col 昼 = \"昼\"\n  col 中 = count(ジョブ where 発信 = this.発信 at this.昼)\n" + Pair);
         Assert.Equal(13, text.Diagnostics.Where(d => d.Severity == Severity.Error && d.Message.Contains("`at` takes a time")).Sum(d => int.Parse(System.Text.RegularExpressions.Regex.Match(d.Message, @"\[(\d+) rows").Groups[1].Value)));
         var none = new Workbook("table t\n  col a : number\n  - 1\nvalue n = count(t at 2026-12-01)\n", TestDirs.New());
         Assert.Contains("'t' has no column of times to tell `at` by", Assert.Single(none.Diagnostics, d => d.Severity == Severity.Error).Message);
@@ -119,8 +119,8 @@ public class AtMomentTests
             string who = "w" + random.Next(4);
             lines.Add($"{at:yyyy-MM-dd HH:mm:ss} [INFO] [{who}] {(random.Next(3) switch { 0 => "start", 1 => "end", _ => "beat" })}");
         }
-        var wb = Calc(Book + "  col 中 = count(ジョブ at 時刻)\n  col 自分の = count(ジョブ where 発信 = this.発信 at 時刻)\n  col 済み = count(ジョブ where 終了 != empty at 時刻)\n"
-            + "  col 最初 = first(ジョブ at 時刻).開始\n  col 最後 = last(ジョブ where 発信 = this.発信 at 時刻).開始\n  col 遅い = last(ジョブ at 時刻 sort 開始).開始\n"
+        var wb = Calc(Book + "  col 中 = count(ジョブ at this.時刻)\n  col 自分の = count(ジョブ where 発信 = this.発信 at this.時刻)\n  col 済み = count(ジョブ where 終了 != empty at this.時刻)\n"
+            + "  col 最初 = first(ジョブ at this.時刻).開始\n  col 最後 = last(ジョブ where 発信 = this.発信 at this.時刻).開始\n  col 遅い = last(ジョブ at this.時刻 sort 開始).開始\n"
             + "pair ジョブ from app\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end 終了 = 内容 = \"end\"\n", string.Join("\n", lines) + "\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var jobs = wb.FindTable("ジョブ")!;

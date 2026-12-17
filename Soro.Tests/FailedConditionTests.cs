@@ -44,10 +44,10 @@ public class FailedConditionTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
         var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n  col 高い = 金額 >= 500\n"
-            + "  col 後 = count(t where 高い after 時刻)\n  col 前後 = count(t where 高い around 時刻 within 5min)\n"
+            + "  col 後 = count(t where 高い after this.時刻)\n  col 前後 = count(t where 高い around this.時刻 within 5min)\n"
             + "  col 同じ = count(t where 高い and 種別 = this.種別)\n  col 上 = count(t where 高い and 数 > this.数)\n"
-            + "  col 両方 = count(t where 高い and 種別 = this.種別 and 数 > this.数)\n  col その時 = count(t where 高い at 時刻)\n"
-            + "  col 次 = first(t where 高い after 時刻).id\n  col 最後 = last(t where 高い and 種別 = this.種別).id\n"
+            + "  col 両方 = count(t where 高い and 種別 = this.種別 and 数 > this.数)\n  col その時 = count(t where 高い at this.時刻)\n"
+            + "  col 次 = first(t where 高い after this.時刻).id\n  col 最後 = last(t where 高い and 種別 = this.種別).id\n"
             + "  col 最初 = first(t where 数 > this.数 and 高い).id\n", dir);
 
         // A row asked in turn: false when a part is false, else a failure when the amount is none, else kept.
@@ -111,13 +111,13 @@ public class FailedConditionTests
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
         var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
             + "  col 上で同じ = count(t where 種別 = this.種別 and 金額 >= this.数 * 40)\n"
-            + "  col 上で後 = count(t where 金額 >= this.数 * 40 after 時刻 within 20min)\n"
-            + "  col 組で後 = count(t where 組 = this.目 after 時刻 within 40min)\n"
+            + "  col 上で後 = count(t where 金額 >= this.数 * 40 after this.時刻 within 20min)\n"
+            + "  col 組で後 = count(t where 組 = this.目 after this.時刻 within 40min)\n"
             + "  col 組で同じ = count(t where 組 = this.目 and 種別 = this.種別 and 数 > this.数)\n"
-            + "  col 近く = count(t where 金額 + this.数 > 600 around 時刻 within 5min)\n"
-            + "  col その時 = count(t where 金額 + this.数 > 600 at 時刻)\n"
+            + "  col 近く = count(t where 金額 + this.数 > 600 around this.時刻 within 5min)\n"
+            + "  col その時 = count(t where 金額 + this.数 > 600 at this.時刻)\n"
             + "  col 上の最初 = first(t where 種別 = this.種別 and 金額 >= this.数 * 40).id\n"
-            + "  col 近くの最後 = last(t where 金額 + this.数 > 600 around 時刻 within 5min).id\n", dir);
+            + "  col 近くの最後 = last(t where 金額 + this.数 > 600 around this.時刻 within 5min).id\n", dir);
 
         // A row asked in turn: false when a part is false, else a failure when a part cannot be said, else kept.
         static bool? All(params bool?[] parts) => parts.Contains(false) ? false : parts.Contains(null) ? null : true;
@@ -185,8 +185,8 @@ public class FailedConditionTests
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
         var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n"
             + "  col 上 = count(where 数 > this.金額 and 種別 = this.種別)\n  col 無 = count(where 金額 = this.金額 and 種別 = \"z\")\n"
-            + "  col 壊 = count(where 金額 > this.金額 and 数 > 15)\n  col 後 = count(where 数 >= this.金額 after 時刻 within 3min)\n"
-            + "  col 先 = first(t where 数 >= this.金額 and 種別 = this.種別).id\n  col 末 = last(t where 数 >= this.金額 after 時刻).id\n"
+            + "  col 壊 = count(where 金額 > this.金額 and 数 > 15)\n  col 後 = count(where 数 >= this.金額 after this.時刻 within 3min)\n"
+            + "  col 先 = first(t where 数 >= this.金額 and 種別 = this.種別).id\n  col 末 = last(t where 数 >= this.金額 after this.時刻).id\n"
             + "  col 独 = count(where 数 > this.金額)\n", dir);
 
         static bool? All(params bool?[] parts) => parts.Contains(false) ? false : parts.Contains(null) ? null : true;
@@ -250,7 +250,7 @@ public class FailedConditionTests
             + "  col A = count(where 金額 > this.数 and 組 = this.組)\n"
             + "  col B = count(where 組 = this.組 and 金額 >= this.数 and 上限 > this.数)\n"
             + "  col C = first(t where 金額 > this.数 and 組 = this.組).id\n"
-            + "  col D = last(t where 金額 > this.数 and 組 = this.組 after 時刻).id\n"
+            + "  col D = last(t where 金額 > this.数 and 組 = this.組 after this.時刻).id\n"
             + "  col E = count(where 金額 = this.数 and 種別 = this.種別)\n"
             + "  col G = count(where 上限 > this.上限 and 金額 > this.数 and 組 = this.組)\n"
             + "  col H = count(where 金額 > this.数 and 種別 = \"a\" and 組 = this.組)\n", dir);
@@ -318,7 +318,7 @@ public class FailedConditionTests
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
         var wb = new Workbook("table t from t.csv\n  key id\n  col 組 : int\n  col 数 : int\n  col 上限 : int\n"
             + "  col A = count(where 数 = this.種別 and 組 = this.組)\n  col B = count(where 数 = this.種別 and 種別 = \"z\")\n"
-            + "  col C = first(t where 数 > this.時刻 and 組 = this.組).id\n  col D = count(where 組 = this.組 and 数 >= this.種別 after 時刻)\n"
+            + "  col C = first(t where 数 > this.時刻 and 組 = this.組).id\n  col D = count(where 組 = this.組 and 数 >= this.種別 after this.時刻)\n"
             + "  col E = count(where 上限 = this.種別 and 組 = this.組)\n  col G = count(where 数 = this.種別)\n", dir);
         for (int r = 0; r < N; r++)
         {
@@ -355,7 +355,7 @@ public class FailedConditionTests
         // (`名か`: the text "" where the cell is empty, which `=` holds the same as an empty cell.)
         var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 名か = 名 + \"\"\n"
             + "  col 同じ組 = count(where 組 = this.組)\n  col 組と数 = count(where 組 = this.組 and 数 > this.数)\n"
-            + "  col 組と名 = count(where 組 = this.組 and 名か = this.名)\n  col 組で後 = count(where 組 = this.組 after 時刻 within 1h)\n"
+            + "  col 組と名 = count(where 組 = this.組 and 名か = this.名)\n  col 組で後 = count(where 組 = this.組 after this.時刻 within 1h)\n"
             + "  col 組の最初 = first(t where 組 = this.組 and 数 > this.数).id\n  col 名で数 = count(where 名 = this.名か and 数 >= 10)\n", dir);
         for (int r = 0; r < N; r++)
         {
@@ -375,8 +375,8 @@ public class FailedConditionTests
     {
         // No row is of kind z: asked of each row in turn, none got as far as the time, and 0 was the answer.
         var wb = new Workbook("table t\n  key id\n  col 時刻 : datetime\n  col 種別 : text\n"
-            + "  col 後 = count(t where 種別 = \"z\" after 種別)\n  col 前 = count(t where 種別 = \"z\" before 時刻 within 種別)\n"
-            + "  col 間 = count(t where 種別 = \"z\" during 時刻)\n  col 最初 = first(t where 種別 = \"z\" around 種別 within 1min).id\n"
+            + "  col 後 = count(t where 種別 = \"z\" after this.種別)\n  col 前 = count(t where 種別 = \"z\" before this.時刻 within this.種別)\n"
+            + "  col 間 = count(t where 種別 = \"z\" during this.時刻)\n  col 最初 = first(t where 種別 = \"z\" around this.種別 within 1min).id\n"
             + "  col 無し = count(t where 種別 = \"z\" after 無い印)\n"
             + "  - 1, 2027-01-01 10:00:00, a\n  - 2, 2027-01-01 10:01:00, b\n"
             + "table u\n  key id\n  col 名 : text\n  col 数 = count(u where 名 = \"z\" after 2027-01-01)\n  - 1, a\n", TestDirs.New());

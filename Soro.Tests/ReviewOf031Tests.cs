@@ -61,15 +61,15 @@ public class ReviewOf031Tests
             ("上", "目 > 2 and 金額 > this.下限", "(目 > 2 and 金額 > this.下限) or false"),
             ("両方", "金額 > this.下限 and 組 = this.組", "(金額 > this.下限 and 組 = this.組) or false"),
             ("三つ", "目 > 2 and 金額 > this.下限 and 組 = this.組", "(目 > 2 and 金額 > this.下限 and 組 = this.組) or false"),
-            ("後", "金額 > 100 and 組 = this.組 after 時刻", "(金額 > 100 and 組 = this.組 and 時刻 > this.時刻) or false"),
-            ("近く", "金額 > 100 and 組 + this.組 > 3 around 時刻 within 20min", "(金額 > 100 and 組 + this.組 > 3 and 時刻 >= this.時刻 - 20min and 時刻 <= this.時刻 + 20min) or false"),
-            ("その時", "金額 > 100 and 組 + this.組 > 3 at 時刻", "(金額 > 100 and 組 + this.組 > 3 and 時刻 = this.時刻) or false"),
+            ("後", "金額 > 100 and 組 = this.組 after this.時刻", "(金額 > 100 and 組 = this.組 and 時刻 > this.時刻) or false"),
+            ("近く", "金額 > 100 and 組 + this.組 > 3 around this.時刻 within 20min", "(金額 > 100 and 組 + this.組 > 3 and 時刻 >= this.時刻 - 20min and 時刻 <= this.時刻 + 20min) or false"),
+            ("その時", "金額 > 100 and 組 + this.組 > 3 at this.時刻", "(金額 > 100 and 組 + this.組 > 3 and 時刻 = this.時刻) or false"),
             // (No amount is over 1000: the rows that may fail are those without an amount alone.)
             ("無", "金額 > 1000 and 組 = this.組", "(金額 > 1000 and 組 = this.組) or false"),
             ("無上", "金額 > this.下限 + 1000 and 組 = this.組", "(金額 > this.下限 + 1000 and 組 = this.組) or false"),
-            ("無後", "金額 > 1000 and 組 = this.組 after 時刻", "(金額 > 1000 and 組 = this.組 and 時刻 > this.時刻) or false"),
-            ("無近く", "金額 > 1000 and 組 + this.組 > 3 around 時刻 within 20min", "(金額 > 1000 and 組 + this.組 > 3 and 時刻 >= this.時刻 - 20min and 時刻 <= this.時刻 + 20min) or false"),
-            ("無その時", "金額 > 1000 and 組 + this.組 > 3 at 時刻", "(金額 > 1000 and 組 + this.組 > 3 and 時刻 = this.時刻) or false"),
+            ("無後", "金額 > 1000 and 組 = this.組 after this.時刻", "(金額 > 1000 and 組 = this.組 and 時刻 > this.時刻) or false"),
+            ("無近く", "金額 > 1000 and 組 + this.組 > 3 around this.時刻 within 20min", "(金額 > 1000 and 組 + this.組 > 3 and 時刻 >= this.時刻 - 20min and 時刻 <= this.時刻 + 20min) or false"),
+            ("無その時", "金額 > 1000 and 組 + this.組 > 3 at this.時刻", "(金額 > 1000 and 組 + this.組 > 3 and 時刻 = this.時刻) or false"),
         ];
         var book = new StringBuilder("table t from t.csv\n  key id\n  col 時刻 : datetime\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
             + "table q from q.csv\n  key n\n  col 時刻 : datetime\n  col 組 : int\n  col 下限 : int\n");
@@ -121,8 +121,8 @@ public class ReviewOf031Tests
             var wb = new Workbook("table t from t.csv\n  key id\n  col 時刻 : datetime\n"
                 + "pivot p from t\n  rows 組\n  col 数 = count()\n  col 始 = min(時刻)\n  col 終 = max(時刻)\n  col 比 = 1 / (数 - 3)\n" + order
                 + "table q from q.csv\n  key n\n  col 時刻 : datetime\n"
-                + "  col 初 = first(p where 比 > 0 at 時刻).組\n  col 初_each = first(p where (比 > 0 and 始 <= this.時刻 and 終 >= this.時刻) or false).組\n"
-                + "  col 終 = last(p where 比 > 0 at 時刻).組\n  col 終_each = last(p where (比 > 0 and 始 <= this.時刻 and 終 >= this.時刻) or false).組\n", dir);
+                + "  col 初 = first(p where 比 > 0 at this.時刻).組\n  col 初_each = first(p where (比 > 0 and 始 <= this.時刻 and 終 >= this.時刻) or false).組\n"
+                + "  col 終 = last(p where 比 > 0 at this.時刻).組\n  col 終_each = last(p where (比 > 0 and 始 <= this.時刻 and 終 >= this.時刻) or false).組\n", dir);
             foreach (string of in new[] { "初", "終" })
             {
                 var (found, each) = (Column(wb, "q", of), Column(wb, "q", of + "_each"));
@@ -147,7 +147,7 @@ public class ReviewOf031Tests
         var wb = new Workbook("table log from log.csv\n  col 時刻 : datetime\n"
             + "pair ジョブ from log\n  start 開始 = 何 = \"start\"\n  end 終了 = 何 = \"end\"\n  by 名\n"
             + "table q from q.csv\n  key n\n  col 時刻 : datetime\n"
-            + "  col 中 = count(ジョブ at 時刻)\n  col 済みの中 = count(ジョブ where 終了 != empty at 時刻)\n  col どれ = first(ジョブ at 時刻).名\n"
+            + "  col 中 = count(ジョブ at this.時刻)\n  col 済みの中 = count(ジョブ where 終了 != empty at this.時刻)\n  col どれ = first(ジョブ at this.時刻).名\n"
             + "  col 間 = count(log during first(ジョブ where 名 = \"b\"))\n", dir);
         var ends = Column(wb, "ジョブ", "終了");
         Assert.StartsWith("#", ends[1]);
@@ -161,21 +161,56 @@ public class ReviewOf031Tests
         Assert.All(Column(wb, "q", "間"), v => Assert.StartsWith("#", v));
     }
 
+    // (Between the brackets of an aggregate the row that asks is `this` wherever it is written: in the condition, and
+    // in what is read once, the time the rows are after, how long `within` is, which percentile. A name alone there
+    // was a column of the row that asks, beside `where 組 = this.組` in the same brackets, and `this.` there was
+    // refused: DESIGN.md §11.267 E, turned around in §11.276.)
     [Theory]
-    [InlineData("count(t where 組 = this.組 after this.時刻)", "what follows `after`")]
-    [InlineData("count(t where 組 = this.組 before 時刻 within this.幅)", "how long `within` is")]
-    [InlineData("count(t at this.時刻)", "what follows `at`")]
-    [InlineData("count(t during this.行)", "what follows `during`")]
-    [InlineData("count(t around this.時刻 within 1min)", "what follows `around`")]
-    [InlineData("percentile(t.数, this.率)", "which percentile")]
-    [InlineData("avg(数 sort 時刻 last this.幅)", "how many rows `last` takes")]
-    public void This_is_not_written_in_what_is_read_where_the_formula_stands(string formula, string what)
+    [InlineData("count(t where 組 = this.組 after 時刻)", "時刻")]
+    [InlineData("count(t where 組 = this.組 before this.時刻 within 幅)", "幅")]
+    [InlineData("count(t at 時刻)", "時刻")]
+    [InlineData("count(t around 時刻 within 1min)", "時刻")]
+    [InlineData("percentile(t.数, 率)", "率")]
+    public void A_column_of_the_row_that_asks_is_not_its_name_alone_in_what_an_aggregate_reads_once(string formula, string column)
     {
-        var wb = new Workbook("table t\n  key id\n  col 時刻 : datetime\n  col 組\n  col 数 : int\n  col 幅 : int\n  col 率\n  col 行\n"
-            + $"  col x = {formula}\n  - 1, 2027-01-01 10:00:00, a, 1, 1, 50%, 1\n", TestDirs.New());
+        var wb = new Workbook("table t\n  key id\n  col 時刻 : datetime\n  col 組\n  col 数 : int\n  col 幅 : timespan\n  col 率 : %\n"
+            + $"  col x = {formula}\n  - 1, 2027-01-01 10:00:00, a, 1, 1min, 50%\n", TestDirs.New());
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Contains(what, said.Message);
-        Assert.Contains("the name alone", said.Message);
+        Assert.Contains($"'{column}' is a column of 't', whose row asks: of that row, write this.{column}", said.Message);
+    }
+
+    [Fact]
+    public void What_an_aggregate_reads_once_reads_the_row_that_asks_by_this()
+    {
+        var wb = new Workbook("table t\n  key id\n  col 時刻 : datetime\n  col 組\n  col 数 : int\n  col 幅 : timespan\n  col 率 : %\n"
+            + "  col 後 = count(t where 組 = this.組 after this.時刻)\n"
+            + "  col 近く = count(t around this.時刻 within this.幅)\n"
+            + "  col その時 = count(t at this.時刻)\n"
+            + "  col この行 = count(t at this)\n"
+            + "  col 行の後 = count(t after this)\n"
+            + "  col 分位 = percentile(t.数, this.率)\n"
+            + "  - 1, 2027-01-01 10:00:00, a, 10, 1min, 0%\n  - 2, 2027-01-01 10:01:00, b, 20, 2min, 50%\n"
+            + "  - 3, 2027-01-01 10:02:00, a, 30, 1min, 100%\n  - 4, 2027-01-01 10:03:00, b, 40, 1min, 50%\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["1", "1", "0", "0"], Column(wb, "t", "後"));
+        Assert.Equal(["2", "4", "3", "2"], Column(wb, "t", "近く"));
+        Assert.Equal(["1", "1", "1", "1"], Column(wb, "t", "その時"));
+        Assert.Equal(["1", "1", "1", "1"], Column(wb, "t", "この行"));
+        Assert.Equal(["3", "2", "1", "0"], Column(wb, "t", "行の後"));
+        Assert.Equal(["10", "25", "40", "25"], Column(wb, "t", "分位"));
+    }
+
+    [Fact]
+    public void How_many_rows_last_takes_is_the_same_for_every_row()
+    {
+        // (A window is made once for all the rows that ask: `last` takes a number written or a value of the book.)
+        string Said(string n) => Assert.Single(new Workbook("value 窓 = 2\ntable t\n  key id\n  col 数 : int\n  col 幅 : int\n"
+            + $"  col x = avg(数 sort id last {n})\n  - 1, 1, 2\n  - 2, 3, 2\n", TestDirs.New()).Diagnostics, d => d.Severity == Severity.Error).Message;
+        Assert.Contains("`last` takes how many rows, the same for every row", Said("幅"));
+        Assert.Contains("`this.` is not read in avg(…)", Said("this.幅"));
+        var wb = new Workbook("value 窓 = 2\ntable t\n  key id\n  col 数 : int\n  col x = avg(数 sort id last 窓)\n  - 1, 1\n  - 2, 3\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["", "2"], Column(wb, "t", "x"));
     }
 
     [Fact]

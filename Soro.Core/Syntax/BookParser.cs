@@ -985,7 +985,7 @@ public static partial class BookParser
                     }
                     if (NamedMark().Match(rest) is { Success: true } naming && naming.Groups[1].Value != "at")
                     {
-                        book.Values.Add(s.Read("value", () => new ValueDecl(RequireName(naming.Groups[1].Value), ExprParser.Parse(naming.Groups[2].Value.Trim()), s)));
+                        book.Values.Add(s.Read("value", () => new ValueDecl(RequireName(naming.Groups[1].Value), ExprParser.Parse(naming.Groups[2].Value.Trim()), s) { OfMark = true }));
                         book.Marks.Add(s.Read("mark", () => new MarkDecl(null, [], s) { Row = naming.Groups[1].Value }));
                         return null;
                     }

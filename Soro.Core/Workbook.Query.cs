@@ -61,7 +61,6 @@ public sealed partial class Workbook
         string answer;
         try { answer = Asked(text, maxRows, places); }
         finally { _notWhole.Value = before; }
-        if (ListAlone(text)) answer = $"({ListAloneSaid})\n{answer}";
         // (`\\w` in a pattern of a question: said before an answer of none, which it is for it. §11.155, §11.157.)
         if (TwoBackslashes(text) is { } twice && Regex.IsMatch(answer, @"=> 0\s*$|=> empty\s*$|: 0 of |\b0 rows\b", RegexOptions.Multiline)) answer = $"({twice})\n{answer}";
         // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
@@ -76,7 +75,7 @@ public sealed partial class Workbook
         // masks secrets.)
         // (A few digits looked for anywhere in a text: found within longer numbers too. Said, as it was done by one who
         // had read that `has word` is the way: 182 rows for 5, most of them a 429 inside an id or a time. §11.133.)
-        if (DigitsAnywhere(text) is { } digits) answer = $"(`has \"{digits}\"` also finds {digits} within a longer number, an id or a time (1{digits}0ms): as a number of its own it is `has word \"{digits}\"`, of several `has word (\"{digits}\", …)`.)\n{answer}";
+        if (DigitsAnywhere(text) is { } digits) answer = $"(`has \"{digits}\"` also finds {digits} within a longer number, an id or a time (1{digits}0ms): as a number of its own it is `has word \"{digits}\"`, of several `has word any (\"{digits}\", …)`.)\n{answer}";
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
 
@@ -109,11 +108,11 @@ public sealed partial class Workbook
         return $"unknown table '{name}' (tables: {TableNames()}){(near != null ? $"; there is '{near}'" : "")}";
     }
 
-    // `has "429"`, `has ("429", "x")`, `not has "503"`: digits alone, two to four of them, looked for anywhere in a text
+    // `has "429"`, `has any ("429", "x")`, `not has "503"`: digits alone, two to four of them, looked for anywhere in a text
     // (not `has word`): the first such.
     static string? DigitsAnywhere(string text)
     {
-        foreach (Match has in Regex.Matches(text, @"\bhas\s+(?!word\b)(?:\((?<list>[^)]*)\)|(?<list>""[^""]*""))"))
+        foreach (Match has in Regex.Matches(text, @"\bhas\s+(?!word\b)(?:(?:any\s+|all\s+)?\((?<list>[^)]*)\)|(?<list>""[^""]*""))"))
             foreach (Match said in Regex.Matches(has.Groups["list"].Value, @"""(\d{2,4})"""))
                 return said.Groups[1].Value;
         return null;
