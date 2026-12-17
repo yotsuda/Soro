@@ -223,7 +223,7 @@ public class TwentyFirstTimeTests
         var write = BookTools.ReadGuide().Replace("\r\n", "\n");
         var ofLogs = BookTools.ReadGuide("write:logs").Replace("\r\n", "\n");
         Assert.True(write.Length < 64_000, $"write is {write.Length} characters");
-        foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 " })
+        foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 ", "### 3.11 " })
         {
             Assert.Contains(heading, write);
             Assert.Contains(heading, ofLogs);

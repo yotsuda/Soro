@@ -136,7 +136,7 @@ public static class BookTools
     const string LogsBegin = "Logs: what happened", LogsLater = "### 4. ";
 
     /// <summary>The sections of the guide to writing that only logs need: in `write:logs`, and in `write` as their headings alone.</summary>
-    static readonly string[] OfLogs = ["### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 "];
+    static readonly string[] OfLogs = ["### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 ", "### 3.11 "];
 
     /// <summary>The guide to writing: `write` without the sections of logs (each left as its heading and where it is),
     /// `write:logs` those sections alone, `write:all` the whole of it. Null: no such part.</summary>
@@ -152,13 +152,13 @@ public static class BookTools
             if (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal))
             {
                 ofLogs = OfLogs.Any(h => line.StartsWith(h, StringComparison.Ordinal));
-                if (ofLogs && !logs) { kept.Append(line).Append("\n\nIn the part `write:logs` (with 3.2, 3.3, 3.6, 3.7 and 3.9: what logs need).\n\n"); continue; }
+                if (ofLogs && !logs) { kept.Append(line).Append("\n\nIn the part `write:logs` (with 3.2, 3.3, 3.6, 3.7, 3.9 and 3.11: what logs need).\n\n"); continue; }
             }
             if (logs ? ofLogs || line.StartsWith("# ", StringComparison.Ordinal) : !ofLogs) kept.Append(line).Append('\n');
         }
         return kept.ToString().TrimEnd('\n') + (logs
-            ? "\n\n(This is the part of the guide to writing for logs: a log written as text, a table of several sources and `zone`, marks, `mask`, `pair`. The rest is `write`; `write:all` gives both.)\n"
-            : "\n\n(Sections 3.2, 3.3, 3.6, 3.7 and 3.9 are in `write:logs`; `write:all` gives the whole guide at once.)\n");
+            ? "\n\n(This is the part of the guide to writing for logs: a log written as text, a table of several sources and `zone`, marks, `mask`, `pair`, rows in time and runs. The rest is `write`; `write:all` gives both.)\n"
+            : "\n\n(Sections 3.2, 3.3, 3.6, 3.7, 3.9 and 3.11 are in `write:logs`; `write:all` gives the whole guide at once.)\n");
     }
 
     /// <summary>The guide to the tasks, of one task: what stands before the first task, what holds always, and the sections of that task. Null: no such task.</summary>
@@ -190,7 +190,7 @@ public static class BookTools
     }
 
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
-    [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, fit, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. What only logs need (a log written as text, a table of several sources, `zone`, marks, `mask`, `pair`) is its part `write:logs`; `write:all` is both. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), measurements (units, a line through them), budget against actuals, an estimate and what-if, putting data right, handing a book on; `tasks:NAME` gives one task alone, and is short.")]
+    [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, fit, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. What only logs need (a log written as text, a table of several sources, `zone`, marks, `mask`, `pair`, the rows `after`, `during` and `at` a time, runs) is its part `write:logs`; `write:all` is both. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), measurements (units, a line through them), budget against actuals, an estimate and what-if, putting data right, handing a book on; `tasks:NAME` gives one task alone, and is short.")]
     public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `write:all` (both), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs (and logs2, the second part of it: marks, what ran, the page), measure, budget, estimate, data, presenting, handing.")] string part = "write")
         => Reported("soro_readGuide", () =>
     {

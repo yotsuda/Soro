@@ -546,12 +546,6 @@ Of a few marks or moments, the rows of each come under it.
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
-| `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
-| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). In the brackets of an aggregate, with `within` always; from so long before to so long after is `after this.時刻 - 2s before this.時刻 + 5min`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
-| `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
-| `first(TABLE where … after ROW to next)` | from when the row was over until the next of the pair begins: what came after a job ended, before the next (`during ROW to next`: from its start) |
-| `first(稼働 at 途絶.前)`, `count(ジョブ at this.時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
-| `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes, and `全体 around Robot0.log:37245 within 30s` |
 | `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME "…" all(稼働 where 発信 = "x", any(全体 where 元 = "studio" before this.開始 within 1min))` (`this` is the row of 稼働 gone over). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says for how many rows, and where the first is (`✗ (not so of 2 rows, the first at app.log:4)`). Not `内容 has any (…)`, which is of texts |
 | `largest(TABLE where …, 所要)`, `smallest(TABLE, 所要)` | the row whose column is the largest (the smallest): "the one that took longest", named by what it is, not by a day written by hand |
 | `changed(版 by 発信)` | whether the value is another than on the row before that has one (of the same 発信): the rows a version, a state changes at. The first row with a value is no change |
@@ -632,6 +626,34 @@ compare 照合 from 請求 with 入金 on 請求番号 = 番号
   (`pivot 内訳 from 照合`, `rows state`; `count(照合 where differs has "金額")`).
 
 
+### 3.11 Rows in time: `after`, `before`, `during`, `at`, runs
+
+Conditions of the rows by the table's time, in the brackets of an aggregate and at the end of a `where`.
+
+| written | the rows |
+|---|---|
+| `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
+| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). In the brackets of an aggregate, with `within` always; from so long before to so long after is `after this.時刻 - 2s before this.時刻 + 5min`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
+| `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
+| `first(TABLE where … after ROW to next)` | from when the row was over until the next of the pair begins: what came after a job ended, before the next (`during ROW to next`: from its start, ended or not) |
+| `first(稼働 at 途絶.前)`, `count(ジョブ at this.時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
+| `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes, and `全体 around Robot0.log:37245 within 30s` |
+
+- Runs: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
+  pass without a row; `gap usual`: where long against how often they are written (as a pair's `gap … over usual`). `runStart(時刻 gap usual)`, `runEnd(…)`: whether the row is the first, the last of its run (`where …`: of those rows alone; `by 発信`: the rows of each writer apart; beside
+  other keys, `by 発信, 区間 = runs(…)` in a question or `rows 発信, 区間 = runs(…)` of a pivot, of each
+  of their groups: each writer's runs. The runs of every row, split by writer, are a column of the
+  table, `col 区間 = runs(時刻 gap 10min)`, which is of all its rows, then `rows 区間, 発信`). The
+  times a service ran, as values: a pivot `where 発信 = "Svc"` of `rows runs(時刻 gap usual)` with
+  `col 開始 = min(時刻)`, `col 終了 = max(時刻)` (a pivot's `where` is of the windows of its `rows` too:
+  the runs of Svc's rows, not of every row; so is the `where` of a question, `全体 show min(時刻) where … by
+  区間 = runs(時刻 gap 10min)`). The times it was down, between them, in the same pivot: `col 止まった =
+  prev(終了)` (the run before's end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by
+  発信)`), `col 前の区間から = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it wrote and how long it had not (which is "down" only of what writes all the while it runs). Whether a row falls in one of
+  them: `any(稼働 at this.時刻)`. One thing a
+  log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 = runs(時刻 gap
+  1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
+
 ## 4. Types and expressions
 
 Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`; of a column of numbers counted from 1970-01-01 00:00 UTC, Unix time, `datetime unixms` for milliseconds and `datetime unix` for seconds: `col timestamp : datetime unixms`, told by the clock of the book's `zone`, UTC's when none is said), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `日付.yearMonth` makes, while `日付.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
@@ -694,20 +716,6 @@ without a type takes the narrowest one all its cells fit.
   group, as in a table of those rows alone: `col 最長 = max(next(時刻) - 時刻)` under `rows 発信` is
   each writer's longest silence (the lines of the other writers between its own are not there). In
   what a question shows, it is of the rows its `where` keeps.
-- Runs: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
-  pass without a row; `gap usual`: where long against how often they are written (as a pair's `gap … over usual`). `runStart(時刻 gap usual)`, `runEnd(…)`: whether the row is the first, the last of its run (`where …`: of those rows alone; `by 発信`: the rows of each writer apart; beside
-  other keys, `by 発信, 区間 = runs(…)` in a question or `rows 発信, 区間 = runs(…)` of a pivot, of each
-  of their groups: each writer's runs. The runs of every row, split by writer, are a column of the
-  table, `col 区間 = runs(時刻 gap 10min)`, which is of all its rows, then `rows 区間, 発信`). The
-  times a service ran, as values: a pivot `where 発信 = "Svc"` of `rows runs(時刻 gap usual)` with
-  `col 開始 = min(時刻)`, `col 終了 = max(時刻)` (a pivot's `where` is of the windows of its `rows` too:
-  the runs of Svc's rows, not of every row; so is the `where` of a question, `全体 show min(時刻) where … by
-  区間 = runs(時刻 gap 10min)`). The times it was down, between them, in the same pivot: `col 止まった =
-  prev(終了)` (the run before's end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by
-  発信)`), `col 前の区間から = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it wrote and how long it had not (which is "down" only of what writes all the while it runs). Whether a row falls in one of
-  them: `any(稼働 at this.時刻)`. One thing a
-  log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 = runs(時刻 gap
-  1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
 - A time is written as a log writes it, anywhere in a formula: `if(時刻 < 2026-12-02 15:08:38, "前", "後")`.
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. A power of a unit is written

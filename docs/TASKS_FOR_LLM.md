@@ -1,6 +1,6 @@
 # Doing a task with Soro
 
-How to go about each kind of task, step by step. The grammar is in the other part (`write`, and `write:logs` for a log written as text, several sources, `zone`, marks, `mask` and `pair`); this
+How to go about each kind of task, step by step. The grammar is in the other part (`write`, and `write:logs` for a log written as text, several sources, `zone`, marks, `mask`, `pair`, rows in time and runs); this
 part says which tools, in which order, and what goes wrong. Every snippet here was run.
 
 ## Always
