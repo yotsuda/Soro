@@ -111,28 +111,28 @@ public class GroupRowsTests
         Assert.Equal(3, quoted.Split('\n').Count(l => l.StartsWith('|')));
         // What reads the row is of the row: a count by the row's own writer, a table named that reads it.
         Assert.StartsWith("t: 3 of 5 rows\n", Asked(wb, "t show n = count(by 発信) where 発信 = \"B\""));
-        Assert.StartsWith("u: 2 of 2 rows\n", Asked(wb, "u show n = count(t where t.時刻 > u.時刻)"));
+        Assert.StartsWith("u: 2 of 2 rows\n", Asked(wb, "u show n = count(t where t.時刻 > this.時刻)"));
     }
 
     [Fact]
     public void A_where_in_brackets_is_the_formulas_it_stands_in()
     {
-        var wb = Calc("  col 後 = count(t where t.時刻 > u.時刻)\n");
+        var wb = Calc("  col 後 = count(t where t.時刻 > this.時刻)\n");
         NoErrors(wb);
         Assert.Equal(["4", "2"], new[] { Cell(wb, "u", 0, "後"), Cell(wb, "u", 1, "後") });
         // (cannot read the condition: unexpected ')'.)
         foreach (var question in new[]
         {
-            "u show 時刻, n = count(t where t.時刻 > u.時刻)",
-            "u show 時刻, n = count(t where t.時刻 > u.時刻) where 時刻 < 2026-12-01 00:10:00",
-            "u where 時刻 < 2026-12-01 00:10:00 show 時刻, n = count(t where t.時刻 > u.時刻)",
-            "u show 時刻, n = count(t where t.時刻 > u.時刻) around 2026-12-01 00:00:00 within 1min",
+            "u show 時刻, n = count(t where t.時刻 > this.時刻)",
+            "u show 時刻, n = count(t where t.時刻 > this.時刻) where 時刻 < 2026-12-01 00:10:00",
+            "u where 時刻 < 2026-12-01 00:10:00 show 時刻, n = count(t where t.時刻 > this.時刻)",
+            "u show 時刻, n = count(t where t.時刻 > this.時刻) around 2026-12-01 00:00:00 within 1min",
         })
         {
             Assert.Null(Workbook.Unreadable(question));
             Assert.Matches(@"2026-12-01 00:00:05\s+4", Asked(wb, question));
         }
-        Assert.Contains("1 of 2 rows", Asked(wb, "u show 時刻, n = count(t where t.時刻 > u.時刻) where 時刻 < 2026-12-01 00:10:00"));
+        Assert.Contains("1 of 2 rows", Asked(wb, "u show 時刻, n = count(t where t.時刻 > this.時刻) where 時刻 < 2026-12-01 00:10:00"));
         Assert.Contains("cannot read the condition", Asked(wb, "u show 時刻 where (時刻 <"));
     }
 

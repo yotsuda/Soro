@@ -24,6 +24,12 @@ internal sealed class Calc(object key, object green)
     /// </summary>
     public readonly Dictionary<Calc, bool> Reads = [];
 
+    /// <summary>
+    /// Of a part of a calculation kept (Workbook.Remember): how it is made, when it was made while a column of times
+    /// was being found and met what is so only meanwhile. It is made again when next asked for. Null: as it is.
+    /// </summary>
+    public Func<object?>? Again;
+
     /// <summary>What it said as it was made, each at its statement: said again when it is taken.</summary>
     public readonly List<(Statement? At, int Inner, Diagnostic Said)> Said = [];
 
@@ -732,17 +738,34 @@ public sealed partial class Workbook
     {
         Alone("keeping a part of a calculation (an index, the order of a window)");
         var memo = new Calc("memo", "");
+        int meanwhile = t_foundMeanwhile;
         var before = Enter(memo, null, -1);
         try { memo.Made = make(); }
         catch (NotMadeYet) { Unsay(memo, 0); throw; }
         finally { Leave(before); }
         memo.Done = true;
+        // (Made while a column of times is being found, of what is so only meanwhile, "there is none yet", "the cell
+        // depends on itself": a cell worked out so is not kept (GetCell), and this was, by whoever asked for it. What
+        // a whole column comes to, `col f_2 = sum(f_1)` beside `col f_1 = first(t where … after this.a).a` in a table
+        // with no times, kept "f_1 depends on itself" for good when f_1 was asked for first, and said what f_1 says
+        // when it was not: by the order of the cells, another in a book opened anew than in one made from the one
+        // before. Random edits, number 288; DESIGN.md §11.277.)
+        if (t_foundMeanwhile != meanwhile && FindingTime) memo.Again = make;
         Recall(memo);
         return memo;
     }
 
     void Recall(Calc memo)
     {
+        // (Asked for again once the column is found: made again, and it is what it is by then.)
+        if (memo.Again is { } make && !FindingTime)
+        {
+            memo.Again = null;
+            var before = Enter(memo, null, -1);
+            try { memo.Made = make(); }
+            catch (NotMadeYet) { memo.Again = make; throw; }
+            finally { Leave(before); }
+        }
         if (_making is not { } making) return;
         foreach (var read in memo.Reads.Keys) making.Read(read, false);
         if (memo.Loose) making.Loose = true;

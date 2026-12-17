@@ -598,6 +598,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         Scope? found = null;
         if (head == Workbook.This)
         {
+            if (p.Segs is [_, NameSeg { Name: Workbook.This }, ..]) throw No($"a row two out (`{Workbook.This}.{Workbook.This}`) has no Excel formula here");
             if (p.Segs is not [_, NameSeg asked, ..] || s.Outer?.Table is not { } asking) throw No($"`{Workbook.This}` names no row here");
             (found, column, next) = (s.Outer, asking.Find(asked.Name) ?? throw No($"'{asking.Name}' has no column '{asked.Name}'"), 2);
         }
@@ -609,8 +610,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             bool within = false;
             if (wb.FindTable(head) is { } whole)
                 for (var scope = s; scope != null && !within; scope = scope.Outer) within = scope.Table == whole;
-            for (var scope = within ? null : s; scope != null && found == null; scope = scope.Outer)
-                if (scope.Table?.Columns.FirstOrDefault(x => x.Alias == head && x.OfName == joinedName.Name) is { } c) (found, column, next) = (scope, c, 2);
+            // (Of the row itself: a row further out is `this`, as Workbook.EvalPath reads it.)
+            if (!within && s.Table?.Columns.FirstOrDefault(x => x.Alias == head && x.OfName == joinedName.Name) is { } c) (found, column, next) = (s, c, 2);
         }
 
         if (found != null)
@@ -638,8 +639,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             else if (p.Segs is [_, NameSeg name, ..])
             {
                 // A column written with its table: inside an aggregate over that table it is the column itself.
-                Scope? at = null;
-                for (var scope = s; scope != null && at == null; scope = scope.Outer) if (scope.Table == table) at = scope;
+                // (Of the row being read, where that is the table's: a row further out is `this`.)
+                Scope? at = s.Table == table ? s : null;
                 column = table.Find(name.Name);
                 if (at == null || column == null) throw No($"'{head}.{name.Name}' is a whole column outside an aggregate");
                 text = Ref(at, column);

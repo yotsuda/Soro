@@ -29,11 +29,10 @@ public class FortyEighthTimeTests
     {
         // (`開始` of the row of 稼働 was meant: `pair ジョブ from app` had put a `開始` into app, empty on all rows but one,
         // and the count came to 0 where it is 0 and 6, with nothing said. DESIGN.md §11.255.)
-        var wb = Calc("  col 前 = count(app where 時刻 < this.開始)\n  col 前の行 = count(app where 時刻 < 稼働.開始)\n"
+        var wb = Calc("  col 前 = count(app where 時刻 < this.開始)\n"
             + "table 外 from app\n  col 終わった = count(ジョブ where 終了 != empty)\n  col 自分の = 開始 ?? 0\n  col 開始 = 時刻\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["0", "6"], Column(wb, "稼働", "前"));
-        Assert.Equal(["0", "6"], Column(wb, "稼働", "前の行"));
         // The pair has them by the names written, in its columns, its `where` and a question of it.
         Assert.Equal(["2026-12-01 10:30:00"], Column(wb, "ジョブ", "開始"));
         Assert.Equal(["2026-12-01 10:31:00"], Column(wb, "ジョブ", "終了"));

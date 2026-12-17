@@ -1636,7 +1636,7 @@ public sealed partial class Workbook
     // (Of `this.開始`, the column: the name that is read, of the row that asks, as it was when written alone.)
     internal static IEnumerable<string> Names(Expr e) => e switch
     {
-        PathExpr { Segs: [NameSeg { Name: This }, NameSeg asked, ..] } => [asked.Name],
+        PathExpr { Segs: [NameSeg { Name: This }, NameSeg, ..] } chain => chain.Segs.Skip(1).OfType<NameSeg>().Where(s => s.Name != This).Take(1).Select(s => s.Name),
         PathExpr p => new[] { ((NameSeg)p.Segs[0]).Name }.Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(Names))),
         UnaryExpr u => Names(u.Operand),
         MemberExpr m => Names(m.Of),
@@ -1664,7 +1664,12 @@ public sealed partial class Workbook
     {
         switch (e)
         {
-            case PathExpr { Segs: [NameSeg { Name: This }, ..] }: return @out is null or 0;
+            // (`this.this.開始` names the row one further out for each `this`: of an aggregate within, the row asked about.)
+            case PathExpr { Segs: [NameSeg { Name: This }, ..] } chain:
+                if (@out == null) return true;
+                int further = 0;
+                while (further + 1 < chain.Segs.Count && chain.Segs[further + 1] is NameSeg { Name: This }) further++;
+                return @out - further <= 0;
             case PathExpr p:
                 foreach (var seg in p.Segs)
                     if (seg is IndexSeg index)

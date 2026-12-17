@@ -52,9 +52,29 @@ public class FiftyThirdTimeTests
         Assert.Contains("=> true", Asked(wb, "all(稼働, any(app where 発信 = \"js\" after this.開始 within 窓))"));
         Assert.Contains("=> false", Asked(wb, "all(稼働, any(app where 発信 = \"js\" after this.開始 within 窓 / 2))"));
         Assert.Contains("'開始' is a column of '稼働', whose row asks: of that row, write this.開始", Asked(wb, "all(稼働, any(app where 発信 = \"js\" after 開始 within 窓))"));
+        // (A table's name with a column is the column of the table: of the row gone over where that is its own, and no
+        // row that asks. `稼働.開始` read the nearest row of 稼働, the one gone over or the one asking by the same letters.)
+        var named = Calc(App + Runs + "  col 前 = count(app where 時刻 < 稼働.開始)\n  col 自分 = count(稼働 where 稼働.開始 <= this.開始)\n  col 二つ外 = count(app where 発信 = \"svc\" and count(稼働 where 開始 <= this.時刻 and 開始 >= this.this.開始) > 0)\n");
+        Assert.Contains("'稼働.開始' names the table '稼働', not the row of it that asks: that row is `this`, and its column this.開始", Wrong(named, "稼働", "前"));
+        Assert.Equal(["1", "2"], Column(named, "稼働", "自分"));
+        Assert.Equal(["5", "2"], Column(named, "稼働", "二つ外"));
+        Assert.Contains("the row 2 out is `this.this`, and its column this.this.開始", Asked(named, "count(稼働 where count(app where count(app where 時刻 > 稼働.開始) > 0) > 0)"));
         // (A mark and a value of the book are their names alone, there as anywhere.)
         var marked = Calc(App + Runs + "mark 再起動 = last(app where 内容 = \"up\")\n");
         Assert.Contains("=> 2", Asked(marked, "count(app after 再起動)"));
         Assert.Contains("=> 1", Asked(marked, "count(稼働 where count(app where 失敗 during this) > 0 at 再起動)"));
+    }
+
+    [Fact]
+    public void What_a_column_comes_to_is_not_kept_from_while_a_column_of_times_was_looked_for()
+    {
+        // (f_1 asks `after` of a table with no times; to find a column of times the cells of f_2 are looked at, which
+        // read f_1, being worked out: "depends on itself", so only meanwhile. The cell is not kept, and what the whole
+        // column f_1 came to for it was: f_2 said SR305 in a book opened anew, and what f_1 says in one made from the
+        // one before, where f_1 was there already. Random edits, number 288; DESIGN.md §11.277.)
+        var wb = new Workbook("table t\n  key id\n  col a\n  col f_1 = first(t where a != empty after this.a).a\n  col f_2 = sum(f_1)\n  - 1, x\n  - 2, y\n", TestDirs.New());
+        Assert.Equal("SR216", Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error).Code);
+        var t = wb.FindTable("t")!;
+        Assert.Equal("#SR216", wb.Format(wb.GetCell(t, 0, t.Find("f_2")!)));
     }
 }

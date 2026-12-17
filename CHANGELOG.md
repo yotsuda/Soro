@@ -90,7 +90,11 @@ the largest is `largest(…)`, and a time takes its zone.
   asking row's column always, and in a column of a pair or a pivot the name of its table was its row, where everywhere
   else it is the table. **A book that read the asking row's column by its name alone, or the row by its table's
   name, is told the `this` to write.** Only `by` names a column of both rows (`by 月`); a mark or a value of the book is
-  its name alone, as ever (`after 再起動`); a row two aggregates out is said by its table's name. The same in a
+  its name alone, as ever (`after 再起動`). The row that asks that one, of an aggregate within an aggregate, is
+  `this.this`. **A table's name with a column is the column of the table, never a row that asks**: of the row gone
+  over where that is its own (`count(T where T.x > 1)`), else the whole column. `稼働.開始` read the nearest row of
+  稼働, the one gone over or the one asking by the same letters, and was a second way to write `this.開始`: it is
+  refused with the `this` to write (a column that came by a join, of a row that asks: `this.顧客.名前`). The same in a
   question, in a workbook of Excel, and offered in the editor.
 - `[books]` **A list after `has` says which of it**: `内容 has any ("429", "503")`, `has all (…)`, `not has any (…)`
   (none of them), and so after `starts`, `ends`, `has word` and `line has`. A list alone, `has ("a", "b")`, was any of
@@ -102,6 +106,9 @@ the largest is `largest(…)`, and a time takes its zone.
   (SR281), with the `mark` to write**; so is a `mark` of what is no row. A named bookmark taken away in the preview
   takes its line out of the book (it left the name behind as a `value`), and is not taken away while the book reads
   the name.
+- `[books]` A column that adds up one that asks `after` or `before` of a table with no times said "depends on itself"
+  when the book was opened, and what the other column says while it was typed (what a whole column came to was kept
+  from while a column of times was being looked for).
 - `[books]` `percentile(t.ms, P)` with a P of the asking row gave every row what the first to ask came to. `last N`
   takes a number written or a value of the book, the same for every row, and says so of a column.
 

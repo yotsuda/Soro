@@ -289,7 +289,8 @@ table 全体 from studio, robot, oidc, 実行
   its own rows: `count(where 時刻 < this.時刻 and 発信 = "x")`, `first(全体 where 重さ >= "Error" after
   this.時刻 within 2min)`. A name alone that TABLE does not have is refused, with the `this.` that
   was meant: it is never read of the asking row; and the name of the asking row's table is the table,
-  all its rows, never that row. "The same as this row's" is `by`, after the conditions
+  all its rows, never that row, alone or with a column (`稼働.開始` is refused: `this.開始`). Of an
+  aggregate within an aggregate, the row asking the outer one is `this.this`. "The same as this row's" is `by`, after the conditions
   (`count(edge where 関数 = "Installing" by アプリID)`), the one word that names a column of both.
   A name held against itself, `アプリID = アプリID`, is refused: both are the row looked at.
   (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ from 実行` are

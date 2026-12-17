@@ -595,6 +595,27 @@ public sealed partial class Workbook
         _ => null,
     };
 
+    // How many rows out from where a name is read the row `at` stands: 0, the row being read; 1, the row that asks
+    // (`this`); 2, the row that asks that one (`this.this`). Where an aggregate reads what it reads once (Ctx.Asking)
+    // the place is the row that asks already, one out.
+    static int Hops(Ctx ctx, Ctx at)
+    {
+        int hops = ctx.Asking ? 1 : 0;
+        for (var c = ctx; c != null && !ReferenceEquals(c, at); c = c.Outer) hops++;
+        return hops;
+    }
+
+    // A row further out named by its table (`稼働.開始` in what a column of 稼働 asks of another table): a table's name
+    // is the table, the column of the row being read where that row is its own, and no row that asks. That row is
+    // `this`, and the one asking it `this.this`. (The table's name read the nearest row of it, whichever that was: in
+    // `count(稼働 where … 稼働.開始)` the row gone over, outside it the row asking, by the same letters; and the row
+    // that asks was written two ways, `this.開始` and `稼働.開始`. DESIGN.md §11.277.)
+    static ErrorValue RowFurtherOut(string said, TableData table, int hops, string column)
+    {
+        string row = string.Join('.', Enumerable.Repeat(This, hops));
+        return Err("SR207", $"'{said}' names the table '{table.Name}', not the row of it that asks: {(hops == 1 ? "that row is" : $"the row {hops} out is")} `{row}`, and its column {row}.{column}");
+    }
+
     Value EvalPath(PathExpr p, Ctx ctx)
     {
         var head = ((NameSeg)p.Segs[0]).Name;
@@ -630,6 +651,8 @@ public sealed partial class Workbook
             for (var c = within ? null : ctx; c != null && found == null; c = c.Outer)
                 foreach (var x in c.Table?.Columns ?? [])
                     if (x.Alias == head && x.OfName == of) { (found, column, next) = (c, x, 2); break; }
+            // (Of the row being read. Of a row that asks, further out, it is that row's: `this.顧客.名前`.)
+            if (found != null && Hops(ctx, found) is > 0 and var out1) return RowFurtherOut($"{head}.{of}", found.Table!, out1, $"{head}.{of}");
         }
 
         if (found != null)
@@ -643,7 +666,7 @@ public sealed partial class Workbook
         // 2b. In a row of a table of several sources, a source's column by its name: `実行.jobId` is the row's jobId when
         // the row is of 実行, else empty (DESIGN.md §11.106). As `col ジョブ = empty` with `実行 = jobId` under it. (Not
         // inside an aggregate over a table of that name, as 1b found: there it is that table's rows.)
-        else if (!within && p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
+        else if (!within && !ctx.Asking && p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
         {
             if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}' (columns: {ColumnNames(part, ofPart.Name)})");
             v = partRow < 0 ? EmptyValue.Instance : Read(part, partRow, partColumn);
@@ -701,6 +724,7 @@ public sealed partial class Workbook
                     for (var c = ctx; c != null && row == null; c = c.Outer) if (c.Table == table) row = c;
                     if (row == null)
                         return Err("SR207", $"'{head}.{name}.{ofSource.Name}' is a whole column: put it in an aggregate like max({head}.{name}.{ofSource.Name})");
+                    if (Hops(ctx, row) is > 0 and var out3) return RowFurtherOut($"{head}.{name}.{ofSource.Name}", table, out3, $"{name}.{ofSource.Name}");
                     var (of, ofRow) = PartOf(table, row.Row, name)!.Value;
                     if (of.Find(ofSource.Name) is not { } ofColumn) return Err("SR201", $"'{name}' has no column '{ofSource.Name}' (columns: {ColumnNames(of, ofSource.Name)})");
                     v = ofRow < 0 ? EmptyValue.Instance : Read(of, ofRow, ofColumn);
@@ -712,6 +736,9 @@ public sealed partial class Workbook
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                     if (at == null) return WholeColumn(head, name, table, col);
+                    // (`T.列` is the column of T: of the row being read where that is T's, `count(T where T.x > 1)`.
+                    // A row of T that asks, further out, is not said by the table's name: it is `this`.)
+                    if (Hops(ctx, at) is > 0 and var out2) return RowFurtherOut($"{head}.{name}", table, out2, name);
                     v = Read(table, at.Row, col);
                 }
             }
@@ -778,6 +805,7 @@ public sealed partial class Workbook
             {
                 Ctx? on = null;
                 for (var c = ctx; c != null && on == null; c = c.Outer) if (c.Table == named) on = c;
+                if (on != null && Hops(ctx, on) is > 0 and var out4) return RowFurtherOut($"{head}.{seg.Name}", named, out4, seg.Name);
                 if (on != null) { v = Read(named, on.Row, qualified); continue; }
                 return Err("SR209", $"'{head}' is read here as the column '{head}' of '{found.Table!.Name}', {Kind(before)}, not as the table '{head}': on a row, a name is a column of the row before it is a table. "
                     + (found.Table.Find(seg.Name) != null ? $"Of this row, write the column alone (`{seg.Name}`, not `{head}.{seg.Name}`); or give" : "Give") + " the column or the table another name");
@@ -849,31 +877,49 @@ public sealed partial class Workbook
     {
         // (In what the aggregate reads once the place is the row that asks itself; on a row it goes over, one out.)
         var asking = ctx.Asking ? ctx : ctx.Outer;
-        if (p.Segs.Count < 2)
+        // (`this.this.開始`: the row that asks the row that asks, of an aggregate within an aggregate; and so on out.
+        // The one way a row further out is said: by how far out it stands, whatever tables the rows are of.)
+        int first = 1;
+        while (first < p.Segs.Count && p.Segs[first] is NameSeg { Name: This } && asking != null) (asking, first) = (asking.Outer, first + 1);
+        string said = string.Join('.', Enumerable.Repeat(This, first));
+        if (first > 1 && asking?.Table == null)
+            return Err("SR201", $"`{said}` is the row {first} out, and no row asks so far out here: `{This}` is the row that asks an aggregate, `{This}.{This}` the row that asks that one, of an aggregate within an aggregate");
+        if (p.Segs.Count == first)
         {
             // (`during this`, `after this`, `at this`: the row, by the time it stands for.)
             if (ctx.Asking) return asking!.Table is { } its ? new RowValue(its.Name, asking.Row)
                 : Err("SR201", $"`{This}` is the row that asks, and no row asks here: the formula stands in no table");
             return Err("SR201", $"`{This}` is the row that asks: a column of it is {This}.COLUMN (count(T where 月 <= {This}.月)), and the row itself is said of a time (count(T where … during {This}), after {This}, at {This})");
         }
-        if (p.Segs[1] is not NameSeg { Name: var name }) return Err("SR209", "[ ] follows the name of a table");
+        if (p.Segs[first] is not NameSeg { Name: var name }) return Err("SR209", "[ ] follows the name of a table");
         if (asking?.Table is not { } table)
             return Err("SR201", !ctx.Asking && (ctx.Table == null || asking == null)
                 ? $"`{This}.{name}` is a column of the row that asks, written where an aggregate reads the rows it goes over (count(T where 月 <= {This}.{name})): here {(ctx.Table == null ? "no row is read" : $"the row is the one the formula stands on, and its column is the name alone, `{name}`")}"
                 : $"`{This}.{name}` is a column of the row that asks, and no row asks here: the formula stands in no table");
         Value v;
-        if (table.Find(name) is { } column) v = Read(table, asking.Row, column);
+        int after = first + 1;
+        var column = table.Find(name);
+        if (column != null) v = Read(table, asking.Row, column);
+        // (`this.顧客.名前`: a column of that row that came by a `join`, by the name its table was joined under.)
+        else if (p.Segs.Count > after && p.Segs[after] is NameSeg joined && Joined(table, name, joined.Name) is { } byJoin) (v, column, after) = (Read(table, asking.Row, byJoin), byJoin, after + 1);
         // (`this.at`: where the row that asks is written, when no column is called so.)
         else if (name == "at") v = PlaceName(table, asking.Row, lines: true) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
-        else return Err("SR201", $"'{table.Name}', whose row asks, has no column '{name}' (columns: {ColumnNames(table, name)}){(!ctx.Asking && ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
-        for (int next = 2; next < p.Segs.Count; next++)
+        else return Err("SR201", $"'{table.Name}', whose row {(first == 1 ? "asks" : $"is `{said}`")}, has no column '{name}' (columns: {ColumnNames(table, name)}){(!ctx.Asking && first == 1 && ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
+        for (int next = after; next < p.Segs.Count; next++)
         {
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
-            if (next == 2) v = NoRowOf(v, column: table.Find(name));
+            if (next == after) v = NoRowOf(v, column);
             v = Member(v, seg.Name);
         }
         return v;
+    }
+
+    // The column of a table that came by a join under a name (`顧客.名前`): null, none.
+    static Column? Joined(TableData table, string alias, string name)
+    {
+        foreach (var x in table.Columns) if (x.Alias == alias && x.OfName == name) return x;
+        return null;
     }
 
     // Of a name nothing here is called by: that the row asking has a column of it, and how that one is written. (Found
@@ -883,8 +929,9 @@ public sealed partial class Workbook
     {
         if (ctx.Outer?.Table is { } asking && asking.Find(head) != null)
             return $". '{head}' is a column of '{asking.Name}', whose row asks: of that row, write {This}.{head}" + (ctx.Table != null ? $" (a name alone here is a column of '{ctx.Table.Name}', the rows read, or a value of the book)" : "");
-        for (var c = ctx.Outer?.Outer; c != null; c = c.Outer)
-            if (c.Table?.Find(head) != null) return $". '{head}' is a column of '{c.Table.Name}', a row further out: write {c.Table.Name}.{head}";
+        int hops = 2;
+        for (var c = ctx.Outer?.Outer; c != null; c = c.Outer, hops++)
+            if (c.Table?.Find(head) != null) return $". '{head}' is a column of '{c.Table.Name}', the row {hops} out: write {string.Join('.', Enumerable.Repeat(This, hops))}.{head}";
         return null;
     }
 

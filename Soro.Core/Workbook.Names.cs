@@ -134,9 +134,12 @@ public sealed partial class Workbook
             // (As OfAsking says it: no row asks, or the row that asks has no such column. Neither reads a cell.)
             // (In what an aggregate reads once, the row that asks is where it is read, and `this` alone is that row.)
             var from = s.Asking ? s : s.Outer;
-            if (p.Segs.Count < 2) { if (s.Asking && s.Table != null) return null; Flag(p, s); return OfAsking(p, s) as ErrorValue; }
-            if (p.Segs[1] is not NameSeg { Name: var asked }) return null;
-            if (from?.Table is { } asking && (asked == "at" || Named(asking, asked, ref untold) != null)) return null;
+            int first = 1;
+            while (first < p.Segs.Count && p.Segs[first] is NameSeg { Name: This } && from != null) (from, first) = (from.Outer, first + 1);
+            if (p.Segs.Count == first) { if (s.Asking && from?.Table != null) return null; Flag(p, s); return OfAsking(p, s) as ErrorValue; }
+            if (p.Segs[first] is not NameSeg { Name: var asked }) return null;
+            if (from?.Table is { } asking && (asked == "at" || Named(asking, asked, ref untold) != null
+                || p.Segs.Count > first + 1 && p.Segs[first + 1] is NameSeg joined1 && Joined(asking, asked, joined1.Name) != null)) return null;
             if (untold) return null;
             Flag(p, s);
             return OfAsking(p, s) as ErrorValue;

@@ -37,7 +37,7 @@ public class ThisRowTests
           col 超え = count(明細 where 量 > this.予算)
           col 値 = count(明細 where 量 >= 下限)
           col 入れ子 = count(明細 where count(売上 where 番 = this.量) > 0)
-          col 外 = count(明細 where count(売上 where 番 = this.量 and 金額 > 月別.予算 * 4) > 0)
+          col 外 = count(明細 where count(売上 where 番 = this.量 and 金額 > this.this.予算 * 4) > 0)
           col 最初 = first(明細 where 量 > this.予算).量
           col 段 = largest(売上 where 番 <= this.予算, 番).金額
 
@@ -69,8 +69,8 @@ public class ThisRowTests
         Assert.Equal(["30", "20"], Column(wb, "月別", "段"));
         // A value of the book is a name alone, as ever.
         Assert.Equal(["2", "2"], Column(wb, "月別", "値"));
-        // Of an aggregate within another, the row that asks is the one the outer goes over; a row further out is said
-        // by its table's name.
+        // Of an aggregate within another, the row that asks is the one the outer goes over; the row that asks that one
+        // is `this.this`.
         Assert.Equal(["2", "2"], Column(wb, "月別", "入れ子"));
         Assert.Equal(["2", "0"], Column(wb, "月別", "外"));
         // A pivot's row asks what is counted of the rows behind it.
