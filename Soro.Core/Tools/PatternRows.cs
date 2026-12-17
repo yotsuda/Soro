@@ -256,6 +256,8 @@ public static partial class PatternRows
     const string ZoneAfter = @"(?:[ \t]?(?:(?:Z|UTC|GMT)(?![A-Za-z0-9_])|[+-]\d{2}:?\d{2}(?![\d:.])))?";
 
     static readonly Regex TagKey = new(@"^[A-Za-z][A-Za-z0-9_.-]*=", RegexOptions.CultureInvariant);
+    // The traceparent of the W3C's trace context: version, trace id, parent id, flags.
+    static readonly Regex TraceParent = new(@"^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$", RegexOptions.CultureInvariant);
 
     // `{発信:6}`, `{重さ:level 21}`: the width of a column of a format, and its type when it has one. Null: no width.
     static (string Type, int Width)? WidthOf(string text) =>
@@ -1188,6 +1190,11 @@ public static partial class PatternRows
             var firstOf = new Dictionary<int, string[]>();           // a line's tags, the first of each number
             var valuesAt = new List<List<string>>();                 // what each place holds, the first three there are
             var keysAt = new List<HashSet<string>>();                // what the tags of each place begin with, `robot-request-id=` (none: ""), as far as two of them
+            var tracesAt = new List<int>();                          // how many tags of each place are a W3C traceparent,
+            var othersAt = new List<int>();                          // and how many are something else (the empty ones are neither)
+            var sameAt = new List<int>();                            // how many lines write at each place what they write at the first,
+            var linesAt = new List<int>();                           // of how many that have the place
+            bool Traces(int at) => at < tracesAt.Count && tracesAt[at] > 0 && othersAt[at] == 0;
             foreach (var l in Lines(path))
             {
                 if (Stamp.Match(l) is not { Success: true, Groups: var g } || !g[2].Success) continue;
@@ -1197,8 +1204,15 @@ public static partial class PatternRows
                 {
                     if (kindsAt.Count <= i) { kindsAt.Add([]); valuesAt.Add([]); }
                     kindsAt[i].Add(KindOf(found[i].Groups[1].Value));
-                    if (keysAt.Count <= i) keysAt.Add([]);
-                    if (keysAt[i].Count < 2) keysAt[i].Add(TagKey.Match(found[i].Groups[1].Value).Value);
+                    if (keysAt.Count <= i) { keysAt.Add([]); tracesAt.Add(0); othersAt.Add(0); sameAt.Add(0); linesAt.Add(0); }
+                    string written = found[i].Groups[1].Value;
+                    linesAt[i]++;
+                    if (i > 0 && written == found[0].Groups[1].Value) sameAt[i]++;
+                    // (A tag left empty, `[]`, says nothing of what the place holds: 84 lines of a robot's log wrote
+                    // `[]` where 6,499 wrote `[robot-request-id=…]`, and the place was named タグ5. Soro-Lab r58, DESIGN.md §11.290.)
+                    if (written.Length == 0) continue;
+                    if (keysAt[i].Count < 2) keysAt[i].Add(TagKey.Match(written).Value);
+                    if (TraceParent.IsMatch(written)) tracesAt[i]++; else othersAt[i]++;
                     if (valuesAt[i].Count < 3 && found[i].Groups[1].Value is { Length: > 0 } tag && (tag.Length > 40 ? tag[..40] + "…" : tag) is var held && !valuesAt[i].Contains(held)) valuesAt[i].Add(held);
                 }
                 if (!firstOf.ContainsKey(found.Count)) firstOf[found.Count] = [.. found.Select(t => t.Groups[1].Value)];
@@ -1216,7 +1230,8 @@ public static partial class PatternRows
             {
                 var named = new List<string>();
                 foreach (var v in firstOf.First(f => f.Key >= common).Value.Take(common))
-                    named.Add(KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "タグ" + (named.Count + 1));
+                    named.Add(Traces(named.Count) && !named.Contains("traceparent") ? "traceparent"
+                        : KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "タグ" + (named.Count + 1));
                 tags = string.Concat(named.Select(n => "[{" + n + "}] "));
                 // (A tag some lines write that says what it is, `[robot-request-id=…]` on every line that has one at that
                 // place: read by that, under that name, wherever it stands among them. Named by its place it had to be
@@ -1224,7 +1239,10 @@ public static partial class PatternRows
                 // column. DESIGN.md §11.170.)
                 someTags = string.Concat(Enumerable.Range(common + 1, some).Select(n => n - 1 < keysAt.Count && keysAt[n - 1] is { Count: 1 } keys && keys.First() is { Length: > 1 } key
                     && Regex.Replace(key[..^1], @"[^\p{L}\p{Nd}_]", "_") is var named1 && Syntax.Lexer.IsName(named1)
-                    ? "[" + key + "{" + named1 + "}]? " : "[{タグ" + n + "}]? "));
+                    ? "[" + key + "{" + named1 + "}]? "
+                    // (What every tag of the place is, by how it is written: `00-<32 hex>-<16 hex>-<2 hex>` is the
+                    // traceparent of the W3C's trace context, whatever the product.)
+                    : Traces(n - 1) && !tags.Contains("{traceparent}", StringComparison.Ordinal) ? "[{traceparent}]? " : "[{タグ" + n + "}]? "));
             }
             if (fewest != most)
                 told = $"the lines write {fewest} to {most} [tags] after the level ("
@@ -1236,7 +1254,10 @@ public static partial class PatternRows
             // never looked at; with what it holds it is given a name. DESIGN.md §11.141.)
             var placed = Regex.Matches(tags + someTags, @"\{(タグ(\d+))\}").Select(m => (Name: m.Groups[1].Value, At: int.Parse(m.Groups[2].Value) - 1))
                 .Where(p => p.At < valuesAt.Count && valuesAt[p.At].Count > 0)
-                .Select(p => $"{p.Name}: {string.Join(", ", valuesAt[p.At])}").ToList();
+                // (A place that mostly writes the writer of the line over again: said, for the values alone look like a
+                // host's name or a second writer, and it was named so.)
+                .Select(p => $"{p.Name}: {string.Join(", ", valuesAt[p.At])}"
+                    + (p.At > 0 && p.At < sameAt.Count && linesAt[p.At] > 0 && sameAt[p.At] * 2 >= linesAt[p.At] ? $" (the same as the first tag on {sameAt[p.At] * 100 / linesAt[p.At]}% of the lines)" : "")).ToList();
             if (placed.Count > 0) told = (told == null ? "" : told + ". ") + $"What the tags named by their place hold (give them names of what they are): {string.Join("; ", placed)}";
         }
         // A log written in columns: after the level, the next thing begins at one of two places on every line, a word

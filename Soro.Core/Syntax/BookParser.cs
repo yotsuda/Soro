@@ -424,7 +424,7 @@ public static partial class BookParser
         {
             if (pair.PairStart is not var (startName, starts, startAt) || pair.PairEnd is not var (endName, ends, endAt))
             {
-                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or, for the silences of each `by`, `gap 前 to 後 over usual`");
+                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end next` where no row ends one and each lasts until the next begins; or, for the silences of each `by`, `gap 前 to 後 over usual`");
                 pair.IsPair = false;
                 pair.Where ??= ExprParser.Parse("false");
                 return;
@@ -515,7 +515,7 @@ public static partial class BookParser
             // begins are there to calculate with, and to show (`show *`).
             if (pair.Show.Count == 0)
             {
-                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Select(c => c.Name)).Distinct());
+                pair.Show.AddRange(pair.PairBy.Append(startName).Concat(endName == TableDecl.NoEnd ? [] : [endName]).Concat(pair.Cols.Select(c => c.Name)).Distinct());
                 pair.ShowAt = startAt;
             }
         }
@@ -1229,7 +1229,7 @@ public static partial class BookParser
 
             if (table.IsPair)
             {
-                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends), `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
+                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends) or `end next` (none does: each lasts until the next begins), `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
                 (string, Formula, Statement) Edge(string word)
                 {
                     int eq = rest.IndexOf('=');
@@ -1250,7 +1250,12 @@ public static partial class BookParser
                         return null;
                     case "end":
                         if (table.PairEnd != null) throw new SyntaxException("a pair has one `end`: rows that end in several ways are one condition, with `or`");
-                        table.PairEnd = Edge("end");
+                        // `end next`: no row ends one, and each lasts until the next of its `by` begins (what a pair's row
+                        // that did not end does: DESIGN.md §11.275). The runs of a writer that says when it starts, a
+                        // line of its version, a row each. The column of its end is one nobody names, and always empty.
+                        // ("Each time Studio starts" was held to runs cut by silence, 29 of them where the log wrote
+                        // its start 14 times. Soro-Lab r58, DESIGN.md §11.290.)
+                        table.PairEnd = rest.Trim() == "next" ? (TableDecl.NoEnd, ExprParser.Parse("false"), s) : Edge("end");
                         return null;
                     // `gap 前 to 後 over usual`: the silences of a writer, a row each (DESIGN.md §11.169).
                     case "gap":

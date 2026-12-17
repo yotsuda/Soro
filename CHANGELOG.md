@@ -10,6 +10,16 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **A pair whose rows last until the next begins**: `end next` under a pair, in place of `end 終了 = …`.
+  For a writer that says each start on a line of its log (`start 開始 = 内容 starts "Studio version:"`): a row for
+  each start, lasting until the next, so that "each time it starts" can be counted (`count(T where … during this)`
+  under it) and held (`check all(起動, …)`). The starts were told by silence alone (`runStart`), which counts a
+  pause as a start and a quick restart as none. A pair with no `end` at all is still a mistake. (DESIGN §11.290)
+- `[inspect]` A draft names a tag in brackets by what it is where some lines leave it empty (`[]` on 84 lines kept
+  `[robot-request-id={…}]?` from being written), a W3C traceparent `traceparent`, and says of a tag named by its
+  place when it mostly repeats the first.
+- `[pages]` The time over the rows about each of several moments (`{{ T around 印.時刻 within 30s }}`) is written
+  as `times "…"` says, as the sentences and the tables of the page are.
 - `[books]` **The name of an end of a pair is its row**: its time as a value, as it was, and after a point a column
   of that row, anywhere in the book: `終了.message`, `ジョブ["a1"].終了.at`, and of a silence `途絶.前.at`,
   `途絶.後.at`, `途絶.後.版` in a page, with nothing added under the pair. `end.COLUMN`, which was read under the pair

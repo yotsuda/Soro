@@ -1887,7 +1887,9 @@ public sealed partial class Workbook
         said = null;
         List<(string? Head, List<int> Rows)> Apart(TableData t, List<int> rows, Column? time, List<DateTime> moments, (TimeSpan Before, TimeSpan After) window) =>
             time != null && moments.Count is > 1 and <= MostMomentsApart
-                ? [.. moments.Select(m => ((string?)Format(new DateTimeValue(m)), rows.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList()))]
+                // (The time over each as the book says its times, `times "…"`: the sentences and the tables of the page
+                // said theirs to the second, and these alone to the millisecond. Soro-Lab r58, DESIGN.md §11.290.)
+                ? [.. moments.Select(m => ((string?)(Saying(new DateTimeValue(m)) ?? Format(new DateTimeValue(m))), rows.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList()))]
                 : [(null, rows)];
         if (AroundParts(text) is var (name, show, condition, momentsSaid, windowSaid) && FindTable(name) is { } t)
         {

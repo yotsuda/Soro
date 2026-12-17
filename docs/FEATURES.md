@@ -278,6 +278,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   `count(全体 where 重さ >= "Error" during ROW)` (to its end; of one that did not end, until the next begins).
   The other way round, which of them was running at a time: `first(ジョブ at 時刻)` (of a pivot's rows too,
   `first(稼働 at 途絶.前)`).
+  **What only begins is a row until the next**: `end next` in place of `end 終了 = …`, for a writer that says each
+  start on a line (`start 開始 = 内容 starts "Studio version:"`): a row for each start, and every line after the
+  first start is of one of them.
   **A silence is a row too**: `gap 前 to 後 over usual` under a pair, in place of `start` and `end`, is a row for
   each row after which its writer (`by`) wrote nothing for long against how often it writes, with when it wrote
   next: the row before a service stopped is named by what it is, not by a version or a time typed.

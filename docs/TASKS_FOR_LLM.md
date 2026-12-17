@@ -429,8 +429,16 @@ pivot 稼働 from 全体
   so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). A long claim reads
   better with its inner part a column of the rows it is of, which shows it row by row: `col
   Studioの起動直後 = any(studio where runStart(時刻 gap usual) before this.開始 within 窓)` under the
-  pivot, and `check 起動はStudioから "…" all(稼働, Studioの起動直後)`. Do not tell a start by what its line says (`has "Studio version"`), nor
-  take `last(studio before 復帰)` for one: that is its last line before, whatever it is.
+  pivot, and `check 起動はStudioから "…" all(稼働, Studioの起動直後)`. Do not take `last(studio before
+  復帰)` for a start: that is its last line before, whatever it is. `runStart` is told over the whole
+  table (its own `where` and `by` apart), whatever else the condition around it says, in any order.
+- **A writer that says when it starts** (a line of its version, of its process id, each time): those
+  lines are its starts, and `runStart`, which cuts where it was quiet for long, counts a pause of one
+  run as a start and a quick restart as none (29 against the 14 lines of a log). A row for each, lasting
+  until the next: `pair 起動 from studio` with `start 開始 = 内容 starts "Studio version:"` and `end
+  next`. "It is written each time Studio starts" is then `col 無免許 = count(studio where 内容 has "No
+  license" during this)` under it and `check … all(起動, 無免許 > 0)`; the start a line is of,
+  `first(起動 at this.時刻)`. Where no line says the start, `runStart`.
 - What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
   "exit code (-?\d+)")` and `where 終了コード not in ("0", "1")`, the formula written once.
 - A row of it by what it is: `first(稼働 where 発信 = "…" and 前の区間から > 1h).開始`; kept by a name,
