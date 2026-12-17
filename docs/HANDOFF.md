@@ -387,6 +387,7 @@
   - **確かめたこと**: `ReviewOf1217Tests` 10 件（A・B は直す前のコードで落ちることを見た）、`ToolTests` のリンク、`CallRecordTests`、`pageMessages` の単体 1 件（`npm run unit` 15 件）。全テスト 2,051 件が Release と Debug で通った。ランダム編集の深い回 331〜336（Release、81 件 × 6 回 × 24 手 = 486 回、19 分）は全部一致: **次は 337 から**（合成の本に `end next` の対 `opens` と、それを `at` で引く列を足した）。e2e（`-Build`）は全部通った。`npx tsc --noEmit` も通った。実物: `soro check "samples/**/*.soro"` の終わりの悪い 5 冊は前と同じ、r59 の本（`F:\tmp\Logs`）は前と同じ所見（SR283 7 件・SR285 1 件、check 4 つ）。`Check-Xlsx` は `samples/support/case-0412`・`samples/schedule` と走りの試しの本（走りは前から値で書く）。`soro export` が読めない本で 1 を返すことは CLI で見た。
   - **見ていないもの**: H を直に確かめるテスト（競合を起こす口が無い）、楽譜の SVG の変更を実物の Lily# の楽譜で（画面）、エディタの Export が読めない本で出す誤りの文（画面）、macOS・Linux でのリンクのテスト（CI で見る: 手元は Windows の junction）、`ScalingProbeTests`（静かな窓で。`end next` と `by`、`EndRows` はどれも行に比例する作り）、MCP 経由（単体テストと CLI で通した）。
   - **触るときの注意**は DESIGN §11.292 の終わりの 5 つ。
+  - **コミットは `f4187de`**（push していない。未 push は `087c9b3` からの 4 つ）。**この版で MCP サーバー（`soro`）を配置し直した**（`tools/Deploy-Mcp.ps1`）: `/mcp` でつなぎ直すと、AI には新しい手引き（対の「次」、主張の印）と、リンク越しの書き込みの断り、読めない本の書き出しの断りが見える。Lab の `reviews/20261217-b136496/status.md` と `reviews/README.md` を書き換えた（Lab の commit はしていない）。
   - **次の候補**: Lab の `status.md` の残り（L の直していないもの）は利用者の判断か、困った例待ち。新しい試用（r60）は §11.291 の「次の候補」のまま。push の後の CI で、リンクのテスト（Linux・macOS はシンボリックリンク）と .NET 11 を見る。
 
 
