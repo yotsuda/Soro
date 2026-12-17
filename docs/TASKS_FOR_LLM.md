@@ -38,9 +38,9 @@ went wrong for others", after the two sections on logs.
    client that cannot connect), not a fault of their own: read them so before counting them as errors.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
    shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
-5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (without the
-   name, `rows 発信, runs(時刻 gap 10min)`, where the number of the run says nothing: the rows stay
-   apart, and it is no column; the runs are counted
+5. When it ran and when it stopped: a pivot of `rows 発信, runs(時刻 gap usual)` (with a name,
+   `rows 発信, 区間 = runs(…)`, the number of the run is a column as well, which on a page says nothing;
+   the runs are counted
    from 1 for each of the keys written before it, 発信 A its 1, 2, 3 and 発信 B its own). A silence the overview
    listed, to name the row before it and the row after: the `pair` of a `gap` it gives. What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
@@ -56,9 +56,10 @@ went wrong for others", after the two sections on logs.
    time: files named one by one; a pattern's files are put together by time), SR257 (quotes not answered).
 
 **Traps**:
-- A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
-  `has word any ("429", "503")`. Words that end in a number too: `has word "exit code 1"`, which
-  `exit code 1073807364` is not.
+- A number looked for is a number of its own, with no digit or letter (a–z) beside it: `has "429"` is in
+  `HTTP 429`, `code=429;`, `エラー429が`, not in `14290ms`, `0.4291`, an id `…c429c9f…`, `429ms` (that is
+  `has "429ms"`); `has "exit code 1"` not in `exit code 1073807364`. No `has word` is needed for it. (Digits straight after a letter are a name's: `has "Win32"` is in `Win32Exception`.)
+  (The digits wherever they stand, if ever meant: `match(内容, "429") != empty`.)
 - The page of what was found is written **first in the book**: the tabs of the preview are in the
   order written, and a page after fifty tables is found by nobody. Added to a book that has its
   tables: one edit of `soro_proposeBook` with `old: ""` and the page as `new` puts it before them.
@@ -239,7 +240,7 @@ table 全体 from studio, robot, oidc, 実行
 |---|---|
 | all of the below at once, to begin with | `全体 overview` |
 | what there is, the commonest first | `全体 show count() by 元, 型 = shape(firstLine(内容))` |
-| the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = exception(内容) ?? shape(firstLine(内容))`; by the exception alone, whatever it says: `by 型 = exceptionType(内容)` |
+| the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = shape(exception(内容) ?? firstLine(内容))` (`shape` about both: an exception's line names paths and ids too); by the exception alone, whatever it says: `by 型 = exceptionType(内容)` |
 | where something is concentrated | `全体 where 重さ = "Error" by file() top 5` |
 | several things of each group | `全体 show count(), 最長 = max(所要) by 元, 内容 sort 最長 desc top 10` |
 | by a formula of a row | `by 日 = 時刻.date`, `by 週 = 時刻.week` (the Monday of its week), `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour` |
@@ -263,6 +264,7 @@ table 全体 from studio, robot, oidc, 実行
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `robot show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
+| the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
@@ -307,7 +309,8 @@ table 全体 from studio, robot, oidc, 実行
   In a question, `by 区間 = floor(時刻, 5min)` (only slots that have rows).
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
-- `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,
+- `has`: the text anywhere, case ignored; a number in it as a number of its own (`has "429"` not in
+  `14290ms` nor in an id). `has word "x"`: a word with no letter beside it. `starts`,
   `ends`. Several at once, saying which: `内容 has any ("429", "503")`, `内容 has all
   ("ExecutionCompleted", "timed out")` (both), `内容 not has any ("Connect timed out", "HeartbeatV2")` (none; of one, `内容 not has "Connect timed out"`).
   The first or the last time of rows a condition keeps is of the column: `max(studio.時刻 where 内容 has
@@ -393,18 +396,28 @@ stands beside one of a few a day.
 
 ### 5. When it ran, and what did not end
 
-**When did it run?** A pivot of runs: a run ends where so long passes without a row.
+**When did it run?** A pivot of runs: a run ends where so long passes without a row, `gap 5min`, or
+`gap usual`: where it is long against how often its rows are written (twenty times the usual time
+between them, a minute at least: what the overview lists as a silence, and a pair's `gap … over usual`
+keeps as a row). Write `usual` unless a length is known: a length guessed cuts other runs.
 
 ```
 pivot 稼働 from 全体
-  rows 発信, 区間 = runs(時刻 gap 5min)
+  rows 発信, runs(時刻 gap usual)
   col 開始 = min(時刻)
   col 終了 = max(時刻)
   col 件数 = count()
   col 前の区間から = 開始 - prev(終了 by 発信)
 ```
 
-- Of one writer: `where 発信 = "UiPath.Service.UserHost"` and `rows 区間 = runs(時刻 gap 5min)`.
+- Of one writer: `where 発信 = "UiPath.Service.UserHost"` and `rows runs(時刻 gap usual)`.
+- **The line something came up at, the last before it went quiet**, as conditions of the rows:
+  `runStart(時刻 gap usual by 発信)`, `runEnd(…)`, the first and the last row of each run (`gap`, `where`
+  and `by` as `runs` takes them). "Each start of the service is within a minute of a start of Studio" is
+  `check all(稼働, any(studio where runStart(時刻 gap 10min) before this.開始 within 1min))`: without
+  `runStart` it holds of any line of Studio, an error a minute after it came up as well, and says
+  less than the sentence. Do not tell a start by what its line says (`has "Studio version"`), nor
+  take `last(studio before 復帰)` for one: that is its last line before, whatever it is.
 - What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
   "exit code (-?\d+)")` and `where 終了コード not in ("0", "1")`, the formula written once.
 - A row of it by what it is: `first(稼働 where 発信 = "…" and 前の区間から > 1h).開始`; kept by a name,
@@ -458,7 +471,7 @@ pair ジョブ from 実行
   (`within 4min`) is a guess, and `before` a row not found finds nothing.
   A row of a pivot too: from the first of the rows it is made of to the last, both among them. Each
   time a service ran is a row of `pivot 稼働 from robot`, `where 発信 = "UiPath.Service.UserHost"`, `rows
-  区間 = runs(時刻 gap 10min)`, and under it `col 接続失敗数 = count(robot where 接続失敗 during this)`.
+  runs(時刻 gap usual)`, and under it `col 接続失敗数 = count(robot where 接続失敗 during this)`.
   `during` takes one row. "Never while any of them ran" is that column added up, however many times
   it ran: `check sum(稼働.接続失敗数) = 0`. (A service that writes no end is such a pivot, not a pair:
   a row of a pair that never ended runs only until the next of the pair begins.)
@@ -707,8 +720,8 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **The lines under a row were left out with `lines`.** Every row of a whole robot's log came out
   INFO with nothing said, and nearly a wrong conclusion with it.
 - **A format was copied from an example.** Its `[{x}]?` was empty on every row (now SR239).
-- **A number was looked for with `has "429"`.** It found `Duration 14290ms` too: 25 rows where 5
-  were meant.
+- **A number was looked for with `has "429"`.** It found `Duration 14290ms` too, and ids in hex: 250
+  rows where 11 were meant. (Now a number looked for is found as a number of its own.)
 - **The errors of several sources were summed up together.** 195 of Studio's hid an Oidc
   `AuthorizeSignIn timed out` and a Helm error that a session before had found.
 - **Only the timeout beside the unfinished job was looked at.** A job that ended had its end not

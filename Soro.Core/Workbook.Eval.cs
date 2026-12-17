@@ -1116,10 +1116,11 @@ public sealed partial class Workbook
             string In(string text) => AnySpace.For(text, part.S);
             return BoolValue.Of(b.Op switch
             {
-                "starts" => In(whole.S).StartsWith(part.S, StringComparison.OrdinalIgnoreCase),
-                "ends" => In(Whole(whole.S)).EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                // (A number at an end of what is looked for is one of its own, no digit or letter beside it: HasText.)
+                "starts" => StartsText(In(whole.S), part.S),
+                "ends" => EndsText(In(Whole(whole.S)), part.S),
                 "has word" => HasWord(In(whole.S), part.S) || IsCut(whole.S) && HasWord(In(Whole(whole.S)), part.S),
-                _ => In(whole.S).Contains(part.S, StringComparison.OrdinalIgnoreCase) || IsCut(whole.S) && In(Whole(whole.S)).Contains(part.S, StringComparison.OrdinalIgnoreCase),
+                _ => HasText(In(whole.S), part.S) || IsCut(whole.S) && HasText(In(Whole(whole.S)), part.S),
             });
         }
 

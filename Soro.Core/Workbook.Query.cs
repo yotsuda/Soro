@@ -73,9 +73,6 @@ public sealed partial class Workbook
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
-        // (A few digits looked for anywhere in a text: found within longer numbers too. Said, as it was done by one who
-        // had read that `has word` is the way: 182 rows for 5, most of them a 429 inside an id or a time. §11.133.)
-        if (DigitsAnywhere(text) is { } digits) answer = $"(`has \"{digits}\"` also finds {digits} within a longer number, an id or a time (1{digits}0ms): as a number of its own it is `has word \"{digits}\"`, of several `has word any (\"{digits}\", …)`.)\n{answer}";
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
 
@@ -108,15 +105,6 @@ public sealed partial class Workbook
         return $"unknown table '{name}' (tables: {TableNames()}){(near != null ? $"; there is '{near}'" : "")}";
     }
 
-    // `has "429"`, `has any ("429", "x")`, `not has "503"`: digits alone, two to four of them, looked for anywhere in a text
-    // (not `has word`): the first such.
-    static string? DigitsAnywhere(string text)
-    {
-        foreach (Match has in Regex.Matches(text, @"\bhas\s+(?!word\b)(?:(?:any\s+|all\s+)?\((?<list>[^)]*)\)|(?<list>""[^""]*""))"))
-            foreach (Match said in Regex.Matches(has.Groups["list"].Value, @"""(\d{2,4})"""))
-                return said.Groups[1].Value;
-        return null;
-    }
 
     // The book as one that speaks of the columns a question names, when it left some of them aside (a column of a file
     // read in outline that the book does not name: not read whole, and text whatever it holds; DESIGN.md 10.8, §11.125):

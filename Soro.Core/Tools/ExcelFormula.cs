@@ -413,6 +413,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // (Levels are compared by how grave they are, `重さ >= "Warn"`: Excel compares the letters. Written as values.)
                 if (b.Op is "<" or "<=" or ">" or ">=" && (b.Left as TextLit ?? b.Right as TextLit) is { Value: var level } && Workbook.IsLevel(level))
                     throw No("levels are compared by how grave they are, where Excel compares their letters");
+                // (A number at an end of what is looked for is one of its own, not inside a longer one or an id, which FIND, LEFT and
+                // RIGHT do not tell: only a text written here that neither begins nor ends with a digit is a formula.)
+                if (b.Op is "has" or "starts" or "ends" && !(b.Right is TextLit { Value: { Length: > 0 } sought } && !char.IsAsciiDigit(sought[0]) && !Workbook.EndsInNumber(sought)))
+                    throw No($"`{b.Op}` finds a number as one of its own, not inside a longer one or an id, which a plain formula does not tell (a text written in the formula that neither begins nor ends with a digit is one)");
                 // (A run of `or`, or of `and`, is one OR(…) or AND(…): `重さ in (…)` of 70 values was OR(OR(OR(…))) 69 deep,
                 // and Excel takes 64 functions inside one another at most. 255 to one OR at most, as Excel takes.)
                 if (b.Op is "or" or "and" && !s.Array)

@@ -140,10 +140,12 @@ public class FortiethTimeTests
         // What it gives is read as it stands, and holds the silences it listed.
         int from = said.IndexOf("pair 沈黙 from app\n", StringComparison.Ordinal);
         string pair = said[from..(said.IndexOf("Then the row before", StringComparison.Ordinal))];
-        Assert.Equal("pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\n", pair);
+        // (With where the row that ended each is written, `end.at`: a mark of its own was written for it. r54.)
+        Assert.Equal("pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\n  col 再開 = end.at\n", pair);
         var wb = Calc(book: Book + pair);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal(1, wb.FindTable("沈黙")!.RowCount);
+        Assert.Contains("\"app.log:", Asked(wb, "first(沈黙).再開", Book + pair));
         // A book that has them is not told again.
         Assert.DoesNotContain("these silences are rows", Asked(wb, "app overview", Book + pair));
     }

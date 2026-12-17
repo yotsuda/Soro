@@ -10,6 +10,27 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **The first and the last row of a run are conditions of the rows**: `runStart(時刻 gap 10min by 発信)`,
+  `runEnd(…)`, with what `runs(…)` takes, cut at the same rows. "Each start of the service is within a minute of a
+  start of Studio" was checked as "of some line of Studio", for want of a way to say the line it came up at but by
+  what the line says.
+- `[books]` **`gap usual`**: `runs(時刻 gap usual)` (and `runStart`, `runEnd`) cut the runs where the rows are long
+  apart against how often they are written: twenty times the usual time between them, a minute at least, as `TABLE
+  overview` counts a silence and a pair's `gap … over usual` keeps one. The runs of a pivot and the silences of a pair
+  then share out the time by one measure. The overview's block to paste writes it, `rows runs(時刻 gap usual)`, in
+  place of a length rounded.
+- `[books]` **A number looked for with `has` is a number of its own**: at an end of the text looked for that is a
+  digit, no digit and no letter a–z stands beside it. `has "429"` finds `HTTP 429`, `code=429;`, `エラー429が発生`, and
+  no longer `Duration 14290ms`, `00:00:00.4291234` or an id in hex (250 rows of a robot's log for the 11 meant); so
+  `starts`, `ends` and `line has`. `0x` may stand before it (`has "80070005"` of `0x80070005`), and digits written straight after a letter are a name's, which goes on (`has "Win32"` of `Win32Exception`). The note a question
+  gave of such a search is gone. **Answers that change**: a text beginning or ending with a digit that was found
+  inside a longer number, an id or a name (`429` in `429ms`: write `has "429ms"`; the digits wherever they stand,
+  `match(内容, "429") != empty`). Written to Excel, `has`, `starts` and `ends` are formulas only of a text written in
+  the formula with no digit at its ends, else values (`A has B` of two columns was a formula).
+- `[books]` `TABLE overview` gives, under its silences, the question of what anyone wrote during the longest (`全体
+  after Robot0.log:37245 before Robot.log:69883`), and with the pair that keeps silences `col 再開 = end.at`, where
+  each was ended. Its words for runs are without a name (`rows 発信, runs(…)`): named, the number of the run is a
+  column of a page's table.
 - `[books]` **A row of a pair or of a pivot is a time, and `before` it, `during` it and `after` it share out the
   times.** The time is half-open: from the moment it began, up to the moment it was over. A job or a run is over the
   moment after its last line (the line is of it); one that did not end, when the next of its pair begins; a silence

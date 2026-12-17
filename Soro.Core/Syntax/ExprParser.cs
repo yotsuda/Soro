@@ -436,7 +436,7 @@ public sealed class ExprParser
 
     Expr Call(Token name)
     {
-        if (name.Text == "runs") return Runs(name);
+        if (name.Text is "runs" or "runStart" or "runEnd") return Runs(name);
         if (name.Text == "changed") return Changed(name);
         Expect("(");
         var args = new List<Expr>();
@@ -680,15 +680,29 @@ public sealed class ExprParser
     // service up, then down for six days, then up again: the times it ran, as values, not read off a table and copied).
     // In the order of the table, `by` as `prev` takes it. It is what two columns write, said in one:
     // cumsum(if(prev(時刻) = empty or 時刻 - prev(時刻) >= 5min, 1, 0)). DESIGN.md §11.111.
+    //
+    // `runStart(時刻 gap 5min)`, `runEnd(…)`: whether a row is the first, the last, of its run: the row something came
+    // up at, and the one it went quiet after, as a condition of the rows. The same runs, cut at the same rows. ("Each
+    // start of the service is within a minute of a start of Studio" was checked as "of some line of Studio", the
+    // weaker claim, and a start was told by what its line says, for want of this. Soro-Lab r54, DESIGN.md §11.280.)
+    //
+    // `gap usual`: long against how often the rows are written, as `TABLE overview` counts a silence and a pair's `gap
+    // … over usual` does: twenty times the usual time between the rows (the median; of each `by`), a minute at least,
+    // of twenty rows or more. The runs are then what lies between those silences, by one measure. (The length was
+    // written by guess, `gap 1h` of a heartbeat of thirty seconds. Soro-Lab r54; left out in §11.278.)
     Expr Runs(Token name)
     {
-        const string how = "write runs(時刻 gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`where …` after it: of those rows alone; `by 発信`: the rows of each apart)";
+        string how = name.Text == "runs"
+            ? "write runs(時刻 gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`gap usual`: where it is long against how often they are written, as an overview counts a silence; `where …` after it: of those rows alone; `by 発信`: the rows of each apart)"
+            : $"write {name.Text}(時刻 gap 5min): whether the row is the {(name.Text == "runStart" ? "first" : "last")} of its run, a run ending where 5 minutes pass without a row (`gap usual`, `where …`, `by 発信` as runs(…) takes them)";
         Expect("(");
         if (IsSym(")")) throw new SyntaxException(how);
         var of = Coalesce();
         if (!IsWord("gap")) throw new SyntaxException(how);
         _pos++;
-        var gap = Coalesce();
+        bool usual = IsWord("usual") && (At(1, ")") || At(1, "where") || At(1, "by"));
+        if (usual) _pos++;
+        var gap = usual ? null : Coalesce();
         // (`where`: only those rows, as `prev(x where …)` takes them; a pivot's `where` is put here for the runs of its rows.)
         Expr? where = null;
         if (IsWord("where")) { _pos++; where = Coalesce(); }
@@ -702,10 +716,19 @@ public sealed class ExprParser
         int end = Cur.End;
         Expect(")");
         int start = name.Start;
-        var before = new CallExpr("prev", true, [], of, where, by, null, start, end);
-        var breaks = new BinaryExpr("or",
-            new BinaryExpr("=", before, new EmptyLit(start, end), start, end),
-            new BinaryExpr(">=", new BinaryExpr("-", of, before, start, end), gap, start, end), start, end);
+        // (The row beside it: the one before, where a run may begin; the one after, where it may end.)
+        var before = new CallExpr(name.Text == "runEnd" ? "next" : "prev", true, [], of, where, by, null, start, end);
+        Expr apart = name.Text == "runEnd" ? new BinaryExpr("-", before, of, start, end) : new BinaryExpr("-", of, before, start, end);
+        Expr Number(decimal n) => new NumberLit(n, Unit.None, false, start, end);
+        Expr long_ = gap != null ? new BinaryExpr(">=", apart, gap, start, end)
+            : new BinaryExpr("and", new BinaryExpr("and",
+                new BinaryExpr(">=", apart, new BinaryExpr("*", Number(20), new CallExpr("median", true, [], apart, where, by, null, start, end), start, end), start, end),
+                new BinaryExpr(">=", apart, new SpanLit(TimeSpan.FromMinutes(1), start, end), start, end), start, end),
+                new BinaryExpr(">=", new CallExpr("count", true, [], null, where, by, null, start, end), Number(Workbook.FewestRowsOfARhythm), start, end), start, end) { Grouped = true };
+        if ((_operators += usual ? 8 : 3) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
+        var breaks = new BinaryExpr("or", new BinaryExpr("=", before, new EmptyLit(start, end), start, end), long_, start, end) { Grouped = true };
+        // (`where …`: of those rows alone, this row too: a row the condition does not hold for is in no run of them.)
+        if (name.Text != "runs") return where == null ? breaks : new BinaryExpr("and", where with { Grouped = true }, breaks, start, end) { Grouped = true };
         var step = new CallExpr("if", false, [breaks, new NumberLit(1, Unit.None, false, start, end), new NumberLit(0, Unit.None, false, start, end)], null, null, [], null, start, end);
         return new CallExpr("cumsum", true, [], step, where, by, null, start, end);
     }

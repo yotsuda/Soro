@@ -114,18 +114,48 @@ public class TwentySecondTimeTests
 
     // ---- what is read with less trouble ----
 
+    // (It was said before the answer of a question, §11.133, and read past; in a book's mark it was said nowhere. Now a
+    // number at an end of what is looked for is found whole: Soro-Lab r54, DESIGN.md §11.280.)
     [Fact]
-    public void Digits_looked_for_anywhere_are_said_to_be_found_within_longer_numbers()
+    public void Digits_looked_for_are_a_number_of_their_own_not_the_middle_of_a_longer_one()
     {
         var wb = Calc();
-        // (`has ("429", "WebSocketException", …)`: 182 rows, most of them a 429 inside an id or a time, by one who had read of `has word`.)
-        var anywhere = Asked(wb, "count(robot where 内容 has any (\"429\", \"timed out\"))");
-        Assert.StartsWith("(`has \"429\"` also finds 429 within a longer number, an id or a time (14290ms): as a number of its own it is `has word \"429\"`, of several `has word any (\"429\", …)`.)\n", anywhere);
-        Assert.Contains("=> 4", anywhere);
+        // (`has any ("429", "WebSocketException", …)`: 182 rows, most of them a 429 inside an id or a time.)
+        string anywhere = Asked(wb, "count(robot where 内容 has any (\"429\", \"timed out\"))");
+        Assert.DoesNotContain("within a longer number", anywhere);
+        Assert.Equal(Asked(wb, "count(robot where 内容 has word \"429\" or 内容 has \"timed out\")").Split("=> ")[^1], anywhere.Split("=> ")[^1]);
         Assert.Contains("=> 2", Asked(wb, "count(robot where 内容 has word any (\"429\", \"503\"))"));
-        foreach (var asked in new[] { "count(robot where 内容 has word \"429\")", "count(robot where 内容 has \"Connect\")", "count(robot where 版 = \"429\")", "count(robot where 内容 has \"14290\")" })
-            Assert.DoesNotContain("within a longer number", Asked(wb, asked));
+        // The digits anywhere, when that is meant, are a pattern's.
+        Assert.Contains("=> 4", Asked(wb, "count(robot where match(内容, \"429|timed out\") != empty)"));
     }
+
+    [Theory]
+    [InlineData("Duration 14290ms", "429", false)]
+    [InlineData("took 00:00:00.4291234", "429", false)]
+    [InlineData("HTTP response 429", "429", true)]
+    [InlineData("status=429;", "429", true)]
+    [InlineData("HTTP429", "429", false)]
+    [InlineData("trace 12d3885f553cf44d2bbdeb1c429c9f3c", "429", false)]
+    [InlineData("took 429ms", "429", false)]
+    [InlineData("took 429ms", "429ms", true)]
+    [InlineData("エラー429が発生", "429", true)]
+    [InlineData("hr=0x80070005", "80070005", true)]
+    [InlineData("id 10x80070005", "80070005", false)]
+    [InlineData("status_429", "429", true)]
+    [InlineData("win-x64 build", "x64", true)]
+    [InlineData("x64bit", "x64", true)]
+    [InlineData("Win32Exception", "Win32", true)]
+    [InlineData("password=hunter2secret", "hunter2", true)]
+    [InlineData("Win32Exception", "32", false)]
+    [InlineData("took 1429ms", "429ms", false)]
+    [InlineData("v25.10.19 started", "v25.10.1", false)]
+    [InlineData("v25.10.1 started", "v25.10.1", true)]
+    [InlineData("error 5 of 12", "error 5", true)]
+    [InlineData("error 50 of 12", "error 5", false)]
+    [InlineData("port 8080 and 80", "80", true)]
+    [InlineData("abc", "", true)]
+    public void A_number_at_an_end_of_what_is_looked_for_is_found_whole(string text, string part, bool found) =>
+        Assert.Equal(found, Workbook.HasText(text, part));
 
     [Fact]
     public void The_shape_of_a_text_keeps_the_status_an_answer_of_HTTP_came_with()

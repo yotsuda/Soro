@@ -187,6 +187,10 @@ public sealed partial class Workbook
                 sb.AppendLine($"The longest silences ({Math.Min(silences.Count, MostSilences)} of {silences.Count:#,0}):");
                 foreach (var s in silences.OrderByDescending(s => s.Gap).Take(MostSilences))
                     sb.AppendLine($"  {s.Who}: {SpanSaid(new TimeSpan(s.Gap))} (usual {Usual(s.Usual)}), from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
+                // What anyone wrote meanwhile, as a question to send: the two places are there, and were passed over
+                // for the two times copied into a condition. Soro-Lab r54.
+                if (silences.MaxBy(s => s.Gap) is var longest && PlaceName(t, rows[longest.From]) is { } silentFrom && PlaceName(t, rows[longest.To]) is { } silentTo)
+                    sb.AppendLine($"What was written meanwhile, of the longest: `{t.Name} after {silentFrom} before {silentTo}`{(writing.Count > 0 ? " (by anyone; the rows about its end, `" + t.Name + " around " + silentTo + " within 30s`)" : "")}.");
                 // What was written only while another was silent: a kind of row (a writer and the shape of what it
                 // says) not one of whose rows falls where a writer with silences was writing, though by how often the
                 // kind is written some would. (`Connect timed out`, 26,880 rows of one service, were all of the time
@@ -208,34 +212,24 @@ public sealed partial class Workbook
                     if (apart.FirstOrDefault(a => a.Sayable) is { Kind: not null } claim)
                     {
                         string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = \"{v.Replace("\"", "\"\"")}\"" : $"{k.Name} = empty"));
-                        long threshold = Math.Max(silences.First(s => s.Who == claim.Other).Usual * 20, TimeSpan.TicksPerMinute);
-                        // (The gap as one would write it, `10min` for 601.058612 s, where it cuts the runs at the same
-                        // rows: no two rows of the writer are apart by a time between the two. Else to the tick.)
-                        long unit = threshold >= 5 * TimeSpan.TicksPerMinute ? TimeSpan.TicksPerMinute : TimeSpan.TicksPerSecond;
-                        long round = (threshold + unit / 2) / unit * unit;
-                        var wrote = ofWriter[claim.Other];
-                        bool same = true;
-                        for (int k = 1; k < wrote.Count && same; k++)
-                            same = times[wrote[k]] - times[wrote[k - 1]] is var g && !(g >= Math.Min(round, threshold) && g < Math.Max(round, threshold));
-                        if (same) threshold = round;
-                        string gap = threshold % TimeSpan.TicksPerMinute == 0 ? $"{threshold / TimeSpan.TicksPerMinute}min" : (threshold / (decimal)TimeSpan.TicksPerSecond).ToString(System.Globalization.CultureInfo.InvariantCulture) + "s";
+                        // (Its runs by `gap usual`: cut where it was silent as counted here, by the same measure.)
                         string name = "稼働";
                         for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "稼働" + n;
                         sb.AppendLine($"Kept in the book as a claim (the first of them; its `check` holds now, and says so when a later log has such a row while the other wrote):");
                         sb.AppendLine($"pivot {name} from {t.Name}");
                         sb.AppendLine($"  where {Is(claim.Other)}");
-                        sb.AppendLine($"  rows 区間 = runs({time.Name} gap {gap})");
+                        sb.AppendLine($"  rows runs({time.Name} gap usual)");
                         sb.AppendLine($"  col 最初 = min({time.Name})");
                         sb.AppendLine($"  col 最後 = max({time.Name})");
                         sb.AppendLine($"  col その間 = count({t.Name} where {Is(claim.Who)} and shape(firstLine({message.Name})) = \"{claim.Kind.Replace("\"", "\"\"")}\" during this)");
                         sb.AppendLine($"check sum({name}.その間) = 0");
                     }
-                    else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows 区間 = runs({time.Name} gap SPAN)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
+                    else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows runs({time.Name} gap usual)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
                 }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
                 if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("沈黙") == null
-                    && new[] { "前", "後", "長さ" }.All(n => t.Find(n) == null))
+                    && new[] { "前", "後", "長さ", "再開" }.All(n => t.Find(n) == null))
                 {
                     sb.AppendLine();
                     sb.AppendLine("Kept in the book, these silences are rows (each the last row before one; `end.COLUMN` is of the row after it):");
@@ -244,7 +238,11 @@ public sealed partial class Workbook
                     sb.AppendLine($"  time {time.Name}");
                     sb.AppendLine("  gap 前 to 後 over usual");
                     sb.AppendLine("  col 長さ = 後 - 前");
-                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                    // (Where the row that ended it is written: it was a mark of its own, `first(… after 途絶)`, to have
+                    // its place on a page. Soro-Lab r54.)
+                    bool placed = t.Find("at") == null;
+                    if (placed) sb.AppendLine("  col 再開 = end.at");
+                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`{(placed ? ", and where it wrote again `途絶.再開`" : "")}; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
                 }
             }
         }
@@ -271,7 +269,7 @@ public sealed partial class Workbook
             }
         }
         sb.AppendLine();
-        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}区間 = runs({time.Name} gap SPAN)` with a gap of a few times the usual.");
+        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}runs({time.Name} gap usual)` (its runs, cut at such silences) with `col 最初 = min({time.Name})` and `col 最後 = max({time.Name})`.");
         return sb.ToString();
     }
 

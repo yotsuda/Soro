@@ -1775,7 +1775,7 @@ public class LspTests
 
         // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
         var pivot = await At("  col total = ");
-        Assert.StartsWith("sum count avg max min median only product countn countDistinct stdev stdevp var varp cumsum prev next changed rank percentile note id price twice more if round", Labels(pivot));
+        Assert.StartsWith("sum count avg max min median only product countn countDistinct stdev stdevp var varp cumsum prev next changed runs runStart runEnd rank percentile note id price twice more if round", Labels(pivot));
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.

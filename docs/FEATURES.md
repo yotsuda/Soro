@@ -250,6 +250,14 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   what it is. `changed(版 by 発信)` is whether a row's value is another than on the row before that has one (of
   the same 発信; `where …`: among those rows alone): the rows a version or a state changes at. The first row with
   a value is no change, and a row with none neither.
+- **Runs, and the lines they begin and end at**: `runs(時刻 gap 5min)` is which run of rows a row is in, a run ending
+  where so long passes without a row; `gap usual` cuts them where it is long against how often the rows are
+  written, as an overview counts a silence and a pair's `gap … over usual` keeps one. `runStart(時刻 gap usual by
+  発信)` and `runEnd(…)` are whether a row is the first, the last of its run: the line something came up at, and
+  the last before it went quiet, as conditions of the rows.
+- **A number looked for is a number of its own**: `内容 has "429"` finds `HTTP 429`, `code=429;` and `エラー429が`,
+  not `14290ms`, an id in hex that holds the digits, or `429ms`: at an end of what is looked for that is a digit,
+  no digit and no letter a–z stands beside it (`0x` before it may; digits straight after a letter, `Win32`, are a name's and go on). `has word` asks the same of a word.
 - **Questions of groups and of rows**: `soro query BOOK "TABLE show n = count() by COLUMN having n > 10"`
   keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
   order by a name `show` gives a formula (`show 時刻, 長 = len(内容) sort 長 desc`). `lineCount()` is how

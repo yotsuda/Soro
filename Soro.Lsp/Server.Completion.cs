@@ -212,6 +212,9 @@ public sealed partial class Server
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
         ("next", "next(column): the row after (the time until the next line: next(時刻) - 時刻)"),
         ("changed", "changed(版 by 発信): whether the value is another than on the row before that has one, of the same 発信 (the rows a version changes at; the first row with a value is no change)"),
+        ("runs", "runs(時刻 gap 5min): which run of rows this row is in, 1, 2, …, a run ending where 5 minutes pass without a row (gap usual: where it is long against how often the rows are written; by 発信: of each apart)"),
+        ("runStart", "runStart(時刻 gap 5min): whether the row is the first of its run (what came up at this line; gap usual, by 発信 as runs takes them)"),
+        ("runEnd", "runEnd(時刻 gap 5min): whether the row is the last of its run (the last line before it went quiet)"),
         ("rank", "rank(by 部門 sort 金額 desc): where this row stands, 1 the largest of its 部門 (the same value, the same place)"),
         ("percentile", "percentile(column, 95%): the value 95% of them are at or under (p95 of a latency)"),
     ];

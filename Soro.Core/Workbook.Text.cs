@@ -23,6 +23,55 @@ public sealed partial class Workbook
         return false;
     }
 
+    // `内容 has "429"`: the text holds the other somewhere, large and small letters alike; and a number written at
+    // either end of what is looked for is a number of its own there, with no digit and no letter of a name beside it:
+    // `429` not in `14290ms`, not in `00:00:00.4291234`, not in an id, `…2bbdeb1c429c9f3c…`; `v25.10.1` not in
+    // `v25.10.19`. Nobody looks for the middle of a number or of an id, and every text of digits looked for was a
+    // number of its own (a status, a code, a port) found a hundred times in the times and ids beside it: 250 rows
+    // for 11 in a robot's log, 18 of the last 29 in ids written in hex. Said under each answer of a question it was
+    // (§11.133) and read past; in a book's mark it was said nowhere. Soro-Lab r22, r54; DESIGN.md §11.280.
+    // (The letters and digits of ASCII alone: `エラー429が発生` holds the number, written as Japanese writes one. And
+    // the `0x` before a number in hex is its sign, not a name: `80070005` is in `0x80070005`. The digits wherever
+    // they stand: `match(内容, "429")`.)
+    internal static bool HasText(ReadOnlySpan<char> whole, string part)
+    {
+        if (part.Length == 0) return true;
+        bool head = char.IsAsciiDigit(part[0]), tail = EndsInNumber(part);
+        if (!head && !tail) return whole.Contains(part, StringComparison.OrdinalIgnoreCase);
+        for (int from = 0; from <= whole.Length - part.Length;)
+        {
+            int at = whole[from..].IndexOf(part, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return false;
+            at += from;
+            if ((!head || Apart(whole, at - 1, before: true)) && (!tail || Apart(whole, at + part.Length, before: false))) return true;
+            from = at + 1;
+        }
+        return false;
+    }
+
+    // Whether what stands at a place beside a number looked for leaves it a number of its own: the edge of the text,
+    // or anything but a letter or a digit of ASCII; before it, the `x` of `0x` too.
+    static bool Apart(ReadOnlySpan<char> whole, int at, bool before) =>
+        at < 0 || at >= whole.Length || !char.IsAsciiLetterOrDigit(whole[at])
+        || before && whole[at] is 'x' or 'X' && at > 0 && whole[at - 1] == '0' && (at == 1 || !char.IsAsciiLetterOrDigit(whole[at - 2]));
+
+    // Whether a text looked for ends in a number: digits, and not those of a name, written straight after a letter
+    // (`Win32`, `x64`, `sha256`, which go on as names do: `Win32Exception` holds `Win32`). `429`, `exit code 1`,
+    // `v25.10.1` end in one.
+    internal static bool EndsInNumber(string part)
+    {
+        int k = part.Length;
+        while (k > 0 && char.IsAsciiDigit(part[k - 1])) k--;
+        return k < part.Length && !(k > 0 && char.IsAsciiLetter(part[k - 1]));
+    }
+
+    // `starts`, `ends`: the same at the one end that can lie inside a number or a name (`starts "429"` not of `4290 ms`).
+    static bool StartsText(string whole, string part) =>
+        whole.StartsWith(part, StringComparison.OrdinalIgnoreCase) && (!EndsInNumber(part) || Apart(whole, part.Length, before: false));
+
+    static bool EndsText(string whole, string part) =>
+        whole.EndsWith(part, StringComparison.OrdinalIgnoreCase) && (part.Length == 0 || !char.IsAsciiDigit(part[0]) || Apart(whole, whole.Length - part.Length - 1, before: true));
+
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body"];
 
@@ -489,7 +538,7 @@ public sealed partial class Workbook
                 foreach (var line in lines.AsSpan().EnumerateLines())
                 {
                     bool every = true;
-                    foreach (var part in parts) if (!line.Contains(part, StringComparison.OrdinalIgnoreCase)) { every = false; break; }
+                    foreach (var part in parts) if (!HasText(line, part)) { every = false; break; }
                     if (every) return BoolValue.True;
                 }
                 return BoolValue.False;

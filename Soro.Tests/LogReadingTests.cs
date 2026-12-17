@@ -839,7 +839,8 @@ public class LogReadingTests
         var wb = new Workbook("table t\n  key k\n  col 内容\n  - a, HTTP response 429\n  - b, Duration 14290ms\n  - c, code=429;\n  - d, x429\n", ".");
         Assert.Empty(wb.Diagnostics);
         Assert.Equal("2", wb.Format(wb.Evaluate("count(t where 内容 has word \"429\")")));
-        Assert.Equal("4", wb.Format(wb.Evaluate("count(t where 内容 has \"429\")")));
+        // (`has` too finds a number as one of its own, not in 14290 nor in x429: DESIGN.md §11.280.)
+        Assert.Equal("2", wb.Format(wb.Evaluate("count(t where 内容 has \"429\")")));
         Assert.Equal("1", wb.Format(wb.Evaluate("count(t where 内容 has word any (\"response\", \"nothing\"))")));
         Assert.Equal("2", wb.Format(wb.Evaluate("count(t where 内容 not has word \"429\")")));
     }
