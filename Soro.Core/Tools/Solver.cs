@@ -429,7 +429,18 @@ public static class Solver
             if (status == "unbounded") return Stop("unbounded", $"`{d.Objective}` can be made as {(d.Sense == "minimize" ? "small" : "large")} as wished: a condition that holds it is missing. A value may be anything, less than nothing too, unless a condition says otherwise (how large and how small may {string.Join(", ", d.Vary)} be?)", before);
             var x = x0.Select((v, i) => v + move![i]).ToArray();
             bool one = d.Objective == null && n > d.Conditions.Count(c => c.Op == "=");
-            return Answer(d.Objective == null || !proven ? "found" : "optimal", x,
+            // Linear about where the values stood is not linear all the way to the answer: an `if` that turns between
+            // the two (`if(x > 3, 0 - x, x)`, asked from x = 1) was straight in the steps tried, and the answer, x = 10,
+            // was called the best there is with -10, worse than the book's own value. What the book comes to at the
+            // answer is held against what the straight line said it would: where they differ, it is not linear.
+            // DESIGN.md §11.293.
+            var there = At(x);
+            bool straight = there != null && Enumerable.Range(0, m + 1).All(j =>
+            {
+                double expected = g0[j] + Enumerable.Range(0, n).Sum(i => slope[j, i] * move![i]);
+                return Math.Abs(there[j] - expected) <= 1e-6 * Math.Max(1, Math.Max(Math.Abs(there[j]), Math.Abs(expected)));
+            });
+            if (straight) return Answer(d.Objective == null || !proven ? "found" : "optimal", x,
                 d.Objective == null ? "the conditions are met" + (one ? " (by these values among others: nothing was to be made large or small)" : "")
                     : !proven ? $"`{d.Objective}` is the {(d.Sense == "minimize" ? "smallest" : "largest")} found with whole numbers, but the search was stopped before every way was tried: a better one may be there"
                     : $"`{d.Objective}` is as {(d.Sense == "minimize" ? "small" : "large")} as it can be under the conditions" + (varied.Any(v => v.Whole) ? " with whole numbers" : ""));

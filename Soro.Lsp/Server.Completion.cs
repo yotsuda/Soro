@@ -137,7 +137,7 @@ public sealed partial class Server
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
         ("places", "how many places after the point a value is shown with: places g 3"), ("sig", "how many significant figures a value is shown with: sig g 3"),
-        ("use", "use \"common/uipath.soro\": the tables, values, checks… of another book, as if written here; its files from where it is"),
+        ("use", "use \"common/acme.soro\": the tables, values, checks… of another book, as if written here; its files from where it is"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
@@ -183,7 +183,7 @@ public sealed partial class Server
     // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
     static readonly (string Name, string For)[] Places =
     [
-        ("file", "file(): the name of the file the row is read from (web.log)"), ("stem", "stem(): that name without its ending (web)"), ("series", "series(): the log a file is one of, its name without the day or number of a log written in turn (setupapi.dev of setupapi.dev.20260911_102534.log, Robot of Robot0.log)"),
+        ("file", "file(): the name of the file the row is read from (web.log)"), ("stem", "stem(): that name without its ending (web)"), ("series", "series(): the log a file is one of, its name without the day or number of a log written in turn (setupapi.dev of setupapi.dev.20260911_102534.log, Agent of Agent0.log)"),
         ("ext", "ext(): the ending of the file's name (log)"), ("path", "path(): the whole path of the file"),
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
@@ -194,7 +194,7 @@ public sealed partial class Server
         ("largest", "largest(TABLE where CONDITION, COLUMN): the row of those whose column is the largest (the longest silence: largest(沈黙 where 発信 = \"x\", 長さ)); a column after a point, or .at"),
         ("smallest", "smallest(TABLE where CONDITION, COLUMN): the row of those whose column is the smallest"),
         ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at. last(COLUMN): the last value of the rows, of a group in a pivot (last(版))"),
-        ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
+        ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Server1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
         ("line", "line(): the line of the file the row is written on"),
         ("formula", "formula(COLUMN): of a row read from a sheet of Excel, the formula of its cell in that column (=D4*2); empty where what is in the cell was typed"),
         ("lineCount", "lineCount(): how many lines of the file the row is, its own and those under it up to the next row (a stack trace under an error): sum(lineCount()) of a group is how much of the log it is"),
@@ -538,7 +538,7 @@ public sealed partial class Server
                 {
                     parts ??= [];
                     parts.AddRange(ended.Sayable.Where(c => Lexer.IsName(c.Name)).Select((c, i) => Item(c.Name, 5 /* field */, About(ended, c), order: 100 + i)));
-                    if (ended.Find("at") == null) parts.Add(Item("at", 5, "where the row at that end is written: Robot.log:120", order: 99));
+                    if (ended.Find("at") == null) parts.Add(Item("at", 5, "where the row at that end is written: Agent.log:120", order: 99));
                 }
                 return parts;
             }

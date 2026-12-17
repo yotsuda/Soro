@@ -692,8 +692,8 @@ public sealed partial class Workbook
                 }
                 // (The place it gives as the way to write one is that of the table's first row, or a made-up one where it
                 // has no row: what it says follows the rows, and they are noted. Not noted, a table that got its
-                // first row went on saying `["Robot.log:120"]`. Random edits, number 269; DESIGN.md §11.275.)
-                else if (table.Keys.Count == 0 && RowsNoted(table)) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); {(PairOf(table) != null ? "" : $"or add `key` under table {head}; ")}or name a row of a file by its place, {head}[\"{(table.RowCount > 0 ? PlaceName(table, 0) : null) ?? "Robot.log:120"}\"] (the column `at` shows it: {head} show at)");
+                // first row went on saying `["Agent.log:120"]`. Random edits, number 269; DESIGN.md §11.275.)
+                else if (table.Keys.Count == 0 && RowsNoted(table)) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); {(PairOf(table) != null ? "" : $"or add `key` under table {head}; ")}or name a row of a file by its place, {head}[\"{(table.RowCount > 0 ? PlaceName(table, 0) : null) ?? "Agent.log:120"}\"] (the column `at` shows it: {head} show at)");
                 else
                 {
                     // (How many key columns it has is noted only where it is said: a row found by its key reads the index.)
@@ -783,7 +783,7 @@ public sealed partial class Workbook
             var source = ctx.Table?.Source;
             if (ctx.Table?.Groups != null && source?.Find(head) != null)
                 return OfSeveralRows(head, source, ctx.Table);
-            // (`where at = "Robot.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
+            // (`where at = "Agent.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
             // (The line the row is on is read: a cell that says `at`, a pair timed by it where no column is called so,
             // was kept with its chunk when a row was put in above, and said the line before. Random edits, number 269.)
@@ -5683,6 +5683,10 @@ public sealed partial class Workbook
                 case UnaryExpr u: return Visit(u.Operand);
                 case MemberExpr m: return Visit(m.Of);
                 case BinaryExpr b: return Visit(b.Left) ?? Visit(b.Right);
+                // (Not what an aggregate within it names: that one goes over its own rows. `count(where 金額 >
+                // avg(取引.金額))` in a pivot counted every row of 取引 in each group, not the group's rows above the
+                // average of all: the table the inner one named was taken for the outer one's. DESIGN.md §11.293.)
+                case CallExpr c when c.IsAggregate || c.Where != null: return null;
                 case CallExpr c: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg) ?? Visit(c.Where);
                 default: return null;
             }

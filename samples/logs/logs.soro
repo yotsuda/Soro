@@ -1,4 +1,4 @@
-// The log of a robot (lines of JSON, as UiPath writes them) read as a table: what went wrong, when, and how long it took.
+// The log of a robot (lines of JSON) read as a table: what went wrong, when, and how long it took.
 book Robot log
 
 ```md

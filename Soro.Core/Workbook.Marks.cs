@@ -178,7 +178,7 @@ public sealed partial class Workbook
     {
         var (table, said) = key;
         int colon = said.LastIndexOf(':');
-        if (colon <= 0 || !int.TryParse(said[(colon + 1)..], out int n)) return (-1, $"'{said}' is no place: a file and its line, Robot.log:120");
+        if (colon <= 0 || !int.TryParse(said[(colon + 1)..], out int n)) return (-1, $"'{said}' is no place: a file and its line, Agent.log:120");
         string file = said[..colon].Replace('\\', '/');
         var found = new List<(int Row, string File)>();
         var (lines, rows) = _placed.GetOrAdd(table, Placed);

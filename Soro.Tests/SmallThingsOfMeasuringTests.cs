@@ -262,6 +262,61 @@ public class SmallThingsOfMeasuringTests
         // (`in` of a unit is as it was: no scenario of that name.)
         var units = new Workbook("value 長さ = 150cm\n\npage p\n  ```md\n  {{ 長さ in m }}\n  ```\n", TestDirs.New());
         Assert.Equal("1.5 m", units.Embed(units.Decl.Pages[0].Texts[0].Text));
+        // A quote is a question: the same words asked of the book are answered of the scenario too (they were read as a
+        // unit there, "Soro does not know how many 外れ値も入れた場合 that is". §11.293).
+        Assert.Contains("=> 9.87", wb.Query("g in 外れ値も入れた場合"));
+        Assert.Contains("=> 9.79", wb.Query("g"));
+        Assert.Contains("=> 1.5 m", units.Query("長さ in m"));
+    }
+
+    // The text over a chart and over a view is read back as a table's is, and what it cannot answer is a finding (it was
+    // shown in the preview alone: a quote of a name that is not there, under a chart, was said by nobody. §11.293).
+    [Fact]
+    public void The_text_over_a_chart_and_a_view_is_read_back_and_what_it_cannot_answer_is_said()
+    {
+        var wb = new Workbook("table t\n  key 月, 科目\n  col 額 : 円\n  - 2027-01, a, 10\n  - 2027-02, a, 20\n\nview 横 from t\n  across 月\n  show 額\n  ```md\n  月ごとに {{ count(t) }} 行\n  ```\n\nchart 図 from t\n  kind bar\n  y 額\n  ```md\n  合計 {{ sum(t.額) }}、{{ nosuch }}\n  ```\n", TestDirs.New());
+        var said = TextReport.Render(wb, 5).Replace("\r\n", "\n");
+        Assert.Contains("  | 月ごとに 2 行", said);
+        Assert.Contains("  | 合計 30 円", said);
+        Assert.Contains(wb.QuoteFindings(), d => d.Code == "SR257" && d.Message.Contains("nosuch"));
+    }
+
+    // What an audit of the guide against the tool found (2026-12-18, DESIGN.md §11.293).
+    [Fact]
+    public void An_aggregate_within_another_does_not_say_which_rows_the_outer_one_goes_over()
+    {
+        // (`count(where 額 > avg(t.額))` of a pivot counted every row of t in each group: 3 and 3.)
+        var wb = new Workbook("table t\n  key k\n  col 部 : text\n  col 額\n  - a, A, 100\n  - b, A, 40\n  - c, A, 200\n  - d, B, 300\n  - e, B, 300\n  - f, B, 50\n\npivot p from t\n  rows 部\n  col 上 = count(where 額 > avg(t.額))\n  col 組の上 = count(where 額 > avg(額))\n", TestDirs.New());
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        Assert.Contains("=> 1", wb.Query("p[\"A\"].上"));
+        Assert.Contains("=> 2", wb.Query("p[\"B\"].上"));
+        Assert.Contains("=> 1", wb.Query("p[\"A\"].組の上"));
+        // (A column with its table's name, as what is added up, still goes over that table.)
+        Assert.Contains("=> 990", wb.Query("sum(t.額)"));
+    }
+
+    [Fact]
+    public void A_solve_that_is_straight_only_where_it_stands_is_not_called_the_best_and_a_strict_bound_is_refused()
+    {
+        string book = "value x = 1\nvalue y = if(x > 3, 0 - x, x)\n\nsolve 条件\n  vary x\n  maximize y\n  subject to x <= 10\n  subject to x >= 0\n";
+        var result = Solver.Solve(book, TestDirs.New());
+        Assert.Equal("not linear", result.Status);
+        var strict = new Workbook(book.Replace("x <= 10", "x < 10"), TestDirs.New());
+        Assert.Contains(strict.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("write `A <= B`"));
+    }
+
+    [Fact]
+    public void A_question_looks_about_a_row_by_its_name_as_it_looks_after_one()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2027-01-05 10:00:00 [INFO] a\n2027-01-05 10:00:10 [ERROR] b\n2027-01-05 10:05:00 [INFO] c\n");
+        var wb = new Workbook("table a from a.log\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n\nmark 誤り = first(a where 重さ = \"Error\")\n", dir);
+        var said = wb.Query("a show 内容 around 誤り within 30s");
+        Assert.Contains("a: 2 rows within 30s of 1 moments", said);
+        Assert.DoesNotContain("is no time", said);
+        // (`order by` and `limit` after a condition or a `sort`: said with how Soro writes them.)
+        Assert.Contains("write `sort A desc`", wb.Query("a show 内容 where 重さ = \"Info\" order by 時刻 desc limit 2"));
+        Assert.Contains("write `top N`", wb.Query("a sort 時刻 desc limit 2"));
     }
 
     [Fact]

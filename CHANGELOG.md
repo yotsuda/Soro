@@ -10,6 +10,25 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What an audit of the guide against the tool found** (DESIGN §11.293). Every statement of the guide was
+  run; where the tool was wrong, answers change:
+  - **An aggregate within another does not say which rows the outer one goes over**: `count(where 金額 >
+    avg(取引.金額))` in a pivot counted every row of 取引 in each group; it counts the group's rows above the average
+    of all.
+  - **A solve that is straight only about the book's values is not called the best**: `if(x > 3, 0 - x, x)` asked
+    from x = 1 answered `optimal` with x = 10. What the book comes to at the answer is held against the straight
+    line, and it is `not linear`. `subject to x < 5` is refused (it was read as `<=`, and let 5 through of a whole
+    number): `<=`.
+  - **A table that writes its zone beside one that writes none** is told (SR228, information): whether the two are
+    of one clock is not known, and a row of one held against the other may be hours off.
+  - **The text over a chart and over a view** is read back as a table's is, and a quote in it that cannot be
+    answered is a finding (it was shown in the preview alone).
+  - A question takes `around MARK` (a row by its name, as `after MARK`), and `g in SCENARIO` as a page quotes it;
+    `order by` and `limit` are answered with `sort` and `top` wherever in a question they stand.
+  - `[mcp]` The guide: what it said that the tool does not do is put right (a row of a pair by a key, months filled
+    in by `rows`, SR261 of one file, a table by the name of a column on a row, `!= empty`); what `tasks` said again
+    of the grammar now points to `write`; no product's own names in the guide, the tools' descriptions and the
+    completions.
 - `[books]` **What a code review of 2026-12-17 found** (DESIGN §11.292). Answers change where a book leaned on what
   was wrong:
   - **The next of a pair's row is the next of its `by`**: a row of `end next`, a row that did not end, `during ROW to

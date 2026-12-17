@@ -53,6 +53,17 @@ public sealed partial class Workbook
     {
         // (A table the book does not have, asked of: said so before the question is read any further. §11.234.)
         if (NoSuchTable(text) is { } none) return No(none);
+        // (`g in 外れ値も入れた場合`: asked of a scenario, as a page quotes it. A quote is a question, and the same
+        // words asked here were read as a unit, "Soro does not know how many 外れ値も入れた場合 that is": what was
+        // tried as a question could not be the quote. DESIGN.md §11.293.)
+        if (InScenario(text) is var (asked, scenario))
+        {
+            var (there, wrong) = Variants.BookOf(this, scenario);
+            return there == null ? No(wrong!) : there.Query(asked, maxRows, places);
+        }
+        // (`order by` and `limit` of SQL, wherever in a question they stand: said with how Soro writes them. After a
+        // condition or a `sort` they were "unexpected 'desc'", "write the columns to sort by". DESIGN.md §11.293.)
+        if (AsSqlOrders(text) is { } sql) return No(sql);
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
@@ -75,6 +86,14 @@ public sealed partial class Workbook
         // masks secrets.)
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
+
+    /// <summary>
+    /// `QUESTION in SCENARIO`, at the end of a question or a quote: the question, and the scenario of the book it is asked
+    /// in. Null: it ends in no scenario's name (`長さ in m`, of a unit, is the expression it was).
+    /// </summary>
+    (string Asked, string Scenario)? InScenario(string written) =>
+        Regex.Match(written.Trim(), @"^(?<q>.+?)\s+in\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)$", RegexOptions.Singleline) is { Success: true } said
+            && Decl.Scenarios.Any(s => s.Name == said.Groups["n"].Value) ? (said.Groups["q"].Value.Trim(), said.Groups["n"].Value) : null;
 
     /// <summary>
     /// Set, when one asks (the MCP server), to learn whether a question went unanswered: it could not be read, named
@@ -430,6 +449,9 @@ public sealed partial class Workbook
             var moment = Evaluate(part);
             if (moment is DateTimeValue { T: var at }) { moments.Add(at); continue; }
             if (moment is EmptyValue) continue;
+            // (A row by its name, `around 再起動 within 30s` of a mark: its time, as `after 再起動` and an aggregate's
+            // `around 再起動` take it. Here alone it was "no time". DESIGN.md §11.293.)
+            if (Lexer.IsName(part) && Evaluate(part + ".time") is DateTimeValue { T: var ofRow }) { moments.Add(ofRow); continue; }
             said = $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
             return null;
         }
@@ -786,7 +808,8 @@ public sealed partial class Workbook
                     try { ExprParser.Parse(one); read++; }
                     catch (SyntaxException wrong) { unread ??= (one, wrong.Message); }
                 if (unread is var (part, why)) return No(read > 0 ? $"cannot read '{part}': {why}" : $"cannot read '{text}': {ex.Message}");
-                return string.Join("\n\n", each.Select(one => Asked(one, maxRows, places)));
+                // (One of them asked of a scenario, `g, g in 外れ値も入れた場合`: that one there, as it is asked alone.)
+                return string.Join("\n\n", each.Select(one => InScenario(one) != null ? Query(one, maxRows, places) : Asked(one, maxRows, places)));
             }
             return No($"cannot read '{text}': {ex.Message}");
         }
@@ -1288,7 +1311,7 @@ public sealed partial class Workbook
     /// </summary>
     public (int Held, int All, int Less, int Nothing) Claims()
     {
-        var texts = Decl.Texts.Concat(Decl.Tables.SelectMany(t => t.Texts)).Concat(Decl.Pages.SelectMany(p => p.Texts)).Select(t => t.Text);
+        var texts = Decl.Texts.Concat(Decl.Tables.SelectMany(t => t.Texts)).Concat(Decl.Views.SelectMany(v => v.Texts)).Concat(Decl.Charts.SelectMany(c => c.Texts)).Concat(Decl.Pages.SelectMany(p => p.Texts)).Select(t => t.Text);
         int held = 0, all = 0, less = 0, nothing = 0;
         // (A text that claims is put together to be counted, if nothing has asked for it yet: an answer that showed only
         // the lines of a page that changed counted no claim, and its line `claims of the texts` was gone. Soro-Lab F0038.)
@@ -1323,6 +1346,8 @@ public sealed partial class Workbook
         }
         Of(Decl.Texts, null);
         foreach (var t in Decl.Tables) Of(t.Texts, t.Name);
+        foreach (var v in Decl.Views) Of(v.Texts, null);
+        foreach (var c in Decl.Charts) Of(c.Texts, null);
         foreach (var p in Decl.Pages) Of(p.Texts, null);
         foreach (var same in searching.GroupBy(s => s.Cut))
         {
@@ -1786,12 +1811,11 @@ public sealed partial class Workbook
         // `{{ g in 外れ値も入れた場合 }}`: what it is in a scenario of the book, as a question asks with `in` (a page could
         // not say "without leaving it out, g is 9.87", and gave the number to no reader. Soro-Lab F0033). By the name of
         // a scenario; `長さ in m`, of a unit, is not one.
-        if (Regex.Match(written, @"^(?<q>.+?)\s+in\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)$", RegexOptions.Singleline) is { Success: true } inScenario
-            && Decl.Scenarios.Any(s => s.Name == inScenario.Groups["n"].Value))
+        if (InScenario(written) is var (quoted, scenario))
         {
             if (_making is { } other) other.Loose = true;
-            var (book, wrong) = Variants.BookOf(this, inScenario.Groups["n"].Value);
-            return book == null ? Failed(wrong!) : book.QuotedText(inScenario.Groups["q"].Value.Trim(), code, unanswered);
+            var (book, wrong) = Variants.BookOf(this, scenario);
+            return book == null ? Failed(wrong!) : book.QuotedText(quoted, code, unanswered);
         }
         // `{{ check EXPRESSION }}`, `{{ check NAME }}`: what a sentence claims, held against the data: ✓ where it
         // holds, ✗ where it does not (a finding then, SR264). The numbers of a page were quoted and its sentences were
@@ -2559,11 +2583,22 @@ public sealed partial class Workbook
     }
 
     /// <summary>
+    /// `order by` and `limit N` of SQL in a question, after its table, a condition or a `sort` (not among what `show`
+    /// lists, where a column may be named so): how Soro writes them. Null: neither is written.
+    /// </summary>
+    static string? AsSqlOrders(string text) =>
+        Regex.Match(Regex.Replace(text, "\"[^\"]*\"", "\"\""), @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\b.*?(?<!\bshow\s+|,\s*|\bby\s+)\b(?<w>order\s+by\b|limit\s+\d+\s*$)", RegexOptions.IgnoreCase | RegexOptions.Singleline) is not { Success: true } sql ? null
+            : char.ToLowerInvariant(sql.Groups["w"].Value[0]) == 'o'
+                ? $"cannot read '{text}': `order by` is not Soro: write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"
+                : $"cannot read '{text}': `limit` is not Soro: write `top N`, after `sort`: TABLE sort A desc top 10";
+
+    /// <summary>
     /// What is wrong with how a question is written, found without the book's files (none read): null when it reads.
     /// Names are not looked up here (the columns of a file are known only from the file).
     /// </summary>
     public static string? Unreadable(string text)
     {
+        if (AsSqlOrders(text) is { } sql) return sql;
         // (The columns of a question, each a formula; then the question that is left.)
         if (ColParts(text) is var (onTable, added, rest, badCols))
         {

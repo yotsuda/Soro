@@ -150,6 +150,9 @@ public static class TextReport
         {
             rest.AppendLine();
             rest.AppendLine($"view {v.Name}: {v.Rows.Count} rows from {v.Source}");
+            // (The text over a view, and over a chart below: shown as a table's is, so that what it quotes is read, and
+            // what it cannot answer said. It was shown in the preview alone. DESIGN.md §11.293.)
+            if (wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name) is { } viewDecl) Texts(rest, wb, viewDecl.Texts);
             Plain(rest, v.Columns, v.Right, [.. v.Rows.Take(maxRows)], v.Rows.Count);
         }
         // The scenarios side by side: the values that come out otherwise in one of them.
@@ -208,6 +211,7 @@ public static class TextReport
         {
             rest.AppendLine();
             rest.AppendLine($"chart {c.Name}: {c.Kind}, {c.Series.Count} series over {c.Categories.Count} {c.X} from {c.Source}{(c.Unit.Length > 0 ? $" ({c.Unit})" : "")}");
+            if (wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name) is { } chartDecl) Texts(rest, wb, chartDecl.Texts);
             var names = new List<string> { c.X };
             names.AddRange(c.Series.Select(s => s.Name));
             var (read, said) = Workbook.ChartRead(c, maxRows);

@@ -323,6 +323,7 @@ public sealed partial class Workbook
         Made(new LeafKey("zonesApart", "book"), new Green([.. tables.Select(t => (object?)t.Key)]), () =>
         {
             var each = new List<(TableData Table, Column Column, string Zone, TimeSpan Offset)>();
+            var unzoned = new List<(TableData Table, Column Column)>();
             foreach (var t in tables)
             {
                 Note(t.Rows);
@@ -330,6 +331,19 @@ public sealed partial class Workbook
                 // (The column its rows are in time by, when a file holds it; else the first of times a file holds.)
                 var time = TimeOf(t) is { Zones: not null } told ? told : t.Columns.First(c => c.Zones != null);
                 if (time.Zones is [{ Length: > 0 } zone] && OffsetWritten(zone) is { } offset) each.Add((t, time, zone, offset));
+                else if (time.Zones is [""]) unzoned.Add((t, time));
+            }
+            // One table writes its zone and another writes none: whether the two are of one clock is not known, and was
+            // not said (a log in `Z` beside one of a machine in +09:00 that writes no zone: `after`, a difference, nine
+            // hours off without a word). Told, as within a table of several sources. DESIGN.md §11.293.
+            // (Not of two that a table of several sources puts together: it says so itself, of its column.)
+            var together = Tables.Where(t => t.Decl.Parts.Count > 0).Select(t => t.Decl.Parts.Where(p => !p.IsFile).Select(p => p.Source).ToHashSet()).ToList();
+            unzoned.RemoveAll(u => together.Any(s => s.Contains(u.Table.Name) && each.Any(z => s.Contains(z.Table.Name))));
+            if (each.Select(z => z.Offset).Distinct().Count() < 2 && each.Count > 0 && unzoned.Count > 0)
+            {
+                var (known, bare) = (each[0], unzoned[0]);
+                Say(new Diagnostic("SR228", Severity.Info, $"the times of '{known.Table.Name}' are written in {known.Zone} and those of '{bare.Table.Name}' say no zone{(unzoned.Count > 1 ? $" (nor do those of {string.Join(", ", unzoned.Skip(1).Select(z => $"'{z.Table.Name}'"))})" : "")}: a time is read as its clock shows it, so where the two are not of one clock, a row of the one held against the rows of the other (`after`, `before`, `around`, a comparison, a difference) is hours from the moment it is. Say the zone of those that write none: zone +09:00 at the margin (those written without one are of it, and those written with another are moved to it)", 0, bare.Table.Name, bare.Column.Name), bare.Table.Decl.At);
+                return true;
             }
             if (each.Select(z => z.Offset).Distinct().Count() < 2) return false;
             var (first, other) = (each[0], each.First(z => z.Offset != each[0].Offset));

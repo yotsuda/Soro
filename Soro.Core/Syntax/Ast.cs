@@ -619,13 +619,16 @@ public sealed class SolveDecl(string name, Statement at)
 
 public sealed record SolveCondition(string Text, string Left, string Op, string Right, Statement At)
 {
-    /// <summary>A comparison of two formulas: `総費用 &lt;= 450万円`. (`&lt;` and `&gt;` are read as `&lt;=` and `&gt;=`: a number that may be as close as wished to another may be it.)</summary>
+    /// <summary>A comparison of two formulas: `総費用 &lt;= 450万円`. (`&lt;` and `&gt;` are refused: they were read as
+    /// `&lt;=` and `&gt;=`, without a word, and of a value that must be whole `x &lt; 5` then let 5 through. DESIGN.md §11.293.)</summary>
     public static SolveCondition Read(string text, Statement at)
     {
         var formula = ExprParser.Parse(text);
-        if (formula.Root is not BinaryExpr { Op: "<=" or ">=" or "=" or "<" or ">" } compared)
+        if (formula.Root is BinaryExpr { Op: "<" or ">" } strict)
+            throw new SyntaxException($"a solve finds values up to a bound, the bound itself too: write `A {strict.Op}= B` (of whole numbers, the last that is allowed: `x <= 4` for less than 5)");
+        if (formula.Root is not BinaryExpr { Op: "<=" or ">=" or "=" } compared)
             throw new SyntaxException($"a condition compares two things: write `A <= B`, `A >= B` or `A = B` (this is: {text})");
-        return new SolveCondition(text, formula.Slice(compared.Left), compared.Op.TrimEnd('=') is "<" ? "<=" : compared.Op.TrimEnd('=') is ">" ? ">=" : "=", formula.Slice(compared.Right), at);
+        return new SolveCondition(text, formula.Slice(compared.Left), compared.Op, formula.Slice(compared.Right), at);
     }
 }
 

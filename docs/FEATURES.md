@@ -32,7 +32,7 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
   GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar. When the guess is wrong,
   click it in the status line and say what the file is.
 - **Rows of JSON are read as a table**: a file whose lines each hold one object (`.jsonl`, `.ndjson`, `.log`;
-  what stands before the first `{` of a line is left out, as the time and the level of a UiPath robot's log),
+  what stands before the first `{` of a line is left out, as the time and the level some logs write before each object),
   or a `.json` file of one array of objects. Each object is a row; its keys are the columns, in the order they
   first come (`activityInfo_name` for a key inside an object; an array as its JSON; a line with no object in a
   column `_line`). **Open as a Grid** (the file's right-click menu, or the button at the top right of a `.log`
@@ -221,12 +221,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **A log written as text** is read by a pattern (`pattern "REGEX"` under its table: the named groups
   are the columns; a line not found goes on the row above, as a stack trace stays with its error).
   `soro inspect` tells such a file and gives a pattern to start from; of a pattern of files
-  (`soro inspect "Logs/*_Execution.log"`) it says whether one table reads them all. In a `format`, a
+  (`soro inspect "Logs/*_Jobs.log"`) it says whether one table reads them all. In a `format`, a
   name is one column (written twice, it is said), and `{_}` is what is read and not kept. A format that reads none of the lines is said as that, with the first line, and the book is not written so.
 - **Logs read as they were sent, packed**: a zip is a folder in a path (`from "case.zip/logs/*.log"`, `from
   "*.zip/**/*.log"`), a `.gz` is the file it holds (`from "app*.log*"` reads `app.log` and `app.1.log.gz` as one).
   Nothing is unpacked by hand: what a book reads is unpacked once beside the files Soro makes, and again only when the
-  archive changes. Rows are named by their place in the archive (`case.zip/logs/Robot.log:120`). `soro inspect
+  archive changes. Rows are named by their place in the archive (`case.zip/logs/Agent.log:120`). `soro inspect
   case.zip` answers as of a folder. Read only.
 - **Sheets of Excel workbooks** (`.xlsx`, `.xlsm`): a workbook is a folder of its sheets (`from "成績.xlsx/課題1"`,
   `from "提出/*/成績.xlsx/課題1"`), each sheet a table from its first row that holds anything, or the cells
@@ -257,7 +257,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   written, as an overview counts a silence and a pair's `gap … over usual` keeps one. `runStart(時刻 gap usual by
   発信)` and `runEnd(…)` are whether a row is the first, the last of its run: the line something came up at, and
   the last before it went quiet, as conditions of the rows.
-- **Files that may not be there**: `table helm? from logs "Helm/*.log"` is of no rows where a case has no such
+- **Files that may not be there**: `table tray? from logs "Tray/*.log"` is of no rows where a case has no such
   file, with the columns its lines name; without the `?`, no file found is an error, said once.
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over
   until its next begins; `during ROW` while it ran, `during ROW to next` the two together.
@@ -287,7 +287,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   The other way round, which of them was running at a time: `first(ジョブ at 時刻)` (of a pivot's rows too,
   `first(稼働 at 途絶.前)`).
   **What only begins is a row until the next**: `end next` in place of `end 終了 = …`, for a writer that says each
-  start on a line (`start 開始 = 内容 starts "Studio version:"`): a row for each start, and every line after the
+  start on a line (`start 開始 = 内容 starts "Designer version:"`): a row for each start, and every line after the
   first start is of one of them (with `by 発信`, each writer's starts apart: a row lasts until that writer starts again).
   **A silence is a row too**: `gap 前 to 後 over usual` under a pair, in place of `start` and `end`, is a row for
   each row after which its writer (`by`) wrote nothing for long against how often it writes, with when it wrote

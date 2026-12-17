@@ -918,7 +918,7 @@ public static partial class BookParser
                 // `use "共通/uipath.soro"`: the tables, values, checks… of another book, as if written here (read where the
                 // line stands: BookParser.Read). DESIGN.md §11.232.
                 case "use":
-                    if (UseOf(s.Text) == null) throw new SyntaxException("write the book to use in quotes: use \"common/uipath.soro\" (its path from this book's folder)");
+                    if (UseOf(s.Text) == null) throw new SyntaxException("write the book to use in quotes: use \"common/acme.soro\" (its path from this book's folder)");
                     if (_home == null) book.Uses.Add((UseOf(s.Text)!, s));
                     return null;
 

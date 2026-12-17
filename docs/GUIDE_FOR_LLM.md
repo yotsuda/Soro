@@ -78,7 +78,7 @@ comment.
 ## 3. Lines
 
 Every line a book has, a line each. What a line says at length is in the part named after it
-(3.1 to 3.9, below the two tables).
+(3.1 to 3.11, below the two tables).
 
 At the left edge:
 
@@ -103,13 +103,15 @@ At the left edge:
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
-| `use "common/uipath.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
+| `use "common/acme.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
 | `zone +09:00` | the zone the times are told in: those written without one are of it, those written with another are moved to it: 3.3 |
 | `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
 | `readonly` | no cell is changed from the preview (under a table: that table's) |
 | `places NAME N`, `sig NAME N` | a value shown with N places after the point, or N significant figures (`sig g 4`: 9.794 m/s²). Under a table or a pivot, of its columns (`places T 3`: 0.900 s; `sig 濃度 3`: 52.1, 5.21, 0.0350). Shown so, calculated as it is; to Excel as its number format |
 | `solve NAME` | values to be found, by soro_solve: section 7 |
 | `scenario NAME`, `test WORDS` | the book with other values; what it must come to: section 8 |
+| `holidays TABLE`, `weekend sat, sun` | the days off that working days are counted by: section 4 |
+| `colors NAME`, `style NAME` | the look of the charts: section 6 |
 
 Under `table`:
 
@@ -125,15 +127,16 @@ Under `table`:
 | `show A, B*, *` | the columns shown, in this order (`*`: any letters; alone, all the others). Under a pivot too |
 | `hide A, B*` | columns not shown (with `show`: taken from what it gives). Under a pivot too |
 | `where`, `sort`, `top`, `join` | which rows, in what order, beside which: 3.4 |
-| `format`, `pattern`, `lines`, `rest`, `day`, `widths`, `names` | how a file of text is read: 3.1, 3.2 |
+| `names`, `widths`, `range`, `each` | how a file is read: 3.1 |
+| `format`, `pattern`, `lines`, `rest`, `day`, `level`, `start`, `find`, `end` | how a log written as text is read: 3.2 |
+| `zone +09:00`, `time COLUMN` | the zone of its times (3.3); the column it goes by time with, where it is not the first of times (3.6) |
+| `around MOMENTS within 30s` | of its rows, those about the moments: 3.4 |
 | `mask COLUMN`, `mask secrets` | kept out of whatever is shown: 3.7 |
 | `stripes blue` | the shade of every other row in the preview: gray, blue, green, orange, violet or off. Under a view too, not a pivot |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
 | `note TEXT` | what the table is; indented under a `col`, what the column is |
 
 - A column shown or hidden is still calculated with.
-- A condition as a column: `col RobotJS接続失敗 = (元 = "robot" and 例外 has "Connect timed out")`.
-  Without the parentheses it is read the same (the first `=` names the column); they are for the reader.
 
 ### 3.1 Files
 
@@ -143,7 +146,7 @@ Under `table`:
 | a CSV file without a line of names | `names A, B, C` under it: the first line is then a row |
 | a CSV file whose names a formula cannot write (`長さ(cm)`, `unit price`) | `col 長さ from "長さ(cm)" : cm` under it, a line for each such column (not `names`: the first line stays the names) |
 | several with the same header | `from runs/*.csv`, or a list (`from A.csv, B.csv`: in that order) |
-| files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"` (each zip of the folder); a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named by their place in the archive (`case.zip/logs/Robot.log:120`) |
+| files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"` (each zip of the folder); a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named by their place in the archive (`case.zip/logs/Agent.log:120`) |
 | a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "成績.xlsx/課題1"`, `from "提出/*/成績.xlsx/課題1"` (`folder(2)` says whose); a workbook of one sheet, `from 成績.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last that holds anything): needed when a title stands over the table, which is refused, and for leaving a row of totals out. A cell is what Excel shows (a formula its value; dates, times and `%` by the cell's format; `#DIV/0!` as written). Rows are named by their row of the sheet (`課題1:7`). Read only; `soro_inspectFile` on the workbook writes the `range` |
 | all the files a pattern finds but for some | `from "*.txt" except "cef_log*", "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which) |
 | rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array, the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). Rows are named by file line (`log.jsonl:53`). Read only |
@@ -160,19 +163,20 @@ Under `table`:
   under it.
 - **`folder "C:/Data/Logs"`** at the margin, once: the folder every `from` that is not a whole path
   is found in. A place every PC has in its user's own folder is written so:
-  `folder "%LOCALAPPDATA%/UiPath/Logs"` or `~/…` (any variable of the environment, in a `from` too),
+  `folder "%LOCALAPPDATA%/Acme/Logs"` or `~/…` (any variable of the environment, in a `from` too),
   and the book reads the same files on another's PC.
 - **Two folders or more, each by a name**: `folder inf "C:/Windows/INF"` and
   `folder steinberg "%APPDATA%/Steinberg"` at the margin, and a table says which its files are in,
   `table am from steinberg "Activation Manager/Logs/*.txt"` (the name, then the path in quotes).
-  The `folder` without a name stays the one for paths that say none.
-- **`use "../common/uipath.soro"`** (from this book's folder): that book's tables, values, checks and
+  The `folder` without a name stays the one for paths that say none (and a named folder that is no
+  whole path is found in it).
+- **`use "../common/acme.soro"`** (from this book's folder): that book's tables, values, checks and
   marks are this one's too, read where the line stands (not its pages, scenarios, tests, solves). Its
-  files are found from where it is; but a folder it names (`from logs "Robot*.log"`), and its `zone`,
+  files are found from where it is; but a folder it names (`from logs "Agent*.log"`), and its `zone`,
   `times`, `spans`, are this book's when this book says them: a case is `use "…"`, `folder logs
   "Logs"` and a page. A name both write is SR202; its findings are said at the `use` line
-  (`uipath.soro:12: …`). Change it in its own file (the preview and `soro_solve` do not).
-- **`table helm? from logs "Helm/*.log"`**: files that may not be there (a kind of log a case has not).
+  (`acme.soro:12: …`). Change it in its own file (the preview and `soro_solve` do not).
+- **`table tray? from logs "Tray/*.log"`**: files that may not be there (a kind of log a case has not).
   The table is of no rows then, its columns those its lines name (a `format`'s, each `col NAME : TYPE`).
   Without the `?`, no file found is an error (SR222).
 - **A space written in the book finds any kind of space** the data writes (a no-break space,
@@ -183,7 +187,7 @@ Under `table`:
   lines or cells of a file hold such a space.
 - **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `series()` (the
   log it is one of: without the day or number of a log written in turn, `setupapi.dev` of
-  `setupapi.dev.20260911_102534.log`, `Robot` of `Robot0.log`: one writer), `ext()`, `path()`,
+  `setupapi.dev.20260911_102534.log`, `Agent` of `Agent0.log`: one writer), `ext()`, `path()`,
   `folder()` and `folderPath()` (`folder(2)`: one up), `line()`, `lineCount()` (its line and those
   under it: `sum(lineCount())` of a group is how much of a log it takes), `source()` (in a table of
   several sources).
@@ -191,7 +195,7 @@ Under `table`:
   that column (`=B4*2+$B$2`; a formula filled down is as it stands in that cell), empty where the
   cell was typed. `col 手書き = formula(二倍) is empty` and `check not 手書き` under the table name
   the rows where a number was typed over a column of formulas. Written to Excel as values.
-- **The day a file is of**: `fileDate()` is the day its name says (`2025-11-30_Orch1.log`,
+- **The day a file is of**: `fileDate()` is the day its name says (`2025-11-30_Server1.log`,
   `20251130.log`, or a folder's name); `datetime(fileDate(), 時刻)` a time of day on that day.
   `asof()`: when the files the book reads were last written (`{{ asof() }}` on a page).
 - Read only: `soro_editRows` does not write to such a file.
@@ -292,8 +296,9 @@ table 節 from "setupapi*.log"
 - `[{操作}]?`: a tag some lines write and others do not, empty where a line does not. One `[{…}]?`
   for each tag: there is no `[{タグ}]*` for a run of them. `soro_inspectFile` says how many [tags]
   the lines write, and what those it names by their place hold. A tag by how it begins:
-  `[robot-request-id={要求ID}]?` reads a tag that begins so, and leaves another at its place to
-  what comes after. Round brackets too, `({コード})?`
+  `[request-id={要求ID}]?` reads a tag that begins so, and leaves another at its place to
+  what comes after (a `[{操作}]?` written before it takes whatever tag stands there, this one too:
+  the tag by how it begins goes first). Round brackets too, `({コード})?`
   (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
   line writes, the `?` says some lines do not write them.
 - A `datetime` takes the zone written after it, a blank between or none (`+09:00`, `Z`, `UTC`).
@@ -314,22 +319,22 @@ last column: `soro_inspectFile` says which).
 start with a time, not the bodies of answers between them). Never where the lines under a row are
 what it says.
 
-**The order of the rows** of a pattern's files (`Robot*.log`): by time. Files written over the same
-hours (`…Studio.log` and `…Studio.Project.log` of a day) are put together by their times, each file's
+**The order of the rows** of a pattern's files (`Agent*.log`): by time. Files written over the same
+hours (`…Designer.log` and `…Designer.Project.log` of a day) are put together by their times, each file's
 own order kept, and `first`, `last`, `after`, `prev`, `next` go by that order: nothing to write.
 Files named one by one (`from a.log, b.log`) are read in the order written, as the book says; where
 that is not the order of time, SR261 says so, and what to write.
 
 What `shape(内容)` takes out (3.8): a path in quotes is `'<path>'` (not an address, `'https://…'`); each run of
 digits is made 9 (but a short one straight after a letter, part of a name: `Win32`, `x64`, `v1`; and a code,
-capitals then at most five digits: `NU1801`, `CS0246`), each GUID `<guid>`, a number in hex (`0x80004005`, a
+capitals then at most five digits: `NU1801`, `CS0246`; and the three digits of an answer of HTTP, after `status`, `response`, `HTTP` or `code`: `response 429`), each GUID `<guid>`, a number in hex (`0x80004005`, a
 trace's id) `<hex>`, what a URL asks after `?` `?…`. `shape(内容, "Status:\d+")` keeps what the pattern finds as it is.
 
 | finding | what it says |
 |---|---|
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
 | SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows. Of sections: lines that begin as a section does and its `start` does not read |
-| SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours, or one file that is not in order |
+| SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours (rows out of order within one file, as its writer wrote them, are not told) |
 | SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
 | SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
 | SR267 | a column of `match`, `matchAll`, `matchCount` that finds nothing on any row: the pattern is wrong more often than the data has nothing (a `\\w` in it is named: a text of Soro is as written, one `\`) |
@@ -354,7 +359,7 @@ table 全体 from app, db.csv as db
   for those sources.
 - One formula for most of them on the `col` line, lines only for the others: `col 重さ =
   upper(重さ)` (a formula that reads the column's own name reads each source's).
-- `col 版?`: the sources' own column, empty in those that have none. A source added later needs no
+- `col 版?`: the sources' own column, empty in those that have none (one of them at least has it). A source added later needs no
   line. A type on the line (`col 額? : 円`) is that of each source's column.
 - A column all have by one name is there without a word (`hide` it when a column made from it says
   it better).
@@ -365,7 +370,8 @@ table 全体 from app, db.csv as db
   it as it is read. **Say it at the margin whenever the files of a book write more than one zone**
   (a log in `+09:00`, another in `Z`): without it each time is read as its own clock shows it, and
   a row of one table held against the rows of another (`after`, `before`, `around`, a comparison,
-  a difference) is hours from the moment it is. That is told (SR228), not put right. In a table of
+  a difference) is hours from the moment it is. That is told (SR228), not put right; so is a table
+  that writes a zone beside one that writes none (whether they are of one clock is not known). In a table of
   several sources, when the zone of each is known (written with the time, or said so), their times are moved to stand in one zone even so:
   the table's (`zone +09:00` under it), else the book's, else its first source's. A source whose
   zone is not known is not moved, and is told: say its zone under its table.
@@ -441,9 +447,9 @@ number, a time or a length copied from a table.
 | the largest, the first few | `sort 金額 desc` and `top 5` after it, as under a table |
 | groups | `{{ 全体 show 件数 = count() by 発信 having 件数 > 1000 }}` |
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
-| the marked rows, with those about them | `{{ robot show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
-| where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`); in a condition too, `where at = "Robot.log:75177"` |
-| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds whatever the data are or of logs that are not there (SR275, SR284): put those right before the page is sent. With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (by its name alone: not by its label) |
+| the marked rows, with those about them | `{{ agent show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
+| where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Agent.log:75177`); in a condition too, `where at = "Agent.log:75177"` |
+| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds by how it is written, whatever the data are (nothing counted after the last row of its own kind: SR275), or is of logs that are not there (SR284): put those right before the page is sent. With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (by its name alone: not by its label) |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
@@ -480,20 +486,17 @@ number, a time or a length copied from a table.
 A condition is said with `where`, as every condition of a table is: `mark where 重さ = "Error"`.
 `mark 重さ = "Error"` names a row `重さ` at the margin, and under a table is refused.
 
-- **By a name**: `mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 =
-  first(全体 where 内容 has "RegisterListenerPort timed out")`. The name is a value that is that row
+- **By a name**: `mark 最後の心拍 = 全体["internal/Agent0.log:37245"]`, `mark 起動失敗 =
+  first(全体 where 内容 has "ListenerPort timed out")`. The name is a value that is that row
   (`{{ 最後の心拍.時刻 }}` at `{{ 最後の心拍.at }}` in a page), and the row is marked: the page and
   the ★ are of one row. One that finds no row is said (SR254); what is no row is a `value` (SR281).
 - **By a place**: a file of a name the book reads in more than one folder by as much of its path
-  as tells it (`mark at internal/Robot.log:120`; a name that is more than one file is told, SR235).
-  A place with a blank in its path is in quotes: `mark at "OneDrive - UiPath/Robot.log:120"`. A
+  as tells it (`mark at internal/Agent.log:120`; a name that is more than one file is told, SR235).
+  A place with a blank in its path is in quotes: `mark at "OneDrive - Acme/Agent.log:120"`. A
   place that marks no row is told (SR254).
 - A row a `mark at` names has ★ before it, one only a condition marks `*`. A row may be both.
-- `A has "text"`: the text holds it somewhere, large and small letters alike (a part of a word too,
-  unlike KQL's `has`), but a number at its end as one of its own, no digit or letter a–z beside it: `has "429"` is not in `14290ms` nor in an id `c429c9`, `has "exit code 1"`
-  not in `exit code 1073807364` (`starts`, `ends` alike). `has word "x"`: no letter beside a word either. A list always says which of it:
-  `has any ("a", "b")`, `has all ("a", "b")`; `not has any ("a", "b")` is none of them. A list alone,
-  `has ("a", "b")`, is refused.
+- `A has "text"`, `has any (…)`, `has all (…)`, `has word "x"`, `starts`, `ends`: section 4 (a
+  number is found as a number of its own: `has "429"` is not in `14290ms`).
 - **On one line**: `内容 line has all ("DEV_7D67", "CM_PROB_FAILED_START")` holds where one line of
   the text holds them all. Of a text of many lines (a section of a log, a stack trace) `has all`
   holds where each is on a line of its own, which is another thing: a device named on one line and
@@ -520,8 +523,8 @@ Of a few marks or moments, the rows of each come under it.
 
 - `mask secrets` (at the margin, for the whole book; or under a table): what looks like a secret (a
   JWT, `Bearer …`, `password=…`, an AWS key) becomes `‹secret›`. Which rows hold one: `secret(TEXT)`,
-  the kind of secret a text seems to hold (`a JWT`), empty where none: `TABLE where secret(内容) !=
-  empty`, `count(…)`, `first(…)` for a mark of the row. Never the secret itself.
+  the kind of secret a text seems to hold (`a JWT`), empty where none: `TABLE where secret(内容) is
+  not empty`, `count(…)`, `first(…)` for a mark of the row. Never the secret itself.
 - `mask COLUMN` (under a table): the column becomes `‹masked›`.
 - Kept out of whatever is shown: the report, the answers of the tools, `explain`, findings, quoted
   values and tables, charts, the preview. A table made from it masks the same, and a `value` or an
@@ -549,8 +552,8 @@ Of a few marks or moments, the rows of each come under it.
 | `exception(t)`, `exceptionType(t)` | the first exception a text names, with what it says on its line, `System.TimeoutException: Connect timed out` (an assembly by its name, no `Version=…`); and alone, `System.TimeoutException` |
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); what is said of its rows before the comma: `percentile(c where … by …, 95%)` |
-| `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps, in the table's own order (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`); by a column it is `smallest`, `largest`, and no `sort` here |
-| `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME "…" all(稼働 where 発信 = "x", any(全体 where 元 = "studio" before this.開始 within 1min))` (`this` is the row of 稼働 gone over). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says for how many rows, and where the first is (`✗ (not so of 2 rows, the first at app.log:4)`). Not `内容 has any (…)`, which is of texts |
+| `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps, in the table's own order (`first(agent where 版 = "25.10.20.0").時刻`, `.at`, `.time`); by a column it is `smallest`, `largest`, and no `sort` here |
+| `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME "…" all(稼働 where 発信 = "x", any(全体 where 元 = "designer" before this.開始 within 1min))` (`this` is the row of 稼働 gone over). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says for how many rows, and where the first is (`✗ (not so of 2 rows, the first at app.log:4)`). Not `内容 has any (…)`, which is of texts |
 | `largest(TABLE where …, 所要)`, `smallest(TABLE, 所要)` | the row whose column is the largest (the smallest): "the one that took longest", named by what it is, not by a day written by hand |
 | `changed(版 by 発信)` | whether the value is another than on the row before that has one (of the same 発信): the rows a version, a state changes at. The first row with a value is no change |
 | `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |
@@ -559,7 +562,7 @@ Of a few marks or moments, the rows of each come under it.
 | `next(c)`, `prev(c)` | the row after this one, and before (`next(時刻 by スレッド)`: of the same thread; empty at the end) |
 | `timespan(t)`, `250ms` | a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time |
 
-- An empty cell gives an empty one. An empty cell `= ""`.
+- An empty cell gives an empty one. An empty cell of a column of texts `= ""`.
 - A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00`.
 - **Empty cells**: a row whose cell is empty is not chosen by `where` or `mark` (no error); beside
   `or` and `and` the other side decides where it can (`状態 >= 400 or 内容 has "ERROR"` takes a row
@@ -572,8 +575,8 @@ Of a few marks or moments, the rows of each come under it.
 pair ジョブ from 実行
   by jobId
   time timeStamp
-  start 開始 = initiatedBy is not empty
-  end 終了 = totalExecutionTimeInSeconds is not empty
+  start 開始 = startedBy is not empty
+  end 終了 = elapsedSeconds is not empty
   col 所要 = 終了 - 開始
 ```
 
@@ -581,7 +584,7 @@ pair ジョブ from 実行
 |---|---|
 | `start 開始 = CONDITION` | the rows that begin; the column holds their time |
 | `end 終了 = CONDITION` | the rows that end; the column holds the time of the one that ends the row, empty where none does |
-| `end next` | in place of `end NAME = …`: no row ends one, and each lasts until the next of its `by` begins. The runs of a writer that says when it starts (a line of its version), a row each: `start 開始 = 内容 starts "Studio version:"`, `end next` |
+| `end next` | in place of `end NAME = …`: no row ends one, and each lasts until the next of its `by` begins. The runs of a writer that says when it starts (a line of its version), a row each: `start 開始 = 内容 starts "Designer version:"`, `end next` |
 | `by COLUMN, …` | what the two have alike (a job's id). Left out: the next row that ends |
 | `time COLUMN` | the column of times, where the source's `format` names none as `{…:datetime}` (rows of JSON, a CSV file) |
 | `gap 前 to 後 over usual` | in place of `start` and `end`: the silences of each `by`, a row each. A row for each row after which its `by` wrote nothing for long: `前` holds its time, `後` the time of the next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and a minute at least, of a `by` of 20 rows or more (what `TABLE overview` lists as silences); `over 10min`: a length |
@@ -593,7 +596,7 @@ pair ジョブ from 実行
 - `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
 - The name of an end is its row: its time as a value, and after a point a column of that row,
   anywhere in the book. `終了.message`, `終了.at` are of the row that ends it (empty where none
-  does): `col 秒 = 終了.totalExecutionTimeInSeconds`, `{{ ジョブ["a1"].終了.at }}`,
+  does): `col 秒 = 終了.elapsedSeconds`, `{{ first(ジョブ where jobId = "a1").終了.at }}`,
   `first(ジョブ at this.時刻).終了.message`. `開始.COLUMN` is of the row that begins it, the pair's
   own row. (A part of the time goes first: `終了.date`.)
 - Ends with nothing begun before them are in no row, and are counted (SR262).
@@ -641,33 +644,41 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 
 | written | the rows |
 |---|---|
-| `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
+| `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(T.ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
 | `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
 | `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins: what came after a job ended, before the next (`during ROW to next`: from its start, ended or not) |
 | `first(稼働 at 途絶.前)`, `count(ジョブ at this.時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
-| `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes, and `全体 around Robot0.log:37245 within 30s` |
+| `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `agent show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Agent0.log:37245"`; in a question without the quotes, and `全体 around Agent0.log:37245 within 30s` |
 
-- Runs: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
-  pass without a row; `gap usual`: where long against how often they are written (as a pair's `gap … over usual`). `runStart(時刻 gap usual)`, `runEnd(…)`: whether the row is the first, the last of its run (`where …`: of those rows alone; `by 発信`: the rows of each writer apart; beside
-  other keys, `by 発信, 区間 = runs(…)` in a question or `rows 発信, 区間 = runs(…)` of a pivot, of each
-  of their groups: each writer's runs. The runs of every row, split by writer, are a column of the
-  table, `col 区間 = runs(時刻 gap 10min)`, which is of all its rows, then `rows 区間, 発信`). The
-  times a service ran, as values: a pivot `where 発信 = "Svc"` of `rows runs(時刻 gap usual)` with
-  `col 開始 = min(時刻)`, `col 終了 = max(時刻)` (a pivot's `where` is of the windows of its `rows` too:
-  the runs of Svc's rows, not of every row; so is the `where` of a question, `全体 show min(時刻) where … by
-  区間 = runs(時刻 gap 10min)`). The times it was down, between them, in the same pivot: `col 止まった =
-  prev(終了)` (the run before's end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by
-  発信)`), `col 前の区間から = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it wrote and how long it had not (which is "down" only of what writes all the while it runs). Whether a row falls in one of
-  them: `any(稼働 at this.時刻)`. One thing a
-  log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 = runs(時刻 gap
-  1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
+- **Runs**: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
+  pass without a row; `gap usual`: where long against how often they are written (as a pair's `gap … over
+  usual`). `runStart(時刻 gap usual)`, `runEnd(…)`: whether the row is the first, the last of its run.
+  - Between the brackets, after the `gap`: `where …`, of those rows alone; `by 発信`, the rows of each
+    writer apart (`runs(時刻 gap 5min where 発信 = "A")`, `runs(時刻 gap usual by 発信)`).
+  - Each writer's runs, beside other keys: `by 発信, 区間 = runs(…)` in a question, `rows 発信, 区間 = runs(…)`
+    of a pivot (of each of their groups). The runs of every row, split by writer afterwards: a column of
+    the table, `col 区間 = runs(時刻 gap 10min)`, which is of all its rows, then `rows 区間, 発信`.
+  - The times a service ran, as values: a pivot `where 発信 = "Svc"` of `rows runs(時刻 gap usual)` with
+    `col 開始 = min(時刻)`, `col 終了 = max(時刻)`. A pivot's `where` is of the windows of its `rows` too (the
+    runs of Svc's rows, not of every row); so is the `where` of a question, `全体 show min(時刻) where … by
+    区間 = runs(時刻 gap 10min)`.
+  - The times it was down, between them, in the same pivot: `col 止まった = prev(終了)` (the run before's
+    end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by 発信)`), `col 前の区間から = 開始 -
+    prev(終了)` (empty for the first). `{{ 稼働 }}` in a page says when it wrote and how long it had not
+    (which is "down" only of what writes all the while it runs). Whether a row falls in one of them:
+    `any(稼働 at this.時刻)`.
+  - One thing a log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 =
+    runs(時刻 gap 1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
 
 ## 4. Types and expressions
 
-Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`. **How a column of a file writes its times, when otherwise, after the type**, as a `format` says it after `datetime` and `datetime(t, "…")` takes it: in quotes, `col 日時 : datetime "M/d/yyyy h:mm:ss tt"` (`12/17/2026 9:05:00 AM`; days, `col 日 : date "dd.MM.yyyy"`), the column itself then a time, no second column made of it; of numbers counted from 1970-01-01 00:00 UTC, Unix time, `datetime unixms` for milliseconds and `datetime unix` for seconds: `col timestamp : datetime unixms`, told by the clock of the book's `zone`, UTC's when none is said. `soro_inspectFile` writes these lines), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `日付.yearMonth` makes, while `日付.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
+Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, or as a log writes it, `2027-01-31T10:24:19.09+09:00`), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `日付.yearMonth` makes, while `日付.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
 any name), or the name of a table with one key column (the cell then names a row of it). A column
-without a type takes the narrowest one all its cells fit.
+without a type takes the narrowest one all its cells fit (a number, a date, a time, a month, else
+text: cells written `10%` or `0:01:30` are a share and a length of time only when the column is typed, `: %`, `: timespan`).
+
+- **A column of a file that writes its times another way** says how after the type, in quotes, as a `format` says it after `datetime` and `datetime(t, "…")` takes it: `col 日時 : datetime "M/d/yyyy h:mm:ss tt"` (`12/17/2026 9:05:00 AM`; days, `col 日 : date "dd.MM.yyyy"`): the column itself is then a time, no second column made of it. Numbers counted from 1970-01-01 00:00 UTC (Unix time): `col timestamp : datetime unixms` (milliseconds; `datetime unix`: seconds), told by the clock of the book's `zone`, UTC's when none is said. `soro_inspectFile` writes these lines.
 
 - Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
   `80000円/人日`, `10%`. **No commas in numbers.**
@@ -676,17 +687,15 @@ without a type takes the narrowest one all its cells fit.
 - Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=` and `is empty`, `+ -`, `* /`.
 - Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
   expressions, so `予算表[月, 科目].予算` works too; a pivot's row alike, of its `rows`, a calculated one too:
-  `サービス稼働["UiPath.Service.UserHost", "25.10.19.0"].最初`; `稼働[1].終了`, the first run), `COLUMN.COLUMN`
-  (from a column typed as a table to a column of the row it names). In a text, a time short: `{{ text(稼働[1].終了,
-  "MM-dd HH:mm") }}`; a length of time in words: `{{ text(稼働[2].開始 - 稼働[1].終了, "d日h時間") }}` (6日14時間 for 6 days 13:56: to the nearest of the smallest part written, as a quote says a length; `"d日h時間m分"` for 6日13時間56分). The words every quoted length is said with, once for the book: `spans "d日h時間m分s秒"` at the margin (then `{{ 所要 }}` is 5分24秒, its two largest parts).
-- A column the file names in a way a formula cannot write (a unit in its name, a blank, a digit first: `長さ(cm)`, `unit price`, `1回目`) is given a name under its table, and its type after it: `col 長さ from "長さ(cm)" : cm`, `col 単価 from "unit price"`. The file keeps its own names; everything in the book writes 長さ. `soro_inspectFile` writes these lines in its start.
-- Functions: `if(c, a, b)`, and with more ways a condition and its value each, the last what is left: `if(level has "err", "Error", level has "warn", "Warn", level)`; `round(n, digits)`, `floor(n, step)` (the multiple of the step at or below it: `floor(長さ, 10cm)`, `floor(所要, 100ms)`; of a time, the start of its slot counted from midnight: `floor(時刻, 5min)`, a step a day is a whole number of), `ceil(n, step)` up (`ceil(数量, 12個)`), `round(n, step)` the nearest (`round(金額, 100円)`: a step has a unit or is a length; a plain number is digits), `abs(n)`, `mod(n, by)` (what is left of n divided: `mod(17, 5)` is 2; of the sign of `by`, as Excel's MOD). A calculator's: `sqrt(x)` (its unit halved: the root of m2 is m), `x ^ 2` and `x ^ 0.5` (a power: before `*` and `/`, and `-x ^ 2` is -(x ^ 2)), `pi()`, `exp(x)`, `ln(x)`, `log10(x)`: `value g = 4 * pi() ^ 2 / 傾き`, `value 相関係数 = 共分散 / sqrt(var(t.x) * var(t.y))`. (A number is shown with four digits after the point, and with more where four would say another number: 0.00014, 0.99996. `text(x, "0.000")` says how many.) A number counted from 1970 made a time in a formula: `datetime(n, "unixms")`, `datetime(n, "unix")` (a column of a file is typed instead, `: datetime unixms`).
-- Texts within a text, large and small letters alike: `内容 has "timeout"`, `内容 starts "Started "`, `内容 ends ".dll"`, each with `not` (`内容 not has "Heartbeat"`), and of several in parentheses, saying which (`any`, `all`), `内容 has any ("timed out", "refused")`, `内容 not has any ("Heartbeat", "Connect timed out")` (none of them). The 内容 of a log holds the lines under its row too (a stack trace, the body of an answer): `内容 has "429"` finds those whose trace says it as well; `firstLine(内容) has "429"` the row's own line alone. A short word as a word of its own, not inside another: `内容 has word "id"` (a number is one with `has` alone).
+  `サービス稼働["Acme.Service.Host", "25.10.19.0"].最初`; `稼働[1].終了`, the first run), `COLUMN.COLUMN`
+  (from a column typed as a table to a column of the row it names). How a time and a length of time are said in a text: 3.5.
+- Functions: `if(c, a, b)`, and with more ways a condition and its value each, the last what is left: `if(level has "err", "Error", level has "warn", "Warn", level)`; `round(n, digits)`, `floor(n, step)` (the multiple of the step at or below it: `floor(長さ, 10cm)`, `floor(所要, 100ms)`; of a time, the start of its slot counted from midnight: `floor(時刻, 5min)`, a step a day is a whole number of), `ceil(n, step)` up (`ceil(数量, 12個)`), `round(n, step)` the nearest (`round(金額, 100円)`: a step has a unit or is a length; a plain number is digits), `abs(n)`, `mod(n, by)` (what is left of n divided: `mod(17, 5)` is 2; of the sign of `by`, as Excel's MOD). A calculator's: `sqrt(x)` (its unit halved: the root of m2 is m), `x ^ 2` and `x ^ 0.5` (a power: before `*` and `/`, and `-x ^ 2` is -(x ^ 2)), `pi()`, `exp(x)`, `ln(x)`, `log10(x)`: `value g = 4 * pi() ^ 2 / 傾き`, `value 相関係数 = 共分散 / sqrt(var(t.x) * var(t.y))`. (A number is shown rounded: in a book four digits after the point, more of a small one or one near another, 0.00014, 0.99996; the answer to a formula asked alone, ten significant digits. `text(x, "0.000")` says how many.) A number counted from 1970 made a time in a formula: `datetime(n, "unixms")`, `datetime(n, "unix")` (a column of a file is typed instead, `: datetime unixms`).
+- Texts within a text, large and small letters alike: `内容 has "timeout"`, `内容 starts "Started "`, `内容 ends ".dll"`, each with `not` (`内容 not has "Heartbeat"`). `has` finds a part of a word too (unlike KQL's `has`), but a number as one of its own, no digit or letter a–z beside it: `has "429"` is not in `14290ms` nor in an id `c429c9`, `has "exit code 1"` not in `exit code 1073807364` (`starts`, `ends` alike). A short word as a word of its own, no letter beside it: `内容 has word "id"`. Of several, in parentheses, saying which: `内容 has any ("timed out", "refused")`, `has all ("a", "b")`, `内容 not has any ("Heartbeat", "Connect timed out")` (none of them); a list alone, `has ("a", "b")`, is refused. The 内容 of a log holds the lines under its row too (a stack trace, the body of an answer): `内容 has "429"` finds those whose trace says it as well; `firstLine(内容) has "429"` the row's own line alone.
 - One of several: `重さ in ("Error", "Warn")`, `重さ not in ("Info")` (as SQL). Levels are texts:
   Warn and above is `重さ >= "Warn"`: two levels are compared by how grave they are (Trace, Debug, Info, Warn, Error, Fatal), not by their letters, and are listed so (`across 重さ`, `sort 重さ desc`, `max(重さ)`: the gravest). The level as `level()` writes it, in quotes: `"Warn"`, not `"WARNING"` (said) nor a bare `Warn`.
-- One row of a table, in its order: `first(全体 where 内容 has "UserHost.dll")`, `last(…)`; of the rows after or before a row or a time, by the table's time: `first(全体 where 重さ >= "Error" after 印)`, `last(実行 before this.開始)` (what came next, what came last before: `first(… after 印).時刻 - 印.時刻` is how long after); `after this.開始 within 2min`: no later than that, so what is far and has nothing to do with it is not taken (none found: empty, and so is how long until it). A column holds such a row, found once: `col 次 = first(全体 where 重さ >= "Error" after this.時刻 within 2min)`, then `次.時刻 - 時刻`, `次.内容`, `次.at` (the grid shows where it is written); a column of it after a point, and `.at` where it is written: `{{ text(first(全体 where 重さ = "Error").時刻, "HH:mm:ss") }}` at `{{ first(全体 where 重さ = "Error").at }}`; two of them less one another, how long between. A `mark` gives such a row a name, and its columns are taken from it: `mark 停止 = last(robot where 発信 = "UiPath.Service.UserHost" and 時刻 < 2026-12-05 00:00:00)`, then `{{ 停止.時刻 }}` at `{{ 停止.at }}`. A finding quotes a row so, not by hand. Empty when no row holds it. The row that holds what this row holds, `by` after the conditions: `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (of the rows whose アプリID is this row's: the name an id goes by, from the line that says it; of this table or another). Within the `where`, a name alone is a column of the row looked at, and the row asking is `this.` (below), so a name held against itself (`アプリID = アプリID`) is refused, with the `by` that was meant. (With a column in place of the table, `first(版)`, it is an aggregate: the first value of the rows, below.)
-- A condition said once, used again: a column of true and false, `col Robotタイムアウト = 元 = "robot" and 例外 = "System.TimeoutException"`, then `count(全体 where Robotタイムアウト)`, `pivot … where Robotタイムアウト`, `{{ 全体 where Robotタイムアウト }}`.
-- Values put as others (`Information` as `INFO`): `if(重さ = "Information", "INFO", 重さ = "Warning", "WARN", 重さ)`; many, or kept: a table of the pairs and `join` on it. A name by the words a text holds (a topic of a prompt, a product of a message): a table of words and names, a row each, and the first of its rows whose word the text holds, `first(話題表 where this.入力 has 語).話題 ?? "other"`. The rows are tried in the order they are written, so the first row that fits says the name; a name of several words has a row for each:
+- One row of a table: `first(TABLE where …)`, `last(…)` in its order, `largest(TABLE where …, COLUMN)`, `smallest(…)` by a column (3.8); by the table's time, the rows after or before a row or a time, `first(全体 where 重さ >= "Error" after 印 within 2min)` (3.11). A column holds such a row, found once: `col 次 = first(全体 where 重さ >= "Error" after this.時刻 within 2min)`, then `次.時刻 - 時刻`, `次.内容`, `次.at` (where it is written); a `mark` gives one a name (3.6). A finding quotes a row so, not by hand. Empty when no row holds it. The row that holds what this row holds, `by` after the conditions: `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (of the rows whose アプリID is this row's: the name an id goes by, from the line that says it; of this table or another). Within the `where`, a name alone is a column of the row looked at, and the row asking is `this.` (below), so a name held against itself (`アプリID = アプリID`) is refused, with the `by` that was meant. (With a column in place of the table, `first(版)`, it is an aggregate: the first value of the rows, below.)
+- A condition said once, used again: a column of true and false, `col Agentタイムアウト = 元 = "agent" and 例外 = "System.TimeoutException"`, then `count(全体 where Agentタイムアウト)`, `pivot … where Agentタイムアウト`, `{{ 全体 where Agentタイムアウト }}`.
+- Values put as others (`OK` as `成功`): `if(状態 = "OK", "成功", 状態 = "NG", "失敗", 状態)` (the levels of a log, however written: `level(重さ)`); many, or kept: a table of the pairs and `join` on it. A name by the words a text holds (a topic of a prompt, a product of a message): a table of words and names, a row each, and the first of its rows whose word the text holds, `first(話題表 where this.入力 has 語).話題 ?? "other"`. The rows are tried in the order they are written, so the first row that fits says the name; a name of several words has a row for each:
   ```
   table 話題表
     col 語 : text
@@ -699,7 +708,7 @@ without a type takes the narrowest one all its cells fit.
 - Working days: `workday(日付, 3)` (as WORKDAY), `workdays(開始, 終了)` (both counted), `isWorkday(時刻)`; off are `weekend sat, sun` (so when not said) and the dates of `holidays 祝日` at the margin, none guessed.
 - Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `時刻.date = 2026-12-04`; several: `時刻.date in (2026-12-04, 2026-12-05)`; a span: `時刻 >= 2026-12-04 and 時刻 < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
 - A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
-- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, so a pivot may be named as the column it groups by). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(金額 where 月 <= this.月)` (a running total), `count(実行 where 時刻 < this.開始)`, `largest(価格表 where 下限 <= this.数量, 下限).単価`; in the time too (`after this.開始`), and the row itself, `during this`. A name alone those rows do not have is refused. Only `by` names a column of both (`by 月`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
+- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(金額 where 月 <= this.月)` (a running total), `count(実行 where 時刻 < this.開始)`, `largest(価格表 where 下限 <= this.数量, 下限).単価`; in the time too (`after this.開始`), and the row itself, `during this`. A name alone those rows do not have is refused. Only `by` names a column of both (`by 月`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
   - `avg(一回目, 二回目, 三回目)`: given two values or more, an aggregate (`sum`, `avg`, `min`, `max`, `median`,
     `stdev`, `stdevp`, `var`, `varp`, `product`, `countn`) is of those values of the row, as a calculator takes them:
     what is empty is left out (a measurement not made), and `countn(…)` says how many were there; none at all is
@@ -726,7 +735,6 @@ without a type takes the narrowest one all its cells fit.
   group, as in a table of those rows alone: `col 最長 = max(next(時刻) - 時刻)` under `rows 発信` is
   each writer's longest silence (the lines of the other writers between its own are not there). In
   what a question shows, it is of the rows its `where` keeps.
-- A time is written as a log writes it, anywhere in a formula: `if(時刻 < 2026-12-02 15:08:38, "前", "後")`.
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. A power of a unit is written
 with a digit or small, `m2` or `m²`, `m/s2` or `m/s²` (shown as m², m/s²): so no unit's name ends in a
@@ -749,8 +757,7 @@ pivot 損益 from 取引
   total cell, 粗利
 ```
 
-- `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows; of a `yearMonth`, each
-  month in between too). With two or more columns, the combinations the data has rows for are listed (in
+- `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows). With two or more columns, the combinations the data has rows for are listed (in
   reports, answers and the preview), and they are its rows wherever it is read by them (`count(PIVOT)`,
   `all(PIVOT, …)`, `min(PIVOT.n)`, a table or a pivot made from it); to see one with no rows as 0, spread a
   column with `across` (by its key it is still asked: `PIVOT["a", "x"].n` is 0). It is the key.
@@ -761,8 +768,8 @@ pivot 損益 from 取引
   than the others is not at 0 where nothing is left of it). (Of a `col`, a 0 says
   that no row was found, not that the log was being written: of a table of several sources, where one
   of them keeps fewer days than the others, say which source the column is of, at its end:
-  `col 心拍 = count(where 内容 has "HeartbeatV2") of robot` is empty before the first day `robot` has
-  a row at and after its last.)
+  `col 心拍 = count(where 内容 has "Heartbeat") of agent` is empty before the first day `agent` has
+  a row at and after its last. It does not choose the rows counted: `where` does.)
 - `across COLUMN` with `cell EXPRESSION` (the word a view spreads by, too): each value of the column becomes a column holding the cell
   expression over the rows behind it. Leave both out for a plain summary.
 - `col NAME = EXPRESSION`: one value for the row. An aggregate runs over all the rows behind the
@@ -823,7 +830,7 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   largest numbers, in the chart's order, with what the rest are ("the other 480 are 0").
 - A text quotes a chart by its name, `{{ 累計の推移 }}` on a line of its own (a page under the sentence
   the chart shows): the preview draws it there. Read back, and written out as Markdown, it is a
-  line `chart: NAME` and the numbers under it.
+  line `**chart: NAME** (line, 円)` and the numbers under it.
 
 ### 6.1 `fit`: a straight line through the rows
 
@@ -856,7 +863,8 @@ check 直線.r > 0.999
   `weight 1 / (誤差 * 誤差)`), `by COLUMN` (a line for each value: `装置別["A"].slope`, and on a row
   `装置別[装置].xAt(吸光度)` reads the line of that row's own value).
 - A row whose x or y is empty is left out, and counted: `.skipped`, and `(…, 1 skipped)` in the line
-  in words; `check 直線.skipped = 0` says none may be. A measurement that is wrong is left out of what
+  in words; `check 直線.skipped = 0` says none may be. (A `y` that is a formula of an empty cell,
+  `y T ^ 2`, is SR301 as anywhere, not empty: `if(T is empty, empty, T ^ 2)`.) A measurement that is wrong is left out of what
   makes y (`col 使う二回目 = if(数え間違い, empty, 二回目)`), or its row with `where`: say why in a
   text.
 - One row, every x the same, no row at all: there is no line, SR308 at the fit, and what reads it is
@@ -893,14 +901,15 @@ solve 配分
 - `maximize FORMULA` or `minimize FORMULA`: one of them, or neither (then values that meet the
   conditions are found: `subject to 利益 = 0円` is "what makes the profit nothing").
 - `subject to CONDITION`: a condition, `A <= B`, `A >= B` or `A = B`, with units as anywhere; a line for each
-  (no `subject to` alone with its conditions under it).
+  (no `subject to` alone with its conditions under it). `<` and `>` are refused: a bound is met at
+  the bound itself (of whole numbers, `x <= 4` for less than 5).
 - **A value may become anything, less than nothing too.** Say `>= 0` where that is meant; when you
   forget, the answer is `unbounded` and says so.
 - Calculating the book solves nothing: `soro_solve` does, and writes the numbers found into the
   `value` lines. `soro_readBook` shows how every solve stands with the values written (each condition
   with both its sides), so you see when data changed and a condition no longer holds.
 - Read the standing it answers with: `optimal` (the best there is: what is asked is linear in the
-  values), `found` (the conditions are met; or one value that makes one equation hold, where it is not
+  values), `as it was` (the values of the book are the answer already), `found` (the conditions are met; or one value that makes one equation hold, where it is not
   linear; `not found` where none was met in the steps taken from the book's value: write a value nearer
   to it and ask again), `infeasible` (the conditions cannot all hold: loosen one), `unbounded` (add the missing
   bound), `not linear` (values multiplied with one another, or in an `if`: Soro does not solve that;
@@ -962,11 +971,19 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 - **A lookup that finds nothing is an error** (SR310), naming the row. There is no blank and no #N/A.
 - **There is no formula for one cell.** An exception is data: a column that is usually empty, and a
   formula that prefers it: `col 単価 = 特価 ?? 役割.単価`.
-- **One name, one meaning.** A column and a `value` of one name, where a formula of the table says the name, are refused (SR203). A column may have the name of a table (a pivot ジョブ grouped by a column ジョブ): on a row the name is the row's column, and `ジョブ.秒` is the table's column where the column's value has no such part.
+- **One name, one meaning.** A column and a `value` of one name, where a formula of the table says the name, are refused (SR203). A column and a table of one name (a pivot ジョブ grouped by a column ジョブ): on a row of a table that has the column, the name is the column, and the table cannot be said there (SR209); elsewhere it is the table. Give one of them another name when both are needed.
 - **A whole column is not a value.** `明細.金額` needs an aggregate around it, or a row: `明細["設計"].金額`.
-  Of a file's table without a key, a row by its place, as `at` gives it: `全体["Robot.log:75177"].内容`.
+  Of a file's table without a key, a row by its place, as `at` gives it: `全体["Agent.log:75177"].内容`.
 
-**Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `is empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`). In `soro_query`, `by` groups (`errors show count() by file top 5`; `sort NAME desc` after it, by the names of what is shown, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. Before `by`, `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is of the rows too (the answer says it was read so), unless it adds up rows or names what is shown (`where count() > 1`: said, with the `having` to write); of the groups it is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`; in the book, the same is a pivot and a table from it with a `where`, as the answer writes them out). A list of rows is put in order by a column or by a name `show` gives a formula (`errors show file, 長 = len(msg) sort 長 desc top 5`). A cell of a log shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`内容 has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(内容)`, `shape(内容)`, `body(内容)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
+**Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `is empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`).
+
+**The order of a question** (`soro_query`, and a quote in a text):
+- `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. `sort NAME desc` after it, by the names of what is shown, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
+- Before `by`, `show` and `where` are either way round (`errors where status = 401 show count() by file`). A `where` after `by` is of the rows too (the answer says it was read so), unless it adds up rows or names what is shown (`where count() > 1`: said, with the `having` to write).
+- A condition of the groups is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`; in the book, the same is a pivot and a table from it with a `where`, as the answer writes them out).
+- A list of rows is put in order by a column or by a name `show` gives a formula (`errors show file, 長 = len(msg) sort 長 desc top 5`).
+
+**A cell of a log** shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`内容 has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(内容)`, `shape(内容)`, `body(内容)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
 
 The same mistake on every row is reported once for the column, with the first row and a count.
 A cell that only read a failed cell shows `#SR…` and is not reported again: fix the first.
