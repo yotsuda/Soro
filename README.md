@@ -384,7 +384,7 @@ what Soro calculated (it needs Excel).
 ## Documents
 
 - [docs/FEATURES.md](docs/FEATURES.md): everything the grid and the book do
-- [docs/SUPPORT_LOGS.md](docs/SUPPORT_LOGS.md): a customer's logs, from the zip to the answer (for technical support)
+- [docs/SUPPORT_LOGS.md](docs/SUPPORT_LOGS.md): a customer's logs, from the zip to the answer (for technical support; in Japanese, [docs/SUPPORT_LOGS.ja.md](docs/SUPPORT_LOGS.ja.md))
 - [docs/GUIDE_FOR_LLM.md](docs/GUIDE_FOR_LLM.md): how to write a book (the guide the MCP server gives an AI)
 - [CHANGELOG.md](CHANGELOG.md): what each version brought
 - [docs/DESIGN.md](docs/DESIGN.md): the design and why it is so (in Japanese)

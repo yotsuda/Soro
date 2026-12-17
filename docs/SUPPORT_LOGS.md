@@ -5,6 +5,8 @@ case from the first command to the page that is sent back. Everything below was 
 `soro` command line; the same book opens in VS Code (its preview shows the tables, the marks and the page), and
 an AI can write it for you ([With an AI](../README.md#with-an-ai)).
 
+(日本語: [SUPPORT_LOGS.ja.md](SUPPORT_LOGS.ja.md))
+
 The case: `case-12345.zip` holds the logs of an agent (three files, written in turn), the log of a service
 (another format, in UTC) and the machine's event log exported as CSV (Shift_JIS). The customer says the agent
 "stopped for a while in the afternoon".
