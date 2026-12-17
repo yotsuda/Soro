@@ -178,7 +178,7 @@ public sealed partial class Workbook
             if (untold) return null;
             if (p.Segs.Count > 2 && p.Segs[2] is NameSeg && HasPart(table, name)) return null;
             Flag(p, s);
-            return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
+            return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
         }
         if (_fits.ContainsKey(head)) return null;
 

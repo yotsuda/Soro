@@ -17,7 +17,7 @@ public class PairTests
         + "2026-12-01 10:03:00,a,u1,,start a third\n"
         + "2026-12-01 10:03:30,a,,9,end a\n";
 
-    const string Pair = "pair ジョブ from 実行\n  by id\n  start 開始 = S != empty\n  end 終了 = E != empty\n  col 所要 = 終了 - 開始\n";
+    const string Pair = "pair ジョブ from 実行\n  by id\n  start 開始 = S is not empty\n  end 終了 = E is not empty\n  col 所要 = 終了 - 開始\n";
 
     static Workbook Book(string under, string rows = Rows, string table = "table 実行 from ex.csv\n  col t: datetime\n")
     {
@@ -44,9 +44,9 @@ public class PairTests
         Assert.Equal(["0:00:20", "", "", "0:00:30"], Column(wb, "ジョブ", "所要"));
         // Shown: what joins, the two times, what it calculates. The other columns of the row that begins are there.
         Assert.Equal(["id", "開始", "終了", "所要"], wb.FindTable("ジョブ")!.Shown.Select(c => c.Name));
-        Assert.Matches(@"start a third\s+30\s", Asked(wb, "ジョブ show msg, 秒 = (終了 - 開始).seconds where 終了 != empty sort 秒 desc top 1"));
-        Assert.StartsWith("ジョブ: 2 of 4 rows", Asked(wb, "ジョブ where 終了 = empty"));
-        Assert.Contains("=> 0:00:25", Asked(wb, "avg(ジョブ.所要 where ジョブ.終了 != empty)"));
+        Assert.Matches(@"start a third\s+30\s", Asked(wb, "ジョブ show msg, 秒 = (終了 - 開始).seconds where 終了 is not empty sort 秒 desc top 1"));
+        Assert.StartsWith("ジョブ: 2 of 4 rows", Asked(wb, "ジョブ where 終了 is empty"));
+        Assert.Contains("=> 0:00:25", Asked(wb, "avg(ジョブ.所要 where ジョブ.終了 is not empty)"));
         // In the source the columns are not shown, and are said to be the pair's.
         Assert.Equal(["t", "id", "S", "E", "msg"], wb.FindTable("実行")!.Shown.Select(c => c.Name));
         Assert.Contains("(for pair ジョブ)", TextReport.Render(wb, 0));
@@ -69,7 +69,7 @@ public class PairTests
     public void Without_by_the_row_that_ends_is_the_next_and_the_other_lines_of_a_table_stand_under_a_pair()
     {
         // No `by`: one thing at a time, in the order of the rows.
-        var wb = Book("pair 区間 from 実行\n  start 開始 = S != empty\n  end 終了 = E != empty\n  col 所要 = 終了 - 開始\n  where id = \"a\"\n  sort 所要 desc\n  show msg, 所要\n  warn 終了 = empty or 所要 < 25s\n");
+        var wb = Book("pair 区間 from 実行\n  start 開始 = S is not empty\n  end 終了 = E is not empty\n  col 所要 = 終了 - 開始\n  where id = \"a\"\n  sort 所要 desc\n  show msg, 所要\n  warn 終了 is empty or 所要 < 25s\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (b begins after a and before a's end: a is not ended, b is ended by the next end. Then `where` keeps a's.)
         Assert.Equal(["start a third", "start a", "start a again"], Column(wb, "区間", "msg"));
@@ -79,7 +79,7 @@ public class PairTests
         // The column of times is the one a format reads as a time; a table made from the pair reads its columns.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-01 10:00:00 [INFO] start req=a\n2026-12-01 10:00:05 [INFO] end req=a\n2026-12-01 10:01:00 [INFO] start req=b\n", new UTF8Encoding(false));
-        var log = new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 要求 = match(内容, \"req=(\\w+)\")\npair 要求ごと from app\n  by 要求\n  start 開始 = 内容 starts \"start\"\n  end 終了 = 内容 starts \"end\"\n  col 所要 = 終了 - 開始\ntable 終わらない from 要求ごと\n  where 終了 = empty\n", dir);
+        var log = new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 要求 = match(内容, \"req=(\\w+)\")\npair 要求ごと from app\n  by 要求\n  start 開始 = 内容 starts \"start\"\n  end 終了 = 内容 starts \"end\"\n  col 所要 = 終了 - 開始\ntable 終わらない from 要求ごと\n  where 終了 is empty\n", dir);
         Assert.DoesNotContain(log.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["0:00:05", ""], Column(log, "要求ごと", "所要"));
         Assert.Equal(["b"], Column(log, "終わらない", "要求"));
@@ -90,18 +90,18 @@ public class PairTests
     public void What_a_pair_lacks_is_said_with_how_it_is_written()
     {
         string Said(string under, string table = "table 実行 from ex.csv\n") => string.Join(" | ", Book(under, table: table).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
-        Assert.Contains("a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION`", Said("pair ジョブ from 実行\n  by id\n  start 開始 = S != empty\n"));
+        Assert.Contains("a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION`", Said("pair ジョブ from 実行\n  by id\n  start 開始 = S is not empty\n"));
         // (A CSV file's column of times is known when it is read, not when the book is: said, where no format names it.)
         Assert.Contains("say the column of '実行' they are in, `time COLUMN`", Said(Pair));
         Assert.DoesNotContain("time COLUMN", Said(Pair + "  time t\n"));
-        Assert.Contains("write: start NAME = CONDITION", Said("pair ジョブ from 実行\n  start S != empty\n"));
+        Assert.Contains("write: start NAME = CONDITION", Said("pair ジョブ from 実行\n  start S is not empty\n"));
         Assert.Contains("a pair has one `start`", Said(Pair + "  start 別 = S = \"u2\"\n"));
         Assert.Contains("'key' does not stand under pair", Said(Pair + "  key id\n"));
         Assert.Contains("'rows' belongs under pivot", Said(Pair + "  rows id\n"));
-        Assert.Contains("'start' belongs under pair", Said("table 別 from 実行\n  start 開始 = S != empty\n"));
+        Assert.Contains("'start' belongs under pair", Said("table 別 from 実行\n  start 開始 = S is not empty\n"));
         Assert.Contains("write: pair NAME from TABLE", Said("pair ジョブ\n"));
         // A name the source has: the pair's column is its own (the source's stays what it was).
-        var same = Book("pair ジョブ from 実行\n  by id\n  start t = S != empty\n  end 終了 = E != empty\n");
+        var same = Book("pair ジョブ from 実行\n  by id\n  start t = S is not empty\n  end 終了 = E is not empty\n");
         Assert.DoesNotContain(same.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(4, same.FindTable("ジョブ")!.RowCount);
         Assert.Equal("2026-12-01 10:00:20", Cell(same, "実行", 2, "t"));

@@ -1187,7 +1187,7 @@ public static class Inspector
                     var of = shapes.Where((_, i) => has[i]).Distinct().ToList();
                     if (of.Count > 3 || shapes.Where((_, i) => !has[i]).Any(of.Contains)) continue;
                     var like = of.Select(s => data[Array.FindIndex(shapes, x => x == s)][d].Trim()).Select(t => $"\"{Workbook.WithoutSecrets(t)}\"");
-                    sb.AppendLine($"  filled on the rows whose {header[d]} is like {string.Join(" or ", like)} ({filled.Count} of {data.Count}), and on no other: those rows are `where {header[c]} != empty`, in whatever language the {header[d]} is written");
+                    sb.AppendLine($"  filled on the rows whose {header[d]} is like {string.Join(" or ", like)} ({filled.Count} of {data.Count}), and on no other: those rows are `where {header[c]} is not empty`, in whatever language the {header[d]} is written");
                     break;
                 }
             }
@@ -1265,10 +1265,10 @@ public static class Inspector
             sb.AppendLine($"pair <begun> from <name>");
             sb.AppendLine($"  by {header[joins]}");
             sb.AppendLine($"  time {header[time]}");
-            sb.AppendLine($"  start 開始 = {header[begins]} != empty");
-            sb.AppendLine($"  end 終了 = {header[ends]} != empty");
+            sb.AppendLine($"  start 開始 = {header[begins]} is not empty");
+            sb.AppendLine($"  end 終了 = {header[ends]} is not empty");
             sb.AppendLine($"  col 所要 = 終了 - 開始");
-            sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after this.開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
+            sb.AppendLine($"  // not ended: `<begun> where 終了 is empty`. What came next in another table: `col 次 = first(OTHER where … after this.開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
         }
         return sb.ToString().TrimEnd();
     }

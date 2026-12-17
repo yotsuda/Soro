@@ -338,7 +338,7 @@ public class FormulaEdgeTests
         // (Random edits, number 66: a column that asks `after` of a table made from its own, which has no column of
         // times. The cells of the table made from it, read to find one, read the cell that asked, "depends on itself",
         // and kept that when the table that asked was calculated first: SR305 or SR216 by the order of the tables.)
-        const string stock = "table stock\n  col 品番 : text\n  col 数 : int\n  col f = first(u where 品番 != empty after this.品番).品番\n  - A, 1\n  - B, 2\n  - C, 3\n";
+        const string stock = "table stock\n  col 品番 : text\n  col 数 : int\n  col f = first(u where 品番 is not empty after this.品番).品番\n  - A, 1\n  - B, 2\n  - C, 3\n";
         const string made = "table t from stock as p, stock as q\ntable u from t\n";
         // (No value of the book reads the column: a value is worked out before the tables, and would ask from the far end.)
         var wb = new Workbook(askerFirst ? stock + made : made + stock, TestDirs.New());
@@ -462,7 +462,7 @@ public class FormulaEdgeTests
             table 払い
               col 円払い : 円
               col ドル払い : ドル
-              col 額 = if(円払い != empty, 円払い, ドル払い)
+              col 額 = if(円払い is not empty, 円払い, ドル払い)
               - 1,
               - , 1
               - 1,
@@ -480,7 +480,7 @@ public class FormulaEdgeTests
             table 払い
               col 円払い : 円
               col ドル払い : ドル
-              col 額 = if(円払い != empty, 円払い, if(ドル払い != empty, ドル払い, sum(無.n)))
+              col 額 = if(円払い is not empty, 円払い, if(ドル払い is not empty, ドル払い, sum(無.n)))
               - ,
               - 1,
               - , 1

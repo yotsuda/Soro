@@ -219,8 +219,8 @@ public class OneWayOfWritingTests
         string Said(string lines) => string.Join(" | ", new Workbook(head + lines, dir).Diagnostics.Where(d => d.Code == "SR110").Select(d => d.Message));
         // Without the word, as it was: each line is told how it is written.
         string old = Said("  col 時刻\n    a = t\n    b, note = at\n");
-        Assert.Contains("Write: of a = t", old);
-        Assert.Contains("Write: of b, note = at", old);
+        Assert.Contains("unknown keyword 'a'", old);
+        Assert.DoesNotContain("Write: of", old);
         // A source the table has not; a source said twice; no `col` over the line; no formula.
         Assert.Contains("'c' is no source of 'all' (sources: a, b, note)", Said("  col 時刻\n    of c = t\n"));
         Assert.Contains("what '時刻' is in 'a' is said once", Said("  col 時刻\n    of a = t\n    of a, b = at\n"));

@@ -254,7 +254,7 @@ public class LogReadingTests
         var t = both.FindTable("別")!;
         Assert.Equal(both.Format(both.GetCell(t, 0, t.Find("件数")!)) is var n ? (int.Parse(n) * 2).ToString() : "", both.Format(both.GetCell(t, 0, t.Find("倍")!)));
         // A pivot named as the column it groups by, with that column in its `where`.
-        Assert.Empty(new Workbook(RobotRest + "table j from r\n  col ジョブ = 重さ\npivot ジョブ from j\n  where ジョブ != empty\n  rows ジョブ\n  col n = count()\n", dir).Diagnostics);
+        Assert.Empty(new Workbook(RobotRest + "table j from r\n  col ジョブ = 重さ\npivot ジョブ from j\n  where ジョブ is not empty\n  rows ジョブ\n  col n = count()\n", dir).Diagnostics);
     }
 
     [Fact]
@@ -584,7 +584,7 @@ public class LogReadingTests
         Assert.Empty(kept.Diagnostics);
         Assert.Equal(3, kept.FindTable("u_by_スレッド")!.RowCount);
         // (Inside an aggregate over the source itself, the name is that table's rows, as before.)
-        Assert.Equal("3", wb.Embed("{{ count(h.発信 where 重さ != empty) }}"));
+        Assert.Equal("3", wb.Embed("{{ count(h.発信 where 重さ is not empty) }}"));
     }
 
     [Fact]
@@ -1242,7 +1242,7 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "at,thr,n\n2026-12-01 10:00:00,a,100\n2026-12-01 10:00:10,b,110\n2026-12-01 10:00:40,a,99\n");
         string Column(Workbook wb, string name) => string.Join("|", Enumerable.Range(0, 3).Select(r => wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find(name)!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find(name)!)).Trim()));
         var wb = new Workbook("table t from a.csv\n  col 次まで = next(at) - at\n  col 前から = at - prev(at by thr)\n  col 両側 = next(at) - prev(at)\n  col 秒 = (next(at) - at).seconds\n  col 分 = (next(at) - at) / 1min\n  col 伸び = round(n / prev(n) - 1, 2) : %\n  col 逆 = -(next(n) - n)\n  col 零 = (next(at) - at) ?? 0s\n"
-            + "value 中央 = median(t.次まで)\nvalue 直接 = median(next(t.at) - t.at)\nvalue 最短 = min(t.次まで)\nvalue 平均 = avg(t.次まで where t.次まで != empty)\n", dir);
+            + "value 中央 = median(t.次まで)\nvalue 直接 = median(next(t.at) - t.at)\nvalue 最短 = min(t.次まで)\nvalue 平均 = avg(t.次まで where t.次まで is not empty)\n", dir);
         Assert.Equal("0:00:10|0:00:30|", Column(wb, "次まで"));
         Assert.Equal("||0:00:40", Column(wb, "前から"));
         Assert.Equal("|0:00:40|", Column(wb, "両側"));
@@ -1328,7 +1328,7 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "時刻,発信,版,量\n" + string.Concat(Enumerable.Range(0, Rows).Select(i =>
             $"{new DateTime(2026, 12, 1).AddSeconds(i + (i < Rows / 2 ? 0 : 3600)):yyyy-MM-dd HH:mm:ss},{(i % 8 == 0 ? "Svc" : "Js")},{(i == 8 ? "" : i % 4 < 2 ? "1" : "2")},1\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table t from a.csv\n  col 版 : text\n  col 割 = if(版 = empty, 1 / 0, 1)\n  col 同じ = sum(t.量 by 発信, 版)\n  col 同じ割 = sum(t.量 by 発信, 割)\n", dir);
+        var wb = new Workbook("table t from a.csv\n  col 版 : text\n  col 割 = if(版 is empty, 1 / 0, 1)\n  col 同じ = sum(t.量 by 発信, 版)\n  col 同じ割 = sum(t.量 by 発信, 割)\n", dir);
         var asked = wb.Query("t show 件数 = count(), 終わり = max(時刻) by 発信, 版, 区間 = runs(時刻 gap 10min) sort 発信").Replace("\r\n", "\n");
         Assert.Matches(@"Js\s+1\s+1\s+3,000\s", asked);
         Assert.Matches(@"Js\s+1\s+2\s+3,000\s", asked);
@@ -1407,8 +1407,8 @@ public class LogReadingTests
         var log = Path.Combine(dir, "x_Execution.log");
         File.WriteAllText(log, "{\"message\":\"P1 の実行が開始されました。\",\"jobId\":\"a\",\"by\":\"Studio\"}\n{\"message\":\"P1 の実行が終了しました。\",\"jobId\":\"a\",\"secs\":3}\n{\"message\":\"P2 の実行が開始されました。\",\"jobId\":\"b\",\"by\":\"Studio\"}\n{\"message\":\"P2 の実行が終了しました。\",\"jobId\":\"b\",\"secs\":2}\n");
         var said = Inspector.Describe(log);
-        Assert.Contains("filled on the rows whose message is like \"P1 の実行が終了しました。\" or \"P2 の実行が終了しました。\" (2 of 4), and on no other: those rows are `where secs != empty`", said);
-        Assert.Contains("`where by != empty`", said);
+        Assert.Contains("filled on the rows whose message is like \"P1 の実行が終了しました。\" or \"P2 の実行が終了しました。\" (2 of 4), and on no other: those rows are `where secs is not empty`", said);
+        Assert.Contains("`where by is not empty`", said);
     }
 
     [Fact]

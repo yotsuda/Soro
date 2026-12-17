@@ -26,7 +26,7 @@ public class TwentyThirdTimeTests
     {
         var wb = Calc();
         // ("What did not end" was asked of a pair at once: `unexpected 'where'`, and five times were typed by hand.)
-        foreach (var asked in new[] { "app around (ジョブ where 終了 = empty).開始 within 2s", "app around (ジョブ where ジョブ.終了 = empty).開始 before 1s after 2s" })
+        foreach (var asked in new[] { "app around (ジョブ where 終了 is empty).開始 within 2s", "app around (ジョブ where ジョブ.終了 is empty).開始 before 1s after 2s" })
         {
             var said = Asked(wb, asked);
             Assert.Contains("of 1 moments", said);
@@ -34,11 +34,11 @@ public class TwentyThirdTimeTests
             Assert.DoesNotContain("slow", said);
         }
         // With a condition of the rows looked through before it, and in a page.
-        Assert.Contains("1 rows within 2s of 1 moments", Asked(wb, "app where 重さ = \"ERROR\" around (ジョブ where 終了 = empty).開始 within 2s"));
-        Assert.Equal("| 内容 |\n|---|\n| job b start |\n| failed |", Q(wb, "{{ app show 内容 around (ジョブ where 終了 = empty).開始 within 2s }}"));
+        Assert.Contains("1 rows within 2s of 1 moments", Asked(wb, "app where 重さ = \"ERROR\" around (ジョブ where 終了 is empty).開始 within 2s"));
+        Assert.Equal("| 内容 |\n|---|\n| job b start |\n| failed |", Q(wb, "{{ app show 内容 around (ジョブ where 終了 is empty).開始 within 2s }}"));
         // What is wrong with the condition is said; and moments with no length of time after them, with how it is written.
-        Assert.Contains("unknown name '無い'", Asked(wb, "app around (ジョブ where 無い = empty).開始 within 2s"));
-        Assert.Contains("after the moments, a length of time: `within 30s`", Asked(wb, "app around (ジョブ where 終了 = empty).開始"));
+        Assert.Contains("unknown name '無い'", Asked(wb, "app around (ジョブ where 無い is empty).開始 within 2s"));
+        Assert.Contains("after the moments, a length of time: `within 30s`", Asked(wb, "app around (ジョブ where 終了 is empty).開始"));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class TwentyThirdTimeTests
     [Fact]
     public void What_only_cuts_a_column_is_headed_by_the_column_and_a_row_of_a_log_is_named_by_its_place()
     {
-        var wb = Calc("  warn \"始まったものは終わる\" 終了 != empty\n");
+        var wb = Calc("  warn \"始まったものは終わる\" 終了 is not empty\n");
         // (A table of a page was headed `left(firstLine(内容), 150)`.)
         Assert.StartsWith("| 時刻 | 内容 |", Q(wb, "{{ app show 時刻, left(firstLine(内容), 5) top 1 }}"));
         Assert.Matches(@"\n  内容\s+at\n  job a", Asked(wb, "app show trim(left(内容, 5)) top 1"));
@@ -100,7 +100,7 @@ public class TwentyThirdTimeTests
         Assert.True(first.Written, first.Message);
         Assert.Contains("pair ジョブ", first.Message);
         // (Eight small edits of a page came back with every table and the page whole.)
-        var (written, said) = BookWriter.Propose(path, null, [new TextEdit("  Old line.", "  Not ended: {{ count(ジョブ where 終了 = empty) }}, and {{ 無い }}."), new TextEdit("", "value 件 = count(app)")], brief: true);
+        var (written, said) = BookWriter.Propose(path, null, [new TextEdit("  Old line.", "  Not ended: {{ count(ジョブ where 終了 is empty) }}, and {{ 無い }}."), new TextEdit("", "value 件 = count(app)")], brief: true);
         Assert.True(written, said);
         said = said.Replace("\r\n", "\n");
         Assert.Contains("page 所見: the lines that are new", said);

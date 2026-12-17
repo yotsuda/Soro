@@ -454,8 +454,8 @@ public sealed partial class Workbook
                 // The kind of secret a text seems to hold (`a JWT`, `a Bearer token`: what `mask secrets` hides and a
                 // finding counts); empty where it holds none. The rows that hold one are found by what they are, not by
                 // the place a finding named, which moves as the file is written on: `first(履歴 where secret(入力) !=
-                // empty)`, `count(履歴 where secret(入力) != empty)`. Never the secret itself. DESIGN.md §11.165.
-                if (count != 1) return Usage("secret(TEXT): the kind of secret the text seems to hold (a JWT, a Bearer token, a password written out), empty where none (TABLE where secret(内容) != empty)");
+                // empty)`, `count(履歴 where secret(入力) is not empty)`. Never the secret itself. DESIGN.md §11.165.
+                if (count != 1) return Usage("secret(TEXT): the kind of secret the text seems to hold (a JWT, a Bearer token, a password written out), empty where none (TABLE where secret(内容) is not empty)");
                 if (TextOf(0, out var held) is { } bad) return bad;
                 return SecretIn(held) is { } kind ? new TextValue(kind) : EmptyValue.Instance;
             }

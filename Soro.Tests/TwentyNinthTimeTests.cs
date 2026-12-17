@@ -68,8 +68,8 @@ public class TwentyNinthTimeTests
         Assert.Equal(Severity.Info, said[1].Severity);
         Assert.Contains("comes to 0 on every one", said[1].Message);
         // A question that writes it is told before its answer.
-        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, book, "count(節 where match(内容, \"status: \\\\w+\") != empty)"));
-        Assert.DoesNotContain("the pattern writes", Asked(wb, book, "count(節 where match(内容, \"status: \\w+\") != empty)"));
+        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, book, "count(節 where match(内容, \"status: \\\\w+\") is not empty)"));
+        Assert.DoesNotContain("the pattern writes", Asked(wb, book, "count(節 where match(内容, \"status: \\w+\") is not empty)"));
     }
 
     [Fact]

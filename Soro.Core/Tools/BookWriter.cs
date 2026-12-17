@@ -287,10 +287,7 @@ public static partial class BookWriter
         var advice = wb.OneFolder() is { } folder && !(wb.Decl.Folder is { } said && Path.GetFullPath(said).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
             && !(FolderSaid.TryGetValue(full, out var before0) && before0 == folder) ? $"\n\nOne folder: {folder}." : "";
         if (advice.Length > 0) FolderSaid[full] = wb.OneFolder()!;
-        // (That its page stands after its tables: when it comes to stand so, not at every edit of a book that does.)
-        static int Pages(string? text) => text == null ? -1 : System.Text.RegularExpressions.Regex.Match(text, @"^page\s", System.Text.RegularExpressions.RegexOptions.Multiline) is not { Success: true } first ? 0
-            : System.Text.RegularExpressions.Regex.Match(text, @"^(table|pivot|pair|compare)\s", System.Text.RegularExpressions.RegexOptions.Multiline) is { Success: true } table && table.Index < first.Index ? 2 : 1;
-        if (wb.PageAdvice() is { } page && (Pages(result) == 0 ? !brief : Pages(before) != Pages(result))) advice += "\n\n" + page;
+        if (!brief && wb.PageAdvice() is { } page) advice += "\n\n" + page;
         // (`brief`: of a book that was there, the lines of its pages that are new and the findings; the tables, the
         // values and the pages as they were are not given. A small edit of a page of a book of twelve tables. §11.141.)
         if (brief && before != null)

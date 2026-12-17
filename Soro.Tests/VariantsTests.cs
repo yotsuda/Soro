@@ -87,12 +87,12 @@ public class VariantsTests
     [InlineData("test\n", "a test says what it tests")]
     [InlineData("test t\n  売上 = 1円\n", "under a test, a line each: `given …`")]
     [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\n", "`given` says what is given on its own line")]
-    [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\n", "Write: given 売上 = 1円")]
+    [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\n", "`given` says what is given on its own line")]
     [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\n", "`expect` says what must hold on its own line")]
-    [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\n", "Write: expect 利益 = 0円")]
-    [InlineData("scenario s\n  売上 = 1円\n", "Write: given 売上 = 1円")]
+    [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\n", "`expect` says what must hold on its own line")]
+    [InlineData("scenario s\n  売上 = 1円\n", "under a scenario, each thing it gives is a line `given …`")]
     [InlineData("scenario s\n  expect 利益 = 0円\n", "under a scenario, each thing it gives is a line `given …`")]
-    [InlineData("scenario s\n  work show task, days\n    - a, 1\n", "Write: given work show task, days")]
+    [InlineData("scenario s\n  work show task, days\n    - a, 1\n", "under a scenario, each thing it gives is a line `given …`")]
     public void A_test_that_is_not_written_so_is_said(string test, string says) =>
         Assert.Contains(new Workbook(Model + test, TestDirs.New()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
 

@@ -777,7 +777,13 @@ public static partial class GridEditor
     }
 
     /// <summary>The columns of a table that it does not show: each can be shown again from the preview.</summary>
-    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c)).Select(c => c.Name)];
+    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c)).Select(c => c.Name)];
+
+    /// <summary>A key of a pivot's rows that the book gave no name (`rows 版, runs(時刻 gap usual)`): it parts the rows and is no column to see, to show or to name.</summary>
+    public static bool Unnamed(TableData t, Column c) => t.Decl.IsPivot && NoName(c.Name) && t.Decl.PivotRows.Contains(c.Name);
+
+    /// <summary>The name the book gives a key of a pivot's rows written without one: `_2`, the second of its keys.</summary>
+    public static bool NoName(string name) => name.Length > 1 && name[0] == '_' && name.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 
     /// <summary>A hidden column shown again, from the preview: taken out of the table's `hide` line (added to its `show` line, when it has one).</summary>
     public static GridChange Unhide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)

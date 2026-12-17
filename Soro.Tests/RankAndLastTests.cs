@@ -47,10 +47,10 @@ public class RankAndLastTests
     [Fact]
     public void An_aggregate_of_the_last_rows_is_of_this_row_and_those_before_it_empty_where_there_are_fewer()
     {
-        var wb = Sales("  col 移動 = avg(売上 where 売上 != empty by 部門 sort 月 last 2)\n  col 三つ = sum(売上 ?? 0 last 3)\n  col 最大 = max(売上 by 部門 sort 月 desc last 2)\n");
+        var wb = Sales("  col 移動 = avg(売上 where 売上 is not empty by 部門 sort 月 last 2)\n  col 三つ = sum(売上 ?? 0 last 3)\n  col 最大 = max(売上 by 部門 sort 月 desc last 2)\n");
         // (`desc` belongs to rank: refused under an aggregate.)
         Assert.Contains(wb.Diagnostics, d => d.Message.Contains("`desc` is said of rank(…)"));
-        wb = Sales("  col 移動 = avg(売上 where 売上 != empty by 部門 sort 月 last 2)\n  col 三つ = sum(売上 ?? 0 last 3)\n  col 件数 = count(by 部門 last 2)\n");
+        wb = Sales("  col 移動 = avg(売上 where 売上 is not empty by 部門 sort 月 last 2)\n  col 三つ = sum(売上 ?? 0 last 3)\n  col 件数 = count(by 部門 last 2)\n");
         NoErrors(wb);
         Assert.Equal(["", "200", "250", "250", "", "", "60"], Column(wb, "s", "移動"));
         // In the order of the table, of every row: the first two have fewer than three before them.
@@ -63,7 +63,7 @@ public class RankAndLastTests
     [Fact]
     public void Excel_has_a_rank_as_a_formula_and_the_last_rows_as_values()
     {
-        var wb = Sales("  col 順位 = rank(by 部門 sort 売上 desc)\n  col 移動 = avg(売上 where 売上 != empty by 部門 sort 月 last 2)\n");
+        var wb = Sales("  col 順位 = rank(by 部門 sort 売上 desc)\n  col 移動 = avg(売上 where 売上 is not empty by 部門 sort 月 last 2)\n");
         NoErrors(wb);
         var path = Path.Combine(TestDirs.New(), "s.xlsx");
         var told = XlsxExport.Write(wb, path).Notes;

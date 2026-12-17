@@ -10,7 +10,7 @@ table app from logs "app*.log"
   col request = match(message, "req=(\w+)")
   col took = timespan(match(message, "(\d+ms)"))
   col code = match(message, "code=(\w+)")
-  col meaning = if(code = empty, empty, codes[code].meaning)
+  col meaning = if(code is empty, empty, codes[code].meaning)
   mark where level = "ERROR"
 
 // What the codes the service writes mean: one list beside this book, for every case.
@@ -21,6 +21,6 @@ pair requests from app
   start began = message has " start "
   end ended = message has " end " or level = "ERROR"
   by request
-  col how = if(ended = empty, "did not end", if(end.level = "ERROR", end.meaning, "answered"))
+  col how = if(ended is empty, "did not end", if(end.level = "ERROR", end.meaning, "answered"))
 
-warn "every request ended" count(requests where ended = empty) = 0
+warn "every request ended" count(requests where ended is empty) = 0

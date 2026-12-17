@@ -69,7 +69,7 @@ public class NineteenthTimeTests
         NoErrors(firsts);
         Assert.DoesNotContain(firsts.Diagnostics, d => d.Code == "SR258");
         Assert.DoesNotContain("Not looked through", Asked(firsts, "robot show count() where 型 has \"head\" by 頭"));
-        Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 型 = shape(firstLine(内容)) show count() where match(firstLine(内容), \"head\") != empty by 型"));
+        Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 型 = shape(firstLine(内容)) show count() where match(firstLine(内容), \"head\") is not empty by 型"));
         // No row cut, nothing said; nor of what reads no such column, or looks at the start of the text.
         Assert.DoesNotContain(Calc("  col 当 = lower(内容) has \"needle\"\n").Diagnostics, d => d.Code == "SR258");
         Assert.DoesNotContain("Not looked through", Asked(book, "robot show count() by 発信"));

@@ -104,11 +104,9 @@ public static partial class PatternRows
         static string Of(string type) => type switch
         {
             // (With the zone written after it, `+09:00`, `Z`, `UTC`, straight after it or a blank after: a time's zone is
-            // of the time, one column. Taken whole, never given back: a line is read as every other line is. It was
-            // written apart under the time's name, `{時刻:datetime} {時刻:zone}`, the one name a format wrote twice.
+            // of the time, one column. Taken whole, never given back: a line is read as every other line is.
             // DESIGN.md §11.258.)
             "datetime" => @"(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?" + ZoneAfter + ")",
-            "zone" => throw new Syntax.SyntaxException("a time is read with the zone written after it, a blank between them or none: {時刻:datetime} alone reads `2026-12-02 15:08:30.860 +09:00` (there is no column of a zone)"),
             "date" => @"\d{4}[-/]\d{2}[-/]\d{2}",
             "time" => @"\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?",
             "int" => @"[+-]?\d+",

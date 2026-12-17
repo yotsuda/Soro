@@ -176,7 +176,7 @@ public sealed partial class Server
         ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
         ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),
         ("exceptionType", "exceptionType(text): the first exception a text names, alone (System.TimeoutException): what the rows of one failure share when what they say differs"),
-        ("secret", "secret(text): the kind of secret the text seems to hold (a JWT, a Bearer token), empty where none: TABLE where secret(内容) != empty"),
+        ("secret", "secret(text): the kind of secret the text seems to hold (a JWT, a Bearer token), empty where none: TABLE where secret(内容) is not empty"),
         ("firstLine", "firstLine(text): the first line of a text that is not empty"),
         ("body", "body(text): the lines of a text after its first that is not empty (the stack trace under an error)"),
     ];
@@ -189,7 +189,7 @@ public sealed partial class Server
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
         ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
         ("any", "any(TABLE where CONDITION): whether there is a row of the table the condition holds for (true or false: count(…) > 0). \"Not one\": not any(…)"),
-        ("all", "all(TABLE where CONDITION, WHAT): whether WHAT holds for every one of those rows (all(ジョブ where 終了 != empty, 所要 < 1min)); the `where` may be left out. A check of it that does not hold says for how many rows, and where the first is"),
+        ("all", "all(TABLE where CONDITION, WHAT): whether WHAT holds for every one of those rows (all(ジョブ where 終了 is not empty, 所要 < 1min)); the `where` may be left out. A check of it that does not hold says for how many rows, and where the first is"),
         ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻. first(COLUMN): the first value of the rows, of a group in a pivot (first(版)); first(版 sort 時刻): in that column's order"),
         ("largest", "largest(TABLE where CONDITION, COLUMN): the row of those whose column is the largest (the longest silence: largest(沈黙 where 発信 = \"x\", 長さ)); a column after a point, or .at"),
         ("smallest", "smallest(TABLE where CONDITION, COLUMN): the row of those whose column is the smallest"),

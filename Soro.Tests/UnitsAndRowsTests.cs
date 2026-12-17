@@ -140,7 +140,7 @@ public class UnitsAndRowsTests
     [Fact]
     public void One_value_is_still_an_aggregate_over_the_rows()
     {
-        var wb = Book(Three + "value 全部 = avg(測定.一 where 一 != empty)\nvalue 速さ = 2km/h in m/s\n");
+        var wb = Book(Three + "value 全部 = avg(測定.一 where 一 is not empty)\nvalue 速さ = 2km/h in m/s\n");
         Assert.Equal(0.5555555555555556, (double)((NumberValue)V(wb, "速さ")).N, 12);
         Is(14, "s", V(wb, "全部"));
     }

@@ -31,7 +31,7 @@ public class FortySecondTimeTests
     [Fact]
     public void What_is_added_up_of_a_pivot_by_two_columns_is_of_the_combinations_that_have_rows()
     {
-        var wb = Calc("check 始まる \"どの区間にも始まりがある\" all(稼働, 開始 != empty)\nvalue 行数 = count(稼働)\n");
+        var wb = Calc("check 始まる \"どの区間にも始まりがある\" all(稼働, 開始 is not empty)\nvalue 行数 = count(稼働)\n");
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity != Severity.Info));
         Assert.StartsWith("稼働: 7 of 7 rows", Asked(wb, "稼働 show 重さ, 区間"));
         Assert.Equal("7", Is(wb, "count(稼働)"));
@@ -45,8 +45,8 @@ public class FortySecondTimeTests
         Assert.Equal("6", Is(wb, "count(稼働 where count(app before this.開始) > 0)"));
         Assert.Equal("true", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 10min))"));
         Assert.Equal("false", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 1min))"));
-        Assert.Equal("true", Is(wb, "all(稼働, 開始 != empty)"));
-        Assert.Equal("false", Is(wb, "any(稼働 where 開始 = empty)"));
+        Assert.Equal("true", Is(wb, "all(稼働, 開始 is not empty)"));
+        Assert.Equal("false", Is(wb, "any(稼働 where 開始 is empty)"));
         Assert.Equal("✓", Q(wb, "{{ check 始まる }}"));
         // By its key, a combination of no rows is still asked: nought, as a pivot's cell of none is.
         Assert.Equal("0", Is(wb, "稼働[\"WARN\", 2].件数"));
@@ -93,7 +93,7 @@ public class FortySecondTimeTests
         Assert.Contains("the mark '終了' has the name of a column of '稼働'", said.Message);
         // Each is read where it stands, as before.
         Assert.Equal("2026-12-01 10:10:30", Is(wb, "終了.時刻"));
-        Assert.Equal("7", Is(wb, "count(稼働 where 終了 != empty)"));
+        Assert.Equal("7", Is(wb, "count(稼働 where 終了 is not empty)"));
         Assert.Equal("2", Is(wb, "count(app after 終了)"));
     }
 

@@ -28,12 +28,12 @@ public class TwentyFourthTimeTests
     {
         var wb = Calc();
         // (The guide wrote it, and the MCP server refused it: the check before the book is read did not know of it.)
-        Assert.Contains("of 1 moments", Asked(wb, "app around (ジョブ where 終了 = empty).開始 within 2s"));
-        Assert.Contains("2 groups", Asked(wb, "app show count() by 重さ around (ジョブ where 終了 = empty).開始 before 0s after 2s"));
+        Assert.Contains("of 1 moments", Asked(wb, "app around (ジョブ where 終了 is empty).開始 within 2s"));
+        Assert.Contains("2 groups", Asked(wb, "app show count() by 重さ around (ジョブ where 終了 is empty).開始 before 0s after 2s"));
         // Without the brackets the condition could be of either table: said, with how it is written.
-        var said = Asked(wb, "app around ジョブ.開始 where 終了 = empty within 2s");
-        Assert.StartsWith("the rows of 'ジョブ' a condition keeps, as the moments, are written in brackets: around (ジョブ where 終了 = empty).開始", said);
-        Assert.Equal(said, wb.Query("app around ジョブ.開始 where 終了 = empty within 2s").Replace("\r\n", "\n").TrimEnd());
+        var said = Asked(wb, "app around ジョブ.開始 where 終了 is empty within 2s");
+        Assert.StartsWith("the rows of 'ジョブ' a condition keeps, as the moments, are written in brackets: around (ジョブ where 終了 is empty).開始", said);
+        Assert.Equal(said, wb.Query("app around ジョブ.開始 where 終了 is empty within 2s").Replace("\r\n", "\n").TrimEnd());
         Assert.Contains("cannot read the condition", Asked(wb, "app around (ジョブ where 終了 = ).開始 within 2s"));
     }
 
@@ -41,8 +41,8 @@ public class TwentyFourthTimeTests
     public void A_table_keeps_the_rows_about_moments_and_a_question_gives_that_table_to_copy()
     {
         // (A question of the rows about moments gave a pivot with the times written out: typed times, which SR260 warns of.)
-        var wb = Calc("table 終わらない from ジョブ\n  where 終了 = empty\ntable 周り from app\n  where 重さ != \"INFO\"\n  around 終わらない.開始 before 0s after 2s\npivot 周りの重さ from 周り\n  rows 重さ\n  col n = count()\n"
-            + "table 前後 from app\n  around (ジョブ where 終了 != empty).開始, 2026-12-01 10:10:24 within 1s\n  top 1\n");
+        var wb = Calc("table 終わらない from ジョブ\n  where 終了 is empty\ntable 周り from app\n  where 重さ != \"INFO\"\n  around 終わらない.開始 before 0s after 2s\npivot 周りの重さ from 周り\n  rows 重さ\n  col n = count()\n"
+            + "table 前後 from app\n  around (ジョブ where 終了 is not empty).開始, 2026-12-01 10:10:24 within 1s\n  top 1\n");
         NoErrors(wb);
         Assert.Equal(["Completed timed out 'C:\\x\\b.dll'"], Column(wb, "周り", "内容"));
         Assert.Equal(["1"], Column(wb, "周りの重さ", "n"));
@@ -84,7 +84,7 @@ public class TwentyFourthTimeTests
     {
         // (`.時刻` of a mark of one table and `.timeStamp` of another stood on one page.)
         var wb = Calc("table ev from ev.csv\n  time when\ntable 全体 from app, ev\n  col 時刻\n    of ev = when\n  col 内容\n    of ev = what\n"
-            + "mark 印 = first(ev)\nmark 誤り = first(app where 重さ = \"ERROR\")\nvalue 差 = 印.time - 誤り.time\nvalue 始 = first(ジョブ).time\ntable 終わらない from ジョブ\n  where 終了 = empty\n  col 文 = upper(内容)\n");
+            + "mark 印 = first(ev)\nmark 誤り = first(app where 重さ = \"ERROR\")\nvalue 差 = 印.time - 誤り.time\nvalue 始 = first(ジョブ).time\ntable 終わらない from ジョブ\n  where 終了 is empty\n  col 文 = upper(内容)\n");
         NoErrors(wb);
         Assert.Contains("=> 2026-12-01 10:05:01", Asked(wb, "印.time"));
         Assert.Contains("=> 0:00:00", Asked(wb, "差"));
@@ -112,7 +112,7 @@ public class TwentyFourthTimeTests
     {
         // (Soro-Lab r25, DESIGN.md §11.144.)
         // A row of a table without a key, asked by a number: by what it is, first and last before a key.
-        var wb = Calc("table 終わらない from ジョブ\n  where 終了 = empty\n");
+        var wb = Calc("table 終わらない from ジョブ\n  where 終了 is empty\n");
         Assert.Contains("take a row by what it is, first(終わらない), last(終わらない), first(終わらない where …)", Asked(wb, "終わらない[2].開始"));
         // A mark of a condition written at the margin, where it names a row: said as that, not as a name used twice.
         var margin = Calc("mark 重さ = \"ERROR\"\n  mark where 重さ = \"ERROR\"\n".Replace("mark 重さ = \"ERROR\"\n  mark", "table 別 from app\n  mark") + "mark 重さ = \"ERROR\"\n");
@@ -145,19 +145,19 @@ public class TwentyFourthTimeTests
     public void What_a_sentence_claims_is_held_against_the_data_where_it_is_written()
     {
         // (The numbers of a page were quoted, and its sentences were not: DESIGN.md §11.146.)
-        var wb = Calc("check 終わる \"始まったものは終わる\" count(ジョブ where 終了 = empty) = 0\ncheck ある \"行がある\" count(app) > 0\n");
+        var wb = Calc("check 終わる \"始まったものは終わる\" count(ジョブ where 終了 is empty) = 0\ncheck ある \"行がある\" count(app) > 0\n");
         // (Where it does not hold, with what it came to: §11.158.)
-        Assert.Matches(@"^No job c: ✓\. Every job ended: ✗ \(count\(ジョブ where 終了 = empty\) is \d+\)\.$", wb.Embed("No job c: {{ check count(app where 名 = \"c\") = 0 }}. Every job ended: {{ check count(ジョブ where 終了 = empty) = 0 }}.").Trim());
+        Assert.Matches(@"^No job c: ✓\. Every job ended: ✗ \(count\(ジョブ where 終了 is empty\) is \d+\)\.$", wb.Embed("No job c: {{ check count(app where 名 = \"c\") = 0 }}. Every job ended: {{ check count(ジョブ where 終了 is empty) = 0 }}.").Trim());
         // A check of the book, by its label.
         Assert.Equal("✗ and ✓", wb.Embed("{{ check 終わる }} and {{ check ある }}").Trim());
         // What is no claim, and a label no check has: said.
         Assert.Contains("a claim comes to true or false", wb.Embed("{{ check count(app) }}"));
         Assert.Contains("a check of the book is said by its name, which stands before its label", wb.Embed("{{ check \"無い\" }}"));
         // A claim that does not hold is a finding of the book, with its line; one that holds is none.
-        var page = Calc("page 所見\n  ```md\n  Ended: {{ check count(ジョブ where 終了 = empty) = 0 }}\n  Rows: {{ check count(app) > 0 }}\n  ```\n");
+        var page = Calc("page 所見\n  ```md\n  Ended: {{ check count(ジョブ where 終了 is empty) = 0 }}\n  Rows: {{ check count(app) > 0 }}\n  ```\n");
         var report = TextReport.Render(page).Replace("\r\n", "\n");
-        Assert.Matches(@"\| Ended: ✗ \(count\(ジョブ where 終了 = empty\) is \d+\)\n  \| Rows: ✓", report);
-        Assert.Contains("warning SR264 line 11: a text claims what does not hold: {{ check count(ジョブ where 終了 = empty) = 0 }}", report);
+        Assert.Matches(@"\| Ended: ✗ \(count\(ジョブ where 終了 is empty\) is \d+\)\n  \| Rows: ✓", report);
+        Assert.Contains("warning SR264 line 11: a text claims what does not hold: {{ check count(ジョブ where 終了 is empty) = 0 }}", report);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(report, "SR264"));
         Assert.DoesNotContain("SR257", report);
     }

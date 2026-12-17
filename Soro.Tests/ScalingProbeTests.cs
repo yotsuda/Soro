@@ -120,7 +120,7 @@ public class ScalingProbeTests
         ("only, countDistinct by", "  col a = countDistinct(who by kind)\n  col b = only(kind by gid)\n", ""),
         ("during a pair's row", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col n = count(t during this)\n  col bad = count(t where msg has \"failed\" during this)\n"),
         ("during to next", "", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col n = count(t during this to next)\n"),
-        ("at: the row of a pair a row is in", "  col job = first(jobs at this.at).began\n  col mine = count(jobs where gid = this.gid at this.at)\n  col done = count(jobs where ended != empty at this.at)\n", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n"),
+        ("at: the row of a pair a row is in", "  col job = first(jobs at this.at).began\n  col mine = count(jobs where gid = this.gid at this.at)\n  col done = count(jobs where ended is not empty at this.at)\n", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n"),
         ("at: the run of a pivot a row is in", "  col run = first(p at this.at).from\n", "pivot p from t\n  where kind = \"a\"\n  rows run = runs(at gap 30s)\n  col from = min(at)\n"),
         ("at: the rows of a time", "  col same = count(t at this.at)\n", ""),
         ("pair end column, after the start", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col firstFail = first(t where msg has \"failed\" after this.began).at\n  col before = count(t before this.began within 1min)\n"),

@@ -44,7 +44,7 @@ public class BookOutlineTests
         check count(ログ.id) = 4999
         check sum(種類別.件数) = 4999
         check ログ["3"].倍 = 6
-        check sum(ログ.amount where kind = "外注" and amount != empty) > 0
+        check sum(ログ.amount where kind = "外注" and amount is not empty) > 0
         """;
 
     static (Workbook Whole, Workbook Outlined) Both()
@@ -180,7 +180,7 @@ public class BookOutlineTests
 
         check count(ログ.id) = 6999
         check ログ["10003"].倍 = 6
-        check sum(ログ.amount where kind = "外注" and amount != empty) > 0
+        check sum(ログ.amount where kind = "外注" and amount is not empty) > 0
         """;
 
     [Fact]

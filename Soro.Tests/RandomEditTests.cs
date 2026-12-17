@@ -769,13 +769,13 @@ public class RandomEditTests
                     bool pivot = lines[head].StartsWith("pivot");
                     string line = rng.Next(pivot ? 6 : 27) switch
                     {
-                        0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} != empty)" : $"{c} = empty")}",
+                        0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         1 => $"  sort {c}{(rng.Next(2) == 0 ? " desc" : "")}",
                         2 => $"  top {1 + rng.Next(5)}",
-                        3 => $"  check {c} != empty",
+                        3 => $"  check {c} is not empty",
                         4 => $"  total {c}",
                         5 => $"  hide {c}",
-                        6 => $"  where {c} != empty",
+                        6 => $"  where {c} is not empty",
                         7 => $"  where {c} = {value}",
                         8 => $"  where {c} != {value}",
                         9 => $"  col {Name("f")} = prev({c})",
@@ -784,7 +784,7 @@ public class RandomEditTests
                         12 => $"  col {Name("f")} = sum({c})",
                         13 => $"  col {Name("f")} = count(where {c} = {value})",
                         14 => $"  col {Name("f")} = sum({u.Name}.{d} by {c})",
-                        15 => $"  col {Name("f")} = count({u.Name}.{d} where {d} != empty)",
+                        15 => $"  col {Name("f")} = count({u.Name}.{d} where {d} is not empty)",
                         16 => $"  col {Name("f")} = if({c} = {value}, {c2}, empty)",
                         17 => $"  mark where {c} = {value}",
                         18 => $"  key {c}",
@@ -793,7 +793,7 @@ public class RandomEditTests
                         // (Asked of another table by what this row holds: equal to it, over it, after its time.)
                         22 => $"  col {Name("f")} = count({u.Name}.{d} where {d} = this.{c})",
                         23 => $"  col {Name("f")} = count({u.Name}.{d} where {d} > this.{c})",
-                        24 => $"  col {Name("f")} = first({u.Name} where {d} != empty after this.{c}).{d}",
+                        24 => $"  col {Name("f")} = first({u.Name} where {d} is not empty after this.{c}).{d}",
                         25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= this.{c} and {Col(u)} = this.{c2})",
                         26 => $"  col {Name("f")} = count(where {c} > avg({c}))",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
@@ -832,15 +832,15 @@ public class RandomEditTests
                 // A block more, at the end of the book or at its top.
                 string block = more switch
                 {
-                    12 => $"table {Name("t")} from {t.Name} as p, {u.Name} as q\n  col k\n    of p = {c}\n    of q = {d}\n  col {Name("f")}\n    of q = {d} != empty",
+                    12 => $"table {Name("t")} from {t.Name} as p, {u.Name} as q\n  col k\n    of p = {c}\n    of q = {d}\n  col {Name("f")}\n    of q = {d} is not empty",
                     0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  across {c2}\n  cell count()\n  col n = count()\n  total cell, n",
                     1 => $"pivot {Name("p")} from {t.Name}\n  rows {c}, {c2}\n  col n = count()\n  col most = max({Col(t)})",
-                    2 => $"table {Name("t")} from {t.Name}\n  where {c} != empty\n  sort {c2} desc\n  top {2 + rng.Next(6)}",
+                    2 => $"table {Name("t")} from {t.Name}\n  where {c} is not empty\n  sort {c2} desc\n  top {2 + rng.Next(6)}",
                     3 => $"table {Name("t")} from {t.Name}\n  join {u.Name} on {c} = {d}",
                     4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
                     5 => $"check count({t.Name}.{c}) >= {rng.Next(4)}",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
-                    7 => $"```md\nOf {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n{{{{ {t.Name} show {c}, {c2} where {c} != empty }}}}\n```",
+                    7 => $"```md\nOf {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n{{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}\n```",
                     8 => $"page {Name("g")}\n  ```md\n  {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n  {{{{ check count({t.Name}.{c}) > 0 }}}}\n  ```",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
                     10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} by {c})\n  col running = cumsum({c2})",

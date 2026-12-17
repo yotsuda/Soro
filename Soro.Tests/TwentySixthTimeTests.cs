@@ -93,20 +93,22 @@ public class TwentySixthTimeTests
         Assert.Contains("  col 元 = source()\n    ", said);
         Assert.Contains(" = stem()\n", said);
         Assert.Contains("  col 重さ?\n    of cef = level(重さ)\n", said);
-        Assert.DoesNotContain("= empty", said);
+        Assert.DoesNotContain(" is empty", said);
     }
 
     [Fact]
     public void A_book_of_files_is_told_of_its_page_when_it_is_written()
     {
-        // (A page written after fifty-two tables was the fifty-third tab, and was taken for none.)
+        // (A book of tables alone left what was found in a conversation that ends.)
         var dir = Dir(("game.txt", Game));
         const string table = "table gp from \"game.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n";
         const string page = "page 所見\n  ```md\n  Rows: {{ count(gp) }}\n  ```\n";
         var none = BookWriter.Propose(Path.Combine(dir, "a.soro"), table, null);
-        Assert.Contains("No page yet. Before you reply with what you found, write it as a `page` at the top of the book", none.Message);
+        Assert.Contains("No page yet. Before you reply with what you found, write it as a `page` of the book (the first tab of its preview, wherever in the book it is written)", none.Message);
+        // (A page is among the first tabs wherever it is written: one written after its tables is told nothing. §11.288.)
         var late = BookWriter.Propose(Path.Combine(dir, "b.soro"), table + page, null);
-        Assert.Contains("The page '所見' stands after 1 table: the tabs of the preview are in the order the book is written in, so it is tab 2", late.Message);
+        Assert.DoesNotContain("The page", late.Message);
+        Assert.DoesNotContain("No page", late.Message);
         var first = BookWriter.Propose(Path.Combine(dir, "c.soro"), page + table, null);
         Assert.DoesNotContain("page", first.Message.Split("\n\n").FirstOrDefault(p => p.StartsWith("The page", StringComparison.Ordinal) || p.StartsWith("No page", StringComparison.Ordinal)) ?? "");
         // A book of no file is not told.

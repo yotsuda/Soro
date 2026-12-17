@@ -615,7 +615,7 @@ public sealed partial class Workbook
             if (m.Row is { } name && NamedMarkPlace(m) == null && _values.TryGetValue(name, out var slot) && ReadValue(slot) is var v && v is not ErrorValue)
                 if (v is EmptyValue) Say(new Diagnostic("SR254", Severity.Warning, $"'{name}' finds no row: the mark marks nothing", 0), m.At);
             // (A mark with the name of a column, `mark 終了 = last(…)` beside `ジョブ.終了`: each is read where it stands,
-            // which the one who reads `after 終了` and `where 終了 = empty` on one page cannot see. Said once, with which
+            // which the one who reads `after 終了` and `where 終了 is empty` on one page cannot see. Said once, with which
             // is read where. DESIGN.md §11.171.)
             if (m.Row is { } alike && BookMarks.Contains(m) && Tables.Where(t => t.Shown.Any(c => c.Name == alike)).Select(t => t.Name).ToList() is { Count: > 0 } having)
                 Say(new Diagnostic("SR271", Severity.Info, $"the mark '{alike}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}. At the margin and in a page (`after {alike}`, `{{{{ {alike}.at }}}}`) `{alike}` is the mark, as meant, and there is nothing to change. Only within a condition of {(having.Count == 1 ? "that table's" : "those tables'")} rows (`count({having[0]} where … {alike} …)`, a column of it) is `{alike}` the column: a mark meant there needs another name", 0), m.At);

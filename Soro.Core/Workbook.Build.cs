@@ -340,26 +340,17 @@ public sealed partial class Workbook
 
     // ---- building the tables ----
 
-    // What a book of files is left with for its reader: a page of what was found, first among its tabs. The tabs of the
-    // preview stand in the order the book is written in: a page written after fifty-two tables is the fifty-third tab,
-    // and was taken for none. And a book of tables alone leaves what was found in a conversation that ends. Said when
-    // the book is written (DESIGN.md §11.149); null: there is a page, before the tables, or the book reads no file.
+    // What a book of files is left with for its reader: a page of what was found. A book of tables alone leaves what
+    // was found in a conversation that ends. Said when the book is written (DESIGN.md §11.149); null: there is a page,
+    // or the book reads no file. (Where the page is written is nothing to say: a page is among the first tabs of the
+    // preview wherever it stands in the book. It was the tab its place made it, a page written after fifty-two tables
+    // the fifty-third, and one written after four marks was told to be moved. DESIGN.md §11.288.)
     public string? PageAdvice()
     {
-        var read = Tables.Where(t => t.FilesRead.Count > 0 || t.Files.Count > 0).ToList();
-        if (read.Count == 0) return null;
-        if (Decl.Pages.Count == 0)
-            // (Not "before you reply" alone: one who stops to ask the user first, which datum to leave out, has no findings
-            // to write yet; what is asked, and what it rests on, is a page too. Soro-Lab F0038.)
-            return "No page yet. Before you reply with what you found, write it as a `page` at the top of the book (the first tab of its preview), its numbers, times and places quoted (`{{ … }}`): the user reads the preview, and the next session the book, not this conversation. Stopping to ask the user something first? The page can hold the question and the numbers it rests on, so that the answer finds them there.";
-        int first = LineOf(Decl.Pages[0].At);
-        // (The tables of a book used stand where its `use` line does. DESIGN.md §11.232.)
-        int before = Decl.Tables.Count(t => LineShown(t.At) < first);
-        if (before == 0) return null;
-        var top = Decl.Tables.OrderBy(t => LineShown(t.At)).First();
-        string kind = top.IsPivot ? "pivot" : top.IsPair ? "pair" : top.IsCompare ? "compare" : "table";
-        string line = _tree.UsedAt(top.At) is var (use, _, _) ? use.Text.Trim() : $"{kind} {top.Name}";
-        return $"The page '{Decl.Pages[0].Name}' stands after {(before == 1 ? "1 table" : $"{before} tables")}: the tabs of the preview are in the order the book is written in, so it is tab {before + 1}, where a reader does not look. Write the page at the top of the book, before `{line}` (one edit with `block: \"page {Decl.Pages[0].Name}\"` and an empty `new` takes it out; another puts its text there).";
+        if (Decl.Pages.Count > 0 || !Tables.Any(t => t.FilesRead.Count > 0 || t.Files.Count > 0)) return null;
+        // (Not "before you reply" alone: one who stops to ask the user first, which datum to leave out, has no findings
+        // to write yet; what is asked, and what it rests on, is a page too. Soro-Lab F0038.)
+        return "No page yet. Before you reply with what you found, write it as a `page` of the book (the first tab of its preview, wherever in the book it is written), its numbers, times and places quoted (`{{ … }}`): the user reads the preview, and the next session the book, not this conversation. Stopping to ask the user something first? The page can hold the question and the numbers it rests on, so that the answer finds them there.";
     }
 
     // Whole paths of one folder written again and again (`"C:/Users/…/UiPath/Logs/…"` six times): `folder` writes it once

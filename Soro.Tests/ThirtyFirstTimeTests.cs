@@ -90,13 +90,13 @@ public class ThirtyFirstTimeTests
         Assert.Equal("dev1.inf", Column(wb, "節", "名")[0]);
         Assert.Equal("Device Install - C:\\drv\\pack1", Column(wb, "節", "道")[0]);
         // (A part of a path between two `\`: written right, with the `\` a pattern doubles. It was told it was not.)
-        var path = Asked(wb, Book, "count(節 where match(題, \"- ([^\\\\]+\\\\[^\\\\]+)\") != empty)");
+        var path = Asked(wb, Book, "count(節 where match(題, \"- ([^\\\\]+\\\\[^\\\\]+)\") is not empty)");
         Assert.Contains("=> 5", path);
         Assert.DoesNotContain("the pattern writes", path);
         // (`C:\\drv`: a `\` and then d, which is there.)
-        Assert.DoesNotContain("the pattern writes", Asked(wb, Book, "count(節 where match(題, \"C:\\\\drv\") != empty)"));
+        Assert.DoesNotContain("the pattern writes", Asked(wb, Book, "count(節 where match(題, \"C:\\\\drv\") is not empty)"));
         // (`\\w`, which finds nothing: told.)
-        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, Book, "count(節 where match(題, \"Device \\\\w+\") != empty)"));
+        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, Book, "count(節 where match(題, \"Device \\\\w+\") is not empty)"));
     }
 
     [Fact]

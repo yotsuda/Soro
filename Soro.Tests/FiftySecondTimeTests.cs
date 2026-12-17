@@ -144,7 +144,7 @@ public class FiftySecondTimeTests
         Assert.DoesNotContain("Written only while", Asked(new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n", dir), "app overview"));
     }
 
-    // `around ジョブ where 終了 = empty).開始`, the bracket that opens left out, said "unexpected 'where'".
+    // `around ジョブ where 終了 is empty).開始`, the bracket that opens left out, said "unexpected 'where'".
     [Fact]
     public void A_bracket_left_out_before_the_rows_a_condition_keeps_is_said()
     {

@@ -1462,11 +1462,12 @@
     }
 
 
-    // The tabs of a book: its tables, its charts and its pages, in the order they are written in it.
+    // The tabs of a book: its pages first (what was found, which a reader opens the book for), wherever in the book
+    // they are written; then its tables and its charts. Each in the order they are written in.
     function tabsOf() {
         if (!book) return [];
         return [...book.tables.map(t => ({ line: t.line, table: t })), ...(book.charts || []).map(c => ({ line: c.line, chart: c })), ...(book.pages || []).map(p => ({ line: p.line, page: p }))]
-            .sort((a, b) => a.line - b.line);
+            .sort((a, b) => (a.page ? 0 : 1) - (b.page ? 0 : 1) || a.line - b.line);
     }
 
     // A page: a tab that is text alone. No grid under it.

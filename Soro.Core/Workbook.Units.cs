@@ -626,6 +626,45 @@ public sealed partial class Workbook
         return row[name.Length] <= most ? row[name.Length] : -1;
     }
 
+    // The name that was meant, said straight after one nothing is called by: the known names a letter apart from it (two,
+    // of a name of five letters or more; upper and lower case alike), the nearest of them. `Studio与起動` was written for
+    // `Studioと起動`, a wrong key of the keyboard's dictionary, and the finding listed every name of the book, the right
+    // one among them unmarked. "": none is so near. DESIGN.md §11.288.
+    string MeantOf(TableData t, string wanted)
+    {
+        Listed(FactKey.Columns, t);
+        return Meant(wanted, t.Sayable.Select(c => c.Name));
+    }
+
+    internal static string Meant(string wanted, IEnumerable<string?> known)
+    {
+        int most = wanted.Length >= 5 ? 2 : 1, best = most + 1;
+        var near = new List<string>();
+        foreach (var name in known)
+        {
+            if (name == null || name == wanted || Math.Abs(name.Length - wanted.Length) > most || near.Contains(name)) continue;
+            var row = new int[name.Length + 1];
+            for (int j = 0; j <= name.Length; j++) row[j] = j;
+            for (int i = 1; i <= wanted.Length; i++)
+            {
+                int diagonal = row[0];
+                row[0] = i;
+                for (int j = 1; j <= name.Length; j++)
+                {
+                    int above = row[j];
+                    row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (char.ToLowerInvariant(wanted[i - 1]) == char.ToLowerInvariant(name[j - 1]) ? 0 : 1));
+                    diagonal = above;
+                }
+            }
+            int far = row[name.Length];
+            // (A name of one or two letters is near every other such name.)
+            if (far > most || far >= Math.Max(wanted.Length, name.Length)) continue;
+            if (far < best) { best = far; near.Clear(); }
+            if (far == best) near.Add(name);
+        }
+        return near.Count is 0 or > 3 ? "" : $": did you mean {string.Join(" or ", near.Select(n => $"'{n}'"))}?";
+    }
+
     /// <summary>Said after a name a table does not have: its sources that have it (with how to read it here), else the other tables that do.</summary>
     string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : InOthers(here, name);
 

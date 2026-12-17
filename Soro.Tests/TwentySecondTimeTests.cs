@@ -87,7 +87,7 @@ public class TwentySecondTimeTests
         Assert.Contains("mark 警告 = Robot.log:6 of robot\n", TextReport.Render(wb).Replace("\r\n", "\n"));
         // No row found is no row: empty, equal to empty, and how long until it is empty too, straight or through a column
         // or a value that holds it. (A difference, not a sum: that begins somewhere, and where is said.)
-        Assert.Contains("=> true", Asked(wb, "first(robot where 重さ = \"Fatal\") = empty"));
+        Assert.Contains("=> true", Asked(wb, "first(robot where 重さ = \"Fatal\") is empty"));
         Assert.Contains("=> empty", Asked(wb, "first(robot where 重さ = \"Fatal\").時刻 - 警告.時刻"));
         var none = Calc("value 致命 = first(robot where 重さ = \"Fatal\")\nvalue まで = 致命.時刻 - 2026-12-01 10:00:00\n");
         Assert.DoesNotContain(none.Diagnostics, d => d.Code == "SR301");
@@ -126,7 +126,7 @@ public class TwentySecondTimeTests
         Assert.Equal(Asked(wb, "count(robot where 内容 has word \"429\" or 内容 has \"timed out\")").Split("=> ")[^1], anywhere.Split("=> ")[^1]);
         Assert.Contains("=> 2", Asked(wb, "count(robot where 内容 has word any (\"429\", \"503\"))"));
         // The digits anywhere, when that is meant, are a pattern's.
-        Assert.Contains("=> 4", Asked(wb, "count(robot where match(内容, \"429|timed out\") != empty)"));
+        Assert.Contains("=> 4", Asked(wb, "count(robot where match(内容, \"429|timed out\") is not empty)"));
     }
 
     [Theory]

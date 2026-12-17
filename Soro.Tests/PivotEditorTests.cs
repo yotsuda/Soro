@@ -173,12 +173,12 @@ public class PivotEditorTests
         Assert.Equal("stdevp(amount) -> 100 | 250", Cells("stdevp", "amount"));
         // A column with an empty cell: the empty one adds nothing to a sum, and is no part of anything else.
         Assert.Equal("sum(cost ?? 0) -> 300 | 300", Cells("sum", "cost"));
-        Assert.Equal("avg(cost where cost != empty) -> 150 | 300", Cells("avg", "cost"));
+        Assert.Equal("avg(cost where cost is not empty) -> 150 | 300", Cells("avg", "cost"));
         // A deviation of a sample of one number is none.
-        Assert.Equal("stdev(cost where cost != empty) -> 70.7107 | ", Cells("stdev", "cost"));
+        Assert.Equal("stdev(cost where cost is not empty) -> 70.7107 | ", Cells("stdev", "cost"));
 
         // And each is read back from the line as what it is.
-        var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = stdevp(cost where cost != empty)\n", Dir()), "summary")!;
+        var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = stdevp(cost where cost is not empty)\n", Dir()), "summary")!;
         Assert.Equal(("stdevp", "cost"), (fields.Function, fields.Column));
     }
 

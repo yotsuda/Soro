@@ -36,8 +36,8 @@ public static partial class PivotEditor
     /// <summary>What a pivot can calculate of a column, in the order a spreadsheet offers them.</summary>
     public static readonly IReadOnlyList<string> Functions = ["sum", "count", "avg", "max", "min", "product", "countn", "stdev", "stdevp", "var", "varp"];
 
-    // One function of one column: sum(金額), with what an empty cell counts as (sum(金額 ?? 0円)) or without the empty ones (avg(金額 where 金額 != empty)).
-    [GeneratedRegex(@"^(sum|count|avg|max|min|product|countn|stdevp|stdev|varp|var)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+|\s+where\s+\2\s*!=\s*empty)?)?\s*\)$")]
+    // One function of one column: sum(金額), with what an empty cell counts as (sum(金額 ?? 0円)) or without the empty ones (avg(金額 where 金額 is not empty)).
+    [GeneratedRegex(@"^(sum|count|avg|max|min|product|countn|stdevp|stdev|varp|var)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+|\s+where\s+\2\s+is\s+not\s+empty)?)?\s*\)$")]
     private static partial Regex Simple();
 
     [GeneratedRegex(@"^(\s*col\s+[\p{L}_][\p{L}\p{N}_]*\s*=\s*)(.*?)(\s*(?::\s*\S+)?\s*)$")]
@@ -92,7 +92,7 @@ public static partial class PivotEditor
         }
         var zero = first == null || first.Percent ? "0" : "0" + first.Unit;
         // An empty cell adds nothing to a sum; of anything else (an average, a deviation) it is no part, and is left out.
-        return !empty ? $"{function}({column})" : function == "sum" ? $"sum({column} ?? {zero})" : $"{function}({column} where {column} != empty)";
+        return !empty ? $"{function}({column})" : function == "sum" ? $"sum({column} ?? {zero})" : $"{function}({column} where {column} is not empty)";
     }
 
     /// <summary>

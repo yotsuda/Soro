@@ -471,8 +471,8 @@ public static partial class BookParser
                 made =
                 [
                     (gap, $"next({time}{by}) - {time}", startAt, null),
-                    (long_, over != null ? $"{gap} != empty and {gap} >= ({over})"
-                        : $"{gap} != empty and {gap} >= 20 * median({gap}{by}) and {gap} >= 1min and count({by.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt, null),
+                    (long_, over != null ? $"{gap} is not empty and {gap} >= ({over})"
+                        : $"{gap} is not empty and {gap} >= 20 * median({gap}{by}) and {gap} >= 1min and count({by.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt, null),
                     (Made(pair.Name, startName), $"if({long_}, {time}, empty)", startAt, startName),
                     (Made(pair.Name, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
                 ];
@@ -488,7 +488,7 @@ public static partial class BookParser
                     source.ForPivots.Add((col, pair.Name));
                 }
                 // (Which of the source's rows the pair keeps is asked of the source's rows: what its `where` says of its
-                // own columns, `where 終了 = empty`, by the names they have there. Its `sort` too.)
+                // own columns, `where 終了 is empty`, by the names they have there. Its `sort` too.)
                 var there = made.Concat(ofEnds).Where(m => m.Item4 != null).ToDictionary(m => m.Item4!, m => m.Item1);
                 pair.Where = pair.Where is { } kept ? ExprParser.Parse($"({starts.Text}) and ({Renamed(kept.Text, there)})") : starts;
                 for (int i = 0; i < pair.Sort.Count; i++)
@@ -800,31 +800,23 @@ public static partial class BookParser
                     if (body.Trim() == "exclude none") scenario.KeepExcluded = true;
                     else if (keyword == "exclude") throw new SyntaxException("under a scenario, `exclude none`: the book with every cell its tables leave out used again");
                     else if (!Given(s, keyword, body, rest, scenario.Sets, scenario.Rows, "scenario"))
-                        throw new SyntaxException(ValueSaid().IsMatch(body) || RowsSet.Read(body, s) != null
-                            ? $"under a scenario, what it gives is a line that begins with `given`. Write: given {body}"
-                            : $"under a scenario, each thing it gives is a line `given …`: {GivenHow}; and `exclude none`");
+                        throw new SyntaxException($"under a scenario, each thing it gives is a line `given …`: {GivenHow}; and `exclude none`");
                 }
                 else if (_current is TestDecl test)
                 {
-                    // A line each: `given …` (as under a scenario) and `expect CONDITION`. (They were also heads, with their
-                    // lines further in: two ways to write one test, and a third for what a scenario gives. DESIGN.md §11.286.)
-                    if (keyword is "given" or "expect" && rest.Length == 0)
+                    // A line each: `given …` (as under a scenario) and `expect CONDITION`.
+                    if (keyword == "expect")
                     {
-                        test.Alone = keyword;
-                        throw new SyntaxException(keyword == "given" ? $"`given` says what is given on its own line, a line for each: {GivenHow}"
-                            : "`expect` says what must hold on its own line, a line for each: expect A = B (any condition, as a `check` says one)");
+                        if (rest.Length == 0) throw new SyntaxException("`expect` says what must hold on its own line, a line for each: expect A = B (any condition, as a `check` says one)");
+                        test.Expect.Add(s.Read("expect", () => Expectation.Read(rest, s)));
                     }
-                    if (keyword == "expect") { test.Alone = null; test.Expect.Add(s.Read("expect", () => Expectation.Read(rest, s))); }
-                    else if (Given(s, keyword, body, rest, test.Given, test.Rows, "given")) { if (keyword == "given") test.Alone = null; }
-                    else throw new SyntaxException(test.Alone != null ? $"under a test, each line begins with its word, `given` or `expect`. Write: {test.Alone} {body}"
-                        : $"under a test, a line each: `given …` ({GivenHow}) and `expect CONDITION` (what must hold then)");
+                    else if (!Given(s, keyword, body, rest, test.Given, test.Rows, "given"))
+                        throw new SyntaxException($"under a test, a line each: `given …` ({GivenHow}) and `expect CONDITION` (what must hold then)");
                 }
                 else if (_current is SolveDecl solve)
                 {
                     {
                         const string subjectHow = "a condition is a line `subject to A <= B` (or `>=`, `=`), a line for each";
-                        bool underAlone = solve.Alone;
-                        solve.Alone = false;
                         switch (keyword)
                         {
                             case "vary":
@@ -851,18 +843,12 @@ public static partial class BookParser
                                 (solve.Sense, solve.Objective, solve.ObjectiveAt) = (keyword, rest, s);
                                 break;
                             case "subject":
-                                // (A line each, as every line of a book: `subject to` alone, with its conditions further in,
-                                // was a second way to write them. DESIGN.md §11.286.)
                                 if (rest != "to" && !rest.StartsWith("to ", StringComparison.Ordinal)) throw new SyntaxException($"write `subject to`, and the condition after it: {subjectHow}");
-                                solve.Alone = rest.Length <= 2;
-                                if (solve.Alone) throw new SyntaxException($"`subject to` says its condition on its own line: {subjectHow}");
+                                if (rest.Length <= 2) throw new SyntaxException($"`subject to` says its condition on its own line: {subjectHow}");
                                 solve.Conditions.Add(s.Read("subject", () => SolveCondition.Read(rest[3..].Trim(), s)));
                                 break;
                             default:
-                                // (The lines under a `subject to` that stood alone: each is told, and the next after it too.)
-                                solve.Alone = underAlone;
-                                throw new SyntaxException(underAlone ? $"{subjectHow}. Write: subject to {body}"
-                                    : $"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to)");
+                                throw new SyntaxException($"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to)");
                         }
                     }
                 }
@@ -1202,10 +1188,6 @@ public static partial class BookParser
                 table.Cols[table.Cols.FindLastIndex(c => c.At == over.At)] = BySource(table, over);
                 return over;
             }
-            // (Written without the word, as it was: told the line.)
-            if (indent >= 4 && _lastCol != null && table.Parts.Count > 1 && OfSources().Match(keyword + " " + rest) is { Success: true } bare
-                && bare.Groups[1].Value.Split(',').All(n => table.Parts.Any(p => p.Alias == n.Trim())))
-                throw new SyntaxException($"what a column is in one source of the table is a line that begins with `of`. Write: of {bare.Groups[1].Value.Trim()} = {bare.Groups[2].Value.Trim()}");
             // (What the other sources are, as other languages say it, `else =` or `default =`: it is the formula on the
             // column's own line. DESIGN.md §11.102.)
             if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && IsAssigned(rest))
@@ -1940,7 +1922,7 @@ public static partial class BookParser
         string within = said.Groups[2].Value.Trim(), other = $"{compare.Joins[0].Alias}.{right}";
         ExprParser.Parse(within);
         // (Where one of the two is empty they are near when both are: nothing is taken from an empty cell.)
-        var near = ExprParser.Parse($"if({left} = empty or {other} = empty, {left} = {other}, {left} - {other} <= ({within}) and {other} - {left} <= ({within}))");
+        var near = ExprParser.Parse($"if({left} is empty or {other} is empty, {left} = {other}, {left} - {other} <= ({within}) and {other} - {left} <= ({within}))");
         return new SameDecl(left, right, near, within, s);
     }
 
@@ -1973,7 +1955,7 @@ public static partial class BookParser
             return new MarkDecl(null, named, s);
         }
         // `mark where CONDITION`: the rows a condition holds for, said as every other condition of a table is. (It was
-        // `mark CONDITION`: `mark 終了 = empty or …` under a table stood like `mark 途絶 = first(…)` at the margin, a
+        // `mark CONDITION`: `mark 終了 is empty or …` under a table stood like `mark 途絶 = first(…)` at the margin, a
         // name given a row, and was read so twice by those who wrote it. Soro-Lab r25 and r47, DESIGN.md §11.254.)
         if (rest != "where" && !rest.StartsWith("where ", StringComparison.Ordinal))
             throw new SyntaxException(rest.Length == 0
@@ -2366,10 +2348,6 @@ public static partial class BookParser
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^fileDate\(\s*\)$")]
     private static partial System.Text.RegularExpressions.Regex FileDateCall();
-
-    // `NAME = …`: a value said without the word before it (under a scenario, where it is `given NAME = …`).
-    [System.Text.RegularExpressions.GeneratedRegex(@"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*\S")]
-    private static partial System.Text.RegularExpressions.Regex ValueSaid();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^[+-]\d{2}:\d{2}$")]
     private static partial System.Text.RegularExpressions.Regex ZoneOffset();

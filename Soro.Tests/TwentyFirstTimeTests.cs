@@ -75,13 +75,13 @@ public class TwentyFirstTimeTests
         // is. DESIGN.md §11.132, §11.135.)
         var said = Inspector.Describe(Path.Combine(dir, "run.jsonl")).Replace("\r\n", "\n");
         Assert.Contains("Its rows begin and end something: a row with initiatedBy begins, a row with totalSeconds ends, and jobId joins the two (3 begun in this file, 1 of them not ended).", said);
-        const string pair = "  by jobId\n  time timeStamp\n  start 開始 = initiatedBy != empty\n  end 終了 = totalSeconds != empty\n  col 所要 = 終了 - 開始\n";
+        const string pair = "  by jobId\n  time timeStamp\n  start 開始 = initiatedBy is not empty\n  end 終了 = totalSeconds is not empty\n  col 所要 = 終了 - 開始\n";
         Assert.Contains("pair <begun> from <name>\n" + pair, said);
         // As it says: each beginning with its end and how long it took; what is not ended; and what came next, of each.
-        var wb = new Workbook("table 実行 from run.jsonl\npair ジョブ from 実行\n" + pair + "  col 次の誤り = first(実行 where level = \"Error\" after this.timeStamp).jobId\n  col 前 = last(実行 where initiatedBy != empty before this.timeStamp).jobId\n", dir);
+        var wb = new Workbook("table 実行 from run.jsonl\npair ジョブ from 実行\n" + pair + "  col 次の誤り = first(実行 where level = \"Error\" after this.timeStamp).jobId\n  col 前 = last(実行 where initiatedBy is not empty before this.timeStamp).jobId\n", dir);
         NoErrors(wb);
         Assert.Equal(["0:00:03", "", "0:00:07"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "所要")));
-        Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, 開始 where 終了 = empty"));
+        Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, 開始 where 終了 is empty"));
         // (What a row is after is its own time, though the rows looked through have a column of that name too: found
         // once for all of them, every row was told the same.)
         Assert.Equal(["c", "c", "c"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "次の誤り")));
@@ -91,7 +91,7 @@ public class TwentyFirstTimeTests
         // The same of a log written as text, as the guide writes it: an id read from the line, used again by a later pair.
         var app = Dir("2026-12-01 10:00:00 => [INFO] [Svc] [1.0] start req=a\n2026-12-01 10:00:05 => [INFO] [Svc] [1.0] end req=a\n2026-12-01 10:01:00 => [INFO] [Svc] [1.0] start req=b\n"
             + "2026-12-01 10:02:00 => [INFO] [Svc] [1.0] start req=a\n2026-12-01 10:02:09 => [INFO] [Svc] [1.0] end req=a\n");
-        var text = Calc("  col 要求 = match(内容, \"req=(\\w+)\")\n  col 終了 = if(内容 has \"start\", next(時刻 where 内容 has \"end\" by 要求), empty)\ntable 要求ごと from robot\n  where 内容 has \"start\"\n  col 所要 = if(終了 = empty, empty, 終了 - 時刻)\n", app);
+        var text = Calc("  col 要求 = match(内容, \"req=(\\w+)\")\n  col 終了 = if(内容 has \"start\", next(時刻 where 内容 has \"end\" by 要求), empty)\ntable 要求ごと from robot\n  where 内容 has \"start\"\n  col 所要 = if(終了 is empty, empty, 終了 - 時刻)\n", app);
         NoErrors(text);
         Assert.Equal(["0:00:05", "", "0:00:09"], Enumerable.Range(0, 3).Select(r => Cell(text, "要求ごと", r, "所要")));
         Assert.Matches(@"0:00:09\s+Robot\.log:4$", Asked(text, "要求ごと show 要求, 所要, at sort 所要 desc top 1"));

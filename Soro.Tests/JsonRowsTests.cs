@@ -104,7 +104,7 @@ public class JsonRowsTests
             table late from logs
               where timeStamp >= 2026-11-07T10:24:20
             table thatDay from logs
-              where timeStamp >= 2026-11-07 and level != empty
+              where timeStamp >= 2026-11-07 and level is not empty
 
             value took = max(thatDay.timeStamp) - min(thatDay.timeStamp)
             value last = max(thatDay.timeStamp)

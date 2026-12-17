@@ -561,8 +561,6 @@ public sealed class TestDecl(string title, Statement at)
     public List<ValueSet> Given { get; } = [];
     public List<RowsSet> Rows { get; } = [];
     public List<Expectation> Expect { get; } = [];
-    /// <summary>(For the parser: a `given` or an `expect` that stood alone on its line was the last such word, so that a line under it is told how it is written.)</summary>
-    public string? Alone { get; set; }
 }
 
 /// <summary>
@@ -609,8 +607,6 @@ public sealed class SolveDecl(string name, Statement at)
     public Statement? ObjectiveAt { get; set; }
     /// <summary>The conditions, each as written, with its two sides and what stands between them (&lt;=, &gt;=, =).</summary>
     public List<SolveCondition> Conditions { get; } = [];
-    /// <summary>(For the parser: the last line was `subject to` alone, so that a line under it is told how it is written.)</summary>
-    public bool Alone { get; set; }
 }
 
 public sealed record SolveCondition(string Text, string Left, string Op, string Right, Statement At)

@@ -36,7 +36,7 @@ public class AbsentFilesTests
         Assert.True(Assert.Single(wb.Checks).Passed);
         Assert.Equal(0, wb.FindTable("app")!.RowCount);
         Assert.Equal(2, wb.FindTable("全体")!.RowCount);
-        Assert.Contains("=> 0", Asked(wb, "count(jobs where jobId != empty)"));
+        Assert.Contains("=> 0", Asked(wb, "count(jobs where jobId is not empty)"));
         Assert.Contains("(no file)", wb.FindTable("app")!.Origin);
         // A name none of its lines says is unknown, as of any table: said, with the columns it has.
         var other = new Workbook(string.Format(Reading, "?") + "check count(jobs where robotName = \"x\") = 0\n", Folder());

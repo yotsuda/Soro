@@ -211,7 +211,7 @@ public sealed partial class Workbook
                     // (a secret hidden in it), in words as before.
                     if (apart.FirstOrDefault(a => a.Sayable) is { Kind: not null } claim)
                     {
-                        string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = \"{v.Replace("\"", "\"\"")}\"" : $"{k.Name} = empty"));
+                        string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = \"{v.Replace("\"", "\"\"")}\"" : $"{k.Name} is empty"));
                         // (Its runs by `gap usual`: cut where it was silent as counted here, by the same measure.)
                         string name = "稼働";
                         for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "稼働" + n;

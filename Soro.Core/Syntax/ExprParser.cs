@@ -47,6 +47,9 @@ public sealed class ExprParser
 
     ExprParser(List<Token> tokens) => _tokens = tokens;
 
+    // The formula as written: for what a refusal says of it in its own words.
+    string _text = "";
+
     public static Formula Parse(string text)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing") { Formula = text };
@@ -54,7 +57,7 @@ public sealed class ExprParser
         {
             try
             {
-                var parser = new ExprParser(Lexer.Tokenize(text));
+                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text };
                 // `重さ >= "Warn" during 途絶`, `after 再起動 before 起動失敗`: after a condition of a row, or alone, when
                 // its row is: after (before) a row or a time, during a row of a pair, by the time of its table. As
                 // the conditions of an aggregate go on (`count(robot where … after 再起動)`), so a `where` of a table,
@@ -88,8 +91,8 @@ public sealed class ExprParser
         (new(@"=~"), "write `has` (the text anywhere, large and small letters alike), or match(A, \"REGEX\")"),
         (new(@"!\s*has\b"), "write `not has`: 型 not has \"Heartbeat\""),
         (new(@"!(?!=)"), "write `not (…)`; `!=` is not equal"),
-        (new(@"\bis\s+not\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A != empty`"),
-        (new(@"\bis\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A = empty`"),
+        (new(@"\bis\s+not\s+null\b", RegexOptions.IgnoreCase), "write `A is not empty`"),
+        (new(@"\bis\s+null\b", RegexOptions.IgnoreCase), "write `A is empty`"),
         (new(@"\blike\b", RegexOptions.IgnoreCase), "there is no `like`: `A has \"text\"` (anywhere in it), or match(A, \"^x\") for a pattern"),
         (new(@"\bcontains\b"), "write `has`: A has \"text\""),
         (new(@"\bbetween\b", RegexOptions.IgnoreCase), "write `A >= 1 and A <= 2`"),
@@ -180,10 +183,30 @@ public sealed class ExprParser
                 throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, 長さ in m, 濃度 in mg/L, 時間 in min");
             left = new CallExpr("in", false, [left, new TextLit(unit.Text, unit.Start, unit.End)], null, null, [], null, left.Start, unit.End);
         }
+        // `終了 is empty`, `終了 is not empty`: whether the cell holds nothing. Asked with a word of its own: it is no
+        // comparison with a value (it is said of every cell, where a comparison is said of what a cell holds), and
+        // `col 未完 = 終了 = empty` read as one thing given to two names. (It was `= empty` and `!= empty`. Soro-Lab r56,
+        // DESIGN.md §11.288.)
+        if (IsWord("is"))
+        {
+            _pos++;
+            bool not = IsWord("not");
+            if (not) _pos++;
+            if (!IsWord("empty")) throw Here("`is` asks whether a cell holds nothing: A is empty, A is not empty (what a thing equals is said with `=`: A = 0, A = \"x\", A = B)");
+            var empty = Take();
+            return Binary(not ? "!=" : "=", left, new EmptyLit(empty.Start, empty.End));
+        }
         if (Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text))
         {
+            var said = Cur;
             var op = Take().Text;
             var right = Add();
+            if (op is "=" or "!=" && (right is EmptyLit || left is EmptyLit))
+            {
+                var of = left is EmptyLit ? right : left;
+                string asked = of is EmptyLit || of.End > _text.Length || of.Start >= of.End ? "A" : _text[of.Start..of.End].Trim();
+                throw SyntaxException.At($"whether a cell holds nothing is asked with `is`: {asked} is {(op == "!=" ? "not " : "")}empty (`empty` is the value of no cell: if(A > 0, A, empty), A ?? 0)", said.Start, said.End);
+            }
             // `first(edge where アプリID = アプリID)`: meant as "the row of this row's id", it is the row looked at on both
             // sides, true of every row, and the first row is the answer for all that ask, with nothing said. (What is meant
             // is what `by` says, DESIGN.md §11.164; held another way against the row that asks, `this.アプリID`: §11.257.)
@@ -543,7 +566,7 @@ public sealed class ExprParser
             }
             if (name.Text == "all")
             {
-                if (arg == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 != empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
+                if (arg == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
                 _pos++;
                 every = Coalesce();
                 if (GoesOnInAggregate()) throw new SyntaxException($"in all(…) what is said of the rows comes before the comma, and the condition that must hold after it: all(TABLE where … {Cur.Text} …, CONDITION)");
@@ -567,7 +590,7 @@ public sealed class ExprParser
                 {
                     if (name.Text is "first" or "last") throw new SyntaxException(Cur.Text == "asc"
                         ? $"{name.Text}(… sort {sort}) goes by {sort} as it is: no `asc`"
-                        : $"the row whose {sort} is the largest is largest(TABLE where …, {sort}), the smallest smallest(TABLE where …, {sort}): {name.Text}(… sort {sort}) goes by {sort} as it is, and is not turned around");
+                        : $"the row whose {sort} is the largest is largest(TABLE where …, {sort}), the smallest smallest(TABLE where …, {sort}): {name.Text}(… sort {sort}) goes by {sort} as it is, and is not turned around. (Of a table that is in that order as it stands, a log by its times or a pair by when each row began, the latest row is last(TABLE where …) and the earliest first(TABLE where …): no `sort`)");
                     if (name.Text != "rank") throw new SyntaxException($"`{Cur.Text}` is said of rank(…): 1 the largest ({name.Text}(… sort {sort}) goes by {sort} as it is)");
                     if (IsWord("asc")) throw new SyntaxException($"rank(… sort {sort}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)");
                     turnedAround = Take().Text == "desc";
@@ -732,7 +755,7 @@ public sealed class ExprParser
     // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a
     // service up, then down for six days, then up again: the times it ran, as values, not read off a table and copied).
     // In the order of the table, `by` as `prev` takes it. It is what two columns write, said in one:
-    // cumsum(if(prev(時刻) = empty or 時刻 - prev(時刻) >= 5min, 1, 0)). DESIGN.md §11.111.
+    // cumsum(if(prev(時刻) is empty or 時刻 - prev(時刻) >= 5min, 1, 0)). DESIGN.md §11.111.
     //
     // `runStart(時刻 gap 5min)`, `runEnd(…)`: whether a row is the first, the last, of its run: the row something came
     // up at, and the one it went quiet after, as a condition of the rows. The same runs, cut at the same rows. ("Each

@@ -118,7 +118,7 @@ public class SolverTests
     [InlineData("solve s\n  vary a\n  maximize a\n  minimize a\n", "write `maximize` or `minimize` once")]
     [InlineData("solve s\n  vary a\n  subject\n", "write `subject to`")]
     [InlineData("solve s\n  vary a\n  subject to\n    a >= 1\n", "`subject to` says its condition on its own line")]
-    [InlineData("solve s\n  vary a\n  subject to\n    a >= 1\n    a <= 5\n", "Write: subject to a <= 5")]
+    [InlineData("solve s\n  vary a\n  subject to\n    a >= 1\n    a <= 5\n", "unknown keyword 'a' under solve")]
     [InlineData("solve s\n  change a\n", "unknown keyword 'change' under solve")]
     public void A_solve_that_is_not_written_so_is_said(string solve, string says)
     {

@@ -59,10 +59,10 @@ went wrong for others", after the two sections on logs.
 - A number looked for is a number of its own, with no digit or letter (a–z) beside it: `has "429"` is in
   `HTTP 429`, `code=429;`, `エラー429が`, not in `14290ms`, `0.4291`, an id `…c429c9f…`, `429ms` (that is
   `has "429ms"`); `has "exit code 1"` not in `exit code 1073807364`. No `has word` is needed for it. (Digits straight after a letter are a name's: `has "Win32"` is in `Win32Exception`.)
-  (The digits wherever they stand, if ever meant: `match(内容, "429") != empty`.)
-- The page of what was found is written **first in the book**: the tabs of the preview are in the
-  order written, and a page after fifty tables is found by nobody. Added to a book that has its
-  tables: one edit of `soro_proposeBook` with `old: ""` and the page as `new` puts it before them.
+  (The digits wherever they stand, if ever meant: `match(内容, "429") is not empty`.)
+- The page of what was found is the first tab of the preview wherever in the book it is written
+  (several pages: in the order written, before every table). Added to a book that has its tables:
+  one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: `soro_inspectFile` on it says which, and how to export its tables.
 - The levels lie: look at the whole first (step 3), then narrow down.
@@ -186,7 +186,7 @@ table 実行 from "*_Execution.log"
 **Secrets**: `soro_inspectFile` says, by kind and line, what looks like a token or a password, never
 the value. Write `mask secrets` at the margin, once for the book, and tell the user. The rows that
 hold one, by what they are and not by the line a finding named (which moves as the file is written
-on): `mark 秘密の行 = first(履歴 where secret(入力) != empty)`, `{{ count(履歴 where secret(入力) != empty) }}`
+on): `mark 秘密の行 = first(履歴 where secret(入力) is not empty)`, `{{ count(履歴 where secret(入力) is not empty) }}`
 (`secret(TEXT)`: the kind of secret, `a JWT`; empty where none).
 
 **Rows of JSON that are no log** (a history of prompts, an export of an app): a table as any other.
@@ -336,7 +336,7 @@ table 全体 from studio, robot, oidc, 実行
   text. One column a `find`; empty where the text is not written so. By a pattern, when the shape
   needs one: `match(内容, "code=(\d+)")` gives what its group holds. Both give an empty cell where
   they find nothing, without a word (unless on no row at all: SR267). Check what was left out:
-  `全体 where 内容 has "RES Status:" and 状態 = empty`.
+  `全体 where 内容 has "RES Status:" and 状態 is empty`.
 - **Several parts of such lines, each a column**: the lines as a table of their own, read by their
   own `format`, with every column of the row each is in. Of any table that reads a log, not of
   sections alone: `table 消費 from clients lines "\| consumed:"` and under it
@@ -369,7 +369,7 @@ table 全体 from studio, robot, oidc, 実行
 - A row whose cell is empty is not chosen by `where` or `mark` (`ms >= 1000` skips lines with no `ms`).
 - What an empty cell leaves unsaid (`状態 >= 400` of a row with no 状態) is decided by the other
   side of an `or` when that is true, of an `and` when that is false: `状態 >= 400 or 内容 has
-  "ERROR"` takes the rows that say ERROR and write no status. `= empty`, `!= empty`, `=`, `!=`,
+  "ERROR"` takes the rows that say ERROR and write no status. `is empty`, `is not empty`, `=`, `!=`,
   `has` and `??` take an empty cell as it is.
 - `max`, `min`, `median`, `percentile` pick among the cells that hold a value; `sum`, `avg` and
   `check` say an empty cell. `error = ""` holds for an empty cell.
@@ -391,7 +391,7 @@ table 全体 from studio, robot, oidc, 実行
 | each marked row with the rows of every source about it | `全体 marked within 30s` (`*` on the marked ones) |
 | with so many rows before and after | `全体 marked 5` |
 | the rows about moments | `全体 around 終わらないジョブ.開始 within 30s` (a column of times: each row a moment), `全体 around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s` |
-| the rows of a table a condition keeps, as the moments | `全体 around (ジョブ where 終了 = empty).開始 within 30s` (what did not end; in brackets) |
+| the rows of a table a condition keeps, as the moments | `全体 around (ジョブ where 終了 is empty).開始 within 30s` (what did not end; in brackets) |
 | kept in the book | `table 周り from 全体` with `around 終わらない.開始 before 10s after 3min` under it (after its `where`); a pivot of that table counts them |
 | more after than before | `… before 10s after 3min` |
 | a source left out, only the errors | `全体 where 元 != "uia" marked within 30s`, `全体 where 重さ >= "Error" around … within 30s` |
@@ -467,15 +467,15 @@ mark 途絶 = largest(沈黙 where 発信 = "UiPath.Service.UserHost", 長さ)
 pair ジョブ from 実行
   by jobId
   time timeStamp
-  start 開始 = initiatedBy != empty
-  end 終了 = totalExecutionTimeInSeconds != empty
+  start 開始 = initiatedBy is not empty
+  end 終了 = totalExecutionTimeInSeconds is not empty
   col 所要 = 終了 - 開始
 ```
 
-- Not ended: `ジョブ where 終了 = empty`. The rest is in "Logs: lines that took long", 2.
+- Not ended: `ジョブ where 終了 is empty`. The rest is in "Logs: lines that took long", 2.
 - **What was written while one ran: `during ROW`**, a row of the pair (or of a table made from it).
   `last(uia where 内容 has "GetAttachableWindows" during 未完B)`, `count(全体 where 重さ >= "Error" during
-  first(ジョブ where 終了 = empty))`; in a column of the pair, of each of its rows: `col エラー =
+  first(ジョブ where 終了 is empty))`; in a column of the pair, of each of its rows: `col エラー =
   count(全体 where 重さ >= "Error" during this)` (`this`: the row of the pair the column is of). From its start to its end; of one that did not end,
   until the next of the pair begins, and of the last, to the end of the log. A length of time
   (`within 4min`) is a guess, and `before` a row not found finds nothing.
@@ -551,7 +551,7 @@ reply, write what you found into the book, in this order (tabs stand as written)
 ````
 page 所見
   ```md
-  Logs to {{ text(max(全体.時刻), "yyyy-MM-dd HH:mm") }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 != empty) }}
+  Logs to {{ text(max(全体.時刻), "yyyy-MM-dd HH:mm") }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 is not empty) }}
   requests on 2026-11-05; {{ count(全体 where 接続 = "PAT" and 状態 = 401) }} came back 401.
 
   {{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}
@@ -687,7 +687,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    - `開始` and `終了` are the times of the two rows (`終了` empty where nothing ended it, and `所要`
      empty with it: no `if`). The column of times is the one the `format` reads as `{…:datetime}`;
      of rows of JSON or a CSV file, say it: `time timeStamp` under the pair.
-   - `要求ごと where 終了 = empty`: what started and never ended (a hang), each with its line (`at`).
+   - `要求ごと where 終了 is empty`: what started and never ended (a hang), each with its line (`at`).
    - `要求ごと sort 所要 desc top 10`: the slowest. An id used again (a service that starts and stops
      many times) is a row each time; what begins again before it ended is a row not ended.
    - It shows `by`, the two times and its `col`s; the other columns of the row that begins are there
@@ -710,7 +710,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = next(時刻 by スレッド) - 時刻`, then `max(app.次まで)` or a table sorted by it.
    (`prev` the same way: the time since the line before. At the ends it is empty, not 0: `max`, `min`,
-   `median` pass it over; `avg(app.次まで where app.次まで != empty)`.)
+   `median` pass it over; `avg(app.次まで where app.次まで is not empty)`.)
    **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
    `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`. In a sentence of a page it needs no
@@ -720,7 +720,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 **In a table of several logs**, a column of one source: its name after the source's, `実行.jobId`, is
 the row's when the row is of that source, else empty, in a question and in a formula alike:
 `全体 show count() by 実行.jobId`, `where 実行.totalExecutionTimeInSeconds >= 60`. To keep one as a
-column: `col 所要 = empty` with `web = elapsed_ms * 1ms` under it; then `where 所要 >= 1s` and
+column: `col 所要 = empty` with `of web = elapsed_ms * 1ms` under it; then `where 所要 >= 1s` and
 `mark where 所要 >= 1s` take that source's rows alone, and `percentile(全体.所要, 95%)` is of it alone.
 Per source at once: a pivot with `rows 元` and `col p95 = percentile(所要, 95%)` (`元` is `source()`).
 
@@ -848,7 +848,7 @@ The sample `samples/measure` is such a book.
    under it, `value 表の合計 = only(合計行.値)`, `check sum(明細.金額) = 表の合計`. A check that fails names the row of the sheet
    (`2026年度:14`). Many students' workbooks alike: `from "提出/*/成績.xlsx/課題1"`, `col 学生 = folder(2)`.
    An `#DIV/0!` or a formula no program calculated is no number, and is said. Whether a number
-   was calculated or typed: `col 手書き = formula(小計) = empty` and `check not 手書き` (a number
+   was calculated or typed: `col 手書き = formula(小計) is empty` and `check not 手書き` (a number
    typed over a column of formulas is a common slip in a workbook that was handed on).
 6. **Two tables that should agree row by row** (invoices and payments, the ledger and the bank, two
    exports of one list): `compare 照合 from 請求 with 入金 on 請求番号` (section 3.10 of `write`), not a

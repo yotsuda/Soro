@@ -360,7 +360,7 @@ public sealed partial class Workbook
                 if (none.Count == 0 || none.Count * 2 > rowsOf.Count) continue;
                 int others = rowsOf.Where(f => filled.ContainsKey(f.Key)).Sum(f => f.Value), theirs = filled.Values.Sum();
                 if (theirs * 2 < others) continue;
-                Say(new Diagnostic("SR266", Severity.Info, $"'{c.Name}' is empty on every row of {(none.Count == 1 ? $"{Path.GetFileName(none[0].Key)} ({none[0].Value:#,0} rows)" : $"{none.Count} files ({string.Join(", ", none.Take(3).Select(f => $"{Path.GetFileName(f.Key)}: {f.Value:#,0} rows"))}{(none.Count > 3 ? ", …" : "")})")}, and filled on {theirs:#,0} of the {others:#,0} rows of the other files of '{t.Name}': {(none.Count == 1 ? "that file" : "those files")} may be written otherwise than `{c.Decl!.Formula!.Text}` reads (look at a row: `{t.Name} where {c.Name} = empty top 3`), or it is as it should be", 0, t.Name, c.Name), c.Decl!.At);
+                Say(new Diagnostic("SR266", Severity.Info, $"'{c.Name}' is empty on every row of {(none.Count == 1 ? $"{Path.GetFileName(none[0].Key)} ({none[0].Value:#,0} rows)" : $"{none.Count} files ({string.Join(", ", none.Take(3).Select(f => $"{Path.GetFileName(f.Key)}: {f.Value:#,0} rows"))}{(none.Count > 3 ? ", …" : "")})")}, and filled on {theirs:#,0} of the {others:#,0} rows of the other files of '{t.Name}': {(none.Count == 1 ? "that file" : "those files")} may be written otherwise than `{c.Decl!.Formula!.Text}` reads (look at a row: `{t.Name} where {c.Name} is empty top 3`), or it is as it should be", 0, t.Name, c.Name), c.Decl!.At);
             }
         }
     }

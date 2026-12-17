@@ -72,7 +72,7 @@ public class FiftyThirdTimeTests
         // read f_1, being worked out: "depends on itself", so only meanwhile. The cell is not kept, and what the whole
         // column f_1 came to for it was: f_2 said SR305 in a book opened anew, and what f_1 says in one made from the
         // one before, where f_1 was there already. Random edits, number 288; DESIGN.md §11.277.)
-        var wb = new Workbook("table t\n  key id\n  col a\n  col f_1 = first(t where a != empty after this.a).a\n  col f_2 = sum(f_1)\n  - 1, x\n  - 2, y\n", TestDirs.New());
+        var wb = new Workbook("table t\n  key id\n  col a\n  col f_1 = first(t where a is not empty after this.a).a\n  col f_2 = sum(f_1)\n  - 1, x\n  - 2, y\n", TestDirs.New());
         Assert.Equal("SR216", Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error).Code);
         var t = wb.FindTable("t")!;
         Assert.Equal("#SR216", wb.Format(wb.GetCell(t, 0, t.Find("f_2")!)));

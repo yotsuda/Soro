@@ -189,7 +189,7 @@ Under `table`:
   several sources).
 - **How a cell of a sheet of Excel was made**: `formula(列)` is the formula of the row's cell in
   that column (`=B4*2+$B$2`; a formula filled down is as it stands in that cell), empty where the
-  cell was typed. `col 手書き = formula(二倍) = empty` and `check not 手書き` under the table name
+  cell was typed. `col 手書き = formula(二倍) is empty` and `check not 手書き` under the table name
   the rows where a number was typed over a column of formulas. Written to Excel as values.
 - **The day a file is of**: `fileDate()` is the day its name says (`2025-11-30_Orch1.log`,
   `20251130.log`, or a folder's name); `datetime(fileDate(), 時刻)` a time of day on that day.
@@ -572,8 +572,8 @@ Of a few marks or moments, the rows of each come under it.
 pair ジョブ from 実行
   by jobId
   time timeStamp
-  start 開始 = initiatedBy != empty
-  end 終了 = totalExecutionTimeInSeconds != empty
+  start 開始 = initiatedBy is not empty
+  end 終了 = totalExecutionTimeInSeconds is not empty
   col 所要 = 終了 - 開始
 ```
 
@@ -667,8 +667,8 @@ without a type takes the narrowest one all its cells fit.
 - Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
   `80000円/人日`, `10%`. **No commas in numbers.**
 - `2027-01-31` is a date and `2027-01` a month, so **put spaces around `-`** when you subtract.
-- Text is `"…"`; a quote inside it is written twice, `"Started ""C:\x.dll"""` (as CSV, Excel and SQL). Also `true`, `false`, `empty`.
-- Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=`, `+ -`, `* /`.
+- Text is `"…"`; a quote inside it is written twice, `"Started ""C:\x.dll"""` (as CSV, Excel and SQL). Also `true`, `false`, `empty` (the value of no cell: `if(A > 0, A, empty)`). Whether a cell holds nothing is asked with `is`: `終了 is empty`, `終了 is not empty` (never `= empty`).
+- Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=` and `is empty`, `+ -`, `* /`.
 - Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
   expressions, so `予算表[月, 科目].予算` works too; a pivot's row alike, of its `rows`, a calculated one too:
   `サービス稼働["UiPath.Service.UserHost", "25.10.19.0"].最初`; `稼働[1].終了`, the first run), `COLUMN.COLUMN`
@@ -953,7 +953,7 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 
 - **An empty cell is not zero.** Arithmetic on it is an error (SR301), and so is an aggregate over
   cells some of which are empty (SR306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or
-  `sum(金額 where 金額 != empty)`. A sum over no rows at all is 0.
+  `sum(金額 where 金額 is not empty)`. A sum over no rows at all is 0.
 - **A lookup that finds nothing is an error** (SR310), naming the row. There is no blank and no #N/A.
 - **There is no formula for one cell.** An exception is data: a column that is usually empty, and a
   formula that prefers it: `col 単価 = 特価 ?? 役割.単価`.
@@ -961,7 +961,7 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 - **A whole column is not a value.** `明細.金額` needs an aggregate around it, or a row: `明細["設計"].金額`.
   Of a file's table without a key, a row by its place, as `at` gives it: `全体["Robot.log:75177"].内容`.
 
-**Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `= empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`). In `soro_query`, `by` groups (`errors show count() by file top 5`; `sort NAME desc` after it, by the names of what is shown, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. Before `by`, `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is of the rows too (the answer says it was read so), unless it adds up rows or names what is shown (`where count() > 1`: said, with the `having` to write); of the groups it is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`; in the book, the same is a pivot and a table from it with a `where`, as the answer writes them out). A list of rows is put in order by a column or by a name `show` gives a formula (`errors show file, 長 = len(msg) sort 長 desc top 5`). A cell of a log shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`内容 has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(内容)`, `shape(内容)`, `body(内容)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
+**Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `is empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`). In `soro_query`, `by` groups (`errors show count() by file top 5`; `sort NAME desc` after it, by the names of what is shown, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. Before `by`, `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is of the rows too (the answer says it was read so), unless it adds up rows or names what is shown (`where count() > 1`: said, with the `having` to write); of the groups it is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`; in the book, the same is a pivot and a table from it with a `where`, as the answer writes them out). A list of rows is put in order by a column or by a name `show` gives a formula (`errors show file, 長 = len(msg) sort 長 desc top 5`). A cell of a log shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`内容 has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(内容)`, `shape(内容)`, `body(内容)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
 
 The same mistake on every row is reported once for the column, with the first row and a count.
 A cell that only read a failed cell shows `#SR…` and is not reported again: fix the first.

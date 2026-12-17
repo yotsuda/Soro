@@ -176,7 +176,7 @@ public class WorkbookTests
               - 100
               - ""
             value all = sum(t.a)
-            value some = sum(t.a where a != empty)
+            value some = sum(t.a where a is not empty)
             """);
         Assert.Equal(["SR306"], Codes(wb));
         Assert.Equal(100, ((NumberValue)wb.Values.First(v => v.Name == "some").Value).N);

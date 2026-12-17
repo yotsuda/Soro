@@ -37,8 +37,8 @@ public class NamesTests
     [InlineData("count(log where level = \"Error\" and count(errors where levle = this.level) > 0) = 0", "levle")]
     [InlineData("count(errors after nosuch) = 0", "nosuch")]
     [InlineData("count(errors where level = \"x\" by nosuch) = 0", "nosuch")]
-    [InlineData("first(errors where levle = \"x\") = empty", "levle")]
-    [InlineData("largest(errors where level = \"x\", nosuch) = empty", "nosuch")]
+    [InlineData("first(errors where levle = \"x\") is empty", "levle")]
+    [InlineData("largest(errors where level = \"x\", nosuch) is empty", "nosuch")]
     // (A function there is none of, where no row comes to it.)
     [InlineData("count(log where if(level = \"Info\", true, nosuchfn(本文) = 1)) = 2", "nosuchfn")]
     [InlineData("count(errors where lenn(本文) > 3) = 0", "lenn")]

@@ -83,7 +83,8 @@ public static class TextReport
         {
             if (asBefore.Contains(t.Name)) continue;
             rest.AppendLine();
-            var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => k.Name))}" : "";
+            // (A key of a pivot's rows written without a name, by what it is: `runs(時刻 gap usual)`, not `_2`.)
+            var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => GridEditor.Unnamed(t, k) ? t.Decl.PivotRowsMade.FirstOrDefault(m => (m.As ?? m.Name) == k.Name)?.Formula?.Text.Trim() ?? "…" : k.Name))}" : "";
             var listed = wb.Listed(t);
             // (What is not listed, and why: the combinations of a pivot by two columns that no row stands behind, and the
             // rows past `top`. Said apart: "30 of 192, as `sort` and `top` say" was said of a pivot with no `top`, 162 of
@@ -116,10 +117,11 @@ public static class TextReport
             // (The columns `show` shows, as the preview has them: the others are calculated, and named after them.
             // DESIGN.md §11.104.)
             var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
-            var hidden = Folded([.. t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)])
+            // (Nor the runs a pivot's `rows` gave no name, `rows 版, runs(時刻 gap usual)`: `_2` was no name to read.)
+            var hidden = Folded([.. t.Columns.Except(t.Shown).Except(forPivots).Where(c => !GridEditor.Unnamed(t, c)).Select(c => c.Name)])
                 // (Not the column a pair keeps for itself, of the ends no start came before, `ジョブ_終了_alone`: a name nobody
                 // wrote, which said nothing to the one who read it. Soro-Lab F0019.)
-                .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Decl?.As ?? c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
+                .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name) && !GridEditor.NoName(c.Decl?.As ?? c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Decl?.As ?? c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)

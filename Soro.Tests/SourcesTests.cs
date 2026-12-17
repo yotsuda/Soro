@@ -150,7 +150,7 @@ public class SourcesTests
         Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版)\n"));
         Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版) : text\n"));
         // It is a column of the table: added up, asked for, passed on to a table made from it.
-        var made = new Workbook("table 全 from b.csv as b, a.csv as a, c.csv as c\n  col 額? : 円\n  sort when\ntable 大 from 全\n  where 額 > 15円\nvalue 計 = sum(全.額 where 全.額 != empty)\n", dir);
+        var made = new Workbook("table 全 from b.csv as b, a.csv as a, c.csv as c\n  col 額? : 円\n  sort when\ntable 大 from 全\n  where 額 > 15円\nvalue 計 = sum(全.額 where 全.額 is not empty)\n", dir);
         Assert.Empty(made.Diagnostics);
         Assert.Contains("30 円", made.Query("計"));
         Assert.Equal(["20 円|3"], Rows(made, "大"));

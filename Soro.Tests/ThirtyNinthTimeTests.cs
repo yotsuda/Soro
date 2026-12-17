@@ -31,8 +31,8 @@ public class ThirtyNinthTimeTests
         // (A job that did not end was looked about `within 4min`, a guess: "until the next began" was a column and a
         // formula to write, and of the last of them `before` nothing found nothing.)
         var wb = Calc("  col 間のエラー = count(app where 重さ = \"ERROR\" during this)\n  col 間の行 = count(app during this)\n"
-            + "table 終わらない from ジョブ\n  where 終了 = empty\n  col 最後 = last(app during this).内容\n"
-            + "mark 未完 = first(ジョブ where 終了 = empty)\n");
+            + "table 終わらない from ジョブ\n  where 終了 is empty\n  col 最後 = last(app during this).内容\n"
+            + "mark 未完 = first(ジョブ where 終了 is empty)\n");
         NoMistake(wb);
         // To its end, both rows among them; not ended: until the next begins (c), and with none after it, no end (d).
         Assert.Equal(["0", "1", "0", "1"], Column(wb, "ジョブ", "間のエラー"));
@@ -65,19 +65,19 @@ public class ThirtyNinthTimeTests
     {
         // ("Both times it started just after Studio was opened" stood on a page with no check: it was a count
         // against nought to put together. DESIGN.md §11.168.)
-        var wb = Calc("check 速い \"終わったジョブはどれも 10 秒以内\" all(ジョブ where 終了 != empty, 所要 < 10s)\n");
+        var wb = Calc("check 速い \"終わったジョブはどれも 10 秒以内\" all(ジョブ where 終了 is not empty, 所要 < 10s)\n");
         string Is(string asked) => Asked(wb, asked).Split("=> ")[^1];
         Assert.Equal("true", Is("any(app where 重さ = \"ERROR\")"));
         Assert.Equal("false", Is("any(app where 重さ = \"FATAL\")"));
         Assert.Equal("true", Is("not any(app where 重さ = \"FATAL\")"));
-        Assert.Equal("true", Is("all(ジョブ where 終了 != empty, 所要 < 1min)"));
-        Assert.Equal("false", Is("all(ジョブ, 終了 != empty)"));
+        Assert.Equal("true", Is("all(ジョブ where 終了 is not empty, 所要 < 1min)"));
+        Assert.Equal("false", Is("all(ジョブ, 終了 is not empty)"));
         // One in the other, of each row: what did not end had an error while it ran; not within two minutes of its start.
-        Assert.Equal("true", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" during this))"));
+        Assert.Equal("true", Is("all(ジョブ where 終了 is empty, any(app where 重さ = \"ERROR\" during this))"));
         Assert.Equal("false", Is("all(ジョブ, any(app where 重さ = \"ERROR\" during this))"));
-        Assert.Equal("false", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" after this.開始 within 2min))"));
+        Assert.Equal("false", Is("all(ジョブ where 終了 is empty, any(app where 重さ = \"ERROR\" after this.開始 within 2min))"));
         // An `or` before the comma is its own: nothing said of `and` and `or` together.
-        var either = Asked(wb, "all(app where 重さ = \"WARN\" or 重さ = \"ERROR\", 内容 != empty)");
+        var either = Asked(wb, "all(app where 重さ = \"WARN\" or 重さ = \"ERROR\", 内容 is not empty)");
         Assert.EndsWith("=> true", either);
         Assert.DoesNotContain("SR237", either);
         // `has any (…)` is what it was.
@@ -86,10 +86,10 @@ public class ThirtyNinthTimeTests
         // And of how many rows, and where the first is: what the count against nought did not say.
         Assert.EndsWith("does not hold: not so of 1 row, the first at app.log:1", Assert.Single(wb.Diagnostics, d => d.Code == "SR401").Message);
         Assert.Equal("✗ (not so of 1 row, the first at app.log:1)", Q(wb, "{{ check 速い }}"));
-        Assert.Equal("✗ (not so of 2 rows, the first at app.log:4)", Q(wb, "{{ check all(ジョブ, 終了 != empty) }}"));
-        Assert.Equal("✓", Q(wb, "{{ check all(ジョブ where 終了 != empty, 所要 < 1min) }}"));
+        Assert.Equal("✗ (not so of 2 rows, the first at app.log:4)", Q(wb, "{{ check all(ジョブ, 終了 is not empty) }}"));
+        Assert.Equal("✓", Q(wb, "{{ check all(ジョブ where 終了 is not empty, 所要 < 1min) }}"));
         Assert.Equal("✗ (any(app where 重さ = \"FATAL\") is false)", Q(wb, "{{ check any(app where 重さ = \"FATAL\") = true }}"));
-        Assert.Contains("write all(TABLE where …, CONDITION)", Asked(wb, "all(ジョブ where 終了 = empty)"));
+        Assert.Contains("write all(TABLE where …, CONDITION)", Asked(wb, "all(ジョブ where 終了 is empty)"));
         Assert.Contains("write any(TABLE where …)", Asked(wb, "any()"));
     }
 
@@ -120,7 +120,7 @@ public class ThirtyNinthTimeTests
     {
         // ("A table made from a pair has no key" was reported: its rows are named by where they are written, as the
         // pair's are. What refused `未完[1]` offered a `key`, which a pair does not take, and another log's place.)
-        var wb = Calc("table 終わらない from ジョブ\n  where 終了 = empty\n");
+        var wb = Calc("table 終わらない from ジョブ\n  where 終了 is empty\n");
         NoMistake(wb);
         Assert.Contains("=> 2026-12-01 10:05:00", Asked(wb, "終わらない[\"app.log:4\"].開始"));
         foreach (var asked in new[] { "終わらない[1].開始", "ジョブ[\"b\"].開始" })

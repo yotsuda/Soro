@@ -218,7 +218,7 @@ public class SheetsTests
             using var write = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
             write.Write(xml);
         }
-        var wb = new Workbook("table t from b.xlsx\n  col f = formula(y)\n  col typed = formula(y) = empty\nvalue typedCount = count(t where typed)\n", dir);
+        var wb = new Workbook("table t from b.xlsx\n  col f = formula(y)\n  col typed = formula(y) is empty\nvalue typedCount = count(t where typed)\n", dir);
         Assert.Equal("", Errors(wb));
         Assert.Equal(["=A2*2", "", "=A4*2"], Column(wb, "t", "f"));
         Assert.Equal("1", Value(wb, "typedCount"));

@@ -68,8 +68,8 @@ public static partial class XlsxExport
         // that would read it cannot be written, and the column is written as values.)
         var formulas = new ExcelFormula(wb, t => tableNames.TryGetValue(t, out var name) ? name : throw new NotSupportedException("it reads rows the book puts together on the way (several sources, `where`, `sort`), which no table of the workbook holds"), n => valueNames[n], ColumnName);
         var styles = new Styles();
-        // The tabs of the preview, by the line each is written on: the sheets are in the order the preview has them (a
-        // page of findings written at the head of the book is the first sheet, as it is the first tab). DESIGN.md §11.116.
+        // The tabs of the preview: the sheets are in the order the preview has them (the pages first, then the rest by
+        // the line each is written on: a page of findings is the first sheet, as it is the first tab). DESIGN.md §11.116.
         // Each is written when its turn comes, a row at a time, straight into the file: a sheet is not held whole in
         // memory, which a table as large as a sheet holds did not fit in (§11.208). Its name is given here, in the order
         // names were always given (a second of one name is `_2`).
@@ -233,7 +233,8 @@ public static partial class XlsxExport
         foreach (var page in wb.Decl.Pages)
         {
             var sheetName = names.Sheet(page.Name);
-            tabs.Add((wb.LineOf(page.At), book =>
+            // (Before every other sheet, as a page is before every other tab: wherever in the book it is written.)
+            tabs.Add((wb.LineOf(page.At) - (1 << 30), book =>
             {
                 // (Its text, what it quotes put in, a line to a row, as rich text: see Markdown. A table in it, `| a | b |`,
                 // a cell to a column. Read whole first, for the widths: a page is not long.)

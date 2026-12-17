@@ -403,7 +403,7 @@ public sealed partial class Workbook
         var moments = new List<DateTime>();
         foreach (var whole in TopLevelParts(momentsSaid).Select(p => p.Trim()))
         {
-            // (`ジョブ.開始 where 終了 = empty`, `(ジョブ where 終了 = empty).開始`: the rows of that table a condition keeps.
+            // (`ジョブ.開始 where 終了 is empty`, `(ジョブ where 終了 is empty).開始`: the rows of that table a condition keeps.
             // "What did not end" was asked of a pair at once, and the times were typed by hand. DESIGN.md §11.140.)
             if (MomentOf(whole, out said) is not var (part, narrowing)) return null;
             part = part.TrimStart('(').TrimEnd(')').Trim();
@@ -439,8 +439,8 @@ public sealed partial class Workbook
     }
 
     // A moment as `around` takes it: a time or a column of times (`ジョブ.開始`), or the rows of a table a condition
-    // keeps, `(ジョブ where 終了 = empty).開始`: what it is, and the condition. Null with what is wrong in `said`: the
-    // condition written without the brackets, `around ジョブ.開始 where 終了 = empty`, where it could as well be read of
+    // keeps, `(ジョブ where 終了 is empty).開始`: what it is, and the condition. Null with what is wrong in `said`: the
+    // condition written without the brackets, `around ジョブ.開始 where 終了 is empty`, where it could as well be read of
     // the table looked in (`全体 where … around …`). DESIGN.md §11.143.
     static (string Part, string? Narrowing)? MomentOf(string whole, out string? said)
     {
@@ -452,7 +452,7 @@ public sealed partial class Workbook
             said = $"the rows of '{after.Groups[1].Value}' a condition keeps, as the moments, are written in brackets: around ({after.Groups[1].Value} where {after.Groups[3].Value.Trim()}).{after.Groups[2].Value} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)";
             return null;
         }
-        // (`around ジョブ where 終了 = empty).開始`, the bracket that opens left out: said, not "unexpected 'where'" or
+        // (`around ジョブ where 終了 is empty).開始`, the bracket that opens left out: said, not "unexpected 'where'" or
         // "is no time". Soro-Lab r52.)
         if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } unopened)
         {
@@ -1521,7 +1521,7 @@ public sealed partial class Workbook
                 string how = timed
                     ? "between two rows, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{ TABLE show median(next(時刻) - 時刻) where … }}"
                     : "a cell, {{ TABLE[KEY].COLUMN }}; the largest of a column, {{ max(TABLE.COLUMN) }}; how far apart its values are, {{ max(TABLE.COLUMN) - min(TABLE.COLUMN) }}";
-                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows). Quote it: {how}; what a check holds something to, a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}. (Said of a number before a unit of time: 秒, 分, 時間, 日以上, 日後, ms, s, min, h, days.)" + Leave("30 秒", "it times out after 30 秒"), 0);
+                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows). One of three, by what the length is: (1) read off the data: quote it, {how}; (2) what a check holds something to: a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}; (3) none of the data, the 30 秒 of \"it times out after 30 秒\": a text quoted, {{{{ \"30 秒\" }}}}, which stands in the sentence as it is and is not said. (Said of a number before a unit of time: 秒, 分, 時間, 日以上, 日後, ms, s, min, h, days.)", 0);
                 lock (_said) _said.Add((lasting[0].Text.At, 1 + lasting[0].Line, said));
             }
             if (measures.Count > 0)
@@ -1737,7 +1737,17 @@ public sealed partial class Workbook
                 try { holding = ExprParser.Parse(claimed); }
                 catch (SyntaxException ex) { return Failed(ex.Message); }
                 var came = Eval(holding.Root, new Ctx(null, 0, null, holding, null));
-                if (came is ErrorValue wrong) return Failed($"error {wrong.Code}: {wrong.Message}");
+                if (came is ErrorValue wrong)
+                {
+                    // (The name of a check, a letter wrong: `{{ check Studio与起動 }}` of `check Studioと起動 "…" …` was
+                    // told every value and table of the book, and no check.)
+                    if (wrong.Code == "SR201" && Lexer.IsName(claimed) && Meant(claimed, Checks.Select(c => c.Decl.Name)) is { Length: > 0 } check)
+                    {
+                        if (_making is { } naming) naming.Loose = true;
+                        return Failed($"the book has no check named '{claimed}'{check}");
+                    }
+                    return Failed($"error {wrong.Code}: {wrong.Message}");
+                }
                 if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}");
                 holds = so;
                 // (What it came to, where it does not hold: `✗ (count(…) is 3)`. A ✗ alone said that a claim failed,
@@ -2217,8 +2227,10 @@ public sealed partial class Workbook
             var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
             string formula = named.Success ? named.Groups[2].Value : item;
             // (`by 実行.jobId`: jobId, the name a book gives it too, `rows jobId = 実行.jobId`. DESIGN.md §11.108.)
+            // (Runs without a name are `run`: `runs_時刻_gap_usual` headed the answer. Soro-Lab r56.)
             string name = named.Success ? named.Groups[1].Value
                 : Regex.Match(item.Trim(), @"^(?:[\p{L}_][\p{L}\p{Nd}_]*\.)+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } path ? path.Groups[1].Value
+                : Regex.IsMatch(item, @"^\s*runs\s*\(") ? "run"
                 : Regex.Replace(Regex.Replace(item, @"[^\p{L}\p{Nd}_]+", "_"), "^_+|_+$", "") is { Length: > 0 } made ? made : "value";
             if (char.IsDigit(name[0])) name = "v" + name;
             while (!taken.Add(name)) name += "_";
@@ -2476,7 +2488,7 @@ public sealed partial class Workbook
         {
             foreach (var whole in TopLevelParts(moments))
             {
-                // (As About reads a moment: the rows of a table a condition keeps, `(ジョブ where 終了 = empty).開始`. This
+                // (As About reads a moment: the rows of a table a condition keeps, `(ジョブ where 終了 is empty).開始`. This
                 // check did not know of them, and refused through the MCP server what the guide wrote. DESIGN.md §11.143.)
                 if (MomentOf(whole.Trim(), out var wrong) is not var (part, narrowing)) return wrong;
                 if (PlaceAsked(part) != null) continue;

@@ -40,7 +40,7 @@ table 受注 from orders.csv
   total 数量, 小計, 金額
   check 数量 > 0
   check 金額 <= 小計
-  warn 値引 = empty or 値引 <= 30%
+  warn 値引 is empty or 値引 <= 30%
 
 // 担当ごと: 条件のない集計と、条件つきの集計。
 pivot 担当別 from 受注
@@ -73,7 +73,7 @@ pivot 月別 from 受注
 table 商品別 from 商品表
   col 数量 = sum(受注.数量 by 商品)
   col 売上 = sum(受注.金額 by 商品)
-  col 平均値引 = avg(受注.値引 where 値引 != empty by 商品)
+  col 平均値引 = avg(受注.値引 where 値引 is not empty by 商品)
 
 check sum(担当別.金額) = sum(受注.金額)
 check sum(月別.計) = sum(受注.金額)

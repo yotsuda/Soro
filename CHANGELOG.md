@@ -10,12 +10,36 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **Whether a cell holds nothing is asked with `is`**: `終了 is empty`, `終了 is not empty`
+  (`col 未完 = 終了 is empty`, `start 開始 = initiatedBy is not empty`, `count(ジョブ where 終了 is empty)`). It was `=
+  empty` and `!= empty`, and `col 未完 = 終了 = empty` read as one thing given to two names; `=` and `!=` beside `empty`
+  are refused now, and told how it is asked. `empty` is still the value of no cell (`if(A > 0, A, empty)`, `A ?? 0`).
+  The drafts of `soro_inspectFile` and `soro new`, the blocks of an overview, what the preview writes into a pivot
+  and what the findings propose are written so. **Every book that wrote `= empty` or `!= empty` is to be written
+  again.**
+- `[preview]` `[export]` **A page is the first tab wherever in the book it is written** (several pages: in the order
+  written, before every table and chart), and the first sheet of the workbook written out. The tabs were in the
+  order of the book, a page after its tables was told to be moved to the top, and one written after four marks of
+  rows, which are no tabs, was told so wrongly.
+- `[books]` **A name nothing is called by is told the name that was meant**: `unknown name 'levle': did you mean
+  'level'?`, of a column, a value, a table (a letter apart; two, of a name of five letters or more), a column a table
+  has not, and a check a page names (`{{ check 終わろ }}`: `the book has no check named '終わろ': did you mean
+  '終わる'?`). `count(ジョフ)` at the margin, a table's name a letter wrong, said only that `count` had no table.
+- `[query]` `[mcp]` Runs a question gave no name head its answer `run` (it was `runs_時刻_gap_usual`), and the key a
+  pivot's `rows` gave no name (`rows 版, runs(時刻 gap usual)`) is no longer listed among its columns not shown as
+  `_2`: the pivot's line says the key by what it is. A `first(… sort 開始 desc)` refused is told `last(TABLE where
+  …)` too, of a table in that order as it stands. SR270 (a length of time typed in a page) says its three ways
+  apart.
+- `[books]` **Not told any more: what only a book of an earlier way wrote.** A line under a `col` that begins with
+  a source's name, a line of a `scenario` without `given`, the lines under a `given`, an `expect` or a `subject to`
+  that stands alone, and `{時刻:zone}` in a `format` were each recognised and told the new way; they are read as any
+  line or type nobody knows.
 - `[books]` **What a column is in one source of a table of several begins with `of`**: `of db = 日時` under its
   `col` (several sources of one formula, `of robot, oidc = 本文 ?? 内容`), as a pivot's column says which source it is
   of. It began with the source's name, `db = 日時`: the one line of a book no word began, told from the lines about
-  it by how far in it stood; that line is refused now, and told how it is written. Every line of a book but a row
-  (`- a, b`) begins with its word.
-- `[books]` **Three more things are written one way** (a book that wrote the other is told the one). Under a
+  it by how far in it stood; that is no line of a book now. Every line of a book but a row (`- a, b`) begins with
+  its word.
+- `[books]` **Three more things are written one way**. Under a
   `scenario`, a `test` and a `solve` every line begins with its word, as every line of a book: `given 売上 = 1200万円`
   under a scenario and under a test alike (a scenario's values had no word, a test's stood under a `given` alone),
   `expect 利益 = 200万円`, `subject to 総費用 <= 450万円`, a line for each; `given`, `expect` and `subject to` alone,

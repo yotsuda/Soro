@@ -147,7 +147,7 @@ public class ReviewOf031Tests
         var wb = new Workbook("table log from log.csv\n  col 時刻 : datetime\n"
             + "pair ジョブ from log\n  start 開始 = 何 = \"start\"\n  end 終了 = 何 = \"end\"\n  by 名\n"
             + "table q from q.csv\n  key n\n  col 時刻 : datetime\n"
-            + "  col 中 = count(ジョブ at this.時刻)\n  col 済みの中 = count(ジョブ where 終了 != empty at this.時刻)\n  col どれ = first(ジョブ at this.時刻).名\n"
+            + "  col 中 = count(ジョブ at this.時刻)\n  col 済みの中 = count(ジョブ where 終了 is not empty at this.時刻)\n  col どれ = first(ジョブ at this.時刻).名\n"
             + "  col 間 = count(log during first(ジョブ where 名 = \"b\"))\n", dir);
         var ends = Column(wb, "ジョブ", "終了");
         Assert.StartsWith("#", ends[1]);
@@ -257,7 +257,7 @@ public class ReviewOf031Tests
         // made: said of 終了. 開始は営業日 is asked for after, and reads the calendar as it is. The first answer was
         // kept as the calendar, and every cell after said it: random edits, number 226.)
         var wb = new Workbook("pivot p from 工程\n  rows 終了\n  col n = count()\n"
-            + "holidays 休み\ntable 休み\n  key 日付\n  col 日付 : date\n  where 日付 != empty\n  - 2027-01-01\n"
+            + "holidays 休み\ntable 休み\n  key 日付\n  col 日付 : date\n  where 日付 is not empty\n  - 2027-01-01\n"
             + "table 工程\n  key 作業\n  col 開始 : date\n  col 日数 : int\n  col 終了 = workday(開始, 日数 - 1)\n  col 開始は営業日 = isWorkday(開始)\n"
             + "  - a, 2026-12-31, 2\n  - b, 2027-01-01, 1\n", TestDirs.New());
         Assert.All(Column(wb, "工程", "終了"), v => Assert.Equal("#SR215", v));

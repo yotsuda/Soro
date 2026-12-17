@@ -34,7 +34,7 @@ public class WholeRowTests
         // (`count(robot where 内容 has "…")` was 0, of a text the file holds: with a note that it was not looked for,
         // before nine answers of thirteen, which was read past.)
         foreach (var asked in new[] { "count(robot where 内容 has \"needle\")", "count(robot where 内容 has word \"needle\")", "count(robot where not (内容 not has \"needle\"))", "count(robot where 当)", "count(全)",
-            "count(robot where match(内容, \"(needle)\") != empty)", "count(全 where 内容 has \"NEEDLE\")", "count(robot where robot.内容 has \"needle\")" })
+            "count(robot where match(内容, \"(needle)\") is not empty)", "count(全 where 内容 has \"NEEDLE\")", "count(robot where robot.内容 has \"needle\")" })
         {
             var said = Asked(wb, asked);
             Assert.DoesNotContain("Not looked through", said);

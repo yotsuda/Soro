@@ -68,7 +68,7 @@ public class FiftyFourthTimeTests
     {
         var wb = Calc("check count(稼働) = count(沈黙 where 発信 = \"Svc\") + 1\n"
             + "check first(稼働).終了 = first(沈黙 where 発信 = \"Svc\").前\ncheck last(稼働).開始 = first(沈黙 where 発信 = \"Svc\").後\n"
-            + "check count(app where 発信 = \"Svc\" and runEnd(時刻 gap usual by 発信) and next(時刻 by 発信) != empty) = count(沈黙 where 発信 = \"Svc\")\n");
+            + "check count(app where 発信 = \"Svc\" and runEnd(時刻 gap usual by 発信) and next(時刻 by 発信) is not empty) = count(沈黙 where 発信 = \"Svc\")\n");
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity != Severity.Info));
         Assert.Equal(2, wb.FindTable("稼働")!.RowCount);
         Assert.All(wb.Checks, c => Assert.True(c.Passed));

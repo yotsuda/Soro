@@ -127,12 +127,12 @@ public class ThirtySeventhTimeTests
         // (`mark 秘密の行 = 履歴["history.jsonl:2144"]`: the place a finding named, typed, which moves as the file is written on.)
         var dir = Dir();
         File.AppendAllText(Path.Combine(dir, "history.jsonl"), $"{{\"display\":\"use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk\",\"timestamp\":{Moment + Day},\"seconds\":1}}\n");
-        string book = "mask secrets\ntable h from history.jsonl\n  col 秘密 = secret(display)\nmark 秘密の行 = first(h where secret(display) != empty)\n";
+        string book = "mask secrets\ntable h from history.jsonl\n  col 秘密 = secret(display)\nmark 秘密の行 = first(h where secret(display) is not empty)\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal(["", "", "", "a JWT"], Column(wb, "h", "秘密"));
-        Assert.Equal("1 at history.jsonl:4", wb.Embed("{{ count(h where secret(display) != empty) }} at {{ 秘密の行.at }}").Trim());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Message.Contains("`h where secret(COLUMN) != empty`"));
+        Assert.Equal("1 at history.jsonl:4", wb.Embed("{{ count(h where secret(display) is not empty) }} at {{ 秘密の行.at }}").Trim());
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Message.Contains("`h where secret(COLUMN) is not empty`"));
     }
 
     [Fact]

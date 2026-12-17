@@ -27,7 +27,7 @@ public class FiftiethTimeTests
     [Fact]
     public void The_rows_a_value_changes_at_are_said_in_a_word()
     {
-        // (`版 != prev(版 by 発信)` alone took the first row of each writer too, and `and prev(…) != empty` was the half
+        // (`版 != prev(版 by 発信)` alone took the first row of each writer too, and `and prev(…) is not empty` was the half
         // left out. A row that says no version is no change, and the next that says the old one is none either.)
         var wb = Calc("  col 変わった = changed(版 by 発信)\nmark 更新 = first(app where 変わった)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);

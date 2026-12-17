@@ -668,7 +668,7 @@ public sealed partial class Workbook
         // inside an aggregate over a table of that name, as 1b found: there it is that table's rows.)
         else if (!within && !ctx.Asking && p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
         {
-            if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}' (columns: {ColumnNames(part, ofPart.Name)})");
+            if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}'{MeantOf(part, ofPart.Name)} (columns: {ColumnNames(part, ofPart.Name)})");
             v = partRow < 0 ? EmptyValue.Instance : Read(part, partRow, partColumn);
             next = 2;
         }
@@ -726,13 +726,13 @@ public sealed partial class Workbook
                         return Err("SR207", $"'{head}.{name}.{ofSource.Name}' is a whole column: put it in an aggregate like max({head}.{name}.{ofSource.Name})");
                     if (Hops(ctx, row) is > 0 and var out3) return RowFurtherOut($"{head}.{name}.{ofSource.Name}", table, out3, $"{name}.{ofSource.Name}");
                     var (of, ofRow) = PartOf(table, row.Row, name)!.Value;
-                    if (of.Find(ofSource.Name) is not { } ofColumn) return Err("SR201", $"'{name}' has no column '{ofSource.Name}' (columns: {ColumnNames(of, ofSource.Name)})");
+                    if (of.Find(ofSource.Name) is not { } ofColumn) return Err("SR201", $"'{name}' has no column '{ofSource.Name}'{MeantOf(of, ofSource.Name)} (columns: {ColumnNames(of, ofSource.Name)})");
                     v = ofRow < 0 ? EmptyValue.Instance : Read(of, ofRow, ofColumn);
                     next = 3;
                 }
                 else
                 {
-                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
+                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                     if (at == null) return WholeColumn(head, name, table, col);
@@ -856,15 +856,17 @@ public sealed partial class Workbook
             string of = ctx.Table == null ? "" : ctx.Table.Find(head) != null || head == "at"
                 ? $". '{head}' is {(ctx.Table.Find(head) != null ? "a column of" : "where a row is written, here that of")} '{ctx.Table.Name}', whose row asks: of that row, write {This}.{head} (between the brackets of an aggregate the row that asks is `{This}` wherever it is written: where 発信 = {This}.発信 after {This}.開始; the row itself, `during {This}`)"
                 : $" (a column of '{ctx.Table.Name}', whose row asks, is written {This}.COLUMN here: {ColumnNames(ctx.Table, head)})";
-            return Err("SR201", $"unknown name '{head}'{(known.Count > 0 ? $" ({known[0]})" : "")}{of}");
+            return Err("SR201", $"unknown name '{head}'{Meant(head, _values.Keys)}{(known.Count > 0 ? $" ({known[0]})" : "")}{of}");
         }
         if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table, head)}");
         // (Asked whether there are any or not: the first value written is one the finding lists from then on.)
         if (ValueNames() is { Length: > 0 } values) known.Add($"values: {values}");
         known.Add($"tables: {TableNames()}");
         // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
-        if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
-        return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
+        if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"whether a cell holds nothing is `A is empty` in Soro (A is not empty; a value in its place, A ?? 0)");
+        // (The name that was meant, a letter or two from it: among the names the finding lists.)
+        string meant = Meant(head, [.. ctx.Table?.Sayable.Select(c => c.Name) ?? [], .. _values.Keys, .. _tables.Keys]);
+        return Err("SR201", $"unknown name '{head}'{meant} ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
     }
 
     /// <summary>The word for the row that asks: `this.COLUMN`, in what an aggregate reads of the rows it goes over.</summary>
@@ -972,7 +974,7 @@ public sealed partial class Workbook
         // first column of times), whatever it is named there: `時刻` in one table and `timeStamp` in another were two
         // ways to write one thing on a page of marks of both. DESIGN.md §11.143.
         if (col == null && name == "time") return TimeOf(of) is { } time ? Read(of, rv.Row, time) : Err("SR201", $"'{of.Name}' has no column of times for `.time` (columns: {ColumnNames(of)}): say which with `time COLUMN` under it");
-        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of, name)}){Elsewhere(of, name)}");
+        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}'{MeantOf(of, name)} (columns: {ColumnNames(of, name)}){Elsewhere(of, name)}");
         return Read(of, rv.Row, col);
     }
 
@@ -2940,7 +2942,7 @@ public sealed partial class Workbook
         }
         if (than is not RowValue row || PairOf(Of(row)) is not { } pair)
         {
-            atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 = empty)`), but '{outer.Formula.Slice(c.Args[0])}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: of a time, `after … before …`");
+            atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 is empty)`), but '{outer.Formula.Slice(c.Args[0])}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: of a time, `after … before …`");
             return null;
         }
         return LastingOf(Of(row), row.Row, pair, c.Args.Count != 1, out atOnce);
@@ -3806,9 +3808,9 @@ public sealed partial class Workbook
         ["ifnull"] = "write a ?? b: b where a is empty",
         ["nvl"] = "write a ?? b: b where a is empty",
         ["coalesce"] = "write a ?? b ?? c: the first that is not empty",
-        ["isblank"] = "write x = empty",
-        ["isempty"] = "write x = empty",
-        ["isnull"] = "write x = empty",
+        ["isblank"] = "write x is empty",
+        ["isempty"] = "write x is empty",
+        ["isnull"] = "write x is empty",
         ["sumif"] = "write sum(TABLE.COLUMN where CONDITION)",
         ["sumifs"] = "write sum(TABLE.COLUMN where CONDITION and CONDITION)",
         ["countif"] = "write count(TABLE where CONDITION)",
@@ -4148,6 +4150,9 @@ public sealed partial class Workbook
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
         else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? (window ? null : Solid(source)) ?? new AllRows(source.RowCount); entire = among == null; }
+        // (A table's name a letter wrong, `count(ジョフ)` where no row asks: the name is what is wrong, and is said as
+        // any name nothing is called by, with the one that was meant.)
+        else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, _tables.Keys).Length > 0) return UnknownName(alone, ctx);
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
@@ -4881,7 +4886,7 @@ public sealed partial class Workbook
     {
         if (s.Wrong != null) return s.Wrong;
         if (s.Empties > 0)
-            return Err("SR306", $"{s.Empties} of the {k} values of '{text}' are empty (the first is row {Quote(RowLabel(source, s.FirstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
+            return Err("SR306", $"{s.Empties} of the {k} values of '{text}' are empty (the first is row {Quote(RowLabel(source, s.FirstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
         if (s.Count > 0 && s.Spans) return s.Ticks is >= long.MinValue and <= long.MaxValue ? new SpanValue(TimeSpan.FromTicks((long)s.Ticks)) : null;
         if (s.NotNumbers != null) return s.NotNumbers;
         var sum = s.Count == 0 ? new NumberValue(0, Unit.Any) : new NumberValue(s.Total, s.Unit, s.Percent);
@@ -5117,7 +5122,7 @@ public sealed partial class Workbook
         // empty cell is none of them (a log's lines that say no time, the rows of a source without the column). What
         // combines all of them (a sum, an average) would come out otherwise with the empty ones counted: it says so.
         if (empties > 0 && call.Name is not ("max" or "min" or "median" or "percentile"))
-            return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
+            return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
 
         // percentile(ms, 95%): which one, a part of a hundred written as one (as Excel's PERCENTILE.INC: between two values,
         // the part of the way). A plain number is not taken: Excel says 0.95 and numpy 95, and either, read as the other,

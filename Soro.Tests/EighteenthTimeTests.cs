@@ -59,8 +59,7 @@ public class EighteenthTimeTests
         Assert.Matches(PatternRows.FromFormat("{時刻:datetime} {内容}"), "2026-12-02 15:08:30.860 +09:00 started");
         Assert.Equal("2026-12-02 15:08:30.860 +09:00", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30.860 +09:00 started", PatternRows.FromFormat("{時刻:datetime} {内容}")).Groups["時刻"].Value);
         Assert.Equal("2026-12-02 15:08:30", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30 Zone opened", PatternRows.FromFormat("{時刻:datetime} {内容}")).Groups["時刻"].Value);
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時刻:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("a time is read with the zone written after it"));
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時差:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("a time is read with the zone written after it"));
+        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時差:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("'zone' is no type of a format"));
     }
 
     // ---- one of the values of a group ----
@@ -268,7 +267,7 @@ public class EighteenthTimeTests
         Assert.Contains("; '例外' is a column of '全体', made of 'robot': ask of it", Asked(wb, "robot sort 例外"));
         Assert.DoesNotContain("made of", Asked(wb, "robot show count() by 無い"));
         // Found from the book alone, before its files are read: the same.
-        Assert.Equal("'robot' has no column '例外' (columns: 時刻, 重さ, 発信, 版, 内容); '例外' is a column of '全体', made of 'robot': ask of it", Workbook.UnknownNames(Book + more, "robot show count() where 例外 != empty by 発信"));
+        Assert.Equal("'robot' has no column '例外' (columns: 時刻, 重さ, 発信, 版, 内容); '例外' is a column of '全体', made of 'robot': ask of it", Workbook.UnknownNames(Book + more, "robot show count() where 例外 is not empty by 発信"));
     }
 
     [Fact]
