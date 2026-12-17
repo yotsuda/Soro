@@ -1029,32 +1029,76 @@ public sealed partial class Workbook
         // (What fails there is said here, of the cell that reads it: nothing says it of the column itself.)
         if (source.Find(BookParser.Made(pair.Name, BookParser.EndColumn(end, name))) is { Decl: { OfEndRow: true, For: { } maker } } carried && maker == pair.Name)
             return Read(source, row, carried) is ErrorValue failed ? Err(failed.Code, failed.Message) : Read(source, row, carried);
-        Note(source.Rows);
         ReadAt? none = null;
-        return EndRow(pair, source, row) is >= 0 and var ended ? OfRow(source, ended, name, ref none) : EmptyValue.NoRow;
+        int ended = EndRow(pair, source, row, out var wrong);
+        return wrong ?? (ended >= 0 ? OfRow(source, ended, name, ref none) : EmptyValue.NoRow);
     }
 
     // The row of a pair's source that ends the row of it begun at a row of the source, as the pair finds it
     // (BookParser.Pair): the next of the same `by` that begins or ends one, where it ends one; of a `gap`, the next of
     // the same `by`. -1: none.
-    int EndRow(TableData pair, TableData source, int begun)
+    // (Of all the rows at once, kept: the rows after each were gone through for each row that asked, the rows times the
+    // rows where every row of a pair is asked; and as the columns the source calculates tell them, by the same groups
+    // of `by` (GroupOf: an empty cell is not the empty text) and with nothing taken as "does not end one" that could
+    // not be told: a row on which what begins or ends one fails leaves the row before it of its `by` with the
+    // mistake, `wrong`, where it was a row that ended nothing. Code review of 2026-12-17, D; DESIGN.md §11.292.)
+    int EndRow(TableData pair, TableData source, int begun, out ErrorValue? wrong)
     {
-        var by = pair.Decl.PairBy.Select(source.Lookup).ToList();
-        if (by.Any(c => c == null)) return -1;
-        string Of(int r) => string.Join('\u001f', by.Select(c => KeyText(Read(source, r, c!))));
-        string mine = Of(begun);
-        bool Holds(Formula f, int r) => Eval(f.Root, new Ctx(source, r, null, f, null)) is BoolValue { B: true };
-        var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
-        bool gap = pair.Decl.PairGap != null;
-        for (int r = begun + 1; r < source.RowCount; r++)
+        Calc? known;
+        lock (_endRows) _endRows.TryGetValue(pair, out known);
+        if (known == null)
         {
-            if (Of(r) != mine) continue;
-            if (gap) return r;
-            bool ended = Holds(ends, r);
-            if (ended || Holds(starts, r)) return ended ? r : -1;
+            known = Remember(() =>
+            {
+                Note(source.Rows);
+                var of = new int[source.RowCount];
+                Array.Fill(of, -1);
+                var by = pair.Decl.PairBy.Select(source.Find).ToArray();
+                if (by.Any(c => c == null)) return new EndRows(of, [], null);
+                var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
+                bool gap = pair.Decl.PairGap != null;
+                var open = new Dictionary<string, int>();
+                var untold = new Dictionary<int, ErrorValue>();
+                for (int r = 0; r < of.Length; r++)
+                {
+                    Alive();
+                    string group = "";
+                    for (int b = 0; b < by.Length; b++)
+                    {
+                        var cell = Read(source, r, by[b]!);
+                        if (GroupOf(cell, b == 0) is not { } g)
+                            return new EndRows(of, [], Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}'"));
+                        group = b == 0 ? g.Group : group + "\u001f" + g.Group;
+                    }
+                    bool ended = true, begins = true;
+                    if (!gap)
+                    {
+                        var (ending, beginning) = (Chooses(Eval(ends.Root, new Ctx(source, r, null, ends, null))), Chooses(Eval(starts.Root, new Ctx(source, r, null, starts, null))));
+                        if (ending is not BoolValue || beginning is not BoolValue)
+                        {
+                            // (It may end the row its `by` began before it, and may begin one: that row is not told.)
+                            if (open.Remove(group, out int doubted))
+                                untold[doubted] = Err((ending as ErrorValue ?? beginning as ErrorValue)?.Code ?? "SR303", $"which row ends this row of the pair '{pair.Name}' is not known: whether row {Quote(RowLabel(source, r))} of '{source.Name}' begins or ends one could not be told");
+                            continue;
+                        }
+                        (ended, begins) = (((BoolValue)ending).B, ((BoolValue)beginning).B);
+                        if (!ended && !begins) continue;
+                    }
+                    if (open.TryGetValue(group, out int begunAt) && ended) of[begunAt] = r;
+                    if (begins) open[group] = r; else open.Remove(group);
+                }
+                return new EndRows(of, untold, null);
+            });
+            lock (_endRows) _endRows[pair] = known;
         }
-        return -1;
+        else Recall(known);
+        var rows = (EndRows)known.Made!;
+        wrong = rows.Wrong ?? rows.Untold.GetValueOrDefault(begun);
+        return wrong == null && begun >= 0 && begun < rows.Of.Length ? rows.Of[begun] : -1;
     }
+
+    sealed record EndRows(int[] Of, Dictionary<int, ErrorValue> Untold, ErrorValue? Wrong);
+    readonly Dictionary<TableData, Calc> _endRows = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
     public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "week", "year", "month", "day", "date", "hour", "minute", "second"];
@@ -1754,7 +1798,14 @@ public sealed partial class Workbook
         while (on != null && on.Table == null) on = on.Outer;
         if (on?.Table is not { } t) return Err("SR216", $"`{c.Name}` is said of the rows of a table: first(TABLE where … {c.Name} ROW)");
         if (MomentOf(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not var (moment, within, back)) return atOnce!;
-        if (Moment(Read(t, on.Row, TimeOf(t)!)) is not { } at) return BoolValue.False;
+        // (A row whose time is a cell that failed is not a row with no time: when it was written is not known, and
+        // the mistake is said, as of a row of a pair whose end failed. It was neither after nor before anything, and
+        // `count(log where 内容 has "error" after 開始) = 0` held with the one line of an error on such a row. An empty
+        // cell alone is a row with no time. The ways that find rows by their times leave these rows to be asked:
+        // FailedOf. Code review of 2026-12-17, C; DESIGN.md §11.292.)
+        var when = Read(t, on.Row, TimeOf(t)!);
+        if (when is ErrorValue) return when;
+        if (Moment(when) is not { } at) return BoolValue.False;
         // (`around … within 100ms`: on either side of it, and at it.)
         if (c.Name == "around") return BoolValue.Of(at - moment <= within && moment - at <= back);
         return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
@@ -1797,7 +1848,12 @@ public sealed partial class Workbook
                 // (`after` a moment is later than it: from when the row is over on, that moment among them.)
                 moment = new DateTime(c.Name == "after" ? over - 1 : began);
             }
-            else moment = TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null;
+            else
+            {
+                var theirs = TimeOf(of) is { } time ? Read(of, row.Row, time) : null;
+                if (theirs is ErrorValue) { atOnce = theirs; return null; }
+                moment = theirs == null ? null : Moment(theirs);
+            }
         }
         else moment = Moment(than);
         if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}"); return null; }
@@ -1879,8 +1935,13 @@ public sealed partial class Workbook
                     Alive();
                     // (Neither true nor false nor a failure on a row: told as each row asked would tell it.)
                     if (RestOn(rest, ctx.Inner(t, r), ref failed, out bool cannot) is not { } holds) return null;
-                    if (holds && Moment(Read(t, r, time)) is { } at) kept.Add((at.Ticks, r));
-                    else if (cannot && asked != null && Moment(Read(t, r, time)) is { } then) (unsaid ??= []).Add((then.Ticks, r));
+                    if (!holds && !cannot) continue;
+                    // (A time that failed: not among them, and its row is asked the whole condition. FailedOf.)
+                    var when = Read(t, r, time);
+                    if (when is ErrorValue) failed = true;
+                    else if (Moment(when) is not { } at) continue;
+                    else if (holds) kept.Add((at.Ticks, r));
+                    else if (asked != null) (unsaid ??= []).Add((at.Ticks, r));
                 }
                 if (failed) SomeFailed(where, t);
                 // (In the order of the times; of one time, in the table's. A log read in the order of its times stays as it is.)
@@ -2189,6 +2250,7 @@ public sealed partial class Workbook
             // (Each part that holds a column against the row asking: which part, the column, what it is held against, and whether over or under.)
             var held = new List<(int Part, Column Column, Expr Asked, bool Ordered)>();
             bool pure = true;
+            Column? timed = null;
             void Parts(Expr e)
             {
                 if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); return; }
@@ -2200,7 +2262,12 @@ public sealed partial class Workbook
                     held.Add((parts.Count - 1, right, turned.Left, turned.Op != "="));
                 // (A time: true or false of a row, never a failure of its own. What is wrong with it was said before: WrongMoment.)
                 // (But `at` of a row that cannot say its time, a pair's whose end failed: HeldRows.)
-                else if (e is CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" } time) { if (time.Name == "at" && HeldRows(t) is not { Wrong.Length: 0 }) pure = false; }
+                else if (e is CallExpr { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" } time)
+                {
+                    if (time.Name == "at") { if (HeldRows(t) is not { Wrong.Length: 0 }) pure = false; }
+                    // (But a row whose own time is a cell that failed: AfterOrBefore, During.)
+                    else timed ??= TimeOf(t);
+                }
                 else pure = false;
             }
             Parts(where);
@@ -2225,6 +2292,8 @@ public sealed partial class Workbook
                         else odd = true;
                     }
                     if (no) continue;
+                    // (Its time failed, and the condition says a time: asked whole.)
+                    if (timed != null && Read(t, r, timed) is ErrorValue) fails = odd = true;
                     long gone = 0;
                     foreach (var (part, column, _, ordered) in held)
                     {
@@ -2554,13 +2623,23 @@ public sealed partial class Workbook
         if (known.Made is not RowsInOrder rows) return null;
 
         int from = 0, to = rows.At.Length;
+        bool unsaid = false;
         foreach (var (op, asked) in bounds!)
         {
             var than = Eval(asked, ctx.Inner(t, -1));
             if (than is ErrorValue) return null;
             // (Nothing to hold the rows against, an empty cell or a row that is not there, `this.終了.price` of what did
             // not end: no row is over it or under it, as each row would say. A row not there was asked of every row.)
-            if (than is EmptyValue) return ReferenceEquals(than, EmptyValue.Instance) || ReferenceEquals(than, EmptyValue.NoRow) ? [] : null;
+            // (What else is held against them is read all the same: beside what cannot be said, a mistake there is the
+            // answer of each row, and `金額 > this.空 and 金額 < this.壊` was no row with the empty one written first,
+            // the mistake with it second. Code review of 2026-12-17, B; DESIGN.md §11.292.)
+            if (than is EmptyValue)
+            {
+                if (!ReferenceEquals(than, EmptyValue.Instance) && !ReferenceEquals(than, EmptyValue.NoRow)) return null;
+                unsaid = true;
+                continue;
+            }
+            if (unsaid) continue;
             if (rows.Sample == null) return null;       // (no cell to hold it against: each row says what it says)
             if (Order(rows.Sample, than) == null || Placed(than) is not { } at) return null;
             switch (op)
@@ -2571,7 +2650,7 @@ public sealed partial class Workbook
                 default: to = Math.Min(to, Over(rows.At, at, among: false)); break;
             }
         }
-        if (from >= to) return [];
+        if (unsaid || from >= to) return [];
         var found = new ArraySegment<int>(rows.Rows, from, to - from);
         return rows.InOrder ? found : new RowsApart(found);
     }
@@ -2640,6 +2719,10 @@ public sealed partial class Workbook
         }
         // (Of each column held over or under: its cells as numbers, and from where to where they may be.)
         var ranges = new List<(decimal?[] Cells, decimal From, bool FromToo, decimal To, bool ToToo)>();
+        // (Nothing to hold the rows against, or no cell to hold against it: no row is kept, once all that is held
+        // against them has been read. What comes after it may be a mistake, and is then what each row says: see
+        // KeptByOrder.)
+        bool unsaid = false;
         for (int g = 0; g < over.Count; g++)
         {
             var (of, placed) = (over[g], cellsOf[g]);
@@ -2649,9 +2732,15 @@ public sealed partial class Workbook
             {
                 var than = Eval(asked, quiet);
                 if (than is ErrorValue) return null;
-                if (than is EmptyValue) return ReferenceEquals(than, EmptyValue.Instance) ? [] : null;
-                if (placed.Sample == null) return [];
-                if (Order(placed.Sample, than) == null || Placed(than) is not { } at) return null;
+                if (than is EmptyValue)
+                {
+                    if (!ReferenceEquals(than, EmptyValue.Instance)) return null;
+                    unsaid = true;
+                    continue;
+                }
+                if (placed.Sample == null) unsaid = true;
+                if (unsaid) continue;
+                if (Order(placed.Sample!, than) == null || Placed(than) is not { } at) return null;
                 if (op is ">" or ">=") { if (at > from || at == from && op == ">") (from, fromToo) = (at, op == ">="); }
                 else if (at < to || at == to && op == "<") (to, toToo) = (at, op == "<=");
             }
@@ -2662,19 +2751,20 @@ public sealed partial class Workbook
         long[]? ticks = null;
         if (moments != null)
         {
-            if (TicksOf(t, time!) is not { } times) return null;
+            if (TicksOf(t, time!, out bool someFailed) is not { } times) return null;
+            if (someFailed) SomeFailed(where, t);
             ticks = times;
             foreach (var said in moments)
             {
                 if (said.Name == "during")
                 {
-                    if (Lasting(said, ctx, out var atOnce) is not var (began, done)) { if (atOnce is ErrorValue) return null; return []; }
+                    if (Lasting(said, ctx, out var atOnce) is not var (began, done)) { if (atOnce is ErrorValue) return null; unsaid = true; continue; }
                     since = Math.Max(since, began.Ticks);
                     // (Here the bounds are both among the times: the last tick of the span.)
                     if (done is { } end) until = Math.Min(until, end.Ticks - 1);
                     continue;
                 }
-                if (MomentOf(said, t, ctx, out var none) is not var (at, span, backSpan)) { if (none is ErrorValue) return null; return []; }
+                if (MomentOf(said, t, ctx, out var none) is not var (at, span, backSpan)) { if (none is ErrorValue) return null; unsaid = true; continue; }
                 long within = span?.Ticks ?? -1;
                 if (said.Name == "around")
                 {
@@ -2696,6 +2786,7 @@ public sealed partial class Workbook
             }
             if (since > until) return [];
         }
+        if (unsaid) return [];
 
         // Columns that equal: the rows that hold the same in those columns are kept together, once for the condition,
         // in the order of one thing more the condition holds them by (their times, when it says a time; else a column
@@ -2884,7 +2975,8 @@ public sealed partial class Workbook
     readonly Dictionary<(TableData Table, Column Column), Calc> _placedCells = new();
 
     // The time of each row of a table, by its column of times, as ticks (the least there is: a row with no time).
-    long[]? TicksOf(TableData t, Column time)
+    // (`failed`: some cell of it failed. Such a row is with no time here, and is asked the whole condition: FailedOf.)
+    long[]? TicksOf(TableData t, Column time, out bool failed)
     {
         Calc? known;
         lock (_placedCells) _ticksOf.TryGetValue(t, out known);
@@ -2894,17 +2986,22 @@ public sealed partial class Workbook
             {
                 Note(t.Rows);
                 var ticks = new long[t.RowCount];
+                bool some = false;
                 for (int r = 0; r < ticks.Length; r++)
                 {
                     Alive();
-                    ticks[r] = Moment(Read(t, r, time)) is { } at ? at.Ticks : long.MinValue;
+                    var when = Read(t, r, time);
+                    some |= when is ErrorValue;
+                    ticks[r] = Moment(when) is { } at ? at.Ticks : long.MinValue;
                 }
-                return ticks;
+                return new Tuple<long[], bool>(ticks, some);
             });
             lock (_placedCells) _ticksOf[t] = known;
         }
         else Recall(known);
-        return (long[]?)known.Made;
+        var made = (Tuple<long[], bool>)known.Made!;
+        failed = made.Item2;
+        return made.Item1;
     }
 
     readonly Dictionary<TableData, Calc> _ticksOf = new(ReferenceEqualityComparer.Instance);
@@ -2978,8 +3075,8 @@ public sealed partial class Workbook
     }
 
     // `last(uia where 内容 has "x" during 未完)`: the rows of the time a row of a pair stands for. From when it began
-    // to when it ended, both among them; of one that did not end, until the next of the pair began, whatever its `by`
-    // (what is told by time alone runs one at a time), and with none after it, with no end. What `after X before Y`
+    // to when it ended, both among them; of one that did not end, until the next of its `by` began (LastingOf), and
+    // with none after it, with no end. What `after X before Y`
     // cannot say: `before` nothing is before nothing, no row, as a mark not found has to be; so the last of a pair
     // found nothing, and the length of time was guessed (`within 4min`). Asked for three times. DESIGN.md §11.167.
     // (`during this` in a column of the pair `ジョブ`, or of a table made from it: this row of it.)
@@ -2991,7 +3088,9 @@ public sealed partial class Workbook
         if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
         var outer = on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null);
         if (Lasting(c, outer, out var atOnce) is not var (start, over)) return atOnce!;
-        if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
+        var when = Read(t, on.Row, time);
+        if (when is ErrorValue) return when;
+        if (Moment(when) is not { } at) return BoolValue.False;
         return BoolValue.Of(at >= start && (over is not { } end || at < end));
     }
 
@@ -3000,7 +3099,7 @@ public sealed partial class Workbook
     // the one way a row's time is held anywhere (`during`, `at`, `after`, `before`), so that the times before a row,
     // during it and after it share no moment and leave none out, and neither do rows that follow one another. A row
     // that ended is over the moment after its last line (the line is of it); one that did not end, and `during ROW to
-    // next`, when the next of the pair began; a silence begins the moment after the line before it and is over when
+    // next`, when the next of its `by` began; a silence begins the moment after the line before it and is over when
     // the next line is written; with none after it, there is no end (`Over` null). DESIGN.md §11.275.
     // Null: no such time (`atOnce` false: no row, or one that never began), or what is wrong (`atOnce` an error).
     (DateTime Began, DateTime? Over)? Lasting(CallExpr c, Ctx outer, out Value? atOnce)
@@ -3063,10 +3162,34 @@ public sealed partial class Workbook
         // 途絶.前 and 時刻 < 途絶.後`; and the row that ended it was not `after` it. Soro-Lab r52, DESIGN.md §11.275.)
         bool silence = pair.Decl.PairGap != null;
         if (!toNext && Moment(ended) is { } end) return silence ? (start.AddTicks(1), end) : (start, end.AddTicks(1));
+        // (The next of its `by`: the row that left this one without an end is the next its `by` began, and a row of
+        // `end next` lasts until then. Of two writers, A at 10:00, B at 10:01 and A at 11:00, the first of A was over at
+        // 10:01, when B began: every start of the pair was taken, whatever its `by`. Where its `by` begins nothing
+        // more, a row of a pair that says what ends one (a job by its id, begun once) is until the next of the pair
+        // begins, and a row of `end next` has no end: its writer began nothing after it. Code review of 2026-12-17, A;
+        // DESIGN.md §11.292.)
         var starts = Starts(pair);
-        int next = Array.BinarySearch(starts, start.AddTicks(1));
-        if (next < 0) next = ~next;
-        return (silence ? start.AddTicks(1) : start, next >= starts.Length ? null : starts[next]);
+        if (starts.Wrong != null) { atOnce = starts.Wrong; return null; }
+        DateTime? Next(DateTime[] among)
+        {
+            int next = Array.BinarySearch(among, start.AddTicks(1));
+            if (next < 0) next = ~next;
+            return next >= among.Length ? null : among[next];
+        }
+        DateTime? until;
+        if (pair.Decl.PairBy.Count == 0) until = Next(starts.All);
+        else
+        {
+            var mine = new Value[pair.Decl.PairBy.Count];
+            for (int b = 0; b < mine.Length; b++)
+            {
+                mine[b] = of.Find(pair.Decl.PairBy[b]) is { } by ? Read(of, row, by) : EmptyValue.Instance;
+                if (mine[b] is ErrorValue) { atOnce = mine[b]; return null; }
+            }
+            until = starts.Of.TryGetValue(GroupText(mine), out var ofMine) ? Next(ofMine) : null;
+            if (until == null && endName != TableDecl.NoEnd) until = Next(starts.All);
+        }
+        return (silence ? start.AddTicks(1) : start, until);
     }
 
     // `first(稼働 at 途絶.前)`, `first(ジョブ where 発信 = this.発信 at 時刻)`: the rows a moment is in. A row of a
@@ -3093,14 +3216,16 @@ public sealed partial class Workbook
         var than = Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
-        DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
+        if (than is RowValue row && Of(row) is var of) than = TimeOf(of) is { } theirs ? Read(of, row.Row, theirs) : than;
+        if (than is ErrorValue) { atOnce = than; return null; }
+        DateTime? moment = Moment(than);
         if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(稼働 at 途絶.前)`: the row of 稼働 that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}");
         return moment?.Ticks;
     }
 
     // The time a row stands for, from its first tick to its last, both of it. Of a pivot, from the first of the rows it
     // is made of to the last; of a pair (a table made from one), from when it began to when it ended, and of one that
-    // did not end, until the next of the pair began (with none after it, without end): as `during` the row says. Of any
+    // did not end, until the next of its `by` began (with none after it, without end): as `during` the row says. Of any
     // other table, the row's own time. Null: none (`atOnce` false: a row with no time), or what is wrong.
     // (Half-open, in ticks: from `Began`, of it, up to `Over`, not of it; without end, the last tick there is.)
     (long Began, long Over)? Held(TableData t, int row, out Value? atOnce)
@@ -3110,7 +3235,8 @@ public sealed partial class Workbook
             return LastingOf(t, row, pair, false, out atOnce) is var (start, over) ? (start.Ticks, over?.Ticks ?? long.MaxValue) : null;
         atOnce = null;
         if (TimeOf(t) is not { } time) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `at` by"); return null; }
-        if (Moment(Read(t, row, time)) is not { } at) { atOnce = BoolValue.False; return null; }
+        var when = Read(t, row, time);
+        if (Moment(when) is not { } at) { atOnce = when is ErrorValue ? when : BoolValue.False; return null; }
         return (at.Ticks, at.Ticks + 1);
     }
 
@@ -3277,8 +3403,11 @@ public sealed partial class Workbook
         }
         var of = new PathExpr([new NameSeg(time.Name)], 0, 0);
         var ctx = new Ctx(pivot, row, null, new Formula(of, time.Name), null, grouped: true);
-        (DateTime, DateTime)? span = Moment(Eval(new CallExpr("min", true, [], of, null, [], null, 0, 0), ctx)) is { } first
-            && Moment(Eval(new CallExpr("max", true, [], of, null, [], null, 0, 0), ctx)) is { } last ? (first, last) : null;
+        // (A time that failed among its rows: from when to when it lasted is not known, and is said. It was a row with
+        // no time, `during` which nothing was and that was `at` no moment. Code review of 2026-12-17, C.)
+        var (least, most) = (Eval(new CallExpr("min", true, [], of, null, [], null, 0, 0), ctx), Eval(new CallExpr("max", true, [], of, null, [], null, 0, 0), ctx));
+        if ((least as ErrorValue ?? most as ErrorValue) is { } failed) { atOnce = failed; return null; }
+        (DateTime, DateTime)? span = Moment(least) is { } first && Moment(most) is { } last ? (first, last) : null;
         if (span == null) atOnce = BoolValue.False;
         return span;
     }
@@ -3329,40 +3458,101 @@ public sealed partial class Workbook
     // timeout while the service ran" of a case that sent no log of the service, and a ✓ by it says the logs bore it
     // out. What it is of, and that there is no file of it; null of a claim that reads any rows there are, and of one
     // that names no table. `under`: the table a check is written under. DESIGN.md §11.283.
-    string? OfNoLog(Formula f, TableData? under)
+    string? OfNoLog(Formula f, TableData? under) => NoLog(f, under, partly: false);
+
+    // A claim some of whose tables are such, and not all: it holds, of the rows there are, and of the others it says
+    // nothing, `count(robot where …) + count(helm where …) = 0` of a case that sent no log of helm. Said as a claim
+    // that may say less than it is meant to (SR282, `✓?`). Null of any other.
+    string? PartlyOfNoLog(Formula f, TableData? under) => NoLog(f, under, partly: true);
+
+    // (What escaped it, and was a ✓: a check written under a table of no file, asked of no row whatever it reads; a
+    // table of several sources kept to the one that is not there, `count(全体 where 元 = "helm") = 0`; a claim of two
+    // tables, one of them not there; a `fit` of such a table; and a column of the rows it goes over that counts such a
+    // table, `all(稼働, 接続失敗数 = 0)` with `col 接続失敗数 = count(robot where … during this)`. Code review of
+    // 2026-12-17, E; DESIGN.md §11.292.)
+    string? NoLog(Formula f, TableData? under, bool partly)
     {
+        static string Quoted(IEnumerable<string> names) => string.Join(", ", names.Select(n => $"'{n}'"));
+        static string MayNotBe(List<string> files) => $"(a table of files that may not be there, `table {files[0]}? from …`)";
+        var lacking = new List<string>();
+        // (Under a table with no rows for want of its files: asked of each of its rows, of none.)
+        if (under != null && NoFiles(under, lacking, 0))
+        {
+            if (partly) return null;
+            var missing = lacking.Distinct().ToList();
+            return $"is asked of each row of '{under.Name}', {(missing is [var one] && one == under.Name ? "of which this folder holds no file" : $"and this folder holds no file of {Quoted(missing)}")}"
+                + $" {MayNotBe(missing)}: it is asked of no row, and says nothing of this case";
+        }
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var followed = new HashSet<Formula>(ReferenceEqualityComparer.Instance);
         var read = new List<TableData>();
+        void Table(TableData t) { if (!read.Contains(t)) read.Add(t); }
+        // (A column of the rows gone over that is calculated: what it goes over in turn.)
+        void Column(TableData t, string name)
+        {
+            if (t.Lookup(name)?.Decl?.Formula is { } formula && followed.Count < 64 && followed.Add(formula)) Of(formula.Root, t);
+        }
         // (The tables whose rows it goes over: of an aggregate, the one it is of, not those its condition asks about.
         // `count(robot where … after first(oidc)) = 0` goes over the rows of robot, and of none it is nought whatever
         // oidc holds; `all(稼働, any(全体 where …))` over those of 稼働.)
         void Named(string name)
         {
             if (!seen.Add(name)) return;
-            if (_tables.TryGetValue(name, out var t)) read.Add(t);
-            else if (Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula is { } named) Of(named.Root);
+            if (_tables.TryGetValue(name, out var t)) Table(t);
+            else if (Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula is { } named) Of(named.Root, null);
+            else if (Decl.Fits.FirstOrDefault(x => x.Name == name) is { } fit && _tables.TryGetValue(fit.Source, out var fitted)) Table(fitted);
         }
-        void Of(Expr? e)
+        void Of(Expr? e, TableData? rows)
         {
             switch (e)
             {
-                case PathExpr p: foreach (var name in Names(p).Take(1)) Named(name); break;
-                case UnaryExpr u: Of(u.Operand); break;
-                case MemberExpr m: Of(m.Of); break;
-                case BinaryExpr b: Of(b.Left); Of(b.Right); break;
-                case CallExpr { IsAggregate: true, Arg: not null } c: Of(c.Arg); break;
-                case CallExpr c: foreach (var a in c.Args) Of(a); break;
+                case PathExpr { Segs: [NameSeg head, ..] } p:
+                    if (rows?.Lookup(head.Name) != null) { Column(rows, head.Name); break; }
+                    Named(head.Name);
+                    if (p.Segs is [_, NameSeg column, ..] && _tables.TryGetValue(head.Name, out var its)) Column(its, column.Name);
+                    break;
+                case UnaryExpr u: Of(u.Operand, rows); break;
+                case MemberExpr m: Of(m.Of, rows); break;
+                case BinaryExpr b: Of(b.Left, rows); Of(b.Right, rows); break;
+                case CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg table, ..] } arg } c when _tables.TryGetValue(table.Name, out var over):
+                    // (Kept to one of its sources by the condition: the rows of that one.)
+                    Table(OneSource(over, c.Where) ?? over);
+                    if (arg.Segs is [_, NameSeg counted, ..]) Column(over, counted.Name);
+                    if (c.Where != null) foreach (var name in Names(c.Where)) Column(over, name);
+                    foreach (var a in c.Args) foreach (var name in Names(a)) Column(over, name);
+                    break;
+                case CallExpr { IsAggregate: true, Arg: not null } c: Of(c.Arg, rows); break;
+                case CallExpr c: foreach (var a in c.Args) Of(a, rows); break;
             }
         }
-        Of(f.Root);
-        if (under != null) read.Add(under);
-        var lacking = new List<string>();
-        if (read.Count == 0 || !read.All(t => NoFiles(t, lacking, 0))) return null;
+        Of(f.Root, under);
+        var gone = new List<TableData>();
+        foreach (var t in read)
+        {
+            var theirs = new List<string>();
+            if (!NoFiles(t, theirs, 0)) continue;
+            gone.Add(t);
+            lacking.AddRange(theirs);
+        }
+        if (gone.Count == 0 || partly == (gone.Count == read.Count)) return null;
         var files = lacking.Distinct().ToList();
         var of = read.Select(t => t.Name).Distinct().ToList();
-        string said = string.Join(", ", of.Select(n => $"'{n}'"));
-        return (of.SequenceEqual(files) ? $"is of {said}, of which this folder holds no file" : $"is of {said}, and this folder holds no file of {string.Join(", ", files.Select(n => $"'{n}'"))}")
-            + $" (a table of files that may not be there, `table {files[0]}? from …`): it holds of no rows, and says nothing of this case";
+        if (partly)
+            return $"it is of {Quoted(of)}, and this folder holds no file of {Quoted(files)} {MayNotBe(files)}: of {Quoted(gone.Select(t => t.Name).Distinct())} it goes over no rows, and of that it says nothing of this case";
+        return (of.SequenceEqual(files) ? $"is of {Quoted(of)}, of which this folder holds no file" : $"is of {Quoted(of)}, and this folder holds no file of {Quoted(files)}")
+            + $" {MayNotBe(files)}: it holds of no rows, and says nothing of this case";
+    }
+
+    // The source a condition keeps a table of several to, `元 = "helm"` where 元 is `source()`: its table. Null: none.
+    TableData? OneSource(TableData t, Expr? where)
+    {
+        if (where == null || t.Decl.Parts.Count == 0) return null;
+        if (where is BinaryExpr { Op: "and" } both) return OneSource(t, both.Left) ?? OneSource(t, both.Right);
+        if (where is not BinaryExpr { Op: "=" } same) return null;
+        var (said, name) = same.Right is TextLit right ? (same.Left, right.Value) : same.Left is TextLit left ? (same.Right, left.Value) : (null, null);
+        bool ofSource = said is CallExpr { Name: "source", IsAggregate: false }
+            || said is PathExpr { Segs: [NameSeg column] } && t.Lookup(column.Name)?.Decl?.Formula?.Root is CallExpr { Name: "source", IsAggregate: false };
+        return ofSource && t.Decl.Parts.FirstOrDefault(p => !p.IsFile && p.Alias == name) is { } part && _tables.TryGetValue(part.Source, out var source) ? source : null;
     }
 
     // Whether a table has no rows because the files it is of are not there: a table that says they may not be and
@@ -3541,32 +3731,61 @@ public sealed partial class Workbook
         return null;
     }
 
-    // When the rows of a pair began, every one of them (whatever the pair's `where` keeps), in the order of time.
-    DateTime[] Starts(TableData pair)
-    {
-        lock (_starts)
-        {
-            if (_starts.TryGetValue(pair, out var known)) return known;
-            var (from, column) = (pair, pair.Find(pair.Decl.PairStart!.Value.Name));
-            if (_tables.TryGetValue(pair.Decl.SourceTable ?? "", out var source)
-                && source.Columns.FirstOrDefault(c => c.Decl?.As == pair.Decl.PairStart!.Value.Name && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is { } made)
-                (from, column) = (source, made);
-            var times = new List<DateTime>();
-            if (column != null)
-            {
-                Note(from.Rows);
-                AllCellsOf(from, column);
-                for (int r = 0; r < from.RowCount; r++)
-                    if (Moment(GetCell(from, r, column)) is { } began) times.Add(began);
-            }
-            times.Sort();
-            var starts = times.ToArray();
-            _starts.Add(pair, starts);
-            return starts;
-        }
-    }
+    // When the rows of a pair began, every one of them (whatever the pair's `where` keeps), in the order of time: all
+    // of them, and those of each `by` (by GroupText of its cells). `Wrong`: a row whose start, or whose `by`, could
+    // not be told, a cell that failed: when the next begins is then known of none, and is not taken as "later".
+    // (Kept as a part of the calculation, what it read noted to each that asks: it was kept by the table alone, and
+    // only the first to ask had read the rows it is made of.)
+    sealed record PairStarts(DateTime[] All, Dictionary<string, DateTime[]> Of, ErrorValue? Wrong);
+    readonly Dictionary<TableData, Calc> _starts = new(ReferenceEqualityComparer.Instance);
 
-    readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, DateTime[]> _starts = new();
+    PairStarts Starts(TableData pair)
+    {
+        Calc? known;
+        lock (_starts) _starts.TryGetValue(pair, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                string startName = pair.Decl.PairStart!.Value.Name;
+                var (from, column) = (pair, pair.Find(startName));
+                if (_tables.TryGetValue(pair.Decl.SourceTable ?? "", out var source)
+                    && source.Columns.FirstOrDefault(c => c.Decl?.As == startName && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is { } made)
+                    (from, column) = (source, made);
+                var all = new List<DateTime>();
+                var of = new Dictionary<string, List<DateTime>>();
+                ErrorValue? wrong = null;
+                if (column != null)
+                {
+                    Note(from.Rows);
+                    AllCellsOf(from, column);
+                    var by = pair.Decl.PairBy.Select(from.Find).ToArray();
+                    var mine = new Value[by.Length];
+                    for (int r = 0; r < from.RowCount; r++)
+                    {
+                        Alive();
+                        var cell = GetCell(from, r, column);
+                        for (int b = 0; b < by.Length && cell is not (ErrorValue or EmptyValue); b++)
+                            if ((mine[b] = by[b] is { } c ? Read(from, r, c) : EmptyValue.Instance) is ErrorValue) cell = mine[b];
+                        if (cell is ErrorValue failed)
+                            wrong ??= Err(failed.Code, $"when the next of the pair '{pair.Name}' begins is not known: whether one begins on row {Quote(RowLabel(from, r))} of '{from.Name}', and of which{(by.Length > 0 ? $" `by {string.Join(", ", pair.Decl.PairBy)}`" : "")}, could not be told ({failed.Message})");
+                        if (Moment(cell) is not { } began) continue;
+                        all.Add(began);
+                        if (by.Length == 0) continue;
+                        string group = GroupText(mine);
+                        if (!of.TryGetValue(group, out var theirs)) of[group] = theirs = [];
+                        theirs.Add(began);
+                    }
+                }
+                all.Sort();
+                foreach (var theirs in of.Values) theirs.Sort();
+                return new PairStarts([.. all], of.ToDictionary(g => g.Key, g => g.Value.ToArray()), wrong);
+            });
+            lock (_starts) _starts[pair] = known;
+        }
+        else Recall(known);
+        return (PairStarts)known.Made!;
+    }
 
     // The column of times of a table, as `around` and `marked within` tell its rows by: asked once for a table.
     // (Found by reading cells of its columns, and a cell read may ask for it in turn, `first(t where … after 時刻)` in a

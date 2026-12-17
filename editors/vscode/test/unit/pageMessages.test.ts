@@ -40,3 +40,16 @@ test('a message of no kind, or with a field of another kind, is dropped', () => 
         { type: 'copy', block: null, cut: false }, { type: 'filter', filters: {} }, { type: 'tab' }, { type: 'set', row: 0, column: 0, value: 5 }])
         assert.equal(shaped(bad), undefined, JSON.stringify(bad));
 });
+
+test('what a field holds within is looked at where it is kept or handed on', () => {
+    assert.ok(shaped({ type: 'widths', table: 't', widths: { 名前: 120, 金額: 80.5 } }));
+    assert.ok(shaped({ type: 'filter', filters: [{ column: 1, text: '>5' }] }));
+    assert.ok(shaped({ type: 'detailValues', id: 1, row: 0, column: 0, filters: [] }));
+    assert.ok(shaped({ type: 'pivotSet', table: 't', rows: ['月'], cols: null, fn: 'sum', column: '金額' }));
+    for (const bad of [{ type: 'widths', table: 't', widths: { a: '120' } }, { type: 'widths', table: 't', widths: { a: { deep: 1 } } },
+        { type: 'widths', table: 't', widths: [120] }, { type: 'widths', table: 't', widths: { a: -1 } },
+        { type: 'widths', table: 't', widths: Object.fromEntries(Array.from({ length: 5000 }, (_, i) => ['c' + i, 10])) },
+        { type: 'filter', filters: ['x'] }, { type: 'filter', filters: [null] }, { type: 'filter', filters: [[1]] },
+        { type: 'detailValues', id: 1, row: 0, column: 0, filters: [3] }, { type: 'pivotSet', table: 't', rows: [1], cols: null, fn: null, column: null }])
+        assert.equal(shaped(bad), undefined, JSON.stringify(bad).slice(0, 80));
+});

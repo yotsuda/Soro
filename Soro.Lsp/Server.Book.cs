@@ -438,6 +438,7 @@ public sealed partial class Server
     public async Task<object> Export(JsonElement p)
     {
         if (await Asked(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (Exported.NotRead(book) is { } notRead) return new { error = notRead };
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
         if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
         return await Long(doc, () =>
@@ -463,10 +464,16 @@ public sealed partial class Server
     // A book is read by one at a time: what else asks for this book meanwhile waits until this is done (Find, Settled),
     // and is answered then, in the order asked. (Written where the messages are read, every message waited for the
     // export: a review of 0.2.0. DESIGN.md §11.183.)
+    // (Known to be going on before it begins, and after the one before it: begun first and noted after, a request that
+    // came in between found nothing to wait for; and of two exports asked at once, each past its wait when the other
+    // was noted, both read the book, the first no longer waited for by anyone. Code review of 2026-12-17, H.)
     Task<T> Long<T>(Document doc, Func<T> read)
     {
-        var reading = Task.Run(() => { BeforeReadingWhole?.Invoke(); return read(); });
-        doc.Busy = reading;
+        var reading = new Task<T>(() => { BeforeReadingWhole?.Invoke(); return read(); });
+        Task? before;
+        lock (doc.Turn) { before = doc.Busy; doc.Busy = reading; }
+        if (before is { IsCompleted: false }) before.ContinueWith(_ => reading.Start(TaskScheduler.Default), TaskScheduler.Default);
+        else reading.Start(TaskScheduler.Default);
         return reading;
     }
 
@@ -483,6 +490,7 @@ public sealed partial class Server
         if (await Asked(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
         var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
         if (string.IsNullOrEmpty(asked)) return new { tabs = TabExport.Tabs(book) };
+        if (Exported.NotRead(book) is { } notRead) return new { error = notRead };
         bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
         string? to = p.TryGetProperty("path", out var given) ? given.GetString() : null;
         // (`as`: a page as one HTML file or a PDF, beside the book where no path is said. DESIGN.md §11.204.)
@@ -539,6 +547,8 @@ public sealed partial class Server
     // Whether the reader said to write over a file there that Soro did not write as it is (asked when the answer was `exists`).
     static bool Overwrite(JsonElement p) => p.TryGetProperty("overwrite", out var o) && o.ValueKind == JsonValueKind.True;
 
+    const int MostOfAPicture = 64 * 1024 * 1024;
+
     /// <summary>
     /// Writes a picture of a chart the preview made (`data`: base64 of a PNG, or the text of an SVG) at `path`, as the
     /// other exports are written (Exported): `exists` when a file is there that Soro did not write as it is.
@@ -550,6 +560,9 @@ public sealed partial class Server
         var data = p.GetProperty("data").GetString() ?? "";
         bool png = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
         if (!png && !path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return new { error = "A picture is written as .png or .svg." };
+        // (A chart as the preview draws it is some hundreds of thousands of letters: what is a hundred times that is
+        // no chart, and is not written, whoever sends it.)
+        if (data.Length > MostOfAPicture) return new { error = "The picture is too large to be a chart of the preview: not written." };
         if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
         try
         {

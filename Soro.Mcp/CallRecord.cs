@@ -51,19 +51,26 @@ public static class CallRecord
         try { result = await call(); }
         catch (Exception e)
         {
-            // (Thrown past the tool: the SDK answers it as an error. Recorded as that, and thrown on.)
-            await Write(folder, Line(began, clock.Elapsed, tool, arguments, client, null, read, e), began);
-            throw;
+            // (Thrown past the tool: the SDK answers it as an error, with what was thrown. Recorded as that, and thrown
+            // on; where it cannot be recorded, what was thrown is not handed either. It was thrown on all the same, and
+            // an answer the record has no line of went out. Code review of 2026-12-17, I. A call given up is answered
+            // by nothing.)
+            var lost = await Write(folder, Line(began, clock.Elapsed, tool, arguments, client, null, read, e), began);
+            if (lost == null || e is OperationCanceledException) throw;
+            return Withheld($"The call failed, and what it failed with is withheld: it could not be put in the record of what this server hands an AI, which SORO_MCP_RECORD asks for ({lost}). What it had written by then (a book, a CSV file, an export), if anything, is written.", folder);
         }
         var unwritten = await Write(folder, Line(began, clock.Elapsed, tool, arguments, client, result, read, null), began);
         // (What the call does it has done by now: a book, a CSV file or an export it writes is written. Said, or the AI,
         // told only that there is no answer, may do it once more.)
-        return unwritten == null ? result : new CallToolResult
-        {
-            Content = [new TextContentBlock { Text = $"The answer is withheld: it could not be put in the record of what this server hands an AI, which SORO_MCP_RECORD asks for ({unwritten}). The call itself was carried out: what it writes (a book, a CSV file, an export), if anything, is written. Do not call it again before the user has seen to the record, in {folder}; tell them." }],
-            IsError = true,
-        };
+        return unwritten == null ? result
+            : Withheld($"The answer is withheld: it could not be put in the record of what this server hands an AI, which SORO_MCP_RECORD asks for ({unwritten}). The call itself was carried out: what it writes (a book, a CSV file, an export), if anything, is written.", folder);
     }
+
+    static CallToolResult Withheld(string why, string folder) => new()
+    {
+        Content = [new TextContentBlock { Text = $"{why} Do not call it again before the user has seen to the record, in {folder}; tell them." }],
+        IsError = true,
+    };
 
     /// <summary>The tables a call read, each once: from the books it calculated or answered from.</summary>
     public sealed class Read

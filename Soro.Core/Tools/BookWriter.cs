@@ -98,6 +98,17 @@ public static partial class BookWriter
     // What was said of the folder of a book, by its path: said once, not at every edit of the book (see OneFolder).
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> FolderSaid = new(Workbook.PathComparer);
 
+    /// <summary>
+    /// Whether a path is free to write a book at: no file there, no folder of that name, and no link that leads
+    /// nowhere. (A folder `logs-2.soro`, or a link left over, was "free", and the book could not be written there.)
+    /// </summary>
+    public static bool NothingAt(string path)
+    {
+        if (File.Exists(path) || Directory.Exists(path)) return false;
+        try { return new FileInfo(path).LinkTarget == null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     static bool SeenAsItStands(FileInfo info) => Seen.TryGetValue(info.FullName, out var seen) && seen == (info.Length, info.LastWriteTimeUtc);
 
     public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false, bool draft = false)
@@ -135,7 +146,7 @@ public static partial class BookWriter
         {
             string dir = Path.GetDirectoryName(taken) ?? "", stem = Path.GetFileNameWithoutExtension(taken);
             for (int n = 2; ; n++)
-                if (Path.Combine(dir, $"{stem}-{n}.soro") is var free && !File.Exists(free)) return free;
+                if (Path.Combine(dir, $"{stem}-{n}.soro") is var free && NothingAt(free)) return free;
         }
         var (written, message) = Proposed(path, text, edits, rows, brief, fresh);
         if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;

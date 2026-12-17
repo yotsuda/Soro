@@ -135,6 +135,16 @@ public class CallRecordTests
         Assert.StartsWith("The answer is withheld", said);
         Assert.Contains("what it writes (a book, a CSV file, an export), if anything, is written", said);
         Assert.DoesNotContain("only the AI should see", said);
+
+        // A call that throws, where no record can be written: what it threw is not handed on either. (It was thrown
+        // on, and went out as the error of the call, with no line of it anywhere.)
+        result = await CallRecord.Recorded(blocked, "soro_query", null, null, () => throw new InvalidOperationException("a value only the AI should see"));
+        Assert.True(result.IsError);
+        said = ((TextContentBlock)Assert.Single(result.Content)).Text;
+        Assert.StartsWith("The call failed, and what it failed with is withheld", said);
+        Assert.DoesNotContain("only the AI should see", said);
+        // (A call given up is answered by nothing: thrown on.)
+        await Assert.ThrowsAsync<OperationCanceledException>(() => CallRecord.Recorded(blocked, "soro_query", null, null, () => throw new OperationCanceledException()));
     }
 
     [Fact]

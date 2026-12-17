@@ -1147,7 +1147,7 @@
     // What a score's style may say (Lily# says its music font, by a class and on a glyph): how its glyphs and lines are
     // drawn, and nothing that places a thing, hides it or fetches one (`url(…)`). A score's <style> is the page's, and
     // its rules reached the whole preview: a text could have hidden the checks, or laid a false one over them (the
-    // review of 0.2.0). Each rule is kept within the score (`.lys-fence` before its selector), @font-face as it is.
+    // review of 0.2.0). Each rule is kept within the score (`.lys-fence` before its selectors); a font is none of its.
     const DRAWING = new Set(['font-family', 'font-size', 'font-style', 'font-weight', 'fill', 'fill-opacity', 'stroke', 'stroke-width',
         'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'text-anchor', 'dominant-baseline', 'letter-spacing']);
     function drawingOnly(declarations) {
@@ -1168,10 +1168,12 @@
         try { sheet = new CSSStyleSheet(); sheet.replaceSync(text); } catch { return ''; }
         const kept = [];
         for (const rule of sheet.cssRules) {
-            if (rule instanceof CSSFontFaceRule) kept.push(rule.cssText);
-            else if (rule instanceof CSSStyleRule) {
+            // (No @font-face: the music fonts are Lily#'s stylesheet's, loaded with the page, and a font named here
+            // is the whole page's, the words of the checks too. Whatever the selectors say, within the score: as one
+            // list, not cut at its commas, which may stand inside one of them. Code review of 2026-12-17.)
+            if (rule instanceof CSSStyleRule) {
                 const said = drawn(rule.style);
-                if (said) kept.push(`${rule.selectorText.split(',').map(s => '.lys-fence ' + s.trim()).join(', ')} { ${said} }`);
+                if (said) kept.push(`.lys-fence :is(${rule.selectorText}) { ${said} }`);
             }
         }
         return kept.join('\n');
@@ -1186,7 +1188,7 @@
             for (const child of [...node.children]) {
                 const tag = child.tagName.toUpperCase();
                 if (score && child.namespaceURI === 'http://www.w3.org/2000/svg') {
-                    if (['SCRIPT', 'FOREIGNOBJECT', 'IMAGE', 'IFRAME', 'ANIMATE', 'SET'].includes(tag)) { child.remove(); continue; }
+                    if (['SCRIPT', 'FOREIGNOBJECT', 'IMAGE', 'IFRAME', 'ANIMATE', 'SET', 'ANIMATETRANSFORM', 'ANIMATEMOTION', 'ANIMATECOLOR', 'MPATH', 'DISCARD'].includes(tag)) { child.remove(); continue; }
                     // (Its style sets the score alone, by how glyphs and lines are drawn: see scoreStyle.)
                     if (tag === 'STYLE') { child.textContent = scoreStyle(child.textContent); continue; }
                     for (const attribute of [...child.attributes]) {

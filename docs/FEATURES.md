@@ -266,6 +266,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   check or as a column the check names. So is one condition written out twice anywhere in the book, a page, a
   mark, a check, a column of a pivot (SR283: by the name of the column that is that condition, where the table
   has one), and a mark that stars most of the rows of its table (SR285).
+- **The sign of a claim that holds says how much it tells**: ✓; `✓?` where it may say less than its sentence
+  (SR282), or leans in part on a log that is not there; `–` where it holds whatever the data are (SR275) or of logs
+  this folder has no file of (SR284): asked of no row, or of a table kept to a source that sent nothing. In a page,
+  in the line of the checks (`checks: 6 of 6 hold (1 of them ✓?)`, the claims of the texts the same) and in the editor.
+- **Whether a cell holds nothing**: `x is empty`, `x is not empty`, of any value (not `= empty`).
 - **A question names the pivot its answer ends with**: `… by 発信 sort 最初 as 稼働`.
 - **A number looked for is a number of its own**: `内容 has "429"` finds `HTTP 429`, `code=429;` and `エラー429が`,
   not `14290ms`, an id in hex that holds the digits, or `429ms`: at an end of what is looked for that is a digit,
@@ -277,12 +282,13 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **What begins and ends is a row**: `pair ジョブ from 実行` with `start 開始 = …`, `end 終了 = …` and `by jobId`
   under it is a row for each job begun, with when it ended and how long it took; what never ended has
   no end, and an end with nothing begun before it is counted. What other tables wrote while one ran:
-  `count(全体 where 重さ >= "Error" during ROW)` (to its end; of one that did not end, until the next begins).
+  `count(全体 where 重さ >= "Error" during ROW)` (to its end; of one that did not end, until the next of its `by`
+  begins, and where its `by` begins nothing more, a job by its id, the next of the pair).
   The other way round, which of them was running at a time: `first(ジョブ at 時刻)` (of a pivot's rows too,
   `first(稼働 at 途絶.前)`).
   **What only begins is a row until the next**: `end next` in place of `end 終了 = …`, for a writer that says each
   start on a line (`start 開始 = 内容 starts "Studio version:"`): a row for each start, and every line after the
-  first start is of one of them.
+  first start is of one of them (with `by 発信`, each writer's starts apart: a row lasts until that writer starts again).
   **A silence is a row too**: `gap 前 to 後 over usual` under a pair, in place of `start` and `end`, is a row for
   each row after which its writer (`by`) wrote nothing for long against how often it writes, with when it wrote
   next: the row before a service stopped is named by what it is, not by a version or a time typed.

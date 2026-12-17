@@ -50,6 +50,19 @@ export const SHAPES = {
     detailValues: { id: 'n', row: 'n', column: 'n', filters: 'a', table: 'sz?' },
 } as const satisfies Record<string, Record<string, string>>;
 
+// What some of them hold within, where the kind alone says too little: the widths of columns, which are kept from one
+// session to the next (a number to each name, and no more of them than a table has columns), and the lists handed on
+// to the language server (a filter an object each, a pivot's rows a name each). (The kind of the field alone was
+// looked at: code review of 2026-12-17.)
+const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const filters = (v: unknown) => Array.isArray(v) && v.length <= 4096 && v.every(plain);
+const WITHIN: Partial<Record<PageMessageType, Record<string, (v: unknown) => boolean>>> = {
+    widths: { widths: v => plain(v) && Object.keys(v).length <= 4096 && Object.values(v).every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100_000) },
+    filter: { filters },
+    detailValues: { filters },
+    pivotSet: { rows: v => Array.isArray(v) && v.length <= 64 && v.every(name => typeof name === 'string') },
+};
+
 export type PageMessageType = keyof typeof SHAPES;
 
 /** The message as the page sent it, when it is one of its kinds and holds what that kind holds; else undefined. */
@@ -64,6 +77,7 @@ export function shaped(m: unknown): (Record<string, unknown> & { type: PageMessa
         const kind = typeof value === 'number' && Number.isFinite(value) ? 'n' : typeof value === 'string' ? 's' : typeof value === 'boolean' ? 'b'
             : Array.isArray(value) ? 'a' : typeof value === 'object' && value !== null ? 'o' : '-';
         if (!kinds.includes(kind)) return undefined;
+        if (WITHIN[message.type as PageMessageType]?.[field]?.(value) === false) return undefined;
     }
     return message as Record<string, unknown> & { type: PageMessageType };
 }

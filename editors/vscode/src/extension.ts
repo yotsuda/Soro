@@ -131,7 +131,15 @@ async function putChartKind(doc: vscode.TextDocument, edits: ChartEdit[]): Promi
         if (own && to !== undefined) edit.replace(doc.uri, new vscode.Range(e.startLine, own[1].length, e.startLine, own[1].length + own[2].length), to);
         else edit.replace(doc.uri, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
     }
-    if (edits.length > 0) await vscode.workspace.applyEdit(edit);
+    if (edits.length > 0) await applied(edit);
+}
+
+// An edit of a book put in, and said when the editor does not take it (a file that may not be written, or changed
+// meanwhile): some of them were put in with nothing looked at, and what was chosen seemed done.
+async function applied(edit: vscode.WorkspaceEdit): Promise<boolean> {
+    if (await vscode.workspace.applyEdit(edit)) return true;
+    void vscode.window.showErrorMessage(t('Soro: the book could not be changed.'));
+    return false;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<Api | undefined> {
@@ -403,7 +411,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         if (!picked || picked === said[2]) return;
         const edit = new vscode.WorkspaceEdit();
         edit.replace(doc.uri, new vscode.Range(line, said[1].length, line, said[1].length + said[2].length), picked);
-        await vscode.workspace.applyEdit(edit);
+        await applied(edit);
     }));
 
     // A kind pressed over a chart's first line (its CodeLens): the chart is of that kind.
@@ -477,7 +485,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 }
                 const edit = new vscode.WorkspaceEdit();
                 for (const one of answer.edits) edit.replace(vscode.Uri.parse(mine!.uri), new vscode.Range(one.startLine, 0, one.endLine, 0), one.text);
-                if (answer.edits.length > 0) await vscode.workspace.applyEdit(edit);
+                if (answer.edits.length > 0 && !await applied(edit)) return undefined;
                 return { grid: true, book: true, value: chosen };
             }
             if (grid) await grid.shadeAs(chosen === 'default' ? undefined : chosen);
@@ -730,7 +738,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             if (!chosen) return;
             const edit = new vscode.WorkspaceEdit();
             edit.replace(document.uri, document.lineAt(line).range, `${now[1]}widths ${chosen.widths.join(', ')}`);
-            await vscode.workspace.applyEdit(edit);
+            await applied(edit);
         }),
         vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'html' | 'pdf' | 'docx' | 'png' | 'svg', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),

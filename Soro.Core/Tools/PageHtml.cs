@@ -39,11 +39,24 @@ public static class PageHtml
         del { color: #777; }
         """;
 
+    /// <summary>
+    /// What stands for a chart while the page is made of its Markdown (`MARK0MARK`, `MARK1MARK`): letters the page does
+    /// not have. (It was one word whatever the page said: a page that wrote it, `SOROCHART0SOROCHART`, had the chart
+    /// put there too, and with no chart drawn the export fell over. Code review of 2026-12-17.)
+    /// </summary>
+    internal static string Mark(string markdown)
+    {
+        string mark = "SOROCHART";
+        while (markdown.Contains(mark, StringComparison.Ordinal)) mark += "X";
+        return mark;
+    }
+
     /// <summary>The HTML of a page: its <paramref name="markdown"/> (as the page is written out, what it quotes put in), each
     /// chart line of it drawn by <paramref name="painter"/> as SVG in its place. A chart it cannot draw stays its line.</summary>
     public static string Of(Workbook book, string title, string markdown, TabExport.Painter? painter, Regex chartLine)
     {
         var drawn = new List<string>();
+        string mark = Mark(markdown);
         if (painter != null)
             markdown = chartLine.Replace(markdown, m =>
             {
@@ -52,10 +65,10 @@ public static class PageHtml
                 // (The picture says what the chart's line said: its name, unit and colors are drawn in it.)
                 svg = Regex.Replace(svg, @"^\s*<\?xml[^>]*\?>\s*", "");
                 drawn.Add($"<figure role=\"img\" aria-label=\"{Escape(name)}\">{svg}</figure>");
-                return $"SOROCHART{drawn.Count - 1}SOROCHART";
+                return $"{mark}{drawn.Count - 1}{mark}";
             });
         string body = Markdown.ToHtml(markdown, Pipeline);
-        body = Regex.Replace(body, @"<p>SOROCHART(\d+)SOROCHART</p>|SOROCHART(\d+)SOROCHART", m => drawn[int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)]);
+        if (drawn.Count > 0) body = Regex.Replace(body, $@"<p>{mark}(\d+){mark}</p>|{mark}(\d+){mark}", m => drawn[int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)]);
         return $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"{Policy}\">\n<meta name=\"generator\" content=\"Soro\">\n<title>{Escape(title)}</title>\n<style>\n{Style}\n</style>\n</head>\n<body>\n{body}</body>\n</html>\n";
     }
 

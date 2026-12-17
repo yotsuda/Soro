@@ -10,6 +10,38 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a code review of 2026-12-17 found** (DESIGN §11.292). Answers change where a book leaned on what
+  was wrong:
+  - **The next of a pair's row is the next of its `by`**: a row of `end next`, a row that did not end, `during ROW to
+    next` and `after ROW to next` last until the same `by` begins again. Of two writers, A at 10:00, B at 10:01 and A
+    at 11:00, the first of A was over at 10:01. Where its `by` begins nothing more, a row of a pair that says what
+    ends one (a job by its id) lasts until the next of the pair, as it did; a row of `end next` has no end.
+  - **A row whose time is a cell that failed says so** where `after`, `before`, `around`, `during` or `at` asks its
+    time, and so does a row of a pivot with such a row among its own: it was a row with no time, and an error
+    written on it was counted by nobody. An empty time is no time, as before.
+  - `count(T where 金額 > this.A and 金額 < this.B)` with A empty and B a cell that failed is the mistake whichever is
+    written first (it was no row with the empty one first).
+  - **A claim that leans on a log that is not there** (`table app? from …`): one written under that table, or of the
+    table of all the logs kept to that source (`where 元 = "app"`), is `–` (SR284); one of two tables with one of
+    them not there, or through a column that counts its rows, is `✓?` (SR282). Each was a ✓. The line `claims of
+    the texts` counts the `✓?` and the `–` among those that hold, as the line of the checks does.
+  - `runStart(…)` and `runEnd(…)` of the first row and the last, its time none or a cell that failed, are no longer
+    true: what every other row without a time says.
+  - A column of the row that ends a row of a pair, asked by a question where the book writes none of it, is found
+    for all the rows at once, and by the same groups of `by` as the book's own.
+  - A window that no row reads says an unknown column after `sort`, and a `last` that differs by the row (`true or
+    cumsum(金額 sort 未知列)` said nothing).
+- `[cli]` `[editor]` **A book that cannot be read is not written out**, by any way: `soro export` (the workbook and
+  `--tab`) ends with 1 and says the errors of its text and names, and so does the editor's Export; only soro-mcp
+  refused it. `soro` takes `--rows=5`, refuses an option given twice and an option where a value belongs, and
+  `soro check` of several books goes on past a book that throws.
+- `[mcp]` **A file is written where it is on the disk**: with a client that names its folders, a path through a link
+  (a junction, a symbolic link) that leads out of them is refused. A call that throws is not answered either when
+  its line cannot be put in the record (`SORO_MCP_RECORD`). A path named as free is no folder and no dead link.
+- `[editor]` A page that writes `SOROCHART0SOROCHART` no longer has a chart put there (HTML, PDF, Word). What a
+  score's SVG may hold is narrower (no animation of any kind, no font of its own); the widths of columns the
+  preview keeps, and the filters it hands on, are looked at within; five edits of a book whose refusal by the
+  editor went unsaid are said.
 - `[books]` **A claim that may say less than its sentence is told where its inner part is a column** (SR282, `✓?`):
   `check all(稼働, 直前のStudio)` with `col 直前のStudio = any(全体 where … before this.開始 within 窓)` under the
   pivot, as the handbook has a long claim written. Written so, the weaker claim was told nothing and got its ✓.

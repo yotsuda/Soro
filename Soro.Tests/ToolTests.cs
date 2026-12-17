@@ -244,6 +244,39 @@ public class ToolTests
         if (OperatingSystem.IsLinux()) Assert.Contains("outside the folders", other); else Assert.Null(other);
     }
 
+    // A folder among the client's that is a link to elsewhere: by the letters of the path, `work/link/book.soro` is
+    // in the client's folder, and it was written where the link leads.
+    [Fact]
+    public void A_file_reached_through_a_link_is_where_the_link_leads()
+    {
+        var dir = TestDirs.New();
+        var (root, elsewhere) = (Path.Combine(dir, "work"), Path.Combine(dir, "elsewhere"));
+        Directory.CreateDirectory(Path.Combine(root, "sub"));
+        Directory.CreateDirectory(elsewhere);
+        string link = Path.Combine(root, "link"), back = Path.Combine(elsewhere, "back");
+        Linked(link, elsewhere);
+        Linked(back, Path.Combine(root, "sub"));
+        var refused = BookTools.Outside(Path.Combine(link, "book.soro"), [root]);
+        Assert.Contains("outside the folders", refused);
+        Assert.Contains("through a link", refused);
+        Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(link, "new", "deeper", "book.soro"), [root]));
+        // (A link that leads back in is in; and a folder of the client's that is itself a link holds what is there.)
+        Assert.Null(BookTools.Outside(Path.Combine(link, "back", "book.soro"), [root]));
+        Assert.Null(BookTools.Outside(Path.Combine(elsewhere, "book.soro"), [link]));
+        Assert.Null(BookTools.Outside(Path.Combine(link, "book.soro"), [link]));
+    }
+
+    // A link to a folder: a symbolic link, or on Windows, where making one takes a right not everyone has, a junction.
+    static void Linked(string link, string target)
+    {
+        try { Directory.CreateSymbolicLink(link, target); return; }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException) { }
+        using var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/d /c mklink /J \"{link}\" \"{target}\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        made.WaitForExit();
+        Assert.True(Directory.Exists(link), made.StandardError.ReadToEnd());
+    }
+
     [Fact]
     public void A_file_written_again_with_the_same_length_and_time_just_after_it_was_read_is_read_again()
     {

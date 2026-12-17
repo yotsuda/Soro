@@ -115,14 +115,62 @@ public static class BookTools
     /// which asks it to say where a book may be written, answered as an error whenever the data was outside the
     /// client's folders: the whole answer, a draft of a book with it, came back as a failure. Soro-Lab r48.)
     /// </summary>
+    /// <remarks>
+    /// Where the path is on the disk, not as it is written: a folder among the client's that is a link to elsewhere (a
+    /// junction, a symbolic link) holds nothing of its own, and `LINK/book.soro` was written where the link led,
+    /// outside every folder, the letters of the path being inside one. The folders too are taken where they are. Code
+    /// review of 2026-12-17, G.
+    /// </remarks>
     public static string? Outside(string path, IReadOnlyList<string> folders)
     {
         if (folders.Count == 0) return null;
         var full = Path.GetFullPath(path);
-        bool Under(string folder) => string.Equals(full, folder, Workbook.PathComparison)
-            || full.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, Workbook.PathComparison);
-        return folders.Any(Under) ? null
-            : $"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.";
+        string real;
+        List<string> within;
+        try { (real, within) = (WhereItIs(full), [.. folders.Select(WhereItIs)]); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return $"Not written: where {full} is on the disk could not be told ({e.Message}), and so not whether it is in the folders this client works in ({string.Join(", ", folders)}).";
+        }
+        bool Under(string folder) => string.Equals(real, folder, Workbook.PathComparison)
+            || real.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, Workbook.PathComparison);
+        return within.Any(Under) ? null
+            : $"Not written: {full}{(string.Equals(real, full, Workbook.PathComparison) ? "" : $" (which is {real}, through a link)")} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.";
+    }
+
+    /// <summary>
+    /// A path as the disk has it: the part of it that is there, each link in it followed to where it leads, and the
+    /// rest (what is yet to be written) as it is written.
+    /// </summary>
+    public static string WhereItIs(string full)
+    {
+        var rest = new Stack<string>();
+        string? there = full;
+        while (there != null && !Directory.Exists(there) && !File.Exists(there))
+        {
+            if (Path.GetFileName(there) is { Length: > 0 } name) rest.Push(name);
+            there = Path.GetDirectoryName(there);
+        }
+        if (there == null) return full;
+        // (A link may lead through another: until nothing in it is one. A ring of links ends with what the system says of it.)
+        for (int turn = 0; turn < 40; turn++)
+        {
+            string root = Path.GetPathRoot(there) ?? "";
+            string at = root;
+            bool led = false;
+            foreach (var part in there[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+            {
+                at = Path.Combine(at, part);
+                FileSystemInfo info = Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at);
+                if (info.LinkTarget == null) continue;
+                at = Path.GetFullPath((info.ResolveLinkTarget(returnFinalTarget: true) ?? info).FullName);
+                led = true;
+            }
+            there = at;
+            if (!led) break;
+        }
+        foreach (var name in rest) there = Path.Combine(there, name);
+        return there;
     }
 
     /// <summary>The tasks the guide tells (`tasks:NAME`), each with the words its sections are headed by.</summary>
@@ -425,8 +473,7 @@ public static class BookTools
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return Failed($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md, .html, .pdf or .docx, or a table as .csv: say which with `tab`).");
         if (!overwrite && !Exported.MayWrite(target)) return Failed($"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
         var book = Workbook.Load(path);
-        var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
-        if (blocking.Count > 0) return Failed($"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
+        if (Exported.NotRead(book) is { } notRead) return Failed(notRead);
         try
         {
             var result = XlsxExport.Write(book, target);
@@ -444,8 +491,7 @@ public static class BookTools
     public static string ExportTab(string path, string? tab, string? output, bool overwrite, bool attachCharts = false, bool sources = false, bool evidence = false)
     {
         var book = Workbook.Load(path);
-        var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
-        if (blocking.Count > 0) return Failed($"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
+        if (Exported.NotRead(book) is { } notRead) return Failed(notRead);
         var pages = TabExport.Pages(book);
         if (tab == null)
         {

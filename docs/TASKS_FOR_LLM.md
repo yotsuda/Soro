@@ -507,14 +507,14 @@ pair ジョブ from 実行
   `last(uia where 内容 has "GetAttachableWindows" during 未完B)`, `count(全体 where 重さ >= "Error" during
   first(ジョブ where 終了 is empty))`; in a column of the pair, of each of its rows: `col エラー =
   count(全体 where 重さ >= "Error" during this)` (`this`: the row of the pair the column is of). From its start to its end; of one that did not end,
-  until the next of the pair begins, and of the last, to the end of the log. A length of time
+  until the next of its `by` begins (where its `by` begins nothing more, a job by its id: the next of the pair), and of the last, to the end of the log. A length of time
   (`within 4min`) is a guess, and `before` a row not found finds nothing.
   A row of a pivot too: from the first of the rows it is made of to the last, both among them. Each
   time a service ran is a row of `pivot 稼働 from robot`, `where 発信 = "UiPath.Service.UserHost"`, `rows
   runs(時刻 gap usual)`, and under it `col 接続失敗数 = count(robot where 接続失敗 during this)`.
   `during` takes one row. "Never while any of them ran" is that column added up, however many times
   it ran: `check sum(稼働.接続失敗数) = 0`. (A service that writes no end is such a pivot, not a pair:
-  a row of a pair that never ended runs only until the next of the pair begins.)
+  a row of a pair that never ended runs only until the next of its `by` begins.)
 - **Which of them a time is in: `at MOMENT`**, the other way round: the rows of a pair or a pivot that
   were going on at a time (a row written then would be `during` them). The job each line of a log
   was written in, as a column of the log: `col ジョブ = first(ジョブ at this.時刻).jobId`, of its own writer
@@ -526,7 +526,7 @@ pair ジョブ from 実行
   ended**: it is the two together, from its start until the next begins. Where that matters (a
   failure "of a job that did not end"), write the two apart: `col 実行中の失敗 = first(studio where 内容
   has "ExecutionCompleted timed out" during this).時刻` and `col 完了後の失敗 = first(… after this to
-  next).時刻`. **`after ROW to next`** is from when it was over until the next of the pair begins (of
+  next).時刻`. **`after ROW to next`** is from when it was over until the next of its `by` begins (of
   one that did not end there is no such time: it lasts until then). A timeout written thirty
   seconds after a job's last line is of that job, and is not one written while it ran (not `after
   this.開始 within 1min`).
@@ -539,7 +539,7 @@ pair ジョブ from 実行
   after its last line, `before ROW` before its first. "After the service stopped": `count(robot
   where … after first(稼働 at 停止)) = 0`, the run the line 停止 is in, with no counting of how many
   lines the stopping wrote. After it *began* is by the column, `after ROW.開始` (`after this.開始`). One that did not
-  end lasts until the next of the pair begins; with none after it, nothing is `after` it.
+  end lasts until the next of its `by` begins; with none after it, nothing is `after` it.
 - More conditions go on with `and` after any of them: `count(robot where 発信 = "x" after 停止 within
   1h and 内容 has "Started")`. An `or` beside them is written in brackets, `where (A or B) after 印`.
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a

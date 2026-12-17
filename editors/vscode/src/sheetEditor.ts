@@ -180,7 +180,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         const edit = new vscode.WorkspaceEdit();
         for (const file of answer.files ?? [])
             for (const e of file.edits) edit.replace(vscode.Uri.parse(file.uri), new vscode.Range(e.startLine, e.startCharacter, e.endLine, e.endCharacter), e.text);
-        if (edit.size > 0) await vscode.workspace.applyEdit(edit);
+        if (edit.size > 0 && !await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
         return undefined;
     }
 

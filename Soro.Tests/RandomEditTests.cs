@@ -926,6 +926,7 @@ public class RandomEditTests
               col dearer = count(where kind = this.kind and price > this.price)
               col nearOnes = count(items where price + this.qty > 100 around this.at within 30min)
               col spanEnded = first(spans at this.at).ended.price
+              col openAt = count(opens where shop = this.shop at this.at)
               total qty, amount
               check price > 0
               check amount >= 0
@@ -939,6 +940,13 @@ public class RandomEditTests
               end ended = qty = 5
               col endId = ended.id
               col beganQty = began.qty
+
+            pair opens from items
+              by shop
+              time at
+              start opened = qty = 1
+              end next
+              col held = count(items during this)
 
             table late from items
               where month >= 2027-06

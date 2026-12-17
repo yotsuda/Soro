@@ -628,7 +628,7 @@ public sealed partial class Workbook
         }
         // (One that holds of any row where a beginning or an end may be meant: said, for the ✓ is of the weaker claim.
         // Its sign is `✓?` while that is said: a ✓ beside the finding was taken for the claim borne out. Soro-Lab r57.)
-        else if (noLog == null && failed == 0 && error == null && notEvaluated == 0 && AnyRowDoes(check.Formula, t) is { } weak)
+        else if (noLog == null && failed == 0 && error == null && notEvaluated == 0 && (PartlyOfNoLog(check.Formula, t) ?? AnyRowDoes(check.Formula, t)) is { } weak)
         {
             Say(new Diagnostic("SR282", Severity.Info, $"check {text} may say less than it is meant to: {weak}", 0, t?.Name), check.At);
             if (tells == Telling.All) tells = Telling.Less;

@@ -233,7 +233,7 @@ public sealed partial class Workbook
         }
         if (!ReferenceEquals(t, pair) || row < 0 || row >= pair.RowCount) return null;
         if (pair.Lookup(pair.Decl.PairEnd!.Value.Name) is not { } endColumn || Read(pair, row, endColumn) is EmptyValue or ErrorValue) return null;
-        if (EndRow(pair, source, pair.SourceRow(row)) is not (>= 0 and var ended)) return null;
+        if (EndRow(pair, source, pair.SourceRow(row), out _) is not (>= 0 and var ended)) return null;
         var (table, at, _) = Under(source, ended);
         return table != null && RowPlace(table, at) is var (file, line) ? (file, PlaceLine(table, file, line), table) : null;
     }

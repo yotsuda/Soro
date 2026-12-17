@@ -127,9 +127,11 @@ public class AtMomentTests
         Assert.True(jobs.RowCount > 50);
         var (began, ended, who2) = (Column(wb, "ジョブ", "開始"), Column(wb, "ジョブ", "終了"), Column(wb, "ジョブ", "発信"));
         var starts = began.Where(b => b.Length > 0).Order(StringComparer.Ordinal).ToArray();
+        // (One that did not end: until the next of its writer begins, and with none, the next of the pair. §11.292.)
+        string? Next(int job) => Enumerable.Range(0, began.Length).Where(j => who2[j] == who2[job] && string.CompareOrdinal(began[j], began[job]) > 0).Select(j => began[j]).Order(StringComparer.Ordinal).FirstOrDefault()
+            ?? starts.FirstOrDefault(s => string.CompareOrdinal(s, began[job]) > 0);
         bool In(int job, string time) => began[job].Length > 0 && string.CompareOrdinal(began[job], time) <= 0
-            && (ended[job].Length > 0 ? string.CompareOrdinal(time, ended[job]) <= 0
-                : starts.FirstOrDefault(s => string.CompareOrdinal(s, began[job]) > 0) is not { } next || string.CompareOrdinal(time, next) < 0);
+            && (ended[job].Length > 0 ? string.CompareOrdinal(time, ended[job]) <= 0 : Next(job) is not { } next || string.CompareOrdinal(time, next) < 0);
         var (times, writers) = (Column(wb, "app", "時刻"), Column(wb, "app", "発信"));
         for (int r = 0; r < times.Length; r++)
         {

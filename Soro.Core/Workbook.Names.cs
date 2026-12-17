@@ -223,7 +223,13 @@ public sealed partial class Workbook
             // (Aggregate.)
             if (c.IsWindow)
             {
-                if (ReadsAsking(c) || s.Table == null) return null;
+                // (How many rows `last` takes, said of the row asking: a mistake on every row, said where no row reads
+                // it too. `true or avg(金額 sort k last this.金額) > 0` went by with nothing said. Code review of 2026-12-17.)
+                if (s.Table == null) return null;
+                if (ReadsAsking(c))
+                    return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+                if (c.Last != null && !SameForEveryRow(c.Last))
+                    return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{s.Formula.Slice(c.Last)}'");
                 source = s.Table;
             }
             else if (c is { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } && _tables.TryGetValue(counted.Name, out var whole) && (s.Table == null || Named(s.Table, counted.Name, ref untold) == null))
@@ -247,7 +253,14 @@ public sealed partial class Workbook
             if (NameWrong(a, once, ref untold) is { } inArgs) return inArgs;
         // (How many rows `last` takes is a number written or a value of the book: what else stands there is the rows' to say.)
         if (c.Last != null && SameForEveryRow(c.Last) && NameWrong(c.Last, once, ref untold) is { } inLast) return inLast;
-        if (c.IsWindow) return null;
+        // (Of a window, what its rows are put in order by: a mistake on every row, said where no row reads it too.
+        // `true or cumsum(金額 sort 未知列)` went by with nothing said. Code review of 2026-12-17.)
+        if (c.IsWindow)
+        {
+            if (c.Sort != null && Named(source, c.Sort, ref untold) == null && !untold)
+                return Err("SR213", $"'{source.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(source)})");
+            return null;
+        }
         // (`by`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
         foreach (var by in c.By)
         {

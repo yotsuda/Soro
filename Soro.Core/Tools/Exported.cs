@@ -30,6 +30,18 @@ public static class Exported
     /// <summary>Whether the file is there and is as Soro last wrote it: one Soro may take away when it is not wanted any more.</summary>
     public static bool Ours(string path) => File.Exists(path) && MayWrite(path);
 
+    /// <summary>
+    /// Why a book is not written out, as a workbook or a tab of it: it cannot be read as it stands (a mistake of its
+    /// text or of its names, SR1… and SR2…), and what is written of it would be a page of ⚠ and ✗, or a workbook
+    /// without a table. Null: it is written. Asked by every way out, the same: soro-mcp refused such a book while `soro
+    /// export` wrote it and ended with 0, and so did the editor (code review of 2026-12-17, J).
+    /// </summary>
+    public static string? NotRead(Workbook book)
+    {
+        var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1", StringComparison.Ordinal) || d.Code.StartsWith("SR2", StringComparison.Ordinal))).ToList();
+        return blocking.Count == 0 ? null : $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
+    }
+
     /// <summary>Said when a file is there that Soro did not write, or that was changed since.</summary>
     public static string NotOurs(string path) =>
         $"{Path.GetFileName(path)} is there already, and is not as Soro wrote it (made otherwise, or changed since): it is not written over without being asked.";

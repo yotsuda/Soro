@@ -802,7 +802,12 @@ public sealed class ExprParser
                 new BinaryExpr(">=", apart, new SpanLit(TimeSpan.FromMinutes(1), start, end), start, end), start, end),
                 new BinaryExpr(">=", new CallExpr("count", true, [], null, where, by, null, start, end), Number(Workbook.FewestRowsOfARhythm), start, end), start, end) { Grouped = true };
         if ((_operators += usual ? 8 : 3) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
-        var breaks = new BinaryExpr("or", new BinaryExpr("=", before, new EmptyLit(start, end), start, end), long_, start, end) { Grouped = true };
+        // (With no row beside it, where its own time is one: the first row of all, its time a cell that failed, was the
+        // first of a run, the mistake taken up by the `or`; and with no time at all, likewise. Now it says what every
+        // other row without a time says. Code review of 2026-12-17, F; DESIGN.md §11.292.)
+        var alone = new BinaryExpr("and", new BinaryExpr("=", before, new EmptyLit(start, end), start, end),
+            new UnaryExpr("not", new BinaryExpr("=", of, new EmptyLit(start, end), start, end), start, end), start, end) { Grouped = true };
+        var breaks = new BinaryExpr("or", alone, long_, start, end) { Grouped = true };
         // (`where …`: of those rows alone, this row too: a row the condition does not hold for is in no run of them.)
         if (name.Text != "runs") return where == null ? breaks : new BinaryExpr("and", where with { Grouped = true }, breaks, start, end) { Grouped = true };
         var step = new CallExpr("if", false, [breaks, new NumberLit(1, Unit.None, false, start, end), new NumberLit(0, Unit.None, false, start, end)], null, null, [], null, start, end);

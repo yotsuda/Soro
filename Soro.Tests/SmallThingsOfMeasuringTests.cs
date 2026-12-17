@@ -181,7 +181,7 @@ public class SmallThingsOfMeasuringTests
     public void The_claims_of_a_page_are_counted_when_no_page_was_asked_for()
     {
         var wb = new Workbook("value a = 3\n\npage 報告\n  ```md\n  {{ check a < 5 }} {{ check a > 5 }}\n  ```\n", TestDirs.New());
-        Assert.Equal((1, 2), wb.Claims());
+        Assert.Equal((1, 2, 0, 0), wb.Claims());
     }
 
     const string Pendulum = "長さ(cm),1回目(s),2回目(s),3回目(s)\n20,9.00,8.96,9.04\n30,10.92,11.03,11.03\n40,12.73,12.60,12.83\n50,14.17,14.21,14.14\n60,15.59,15.61,15.58\n70,16.74,15.13,16.74\n80,17.87,18.01,17.91\n90,19.17,18.96,\n100,20.13,20.13,20.04\n";

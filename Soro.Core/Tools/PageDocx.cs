@@ -23,15 +23,16 @@ public static class PageDocx
     public static byte[] Of(Workbook book, string title, string markdown, TabExport.Painter? painter, Regex chartLine)
     {
         var pictures = new List<(string Name, byte[] Png)>();
+        string mark = PageHtml.Mark(markdown);
         if (painter != null)
             markdown = chartLine.Replace(markdown, m =>
             {
                 string name = Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1");
                 if (book.Charts.FirstOrDefault(c => c.Name == name) is not { } chart || painter(chart) is not var (png, _)) return m.Value;
                 pictures.Add((name, png));
-                return $"SOROCHART{pictures.Count - 1}SOROCHART";
+                return $"{mark}{pictures.Count - 1}{mark}";
             });
-        var maker = new Maker(markdown, pictures);
+        var maker = new Maker(markdown, pictures, mark);
         maker.Blocks(Markdown.Parse(markdown, PageHtml.Pipeline), new Place());
 
         using var stream = new MemoryStream();
@@ -120,7 +121,7 @@ public static class PageDocx
     // stands before), in a cell of a table (to which side, and in its heading).
     readonly record struct Place(int Quote = 0, int Depth = 0, int List = 0, bool Marked = false, bool Cell = false, string? Side = null, bool Head = false);
 
-    sealed class Maker(string markdown, List<(string Name, byte[] Png)> pictures)
+    sealed class Maker(string markdown, List<(string Name, byte[] Png)> pictures, string mark)
     {
         readonly StringBuilder _body = new();
         readonly List<string> _links = [];
@@ -183,7 +184,7 @@ public static class PageDocx
                     break;
                 case ParagraphBlock paragraph:
                     if (paragraph.Inline?.FirstChild is LiteralInline only && only.NextSibling == null
-                        && Regex.Match(only.Content.ToString(), @"^SOROCHART(\d+)SOROCHART$") is { Success: true } chart)
+                        && Regex.Match(only.Content.ToString(), $@"^{mark}(\d+){mark}$") is { Success: true } chart && int.Parse(chart.Groups[1].Value) < pictures.Count)
                         Picture(int.Parse(chart.Groups[1].Value), at);
                     else Paragraph(Runs(paragraph.Inline, new Look(Bold: at.Head)), at);
                     break;

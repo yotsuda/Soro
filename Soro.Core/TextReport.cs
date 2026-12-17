@@ -261,7 +261,8 @@ public static class TextReport
             + (of.Count(c => c.Passed && c.Tells == Telling.Nothing) is > 0 and var none ? $" ({none} of them –: see SR275, SR284)" : "");
         sb.AppendLine($"checks: {checks.Count(c => c.Passed)} of {checks.Count} hold{Doubts(checks)}"
             + (warns.Count > 0 ? $"; warns: {warns.Count(c => c.Passed)} of {warns.Count} hold" : "")
-            + (claims.All > 0 ? $"; claims of the texts ({{{{ check … }}}}): {claims.Held} of {claims.All} hold" : ""));
+            + (claims.All > 0 ? $"; claims of the texts ({{{{ check … }}}}): {claims.Held} of {claims.All} hold"
+                + (claims.Less > 0 ? $" ({claims.Less} of them ✓?: see SR282)" : "") + (claims.Nothing > 0 ? $" ({claims.Nothing} of them –: see SR275, SR284)" : "") : ""));
         // The tests: each with what it expected, and both sides of it.
         var tests = Variants.Tests(wb);
         if (tests.Count > 0)

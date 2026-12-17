@@ -21,7 +21,9 @@ const string usage = """
                                         and show its overview: what each log is, who wrote when, how grave (or FILE.csv,
                                         a log, a pattern: a book of the table that reads it). A book there is never written over.
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
-                                        (--force: write over a file there that Soro did not write as it is)
+                                        (--force: write over a file there that Soro did not write as it is;
+                                        a book that cannot be read, an error of its text or its names, is not
+                                        written out, a tab of it neither: it ends with 1)
     soro export BOOK.soro [OUT] --tab NAME   one tab alone: a page as Markdown (.md), what it quotes put in
                                         (or, by OUT, one HTML file .html, a PDF .pdf, a Word document .docx);
                                         a table or a view as a CSV file of its values (default: BOOK-NAME.md, BOOK-NAME.csv)
@@ -72,14 +74,24 @@ var said = new Dictionary<string, string?>();
 for (int i = 1; i < args.Length; i++)
 {
     if (!args[i].StartsWith("--", StringComparison.Ordinal) || args[i].Length == 2) { given.Add(args[i]); continue; }
-    var option = options.FirstOrDefault(o => o.Name == args[i]);
+    // (`--rows=5` as `--rows 5`. An option said twice, and one that takes a value followed by another option, are
+    // said: `--rows --json` took `--json` as the number of rows, and of `--tab A --tab B` the first was dropped.)
+    int eq = args[i].IndexOf('=');
+    var (name, value) = eq > 0 ? (args[i][..eq], args[i][(eq + 1)..]) : (args[i], null);
+    var option = options.FirstOrDefault(o => o.Name == name);
     if (option.Name == null)
     {
-        Console.Error.WriteLine($"soro {args[0]} has no option {args[i]}{(options.Length == 0 ? "" : $" (it has: {string.Join(", ", options.Select(o => o.Name))})")}");
+        Console.Error.WriteLine($"soro {args[0]} has no option {name}{(options.Length == 0 ? "" : $" (it has: {string.Join(", ", options.Select(o => o.Name))})")}");
         return 2;
     }
-    if (!option.Takes) said[option.Name] = null;
-    else if (i + 1 < args.Length) said[option.Name] = args[++i];
+    if (said.ContainsKey(option.Name)) { Console.Error.WriteLine($"{option.Name} is given twice"); return 2; }
+    if (!option.Takes)
+    {
+        if (value != null) { Console.Error.WriteLine($"{option.Name} takes no value"); return 2; }
+        said[option.Name] = null;
+    }
+    else if (value != null) said[option.Name] = value;
+    else if (i + 1 < args.Length && !options.Any(o => o.Name == args[i + 1])) said[option.Name] = args[++i];
     else
     {
         Console.Error.WriteLine(option.Name == "--in" ? "--in takes the name of a scenario or the title of a test" : option.Name == "--tab" ? "--tab takes the name of a page, a table or a view of the book" : "--rows takes a number, 0 or more");
@@ -132,7 +144,7 @@ try
             string dir = Path.GetDirectoryName(named) ?? named, stem = unpacked || named != full && !File.Exists(named) ? Path.GetFileName(named) : Path.GetFileNameWithoutExtension(named);
             if (stem.Length == 0) stem = "book";
             target = Path.Combine(dir, stem + ".soro");
-            for (int n = 2; File.Exists(target); n++) target = Path.Combine(dir, $"{stem}-{n}.soro");
+            for (int n = 2; !BookWriter.NothingAt(target); n++) target = Path.Combine(dir, $"{stem}-{n}.soro");
         }
         var (text, of) = Inspector.NewBook(full, target);
         if (text == null) { Console.WriteLine(of); Console.Error.WriteLine("No book written: nothing in it was read as a table."); return 1; }
@@ -168,6 +180,7 @@ try
         if (said.TryGetValue("--tab", out var tab))
         {
             var of = Workbook.Load(file);
+            if (Exported.NotRead(of) is { } notRead) { Console.Error.WriteLine(notRead); return 1; }
             if (!TabExport.Tabs(of).Contains(tab!)) { Console.Error.WriteLine($"Not exported: the book has no table, view or page '{tab}'. It has: {string.Join(", ", TabExport.Tabs(of))}."); return 2; }
             bool page = TabExport.Pages(of).Contains(tab!);
             var to = Path.GetFullPath(given.ElementAtOrDefault(1) ?? TabExport.PathOf(of, file, tab!));
@@ -189,7 +202,9 @@ try
         var target = Path.GetFullPath(given.ElementAtOrDefault(1) ?? Path.ChangeExtension(file, ".xlsx"));
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)}."); return 2; }
         if (!said.ContainsKey("--force") && !Exported.MayWrite(target)) { Console.Error.WriteLine(Exported.NotOurs(target) + " Give --force to write over it."); return 1; }
-        var result = XlsxExport.Write(Workbook.Load(file), target);
+        var whole = Workbook.Load(file);
+        if (Exported.NotRead(whole) is { } unread) { Console.Error.WriteLine(unread); return 1; }
+        var result = XlsxExport.Write(whole, target);
         Console.WriteLine($"{result.Path}: {result.Sheets} sheets, {result.Formulas} formulas");
         foreach (var note in result.Notes) Console.WriteLine("note: " + note);
         return 0;
@@ -225,7 +240,8 @@ catch (Exception e) when (Said(e))
     return 1;
 }
 
-static bool Said(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException;
+static bool Said(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException
+    or FormatException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Text.Json.JsonException or System.Security.SecurityException;
 
 // `soro check`: one book, or several in turn (a pattern names them: a folder of reports, each student's book), for CI and
 // cron as for a person. It ends with 1 when one of them has an error, 0 when none has: with --strict, a warning too.
@@ -274,10 +290,11 @@ static int Check(List<string> given, Dictionary<string, string?> said)
             if (errors > 0) failed.Add((path, errors == 1 ? "1 error" : $"{errors} errors"));
             else if (strict && warnings > 0) failed.Add((path, warnings == 1 ? "1 warning" : $"{warnings} warnings"));
         }
-        catch (Exception e) when (Said(e))
+        catch (Exception e) when (many || Said(e))
         {
-            // (A book that cannot be read is one that did not end well, and the others are read still.)
-            Console.Error.WriteLine($"soro check {Shown(path)}: {e.Message}");
+            // (A book that cannot be read is one that did not end well, and the others are read still: whatever went
+            // wrong with it, where there are others. One book of a folder stopped the rest of a night's run.)
+            Console.Error.WriteLine($"soro check {Shown(path)}: {(Said(e) ? e.Message : e.ToString())}");
             failed.Add((path, "not read"));
         }
     }

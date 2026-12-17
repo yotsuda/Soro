@@ -1173,14 +1173,21 @@ public sealed partial class Workbook
         var failed = new List<(int Line, string Code, Severity Severity, string Said)>();
         var result = new StringBuilder();
         int of = -1;
-        int claims = 0, held = 0;
+        int claims = 0, held = 0, less = 0, nothing = 0;
         // What a quote comes to; and what is to be said of it with its line: that it was not answered, or that it searched
         // a text that is cut (as a question says before its answer: a page said `0` of a search, and nothing more).
         string Put(string question, bool code, bool alone = false)
         {
             var answer = Quoted(question, code);
             // (What the text claims, counted: said with the checks of the book. §11.153.)
-            if (Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Unanswered == null || answer.Unanswered == NotSo)) { claims++; if (answer.Unanswered == null) held++; }
+            if (Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Unanswered == null || answer.Unanswered == NotSo))
+            {
+                claims++;
+                if (answer.Unanswered == null) held++;
+                // (Of those that hold, by the sign each got: `–`, `✓?`.)
+                if (answer.Unanswered == null && answer.Text.EndsWith(NotTold, StringComparison.Ordinal)) nothing++;
+                else if (answer.Unanswered == null && answer.Text.EndsWith(Doubted, StringComparison.Ordinal)) less++;
+            }
             // (What a text claims and does not hold: said as that. DESIGN.md §11.146.)
             if (answer.Unanswered is { } why)
                 failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}{(answer.First is { } first ? $": {first}" : "")}")
@@ -1263,7 +1270,7 @@ public sealed partial class Workbook
         // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
         if (quoted && Sampled.Count > 0) kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]);
         if (marks && failed.Count > 0) _unanswered[markdown] = failed;
-        if (marks && claims > 0) _claims[markdown] = (held, claims);
+        if (marks && claims > 0) _claims[markdown] = (held, claims, less, nothing);
         return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);
     }
 
@@ -1271,24 +1278,26 @@ public sealed partial class Workbook
     // text, for the findings to say it with its line of the book.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<(int Line, string Code, Severity Severity, string Said)>> _unanswered = new(StringComparer.Ordinal);
 
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Held, int All)> _claims = new(StringComparer.Ordinal);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Held, int All, int Less, int Nothing)> _claims = new(StringComparer.Ordinal);
 
     /// <summary>
     /// What the texts of the book claim, `{{ check … }}`: how many, and how many hold. Of the texts that were put
     /// together, as <see cref="QuoteFindings"/> is. (A page showed two ✓ and the answer ended `checks: 0 of 0 hold`.)
+    /// `Less`, `Nothing`: of those that hold, the ones whose sign is `✓?` and `–`, as the checks of the book are told
+    /// apart (they were counted among those that hold with nothing said; and a text written twice was counted once).
     /// </summary>
-    public (int Held, int All) Claims()
+    public (int Held, int All, int Less, int Nothing) Claims()
     {
-        var texts = Decl.Texts.Concat(Decl.Tables.SelectMany(t => t.Texts)).Concat(Decl.Pages.SelectMany(p => p.Texts)).Select(t => t.Text).Distinct();
-        int held = 0, all = 0;
+        var texts = Decl.Texts.Concat(Decl.Tables.SelectMany(t => t.Texts)).Concat(Decl.Pages.SelectMany(p => p.Texts)).Select(t => t.Text);
+        int held = 0, all = 0, less = 0, nothing = 0;
         // (A text that claims is put together to be counted, if nothing has asked for it yet: an answer that showed only
         // the lines of a page that changed counted no claim, and its line `claims of the texts` was gone. Soro-Lab F0038.)
         foreach (var text in texts)
         {
             if (!_claims.ContainsKey(text) && Regex.IsMatch(text, @"\{\{\s*check\s")) Embedded(text);
-            if (_claims.TryGetValue(text, out var of)) { held += of.Held; all += of.All; }
+            if (_claims.TryGetValue(text, out var of)) { held += of.Held; all += of.All; less += of.Less; nothing += of.Nothing; }
         }
-        return (held, all);
+        return (held, all, less, nothing);
     }
 
     /// <summary>
@@ -1847,7 +1856,7 @@ public sealed partial class Workbook
                 // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
                 // read, and another question asked to see one of the 22. Soro-Lab r48.)
                 if (!so) unanswered[1] = FirstOfCounted(holding);
-                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = AnyRowDoes(holding, null);
+                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf

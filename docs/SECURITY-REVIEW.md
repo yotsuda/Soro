@@ -89,7 +89,8 @@ and updates the extension) and the AI client are programs of their own, with the
 | Temporary files: changes not yet saved (`soro-restored-*`), a page printed to PDF (`soro-pdf-*`), a sample of a file inspected (`soro-sample-*`) | the system's temporary folder | while they are used, then removed. Copies of unsaved changes left by a process that ended are swept by the next |
 
 The MCP server writes a book or an export only inside the folders its client declares as the user's
-(MCP "roots"), when the client declares any.
+(MCP "roots"), when the client declares any: by where the file is on the disk, a link in the path
+(a junction, a symbolic link) followed to where it leads.
 
 ## Programs Soro runs
 
@@ -139,14 +140,17 @@ answer is returned:
 An answer that cannot be written to the record (a folder that cannot be made, a disk that is full)
 is **not returned**: the call answers with an error that says so, and that what the call writes (a
 book, a CSV file, an export) is written all the same, as the call was carried out before its record
-was written. Several servers may write to one folder at once; each line is written whole. Soro never
-removes or rotates the record.
+was written. So is a call that failed with an exception: what it failed with is withheld as well.
+Several servers may write to one folder at once; each line is written whole. Soro never removes or
+rotates the record.
 
 For example, in Claude Code: `claude mcp add --scope user soro -e SORO_MCP_RECORD=D:\records -- "…\soro-mcp.exe"`;
 or set the variable for the user or the machine, so that every client's server writes there.
 
 The record holds what the AI's provider received, so it is as sensitive as those conversations:
-keep it where they would be kept. Without the variable, nothing is recorded (the default).
+keep it where they would be kept. It holds what the AI sent as well, whole and as it was: the text of
+a book it proposed, the values it wrote into a CSV file (`arguments`). Give the folder the access the
+data itself has, and no wider. Without the variable, nothing is recorded (the default).
 
 ## Not checked
 
