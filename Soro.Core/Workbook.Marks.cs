@@ -605,6 +605,20 @@ public sealed partial class Workbook
     void CheckMarks()
     {
         SayBetweenEnds();
+        // A mark of the rows a condition keeps that stars most of its table: a star tells a row from the others, and on
+        // most of them tells none. It was written for the name alone (`mark 接続失敗行 = robot where 接続失敗`, to say
+        // `count(接続失敗行)` in a page), and 26,880 of 33,690 rows were starred: the name of a condition is a column,
+        // which the table had. Soro-Lab r59 (and r55, which asked for a name without the stars), DESIGN.md §11.291.
+        foreach (var t in Tables)
+            if (t.Decl is { OfMark: true, SourceTable: { } of, Where: { } keeps } && _tables.TryGetValue(of, out var whole) && t.RowCount >= 20 && (long)t.RowCount * 2 > whole.RowCount)
+            {
+                string condition = System.Text.RegularExpressions.Regex.Replace(keeps.Text, @"\s+", " ").Trim();
+                Say(new Diagnostic("SR285", Severity.Info, $"the mark '{t.Name}' stars {t.RowCount:#,0} of the {whole.RowCount:#,0} rows of '{of}': a star tells a row from the others, and on most of them it tells none "
+                    + $"(what is listed of marked rows, `{of} marked …`, is all of these). For a name alone, the name of a condition is a column of '{of}': "
+                    + (whole.Find(condition) != null
+                        ? $"'{condition}' is one, and `count({of} where {condition})`, `first({of} where {condition})` say these rows with no mark"
+                        : $"`col NAME = {condition}` under '{of}', then `count({of} where NAME)`, `first({of} where NAME)`"), 0), t.Decl.At);
+            }
         // A place that names more than one file the book reads (Robot.log in two folders): every one of them is marked,
         // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.
         var files = DataFiles;

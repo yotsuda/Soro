@@ -3406,14 +3406,36 @@ public sealed partial class Workbook
             MemberExpr m => Aggregates(m.Of),
             _ => [],
         };
-        var asked = new List<(TableData Asking, CallExpr Of)>();
-        if (under != null) asked.AddRange(Aggregates(f.Root).Select(a => (under, a)));
+        // (The names an expression says alone, outside its aggregates.)
+        static IEnumerable<string> Alone(Expr? e) => e switch
+        {
+            PathExpr { Segs: [NameSeg name] } => [name.Name],
+            CallExpr { IsAggregate: false } c => c.Args.SelectMany(Alone),
+            UnaryExpr u => Alone(u.Operand),
+            BinaryExpr b => Alone(b.Left).Concat(Alone(b.Right)),
+            _ => [],
+        };
+        // What is claimed of each row that asks: the aggregates written there, and those of the columns of that row
+        // said there by name, `all(稼働, Studioの起動直後)` with `col Studioの起動直後 = any(…)` under 稼働. (A long
+        // claim is written so, its inner part a column, as the handbook has it: and written so, the weaker claim was
+        // told nothing and got its ✓. Soro-Lab r59, DESIGN.md §11.291.)
+        IEnumerable<(TableData Asking, CallExpr Of, Formula In, string? Column)> Claimed(Expr? e, Formula of, TableData asking, string? column, int depth)
+        {
+            foreach (var a in Aggregates(e)) yield return (asking, a, of, column);
+            if (depth >= 4) yield break;
+            foreach (string name in Alone(e).Distinct())
+                if (asking.Find(name) is { Decl: { Formula: { } inner, ByPart: null } } named)
+                    foreach (var deeper in Claimed(inner.Root, inner, asking, column ?? named.Name, depth + 1)) yield return deeper;
+        }
+        var asked = new List<(TableData Asking, CallExpr Of, Formula In, string? Column)>();
+        if (under != null) asked.AddRange(Claimed(f.Root, f, under, null, 0));
         else
             foreach (var over in Aggregates(f.Root))
                 if (over is { Arg: PathExpr { Segs: [NameSeg rows] }, Where: not null } && _tables.TryGetValue(rows.Name, out var asking))
-                    asked.AddRange(Aggregates(over.Where).Select(a => (asking, a)));
-        foreach (var (asking, any) in asked)
+                    asked.AddRange(Claimed(over.Where, f, asking, null, 0));
+        foreach (var (asking, any, written, column) in asked)
         {
+            f = written;
             if (any is not { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: not null, By.Count: 0 } || !_tables.TryGetValue(among.Name, out var looked)) continue;
             if (asking.RowCount == 0 || looked.RowCount == 0 || asking.Groups == null && PairOf(asking) == null || TimeOf(looked) is not { } time) continue;
             var conditions = Each(any.Where).ToList();
@@ -3437,7 +3459,7 @@ public sealed partial class Workbook
             catch (SyntaxException) { continue; }
             if (Eval(many.Root, RowCtx(looked, 0, many, null)) is not NumberValue { N: >= 20 }
                 || Eval(apart.Root, RowCtx(looked, 0, apart, null)) is not SpanValue { S: var usual } || usual > span) continue;
-            return $"`{Regex.Replace(f.Slice(any), @"\s+", " ").Trim()}` holds wherever those rows of '{looked.Name}' were being written at all: they come {SpanSaid(usual)} apart as a rule, closer than the {SpanSaid(span)} it looks within. "
+            return $"`{Regex.Replace(f.Slice(any), @"\s+", " ").Trim()}`{(column == null ? "" : $" (the column '{column}' of '{asking.Name}')")} holds wherever those rows of '{looked.Name}' were being written at all: they come {SpanSaid(usual)} apart as a rule, closer than the {SpanSaid(span)} it looks within. "
                 + $"If the sentence is that they began just then (a start, not any line), say the first row of a run in the condition: `and runStart({time.Name} gap usual)`, with `by` the column that tells the writers where there are several; that they stopped then, `runEnd(…)`";
         }
         return null;
@@ -4230,6 +4252,11 @@ public sealed partial class Workbook
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
         else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? (window ? null : Solid(source)) ?? new AllRows(source.RowCount); entire = among == null; }
+        // (One row by its name, `count(完了後の待ち)` of `mark 完了後の待ち = first(…)`: said as what it is. It was "unknown
+        // name", with a table of a name near it offered and the name itself among the values listed. Soro-Lab r59.)
+        else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var one }] } && _values.TryGetValue(one, out var aValue) && ReadValue(aValue) is RowValue marked)
+            return Err("SR212", $"'{one}' is one row of '{Of(marked).Name}', and '{call.Name}' is of the rows of a table: of that row, its columns ({one}.COLUMN); "
+                + $"the rows a condition keeps, by a name: `mark NAME = {Of(marked).Name} where CONDITION`, then {call.Name}(NAME)");
         // (A table's name a letter wrong, `count(ジョフ)` where no row asks: the name is what is wrong, and is said as
         // any name nothing is called by, with the one that was meant.)
         else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, _tables.Keys).Length > 0) return UnknownName(alone, ctx);

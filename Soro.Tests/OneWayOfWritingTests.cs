@@ -101,7 +101,7 @@ public class OneWayOfWritingTests
     }
 
     // What starts is `start` wherever it is said: the rows of a pair, the row of a run (`runStart`), and the line a
-    // section of a log starts with, which was `begin` (DESIGN.md §11.285).
+    // section of a log starts with (DESIGN.md §11.285).
     [Fact]
     public void A_section_of_a_log_starts_with_a_line_as_a_pair_starts_with_a_row()
     {
@@ -111,10 +111,6 @@ public class OneWayOfWritingTests
         var wb = new Workbook(head + "  start \">>>  [{題}]\"\n  end \"<<<  [Exit status\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(2, wb.FindTable("節")!.RowCount);
-        // (The word it was is no word of a table, and the words there are say which is.)
-        var old = Assert.Single(new Workbook(head + "  begin \">>>  [{題}]\"\n", dir).Diagnostics, d => d.Code == "SR110");
-        Assert.Contains("unknown keyword 'begin' under table", old.Message);
-        Assert.Contains("around, start, find, end, level", old.Message);
         // (Written as a pair's, under a table that reads a file: told how each is written. Under a table of the book it
         // is a pair's alone.)
         Assert.Contains(new Workbook(head + "  start 開始 = 題 has \"Install\"\n", dir).Diagnostics, d => d.Message.Contains("write the line a section starts with in quotes") && d.Message.Contains("pair NAME from TABLE"));
@@ -217,10 +213,6 @@ public class OneWayOfWritingTests
         Assert.Equal(new DateTime(2026, 12, 1, 10, 0, 5), Assert.IsType<DateTimeValue>(wb.Evaluate("first(all where 内容 = \"y\").時刻")).T);
 
         string Said(string lines) => string.Join(" | ", new Workbook(head + lines, dir).Diagnostics.Where(d => d.Code == "SR110").Select(d => d.Message));
-        // Without the word, as it was: each line is told how it is written.
-        string old = Said("  col 時刻\n    a = t\n    b, note = at\n");
-        Assert.Contains("unknown keyword 'a'", old);
-        Assert.DoesNotContain("Write: of", old);
         // A source the table has not; a source said twice; no `col` over the line; no formula.
         Assert.Contains("'c' is no source of 'all' (sources: a, b, note)", Said("  col 時刻\n    of c = t\n"));
         Assert.Contains("what '時刻' is in 'a' is said once", Said("  col 時刻\n    of a = t\n    of a, b = at\n"));

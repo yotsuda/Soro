@@ -262,8 +262,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over
   until its next begins; `during ROW` while it ran, `during ROW to next` the two together.
 - **A claim that says less than its sentence** is told: `any(TABLE where … before this.開始 within 1min)` holds of any
-  line where those lines come closer together than the minute, and a start may be meant (SR282). So is one
-  condition written out twice in a page (SR283).
+  line where those lines come closer together than the minute, and a start may be meant (SR282), written in the
+  check or as a column the check names. So is one condition written out twice anywhere in the book, a page, a
+  mark, a check, a column of a pivot (SR283: by the name of the column that is that condition, where the table
+  has one), and a mark that stars most of the rows of its table (SR285).
 - **A question names the pivot its answer ends with**: `… by 発信 sort 最初 as 稼働`.
 - **A number looked for is a number of its own**: `内容 has "429"` finds `HTTP 429`, `code=429;` and `エラー429が`,
   not `14290ms`, an id in hex that holds the digits, or `429ms`: at an end of what is looked for that is a digit,

@@ -87,8 +87,6 @@ public class VariantsTests
     [InlineData("test\n", "a test says what it tests")]
     [InlineData("test t\n  売上 = 1円\n", "under a test, a line each: `given …`")]
     [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\n", "`given` says what is given on its own line")]
-    [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\n", "`given` says what is given on its own line")]
-    [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\n", "`expect` says what must hold on its own line")]
     [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\n", "`expect` says what must hold on its own line")]
     [InlineData("scenario s\n  売上 = 1円\n", "under a scenario, each thing it gives is a line `given …`")]
     [InlineData("scenario s\n  expect 利益 = 0円\n", "under a scenario, each thing it gives is a line `given …`")]

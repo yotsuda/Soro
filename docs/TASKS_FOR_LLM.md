@@ -258,6 +258,7 @@ table 全体 from studio, robot, oidc, 実行
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)`; of another table than the mark's, by the times of the two: `last(studio before 再開)` (not `where 時刻 <= 再開.時刻`) |
+| the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(robot where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around this.時刻 within 100ms)` (`this.時刻` is this row's; not `after … or … before …` written twice) |
@@ -290,9 +291,11 @@ table 全体 from studio, robot, oidc, 実行
   and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. So the first, the last and how
   many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
-  (A table of its rows, when the rows themselves are looked at.) A page that writes one condition
-  out twice (`count(T where 内容 has "…")` and the days it was on) is told (SR283): a copy changed
-  alone is two numbers of different rows.
+  (A table of its rows, when the rows themselves are looked at.) In a pivot of the table the column
+  is read the same, `col 失敗数 = count(where 失敗)`. A condition written out twice, wherever in the
+  book (a page, a mark, a check, a column of a pivot), is told (SR283), and where the table has a
+  column that is that condition, by the column's name: a copy changed alone is two numbers of
+  different rows.
 - Between the brackets of `first(TABLE where …)`, `count(TABLE where …)` and any aggregate, a name
   alone is a column of the row looked at (or a value, a mark of the book), and **the asking row is
   `this`**, its column `this.COLUMN`, in the condition and in the time alike. In a column of 稼働:
@@ -384,7 +387,13 @@ table 全体 from studio, robot, oidc, 実行
   folders is not enough: SR235).
 - A row a finding rests on, by a name: `mark 起動失敗 = first(全体 where 内容 has "RegisterListenerPort
   timed out")` at the margin; then `起動失敗.時刻`, `起動失敗.at`. A row by its place, in a formula:
-  `全体["Robot.log:75177"].内容`; kept, `value 停止 = 全体["internal/Robot0.log:37245"]`.
+  `全体["Robot.log:75177"].内容`; kept, `mark 停止 = 全体["internal/Robot0.log:37245"]`.
+- A mark is a star on rows a reader is to look at, the few a finding rests on. The rows a condition
+  keeps, starred and named in one line: `mark 過多 = robot where 内容 has "response 429"`, then
+  `count(過多)`, `all(過多, …)`, `{{ 過多 }}`. Not for a name alone: the name of a condition is a
+  column of its table (`col 接続失敗 = …`, `count(robot where 接続失敗)`, no star), and a mark that
+  stars most of a table is told (SR285). `count(NAME)` is of such rows; of a mark that is one row
+  (`first(…)`), its columns, `NAME.時刻`.
 
 | To read | Ask |
 |---|---|
@@ -429,7 +438,11 @@ pivot 稼働 from 全体
   so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). A long claim reads
   better with its inner part a column of the rows it is of, which shows it row by row: `col
   Studioの起動直後 = any(studio where runStart(時刻 gap usual) before this.開始 within 窓)` under the
-  pivot, and `check 起動はStudioから "…" all(稼働, Studioの起動直後)`. Do not take `last(studio before
+  pivot, and `check 起動はStudioから "…" all(稼働, Studioの起動直後)` (the finding reads the column as
+  it reads the claim). **Where more than one claim is of the starts, they have a name**, and no
+  claim can leave `runStart` out: `mark Studio起動 = 全体 where 元 in ("studio", "helm") and
+  runStart(時刻 gap usual by 元)` at the margin (those lines are starred), then `any(Studio起動 before
+  this.開始 within 窓)`, `count(Studio起動)`. Do not take `last(studio before
   復帰)` for a start: that is its last line before, whatever it is. `runStart` is told over the whole
   table (its own `where` and `by` apart), whatever else the condition around it says, in any order.
 - **A writer that says when it starts** (a line of its version, of its process id, each time): those
@@ -485,6 +498,11 @@ pair ジョブ from 実行
 ```
 
 - Not ended: `ジョブ where 終了 is empty`. The rest is in "Logs: lines that took long", 2.
+- **The lines of one of them, by its key**: `by`, in a column of the pair (or wherever a row of it
+  asks): `col アプリ = first(実行 where applicationExe is not empty by jobId).applicationExe`,
+  `count(ジョブ where 終了 is empty and any(実行 where applicationExe has "hangprobe" by jobId))`.
+  Those are the job's own lines, whenever written. `during this` (below) is by the time: every
+  line written meanwhile, another job's too, and of one that did not end, up to the next.
 - **What was written while one ran: `during ROW`**, a row of the pair (or of a table made from it).
   `last(uia where 内容 has "GetAttachableWindows" during 未完B)`, `count(全体 where 重さ >= "Error" during
   first(ジョブ where 終了 is empty))`; in a column of the pair, of each of its rows: `col エラー =
@@ -634,12 +652,15 @@ table 全体 from "C:/Logs/**/*.log"
    "Heartbeat"`, which says what the last row was. The run is said by what it is (`first(稼働 at
    途絶.前)`, the one the time the silence began is in), not by its number, `稼働[1]`, which is counted
    by eye and is another run when the log grows.
-   **Rows asked for more than once** have a name: `mark 切断 = robot where 内容 has "connection was
+   **Rows asked for more than once** have a name, and the condition is written once. A few rows the
+   reader is to look at: a mark of them, `mark 切断 = robot where 内容 has "connection was
    terminated"` at the margin, then `{{ count(切断) }}`, `{{ first(切断).at }}`,
-   `{{ countDistinct(切断.時刻.date) }}`: the condition is written once, the rows are starred in `robot`,
-   and there is no tab nor column for it.
+   `{{ countDistinct(切断.時刻.date) }}` (starred in `robot`; no tab nor column for it). What many
+   rows are, counted here and in a pivot: a column, `col 接続失敗 = 内容 has "Connect timed out"`
+   under `robot`, then `{{ count(robot where 接続失敗) }}` and `col 接続失敗 = count(where 接続失敗)`
+   in the pivot (no star: not a mark of thousands of rows for the name's sake).
    A claim that is long, or made twice, is written once as a check
-   of the book and said in the page by its label:
+   of the book and said in the page by its name:
    ```
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
@@ -796,7 +817,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A gap between a writer's runs was named "stopped for"**, of a writer that writes only when it
   cannot connect: for a day and nine hours it had been connected, and had nothing to say.
 - **"Both of two" was written `has ("a", "b")`**, read then as any of them: 26,887 rows where 2 held
-  both. A list alone is refused now: `has all (…)`, or `has any (…)`.
+  both. A list says which: `has all (…)`, or `has any (…)`.
 
 
 ## Measurements: a line through them, and what it gives

@@ -10,6 +10,20 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **A claim that may say less than its sentence is told where its inner part is a column** (SR282, `✓?`):
+  `check all(稼働, 直前のStudio)` with `col 直前のStudio = any(全体 where … before this.開始 within 窓)` under the
+  pivot, as the handbook has a long claim written. Written so, the weaker claim was told nothing and got its ✓.
+  (DESIGN §11.291)
+- `[books]` **A condition written out again is told wherever the copies stand** (SR283): in a page, in a mark, in a
+  check, in a column of a pivot of the table (it was told of one page alone). Where the table has a column that
+  is that very condition, the column's name is said, of a single copy too; where a mark names those rows, the
+  mark. Not of the columns of one pivot over the same rows.
+- `[books]` **A mark that stars most of the rows of its table is told** (SR285): `mark 接続失敗行 = robot where
+  接続失敗`, written for the name alone, starred 26,880 rows of 33,690. The name of a condition is a column.
+- `[books]` `count(MARK)` of a mark that is one row says that it is one row of its table, and how the rows a
+  condition keeps are named (it was "unknown name", with the name itself among the values listed).
+- `[mcp]` `soro_proposeBook` with `show: "findings"` no longer says "lines were taken out" of a page of which no
+  line changed (a table it quotes had).
 - `[books]` **A pair whose rows last until the next begins**: `end next` under a pair, in place of `end 終了 = …`.
   For a writer that says each start on a line of its log (`start 開始 = 内容 starts "Studio version:"`): a row for
   each start, lasting until the next, so that "each time it starts" can be counted (`count(T where … during this)`

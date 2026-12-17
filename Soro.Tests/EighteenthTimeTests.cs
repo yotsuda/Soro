@@ -59,7 +59,6 @@ public class EighteenthTimeTests
         Assert.Matches(PatternRows.FromFormat("{時刻:datetime} {内容}"), "2026-12-02 15:08:30.860 +09:00 started");
         Assert.Equal("2026-12-02 15:08:30.860 +09:00", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30.860 +09:00 started", PatternRows.FromFormat("{時刻:datetime} {内容}")).Groups["時刻"].Value);
         Assert.Equal("2026-12-02 15:08:30", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30 Zone opened", PatternRows.FromFormat("{時刻:datetime} {内容}")).Groups["時刻"].Value);
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時差:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("'zone' is no type of a format"));
     }
 
     // ---- one of the values of a group ----

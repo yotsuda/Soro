@@ -164,7 +164,13 @@ public static class TextReport
         {
             // (Brief: only the pages with lines that are new.)
             if (brief && (same?.Contains(p.Name) == true || edited?.ContainsKey(p.Name) != true)) continue;
+            // (And not one whose lines are all as they were: what it quotes changed, a table's column, and no line of it
+            // did. "Lines were taken out" was said of such a page, of which none was. Soro-Lab r59.)
+            var its = p.Texts.SelectMany(t => t.Text.Split('\n')).Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet();
+            bool asWas = edited != null && edited.TryGetValue(p.Name, out var had) && its.All(had.Contains) && had.All(l => l.Length == 0 || its.Contains(l));
+            if (brief && asWas) continue;
             sb.AppendLine();
+            if (asWas) { sb.AppendLine($"page {p.Name}: its lines are as they were (soro_readBook gives it)"); continue; }
             if (same?.Contains(p.Name) == true) { sb.AppendLine($"page {p.Name}: as it was (soro_readBook gives it)"); continue; }
             if (edited != null && edited.TryGetValue(p.Name, out var before))
             {

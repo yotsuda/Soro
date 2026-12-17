@@ -1414,9 +1414,6 @@ public sealed partial class Workbook
             // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
             // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
             var asked = new HashSet<long>();
-            // The rows the page's formulas ask for by a condition written out, `count(T where 内容 has "…")`: each
-            // (table, condition) with the lines it is written on. SR283.
-            var sameRows = new Dictionary<(string Table, string Where), List<(TextDecl Text, int Line)>>();
             foreach (var text in page.Texts)
                 foreach (Match quote in Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
                     foreach (Match length in LengthWritten().Matches(quote.Groups[1].Value))
@@ -1447,13 +1444,6 @@ public sealed partial class Workbook
                         var said = new Diagnostic("SR277", Severity.Info, $"The page '{page.Name}' says `{twice.Groups["said"].Value.Trim()}` and then the number of a claim that it is 0 (line {LineOf(text.At) + 1 + i}), which reads `… 0 ✓` after it: where the sentence itself says there is none, leave `show` out of the claim ({{{{ check … = 0 }}}} is the ✓ alone).", 0);
                         lock (_said) _said.Add((text.At, 1 + i, said));
                     }
-                    if (lines[i].Contains(" where ", StringComparison.Ordinal))
-                        foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
-                            foreach (var rows in RowsAskedFor(quote.Groups[1].Value))
-                            {
-                                if (!sameRows.TryGetValue(rows, out var at)) sameRows[rows] = at = [];
-                                at.Add((text, i));
-                            }
                     // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
                     if (lines[i].Contains(" and ", StringComparison.Ordinal))
                         foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
@@ -1491,15 +1481,6 @@ public sealed partial class Workbook
             // which a report to be handed in cannot have. Soro-Lab F0035.)
             static string Leave(string example, string sentence) =>
                 $" (A number that is none of the data, the {example} of \"{sentence}\": write it as a text quoted, {{{{ \"{example}\" }}}}, and it stands in the sentence as it is, and is not said.)";
-            // (The same rows asked for by the same condition written out again: one copy changed and the other not, and
-            // two numbers of one sentence are of different rows, each right. Named once, they cannot. A condition
-            // was written three times in a page, the ways to name it known and none taken. Soro-Lab r55, DESIGN.md §11.281.)
-            foreach (var ((table, where), at) in sameRows.Where(s => s.Value.Count > 1).Take(3))
-            {
-                var said = new Diagnostic("SR283", Severity.Info, $"The page '{page.Name}' asks for `{table} where {where}` {at.Count} times ({Lines(at.Distinct().ToList(), t => t)}): written once, the copies cannot come to differ. "
-                    + $"A name for the condition, among the columns of '{table}': `col NAME = {where}`, then `count({table} where NAME)`, `first({table} where NAME)` (`hide NAME` under the table where the column is not to be shown)", 0);
-                lock (_said) _said.Add((at[0].Text.At, 1 + at[0].Line, said));
-            }
             if (typed.Count > 0)
             {
                 int times = typed.Sum(t => t.Count);
@@ -1589,7 +1570,9 @@ public sealed partial class Workbook
     // written (its spaces apart). Not what asks by a name alone (`where 接続失敗`: named already), nor what reads the
     // row that asks, nor of a pivot or a compare (no column of a condition is written under those: the name would be
     // a table more, with its tab). None of a question (`T show … where …`) or of what cannot be read.
-    List<(string Table, string Where)> RowsAskedFor(string quoted)
+    // (`under`: the table whose rows an aggregate that names none is of, `count(where C)` in a column of a table or
+    // of a pivot of it; null where there is none, at the margin and in a page.)
+    List<(string Table, string Where)> RowsAskedFor(string quoted, string? under = null)
     {
         var found = new List<(string, string)>();
         string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+""[^""]*"")?\s*$", "");
@@ -1608,7 +1591,13 @@ public sealed partial class Workbook
                     foreach (var a in c.Args) Walk(a);
                     Walk(c.Arg);
                     Walk(c.Where);
-                    if (c is not { IsAggregate: true, Where: { } where, Arg: PathExpr { Segs: [NameSeg table, ..] } } || !_tables.TryGetValue(table.Name, out var asked) || asked.Groups != null || asked.Decl.IsCompare) break;
+                    // (Not one that reads the row that asks: the same letters are other rows where another row asks.
+                    // `this` within an aggregate inside the condition is the row looked at, and is no matter.)
+                    static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+                    if (c is not { IsAggregate: true, Where: { } where }
+                        || Each(where).Any(part => part is not CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" } && SaysThis(part, 0))) break;
+                    string? of = c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.ContainsKey(named.Name) ? named.Name : c.Arg is null or PathExpr { Segs: [NameSeg] } ? under : null;
+                    if (of == null || !_tables.TryGetValue(of, out var asked) || asked.Groups != null || asked.Decl.IsCompare) break;
                     // (As it is written, from where it begins to the bracket that closes it or the comma after it (`all(T
                     // where C, CONDITION)`), and no further than a time, `by` or `sort`: what is read of a condition is
                     // not always where it was written, `has all (…)` being two conditions of one place.)
@@ -1621,17 +1610,123 @@ public sealed partial class Workbook
                         else if (ch is '(' or '[') depth++;
                         else if (ch is ')' or ']' && --depth < 0 || ch == ',' && depth == 0) break;
                     }
-                    string said = text[where.Start..to];
-                    foreach (var word in new[] { " after ", " before ", " during ", " around ", " at ", " by ", " sort ", " last " })
-                        if (TopLevel(said + " ", word) is >= 0 and var cut) said = said[..cut];
-                    said = Regex.Replace(said, @"\s+", " ").Trim();
-                    if (said.Length == 0 || Regex.IsMatch(said, @"\bthis\b|^(after|before|during|around|at)\b") || Regex.IsMatch(said, @"^(not\s+)?[\p{L}_][\p{L}\p{Nd}_]*$")) break;
-                    found.Add((table.Name, said));
+                    if (ConditionWritten(text[where.Start..to]) is { } said) found.Add((of, said));
                     break;
             }
         }
         Walk(f.Root);
         return found;
+    }
+
+    // A condition as it is written, to hold against another written elsewhere: without the times it is asked about
+    // (and `by`, `sort`), its spaces made one. Null: a name alone (named already), nothing.
+    static string? ConditionWritten(string said)
+    {
+        foreach (var word in new[] { " after ", " before ", " during ", " around ", " at ", " by ", " sort ", " last " })
+            if (TopLevel(said + " ", word) is >= 0 and var cut) said = said[..cut];
+        said = Regex.Replace(said, @"\s+", " ").Trim();
+        return said.Length == 0 || Regex.IsMatch(said, @"^(after|before|during|around|at)\b") || Regex.IsMatch(said, @"^(not\s+)?[\p{L}_][\p{L}\p{Nd}_]*$") ? null : said;
+    }
+
+    // The same rows asked for by the same condition written out again, anywhere in the book: in a page, in a mark, in a
+    // check, in a column of a pivot of the table. One copy changed and the other not, and two numbers are of different
+    // rows, each right; named once, they cannot. And a condition written out where the table has a column that is
+    // that very condition: the column is its name. (A page wrote one out three times, Soro-Lab r55, DESIGN.md §11.281:
+    // told then of a page alone. A mark and a pivot's column held one condition, a pivot's column wrote out what the
+    // table had a column for, a page what a mark was found by, and nothing was said: r59, §11.291.) SR283.
+    void SayConditionsAgain()
+    {
+        // (`Block`: the table whose lines it is among, of a column, a cell, a check of it; null at the margin and in a page.)
+        var written = new Dictionary<(string Table, string Where), List<(Statement At, int Inner, TableDecl? Block)>>();
+        void Add((string, string) rows, Statement at, int inner, TableDecl? block)
+        {
+            if (!written.TryGetValue(rows, out var places)) written[rows] = places = [];
+            places.Add((at, inner, block));
+        }
+        void Look(Formula? f, Statement at, string? under, TableDecl? block)
+        {
+            if (f != null && f.Text.Contains("where", StringComparison.Ordinal)) foreach (var rows in RowsAskedFor(f.Text, under)) Add(rows, at, 0, block);
+        }
+        // The names a condition has already: a column of the table that is that condition, a mark or a table of the
+        // rows it keeps.
+        var columns = new Dictionary<(string Table, string Where), ColDecl>();
+        var kept = new Dictionary<(string Table, string Where), TableDecl>();
+        foreach (var v in Decl.Values) Look(v.Formula, v.At, null, null);
+        foreach (var c in Decl.Checks) Look(c.Formula, c.At, null, null);
+        foreach (var d in Decl.Tables)
+        {
+            // (What an aggregate that names no table is of: the table's own rows; in a pivot, its source's, where the
+            // pivot keeps all of them.)
+            string? own = d.IsPivot ? d.Where == null ? d.SourceTable : null : d.IsCompare ? null : d.Name;
+            foreach (var c in d.Cols.Where(c => c.For == null && c.ByPart == null && c.Formula != null))
+            {
+                Look(c.Formula, c.At, own, d);
+                if (!d.IsPivot && !d.IsCompare) columns.TryAdd((d.Name, Regex.Replace(c.Formula!.Text, @"\s+", " ").Trim()), c);
+            }
+            Look(d.Cell?.Formula, d.At, own, d);
+            foreach (var c in d.Checks) Look(c.Formula, c.At, d.IsPivot ? null : own, d);
+            foreach (var m in d.Marks) if (m.Condition is { } starred && !d.IsPivot && ConditionWritten(starred.Text) is { } condition) Add((d.Name, condition), m.At, 0, d);
+            // (The rows of another table a condition keeps, as a table or a mark of them: `mark 切断 = robot where …`.)
+            if (d is { Where: { } keeps, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && source.Groups == null && !source.Decl.IsCompare
+                && ConditionWritten(keeps.Text) is { } rows)
+            {
+                Add((from, rows), d.At, 0, null);
+                kept.TryAdd((from, rows), d);
+            }
+        }
+        foreach (var page in Decl.Pages)
+            foreach (var text in page.Texts)
+            {
+                bool block = false;
+                var lines = text.Text.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
+                    if (block || !lines[i].Contains(" where ", StringComparison.Ordinal)) continue;
+                    foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                        foreach (var rows in RowsAskedFor(quote.Groups[1].Value)) Add(rows, text.At, 1 + i, null);
+                }
+            }
+        string Lines(IEnumerable<(Statement At, int Inner, TableDecl? Block)> of)
+        {
+            var at = of.Select(p => LineOf(p.At) + p.Inner).Distinct().Order().ToList();
+            return $"{(at.Count == 1 ? "line" : "lines")} {string.Join(", ", at.Take(MostLinesSaid))}{(at.Count > MostLinesSaid ? $" and {at.Count - MostLinesSaid} more" : "")}";
+        }
+        int told = 0;
+        foreach (var ((table, where), places) in written.OrderBy(w => w.Value.Min(p => LineOf(p.At) + p.Inner)))
+        {
+            Diagnostic said;
+            (Statement At, int Inner, TableDecl? Block) first;
+            if (columns.GetValueOrDefault((table, where)) is { } column)
+            {
+                // (A column is that condition: each place that writes it out is told its name. The column's own line writes nothing again.)
+                var again = places.Where(p => !ReferenceEquals(p.At, column.At)).ToList();
+                if (again.Count == 0) continue;
+                first = again.MinBy(p => LineOf(p.At) + p.Inner);
+                said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out ({Lines(again)}), and '{table}' has a column that is that very condition, '{column.Name}' (line {LineOf(column.At)}): "
+                    + $"say it by that name, `{table} where {column.Name}`; in a pivot of '{table}', `count(where {column.Name})`", 0);
+            }
+            else
+            {
+                // (Not of copies that all stand among the lines of one table, two columns of a pivot over the same rows,
+                // `count(where 版 = 対象)` and `median(時間 where 版 = 対象)`: those are read and changed together.)
+                if (places.Count < 2 || places[0].Block is { } one && places.All(p => ReferenceEquals(p.Block, one))) continue;
+                // (Nor of lines of the book that stand one under another, `value p95 = percentile(… where C, 95%)` over
+                // `value p50 = …`: the same. A page's lines are sentences, and two numbers of one are what this is said for.)
+                if (places.All(p => p.Inner == 0 && p.Block == null) && places.Max(p => LineOf(p.At)) - places.Min(p => LineOf(p.At)) < places.Count) continue;
+                // (Nor of a condition inside one written out again, `count(ジョブ at this.時刻 where 未完) = 0` within what
+                // finds a mark's row and a page's count: the copies of the outer one are its copies, said once.)
+                if (written.Any(outer => outer.Key.Where.Length > where.Length && outer.Key.Where.Contains(where, StringComparison.Ordinal)
+                        && places.All(p => outer.Value.Any(o => ReferenceEquals(o.At, p.At) && o.Inner == p.Inner))) || told++ >= 6) continue;
+                first = places.MinBy(p => LineOf(p.At) + p.Inner);
+                string name = $"name the condition among the columns of '{table}', `col NAME = {where}`, and say `{table} where NAME`; in a pivot of '{table}', `count(where NAME)`";
+                said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "
+                    + (kept.GetValueOrDefault((table, where)) is { } rows
+                        ? $"'{rows.Name}' (line {LineOf(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`); where a column of a pivot counts them, {name}"
+                        : char.ToUpperInvariant(name[0]) + name[1..]), 0);
+            }
+            lock (_said) _said.Add((first.At, first.Inner, said));
+        }
     }
 
     // (`First`: of a claim that nothing is so,`count(TABLE where …) = 0`, which does not hold: where the first of the rows is.)

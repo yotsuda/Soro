@@ -523,7 +523,8 @@ public class LogReadingTests
     {
         var dir = Helm();
         var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} [{重さ}] [{発信}] {内容}\"\ntable e from h\n  where 重さ = \"Error\"\n\nvalue all = count(h)\nvalue errors = count(h where 重さ = \"Error\")\nvalue kept = count(e)\n", dir);
-        Assert.Empty(wb.Diagnostics);
+        // (The condition of `e` written out again is told, with the name there is for those rows: SR283.)
+        Assert.Contains("'e' (line 3) is those rows", Assert.Single(wb.Diagnostics).Message);
         Assert.Equal(["3", "1", "1"], new[] { "all", "errors", "kept" }.Select(v => wb.Embed("{{ " + v + " }}")));
         Assert.Equal("1", wb.Embed("{{ count(h where 内容 has \"OpenProject\") }}"));
         // In Excel too: the rows of the table.

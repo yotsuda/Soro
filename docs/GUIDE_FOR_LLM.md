@@ -474,7 +474,7 @@ number, a time or a length copied from a table.
 | `mark where CONDITION` | under a table | the rows it holds for (`mark where 内容 has "timeout"`) |
 | `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
 | `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on: a row of a file, of a pair, of a pivot (`mark 復帰 = first(稼働 where …)`, then `復帰.開始`), starred where it stands. A `value` holds no row (SR281) |
-| `mark NAME = TABLE where CONDITION` | at the margin | the rows of a table a condition keeps, by a name: starred in TABLE, and read as a table (`count(NAME)`, `first(NAME).at`, `{{ NAME }}`), with no tab of its own |
+| `mark NAME = TABLE where CONDITION` | at the margin | the rows of a table a condition keeps, by a name: starred in TABLE, and read as a table (`count(NAME)`, `first(NAME).at`, `{{ NAME }}`), with no tab of its own. For rows to look at; a name alone for a condition is a column of TABLE (`col NAME = CONDITION`, `count(TABLE where NAME)`), and a mark of most of TABLE's rows is told (SR285) |
 | `mark at "設計"` | under a table | a row of no file, by its key |
 
 A condition is said with `where`, as every condition of a table is: `mark where 重さ = "Error"`.

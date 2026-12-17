@@ -21,6 +21,6 @@ pair requests from app
   start began = message has " start "
   end ended = message has " end " or level = "ERROR"
   by request
-  col how = if(ended is empty, "did not end", if(end.level = "ERROR", end.meaning, "answered"))
+  col how = if(ended is empty, "did not end", if(ended.level = "ERROR", ended.meaning, "answered"))
 
 warn "every request ended" count(requests where ended is empty) = 0
