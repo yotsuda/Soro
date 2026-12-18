@@ -563,7 +563,7 @@
   - **しなかったもの**（訳は DESIGN）: `flag`（10 回目、語は足さない）、`after 稼働 at 正常終了`（`at` の条件と 2 通りに読める）・`after run of`（`runOf` 4 回目）、`started before`・`ended before`、`marks`、ガイドの短い版、LiteDB、下書きの `{_}`、overview の起動の数。
   - **答えが変わる本**: 集計の中に窓があり `where` か `by` を持つ式。見本と Lab の試用の本には無かった（Select-String で見た）。
   - **確かめたこと**: `SeventySecondTimeTests` 3 件、`GridEditorTests` に `hide` の 2 行、SR283 の文のテスト 4 件の期待値。全テスト 2,184 件が Debug（名前の見張りつき）と Release で通った。r72 の本の写しで CLI（集計の形が問いの形と同じ数）。手引き `write` は 64,000 字の上限の際（足した文を縮めて収めた）。
-  - **見ていないもの**: ランダム編集は回した: 391〜396（81 件 × 6 回 × 24 手、Debug）は全部一致、**次は 397 から**（46 分かかった。前の回の 26 分より長いが、静かな窓ではなく、どこが長くなったかは見ていない）。`ScalingProbeTests`（集計の中の窓は、`this.` を読まなければ `OfGroup` で 1 度。読む式は行ごとに数える行を並べ直す）、e2e（プレビューの `hide` の行の直しは単体テストだけ）、`Check-Xlsx`（窓は前から値で書く）。
+  - **見ていないもの**: ランダム編集は回した: 391〜396（81 件 × 6 回 × 24 手、Debug）は全部一致、**次は 397 から**（46 分かかった。**訳は Debug で回したこと**: 前の回（355〜390、22〜23 分）はどれも Release。静かな窓で測った（2026-12-19）: 391 の 1 回は Release で §11.316 の前 243 秒・後 213 秒（本ごとの時間も同じ: many rows は 20・15・15 秒）、Debug は 273 秒。重いのは many rows の Debug だけで、392〜396 は Debug 1,198 秒・Release 362 秒（3.3 倍。394・396 は 1 本 100〜150 秒）。Debug の名前の見張りが行ごとに計算し直す分と読める。**深い回は Release で回す**: `dotnet test Soro.Tests -c Release --filter FullyQualifiedName~RandomEditTests`）。`ScalingProbeTests`（集計の中の窓は、`this.` を読まなければ `OfGroup` で 1 度。読む式は行ごとに数える行を並べ直す）、e2e（プレビューの `hide` の行の直しは単体テストだけ）、`Check-Xlsx`（窓は前から値で書く）。
   - **コミットは `13ecc79`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**（`tools/Deploy-Mcp.ps1`）: `/mcp` でつなぎ直すと、AI に新しい窓の決まり・`hide` の文・`old` の断り・手引きが見える。Lab の `trials/README.md` に r72 の行を足した（Lab の commit はしていない）。
   - **次の候補**: 新しい試用（r73）で、ページの間隔が集計の形で書かれるか、`hide` が `col` の下に書かれるか。ランダム編集の次は 397 から。
 
