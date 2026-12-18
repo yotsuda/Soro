@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Soro.Syntax;
 
 namespace Soro;
 
@@ -272,17 +273,30 @@ public sealed partial class Workbook
                     // (a secret hidden in it), in words as before.
                     if (apart.FirstOrDefault(a => a.Sayable) is { Kind: not null } claim)
                     {
-                        string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = {Soro.Syntax.Lexer.Literal(v)}" : $"{k.Name} is empty"));
+                        // (Of a table of several sources, a writer of one of them is said of that source's own table, when
+                        // what the claim reads there is that table's own column of the name: `pivot 稼働 from robot where 発信 =
+                        // …`, not `from 全体 where 元 = "robot" and 発信 = …`. A book had both for the same rows. Soro-Lab r71,
+                        // DESIGN.md §11.315.)
+                        (string Of, string Where) Is(string who)
+                        {
+                            var said = writing.Select((k, n) => (Column: k, Says: valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = {Soro.Syntax.Lexer.Literal(v)}" : $"{k.Name} is empty")).ToList();
+                            if (OwnSource(t, writing, valuesOf[who], [time, message]) is { } own)
+                                return (own.Name, string.Join(" and ", said.Where(s => !ReferenceEquals(s.Column, own.By)).Select(s => s.Says)));
+                            return (t.Name, string.Join(" and ", said.Select(s => s.Says)));
+                        }
+                        var (otherOf, otherWhere) = Is(claim.Other);
+                        var (whoOf, whoWhere) = Is(claim.Who);
+                        string kind = $"shape(firstLine({message.Name})) = {Soro.Syntax.Lexer.Literal(claim.Kind)}";
                         // (Its runs by `gap usual`: cut where it was silent as counted here, by the same measure.)
                         string name = "稼働";
                         for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "稼働" + n;
                         sb.AppendLine($"Kept in the book as a claim (the first of them; its `check` holds now, and says so when a later log has such a row while the other wrote):");
-                        sb.AppendLine($"pivot {name} from {t.Name}");
-                        sb.AppendLine($"  where {Is(claim.Other)}");
+                        sb.AppendLine($"pivot {name} from {otherOf}");
+                        if (otherWhere.Length > 0) sb.AppendLine($"  where {otherWhere}");
                         sb.AppendLine($"  rows runs({time.Name} gap usual)");
                         sb.AppendLine($"  col 最初 = min({time.Name})");
                         sb.AppendLine($"  col 最後 = max({time.Name})");
-                        sb.AppendLine($"  col その間 = count({t.Name} where {Is(claim.Who)} and shape(firstLine({message.Name})) = {Soro.Syntax.Lexer.Literal(claim.Kind)} during this)");
+                        sb.AppendLine($"  col その間 = count({whoOf} where {(whoWhere.Length > 0 ? whoWhere + " and " : "")}{kind} during this)");
                         sb.AppendLine($"check sum({name}.その間) = 0");
                     }
                     else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows runs({time.Name} gap usual)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
@@ -347,6 +361,31 @@ public sealed partial class Workbook
         sb.AppendLine();
         sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}runs({time.Name} gap usual)` (its runs, cut at such silences) with `col 最初 = min({time.Name})` and `col 最後 = max({time.Name})`.");
         return sb.ToString();
+    }
+
+    // Of a table of several sources (`table 全体 from robot, studio` with `col 元 = source()`), the source table one
+    // writer's rows are of, when the writer is said by that `source()` column, and every other column read of them (the
+    // writer's others, the time, what the rows say) is that table's own column of the same name there: the column `By`
+    // the condition need not say. Null otherwise (the rows are said of the table whole). Soro-Lab r71, DESIGN.md §11.315.
+    (string Name, Column By)? OwnSource(TableData t, List<Column> writing, string[] values, Column?[] read)
+    {
+        if (t.Decl.Parts.Count == 0) return null;
+        int at = writing.FindIndex(k => t.Decl.Cols.FirstOrDefault(c => c.Name == k.Name && c.ByPart == null)?.Formula?.Root is CallExpr { Name: "source", IsAggregate: false });
+        if (at < 0) return null;
+        int i = t.Decl.Parts.FindIndex(p => p.Alias == values[at]);
+        if (i < 0 || t.Decl.Parts[i] is not { IsFile: false } part || FindTable(part.Source) is not { Built: true } source) return null;
+        bool Own(Column c)
+        {
+            if (source.Find(c.Name) == null) return false;
+            if (t.Decl.Cols.FirstOrDefault(d => d.Name == c.Name && d.ByPart != null) is { } mapped)
+                return mapped.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == c.Name
+                    || mapped.ByPart[i].Root is PathExpr { Segs: [NameSeg by, NameSeg own] } && by.Name == part.Alias && own.Name == c.Name;
+            // (Not one the table calculates of its own, `col 元 = source()`: one every source has by that name.)
+            return !t.Decl.Cols.Any(d => d.Name == c.Name);
+        }
+        if (!writing.Where((_, n) => n != at).Concat(read.OfType<Column>()).All(Own)) return null;
+        if (read.FirstOrDefault() is { } time && TimeOf(source)?.Name != time.Name) return null;
+        return (source.Name, writing[at]);
     }
 
     /// <summary>The fewest rows of a kind, and the fewest of them that would fall where the other wrote were they written evenly, for "none did" to say something.</summary>

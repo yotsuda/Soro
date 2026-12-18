@@ -262,8 +262,8 @@ table 全体 from designer, agent, auth, 実行
   is read the same, `col 失敗数 = count(where 失敗)`. Such columns say true or false on every row
   listed: `hide 失敗, GPU` under the table (one line for all of them) keeps them out of what it
   shows, and out of what a table or a mark made of its rows shows; a formula reads them all the
-  same. That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"` (not `… =
-  false`). A condition written out twice, wherever in the
+  same. That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"`, none of
+  several `内容 not has any ("Heartbeat", "timed out")` (not `… = false`). A condition written out twice, wherever in the
   book (a page, a mark, a check, a column of a pivot), is told (SR283), and where the table has a
   column that is that condition, by the column's name: a copy changed alone is two numbers of
   different rows.
@@ -272,6 +272,9 @@ table 全体 from designer, agent, auth, 実行
   of 稼働, `count(実行 where timeStamp < this.開始)`, `count(agent where 接続失敗 during this)`; in a
   table of its own rows, `first(全体 where 重さ >= "Error" after this.時刻 within 2min)`. "The same as
   this row's" is `by`, after the conditions (`count(edge where 関数 = "Installing" by アプリID)`).
+  What is gathered comes first, and what it is of: the rows, `count(studio where 不通)`; a value of
+  each, by its column, `max(studio.時刻 where 不通)`, `countDistinct(studio.時刻.date where 不通)`;
+  the row whose column is the largest, by the table, `largest(沈黙 where サービス, 長さ)`.
   (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ from 実行` are
   columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the pivot.)
 - By the day, the week, the month: `by 日 = 時刻.date`, `by 週 = 時刻.week`, `by 月 = 時刻.yearMonth`

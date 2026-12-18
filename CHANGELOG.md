@@ -24,6 +24,10 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[query]` **An overview of a table of several sources keeps its claim of the source's own table** (DESIGN §11.315):
+  `pivot 稼働 from robot` `where 発信 = "…"`, not `from 全体 where 元 = "robot" and 発信 = "…"`, where what the claim reads
+  of those rows is robot's own columns. `max(T where C, 時刻)`, written as `largest(…)` is, is told the way it is written,
+  `max(T.時刻 where C)`, not "expected ')'".
 - `[query]` **A question's condition on a column only a table made of the one asked has is told how to ask it
   there** (DESIGN §11.313): `execution where 重さ != "Info"`, 重さ a column of `全体` (a table of several, `col 元 =
   source()`), is answered "ask `全体 where 元 = "execution" and 重さ != "Info"`", not with a list of the tables that have

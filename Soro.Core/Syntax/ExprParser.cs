@@ -728,6 +728,20 @@ public sealed class ExprParser
                 : name.Text is "first" or "last"
                 ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`), then by, then sort: {name.Text}(TABLE where … after … by … sort …)"
                 : $"in {name.Text}(…) the clauses go in this order: where, by, sort, last");
+            // `max(studio where 不通, 時刻)`, as `largest(T where …, COLUMN)` is written: the value is said by the column of
+            // the rows, before the conditions, `max(studio.時刻 where 不通)`; a table first and a column after the comma is
+            // the row of largest and smallest. Said so, not "expected ')' but found ','". Soro-Lab r71, DESIGN.md §11.315.
+            if (IsSym(",") && where != null && arg is PathExpr { Segs: [NameSeg gone] } && name.Text is not ("cumsum" or "prev" or "next" or "rank" or "first" or "last") && Aggregates.Contains(name.Text))
+            {
+                // (The column as written after the comma, points and all, `時刻.date`.)
+                var said = new System.Text.StringBuilder();
+                int k = _pos + 1;
+                for (; k < _tokens.Count && ((k - _pos) % 2 == 1 ? _tokens[k].Kind == Tok.Name : _tokens[k] is { Kind: Tok.Sym, Text: "." }); k++) said.Append(_tokens[k].Text);
+                string column = (k - _pos) % 2 == 0 && k < _tokens.Count && _tokens[k] is { Kind: Tok.Sym, Text: ")" } ? said.ToString() : "COLUMN";
+                throw new SyntaxException(name.Text == "count"
+                    ? $"count(TABLE where …) counts its rows, and takes no column: count({gone.Name} where …); how many different values, countDistinct({gone.Name}.{column} where …)"
+                    : $"what {name.Text}(…) gathers comes first, the column of the table's rows, then what is said of them: {name.Text}({gone.Name}.{column} where …). (A table first and a column after the comma is the row of largest(TABLE where …, COLUMN) and smallest(…))");
+            }
             if (name.Text == "rank")
             {
                 // (Where a row stands by a column: what it is ranked by is the order, so it is written as the order is.)
