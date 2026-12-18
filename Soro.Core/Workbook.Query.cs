@@ -542,7 +542,7 @@ public sealed partial class Workbook
         catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
         var kept = new List<int>();
         // (A name it reads that nothing is called by: said, of a table of no rows too. See WrongName.)
-        if (WrongName(where.Root, RowCtx(t, 0, where, null)) is { } unknown) { said = $"error {unknown.Code}: {unknown.Message}"; return null; }
+        if (WrongName(where.Root, RowCtx(t, 0, where, null)) is { } unknown) { said = OfQuestion(t, where, unknown); return null; }
         foreach (int r in rows)
         {
             var v = Chooses(Eval(where.Root, RowCtx(t, r, where, null)));
@@ -954,7 +954,7 @@ public sealed partial class Workbook
                     if (!Made(t, rows, [named], rows.Count, among, out said)) return null;
                     column = shown;
                 }
-                else if (column == null) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)}){MadeOf(t, words[0])}"; return null; }
+                else if (column == null) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)}){MadeHaving(t, words[0])}"; return null; }
                 else AllCellsOf(t, column);
                 keys.Add((column, words.Length == 2 && words[1] == "desc"));
             }
@@ -1096,7 +1096,7 @@ public sealed partial class Workbook
             {
                 said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
                     ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
-                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)}){OfSources(t, name)}{MadeOf(t, name)}";
+                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)}){OfSources(t, name)}{MadeHaving(t, name)}";
                 return false;
             }
             if (!only.Contains(column)) only.Add(column);
@@ -1117,12 +1117,33 @@ public sealed partial class Workbook
 
     // A column a table has not, which a table made of it has (`studio show count() by 例外`: 例外 is made in 全体, which
     // reads studio): said after the columns it has, so that it is asked there. DESIGN.md §11.126.
-    string MadeOf(TableData t, string name)
+    string MadeHaving(TableData t, string name, string? asked = null)
     {
         bool Of(TableData other, int depth) => depth < 8 && (ReferenceEquals(other.Source, t) || other.Decl.SourceTable == t.Name
             || other.Decl.Parts.Any(p => !p.IsFile && p.Source == t.Name) || other.Source is { } under && !ReferenceEquals(under, other) && Of(under, depth + 1));
-        var having = Tables.Where(o => !ReferenceEquals(o, t) && o.Find(name) != null && Of(o, 0)).Select(o => $"'{o.Name}'").ToList();
-        return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}, made of '{t.Name}': ask of {(having.Count == 1 ? "it" : "one of them")}";
+        var made = Tables.Where(o => !ReferenceEquals(o, t) && o.Find(name) != null && Of(o, 0)).ToList();
+        var having = made.Select(o => $"'{o.Name}'").ToList();
+        if (having.Count == 0) return "";
+        // (A table of several sources that has a column of `source()`: its rows of this one are asked by it, `全体 where
+        // 元 = "execution" and 重さ != "Info"`. r69: the list of tables did not say which reads this one, nor how.)
+        if (made is [var one] && one.Decl.Parts.FirstOrDefault(p => !p.IsFile && p.Source == t.Name) is { } part
+            && one.Decl.Cols.FirstOrDefault(c => c.Formula?.Root is CallExpr { Name: "source", IsAggregate: false }) is { } whose)
+            return $"; '{name}' is a column of '{one.Name}', which has the rows of '{t.Name}': ask `{one.Name} where {whose.Name} = {Lexer.Literal(part.Alias)} and {(asked == null ? "…" : asked.Contains(" or ", StringComparison.Ordinal) ? $"({asked})" : asked)}`";
+        return $"; '{name}' is a column of {string.Join(", ", having)}, made of '{t.Name}': ask of {(having.Count == 1 ? "it" : "one of them")}";
+    }
+
+    // An unknown name of a question's condition that a table made of this one has: said so, in place of the other tables
+    // of that name (the evaluator's list knows only the tables made first). r69.
+    string OfQuestion(TableData t, Formula where, ErrorValue e)
+    {
+        if (e.Code != "SR201") return $"error {e.Code}: {e.Message}";
+        foreach (var n in Names(where.Root))
+            if (t.Find(n) == null && MadeHaving(t, n, where.Text.Trim()) is { Length: > 0 } made)
+            {
+                int cut = e.Message.IndexOf($"; '{n}' is a column of ", StringComparison.Ordinal);
+                return $"error {e.Code}: {(cut >= 0 ? e.Message[..cut] : e.Message)}{made}";
+            }
+        return $"error {e.Code}: {e.Message}";
     }
 
     // The formulas `show` says, calculated for the rows that will be shown alone (a log of a million lines asked `show
@@ -1913,7 +1934,9 @@ public sealed partial class Workbook
                 if (written.Any(outer => outer.Key.Where.Length > where.Length && outer.Key.Where.Contains(where, StringComparison.Ordinal)
                         && places.All(p => outer.Value.Any(o => ReferenceEquals(o.At, p.At) && o.Inner == p.Inner))) || told++ >= 6) continue;
                 first = places.MinBy(p => LineOf(p.At) + p.Inner);
-                string name = $"name the condition among the columns of '{table}', `col NAME = {where}`, and say `{table} where NAME`"
+                // (With the `hide` line that keeps a column of true and false out of its lists: r69 added the column as told,
+                // and then had to know to hide it.)
+                string name = $"name the condition among the columns of '{table}', `col NAME = {where}` (with `hide NAME`: not shown, still read), and say `{table} where NAME`"
                     + (alsoOf.GetValueOrDefault((table, where)) is { } made ? string.Concat(made.Select(m => $", `{m} where NAME` (its rows are of '{table}')")) : "")
                     + $"; in a pivot of '{table}', `where NAME` under it, `count(where NAME)`";
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "
@@ -2646,7 +2669,7 @@ public sealed partial class Workbook
         }
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
-            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeOf(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)");
+            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)");
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return No($"cannot group so: {bad}"); }
         // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the

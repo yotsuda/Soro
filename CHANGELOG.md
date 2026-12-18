@@ -24,6 +24,10 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[query]` **A question's condition on a column only a table made of the one asked has is told how to ask it
+  there** (DESIGN §11.313): `execution where 重さ != "Info"`, 重さ a column of `全体` (a table of several, `col 元 =
+  source()`), is answered "ask `全体 where 元 = "execution" and 重さ != "Info"`", not with a list of the tables that have
+  a column of that name. SR283's way to name a condition says its `hide` line too.
 - `[books]` **What a sixty-eighth reading of logs found** (DESIGN §11.312).
   - **One condition written under a pivot and of the rows of a pair of the same table is told** (SR283): `pivot 稼働 from
     全体` `where 元 = "robot" and 発信 = "…"` and `largest(沈黙 where 元 = "robot" and 発信 = "…", 長さ)`, `沈黙` a pair of
