@@ -448,10 +448,11 @@ public class FormulaEdgeTests
     }
 
     [Fact]
-    public void Ended_written_by_hand_without_its_value_is_a_finding_and_nothing_is_thrown()
+    public void Ended_written_by_hand_is_no_function_and_nothing_is_thrown()
     {
+        // (Only a pair's lines call it: written by hand, with any number of values, it is refused as it is read. §11.307.)
         var wb = Book("value a = ended()\nvalue b = ended(1, 2)\nvalue c = 1");
-        Assert.Equal(2, wb.Diagnostics.Count(d => d.Code == "SR216" && d.Message.Contains("ended(VALUE)")));
+        Assert.Equal(2, wb.Diagnostics.Count(d => d.Code == "SR111" && d.Message.Contains("there is no function ended(…)")));
         Assert.Equal(new NumberValue(1, Unit.None), wb.Evaluate("c"));
     }
 

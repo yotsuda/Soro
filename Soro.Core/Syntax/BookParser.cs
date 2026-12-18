@@ -275,7 +275,7 @@ public static partial class BookParser
                 }
                 // (Of every row of the two as they are paired: `where` under a compare says which rows it lists.)
                 string agree = $"agree({compare.Name})";
-                Book.Checks.Add(compare.At.Read("compare agrees", () => new CheckDecl(ExprParser.Parse(agree), false, compare.At, $"{compare.SourceTable} and {compare.Joins[0].Alias} agree")));
+                Book.Checks.Add(compare.At.Read("compare agrees", () => new CheckDecl(ExprParser.Made(agree), false, compare.At, $"{compare.SourceTable} and {compare.Joins[0].Alias} agree")));
             }
             // A table of sections: its lines in `内容`, as what the rows of other logs say is (a table of them all needs no line for it), when `rest` names no column; each `find` a column of what the
             // first line written so holds, read from that column as `match` reads (whole, past what a row keeps),
@@ -523,7 +523,7 @@ public static partial class BookParser
                 foreach (var (name, formula, at, shown) in made.Concat(ofEnds))
                 {
                     ColDecl col;
-                    try { col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = shown == endName, As = shown, For = pair.Name, OfEndRow = ofEndRows.Contains(name) }); }
+                    try { col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Made(formula), OfNoRow = shown == endName, As = shown, For = pair.Name, OfEndRow = ofEndRows.Contains(name) }); }
                     // (Letters of a page that were no column of a row: no column is made of them.)
                     catch (SyntaxException) when (ofEndRows.Contains(name)) { continue; }
                     if (source == null) continue;

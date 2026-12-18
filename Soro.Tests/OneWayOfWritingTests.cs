@@ -29,6 +29,31 @@ public class OneWayOfWritingTests
 
     static string Refused(string formula) => Assert.Throws<SyntaxException>(() => ExprParser.Parse(formula)).Message;
 
+    // What only the book's own formulas call (of a pair, a compare, `line has`) is no function written by hand: each is
+    // written one way, as the book's lines say it (DESIGN.md §11.307).
+    [Theory]
+    [InlineData("ended(next(時刻))", "`end` under a `pair`")]
+    [InlineData("lineHas(内容, \"x\")", "内容 line has \"x\"")]
+    [InlineData("agree(照合)", "a `compare` is a check")]
+    [InlineData("compared()", "`state`")]
+    [InlineData("differing()", "`differs`")]
+    public void What_only_the_book_calls_is_no_function_written_by_hand(string formula, string instead)
+    {
+        var said = Refused(formula);
+        Assert.StartsWith("there is no function ", said);
+        Assert.Contains(instead, said);
+        // (The book's own still read them: a pair, a compare, `line has`.)
+        ExprParser.Made(formula);
+        Assert.Equal("lineHas", Assert.IsType<CallExpr>(ExprParser.Parse("内容 line has \"x\"").Root).Name);
+    }
+
+    [Fact]
+    public void A_word_of_a_formula_is_no_unit()
+    {
+        Assert.Contains("is a word of a formula, not a unit", Refused("長さ in where"));
+        Assert.IsType<CallExpr>(ExprParser.Parse("長さ in m").Root);
+    }
+
     [Fact]
     public void What_an_aggregate_takes_last_comes_after_all_that_is_said_of_its_rows()
     {

@@ -85,7 +85,7 @@ public sealed class ExprParser
         var taken = new List<string>();
         foreach (var w in Words)
         {
-            var read = (w == "not" && !nameStands ? [.. followers, "in (\"x\")", "has \"x\""] : followers).Select(f => Read(w, f)).ToList();
+            var read = (w is "not" or "line" && !nameStands ? [.. followers, "in (\"x\")", "has \"x\""] : followers).Select(f => Read(w, f)).ToList();
             // (Stopped before the word, or at it, whatever follows: not taken. At the end, where more is wanted, or read whole,
             // with what may follow it: taken. `in` and `not` after a value are read only with a list or `has` after them.)
             if (read.All(r => r.At < 0)) continue;
@@ -98,14 +98,35 @@ public sealed class ExprParser
         return (taken, nameStands);
     }
 
-    public static Formula Parse(string text)
+    /// <summary>
+    /// The functions only the book's own formulas call: what a `pair` (`ended`), a `compare` (`agree`, `compared`,
+    /// `differing`) and `line has` (`lineHas`) are read as. Written by hand they are no functions (one way to write each).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Inner = new Dictionary<string, string>
+    {
+        ["ended"] = "`end` under a `pair` says what ends a row: its column of the row that ends it is the pair's",
+        ["lineHas"] = "what one line of a text holds is written `内容 line has \"x\"`",
+        ["agree"] = "a `compare` is a check of the book itself: whether its two tables agree is said by it",
+        ["compared"] = "a `compare` gives each row its `state` (same, differs, only in …)",
+        ["differing"] = "a `compare` gives each row its `differs`, the columns that are not the same",
+    };
+
+    // Whether the formula is one the book writes itself (of a pair, a compare): it may call the functions of Inner.
+    bool _made;
+
+    /// <summary>A formula the book writes itself (of a pair, a compare): it may call what only the book calls (<see cref="Inner"/>).</summary>
+    public static Formula Made(string text) => Parse(text, made: true);
+
+    public static Formula Parse(string text) => Parse(text, made: false);
+
+    static Formula Parse(string text, bool made)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing") { Formula = text };
         try
         {
             try
             {
-                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text };
+                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _made = made };
                 // `重さ >= "Warn" during 途絶`, `after 再起動 before 起動失敗`: after a condition of a row, or alone, when
                 // its row is: after (before) a row or a time, during a row of a pair, by the time of its table. As
                 // the conditions of an aggregate go on (`count(robot where … after 再起動)`), so a `where` of a table,
@@ -228,6 +249,9 @@ public sealed class ExprParser
         {
             _pos++;
             var unit = Take();
+            // (A unit is any name, but not a word the formula keeps for itself: `長さ in where …` was a unit called "where".)
+            if (Reserved.Contains(unit.Text))
+                throw SyntaxException.At($"'{unit.Text}' is a word of a formula, not a unit: write `in` and a unit as after a number, 長さ in m, 時間 in min", unit.Start, unit.End);
             if (unit.Text != "%" && (!Unit.TryParse(unit.Text, out var parsed) || parsed.IsNone))
                 throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, 長さ in m, 濃度 in mg/L, 時間 in min");
             left = new CallExpr("in", false, [left, new TextLit(unit.Text, unit.Start, unit.End)], null, null, [], null, left.Start, unit.End);
@@ -552,6 +576,8 @@ public sealed class ExprParser
 
     Expr Call(Token name)
     {
+        if (!_made && Inner.TryGetValue(name.Text, out var instead))
+            throw SyntaxException.At($"there is no function {name.Text}(…): {instead}", name.Start, name.End);
         if (name.Text is "runs" or "runStart" or "runEnd") return Runs(name);
         if (name.Text == "changed") return Changed(name);
         Expect("(");

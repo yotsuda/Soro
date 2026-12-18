@@ -11283,8 +11283,23 @@ zip のもので、今の overview の見出し（「Who wrote, and when」「No
 テストが落ちる）。式の語は `WordsAt` の答えを場所ごとに。問いの語は `Workbook.Query` が読むこと、書式の型は `FromFormat` が読む
 ことを見る。
 
-**見つけて直していないもの**（補完の外。文法の「書き方は 1 つ」に関わる）:
-1. 中だけの関数の名前を手で書くと断られない: `year(bought)` は `bought.year` と同じに読まれる（`ended`・`lineHas`・`agree` ほかも）。
-2. 構文解析器が `price line has "x"`（値の後の `line has`）を最後まで読む。
-3. `in` の後の単位に予約語（`price in where`）が通る。
+**見つけたもの**（補完の外。§11.307 で扱った）: 中だけの関数の名前が手で書けた、`in` の後の単位に予約語が通った。
+（`値 line has "x"` は文法どおり: 誤りではなかった。）
+
+
+### 11.307 中だけの関数は手で書けない、`in` の単位に式の語を書けない（2026-12-18）
+
+§11.306 の探りで見つけたもの。利用者:「内部用の関数は使えないようにして」。
+
+- **中だけの関数**: `ended`（pair が終わりの行の列を作る式）、`lineHas`（`line has` の読み替え先）、`agree`（compare の check）、
+  `compared`・`differing`（compare の `state`・`differs`）。手で書くと読めていた: 同じことの 2 つ目の書き方で、`agree(照合)` は
+  compare が自分で言う check をもう 1 度書けた。**`ExprParser.Inner`** に書き方の案内つきで並べ、ふつうの `Parse` は呼び出しを
+  断る（SR111、`there is no function ended(…): …`）。本が自分で書く式は **`ExprParser.Made`** で読む（`BookParser` の compare の
+  check と pair の列、`Workbook.Build` の compare の 2 列）。`lineHas` はパーサーが木を直に作るので `line has` は今までどおり。
+  `year`・`month`・`day` は前から評価器が SR216 で断り、点の後の書き方を言う（探りの読み違い）。
+- **`in` の単位**: 単位はどんな名前でもよいが、式の予約語（`where`・`by`・`sort`・`and`・`or`・`not`・`has`）は断る
+  （`長さ in where …` が単位 "where" への換算だった）。
+- **補完**: 値の後に `line`（`内容 line has …`）を出す（§11.306 で、`has "x"` を後ろに置く比べ方を `not` だけにしたので落ちていた）。
+
+**読めなくなる本**: 上の 5 つの名前を手で呼ぶ式（見本・Lab の kits に無い）、単位に予約語を書いた式。
 

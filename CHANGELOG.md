@@ -24,6 +24,9 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[books]` **What only the book calls is no function written by hand** (DESIGN §11.307): `ended(…)`, `lineHas(…)`,
+  `agree(…)`, `compared()`, `differing()` are refused, each with how it is written (`end` under a pair, `内容 line has
+  "x"`, a compare's own check, its `state` and `differs`). A word of a formula is no unit: `長さ in where` is refused.
 - `[editor]` **Completion offers what the grammar takes next, everywhere** (DESIGN §11.306). In a formula, after a value
   (`and`, `or`, `in`, `is`, `has`, `after`…), in an aggregate (`where`, `by`, `sort`, `desc`, `within`, `to`, `last`), after
   `is` (`not empty`): the words are those the parser reads there, so they keep up with the grammar. Inside `count(T where `,

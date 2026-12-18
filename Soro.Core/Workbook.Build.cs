@@ -1467,7 +1467,7 @@ public sealed partial class Workbook
                     Error("SR204", $"'{name}' is a column of the tables '{t.Name}' compares: a compare makes the columns `{BookParser.CompareState}` and `{BookParser.CompareDiffers}` itself. Read that column by another name (under a table that reads a file: col NAME from \"{name}\")", t.Decl.At, t.Name, name);
                     continue;
                 }
-                between.Decl.Cols.Add(t.Decl.At.Read($"compare {formula}\u0001{what}", () => new ColDecl(name, t.Decl.At) { Formula = ExprParser.Parse(formula) }));
+                between.Decl.Cols.Add(t.Decl.At.Read($"compare {formula}\u0001{what}", () => new ColDecl(name, t.Decl.At) { Formula = ExprParser.Made(formula) }));
             }
             ApplyDeclarations(between);
         }

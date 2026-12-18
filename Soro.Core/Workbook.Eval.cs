@@ -4120,8 +4120,7 @@ public sealed partial class Workbook
             // (Of a pair: what was found of the row that ends, or no row, where nothing was. DESIGN.md §11.135.)
             case "ended":
             {
-                // (The lines of a `pair` write it; written by hand without its one value, it threw.)
-                if (c.Args.Count != 1) return Count("ended(VALUE)");
+                // (Only the lines of a `pair` write it, with its one value: ExprParser.Inner.)
                 var v = Eval(c.Args[0], ctx);
                 return v is EmptyValue ? EmptyValue.NoRow : v;
             }

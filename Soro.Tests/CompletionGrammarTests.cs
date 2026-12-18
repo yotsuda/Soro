@@ -54,8 +54,8 @@ public class CompletionGrammarTests
 
     // The words of a formula: right after a value only the grammar's, where a name stands those beside the names.
     [Theory]
-    [InlineData("price ", "and or not in is has starts ends after before during at")]
-    [InlineData("count(items ", "where by sort last and or not in is has starts ends after before during at around")]
+    [InlineData("price ", "and or not in is has starts ends line after before during at")]
+    [InlineData("count(items ", "where by sort last and or not in is has starts ends line after before during at around")]
     [InlineData("count(items where kind is ", "not empty")]
     [InlineData("count(items where kind is not ", "empty")]
     [InlineData("count(items where kind has ", "word")]
@@ -74,7 +74,7 @@ public class CompletionGrammarTests
 
     // Each place, and what is offered there (the names and the functions of a formula left out of the expected: `…`).
     [Theory]
-    [InlineData("table q from items\n  col x = price ", "and or not in is has starts ends after before during at")]
+    [InlineData("table q from items\n  col x = price ", "and or not in is has starts ends line after before during at")]
     [InlineData("table q from items\n  col x = count(items where kind is ", "not empty")]
     [InlineData("table q from items\n  col x = first(items where kind = \"tool\").", "id kind price bought twice at")]
     [InlineData("mark m = first(items where kind = \"tool\")\nvalue v = m.", "id kind price bought twice at")]
@@ -98,9 +98,9 @@ public class CompletionGrammarTests
     [InlineData("fit f from items\n  y price\n  x price\n  through ", "origin")]
     [InlineData("solve s\n  subject ", "to")]
     [InlineData("```md\n{{ items ", "show where marked around overview sort top by at after before during")]
-    [InlineData("```md\n{{ check price ", "and or not in is has starts ends after before during at")]
-    [InlineData("table q from items\n  mark where kind ", "and or not in is has starts ends after before during at")]
-    [InlineData("table q from items\n  exclude price ", "and or not in is has starts ends after before during at")]
+    [InlineData("```md\n{{ check price ", "and or not in is has starts ends line after before during at")]
+    [InlineData("table q from items\n  mark where kind ", "and or not in is has starts ends line after before during at")]
+    [InlineData("table q from items\n  exclude price ", "and or not in is has starts ends line after before during at")]
     public async Task What_follows_a_word_is_offered(string place, string offered)
     {
         Assert.Equal(offered, string.Join(" ", await CompletionAuditTests.Offered(place)));
