@@ -236,6 +236,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         void filesOf(message.uri);
     });
 
+    // The files a book may read, by their endings, watched to calculate it again when they change: data, logs, books,
+    // archives, workbooks, and databases with their logs (`-wal`), by the endings Databases.Endings has (DESIGN.md §11.317).
+    const databases = ['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3', 'sqlitedb', 'vscdb'];
+    const dataFiles = `*.{${['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log', 'txt', 'dat', 'prn', 'soro', 'xlsx', 'zip', 'gz', ...databases, ...databases.map(d => d + '-wal')].join(',')}}`;
+
     // The CSV files a book reads that are not in a folder open here (`from ..\data\x.csv`, or a book opened
     // by itself) are not seen by the watcher of the folders: their own folders are watched, for as long as
     // a book that reads from them is open. (The folder and not the file: `from logs/*.csv` gains files.)
@@ -246,7 +251,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const [folder, watch] of outside) if (!wanted.has(folder)) { watch.dispose(); outside.delete(folder); }
         for (const folder of wanted) {
             if (outside.has(folder)) continue;
-            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz,db,db3,sqlite,sqlite3,db-wal,sqlite-wal}'));
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), dataFiles));
             outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(changedAt), watch.onDidCreate(changedAt), watch.onDidDelete(changedAt)));
         }
     };
@@ -302,7 +307,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }, 200);
     };
     const changedAt = (uri: vscode.Uri): void => { changed.add(uri.toString()); recalculate(); };
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz,db,db3,sqlite,sqlite3,db-wal,sqlite-wal}');
+    const watcher = vscode.workspace.createFileSystemWatcher('**/' + dataFiles);
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);

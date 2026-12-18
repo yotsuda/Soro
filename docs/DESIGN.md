@@ -11493,6 +11493,7 @@ Soro-Lab の `trials/r72_20261218`（`F:\tmp\Logs`、`tasks:logs`・`tasks:logs2
   - SQLite: `from "History/urls"`（Chrome の履歴。拡張子の無いファイル）、`from "app.db/events"`、`from "cases/*/state.sqlite/jobs"`。表の名前に `*`（`app.db/log_*`）。ビューも表として読める。
   - LiteDB 5: `from "execution_log_data/*.v5.db/LogMessage"`（コレクション）。
   - 名前を言わないパス（`from "app.db"`、パターンが拾ったデータベース）は、表が 1 つならそれ、2 つ以上なら表の名前を並べて断る（最初の表を黙って選ばない。シートと同じ）。無い表も名前を並べて断る。表の名前は大小を問わない（SQLite と同じ）。`sqlite_` で始まる中の表は数えない。
+- **引用符なしで書ける名前と、VS Code が見張る名前**: `Databases.Endings`（`.db`・`.db3`・`.s3db`・`.sl3`・`.sqlite`・`.sqlite3`・`.sqlitedb`（iOS のアプリ）・`.vscdb`（VS Code の `state.vscdb`））。`from app.db/events` は引用符なしでファイル（`BookParser` の `IsFile`）、拡張の見張りはこれと `-wal` をつけたもの（`extension.ts` の `dataFiles`）。ほかの名前・拡張子の無いもの（Chrome の `History`）も読めるが、引用符が要り、VS Code は書き換えを見張らない（2026-12-19 利用者:「足して」）。
 - **見分け方は中身の頭**（§11.105 の `Workbook.Database`）: `SQLite format 3\0`、LiteDB は 32 バイト目（5）・25 バイト目（4）の `** This is a LiteDB file **`。拡張子は見ない（`.db`・`.sqlite`・`.db3`・無し: Chrome の `History`、Firefox の `places.sqlite`）。パスの途中のファイル（後ろにまだ名前が続く）は中身の頭を見て、データベースなら入れ物。パターンが拾った最後のファイルも見る（前から見ていた。答えが「読まない」から「その表」に変わる）。
   - **読まないもの**: LiteDB 4 の形式（LiteDB 5 は 4 を読むときに書き換えるので、写しでも使わない: 「LiteDB 4 の形式で、Soro は 5 だけを読む」と断る）、暗号化した SQLite（SQLCipher: 頭が `SQLite format 3` でないので、データベースと見分けられない。パスの途中にあれば「データベースでない」と言う）、パスワードつきの LiteDB（断る）。
 - **作り（`Tools/Databases.cs`）**: zip・xlsx と同じく、`Packed.Unpacked` のフォルダ（`unpacked-<ハッシュ>/`）に、初めて名指された表を一度だけ書き出す。SQLite は CSV（`<表>.csv`）、LiteDB は JSON の行（`<コレクション>.jsonl`）。**読み手はふつうのファイルとして読む**（熱い道は触らない）。

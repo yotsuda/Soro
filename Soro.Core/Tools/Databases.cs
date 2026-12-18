@@ -23,6 +23,13 @@ public static class Databases
     /// <summary>What is said when something would write to a table of a database.</summary>
     public const string ReadOnly = "A table of a database is read as a table: Soro does not write to it. Nothing was changed.";
 
+    /// <summary>
+    /// The endings a database is written with, by which a name in a book without quotes is a file (`from app.db/events`)
+    /// and VS Code watches it (editors/vscode/src/extension.ts says them again). Which a file is, its bytes say: a
+    /// database of any other name, or of none, is read all the same, its name in quotes.
+    /// </summary>
+    public static readonly string[] Endings = [".db", ".db3", ".s3db", ".sl3", ".sqlite", ".sqlite3", ".sqlitedb", ".vscdb"];
+
     /// <summary>Whether a file is a database read as a folder of its tables (by its first bytes).</summary>
     public static bool Is(FileInfo file) => Workbook.Database(file) != null;
 

@@ -110,6 +110,14 @@ public class DatabasesTests
         var unquoted = new Workbook("table j from one.sqlite/jobs\n", dir);
         Assert.Equal("", Errors(unquoted));
         Assert.Equal(2, unquoted.FindTable("j")!.RowCount);
+        // (And by the other endings SQLite's are written with: VS Code's `state.vscdb`, an app's of iOS.)
+        foreach (var ending in new[] { "vscdb", "sqlitedb", "s3db", "sl3", "db3" })
+        {
+            File.Copy(Path.Combine(dir, "one.sqlite"), Path.Combine(dir, "state." + ending));
+            var other = new Workbook($"table j from state.{ending}/jobs\n", dir);
+            Assert.Equal("", Errors(other));
+            Assert.Equal(2, other.FindTable("j")!.RowCount);
+        }
         // Of many databases by a pattern, and a table's name by a pattern.
         Directory.CreateDirectory(Path.Combine(dir, "c1"));
         File.Copy(Path.Combine(dir, "one.sqlite"), Path.Combine(dir, "c1", "state.db"));
