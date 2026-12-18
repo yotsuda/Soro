@@ -137,7 +137,7 @@ public class GrammarReviewTests
         var offered = await CompletionAuditTests.Offered("table stamped from items\n  col stamp = datetime(bought, \"10:00:00\")\n\ntable later from stamped\n  col at = stamp.");
         Assert.Equal(Workbook.DateParts.Order(), offered.Order());
         var ofDate = await CompletionAuditTests.Offered("table dated from items\n  col at = bought.");
-        Assert.Equal(["day", "month", "week", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
+        Assert.Equal(["day", "month", "week", "weekday", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
     }
 
     // After the name of an end of a pair: the parts of its time, and the columns of the row at that end (DESIGN.md §11.289).

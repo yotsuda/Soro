@@ -1108,8 +1108,10 @@ public sealed partial class Workbook
     sealed record EndRows(int[] Of, Dictionary<int, ErrorValue> Untold, ErrorValue? Wrong);
     readonly Dictionary<TableData, Calc> _endRows = new(ReferenceEqualityComparer.Instance);
 
+    static bool SaysWeekday(Expr e) => e is MemberExpr { Names: [.., "weekday"] } or PathExpr { Segs: [.., NameSeg { Name: "weekday" }] };
+
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
-    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "week", "year", "month", "day", "date", "hour", "minute", "second"];
+    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "week", "weekday", "year", "month", "day", "date", "hour", "minute", "second"];
 
     // .year, .month and .day are the numbers every language gives (month: 1 to 12). .yearMonth is the date cut at its
     // month (2027-01): what rows are grouped by, since a month alone would put January of two years in one group.
@@ -1119,6 +1121,10 @@ public sealed partial class Workbook
         // (The date cut at its week: the Monday it begins with, as ISO 8601 counts weeks. A date, so that weeks stand in
         // the order of time across a year's end, and `every week` runs them. DESIGN.md §11.165.)
         (DateValue d, "week") => new DateValue(d.D.AddDays(-(((int)d.D.DayOfWeek + 6) % 7))),
+        // (The day of the week by its name, not a number: Sunday is 1 to Excel's WEEKDAY and SQL, 0 to JavaScript, 7 to
+        // ISO, and `= 3` would be Wednesday to some and Tuesday to others, with nothing said. The same in every culture:
+        // `text(時刻, "ddd") = "Wed"` was not sure to be. Ordered by the week, Mon to Sun. Soro-Lab r63, DESIGN.md §11.297.)
+        (DateValue d, "weekday") => new TextValue(Weekdays[((int)d.D.DayOfWeek + 6) % 7]),
         (DateValue d, "year") => new NumberValue(d.D.Year, Unit.None, Plain: true),
         (DateValue d, "month") => new NumberValue(d.D.Month, Unit.None, Plain: true),
         (DateValue d, "day") => new NumberValue(d.D.Day, Unit.None, Plain: true),
@@ -1190,6 +1196,11 @@ public sealed partial class Workbook
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     Value Operate(BinaryExpr b, Value l, Value r, Ctx ctx)
     {
+        // (A day of the week against a text that is none, `時刻.weekday = "wed"`, `= "Wednesday"`: of no row, with
+        // nothing said. DESIGN.md §11.297.)
+        if (l is TextValue { S: var lday } && r is TextValue { S: var rday } && b.Op is "=" or "!=" or "<" or "<=" or ">" or ">="
+            && (WeekdayRank(lday) == null) != (WeekdayRank(rday) == null) && (SaysWeekday(b.Left) || SaysWeekday(b.Right)))
+            return Err("SR303", $"'{ctx.Formula.Slice(WeekdayRank(lday) == null ? b.Left : b.Right)}' is no day of the week: .weekday is one of {string.Join(", ", Weekdays.Select(d => $"\"{d}\""))}");
         // A number in s (ms, min, h, d) is a length of time where it meets one or a day: compared, added, taken away,
         // divided (`所要 > 2s` of a column in ms; `開始 + 待ち` of one in s). And a length of time is its seconds, a number
         // in s, where it is multiplied with or divided by a number of a unit, or by another length, or raised: 距離 / 2s
@@ -1434,7 +1445,8 @@ public sealed partial class Workbook
         (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : null,
         // (Two levels of a log, as `level()` and `{重さ:level}` write them: by how grave they are, Trace to Fatal, not by
         // their letters, by which "Error" and "Fatal" come before "Warn". DESIGN.md §11.130.)
-        (TextValue x, TextValue y) => LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly ? lx.CompareTo(ly) : string.CompareOrdinal(x.S, y.S),
+        (TextValue x, TextValue y) => LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly ? lx.CompareTo(ly)
+            : WeekdayRank(x.S) is { } wx && WeekdayRank(y.S) is { } wy ? wx.CompareTo(wy) : string.CompareOrdinal(x.S, y.S),
         (DateValue x, DateValue y) => x.D.CompareTo(y.D),
         // (A time beside a day: the day is its start, so `時刻 >= 2027-01-31` is that day and after.)
         (DateTimeValue or DateValue, DateTimeValue or DateValue) => Moment(a)!.Value.CompareTo(Moment(b)!.Value),
@@ -1612,9 +1624,19 @@ public sealed partial class Workbook
     [ThreadStatic] static string? t_placeFile;
     [ThreadStatic] static Dictionary<(string Name, int Up), Value>? t_placeOf;
 
+    static readonly System.Text.RegularExpressions.Regex Turned = new(@"[._\- ](?:previous|prev|old|bak|backup|orig)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The name (without its ending) of a file a log is renamed to when it turns over: `stats_log.previous`.</summary>
+    internal static System.Text.RegularExpressions.Regex TurnedOver() => Turned;
+
     internal static string SeriesOf(string stem)
     {
-        string of = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(stem, @"(?:[._\- ]?\d[\d\-_.T]*)+$", ""), @"^\d[\d\-_.T]*[._\- ]+(?=\p{L})", "");
+        // (What a log written in turn is given at its end, a number, a day, or a word: `console_log.previous`, `app.old`,
+        // `app.log.bak`, `app.log.1` (of which the stem keeps `.log`). One writer; they were two sources, Soro-Lab r63,
+        // DESIGN.md §11.297.)
+        string of = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(stem,
+            @"(?:[._\- ]?\d[\d\-_.T]*|[._\- ](?:previous|prev|old|bak|backup|orig))+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase), @"^\d[\d\-_.T]*[._\- ]+(?=\p{L})", "");
+        of = System.Text.RegularExpressions.Regex.Replace(of, @"(?<=.)\.(?:log|txt)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return of.Length > 0 ? of : stem;
     }
 

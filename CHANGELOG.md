@@ -10,6 +10,19 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-third reading of logs found** (DESIGN §11.297).
+  - **`series()` is one writer of a log written in turn**: `console_log` of `console_log.previous.txt`, and of `.old`,
+    `.bak`, `app.log.1`. A book to start from says which of a folder's files a row is of by it (`of logs = series()`).
+  - **A mark by a place in a folder of logs written in turn is told** (SR286), with the line that names its row by
+    what it says and when it was written (`mark 切断 = first(全体 where 内容 has "Disconnected" at 2026-11-18
+    08:02:40)`): when the log turned over, the place was another row, with nothing said.
+  - **`時刻.weekday`**: the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun; a
+    text that is no day is refused. In Excel, `CHOOSE(WEEKDAY(…,2),…)`.
+  - A condition with a time of the book (`在庫失敗 during 切断 to 再接続`) written out again is told (SR283), as one
+    without is; it was cut to its column and said nothing.
+  - An overview counts the levels of the rows that have one, and says which writers write none (41 lines of no level
+    stood before the levels of the one writer that had them). A question with `has any (…)` says how many of its rows
+    each word holds for.
 - `[books]` **What a sixty-second reading of logs found** (DESIGN §11.296).
   - **`during A to B`: the rows from one row or time to another, both of it** (`count(全体 where 失敗 during 前のログオン
     to 復帰)`): from when the first began to when the second was over. `after A before B` is between the two and

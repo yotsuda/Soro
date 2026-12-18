@@ -639,6 +639,33 @@ public sealed partial class Workbook
             if (m.Row is { } found && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == found)?.Formula is { } finds
                 && Lexer.Tokenize(finds.Text).Where(t => t.Kind is Tok.DateTime or Tok.Date).Select(t => t.Text).ToList() is { Count: > 0 } typed)
                 Say(new Diagnostic("SR279", Severity.Info, $"the mark '{found}' is found by a time typed ({string.Join(", ", typed.Select(t => $"`{t}`"))}): it does not follow the data. Say the row it stands for by what it is (`last(TABLE where …)`, `after` another mark), or, where the time is given from outside, name it: `value NAME = {typed[0]}`", 0), m.At);
+            // (A place in a log written in turn, `mark 切断 = 全体["connection_log.txt:6150"]`: when it turns over, that file
+            // is `connection_log.previous.txt`, and line 6150 of the new one is another row, which the mark names with
+            // nothing said. Said while the row is there, with the line that names it by what it says and when it was
+            // written. Soro-Lab r63, DESIGN.md §11.297.)
+            if (m.Row is { } turned && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == turned)?.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg { Keys: [TextLit { Value: var written }] }] }
+                && written.LastIndexOf(':') is > 0 and var cut && int.TryParse(written[(cut + 1)..], out _)
+                && _values.TryGetValue(turned, out var held) && ReadValue(held) is RowValue { Table: var of, Row: var row } && _tables.TryGetValue(of, out var rows)
+                && files.Where(f => Names(written[..cut], f)).ToList() is [var file]
+                // (Turned: beside it a file a log is renamed to when it turns over, `stats_log.previous.txt`, `app.log.1`,
+                // of its own log first: `connection_log.txt` had not yet been, and would be. A file of a day,
+                // `2026-12-01_x.log`, is never renamed, and its lines stay where they are.)
+                && files.Where(f => !string.Equals(f, file, StringComparison.OrdinalIgnoreCase) && string.Equals(Path.GetDirectoryName(f), Path.GetDirectoryName(file), StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => string.Equals(SeriesOf(Path.GetFileNameWithoutExtension(f)), SeriesOf(Path.GetFileNameWithoutExtension(file)), StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .FirstOrDefault(f => TurnedOver().IsMatch(Path.GetFileNameWithoutExtension(f)) || System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\.\w+\.\d{1,3}$")) is { } sibling)
+            {
+                string instead = $"first({of} where COLUMN has \"…\" at TIME)";
+                if (TimeColumn(rows) is { } time && GetCell(rows, row, time) is DateTimeValue { T: var when })
+                {
+                    var said = rows.Shown.Where(c => !ReferenceEquals(c, time) && c.Name != "at")
+                        .Select(c => (c.Name, Text: GetCell(rows, row, c) is TextValue { S: var s } ? (s.AsSpan().IndexOfAny('\r', '\n') is >= 0 and var end ? s[..end] : s).Trim() : "")).MaxBy(c => c.Text.Length);
+                    string moment = when.ToString(when.Millisecond != 0 ? "yyyy-MM-dd HH:mm:ss.fff" : "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                    string words = said.Text.Length > 40 ? said.Text[..40].TrimEnd() : said.Text;
+                    instead = words.Length == 0 ? $"first({of} at {moment})" : $"first({of} where {said.Name} has \"{words.Replace("\"", "\"\"")}\" at {moment})";
+                }
+                Say(new Diagnostic("SR286", Severity.Warning, $"{FileName(file)} is in a folder of logs written in turn ({FileName(sibling)}): when it turns over, line {written[(cut + 1)..]} is another row, "
+                    + $"and the mark names that one with nothing said. Name the row by what it says and when it was written: mark {turned} = {instead}", 0), m.At);
+            }
             foreach (var place in m.Named)
             {
                 int colon = place.LastIndexOf(':');

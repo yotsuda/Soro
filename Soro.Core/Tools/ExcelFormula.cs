@@ -25,6 +25,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     static NotSupportedException No(string why) => new(why);
 
+    // (`.weekday` by its name in every language Excel runs in: TEXT(…,"ddd") is the day in the language of the machine.)
+    static bool IsWeekday(Expr e) => e is MemberExpr { Names: [.., "weekday"] } or PathExpr { Segs: [.., NameSeg { Name: "weekday" }] };
+
+    static string Weekday(string text) => $"CHOOSE(WEEKDAY({text},2),{string.Join(",", Workbook.Weekdays.Select(d => $"\"{d}\""))})";
+
     /// <summary>Whether the formula last made must be entered as an array formula (a cell of its own, with braces in Excel).</summary>
     public bool AsArray { get; private set; }
 
@@ -400,6 +405,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                         "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", "day" => $"DAY({text})",
                         // (The Monday of its week: WEEKDAY(…,3) counts from Monday, 0.)
                         "week" => $"(INT({text})-WEEKDAY({text},3))",
+                        "weekday" => Weekday(text),
                         "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", "second" => $"SECOND({text})",
                         _ => throw No($"'.{name}' after a bracket is a part of a date or of a length of time"),
                     };
@@ -434,6 +440,13 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 }
                 var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
                 (l, r) = Timed(b, l, r, s);
+                // (Days of the week in the order of the week, `時刻.weekday >= "Sat"`: Excel compares their letters, and Mon came
+                // after Fri. Each by where it stands in the week. Found by Excel itself, DESIGN.md §11.297.)
+                if (b.Op is "<" or "<=" or ">" or ">=" && (IsWeekday(b.Left) || IsWeekday(b.Right)))
+                {
+                    string week = $"{{{string.Join(",", Workbook.Weekdays.Select(d => $"\"{d}\""))}}}";
+                    (l, r) = ($"MATCH({l},{week},0)", $"MATCH({r},{week},0)");
+                }
                 return b.Op switch
                 {
                     "??" when s.Array => throw No("`??` over a whole column at once has no plain formula"),
@@ -681,6 +694,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     {
                         "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", "day" => $"DAY({text})",
                         "week" => $"(INT({text})-WEEKDAY({text},3))",
+                        "weekday" => Weekday(text),
                         "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", _ => $"SECOND({text})",
                     };
                 // What a part is, for a part of it: 日付.yearMonth.year.

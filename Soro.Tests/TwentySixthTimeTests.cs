@@ -92,7 +92,8 @@ public class TwentySixthTimeTests
         Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{時刻:datetime ddd MMM d HH:mm:ss yyyy} - {内容}\"\n", said);
         // The table of them all: which file of the many, a column some have not as one line, a level made of a word.
         Assert.Contains("  col 元 = source()\n    ", said);
-        Assert.Contains(" = stem()\n", said);
+        // (By the log it is of: `.previous` of the same, one writer. §11.297.)
+        Assert.Contains(" = series()\n", said);
         Assert.Contains("  col 重さ?\n    of cef = level(重さ)\n", said);
         Assert.DoesNotContain(" is empty", said);
     }

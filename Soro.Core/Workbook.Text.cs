@@ -184,6 +184,12 @@ public sealed partial class Workbook
     internal static bool IsLevel(string text) => LevelRank(text) != null;
     static int? LevelRank(string text) => Array.FindIndex(LogLevels, l => l.Level == text) is >= 0 and var i ? i : null;
 
+    /// <summary>The days of the week as `.weekday` gives them, Monday first (ISO 8601, as `.week` begins).</summary>
+    public static readonly string[] Weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    // (Two days of the week, by the week's order: by their letters, Fri came first and Wed last. DESIGN.md §11.297.)
+    static int? WeekdayRank(string text) => Array.IndexOf(Weekdays, text) is >= 0 and var i ? i : null;
+
     // A length of time to the smallest part its format writes, the nearest: 18.867s as `s秒` is 19秒, as a quote says it
     // (it was 18秒, cut off, beside a 19s of the same length on the same page). DESIGN.md §11.140.
     static TimeSpan Rounded(TimeSpan span, string format)

@@ -791,7 +791,7 @@ public static class Inspector
             book.AppendLine("  col 元 = source()");
             // (A table of files of many names: which of them, by its name.)
             foreach (var many in Enumerable.Range(0, kinds.Count).Where(n => exceptOf.ContainsKey((kinds[n].Dir, kinds[n].Pattern)) && timed.Any(t => t.Name == names[n])))
-                book.AppendLine($"    of {names[many]} = stem()");
+                book.AppendLine($"    of {names[many]} = series()");
             // (A column some of the sources have not: `col 重さ?`, empty in those, not a line `= empty` for each of them.)
             void Column(string name, Func<(string Name, string Time, string? Level, string? Message, bool Levels), string?> of, Func<string, string>? made = null)
             {

@@ -800,6 +800,19 @@ public sealed partial class Workbook
                 return sb.ToString().TrimEnd();
             }
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
+            // (Of `has any (…)`, how many of the rows each word holds for: 281 rows of six words, and which word found them
+            // could not be seen, nearly all of them a path that held one. Soro-Lab r63, DESIGN.md §11.297.)
+            if (rows.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*""(?:[^""]|"""")*""\s*,?)+)\)") is { Success: true } any)
+            {
+                var words = Regex.Matches(any.Groups[2].Value, @"""((?:[^""]|"""")*)""").Select(m => m.Groups[1].Value).ToList();
+                var counts = new List<string>();
+                foreach (var word in words)
+                {
+                    var one = ExprParser.Parse($"{any.Groups[1].Value} has \"{word}\"");
+                    counts.Add($"\"{word.Replace("\"\"", "\"")}\" {rows.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
+                }
+                if (words.Count > 1) sb.AppendLine($"  (of them, each word of `has any`: {string.Join(", ", counts)})");
+            }
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
             if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null));
             // (More rows than are shown: what to ask next, said. Fifty wide rows of 279 came back in the order of time, nine
@@ -1681,10 +1694,18 @@ public sealed partial class Workbook
 
     // A condition as it is written, to hold against another written elsewhere: without the times it is asked about
     // (and `by`, `sort`), its spaces made one. Null: a name alone (named already), nothing.
-    static string? ConditionWritten(string said)
+    string? ConditionWritten(string said)
     {
-        foreach (var word in new[] { " after ", " before ", " during ", " around ", " at ", " by ", " sort ", " last " })
+        foreach (var word in new[] { " by ", " sort ", " last " })
             if (TopLevel(said + " ", word) is >= 0 and var cut) said = said[..cut];
+        // (A time that is the book's, a mark, a value, a day written out, is of the rows asked for: `在庫失敗 during 切断
+        // to 再接続` four times in a book was not told, cut to `在庫失敗`, a column, Soro-Lab r63. One that reads the row
+        // that asks, `after 時刻`, is other rows for each row: the condition is what stands before it.)
+        int timed = new[] { " after ", " before ", " during ", " around ", " at " }.Select(w => TopLevel(said + " ", w)).Where(at => at >= 0).DefaultIfEmpty(-1).Min();
+        if (timed >= 0 && !Regex.Replace(said[timed..], "\"[^\"]*\"", "").Split([' ', '(', ')', ',', '+', '-'], StringSplitOptions.RemoveEmptyEntries)
+                .All(w => !char.IsLetter(w[0]) && w[0] != '_' || w is "after" or "before" or "during" or "around" or "at" or "to" or "next" or "within"
+                    || w.Split('.')[0] is var head && (_tables.ContainsKey(head) || Decl.Values.Any(v => v.Name == head))))
+            said = said[..timed];
         said = Regex.Replace(said, @"\s+", " ").Trim();
         return said.Length == 0 || Regex.IsMatch(said, @"^(after|before|during|around|at)\b") || Regex.IsMatch(said, @"^(not\s+)?[\p{L}_][\p{L}\p{Nd}_]*$") ? null : said;
     }

@@ -250,7 +250,23 @@ public sealed partial class Workbook
         {
             sb.AppendLine();
             sb.AppendLine($"## How grave (by {level.Name}): the levels are what the writer chose, not what happened");
-            sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}"));
+            // (Of the rows that have a level: of 42 writers one wrote levels, and the 41 others were 41 rows of none
+            // before the levels of the one, which were far down. They are said in a line. Soro-Lab r63, DESIGN.md §11.297.)
+            int none = rows.Count(r => GetCell(t, r, level) is EmptyValue);
+            bool some = none > 0 && none < rows.Count;
+            if (some)
+            {
+                string unleveled = "";
+                if (keys.Count > 0)
+                {
+                    string Writer(int r) => GetCell(t, r, keys[0]) is TextValue { S: var s } ? s : "";
+                    var leveled = new HashSet<string>(rows.Where(r => GetCell(t, r, level) is not EmptyValue).Select(Writer));
+                    var silent = rows.Select(Writer).Distinct().Where(w => !leveled.Contains(w)).ToList();
+                    if (silent.Count > 0) unleveled = $" ({silent.Count} {(silent.Count == 1 ? "writer writes" : "writers write")} none: {string.Join(", ", silent.Take(6))}{(silent.Count > 6 ? ", …" : "")})";
+                }
+                sb.AppendLine($"({none:#,0} rows have no level{unleveled}: those that have one are counted.)");
+            }
+            sb.AppendLine(Part($"{t.Name} show count(){(some ? $" where {level.Name} is not empty" : "")} by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}"));
         }
         if (message != null)
         {

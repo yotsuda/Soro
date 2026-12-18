@@ -520,7 +520,8 @@ public sealed partial class Server
                 {
                     DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
                         Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3),
-                        Item("week", 10, "the date cut at its week: the Monday it begins with, 2027-01-04 (to group rows by week)", order: 4)],
+                        Item("week", 10, "the date cut at its week: the Monday it begins with, 2027-01-04 (to group rows by week)", order: 4),
+                        Item("weekday", 10, "the day of the week by its name: \"Mon\" to \"Sun\", in the order of the week", order: 5)],
                     MonthValue => [Item("year", 10, "the year: 2027", order: 0), Item("month", 10, "the month of the year: 1 to 12", order: 1)],
                     SpanValue => [Item("milliseconds", 10, "all of it in thousandths of a second: 0:00:01.500 is 1500", order: 4), Item("seconds", 10, "all of it in seconds, a number: 1:30:00 is 5400", order: 0), Item("minutes", 10, "all of it in minutes: 1:30:00 is 90", order: 1),
                         Item("hours", 10, "all of it in hours: 1:30:00 is 1.5", order: 2), Item("days", 10, "all of it in days: 36:00:00 is 1.5", order: 3)],
@@ -528,7 +529,8 @@ public sealed partial class Server
                         Item("minute", 10, "the minute of the hour: 0 to 59", order: 2), Item("second", 10, "the second of the minute: 0 to 59", order: 3),
                         Item("yearMonth", 10, "its day cut at its month: 2027-01", order: 4), Item("year", 10, "the year: 2027", order: 5),
                         Item("month", 10, "the month of the year: 1 to 12", order: 6), Item("day", 10, "the day of the month: 15", order: 7),
-                        Item("week", 10, "its day cut at its week: the Monday it begins with, 2027-01-04", order: 8)],
+                        Item("week", 10, "its day cut at its week: the Monday it begins with, 2027-01-04", order: 8),
+                        Item("weekday", 10, "the day of the week by its name: \"Mon\" to \"Sun\", in the order of the week", order: 9)],
                     _ => (List<object>?)null,
                 };
                 // After the name of an end of a pair (`終了.`, `途絶.後.`): the columns of the row at that end, those of the

@@ -1809,7 +1809,7 @@ public class LspTests
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
             return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString()).Select(i => i.GetProperty("label").GetString()));
         }
-        Assert.Equal("yearMonth year month day week", await At("  col a = day."));
+        Assert.Equal("yearMonth year month day week weekday", await At("  col a = day."));
         Assert.Equal("year month", await At("  col b = cut."));
         Assert.Equal("", await At("  col c = price."));
         rpc.Dispose();

@@ -186,8 +186,9 @@ Under `table`:
   that says so, and `replace(列, " ", " ")` makes its spaces plain. `soro_inspectFile` says which
   lines or cells of a file hold such a space.
 - **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `series()` (the
-  log it is one of: without the day or number of a log written in turn, `setupapi.dev` of
-  `setupapi.dev.20260911_102534.log`, `Agent` of `Agent0.log`: one writer), `ext()`, `path()`,
+  log it is one of: without the day, number or word of a log written in turn, `setupapi.dev` of
+  `setupapi.dev.20260911_102534.log`, `Agent` of `Agent0.log`, `console_log` of `console_log.previous.txt`
+  and of `.old`, `.bak`, `app.log.1`: one writer), `ext()`, `path()`,
   `folder()` and `folderPath()` (`folder(2)`: one up), `line()`, `lineCount()` (its line and those
   under it: `sum(lineCount())` of a group is how much of a log it takes), `source()` (in a table of
   several sources).
@@ -236,7 +237,8 @@ table 節 from "setupapi*.log"
   What some lines write in brackets after it, and others do not: `({コード})?`, as `[{x}]?`
   (`find "<<<  [Exit status: {状態:word}({コード})?"`: FAILURE and 0x00000103, SUCCESS and empty).
 - **A pattern is written as it is**: `\w`, `\d`, `\(` with one `\`. Nothing is doubled in a text of
-  Soro (in JSON the `\` itself is, once: `"\\w"` there is `\w` here).
+  Soro (in JSON the `\` itself is, once: `"\\w"` there is `\w` here). A `\` the text holds is `\\` in a
+  pattern, as in any: a path is plainer found than matched, `find(内容, "steamapps\common\{ゲーム}\")`.
 - `end`: how the line a section ends with begins. What follows, to the next `start`, is of no section.
 - The lines of a section are in `内容`, as what a row of any log says is (a table of several logs
   needs no line for it; `rest NAME` names another column): `内容 has "…"`, `内容 line has all (…)`,
@@ -494,6 +496,11 @@ A condition is said with `where`, as every condition of a table is: `mark where 
   as tells it (`mark at internal/Agent.log:120`; a name that is more than one file is told, SR235).
   A place with a blank in its path is in quotes: `mark at "OneDrive - Acme/Agent.log:120"`. A
   place that marks no row is told (SR254).
+- **A place moves when its log turns over**: `connection_log.txt:6150` is `connection_log.previous.txt:6150`
+  the next day, and line 6150 of the new file another row, with nothing said. In a folder whose logs
+  are written in turn (`.previous`, `.old`, `app.log.1` beside them) a place is told (SR286) with the
+  line that names its row by what it says and when it was written:
+  `mark 切断 = first(全体 where 内容 has "Disconnected" at 2026-11-18 08:02:40)`.
 - A row a `mark at` names has ★ before it, one only a condition marks `*`. A row may be both.
 - `A has "text"`, `has any (…)`, `has all (…)`, `has word "x"`, `starts`, `ends`: section 4 (a
   number is found as a number of its own: `has "429"` is not in `14290ms`).
@@ -705,10 +712,10 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     - LilySharp, Lily#
     - .shosa, Shosa
   ```
-- Parts of a date, after a point: `日付.year` (2027), `日付.month` (1 to 12), `日付.day`; of a month, `月.year` and `月.month`. `日付.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `日付.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): group rows by it for weeks (`rows 週 = 時刻.week every week`). There is no `month(…)` or `year(…)`.
+- Parts of a date, after a point: `日付.year` (2027), `日付.month` (1 to 12), `日付.day`; of a month, `月.year` and `月.month`. `日付.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `日付.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): group rows by it for weeks (`rows 週 = 時刻.week every week`). `日付.weekday` is the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun (`時刻.weekday = "Wed"`, `時刻.weekday >= "Sat"`, `by 時刻.weekday`); a text that is no day is refused. There is no `month(…)` or `year(…)`.
 - Working days: `workday(日付, 3)` (as WORKDAY), `workdays(開始, 終了)` (both counted), `isWorkday(時刻)`; off are `weekend sat, sun` (so when not said) and the dates of `holidays 祝日` at the margin, none guessed.
-- Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `時刻.date = 2026-12-04`; several: `時刻.date in (2026-12-04, 2026-12-05)`; a span: `時刻 >= 2026-12-04 and 時刻 < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
-- A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
+- Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`, `.weekday`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `時刻.date = 2026-12-04`; several: `時刻.date in (2026-12-04, 2026-12-05)`; a span: `時刻 >= 2026-12-04 and 時刻 < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
+- A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), a number over a length is so many a second (`count(連打) / (last(連打).時刻 - first(連打).時刻)` → `142 1/s`; `in 1/min`), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(金額 where 月 <= this.月)` (a running total), `count(実行 where 時刻 < this.開始)`, `largest(価格表 where 下限 <= this.数量, 下限).単価`; in the time too (`after this.開始`), and the row itself, `during this`. A name alone those rows do not have is refused. Only `by` names a column of both (`by 月`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
   - `avg(一回目, 二回目, 三回目)`: given two values or more, an aggregate (`sum`, `avg`, `min`, `max`, `median`,
     `stdev`, `stdevp`, `var`, `varp`, `product`, `countn`) is of those values of the row, as a calculator takes them:
