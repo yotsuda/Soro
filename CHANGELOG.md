@@ -10,6 +10,10 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[extension]` **The extension carries the command line**: `soro new`, `soro check`, `soro export` work in VS Code's
+  terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
+  zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
+  docs/SUPPORT_LOGS.md says how to install (section 0).
 - `[books]` Three things random edits found (DESIGN §11.302).
   - A pivot that could not be made, made in the next version (of no rows), had the names of its formulas looked for
     again: the book calculated from the one before said nothing of a name its source has (SR208), where the book opened

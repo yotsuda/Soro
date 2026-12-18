@@ -11,6 +11,15 @@
 書式、UTC）、マシンのイベントログを CSV に書き出したもの（Shift_JIS）が入っている。お客様は「午後にエージェントが
 しばらく止まった」と言っている。
 
+## 0. 入れるもの
+
+拡張 [Soro CSV and Log Spreadsheet](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro) を入れます
+（`code --install-extension yotsuda.soro`）。ほかに入れるものはありません。`soro` コマンドも一緒に入ります: VS Code で
+ターミナルを開けば（「ターミナル: 新しいターミナルの作成」）、下のコマンドがそのまま動きます。VS Code を使わないときは、
+[Releases](https://github.com/yotsuda/soro/releases) から自分の OS のアーカイブを取り、そのフォルダを PATH に足します。
+
+VS Code では、最初の 1 手は右クリックでもできます: エクスプローラーで zip を右クリックし、「この中身を読む Soro の本を作る」。
+
 ## 1. コマンド 1 つ: zip の中身と、それを読む本
 
 ```

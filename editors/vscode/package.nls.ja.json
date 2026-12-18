@@ -5,7 +5,7 @@
   "editor.rows": "Soro のグリッド（JSON の行）",
   "command.openRows": "グリッドで開く",
   "command.newBook": "Soro の本…",
-  "command.newFolderBook": "このフォルダの Soro の本を作る",
+  "command.newFolderBook": "この中身を読む Soro の本を作る",
   "command.openPreview": "プレビューを横に開く",
   "command.openGrid": "プレビューを横に開く",
   "command.exportXlsx": "Excel に書き出す",

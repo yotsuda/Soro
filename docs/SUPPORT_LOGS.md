@@ -11,6 +11,16 @@ The case: `case-12345.zip` holds the logs of an agent (three files, written in t
 (another format, in UTC) and the machine's event log exported as CSV (Shift_JIS). The customer says the agent
 "stopped for a while in the afternoon".
 
+## 0. Installing
+
+Install the extension: [Soro CSV and Log Spreadsheet](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro)
+(`code --install-extension yotsuda.soro`). Nothing else is needed. The `soro` command comes with it: open a
+terminal in VS Code (*Terminal: New Terminal*) and the commands below work as written. Without VS Code, take the
+archive of your platform from the [Releases](https://github.com/yotsuda/soro/releases) and put its folder on your
+PATH.
+
+In VS Code, the first step is also a right-click: on the zip in the explorer, *New Soro Book of What Is in Here*.
+
 ## 1. One command: what is in the zip, and a book that reads it
 
 ```

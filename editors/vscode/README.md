@@ -282,9 +282,10 @@ the best there is), and exports.
 
 ## Requirements
 
-Nothing else to install: the extension carries its own language server and MCP server, with .NET
-inside them. Built for Windows (x64, Arm64), macOS (Intel, Apple silicon) and Linux (x64, Arm64,
-Arm32, Alpine).
+Nothing else to install: the extension carries its own language server, MCP server and command
+line, with .NET inside them. The `soro` command (`soro new`, `soro check`, `soro export`) is on the
+PATH of VS Code's terminals. Built for Windows (x64, Arm64), macOS (Intel, Apple silicon) and Linux
+(x64, Arm64, Arm32, Alpine).
 
 Soro speaks the language VS Code speaks (Japanese with the Japanese language pack); the setting
 `soro.language` says otherwise.

@@ -1392,7 +1392,7 @@ async function run(clipboardWorks) {
 
     await step('A folder of logs, right-clicked in the explorer, is a book beside it that reads them all (DESIGN.md §11.233)', async () => {
         const manifest = vscode.extensions.getExtension('yotsuda.soro').packageJSON;
-        assert.ok(manifest.contributes.menus['explorer/context'].some(m => m.command === 'soro.newFolderBook' && m.when === 'explorerResourceIsFolder'));
+        assert.ok(manifest.contributes.menus['explorer/context'].some(m => m.command === 'soro.newFolderBook' && m.when === 'explorerResourceIsFolder || resourceExtname == .zip'));
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-folder-'));
         const logs = path.join(place, 'case-1');
         fs.mkdirSync(logs);
@@ -1410,6 +1410,33 @@ async function run(clipboardWorks) {
         const shown = await until('the preview of the folder\'s book', () => api.preview(vscode.Uri.file(made).toString()));
         await until('the rows of all the logs', async () => { const answer = await shown.rows(0, 10, '全体'); return answer && answer.rows.length === 4 ? answer.rows : null; });
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        // The zip they came in, right-clicked: the same book, beside the zip, named as the zip is without its extension.
+        const zip = path.join(place, 'case-2.zip');
+        const { execFileSync } = require('child_process');
+        if (process.platform === 'win32') execFileSync('powershell.exe', ['-NoProfile', '-Command', `Compress-Archive -Path '${logs}\\*' -DestinationPath '${zip}'`]);
+        else execFileSync('zip', ['-qj', zip, path.join(logs, 'app.log'), path.join(logs, 'db.csv')]);
+        const zipped = await vscode.commands.executeCommand('soro.newFolderBook', vscode.Uri.file(zip));
+        assert.ok(zipped && !zipped.bad, JSON.stringify(zipped));
+        const ofZip = path.join(place, 'case-2.soro');
+        await until('the new book beside the zip', () => fs.existsSync(ofZip));
+        assert.match(fs.readFileSync(ofZip, 'utf8'), /^book case-2\n\nfolder "case-2\.zip"\n/);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
+    await step('The soro command the extension carries is on the PATH of its terminals', async () => {
+        const ext = vscode.extensions.getExtension('yotsuda.soro');
+        const exe = path.join(ext.extensionPath, 'server', process.platform === 'win32' ? 'soro.exe' : 'soro');
+        if (!fs.existsSync(exe)) { console.log('    (skipped: no soro in server/; tools/Package-And-Install.ps1 -NoInstall puts one there)'); return; }
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-cli-'));
+        fs.writeFileSync(path.join(place, 'n.csv'), 'id,n\na,1\nb,2\n');
+        const out = path.join(place, 'out.txt');
+        // A terminal of its own shell, given the command: no prompt to wait for. VS Code puts the extension's PATH on it.
+        const terminal = process.platform === 'win32'
+            ? vscode.window.createTerminal({ name: 'soro e2e', cwd: place, shellPath: process.env.ComSpec || 'cmd.exe', shellArgs: ['/d', '/c', 'soro inspect n.csv > out.txt 2>&1'] })
+            : vscode.window.createTerminal({ name: 'soro e2e', cwd: place, shellPath: '/bin/sh', shellArgs: ['-c', 'soro inspect n.csv > out.txt 2>&1'] });
+        const said = await until('soro to answer in the terminal', () => fs.existsSync(out) && /\bid\b/.test(fs.readFileSync(out, 'utf8')) ? fs.readFileSync(out, 'utf8') : null);
+        assert.match(said, /\bn\b/);
+        terminal.dispose();
     });
 
     await step('F2 on a column renames it in the book, wherever it is named, and in the first line of its CSV file, unsaved', async () => {

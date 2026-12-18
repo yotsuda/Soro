@@ -24,6 +24,9 @@ try {
     # "Add the MCP Server to Claude Code" copies server/ out to a place of its own.
     dotnet publish ..\..\Soro.Mcp\Soro.Mcp.csproj -c Release -r $rid --no-self-contained -o server --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed (mcp)' }
+    # And the command line: the extension puts server/ on the PATH of VS Code's terminals.
+    dotnet publish ..\..\Soro.Cli\Soro.Cli.csproj -c Release -r $rid --no-self-contained -o server --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed (cli)' }
 
     if (-not (Test-Path node_modules/@vscode/vsce)) {
         npm install --no-fund --no-audit

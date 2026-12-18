@@ -227,7 +227,7 @@
       "explorer/context": [
         {
           "command": "soro.newFolderBook",
-          "when": "explorerResourceIsFolder",
+          "when": "explorerResourceIsFolder || resourceExtname == .zip",
           "group": "navigation@9"
         },
         {

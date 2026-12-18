@@ -224,7 +224,7 @@ public sealed partial class Workbook
                     sb.AppendLine();
                     sb.AppendLine($"Nobody wrote ({together.Count:#,0} times; {silences.Count - alone.Count:#,0} of the silences above are of these, every writer silent at once), the longest:");
                     foreach (var q in together.OrderByDescending(q => q.Gap).Take(3))
-                        sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} writers silent)");
+                        sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
                 }
                 if (alone.Count > 0)
                 {

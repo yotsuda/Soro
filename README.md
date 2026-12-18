@@ -318,8 +318,10 @@ Soro reads, writes and runs, and how the network was checked:
 
 Install [Soro CSV and Log Spreadsheet](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro)
 from the Marketplace, or run `code --install-extension yotsuda.soro`. It needs nothing else: it
-carries its language server and MCP server, with .NET inside them, for Windows (x64, Arm64), macOS
-(Intel, Apple silicon) and Linux (x64, Arm64, Arm32, Alpine).
+carries its language server, MCP server and command line, with .NET inside them, for Windows (x64,
+Arm64), macOS (Intel, Apple silicon) and Linux (x64, Arm64, Arm32, Alpine). The `soro` command is on
+the PATH of VS Code's terminals; to have it in any terminal, take the archive of your platform from
+the [Releases](https://github.com/yotsuda/soro/releases) and put its folder on your PATH.
 
 To build it from the source and install it into VS Code instead, you need the
 [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js and PowerShell 7:
@@ -356,7 +358,7 @@ Soro uses the language VS Code uses (Japanese with the Japanese language pack). 
     what was asked could not be answered: a column or a table not there, a condition that cannot be read)
   - `soro inspect FILE.csv`: what each column of a CSV file holds (of a folder: its files by their kinds, and a book to start from)
   - `soro new FOLDER`: that book written beside the folder, calculated, and its overview shown: a folder of logs to who
-    wrote when and how grave in one command, with no AI (in VS Code: right-click the folder, New Soro Book of This Folder)
+    wrote when and how grave in one command, with no AI (in VS Code: right-click the folder or the zip, New Soro Book of What Is in Here)
   - `soro export BOOK.soro [OUT.xlsx]`: an Excel workbook that calculates the same
   - `soro export BOOK.soro [OUT] --tab NAME`: one tab alone, a page as Markdown (or, by `OUT`, `.html`, `.pdf` or `.docx`) or a table as CSV (`--sources`: each number a page quotes with a footnote of what it was worked out from; `--evidence`: after the page, the rows it rests on as their files have them)
   - `soro solve BOOK.soro [NAME]`: solve a `solve` block and write the values into the book

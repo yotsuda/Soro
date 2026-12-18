@@ -11201,3 +11201,30 @@ Soro-Lab の `trials/r67_20261218`（Steam のログ 52 ファイル・39.5 万�
 - テスト: `IncrementalBookTests.A_pivot_an_aggregate_goes_over_that_could_not_be_made_and_is_made_now_has_the_names_looked_for_again`（直す前のコードで落ちることを見た）。`!table.Built` の側はテストが無い（作っている途中の表を名指す 0 行の表の列が要る。同じ直しなので足していない）。
 - **確かめたこと**: 全テスト 2,111 件が Release と Debug で通った。ランダム編集の深い回 379〜384（§11.302 の後、この直しの前）と 385〜390（この直しの後。Release、各 486 回、23〜25 分）は全部一致。**次は 391 から**。
 
+
+### 11.304 拡張が CLI を持つ、zip を右クリックで本に（テクサポへの紹介の準備、2026-12-18）
+
+利用者:「競合製品も機能が充実してきた。早めに社内のテクサポエンジニアに紹介できる状態にしないといけない」。
+`docs/SUPPORT_LOGS.md` の通しを今の版（§11.303 の後）で作り物の zip に当て、頭から回した: `soro new` の下書きは文書と
+一字も違わず、`zone`・`pair`・`mark … largest`・check・ページ・問い 2 つ・書き出し（md・pdf・xlsx）が通った。
+穴は文法でなく入口にあった: **文書は `soro` のコマンドで書かれているのに、拡張には `soro-lsp` と `soro-mcp` しか無く、
+CLI は GitHub Releases の zip を自分で PATH に置く人だけが持っていた**（README にも入れ方が無かった）。拡張を入れた同僚は
+最初の `soro new` で止まる。
+
+- **拡張が CLI を持つ**: `release.yml` と `tools/Package-And-Install.ps1` が `Soro.Cli` も `server/` に出す（3 つで
+  ランタイムと DLL を共有するので、増えるのは `soro.exe`・`soro.dll` ほか数百 KB）。拡張は起動ごとに
+  `environmentVariableCollection` で `server/` を VS Code のターミナルの PATH の先頭に置く（`src/cliPath.ts`）。
+  更新で拡張のフォルダが変わっても、次の起動で置き直す（`onStartupFinished` で起きる）。ほかのターミナルで使うには
+  Releases のアーカイブ（今までどおり）。
+- **zip を右クリック**: `soro.newFolderBook` の `when` に `resourceExtname == .zip`、`soro.newBook` は zip をフォルダと
+  同じに扱い、本は zip の隣に拡張子を除いた名前で（`soro new` と同じ）。メニューの言葉は「この中身を読む Soro の本を作る」
+  （New Soro Book of What Is in Here）。
+- 文書: `SUPPORT_LOGS.md`・`.ja.md` に「0. 入れるもの」、README の Installing と拡張の README の Requirements。
+- overview の「(1 writers silent)」を単数に。
+- e2e に 2 手（zip の右クリック、ターミナルで `soro inspect` が答える。`server/` に `soro` が無ければ飛ばす:
+  `tools/Package-And-Install.ps1 -NoInstall` が置く）。
+
+**見ていないもの**: macOS・Linux の VSIX で `server/soro` が実行できること（`chmod` に足した。CI の release でだけ作られる）、
+実物の VS Code（入れた拡張）でのターミナル。文書の概観の抜粋（`7,722 rows`、`The longest silences`）は 12-17 の作り物の
+zip のもので、今の overview の見出し（「Who wrote, and when」「Nobody wrote」）とは違う: その zip は残っていない。
+

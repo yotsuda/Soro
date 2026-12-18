@@ -11,6 +11,7 @@ import { openInPane, Pane, paneBesides, previewKeepsOff, textPane } from './pane
 import { askColumns, ColumnsSaid } from './fixedWidth';
 import { exportAs, exportsHost, exportXlsx } from './exports';
 import { serverPath } from './serverPath';
+import { cliOnPath } from './cliPath';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -143,6 +144,7 @@ async function applied(edit: vscode.WorkspaceEdit): Promise<boolean> {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<Api | undefined> {
+    cliOnPath(context);
     const server = serverPath(context);
     if (!server) {
         void vscode.window.showErrorMessage(
@@ -645,11 +647,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 filters: { [t('CSV files, logs and text in columns')]: ['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log', 'txt', 'dat', 'prn'], [t('All files')]: ['*'] },
             }))?.[0];
             if (!picked || !client) return undefined;
-            // A folder (of logs, as a customer sent them): the book to start from that reads all its files, beside the folder,
-            // never in it, the same as `soro new` writes. With no AI. Soro-Lab roadmap E4, DESIGN.md §11.233.
-            if (fs.statSync(picked.fsPath, { throwIfNoEntry: false })?.isDirectory()) {
+            // A folder (of logs, as a customer sent them), or the zip they came in: the book to start from that reads all its
+            // files, beside the folder or the zip, never in it, the same as `soro new` writes. With no AI. Soro-Lab roadmap E4,
+            // DESIGN.md §11.233.
+            const zip = /\.zip$/i.test(picked.fsPath);
+            if (zip || fs.statSync(picked.fsPath, { throwIfNoEntry: false })?.isDirectory()) {
                 const folder = picked.fsPath.replace(/[\\/]+$/, '');
-                const dir = path.dirname(folder), base = path.basename(folder) || 'book';
+                const dir = path.dirname(folder), base = (zip ? path.basename(folder, path.extname(folder)) : path.basename(folder)) || 'book';
                 let target = path.join(dir, base + '.soro');
                 for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
                 const made = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Soro: reading {0}', base) },
@@ -693,7 +697,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;
         }),
-        // On a folder in the explorer: its book (the same as New Book given the folder).
+        // On a folder or a zip in the explorer: its book (the same as New Book given the folder).
         vscode.commands.registerCommand('soro.newFolderBook', (given?: unknown) =>
             given instanceof vscode.Uri ? vscode.commands.executeCommand('soro.newBook', given) : undefined),
         // The button that opens rows of JSON in the grid is shown on a file that holds them: not on every log.
