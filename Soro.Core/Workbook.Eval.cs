@@ -195,6 +195,8 @@ public sealed partial class Workbook
     bool BeyondOf(TableData t, int row, string source)
     {
         if (t.Decl.PivotRows.FirstOrDefault(t.Decl.PivotEvery.ContainsKey) is not { } keyName || t.Source is not { } rows || t.Find(keyName) is not { } key) return false;
+        // (A day of the week has no first and last of a source: every one of them is in its time. §11.299.)
+        if (GetCell(t, row, key) is TextValue { S: var day } && WeekdayRank(day) != null) return false;
         var reach = _reachOf.GetValue(t, _ => new()).GetOrAdd(source, _ =>
         {
             string? first = null, last = null;
@@ -221,6 +223,8 @@ public sealed partial class Workbook
         {
             int key = t.Decl.PivotRows.FindIndex(t.Decl.PivotEvery.ContainsKey);
             if (key < 0 || key >= groups.Sets.Length) return null;
+            // (Of the days of the week: none is outside the time of a column. §11.299.)
+            if (groups.Sets[key].Values.Any(v => v is TextValue { S: var day } && WeekdayRank(day) != null)) return null;
             int after = 1;
             for (int k = key + 1; k < groups.Sets.Length; k++) after *= groups.Sets[k].Values.Count;
             int count = groups.Sets[key].Values.Count;
@@ -1264,7 +1268,8 @@ public sealed partial class Workbook
             string In(string text) => AnySpace.For(text, part.S);
             return BoolValue.Of(b.Op switch
             {
-                // (A number at an end of what is looked for is one of its own, no digit or letter beside it: HasText.)
+                // (Of `has`, a number at an end of what is looked for is one of its own, no digit or letter beside it: HasText.
+                // `starts` and `ends` look at the end they name, letter for letter.)
                 "starts" => StartsText(In(whole.S), part.S),
                 "ends" => EndsText(In(Whole(whole.S)), part.S),
                 "has word" => HasWord(In(whole.S), part.S) || IsCut(whole.S) && HasWord(In(Whole(whole.S)), part.S),

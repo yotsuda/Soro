@@ -601,6 +601,23 @@ public sealed partial class Workbook
         }
     }
 
+    // The log a file is the oldest kept of, when that log is written in turn and the file is one it was turned over to:
+    // `stats_log.previous.txt` (a word of turning over), or `app.log.3` beside `app.log.1` and `app.log.2` (the highest
+    // number). Null of any other file: the one written now, a file of a day, a log never turned over.
+    static string? OldestKept(string file, IReadOnlyList<string> files)
+    {
+        string stem = Path.GetFileNameWithoutExtension(file), series = SeriesOf(stem);
+        if (TurnedOver().IsMatch(stem)) return series;
+        if (System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"\.\w+\.(\d{1,3})$") is not { Success: true } numbered) return null;
+        int mine = int.Parse(numbered.Groups[1].Value);
+        foreach (var other in files)
+            if (string.Equals(Path.GetDirectoryName(other), Path.GetDirectoryName(file), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(SeriesOf(Path.GetFileNameWithoutExtension(other)), series, StringComparison.OrdinalIgnoreCase)
+                && System.Text.RegularExpressions.Regex.Match(Path.GetFileName(other), @"\.\w+\.(\d{1,3})$") is { Success: true } n && int.Parse(n.Groups[1].Value) > mine)
+                return null;
+        return series;
+    }
+
     /// <summary>What is wrong with the `mark` lines of the tables: a condition that is not one, said at its line.</summary>
     void CheckMarks()
     {
@@ -666,6 +683,16 @@ public sealed partial class Workbook
                 Say(new Diagnostic("SR286", Severity.Warning, $"{FileName(file)} is in a folder of logs written in turn ({FileName(sibling)}): when it turns over, line {written[(cut + 1)..]} is another row, "
                     + $"and the mark names that one with nothing said. Name the row by what it says and when it was written: mark {turned} = {instead}", 0), m.At);
             }
+            // (The first row a condition holds for, found on the first row of the oldest file a log written in turn keeps,
+            // `mark 制限最初 = first(全体 where 制限)` at stats_log.previous.txt:3: the rows before it were turned over and are
+            // gone, and it is the first row left, not when it began. A session saw it by chance, from `.at`, and would
+            // have written "it began at 10:50". Said, as an information. Soro-Lab r62 (T5), r65; DESIGN.md §11.299.)
+            if (m.Row is { } begun && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == begun)?.Formula.Root is CallExpr { Name: "first" }
+                && _values.TryGetValue(begun, out var at) && ReadValue(at) is RowValue { Table: var whose, Row: var which } && _tables.TryGetValue(whose, out var markedIn)
+                && Under(markedIn, which) is ({ } read, >= 0 and var under, _) && Place(read, under) is { File.Length: > 0, Index: 0 } first
+                && OldestKept(first.File, files) is { } series)
+                Say(new Diagnostic("SR288", Severity.Info, $"'{begun}' is the first row of {FileName(first.File)}, the oldest file kept of the log {series}, which is written in turn: "
+                    + $"what was written before it was turned over and is gone. It is the first row left, not when it began; a page says so: \"the log kept begins at {{{{ {begun}.at }}}}\"", 0), m.At);
             foreach (var place in m.Named)
             {
                 int colon = place.LastIndexOf(':');

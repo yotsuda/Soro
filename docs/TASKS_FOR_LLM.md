@@ -219,6 +219,7 @@ table 全体 from designer, agent, auth, 実行
 | each writer and version over time | `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版` |
 | the longest of something worked out | `agent show 時刻, 所要 = timespan(match(内容, "Duration:([\d:.]+)")) sort 所要 desc top 3` |
 | each writer's longest silence | `全体 show 最長 = max(next(時刻) - 時刻) by 発信` |
+| the busiest second (minute) of some rows, how many at most in one | `全体 show n = count() where 在庫失敗 by 秒 = floor(時刻, 1s) sort n desc top 1` (`floor(時刻, 1min)`); in the book, that pivot and `max(PIVOT.n)` |
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)`; of another table than the mark's, by the times of the two: `last(designer before 再開)` (not `where 時刻 <= 再開.時刻`) |
@@ -227,6 +228,7 @@ table 全体 from designer, agent, auth, 実行
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(agent where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around this.時刻 within 100ms)` (`this.時刻` is this row's; not `after … or … before …` written twice) |
 | the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
+| one name of an id, in a sentence of a page | `{{ first(アプリ名 where アプリ = "3901910").実行ファイル }}`: quoted, not typed beside the id |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each, then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"` (`write` 4): the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (not an `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Agent0.log:37245 within 30s` |
@@ -285,6 +287,8 @@ table 全体 from designer, agent, auth, 実行
   SR267). Check what was left out: `全体 where 内容 has "RES Status:" and 状態 is empty`.
 - A `"` in a text is written twice, and `\` is a letter like any other: `内容 starts "Started """`
   (the text `Started "`), `内容 has "path ""C:\Program Files"""`. Not `\"`, and no text in `'…'`.
+  A path in quotes is read by `find`, not by a pattern of `[^""]`, and its name at the end with
+  `rightOfLast`: `rightOfLast(find(内容, "process ""{パス}"""), "\")` (`javaw.exe`).
 - The order of the rows of a table is the order its `sort` says: `last(節 where …)` of a table with
   `sort 時刻` is the latest, and no `sort 時刻` is written in it again.
 

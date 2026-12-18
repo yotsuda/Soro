@@ -10,6 +10,16 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-fifth reading of logs found** (DESIGN §11.299).
+  - **`starts` and `ends` look letter for letter**: `終了コード starts "-1073"` finds the codes that begin so, and
+    `状態 starts "5"` the 5xx. They took a number at their inner end as one of its own, as `has` does, and found none
+    with nothing said. `has "429"` is still the number 429 alone.
+  - **The days of the week are a pivot's rows in the week's order** (`rows 曜日 = 時刻.weekday`: Mon to Sun, not as they
+    first appeared), and **`every day` gives all seven**, a day of no row 0.
+  - **A `first(…)` that finds the first row of the oldest file a log written in turn keeps** (`stats_log.previous.txt`,
+    `app.log.3`) is told it is the first row left, not when it began (SR288).
+  - A book checked on part of its files says so at each table's count (`≈42,231 rows`), and its findings' head line
+    names SR227's counts among what may be of those files alone.
 - `[books]` **What a sixty-fourth reading of logs found** (DESIGN §11.298).
   - **`around` ends a `where` wherever one is written**, as `after`, `before`, `during` and `at` do: of a table, of a
     pivot, of a mark of rows (`mark 嵐 = 全体 where 在庫失敗 around 最初 before 0s after 1h`), alone (`where around …`).

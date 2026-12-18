@@ -65,12 +65,14 @@ public sealed partial class Workbook
         return k < part.Length && !(k > 0 && char.IsAsciiLetter(part[k - 1]));
     }
 
-    // `starts`, `ends`: the same at the one end that can lie inside a number or a name (`starts "429"` not of `4290 ms`).
-    static bool StartsText(string whole, string part) =>
-        whole.StartsWith(part, StringComparison.OrdinalIgnoreCase) && (!EndsInNumber(part) || Apart(whole, part.Length, before: false));
+    // `starts`, `ends`: what the text begins with, what it ends with, letter for letter (large and small alike). Not as
+    // `has` takes a number: where the text is looked at is said, and a start that ends in digits is the start of a
+    // number, as meant (`終了コード starts "-1073"`, the codes of a kind; `状態 starts "5"`, the answers 5xx). They took
+    // the number as `has` does, and `starts "-1073"` found none of five codes with nothing said. Soro-Lab r65,
+    // DESIGN.md §11.299.
+    static bool StartsText(string whole, string part) => whole.StartsWith(part, StringComparison.OrdinalIgnoreCase);
 
-    static bool EndsText(string whole, string part) =>
-        whole.EndsWith(part, StringComparison.OrdinalIgnoreCase) && (part.Length == 0 || !char.IsAsciiDigit(part[0]) || Apart(whole, whole.Length - part.Length - 1, before: true));
+    static bool EndsText(string whole, string part) => whole.EndsWith(part, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body"];

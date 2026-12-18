@@ -2370,7 +2370,7 @@ public sealed partial class Workbook
                             ? $"`every {length}` runs the rows of '{d.PivotRows[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `rows {d.PivotRows[k]} = floor(時刻, {length}) every {length}`"
                             : $"`every {length}` runs the rows of '{d.PivotRows[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `rows {d.PivotRows[k]} = floor(時刻, {length}) every {length}`", d.At, t.Name);
                 }
-                else if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
+                else if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue && !(v is TextValue { S: var s } && WeekdayRank(s) != null) : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
                     Error("SR241", $"`every {step}` runs the rows of '{d.PivotRows[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows 日 = 時刻.date every day`" : step == "week" ? "the Monday of a week, `rows 週 = 時刻.week every week`" : "a month, `rows 月 = 時刻.yearMonth every month`")}", d.At, t.Name);
             long count = 1;
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
@@ -2469,6 +2469,13 @@ public sealed partial class Workbook
         else if (values.Count > 1 && values.OfType<TextValue>().ToList() is { Count: > 1 } texts && texts.All(v => LevelRank(v.S) != null))
         {
             values = [.. values.OrderBy(v => v is TextValue level ? LevelRank(level.S)!.Value : int.MaxValue)];
+        }
+        // (The days of the week, `rows 曜日 = 時刻.weekday`, in the order of the week, Mon to Sun, as `.weekday` compares and
+        // sorts them; what is no day after them. As they first appeared, a pivot of a log listed Wed, Mon, Thu, Sat, Sun,
+        // and its chart so. Soro-Lab r65, DESIGN.md §11.299.)
+        else if (values.Count > 1 && values.OfType<TextValue>().ToList() is { Count: > 1 } days && days.All(v => WeekdayRank(v.S) != null))
+        {
+            values = [.. values.OrderBy(v => v is TextValue day ? WeekdayRank(day.S)!.Value : int.MaxValue)];
         }
 
         var index = new Dictionary<Value, int>();

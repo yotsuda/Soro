@@ -94,7 +94,10 @@ public static class TextReport
             // (The combinations no row stands behind are not counted here: "2,128 combinations no row stands behind are
             // left out" was a number nobody asked for, and not understood. The rows listed are those there are. §11.131.)
             if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
-            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.OfMark ? "mark" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
+            // (A book checked on part of its files: its tables' rows are of those files, `≈` as a value of them is in an
+            // answer. "logs: 42231 rows" was taken for the log's. Soro-Lab r65, DESIGN.md §11.299.)
+            string part = wb.Sampled.Count > 0 && !(t.Segments.Count == 0 && t.InlineRows.Count > 0) ? "≈" : "";
+            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.OfMark ? "mark" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
             // (A compare: how its rows agree, and what was held against what, before the rows. DESIGN.md §11.248.)
             if (t.Decl.IsCompare && wb.Agreement(t) is { Length: > 0 } agreement) rest.AppendLine($"  {agreement}");
@@ -293,7 +296,7 @@ public static class TextReport
         // read "finds no row", what reads it is empty, a claim of a page does not hold: fifteen lines of them at each
         // edit of a book that was right, to be told from a mistake by guessing. Soro-Lab r62, DESIGN.md §11.296.)
         string ofPart = wb.Sampled.Count == 0 ? "" : "The findings below are of part of the files (" + string.Join("; ", wb.Sampled.Select(s => s.Split(" (")[0])) + "): one that says no row is found, a value is empty or a claim does not hold "
-            + "(SR254, SR301, SR257, SR264) may be so of those files alone. Those of all the files: soro_readBook, or any question (soro_query); once one has read them all, later edits are checked on them all.\n";
+            + "(SR254, SR301, SR257, SR264), and what they count (SR227: secrets in so many rows), may be so of those files alone. Those of all the files: soro_readBook, or any question (soro_query); once one has read them all, later edits are checked on them all.\n";
         if (known != null)
         {
             // (An edit of three lines gave every finding of the book again: what the edit did was to be found among them.)
