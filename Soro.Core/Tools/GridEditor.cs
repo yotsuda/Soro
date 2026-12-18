@@ -572,7 +572,7 @@ public static partial class GridEditor
             for (int at = 0; at < line.Length;)
             {
                 char ch = line[at];
-                if (ch == '"') { int close = line.IndexOf('"', at + 1); at = close < 0 ? line.Length : close + 1; continue; }
+                if (Lexer.IsTextMark(ch)) { at = Lexer.ReadText(line, at).End; continue; }
                 if (ch == '/' && at + 1 < line.Length && line[at + 1] == '/') break;
                 if (!Lexer.IsNameStart(ch)) { at++; continue; }
                 int end = at;
@@ -864,7 +864,7 @@ public static partial class GridEditor
         // Named already: renamed (DESIGN.md §3.48).
         if (wb.NamedMarksAt(place) is [var already, ..])
             return already.Row == name ? GridChange.Refuse("") : Elsewhere(wb, already.At, $"The mark '{already.Row}'") is { } theirs ? GridChange.Refuse(theirs) : RenamedMark(wb, bookPath, bookText, already, name);
-        string says = $"mark {name} = {named.Name}[\"{place.Replace('\\', '/').Replace("\"", "\"\"")}\"]";
+        string says = $"mark {name} = {named.Name}[{Lexer.Literal(place.Replace('\\', '/'))}]";
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         // Named by a `mark at` at the margin already: in place of that name, on that line (under the others it names).
         var holding = wb.BookMarks.FirstOrDefault(m => m.Named.Any(a => SameName(a, place)) && Own(wb, m.At));
@@ -920,11 +920,11 @@ public static partial class GridEditor
             }
             foreach (var (from, to) in parts)
             {
-                bool quoted = false;
+                char quoted = '\0';
                 for (int k = from; k < to; k++)
                 {
-                    if (line[k] == '"') { quoted = !quoted; continue; }
-                    if (quoted || string.CompareOrdinal(line, k, old, 0, old.Length) != 0 || k + old.Length > to) continue;
+                    if (Lexer.Step(ref quoted, line[k])) continue;
+                    if (string.CompareOrdinal(line, k, old, 0, old.Length) != 0 || k + old.Length > to) continue;
                     if (k > 0 && IsWord(line[k - 1]) || k + old.Length < line.Length && IsWord(line[k + old.Length])) continue;
                     // (On the mark's own line, the name after `mark`; a name that the row it marks is written by is no other.)
                     edits.Add(new LineEdit(bookPath, i, k, k + old.Length, name));

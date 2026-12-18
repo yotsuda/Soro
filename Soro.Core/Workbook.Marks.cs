@@ -74,7 +74,7 @@ public sealed partial class Workbook
             if (m.Condition != null) marks.Conditions.Add(m.Condition);
             if (NamedMarkPlace(m) is { } row) marks.Places.Add(row);
             foreach (var at in m.Named)
-                if (at.StartsWith('"')) marks.Keys.Add(at[1..^1].Replace("\"\"", "\""));
+                if (Lexer.WholeText(at, out _) is { } key) marks.Keys.Add(key);
                 else marks.Places.Add(at.Replace('\\', '/'));
         }
         if (pivot && marks.Rows.Count == 0) return null;
@@ -130,9 +130,9 @@ public sealed partial class Workbook
             var places = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (NamedMarkPlace(m) is { } named) places.Add(named);
             foreach (var said in m.Named)
-                if (!said.StartsWith('"')) places.Add(said.Replace('\\', '/'));
+                if (!Lexer.IsTextMark(said[0])) places.Add(said.Replace('\\', '/'));
             if (table != null && places.Count > 0 && NamedRows(table, places).Contains(at)
-                || key != null && m.Named.Any(said => said.StartsWith('"') && said[1..^1].Replace("\"\"", "\"") == key)
+                || key != null && m.Named.Any(said => Lexer.WholeText(said, out _) == key)
                 || NamedMarkRow(m) is var (of, own) && ReferenceEquals(of, t) && own == row) found.Add(m);
         }
         return [.. found.OrderBy(m => m.Row == null)];
@@ -163,7 +163,7 @@ public sealed partial class Workbook
     public string? MarkName(TableData t, int row)
     {
         if (PlaceName(t, row) is { } place) return place;
-        return t.Keys.Count > 0 ? "\"" + RowLabel(t, row).Replace("\"", "\"\"") + "\"" : null;
+        return t.Keys.Count > 0 ? Lexer.Literal(RowLabel(t, row)) : null;
     }
 
     // `Robot.log:75177`, `internal/Robot.log:120`: a place as `at` says it, a file and a line.
@@ -678,7 +678,7 @@ public sealed partial class Workbook
                         .Select(c => (c.Name, Text: GetCell(rows, row, c) is TextValue { S: var s } ? (s.AsSpan().IndexOfAny('\r', '\n') is >= 0 and var end ? s[..end] : s).Trim() : "")).MaxBy(c => c.Text.Length);
                     string moment = when.ToString(when.Millisecond != 0 ? "yyyy-MM-dd HH:mm:ss.fff" : "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
                     string words = said.Text.Length > 40 ? said.Text[..40].TrimEnd() : said.Text;
-                    instead = words.Length == 0 ? $"first({of} at {moment})" : $"first({of} where {said.Name} has \"{words.Replace("\"", "\"\"")}\" at {moment})";
+                    instead = words.Length == 0 ? $"first({of} at {moment})" : $"first({of} where {said.Name} has {Lexer.Literal(words)} at {moment})";
                 }
                 Say(new Diagnostic("SR286", Severity.Warning, $"{FileName(file)} is in a folder of logs written in turn ({FileName(sibling)}): when it turns over, line {written[(cut + 1)..]} is another row, "
                     + $"and the mark names that one with nothing said. Name the row by what it says and when it was written: mark {turned} = {instead}", 0), m.At);

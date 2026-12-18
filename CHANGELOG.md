@@ -10,6 +10,19 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-seventh reading of logs found** (DESIGN §11.301).
+  - **A text with a quote in it stands between backquotes, as the log writes it**: `` find(内容, `process ""{パス}"`) ``.
+    A quote written twice inside quotes (`"Started """`) is no longer read: it is refused, with the text between
+    backquotes. A text with no quote in it is written in quotes, as ever (one way for each text). The lines of a table
+    (`format`, `pattern`, `find`, `level`, …) read their text by the same rule. An answer says such a value between
+    backquotes too, so the quotes of the log can be counted.
+  - **`every` stands after `across` as after `rows`**, and **steps numbers**: `across 時 = 時刻.hour every 1` gives the
+    hours 0 to 23, an hour of no row 0 (a part of a time that comes round, its whole round); `rows 帯 = floor(金額, 1000)
+    every 1000` the steps from the smallest to the largest.
+  - The columns a pivot's `rows` or a pair calculate in their source are not listed among the source's columns not
+    shown: no name of the source reads them.
+  - **An overview says once when nobody wrote** (every writer silent at once: the machine off), and then the silences of
+    a writer while others wrote, writers that stopped and came back together on one line.
 - `[books]` **What a sixty-sixth reading of logs found** (DESIGN §11.300).
   - **`after ROW` and `before ROW` of a line of a log say what they leave out**: the lines of the condition written
     in that line's very second are neither before it nor after it, and a count `after 最初 within 30min` was short by

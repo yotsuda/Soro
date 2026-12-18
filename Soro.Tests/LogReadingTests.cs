@@ -488,7 +488,7 @@ public class LogReadingTests
         var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} [{重さ}] [{発信}] {内容}\"\npivot p from h\n  rows 型 = shape(内容)\n  col n = count()\n", dir);
         Assert.Empty(wb.Diagnostics);
         Assert.DoesNotContain(wb.FindTable("h")!.Shown, c => c.Name == "型");
-        Assert.Contains("not shown: 型 (for pivot p)", TextReport.Render(wb, 3));
+        Assert.DoesNotContain("型", TextReport.Render(wb, 3).Split("pivot p")[0]);
         Assert.Equal(3, wb.FindTable("p")!.RowCount);
     }
 
@@ -688,16 +688,23 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void A_quote_inside_a_text_is_written_twice()
+    public void A_text_with_a_quote_in_it_stands_between_backquotes()
     {
-        Assert.Equal("Started \"C:\\x.dll\"", ((TextLit)ExprParser.Parse("\"Started \"\"C:\\x.dll\"\"\"").Root).Value);
+        // One way for each text: with a quote in it, backquotes, the quote as it is written (DESIGN.md §11.301).
+        Assert.Equal("Started \"C:\\x.dll\"", ((TextLit)ExprParser.Parse("`Started \"C:\\x.dll\"`").Root).Value);
         Assert.Equal("", ((TextLit)ExprParser.Parse("\"\"").Root).Value);
+        Assert.Equal("a`b\"", ((TextLit)ExprParser.Parse("`a``b\"`").Root).Value);
+        // (A quote written twice, as it was: said, with the text between backquotes.)
+        var twice = Assert.Throws<SyntaxException>(() => ExprParser.Parse("内容 has \"Started \"\"C:\\x.dll\"\"\""));
+        Assert.Contains("`Started \"C:\\x.dll\"`", twice.Message);
+        // (Backquotes of a text with no quote in it: the quotes.)
+        Assert.Contains("stands between quotes: \"Started\"", Assert.Throws<SyntaxException>(() => ExprParser.Parse("内容 has `Started`")).Message);
         // (`\"` as other languages write it: said how it is written here.)
         var said = Assert.Throws<SyntaxException>(() => ExprParser.Parse("内容 has \"Started \\\"\""));
-        Assert.Contains("written twice", said.Message);
+        Assert.Contains("between backquotes", said.Message);
         var dir = Helm();
         var wb = new Workbook(HelmAndStudio, dir);
-        Assert.Equal("0", wb.Embed("{{ count(u where 内容 has \"\"\"\") }}"));
+        Assert.Equal("0", wb.Embed("{{ count(u where 内容 has `\"`) }}"));
     }
 
     [Fact]

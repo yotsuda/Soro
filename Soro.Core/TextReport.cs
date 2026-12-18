@@ -119,12 +119,11 @@ public static class TextReport
             // (No rows asked for: the names of its columns, on a line.)
             // (The columns `show` shows, as the preview has them: the others are calculated, and named after them.
             // DESIGN.md §11.104.)
-            var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
+            // (Not those a pivot's `rows` or a pair calculates among the rows of its source: they are the pivot's, and no
+            // name of this table reads them (§11.255). Said here, `時 (for pivot 時間別), 時 (for pivot 曜日別)`, two
+            // columns of one name seemed to stand in the table. Soro-Lab r67, DESIGN.md §11.301.)
             // (Nor the runs a pivot's `rows` gave no name, `rows 版, runs(時刻 gap usual)`: `_2` was no name to read.)
-            var hidden = Folded([.. t.Columns.Except(t.Shown).Except(forPivots).Where(c => !GridEditor.Unnamed(t, c)).Select(c => c.Name)])
-                // (Not the column a pair keeps for itself, of the ends no start came before, `ジョブ_終了_alone`: a name nobody
-                // wrote, which said nothing to the one who read it. Soro-Lab F0019.)
-                .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name) && !GridEditor.NoName(c.Decl?.As ?? c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Decl?.As ?? c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
+            var hidden = Folded([.. t.Columns.Except(t.Shown).Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)) && !GridEditor.Unnamed(t, c)).Select(c => c.Name)]);
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)

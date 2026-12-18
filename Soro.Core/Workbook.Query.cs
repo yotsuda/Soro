@@ -520,11 +520,10 @@ public sealed partial class Workbook
     static bool Balanced(string text)
     {
         int depth = 0;
-        bool quoted = false;
+        char quoted = '\0';
         foreach (char ch in text)
         {
-            if (ch == '"') quoted = !quoted;
-            else if (quoted) continue;
+            if (Lexer.Step(ref quoted, ch)) continue;
             else if (ch is '(' or '[') depth++;
             else if (ch is ')' or ']' && --depth < 0) return false;
         }
@@ -829,14 +828,14 @@ public sealed partial class Workbook
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
             // (Of `has any (…)`, how many of the rows each word holds for: 281 rows of six words, and which word found them
             // could not be seen, nearly all of them a path that held one. Soro-Lab r63, DESIGN.md §11.297.)
-            if (rows.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*""(?:[^""]|"""")*""\s*,?)+)\)") is { Success: true } any)
+            if (rows.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*(?:""[^""]*""|`(?:[^`]|``)*`)\s*,?)+)\)") is { Success: true } any)
             {
-                var words = Regex.Matches(any.Groups[2].Value, @"""((?:[^""]|"""")*)""").Select(m => m.Groups[1].Value).ToList();
+                var words = Lexer.Texts().Matches(any.Groups[2].Value).Select(m => Lexer.WholeText(m.Value, out _)).OfType<string>().ToList();
                 var counts = new List<string>();
                 foreach (var word in words)
                 {
-                    var one = ExprParser.Parse($"{any.Groups[1].Value} has \"{word}\"");
-                    counts.Add($"\"{word.Replace("\"\"", "\"")}\" {rows.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
+                    var one = ExprParser.Parse($"{any.Groups[1].Value} has {Lexer.Literal(word)}");
+                    counts.Add($"{Lexer.Literal(word)} {rows.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
                 }
                 if (words.Count > 1) sb.AppendLine($"  (of them, each word of `has any`: {string.Join(", ", counts)})");
             }
@@ -1674,7 +1673,7 @@ public sealed partial class Workbook
     List<(string Table, string Where)> RowsAskedFor(string quoted, string? under = null)
     {
         var found = new List<(string, string)>();
-        string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+""[^""]*"")?\s*$", "");
+        string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+(""[^""]*""|`(?:[^`]|``)*`))?\s*$", "");
         if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.TryGetValue(listed, out var rows) && rows.Groups == null && !rows.Decl.IsCompare)
         {
             if (ConditionWritten(keeps) is { } condition) found.Add((listed, condition));
@@ -1706,11 +1705,10 @@ public sealed partial class Workbook
                     // where C, CONDITION)`), and no further than a time, `by` or `sort`: what is read of a condition is
                     // not always where it was written, `has all (…)` being two conditions of one place.)
                     int depth = 0, to = where.Start;
-                    for (bool inText = false; to < text.Length; to++)
+                    for (char inText = '\0'; to < text.Length; to++)
                     {
                         char ch = text[to];
-                        if (ch == '"') inText = !inText;
-                        else if (inText) continue;
+                        if (Lexer.Step(ref inText, ch)) continue;
                         else if (ch is '(' or '[') depth++;
                         else if (ch is ')' or ']' && --depth < 0 || ch == ',' && depth == 0) break;
                     }
@@ -1732,7 +1730,7 @@ public sealed partial class Workbook
         // to 再接続` four times in a book was not told, cut to `在庫失敗`, a column, Soro-Lab r63. One that reads the row
         // that asks, `after 時刻`, is other rows for each row: the condition is what stands before it.)
         int timed = new[] { " after ", " before ", " during ", " around ", " at " }.Select(w => TopLevel(said + " ", w)).Where(at => at >= 0).DefaultIfEmpty(-1).Min();
-        if (timed >= 0 && !Regex.Replace(said[timed..], "\"[^\"]*\"", "").Split([' ', '(', ')', ',', '+', '-'], StringSplitOptions.RemoveEmptyEntries)
+        if (timed >= 0 && !Lexer.Texts().Replace(said[timed..], "").Split([' ', '(', ')', ',', '+', '-'], StringSplitOptions.RemoveEmptyEntries)
                 .All(w => !char.IsLetter(w[0]) && w[0] != '_' || w is "after" or "before" or "during" or "around" or "at" or "to" or "next" or "within"
                     || w.Split('.')[0] is var head && (_tables.ContainsKey(head) || Decl.Values.Any(v => v.Name == head))))
             said = said[..timed];
@@ -1876,7 +1874,7 @@ public sealed partial class Workbook
                     foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
                     {
                         Formula f;
-                        try { f = ExprParser.Parse(Regex.Replace(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", ""), "\\s+show(\\s+\"[^\"]*\")?$", "")); }
+                        try { f = ExprParser.Parse(Regex.Replace(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", ""), "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?$", "")); }
                         catch (SyntaxException) { continue; }
                         Tell(f, text.At, 1 + i);
                     }
@@ -2370,12 +2368,11 @@ public sealed partial class Workbook
     static int TopLevel(string text, string word, int from = 0)
     {
         int depth = 0;
-        bool quoted = false;
+        char quoted = '\0';
         for (int i = from; i < text.Length; i++)
         {
             char ch = text[i];
-            if (ch == '"') quoted = !quoted;
-            if (quoted) continue;
+            if (Lexer.Step(ref quoted, ch)) continue;
             if (ch is '(' or '[') depth++;
             else if (ch is ')' or ']') depth--;
             else if (depth == 0 && string.CompareOrdinal(text, i, word, 0, word.Length) == 0) return i;
@@ -2785,7 +2782,7 @@ public sealed partial class Workbook
     /// lists, where a column may be named so): how Soro writes them. Null: neither is written.
     /// </summary>
     static string? AsSqlOrders(string text) =>
-        Regex.Match(Regex.Replace(text, "\"[^\"]*\"", "\"\""), @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\b.*?(?<!\bshow\s+|,\s*|\bby\s+)\b(?<w>order\s+by\b|limit\s+\d+\s*$)", RegexOptions.IgnoreCase | RegexOptions.Singleline) is not { Success: true } sql ? null
+        Regex.Match(Lexer.WithoutTexts(text), @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\b.*?(?<!\bshow\s+|,\s*|\bby\s+)\b(?<w>order\s+by\b|limit\s+\d+\s*$)", RegexOptions.IgnoreCase | RegexOptions.Singleline) is not { Success: true } sql ? null
             : char.ToLowerInvariant(sql.Groups["w"].Value[0]) == 'o'
                 ? $"cannot read '{text}': `order by` is not Soro: write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"
                 : $"cannot read '{text}': `limit` is not Soro: write `top N`, after `sort`: TABLE sort A desc top 10";

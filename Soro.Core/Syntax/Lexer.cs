@@ -50,8 +50,110 @@ public static partial class Lexer
     /// <summary>Said of a number of more digits than a number holds, a length of time of more years than a time holds.</summary>
     public const string TooLarge = "a number in the formula is too large: a number holds 28 digits, a length of time some 29,000 years";
 
-    /// <summary>Said where a formula holds `\"` and cannot be read: how a quote inside a text is written (DESIGN.md §11.107).</summary>
-    const string NotBackslash = "a quote inside a text is written twice, \"Started \"\"\" (not \\\"); in a pattern, \\x22 finds one too";
+    /// <summary>Said where a formula holds `\"` and cannot be read: how a quote inside a text is written (DESIGN.md §11.301).</summary>
+    const string NotBackslash = "a text with a quote in it stands between backquotes, `Started \"` (not \\\"); in a pattern, \\x22 finds one too";
+
+    // A text is written one way: between quotes, "Started", or, when it has a quote in it, between backquotes, as a log
+    // writes it, `tracked process ""C:\…\app.exe" -run"`. A backquote inside backquotes is written twice. A quote was
+    // written twice inside quotes before ("Started """), as CSV and SQL write it (§11.107): a text of a log that has
+    // `""` was `""""`, and the answers wrote a value so too, where how many quotes the log has was not to be read.
+    // Asked for four times (r47, r65, r67 and before). Two marks for one text would be two ways of writing it: a text
+    // has one, by whether a quote is in it. DESIGN.md §11.301.
+
+    /// <summary>The marks a text stands between: a quote, or a backquote for a text with a quote in it.</summary>
+    public static bool IsTextMark(char c) => c is '"' or '`';
+
+    /// <summary>A text as a book writes it: between quotes, or between backquotes when it has a quote in it.</summary>
+    public static string Literal(string text) =>
+        text.Contains('"') ? "`" + text.Replace("`", "``") + "`" : "\"" + text + "\"";
+
+    /// <summary>
+    /// Steps over one character of a line, keeping whether it is inside a text: <paramref name="open"/> is the mark the
+    /// text was opened with, or '\0' outside one. (A backquote written twice inside backquotes closes and opens again:
+    /// inside all the same.) True: the character is inside a text, or is one of its marks.
+    /// </summary>
+    public static bool Step(ref char open, char ch)
+    {
+        if (open == '\0') { if (IsTextMark(ch)) { open = ch; return true; } return false; }
+        if (ch == open) open = '\0';
+        return true;
+    }
+
+    /// <summary>Whether a text is open at a place of a line: opened before it, and not closed.</summary>
+    public static bool Inside(string line, int at)
+    {
+        char open = '\0';
+        for (int i = 0; i < at && i < line.Length; i++) Step(ref open, line[i]);
+        return open != '\0';
+    }
+
+    /// <summary>The texts of a formula, whole with their marks: to take them out before looking at its words.</summary>
+    [GeneratedRegex("\"[^\"]*\"|`(?:[^`]|``)*`")]
+    public static partial Regex Texts();
+
+    /// <summary>A line with each text in it put as "" (its words left as they are).</summary>
+    public static string WithoutTexts(string line) => Texts().Replace(line, "\"\"");
+
+    /// <summary>
+    /// The text that begins at <paramref name="open"/> (a quote or a backquote): what it says, and the place after its
+    /// closing mark; or, when it cannot be read, why, and the place to say it of.
+    /// </summary>
+    public static (string? Text, int End, string? Wrong) ReadText(string s, int open)
+    {
+        char mark = s[open];
+        var text = new System.Text.StringBuilder();
+        int close = open + 1;
+        if (mark == '`')
+        {
+            for (; close < s.Length; close++)
+            {
+                if (s[close] != '`') { text.Append(s[close]); continue; }
+                if (close + 1 < s.Length && s[close + 1] == '`') { text.Append('`'); close++; continue; }
+                break;
+            }
+            if (close >= s.Length) return (null, s.Length, "a text is not closed with `");
+            string said = text.ToString();
+            // (One way for a text: of one with no quote in it, the quotes.)
+            if (!said.Contains('"')) return (null, close + 1, $"a text with no quote in it stands between quotes: \"{said}\" (backquotes are for a text that has a quote in it)");
+            return (said, close + 1, null);
+        }
+        close = s.IndexOf('"', open + 1);
+        if (close < 0)
+            return (null, s.Length, s.Contains("\\\"") ? "a text is not closed with \": " + NotBackslash : "a text is not closed with \"");
+        // (A quote written twice inside: the text as it was meant, between backquotes.)
+        if (close + 1 < s.Length && s[close + 1] == '"')
+        {
+            for (close = open + 1; close < s.Length; close++)
+            {
+                if (s[close] != '"') { text.Append(s[close]); continue; }
+                if (close + 1 < s.Length && s[close + 1] == '"') { text.Append('"'); close++; continue; }
+                break;
+            }
+            string meant = text.ToString();
+            return (null, Math.Min(close + 1, s.Length), meant.Length == 0
+                ? "a quote stands between backquotes: `\"`"
+                : $"a text with a quote in it stands between backquotes, as it is written: {Literal(meant)} (a quote is not written twice)");
+        }
+        return (s[(open + 1)..close], close + 1, null);
+    }
+
+    /// <summary>
+    /// A whole piece of a line that is one text (`format "…"`, `folder "…"`): what it says. Null when it is no text
+    /// (<paramref name="wrong"/> null), or one that cannot be read (why, in <paramref name="wrong"/>).
+    /// </summary>
+    public static string? WholeText(string piece, out string? wrong)
+    {
+        wrong = null;
+        piece = piece.Trim();
+        if (piece.Length < 2 || !IsTextMark(piece[0])) return null;
+        var (text, end, why) = ReadText(piece, 0);
+        if (why != null) { wrong = why; return null; }
+        // (Quotes written inside quotes as they stand, `format "{a} "{b}""`: as a line took them before, between its
+        // first quote and its last. Said, with the text between backquotes.)
+        if (end != piece.Length && piece[0] == '"' && piece[^1] == '"')
+            wrong = $"a text with a quote in it stands between backquotes, as it is written: {Literal(piece[1..^1])}";
+        return end == piece.Length ? text : null;
+    }
 
     static readonly string[] TwoChar = ["??", "!=", "<=", ">="];
     const string OneChar = "()[],.+-*/^=<>";
@@ -72,24 +174,13 @@ public static partial class Lexer
                 continue;
             }
 
-            if (c == '"')
+            if (IsTextMark(c))
             {
-                // A quote inside a text is written twice, as CSV, Excel and SQL write it: "Started """ (DESIGN.md §11.107).
-                var text = new System.Text.StringBuilder();
-                int close = i + 1;
-                for (; close < s.Length; close++)
-                {
-                    if (s[close] != '"') { text.Append(s[close]); continue; }
-                    if (close + 1 < s.Length && s[close + 1] == '"') { text.Append('"'); close++; continue; }
-                    break;
-                }
-                // (`\"` anywhere before: the text ended there, and what is not closed is the one that the next quote opened,
-                // `"([^\"]+)"`. Said of the whole formula, not of the text left open alone.)
-                if (close >= s.Length)
-                    throw s.Contains("\\\"") ? new SyntaxException("a string is not closed with \": " + NotBackslash)
-                        : SyntaxException.At("a string is not closed with \"", i, s.Length);
-                tokens.Add(new Token(Tok.String, text.ToString(), i, close + 1));
-                i = close + 1;
+                // A text between quotes, or between backquotes when it has a quote in it (DESIGN.md §11.301).
+                var (text, end, wrong) = ReadText(s, i);
+                if (wrong != null) throw SyntaxException.At(wrong, i, end);
+                tokens.Add(new Token(Tok.String, text!, i, end));
+                i = end;
                 continue;
             }
 

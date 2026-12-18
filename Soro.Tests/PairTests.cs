@@ -47,9 +47,10 @@ public class PairTests
         Assert.Matches(@"start a third\s+30\s", Asked(wb, "ジョブ show msg, 秒 = (終了 - 開始).seconds where 終了 is not empty sort 秒 desc top 1"));
         Assert.StartsWith("ジョブ: 2 of 4 rows", Asked(wb, "ジョブ where 終了 is empty"));
         Assert.Contains("=> 0:00:25", Asked(wb, "avg(ジョブ.所要 where ジョブ.終了 is not empty)"));
-        // In the source the columns are not shown, and are said to be the pair's.
+        // In the source the columns are not shown, nor listed among its columns not shown: they are the pair's, which no
+        // name of the source reads (§11.255, §11.301).
         Assert.Equal(["t", "id", "S", "E", "msg"], wb.FindTable("実行")!.Shown.Select(c => c.Name));
-        Assert.Contains("(for pair ジョブ)", TextReport.Render(wb, 0));
+        Assert.DoesNotContain("for pair", TextReport.Render(wb, 0));
         Assert.Contains("pair ジョブ: 4 rows from 実行", TextReport.Render(wb, 10));
     }
 

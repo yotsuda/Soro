@@ -285,10 +285,10 @@ table 全体 from designer, agent, auth, 実行
   `format`, nothing to escape) or, where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:
   SR267). Check what was left out: `全体 where 内容 has "RES Status:" and 状態 is empty`.
-- A `"` in a text is written twice, and `\` is a letter like any other: `内容 starts "Started """`
-  (the text `Started "`), `内容 has "path ""C:\Program Files"""`. Not `\"`, and no text in `'…'`.
-  A path in quotes is read by `find`, not by a pattern of `[^""]`, and its name at the end with
-  `rightOfLast`: `rightOfLast(find(内容, "process ""{パス}"""), "\")` (`javaw.exe`).
+- A text with a `"` in it stands between backquotes, as the log writes it, and `\` is a letter like
+  any other: `` 内容 starts `Started "` ``, `` 内容 has `path "C:\Program Files"` ``. Not `\"`, not `""`,
+  and no text in `'…'`. A path in quotes is read by `find`, and its name at the end with
+  `rightOfLast`: `` rightOfLast(find(内容, `process "{パス}"`), "\") `` (`javaw.exe`).
 - The order of the rows of a table is the order its `sort` says: `last(節 where …)` of a table with
   `sort 時刻` is the latest, and no `sort 時刻` is written in it again.
 

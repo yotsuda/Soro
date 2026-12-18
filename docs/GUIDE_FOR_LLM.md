@@ -697,7 +697,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
 - Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
   `80000円/人日`, `10%`. **No commas in numbers.**
 - `2027-01-31` is a date and `2027-01` a month, so **put spaces around `-`** when you subtract.
-- Text is `"…"`; a quote inside it is written twice, `"Started ""C:\x.dll"""` (as CSV, Excel and SQL). Also `true`, `false`, `empty` (the value of no cell: `if(A > 0, A, empty)`). Whether a cell holds nothing is asked with `is`: `終了 is empty`, `終了 is not empty` (never `= empty`).
+- Text is `"…"`; a text with a quote in it stands between backquotes instead, as written, `` `Started "C:\x.dll"` `` (a backquote in it twice). One way each: never `""` inside quotes. Also `true`, `false`, `empty` (the value of no cell: `if(A > 0, A, empty)`). Whether a cell holds nothing is asked with `is`: `終了 is empty`, `終了 is not empty` (never `= empty`).
 - Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=` and `is empty`, `+ -`, `* /`.
 - Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
   expressions, so `予算表[月, 科目].予算` works too; a pivot's row alike, of its `rows`, a calculated one too:

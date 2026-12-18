@@ -125,7 +125,7 @@ public class FormulaEdgeTests
     public void A_quote_written_with_a_backslash_is_answered_with_how_a_quote_is_written(string formula)
     {
         var said = Assert.Throws<SyntaxException>(() => ExprParser.Parse(formula));
-        Assert.Contains("written twice", said.Message);
+        Assert.Contains("between backquotes", said.Message);
         Assert.Contains("\\x22", said.Message);
     }
 

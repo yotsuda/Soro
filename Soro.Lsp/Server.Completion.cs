@@ -283,11 +283,11 @@ public sealed partial class Server
         // After `//`, the line is a note to the reader: nothing of the book is written there.
         if (!quoting)
         {
-            bool inQuotes = false;
+            char inQuotes = '\0';
             for (int i = 0; i + 1 < before.Length; i++)
             {
-                if (before[i] == '"') inQuotes = !inQuotes;
-                else if (!inQuotes && before[i] == '/' && before[i + 1] == '/') return null;
+                if (Lexer.Step(ref inQuotes, before[i])) continue;
+                if (before[i] == '/' && before[i + 1] == '/') return null;
             }
         }
 
@@ -841,12 +841,11 @@ public sealed partial class Server
 
         // The brackets open at the cursor, each with the name before it and the commas passed inside it.
         var open = new List<(string Name, int Commas)>();
-        bool quoted = false;
+        char quoted = '\0';
         for (int i = 0; i < before.Length; i++)
         {
             char c = before[i];
-            if (c == '"') quoted = !quoted;
-            else if (quoted) continue;
+            if (Lexer.Step(ref quoted, c)) continue;
             else if (c == '(')
             {
                 int start = i;

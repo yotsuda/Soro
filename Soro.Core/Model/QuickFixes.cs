@@ -69,8 +69,8 @@ public static partial class QuickFixes
 
     static bool Word(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    // Whether a place of a line is inside a text in quotes: an odd number of quotes before it.
-    static bool Quoted(string text, int at) => text.AsSpan(0, at).Count('"') % 2 == 1;
+    // Whether a place of a line is inside a text (between quotes, or backquotes).
+    static bool Quoted(string text, int at) => Soro.Syntax.Lexer.Inside(text, at);
 
     /// <summary>A text indented under a line that takes it not: its lines moved to the margin.</summary>
     internal static Fix ToMargin(string written, int indent)

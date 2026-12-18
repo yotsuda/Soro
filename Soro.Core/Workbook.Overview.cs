@@ -183,14 +183,75 @@ public sealed partial class Workbook
             foreach (var l in lines) sb.AppendLine(Line(l));
             if (silences.Count > 0)
             {
-                sb.AppendLine();
-                sb.AppendLine($"The longest silences ({Math.Min(silences.Count, MostSilences)} of {silences.Count:#,0}):");
-                foreach (var s in silences.OrderByDescending(s => s.Gap).Take(MostSilences))
-                    sb.AppendLine($"  {s.Who}: {SpanSaid(new TimeSpan(s.Gap))} (usual {Usual(s.Usual)}), from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
-                // What anyone wrote meanwhile, as a question to send: the two places are there, and were passed over
-                // for the two times copied into a condition. Soro-Lab r54.
-                if (silences.MaxBy(s => s.Gap) is var longest && PlaceName(t, rows[longest.From]) is { } silentFrom && PlaceName(t, rows[longest.To]) is { } silentTo)
-                    sb.AppendLine($"What was written meanwhile, of the longest: `{t.Name} after {silentFrom} before {silentTo}`{(writing.Count > 0 ? " (by anyone; the rows about its end, `" + t.Name + " around " + silentTo + " within 30s`)" : "")}.");
+                // A silence of every writer at once is the log's, not one writer's: the machine off, the program not
+                // running. Of forty writers that stop together when the PC is off, the longest silences were the same
+                // eleven days eight times, and 23,323 of them hid the one silence of a writer while the others wrote.
+                // Those whose time with others writing is less than a silence of its own (twenty times its usual, a
+                // minute at least) are said once, as the times nobody wrote; the others after them. Soro-Lab r67,
+                // DESIGN.md §11.301.
+                var together = new List<(long Gap, int From, int To, int Writers)>();
+                var alone = silences;
+                if (ofWriter.Count > 1)
+                {
+                    var order = Enumerable.Range(0, rows.Count).Where(i => times[i] != long.MinValue).OrderBy(i => times[i]).ThenBy(i => i).ToList();
+                    var quiet = new List<(long From, long To, int FromAt, int ToAt)>();
+                    for (int k = 1; k < order.Count; k++)
+                        if (times[order[k]] - times[order[k - 1]] >= TimeSpan.TicksPerMinute) quiet.Add((times[order[k - 1]], times[order[k]], order[k - 1], order[k]));
+                    var starts = quiet.Select(q => q.From).ToArray();
+                    var writersIn = new int[quiet.Count];
+                    alone = [];
+                    foreach (var s in silences)
+                    {
+                        long from = times[s.From], to = times[s.To], covered = 0;
+                        int q = Array.BinarySearch(starts, from);
+                        if (q < 0) q = Math.Max(0, ~q - 1);
+                        int widest = -1;
+                        for (; q < quiet.Count && quiet[q].From < to; q++)
+                        {
+                            long over = Math.Min(to, quiet[q].To) - Math.Max(from, quiet[q].From);
+                            if (over <= 0) continue;
+                            covered += over;
+                            if (widest < 0 || over > Math.Min(to, quiet[widest].To) - Math.Max(from, quiet[widest].From)) widest = q;
+                        }
+                        if (widest >= 0 && s.Gap - covered < Math.Max(s.Usual * 20, TimeSpan.TicksPerMinute)) writersIn[widest]++;
+                        else alone.Add(s);
+                    }
+                    for (int q = 0; q < quiet.Count; q++)
+                        if (writersIn[q] > 0) together.Add((quiet[q].To - quiet[q].From, quiet[q].FromAt, quiet[q].ToAt, writersIn[q]));
+                }
+                if (together.Count > 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine($"Nobody wrote ({together.Count:#,0} times; {silences.Count - alone.Count:#,0} of the silences above are of these, every writer silent at once), the longest:");
+                    foreach (var q in together.OrderByDescending(q => q.Gap).Take(3))
+                        sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} writers silent)");
+                }
+                if (alone.Count > 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine(together.Count > 0
+                        ? $"The longest silences while others wrote (of {alone.Count:#,0}):"
+                        : $"The longest silences (of {alone.Count:#,0}):");
+                    // (Writers that stopped together and wrote again together, each within a minute, are one line: a few
+                    // wrote meanwhile, and the twelve that were silent were one stop, not twelve. §11.301.)
+                    var stops = new List<List<(string Who, long Gap, int From, int To, long Usual)>>();
+                    foreach (var s in alone.OrderByDescending(s => s.Gap))
+                    {
+                        if (stops.FirstOrDefault(l => Math.Abs(times[l[0].From] - times[s.From]) <= TimeSpan.TicksPerMinute && Math.Abs(times[l[0].To] - times[s.To]) <= TimeSpan.TicksPerMinute) is { } with) with.Add(s);
+                        else if (stops.Count < MostSilences) stops.Add([s]);
+                        else if (s.Gap < stops[^1][0].Gap - 2 * TimeSpan.TicksPerMinute) break;
+                    }
+                    foreach (var l in stops)
+                    {
+                        var s = l[0];
+                        string who = l.Count == 1 ? s.Who : $"{string.Join(", ", l.Take(3).Select(x => x.Who))}{(l.Count > 3 ? $" and {l.Count - 3} more" : "")} ({l.Count} writers, together)";
+                        sb.AppendLine($"  {who}: {SpanSaid(new TimeSpan(s.Gap))}{(l.Count == 1 ? $" (usual {Usual(s.Usual)})" : "")}, from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
+                    }
+                    // What anyone wrote meanwhile, as a question to send: the two places are there, and were passed over
+                    // for the two times copied into a condition. Soro-Lab r54.
+                    if (alone.MaxBy(s => s.Gap) is var longest && PlaceName(t, rows[longest.From]) is { } silentFrom && PlaceName(t, rows[longest.To]) is { } silentTo)
+                        sb.AppendLine($"What was written meanwhile, of the longest: `{t.Name} after {silentFrom} before {silentTo}`{(writing.Count > 0 ? " (by anyone; the rows about its end, `" + t.Name + " around " + silentTo + " within 30s`)" : "")}.");
+                }
                 // What was written only while another was silent: a kind of row (a writer and the shape of what it
                 // says) not one of whose rows falls where a writer with silences was writing, though by how often the
                 // kind is written some would. (`Connect timed out`, 26,880 rows of one service, were all of the time
@@ -211,7 +272,7 @@ public sealed partial class Workbook
                     // (a secret hidden in it), in words as before.
                     if (apart.FirstOrDefault(a => a.Sayable) is { Kind: not null } claim)
                     {
-                        string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = \"{v.Replace("\"", "\"\"")}\"" : $"{k.Name} is empty"));
+                        string Is(string who) => string.Join(" and ", writing.Select((k, n) => valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = {Soro.Syntax.Lexer.Literal(v)}" : $"{k.Name} is empty"));
                         // (Its runs by `gap usual`: cut where it was silent as counted here, by the same measure.)
                         string name = "稼働";
                         for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "稼働" + n;
@@ -221,7 +282,7 @@ public sealed partial class Workbook
                         sb.AppendLine($"  rows runs({time.Name} gap usual)");
                         sb.AppendLine($"  col 最初 = min({time.Name})");
                         sb.AppendLine($"  col 最後 = max({time.Name})");
-                        sb.AppendLine($"  col その間 = count({t.Name} where {Is(claim.Who)} and shape(firstLine({message.Name})) = \"{claim.Kind.Replace("\"", "\"\"")}\" during this)");
+                        sb.AppendLine($"  col その間 = count({t.Name} where {Is(claim.Who)} and shape(firstLine({message.Name})) = {Soro.Syntax.Lexer.Literal(claim.Kind)} during this)");
                         sb.AppendLine($"check sum({name}.その間) = 0");
                     }
                     else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows runs({time.Name} gap usual)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");

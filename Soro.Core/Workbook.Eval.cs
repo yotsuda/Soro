@@ -218,7 +218,9 @@ public sealed partial class Workbook
 
     bool Beyond(TableData t, int row, int cell)
     {
-        if (cell < 0 || t.Groups is not { Across: { } across } groups || t.Decl.PivotEvery.Count == 0) return false;
+        // (Columns that run without a gap themselves, `across 時 = 時刻.hour every 1`: a column of no rows is 0, as a row is.)
+        if (cell < 0 || t.Groups is not { Across: { } across } groups || !t.Decl.PivotRows.Any(t.Decl.PivotEvery.ContainsKey)
+            || t.Decl.PivotCols is { } spread && t.Decl.PivotEvery.ContainsKey(spread)) return false;
         var reach = _reach.GetValue(t, _ =>
         {
             int key = t.Decl.PivotRows.FindIndex(t.Decl.PivotEvery.ContainsKey);

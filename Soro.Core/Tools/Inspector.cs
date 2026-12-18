@@ -36,7 +36,7 @@ public static class Inspector
         bool apart = below && (format == null || TagsLeft(path, PatternRows.FromFormat(format)));
         if (apart) sb.AppendLine("  rest 本文");
         // (As the line is written, when that reads the lines the pattern does: a pattern is the way out, DESIGN.md §11.104.)
-        sb.AppendLine(format != null ? $"  format \"{format}\"" : $"  pattern \"{pattern}\"");
+        sb.AppendLine(format != null ? $"  format {Lexer.Literal(format)}" : $"  pattern {Lexer.Literal(pattern!)}");
         if (tags != null) sb.AppendLine($"  // {tags}");
         if (format != null) pattern = PatternRows.FromFormat(format);
         if (ReadAs(path, null, pattern, format == null ? null : PatternRows.Stamps(format)) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", 本文: text (the lines under each)" : "")}");
@@ -170,14 +170,14 @@ public static class Inspector
         // section has. How it ended is one thing, what went wrong in it another: a section that ends well may have some.
         foreach (var inner in signs.Where(s => s != open && s != close).Take(1))
         {
-            draft.Add($"  col 目印行 = matchCount(内容, \"^{Regex.Escape(inner).Replace("\"", "\"\"")}\")   // lines inside a section that begin with {inner}: one that ends well may have some");
+            draft.Add($"  col 目印行 = matchCount(内容, {Lexer.Literal("^" + Regex.Escape(inner))})   // lines inside a section that begin with {inner}: one that ends well may have some");
             // (And the lines that begin with one of that sign alone, `!` beside `!!!`: the lesser of the two.)
             bool lesser = lines.Count(l => l.Length > 2 && l[0] == inner[0] && l[1] is ' ' or '\t') >= 4;
             if (lesser)
                 draft.Add($"  col 弱い目印行 = matchCount(内容, \"^{Regex.Escape(inner[..1])}\\s\")   // and with {inner[..1]} alone");
             // (And how grave a section is by them, a column 重さ: what `overview` counts by, and `where 重さ >= "Warn"`. The
             // guide said to write the line, and the start did not have it. DESIGN.md §11.165.)
-            draft.Add($"  level \"^{Regex.Escape(inner).Replace("\"", "\"\"")}\" Error{(lesser ? $", \"^{Regex.Escape(inner[..1])}\\s\" Warn" : "")}   // 重さ: how grave a section is, by the gravest of its lines (check the marks against the log)");
+            draft.Add($"  level {Lexer.Literal("^" + Regex.Escape(inner))} Error{(lesser ? $", \"^{Regex.Escape(inner[..1])}\\s\" Warn" : "")}   // 重さ: how grave a section is, by the gravest of its lines (check the marks against the log)");
         }
         draft.Add("  sort 時刻");
         return draft;
@@ -697,9 +697,8 @@ public static class Inspector
         // name their columns, the first of times, and a column called so.
         (string? Time, string? Level, string? Message, bool Levels) Of(string said, string start)
         {
-            if (Regex.Match(start, "^\\s*format \"(.*)\"\\s*$", RegexOptions.Multiline) is { Success: true } format)
+            if (Regex.Match(start, "^\\s*format ((?:\".*\"|`.*`))\\s*$", RegexOptions.Multiline) is { Success: true } format && Lexer.WholeText(format.Groups[1].Value, out _) is { } f)
             {
-                string f = format.Groups[1].Value;
                 var last = Regex.Matches(f, @"\{([^{}:]+)(?::[^{}]*)?\}").LastOrDefault();
                 // (A level the format reads as a word, `{重さ}`, where its levels are no words of letters: made one, `level(重さ)`.)
                 bool typed = Regex.IsMatch(f, @"\{[^{}:]+:level(?:\s+\d+)?\}") || !f.Contains("{重さ}");
@@ -769,8 +768,8 @@ public static class Inspector
             {
                 book.AppendLine();
                 // (With every column of its section, by `from TABLE lines`: who wrote it, how it ended, its code.)
-                book.AppendLine($"table {names[i]}_行 from {names[i]} lines \"{marked.Groups[1].Value}\"");
-                book.AppendLine($"  pattern \"{marked.Groups[1].Value}\\s*(?<内容>.*)$\"");
+                book.AppendLine($"table {names[i]}_行 from {names[i]} lines {Lexer.Literal(marked.Groups[1].Value)}");
+                book.AppendLine($"  pattern {Lexer.Literal(marked.Groups[1].Value + @"\s*(?<内容>.*)$")}");
                 // (Said where it is written: the time of such a row was taken for the line's, and what a line stands under
                 // was looked for by eye, twelve lines up, for want of `above`. DESIGN.md §11.163.)
                 book.AppendLine("  // 内容 is the line's. Every other column is of the section the line is in: its 時刻 is when the section began, not when the line was written.");
@@ -804,7 +803,7 @@ public static class Inspector
             Column("重さ", t => t.Level, l => $"level({l})");
             Column("内容", t => t.Message);
             // (What some of the formats name beside those, a writer, a version: a column of the sources that have it.)
-            foreach (var some in kinds.SelectMany(k => Regex.Matches(Regex.Match(k.Start, "^\\s*format \"(.*)\"\\s*$", RegexOptions.Multiline).Groups[1].Value, @"(?<!=)\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
+            foreach (var some in kinds.SelectMany(k => Regex.Matches(Lexer.WholeText(Regex.Match(k.Start, "^\\s*format ((?:\".*\"|`.*`))\\s*$", RegexOptions.Multiline).Groups[1].Value, out _) ?? "", @"(?<!=)\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
                 .Where(n => n is not ("時刻" or "重さ" or "内容" or "_" or "スレッド") && !n.StartsWith("タグ", StringComparison.Ordinal)).Distinct())
                 book.AppendLine($"  col {some}?");
             book.AppendLine("  sort 時刻");
@@ -1284,7 +1283,7 @@ public static class Inspector
             else if (header[c].Length > 0)
             {
                 // (A column whose name a formula cannot write: named, with the unit its name says where it is one.)
-                string from = $"  col {spoken[c]} from \"{header[c].Replace("\"", "\"\"")}\"";
+                string from = $"  col {spoken[c]} from {Lexer.Literal(header[c])}";
                 skeleton.Add(unix != null ? $"{from} : datetime {unix}"
                     : typed != null ? $"{from} : {typed}"
                     : main == "number" ? $"{from} : {unitOf[c] ?? "<unit, or int / number>"}"
@@ -1376,7 +1375,7 @@ public static class Inspector
         if (best is not { } chosen) return [];
         var (column, found, _) = chosen;
         string name = header[column];
-        var lines = new List<string> { "", $"Rows of {found.Count} kinds by {name}, each filling columns of its own (a table of one kind: `where {name} = \"{found[0].Value}\"` under it; the columns below are of all the rows):" };
+        var lines = new List<string> { "", $"Rows of {found.Count} kinds by {name}, each filling columns of its own (a table of one kind: `where {name} = {Lexer.Literal(found[0].Value)}` under it; the columns below are of all the rows):" };
         foreach (var (value, count, own) in found.Take(12))
         {
             var named = TextReport.Folded(own);

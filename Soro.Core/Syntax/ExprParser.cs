@@ -109,7 +109,7 @@ public sealed class ExprParser
     // (Of what stands outside the texts in double quotes: `"wow!"` is no `!`.)
     static string? Elsewhere(string text)
     {
-        var bare = Regex.Replace(text, "\"[^\"]*\"", "\"\"");
+        var bare = Lexer.WithoutTexts(text);
         var how = OtherWays.FirstOrDefault(w => w.Written.IsMatch(bare)).How;
         // (The text that was written, in double quotes: `helm['Helm/x.log:3']` answered with "401" was a moment's doubt
         // whether it spoke of this line.)

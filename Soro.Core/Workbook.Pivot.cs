@@ -161,7 +161,7 @@ public sealed partial class Workbook
         }
 
         /// <summary>The groups of the source by the `rows` columns, and the `across` column if there is one: worked out now.</summary>
-        public PivotGroups(Workbook wb, string name, TableData source, Column[] rowColumns, Column? spread, string?[]? every = null)
+        public PivotGroups(Workbook wb, string name, TableData source, Column[] rowColumns, Column? spread, string?[]? every = null, (decimal Low, decimal High)?[]? cycles = null)
         {
             _wb = wb;
             _name = name;
@@ -185,7 +185,7 @@ public sealed partial class Workbook
                 for (int k = 0; k < _keys.Length; k++)
                 {
                     var key = _keys[k].Name;
-                    sets[k] = Every(wb.ValueSet(source, _keys[k], done => Tell(done, $"grouping by {key}")), every, k);
+                    sets[k] = Every(wb.ValueSet(source, _keys[k], done => Tell(done, $"grouping by {key}")), every, cycles, k);
                 }
             }
             else
@@ -235,7 +235,7 @@ public sealed partial class Workbook
                         }
                         values = [.. values.OrderBy(v => firstAt[GroupKey(v)])];
                     }
-                    sets[k] = Every(wb.Arrange(values, _keys[k]), every, k);
+                    sets[k] = Every(wb.Arrange(values, _keys[k]), every, cycles, k);
                     for (int s = 0; s < segments; s++)
                         final[s][k] = [.. chunkKeys[s][k].Distinct.Select(key => sets[k].Item2[GroupKey(valueOf[key])])];
                 }
@@ -255,9 +255,22 @@ public sealed partial class Workbook
         // `rows 日 = 時刻.date every day`: the days between the first and the last, each one, those no row has among them (a
         // day the service ran and wrote no timeout is a row of 0, not a day left out); `every month` so of months. What is
         // no day stays after them, as it was. (No more than a pivot may have: past that, the rows are too many, as said.)
-        static (List<Value> Values, Dictionary<Value, int> Index) Every((List<Value> Values, Dictionary<Value, int> Index) set, string?[]? every, int k)
+        static (List<Value> Values, Dictionary<Value, int> Index) Every((List<Value> Values, Dictionary<Value, int> Index) set, string?[]? every, (decimal Low, decimal High)?[]? cycles, int k)
         {
             if (every is null || k >= every.Length || every[k] is not { } step) return set;
+            // (`every 1` of numbers: the steps from the smallest to the largest, or round the whole of a part of a time,
+            // `時刻.hour every 1` the hours 0 to 23; a step no row is on a row (a column) of 0. Soro-Lab r67, §11.301.)
+            if (decimal.TryParse(step, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var by1))
+            {
+                var numbers = set.Values.OfType<NumberValue>().Where(v => v.Unit.IsNone).ToList();
+                if (by1 <= 0 || numbers.Count == 0 && cycles?.ElementAtOrDefault(k) == null) return set;
+                var like = numbers.FirstOrDefault() ?? new NumberValue(0, Unit.None, Plain: true);
+                var (low, high) = cycles?.ElementAtOrDefault(k) ?? (numbers.Min(v => v.N), numbers.Max(v => v.N));
+                var steps = new List<Value>();
+                for (var x = low; x <= high && steps.Count <= MaxPivotRows; x += by1) steps.Add(like with { N = x });
+                steps.AddRange(set.Values.Where(v => v is not NumberValue));
+                return Indexed(steps, set.Values);
+            }
             var days = set.Values.OfType<DateValue>().Select(d => d.D).ToList();
             var months = set.Values.OfType<MonthValue>().Select(m => m.Year * 12 + m.Month - 1).ToList();
             var filled = new List<Value>();

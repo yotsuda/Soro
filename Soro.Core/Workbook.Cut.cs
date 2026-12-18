@@ -213,7 +213,7 @@ public sealed partial class Workbook
     [GeneratedRegex(@"\bfirstLine\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)\s+(?:not\s+)?(?:has|ends)\b")]
     private static partial Regex InFirstLine();
 
-    [GeneratedRegex("\"[^\"]*\"")]
+    [GeneratedRegex("\"[^\"]*\"|`(?:[^`]|``)*`")]
     private static partial Regex Quoted();
 
     [GeneratedRegex(@"[\p{L}_][\p{L}\p{Nd}_]*")]

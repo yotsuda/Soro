@@ -679,7 +679,7 @@ public sealed partial class Workbook
     {
         EmptyValue => "empty",
         ErrorValue e => $"error {e.Code}",
-        TextValue when Shown(v, of, t) is var text => text == Masked ? text : $"\"{text.Replace("\"", "\"\"")}\"",
+        TextValue when Shown(v, of, t) is var text => text == Masked ? text : Lexer.Literal(text),
         // (What a formula was made of is said with the digits to make it again by hand: from `円周率 = 3.1416` and
         // `傾き = 4.031` a calculator gets 9.7945, and the answer was 9.7936. DESIGN.md §11.184.)
         NumberValue n when Shown(v, of, t) is var text => text == Format(v) ? Closely(n) : text,

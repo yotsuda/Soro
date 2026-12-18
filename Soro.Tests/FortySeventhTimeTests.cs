@@ -57,9 +57,9 @@ public class FortySeventhTimeTests
     }
 
     [Fact]
-    public void A_quote_in_a_text_is_written_twice_and_before_a_row_is_of_any_table()
+    public void A_quote_in_a_text_stands_between_backquotes_and_before_a_row_is_of_any_table()
     {
-        var wb = Calc("mark 始まり = first(app where 内容 starts \"Started \"\"\")\n");
+        var wb = Calc("mark 始まり = first(app where 内容 starts `Started \"`)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("app.log:1", Q(wb, "{{ 始まり.at }}"));
         // (A row of one table, before a row of another: by the times of the two.)

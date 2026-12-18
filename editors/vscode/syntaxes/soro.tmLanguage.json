@@ -84,6 +84,7 @@
       }
     },
     { "name": "string.quoted.double.soro", "match": "\"[^\"]*\"" },
+    { "comment": "a text with a quote in it, between backquotes (a backquote in it written twice)", "name": "string.quoted.other.soro", "match": "`(?:[^`]|``)*`" },
     { "name": "constant.numeric.date.soro", "match": "\\b\\d{4}-\\d{2}(-\\d{2})?\\b" },
     {
       "comment": "a number with its unit: 400万円, 80000円/人日, 10%",

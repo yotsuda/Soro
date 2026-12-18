@@ -568,7 +568,7 @@ public sealed partial class Workbook
         {
             if (d.Where != null) named.UnionWith(Names(d.Where.Root));
             // (The tables whose times an `around` looks about: of a column, `終わらない.開始`, or by its name, a mark of rows.)
-            if (d.Around is var (about, _)) named.UnionWith(System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(about, "\"[^\"]*\"", ""), @"[\p{L}_][\p{L}\p{Nd}_]*").Select(m => m.Value));
+            if (d.Around is var (about, _)) named.UnionWith(System.Text.RegularExpressions.Regex.Matches(Lexer.Texts().Replace(about, ""), @"[\p{L}_][\p{L}\p{Nd}_]*").Select(m => m.Value));
             foreach (var c in d.Cols)
             {
                 if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
@@ -2349,7 +2349,8 @@ public sealed partial class Workbook
         t.Rows = Kept(rowsKey, green) ?? Make(rowsKey, green, () =>
         {
             Note(source.Rows);
-            var groups = new PivotGroups(this, t.Name, source, keys, spread, [.. d.PivotRows.Select(n => d.PivotEvery.GetValueOrDefault(n))]);
+            string[] stepped = spread == null ? [.. d.PivotRows] : [.. d.PivotRows, d.PivotCols!];
+            var groups = new PivotGroups(this, t.Name, source, keys, spread, [.. stepped.Select(n => d.PivotEvery.GetValueOrDefault(n))], [.. stepped.Select(n => Cycle(d, n))]);
             // A column of very many different values spread into columns (a name of a file, a number of a row) is no table
             // anyone reads, and making it took minutes: said, with what to do. (A reader chose such a column for the
             // columns of a pivot in its preview, and the book and every preview stood still.)
@@ -2359,20 +2360,33 @@ public sealed partial class Workbook
                 return null;
             }
             // (`every day` of what is no day runs nothing: said, with what it is of.)
-            for (int k = 0; k < keys.Length; k++)
+            for (int k = 0; k < stepped.Length; k++)
+                // (`every 1` of numbers, `rows 帯 = floor(金額, 1000) every 1000`: each on the steps from the first, or from
+                // the first of its round, `時刻.hour every 1`. A number between two of them would have no row. §11.301.)
+                if (d.PivotEvery.GetValueOrDefault(stepped[k]) is { } number && decimal.TryParse(number, NumberStyles.Number, CultureInfo.InvariantCulture, out var by1))
+                {
+                    var set = k < groups.Sets.Length ? groups.Sets[k] : groups.Across!.Value;
+                    var values = set.Values.Where(v => v is not (EmptyValue or ErrorValue)).ToList();
+                    decimal from = Cycle(d, stepped[k])?.Low ?? values.OfType<NumberValue>().Select(v => v.N).DefaultIfEmpty().Min();
+                    if (by1 <= 0) Error("SR241", $"`every {number}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' a step after another: a step is more than 0", d.At, t.Name);
+                    else if (values.FirstOrDefault(v => v is not NumberValue { Unit.IsNone: true } n || (n.N - from) % by1 != 0) is { } off)
+                        Error("SR241", off is NumberValue { Unit.IsNone: true }
+                            ? $"`every {number}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {number} after another from {Format(new NumberValue(from, Unit.None))}, but {Format(off)} is not on those steps: cut the numbers to them, `floor(x, {number}) every {number}`"
+                            : $"`every {number}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {number} after another, but it holds {Kind(off)}: of numbers without a unit (`時刻.hour every 1`, `floor(x, {number}) every {number}`); of times, a length after it, `every 5min`", d.At, t.Name);
+                }
                 // (`every 5min`: of times cut to it, `rows 区間 = floor(時刻, 5min) every 5min`; or of lengths. Each on the
                 // steps from the first: a time between two of them would have no row to be counted in. §11.225.)
-                if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } length && TrySpan(length, out var by))
+                else if (d.PivotEvery.GetValueOrDefault(stepped[k]) is { } length && TrySpan(length, out var by))
                 {
-                    var values = groups.Sets[k].Values.Where(v => v is not (EmptyValue or ErrorValue)).ToList();
+                    var values = (k < groups.Sets.Length ? groups.Sets[k] : groups.Across!.Value).Values.Where(v => v is not (EmptyValue or ErrorValue)).ToList();
                     var first = values.Select(v => v is DateTimeValue t ? t.T.Ticks : v is SpanValue sp ? sp.S.Ticks : (long?)null).Where(t => t != null).DefaultIfEmpty().Min();
                     if (values.FirstOrDefault(v => v is not (DateTimeValue or SpanValue) || ((v is DateTimeValue t ? t.T.Ticks : ((SpanValue)v).S.Ticks) - first!.Value) % by.Ticks != 0) is { } off)
                         Error("SR241", off is DateTimeValue or SpanValue
-                            ? $"`every {length}` runs the rows of '{d.PivotRows[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `rows {d.PivotRows[k]} = floor(時刻, {length}) every {length}`"
-                            : $"`every {length}` runs the rows of '{d.PivotRows[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `rows {d.PivotRows[k]} = floor(時刻, {length}) every {length}`", d.At, t.Name);
+                            ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(時刻, {length}) every {length}`"
+                            : $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(時刻, {length}) every {length}`{(off is NumberValue ? $"; of numbers, a step without a unit, `every 1`" : "")}", d.At, t.Name);
                 }
-                else if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue && !(v is TextValue { S: var s } && WeekdayRank(s) != null) : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
-                    Error("SR241", $"`every {step}` runs the rows of '{d.PivotRows[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows 日 = 時刻.date every day`" : step == "week" ? "the Monday of a week, `rows 週 = 時刻.week every week`" : "a month, `rows 月 = 時刻.yearMonth every month`")}", d.At, t.Name);
+                else if (d.PivotEvery.GetValueOrDefault(stepped[k]) is { } step && (k < groups.Sets.Length ? groups.Sets[k] : groups.Across!.Value).Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue && !(v is TextValue { S: var s } && WeekdayRank(s) != null) : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
+                    Error("SR241", $"`every {step}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows 日 = 時刻.date every day`" : step == "week" ? "the Monday of a week, `rows 週 = 時刻.week every week`" : "a month, `rows 月 = 時刻.yearMonth every month`")}", d.At, t.Name);
             long count = 1;
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
             if (count > MaxPivotRows)
@@ -2431,6 +2445,23 @@ public sealed partial class Workbook
 
     // What rows are grouped by: the value itself (values compare by what they hold), every failed cell as one.
     static Value GroupKey(Value v) => v is ErrorValue ? FailedKey : v;
+
+    // The round a column of a pivot is a place in, `rows 時 = 時刻.hour every 1`: the hours of a day, 0 to 23, each a row,
+    // as the days of the week are (§11.299). A round has no first and last a row falls on: all of it. Null: no part of a
+    // time that comes round (a number of its own runs from its smallest to its largest). Soro-Lab r67, DESIGN.md §11.301.
+    static (decimal Low, decimal High)? Cycle(TableDecl d, string name) =>
+        (d.PivotRowsMade.FirstOrDefault(c => c.Name == name || c.As == name)?.Formula?.Root switch
+        {
+            PathExpr { Segs: [_, .., NameSeg { Name: var last }] } => last,
+            MemberExpr { Names: [.., var last] } => last,
+            _ => null,
+        }) switch
+        {
+            "hour" => (0m, 23m),
+            "minute" or "second" => (0m, 59m),
+            "month" => (1m, 12m),
+            _ => null,
+        };
 
     // (Told how far it has got every so many rows: a row is read once in a while, and a large source takes long.)
     (List<Value> Values, Dictionary<Value, int> Index) ValueSet(TableData source, Column c, Action<int>? along = null)
