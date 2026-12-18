@@ -474,6 +474,15 @@ public class GridEditorTests
         var (last, _, lastPath) = OpenTyped(one);
         Assert.Equal(Shaped.Replace("\r\n", "\n"), Cut(one, GridEditor.Unhide(last, lastPath, one, last.FindTable("items")!, "price").Cuts));
         Assert.Null(BookModel.Build(wb).Tables.Single(t => t.Name == "items").Hidden);
+
+        // A `hide` under each column (DESIGN.md §11.316): shown again, the line that says it goes, the other stays.
+        string apart = hides.Replace("  hide when, price\n", "  hide when\n  hide price\n");
+        var (two, _, twoPath) = OpenTyped(apart);
+        Assert.Equal(["price", "when"], BookModel.Build(two).Tables.Single(t => t.Name == "items").Hidden);
+        var shownWhen = GridEditor.Unhide(two, twoPath, apart, two.FindTable("items")!, "when");
+        Assert.Empty(shownWhen.Edits);
+        Assert.Equal(hides.Replace("  hide when, price\n", "  hide price\n").Replace("\r\n", "\n"), Cut(apart, shownWhen.Cuts));
+        Assert.Equal(hides.Replace("  hide when, price\n", "  hide when\n").Replace("\r\n", "\n"), Cut(apart, GridEditor.Unhide(two, twoPath, apart, two.FindTable("items")!, "price").Cuts));
     }
 
     [Fact]

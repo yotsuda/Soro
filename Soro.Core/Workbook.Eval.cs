@@ -4686,6 +4686,7 @@ public sealed partial class Workbook
             bool together = here.Length > 0 ? rows.Count > FewRows : among != null || rows.Count > FewRows && (call.Where != null || direct == null);
             if (all && together && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
             if (KeptWhere(call, ctx, source, ref rows) is { } told) return told;
+            ctx = AlongKept(call, ctx, source, ref rows);
         }
 
         // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
@@ -4862,7 +4863,9 @@ public sealed partial class Workbook
             known = Remember(() =>
             {
                 var kept = rows;
-                return KeptWhere(call, ctx, source, ref kept) ?? OverRows(call, ctx, source, kept, direct);
+                if (KeptWhere(call, ctx, source, ref kept) is { } told) return told;
+                var along = AlongKept(call, ctx, source, ref kept);
+                return OverRows(call, along, source, kept, direct);
             });
             if (among != null) among.Keep(call, at.Item3, 'g', known);
             else lock (_ofGroups) _ofGroups[at] = known;
@@ -4872,6 +4875,36 @@ public sealed partial class Workbook
     }
 
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _ofGroups = new();
+
+    // A window in what an aggregate works on (`median(next(robot.時刻) - robot.時刻 where 接続失敗)`) goes along the rows
+    // the aggregate counts, those its `where` and `by` keep, in the table's order: as in a pivot (the rows of the group)
+    // and in a question (the rows its `where` keeps). It went along every row of the table, and the median above was
+    // of the time from each failure to the next line of any kind: the same by chance, and the longest 2 minutes where
+    // the failures were apart for a day. Every reading of logs since r43 wrote the question's form in a page for it.
+    // (A column of the table is the window along all of its rows: `col 次まで = next(時刻) - 時刻`, then max(robot.次まで
+    // where …).) Soro-Lab r72, DESIGN.md §11.316.
+    Ctx AlongKept(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows)
+    {
+        if (call.Where == null && call.By.Count == 0 || !WindowIn(call.Arg)) return ctx;
+        var ordered = rows.ToArray();
+        bool inOrder = true;
+        for (int i = 1; i < ordered.Length && inOrder; i++) inOrder = ordered[i] > ordered[i - 1];
+        if (!inOrder) Array.Sort(ordered);
+        rows = ordered;
+        return ctx.Amid(new RowSet(source, ordered));
+    }
+
+    // A window (prev, next, cumsum, rank, `last N`) in a formula, not within an aggregate of its own rows.
+    static bool WindowIn(Expr? e) => e switch
+    {
+        CallExpr { IsWindow: true } => true,
+        CallExpr { IsAggregate: true } => false,
+        CallExpr c => c.Args.Any(WindowIn),
+        UnaryExpr u => WindowIn(u.Operand),
+        BinaryExpr b => WindowIn(b.Left) || WindowIn(b.Right),
+        MemberExpr m => WindowIn(m.Of),
+        _ => false,
+    };
 
     Value OverRows(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {

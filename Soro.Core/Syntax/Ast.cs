@@ -464,9 +464,17 @@ public sealed class TableDecl(string name, Statement at)
     public bool ReadOnly { get; set; }
     public static readonly IReadOnlyList<string> Shades = ["gray", "blue", "green", "orange", "violet", "off"];
 
-    /// <summary>`hide A, B`: columns that are not shown. They are still there to calculate with.</summary>
+    /// <summary>
+    /// `hide A, B`: columns that are not shown. They are still there to calculate with. As many `hide` lines as there
+    /// are columns, each under the column it hides (`col 失敗 = …` then `hide 失敗`), or one for several.
+    /// </summary>
     public List<string> Hide { get; } = [];
-    public Statement? HideAt { get; set; }
+    /// <summary>The `hide` lines, each with the names it says.</summary>
+    public List<(Statement At, List<string> Names)> HideLines { get; } = [];
+    /// <summary>The last `hide` line.</summary>
+    public Statement? HideAt => HideLines.Count > 0 ? HideLines[^1].At : null;
+    /// <summary>The `hide` line that says this name (null: none, or a pattern hides it).</summary>
+    public Statement? HideLineOf(string name) => HideLines.FirstOrDefault(h => h.Names.Contains(name)).At;
     public List<CheckDecl> Checks { get; } = [];
     public List<RowDecl> Rows { get; } = [];
     public string? Note { get; set; }

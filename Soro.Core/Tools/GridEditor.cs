@@ -696,15 +696,17 @@ public static partial class GridEditor
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         int own = column.Decl is { } decl && wb.LineOf(decl.At) > wb.LineOf(t.Decl.At) ? wb.LineOf(decl.At) - 1 : -1;
         // (Its place among the columns shown or hidden is no use of it: it is taken out of those lines with it.)
-        int showAt = wb.LineOf(t.Decl.ShowAt) - 1, hideAt = wb.LineOf(t.Decl.HideAt) - 1;
-        var used = Mentions(wb, bookText, t, column).Where(m => m.Line != own && m.Line != showAt && m.Line != hideAt).Select(m => m.Line + 1).Distinct().ToList();
+        int showAt = wb.LineOf(t.Decl.ShowAt) - 1;
+        // (Every `hide` line that says it: one under each column, or one for several.)
+        var hides = t.Decl.HideLines.Where(h => h.Names.Contains(column.Name)).Select(h => (At: wb.LineOf(h.At) - 1, h.Names)).Where(h => h.At >= 0).ToList();
+        var used = Mentions(wb, bookText, t, column).Where(m => m.Line != own && m.Line != showAt && hides.All(h => h.At != m.Line)).Select(m => m.Line + 1).Distinct().ToList();
         if (used.Count > 0)
             return GridChange.Refuse($"'{column.Name}' is used in the book (line {string.Join(", ", used.Take(5))}{(used.Count > 5 ? ", …" : "")}): take it out of there first. Nothing was deleted.");
 
         var cuts = new List<LineCut>();
         var edits = new List<LineEdit>();
         if (own >= 0) cuts.Add(new LineCut(bookPath, own, own));
-        foreach (var (at, word, names) in new[] { (showAt, "show", t.Decl.Show), (hideAt, "hide", t.Decl.Hide) })
+        foreach (var (at, word, names) in hides.Select(h => (h.At, "hide", h.Names)).Prepend((showAt, "show", t.Decl.Show)))
         {
             if (at < 0 || !names.Contains(column.Name)) continue;
             var left = names.Where(n => n != column.Name).ToList();
@@ -798,13 +800,21 @@ public static partial class GridEditor
             string line = lines[wb.LineOf(t.Decl.ShowAt) - 1];
             return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
         }
-        if (wb.LineOf(t.Decl.HideAt) > 0 && t.Decl.Hide.Contains(column.Name))
+        // (Out of every `hide` line that says it: one under each column, or one for several.)
+        var hides = t.Decl.HideLines.Where(h => h.Names.Contains(column.Name) && wb.LineOf(h.At) > 0).ToList();
+        if (hides.Count > 0)
         {
-            var left = t.Decl.Hide.Where(n => n != column.Name).ToList();
-            if (left.Count == 0) return new GridChange(true, "", []) { Cuts = [new LineCut(bookPath, wb.LineOf(t.Decl.HideAt) - 1, wb.LineOf(t.Decl.HideAt) - 1)] };
-            string line = lines[wb.LineOf(t.Decl.HideAt) - 1];
-            int at = line.IndexOf("hide", StringComparison.Ordinal) + 4;
-            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.HideAt) - 1, at, line.Length, " " + string.Join(", ", left))]);
+            var cuts = new List<LineCut>();
+            var edits = new List<LineEdit>();
+            foreach (var (said, names) in hides)
+            {
+                int n = wb.LineOf(said) - 1;
+                var left = names.Where(name => name != column.Name).ToList();
+                if (left.Count == 0) { cuts.Add(new LineCut(bookPath, n, n)); continue; }
+                string line = lines[n];
+                edits.Add(new LineEdit(bookPath, n, line.IndexOf("hide", StringComparison.Ordinal) + 4, line.Length, " " + string.Join(", ", left)));
+            }
+            return new GridChange(true, "", edits) { Cuts = cuts };
         }
         return GridChange.Refuse($"'{t.Name}' hides '{column.Name}' by a pattern: change its `hide` or `show` line in the book.");
     }

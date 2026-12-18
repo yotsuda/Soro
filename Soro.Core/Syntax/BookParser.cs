@@ -1727,8 +1727,11 @@ public static partial class BookParser
                     return null;
 
                 case "hide":
-                    table.Hide.AddRange(NamesOrPatterns(rest));
-                    table.HideAt = s;
+                {
+                    List<string> hidden = [.. NamesOrPatterns(rest)];
+                    table.Hide.AddRange(hidden);
+                    table.HideLines.Add((s, hidden));
+                }
                     return null;
 
                 case "show":

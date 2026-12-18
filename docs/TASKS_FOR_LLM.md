@@ -260,7 +260,7 @@ table 全体 from designer, agent, auth, 実行
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
   (A table of its rows, when the rows themselves are looked at.) In a pivot of the table the column
   is read the same, `col 失敗数 = count(where 失敗)`. Such columns say true or false on every row
-  listed: `hide 失敗, GPU` under the table (one line for all of them) keeps them out of what it
+  listed: `hide 失敗` on the line under `col 失敗 = …` (a `hide` under each, so the two go together) keeps it out of what it
   shows, and out of what a table or a mark made of its rows shows; a formula reads them all the
   same. That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"`, none of
   several `内容 not has any ("Heartbeat", "timed out")` (not `… = false`). A condition written out twice, wherever in the
@@ -274,7 +274,8 @@ table 全体 from designer, agent, auth, 実行
   this row's" is `by`, after the conditions (`count(edge where 関数 = "Installing" by アプリID)`).
   What is gathered comes first, and what it is of: the rows, `count(studio where 不通)`; a value of
   each, by its column, `max(studio.時刻 where 不通)`, `countDistinct(studio.時刻.date where 不通)`;
-  the row whose column is the largest, by the table, `largest(沈黙 where サービス, 長さ)`.
+  the row whose column is the largest, by the table, `largest(沈黙 where サービス, 長さ)`; how far
+  apart they were, `median(next(studio.時刻) - studio.時刻 where 不通)` (`next` goes along the rows counted).
   (What a `pair` or a pivot is made of is its own: the `開始` and `終了` of `pair ジョブ from 実行` are
   columns of ジョブ, not of 実行, and a pivot's `rows 日 = 時刻.date` is a column of the pivot.)
 - By the day, the week, the month: `by 日 = 時刻.date`, `by 週 = 時刻.week`, `by 月 = 時刻.yearMonth`
@@ -442,6 +443,10 @@ pair ジョブ from 実行
   was running: empty, and `count(ジョブ at this.時刻) = 0`. A time, or a row (by its time). Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
   the row's number.
+- **The rows counted are placed by their time**: a row of a pair by when it began (its `開始`). So
+  `last(ジョブ before this.時刻)` is the last job begun before it, over or still running; the last one
+  over by then is `last(ジョブ where 終了 < this.時刻)`. (After `before`, `after`, `during`, the row a
+  time is said by is its whole span, as above.)
 - **`during ROW to next` does not tell whether a line was written while the row ran or after it
   ended**: it is the two together, from its start until the next begins. Where that matters (a
   failure "of a job that did not end"), write the two apart: `col 実行中の失敗 = first(designer where 内容

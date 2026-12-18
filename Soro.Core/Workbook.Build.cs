@@ -724,7 +724,7 @@ public sealed partial class Workbook
             // (Those a pivot calculates here for its `rows` are not: their name was written in the pivot. DESIGN.md §11.105.)
             if (shown.Count == 0) shown.AddRange(t.Columns.Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))));
             // What is hidden is taken from what would be shown: `show *` with `hide 原価`, or `hide` alone.
-            var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideAt)).ToHashSet();
+            var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideLineOf(name) ?? t.Decl.HideAt)).ToHashSet();
             if (hidden.Count > 0 && shown.All(hidden.Contains))
             {
                 Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideAt, t.Name);

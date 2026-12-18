@@ -1936,7 +1936,7 @@ public sealed partial class Workbook
                 first = places.MinBy(p => LineOf(p.At) + p.Inner);
                 // (With the `hide` line that keeps a column of true and false out of its lists: r69 added the column as told,
                 // and then had to know to hide it.)
-                string name = $"name the condition among the columns of '{table}', `col NAME = {where}` (with `hide NAME`: not shown, still read), and say `{table} where NAME`"
+                string name = $"name the condition among the columns of '{table}', `col NAME = {where}` and `hide NAME` on the line under it (not shown, still read), and say `{table} where NAME`"
                     + (alsoOf.GetValueOrDefault((table, where)) is { } made ? string.Concat(made.Select(m => $", `{m} where NAME` (its rows are of '{table}')")) : "")
                     + $"; in a pivot of '{table}', `where NAME` under it, `count(where NAME)`";
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "

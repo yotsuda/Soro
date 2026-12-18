@@ -72,7 +72,7 @@ public class FiftyNinthTimeTests
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("`app where 内容 has \"no license\"` is written out 2 times (lines 6, 7): a copy changed alone asks for other rows. '無免許行' (line 7) is those rows", said.Message);
-        Assert.Contains("`col NAME = 内容 has \"no license\"` (with `hide NAME`: not shown, still read), and say `app where NAME`; in a pivot of 'app', `where NAME` under it, `count(where NAME)`", said.Message);
+        Assert.Contains("`col NAME = 内容 has \"no license\"` and `hide NAME` on the line under it (not shown, still read), and say `app where NAME`; in a pivot of 'app', `where NAME` under it, `count(where NAME)`", said.Message);
         // The table has a column that is the condition: its name is said, of one copy too.
         var named = Calc(Beats(), App + "  col 免許なし = 内容 has \"no license\"\n" + daily);
         said = Assert.Single(named.Diagnostics, d => d.Code == "SR283");

@@ -42,7 +42,7 @@ public class SixtyEighthTimeTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("`app where 発信 = \"Svc\" and 内容 has \"beat\"` is written out 2 times (lines 4, 12)", said.Message);
-        Assert.Contains("`col NAME = 発信 = \"Svc\" and 内容 has \"beat\"` (with `hide NAME`: not shown, still read), and say `app where NAME`, `沈黙 where NAME` (its rows are of 'app')", said.Message);
+        Assert.Contains("`col NAME = 発信 = \"Svc\" and 内容 has \"beat\"` and `hide NAME` on the line under it (not shown, still read), and say `app where NAME`, `沈黙 where NAME` (its rows are of 'app')", said.Message);
         // Named once, as it says: nothing, and the same rows.
         var named = Calc(Beats(), App + "  col 拍 = 発信 = \"Svc\" and 内容 has \"beat\"\n  hide 拍\n"
             + Runs.Replace("where 発信 = \"Svc\" and 内容 has \"beat\"", "where 拍") + Silence + "mark 途絶 = largest(沈黙 where 拍, 長さ)\n");

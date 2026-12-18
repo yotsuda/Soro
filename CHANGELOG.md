@@ -24,6 +24,11 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[book]` **A window within an aggregate goes along the rows the aggregate counts** (DESIGN §11.316):
+  `median(next(robot.時刻) - robot.時刻 where 失敗)` is the time from one 失敗 to the next, as in a pivot and in a question.
+  *Answers change*: it went along every row of the table (from each 失敗 to the next line of any kind). Along every row
+  is a column, `col 次まで = next(時刻) - 時刻`. A `hide` line may stand under each column it hides (the preview shows one
+  again out of the line that says it), and an `old` not in the book is told where it nearly is.
 - `[query]` **An overview of a table of several sources keeps its claim of the source's own table** (DESIGN §11.315):
   `pivot 稼働 from robot` `where 発信 = "…"`, not `from 全体 where 元 = "robot" and 発信 = "…"`, where what the claim reads
   of those rows is robot's own columns. `max(T where C, 時刻)`, written as `largest(…)` is, is told the way it is written,

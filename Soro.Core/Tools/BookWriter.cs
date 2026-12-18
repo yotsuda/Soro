@@ -276,7 +276,7 @@ public static partial class BookWriter
                 if (old.Length == 0) { added.Add(replacement); continue; }
                 var found = new List<int>();
                 for (int at = before.IndexOf(old, StringComparison.Ordinal); at >= 0; at = before.IndexOf(old, at + old.Length, StringComparison.Ordinal)) found.Add(at);
-                if (found.Count == 0) return (null, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
+                if (found.Count == 0) return (null, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source." + Nearest(before, old));
                 // (`old: "check 起動はStudioから "` was found in the page's `{{ check 起動はStudioから }}` too. A line at the
                 // margin is found by its start as a block is; a name, everywhere it is said, by `rename`. Soro-Lab r70.)
                 if (found.Count > 1 && !edits[i].All) return (null, $"Nothing was written. Edit {i + 1}: `old` occurs {found.Count} times. Add a line around it so it occurs once, or set `all`. "
@@ -301,6 +301,36 @@ public static partial class BookWriter
             }
         }
         return (result, null);
+    }
+
+    // Where an `old` that is not in the book nearly is: its lines with other blanks at their start or end (the first may
+    // begin in the middle of a line, the last end in one), or its first line, and the line of the book it parts from.
+    // (r72 copied a line from its middle, without the two blanks before it, and the whole edit was refused with "not
+    // in the book": where it differed was looked for by hand. Soro-Lab r72, DESIGN.md §11.316.)
+    static string Nearest(string book, string old)
+    {
+        var lines = book.Split('\n');
+        var said = old.Split('\n').Select(l => l.Trim()).ToArray();
+        while (said.Length > 1 && said[^1].Length == 0) said = said[..^1];
+        while (said.Length > 1 && said[0].Length == 0) said = said[1..];
+        if (said.All(l => l.Length == 0)) return "";
+        bool Is(int n, int k) =>
+            said.Length == 1 ? lines[n].Contains(said[0], StringComparison.Ordinal)
+            : k == 0 ? lines[n].TrimEnd().EndsWith(said[0], StringComparison.Ordinal)
+            : k == said.Length - 1 ? lines[n].TrimStart().StartsWith(said[k], StringComparison.Ordinal)
+            : lines[n].Trim() == said[k];
+        var hits = Enumerable.Range(0, Math.Max(0, lines.Length - said.Length + 1)).Where(n => Enumerable.Range(0, said.Length).All(k => Is(n + k, k))).ToList();
+        if (hits.Count == 1)
+            return $" It is at line {hits[0] + 1} with other blanks at the start or end of {(said.Length > 1 ? "its lines" : "it")}: copy them as the book has them (`{lines[hits[0]].TrimEnd()}`).";
+        if (hits.Count > 1) return $" It is with other blanks at the start or end of its lines at lines {string.Join(", ", hits.Take(5).Select(h => h + 1))}.";
+        if (said.Length > 1 && Enumerable.Range(0, lines.Length).Where(n => Is(n, 0)).ToList() is [var first])
+        {
+            int k = 1;
+            while (k < said.Length && first + k < lines.Length && Is(first + k, k)) k++;
+            string theirs = first + k < lines.Length ? $" (`{lines[first + k].TrimEnd()}`)" : " (the book ends there)";
+            return $" Its first line is at line {first + 1}; its line {k + 1} is not the book's line {first + k + 1}{theirs}.";
+        }
+        return "";
     }
 
     // Whether a text of the book reads its files as the book kept does: every table of it that reads files is in that

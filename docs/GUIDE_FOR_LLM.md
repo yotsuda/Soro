@@ -751,7 +751,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   Within an aggregate of a pivot, or of a question grouped by `by`, a window is of the rows of the
   group, as in a table of those rows alone: `col 最長 = max(next(時刻) - 時刻)` under `rows 発信` is
   each writer's longest silence (the lines of the other writers between its own are not there). In
-  what a question shows, it is of the rows its `where` keeps.
+  what a question shows, it is of the rows its `where` keeps; in any aggregate, of the rows it counts.
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. A power of a unit is written
 with a digit or small, `m2` or `m²`, `m/s2` or `m/s²` (shown as m², m/s²): so no unit's name ends in a
