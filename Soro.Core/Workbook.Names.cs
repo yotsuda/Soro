@@ -243,6 +243,10 @@ public sealed partial class Workbook
         }
         if (untold || source == null) return null;
         if (Unsure(source)) { untold = true; return null; }
+        // (An aggregate of an aggregate of the very rows it goes over, `max(count())` of a group: the inner one is the
+        // same on every row, and the outer comes to it again. `秒間最大 = max(count())` by the day gave the day's count
+        // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
+        if (!row && SameRowsWrong(c, s.Formula) is { } again) return again;
 
         var inner = s.Inner(source, -1);
         if (NameWrong(arg, inner, ref untold) is { } inArg) return inArg;
@@ -271,6 +275,27 @@ public sealed partial class Workbook
             return Err("SR213", $"'{source.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(source)})");
         return null;
     }
+
+    // Within what an aggregate works on: an aggregate that goes over the same rows and comes to the same on each of
+    // them (no table of its own, no `by`, nothing of the row that asks). Null: none.
+    // (Said alike by Eval's Aggregate and by AggregateWrong.)
+    ErrorValue? SameRowsWrong(CallExpr c, Formula f) =>
+        c.IsWindow || OfTheSameRows(c.Arg) is not { } again ? null
+        : Err("SR216", $"`{f.Slice(again)}` in {c.Name}(…) is of all the rows {c.Name} goes over, the same on each of them, and {c.Name} of it comes to it again: an aggregate is not taken of an aggregate of the same rows. "
+            + "Of smaller groups (each second, each id), make them rows first: a pivot with `rows 秒 = floor(時刻, 1s)` and `col n = count()`, then `max(PIVOT.n)`; in a question, `… show n = count() by 秒 = floor(時刻, 1s) sort n desc top 1`");
+
+    CallExpr? OfTheSameRows(Expr? e) => e switch
+    {
+        CallExpr { IsAggregate: true, IsWindow: false, Name: not ("first" or "last"), By.Count: 0 } c
+            when (c.Arg == null || c.Arg is PathExpr { Segs: [NameSeg head, ..] } p && !_tables.ContainsKey(head.Name) && head.Name != This && !SaysThis(p))
+                && (c.Where == null || !SaysThis(c.Where)) && c.Args.Count == 0 => c,
+        CallExpr { IsAggregate: true } => null,
+        CallExpr c => c.Args.Select(OfTheSameRows).FirstOrDefault(found => found != null),
+        UnaryExpr u => OfTheSameRows(u.Operand),
+        BinaryExpr b => OfTheSameRows(b.Left) ?? OfTheSameRows(b.Right),
+        MemberExpr m => OfTheSameRows(m.Of),
+        _ => null,
+    };
 
     // The table an aggregate names with one of its columns, as QualifiedTable finds it.
     TableData? QualifiedHere(CallExpr call, Ctx s, ref bool untold)

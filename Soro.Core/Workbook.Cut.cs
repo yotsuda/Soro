@@ -526,8 +526,45 @@ public sealed partial class Workbook
             for (int r = 0; r < source.RowCount; r++)
                 if (GetCell(source, r, lost) is BoolValue { B: true } && alone++ == 0) first = r;
             if (alone == 0) continue;
-            Say(new Diagnostic("SR262", Severity.Info, $"{(alone == 1 ? "1 row" : $"{alone:#,0} rows")} of '{source.Name}' {(alone == 1 ? "ends" : "end")} what no row before {(alone == 1 ? "it" : "them")} began ({(alone == 1 ? "" : "the first ")}at {PlaceName(source, first) ?? RowLabel(source, first)}): {(alone == 1 ? "it is" : "they are")} in no row of '{t.Name}' (`end {endName} = {endWhen.Text}` with no `start` before{(t.Decl.PairBy.Count > 0 ? $", of the same {string.Join(", ", t.Decl.PairBy)}" : "")}: the file begins after it began, or what begins is written another way)", 0, t.Name), endAt);
+            string why = t.Decl.PairBy.Count == 0 && PairedBy(t, source, lost) is { } by
+                ? $"each of them has the {by} of a row that began before it, as when one thing begins several at once (processes, each by its id): `by {by}` under the pair takes each end to its own start"
+                : "the file begins after it began, or what begins is written another way";
+            Say(new Diagnostic("SR262", Severity.Info, $"{(alone == 1 ? "1 row" : $"{alone:#,0} rows")} of '{source.Name}' {(alone == 1 ? "ends" : "end")} what no row before {(alone == 1 ? "it" : "them")} began ({(alone == 1 ? "" : "the first ")}at {PlaceName(source, first) ?? RowLabel(source, first)}): {(alone == 1 ? "it is" : "they are")} in no row of '{t.Name}' (`end {endName} = {endWhen.Text}` with no `start` before{(t.Decl.PairBy.Count > 0 ? $", of the same {string.Join(", ", t.Decl.PairBy)}" : "")}: {why})", 0, t.Name), endAt);
         }
+    }
+
+    // Of a pair with no `by` some of whose ends come with nothing begun before them: a column of its source in which
+    // every such end has the value of a row that began before it, and the rows that begin have more than one value.
+    // (One launch of a game wrote three rows that begin, a process each with its id, and three that end: without `by`
+    // the first end closed the row, the other two were "alone", and the pair was begun by the one line only that game
+    // wrote. `by PID` pairs each with its own, and its end's exit code is its own. Soro-Lab r66, DESIGN.md §11.300.)
+    // Null: none such. The columns the book or the files name, not those a pair or a pivot has made.
+    string? PairedBy(TableData pair, TableData source, Column lost)
+    {
+        if (pair.Decl.PairStart is not var (startName, _, _)) return null;
+        if (source.Columns.FirstOrDefault(c => c.Decl is { } d && d.For == pair.Name && d.As == startName) is not { } began) return null;
+        var starts = new List<int>();
+        var alone = new List<int>();
+        for (int r = 0; r < source.RowCount; r++)
+        {
+            if (GetCell(source, r, began) is not (EmptyValue or ErrorValue)) starts.Add(r);
+            if (GetCell(source, r, lost) is BoolValue { B: true }) alone.Add(r);
+        }
+        if (starts.Count < 2 || alone.Count == 0) return null;
+        var time = TimeOf(source);
+        foreach (var c in source.Columns)
+        {
+            if (c.Decl?.For != null || ReferenceEquals(c, time) || ReferenceEquals(c, began) || ReferenceEquals(c, lost) || GridEditor.Unnamed(source, c)) continue;
+            var begun = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (int r in starts)
+                if (GetCell(source, r, c) is TextValue or NumberValue && Format(GetCell(source, r, c)).Trim() is { Length: > 0 } v) begun.TryAdd(v, r);
+            if (begun.Count < 2) continue;
+            bool every = true;
+            foreach (int r in alone)
+                if (GetCell(source, r, c) is not (TextValue or NumberValue) || !begun.TryGetValue(Format(GetCell(source, r, c)).Trim(), out int at) || at > r) { every = false; break; }
+            if (every) return c.Name;
+        }
+        return null;
     }
 
     // Whether the files of a table that reads several were written over the same hours, so that its rows, one file

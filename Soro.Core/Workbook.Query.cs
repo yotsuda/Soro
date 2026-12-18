@@ -881,6 +881,9 @@ public sealed partial class Workbook
         foreach (var (name, value) in trace)
             if (name != formula.Text) answer.AppendLine($"  {name} = {Seen(value, name, null)}");
         answer.Append($"  => {Result(result, formula.Text, null)}");
+        // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
+        if (result is not ErrorValue)
+            foreach (var note in SameMoments(formula)) answer.Append($"\n  ({note})");
         // (A name that is not there, a formula that cannot be read as the book reads it: not answered. An error of the
         // data, `#SR301` of a division by zero, is the answer.)
         if (result is ErrorValue { Code: var code } && (code.StartsWith("SR1", StringComparison.Ordinal) || code.StartsWith("SR2", StringComparison.Ordinal))) No("");
@@ -1847,6 +1850,38 @@ public sealed partial class Workbook
             }
             lock (_said) _said.Add((first.At, first.Inner, said));
         }
+    }
+
+    // An aggregate of a value, a mark, a check or a quote of a page that looks `after` (`before`) a row of a log, and
+    // leaves out the rows of the condition written at that row's very time: said where it is written. SR289, DESIGN.md
+    // §11.300 (Workbook.SameMoments).
+    void SaySameMoments()
+    {
+        void Tell(Formula f, Statement at, int inner)
+        {
+            foreach (var note in SameMoments(f))
+                lock (_said) _said.Add((at, inner, new Diagnostic("SR289", Severity.Info, note, 0)));
+        }
+        foreach (var v in Decl.Values) Tell(v.Formula, v.At, 0);
+        foreach (var c in Decl.Checks) Tell(c.Formula, c.At, 0);
+        foreach (var page in Decl.Pages)
+            foreach (var text in page.Texts)
+            {
+                bool block = false;
+                var lines = text.Text.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
+                    if (block || !lines[i].Contains("{{", StringComparison.Ordinal)) continue;
+                    foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                    {
+                        Formula f;
+                        try { f = ExprParser.Parse(Regex.Replace(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", ""), "\\s+show(\\s+\"[^\"]*\")?$", "")); }
+                        catch (SyntaxException) { continue; }
+                        Tell(f, text.At, 1 + i);
+                    }
+                }
+            }
     }
 
     // The same row of a table by its keys, the keys a formula (`大量行の日[在庫失敗の最初.時刻.date, "inventory"]`), written

@@ -10,6 +10,15 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-sixth reading of logs found** (DESIGN §11.300).
+  - **`after ROW` and `before ROW` of a line of a log say what they leave out**: the lines of the condition written
+    in that line's very second are neither before it nor after it, and a count `after 最初 within 30min` was short by
+    them with nothing said. SR289 (information) says how many and how to count them in (`around ROW before 0s after
+    30min`), at a value, a mark, a check or a page, and a question's answer says it too.
+  - **An end with nothing begun before it names the column that pairs it** (SR262): where each such end has the id of
+    a row that began before it (a launch that begins three processes and ends three), `by PID` under the pair.
+  - **An aggregate of an aggregate of the same rows is refused** (SR216): `max(count())` of a group came to the
+    group's count. The finding says how the most of smaller groups is written.
 - `[books]` **What a sixty-fifth reading of logs found** (DESIGN §11.299).
   - **`starts` and `ends` look letter for letter**: `終了コード starts "-1073"` finds the codes that begin so, and
     `状態 starts "5"` the 5xx. They took a number at their inner end as one of its own, as `has` does, and found none

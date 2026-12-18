@@ -3786,6 +3786,72 @@ public sealed partial class Workbook
         return "";
     }
 
+    // Of the aggregates of a formula that look `after MARK` or `before MARK`, MARK one row of a log (not of a pair or a
+    // pivot, which is a time of its own): the rows the rest of the condition keeps that were written at the very time of
+    // that row (its second, where the log writes no finer). They are neither before it nor after it (§11.275: `before`,
+    // `at`, `after` share the time out), and a count `after 最初の在庫失敗 within 30min` left out the 91 lines written in
+    // the second the first one was, which the sentence beside it counted. Three trials came on it, each by two numbers
+    // that did not agree (Soro-Lab r62, r64, r66; DESIGN.md §11.300). What is said, one for each such aggregate; nothing
+    // where there are none.
+    internal IEnumerable<string> SameMoments(Formula f)
+    {
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        static IEnumerable<CallExpr> Aggregates(Expr? e) => e switch
+        {
+            CallExpr { IsAggregate: true } c => new[] { c }.Concat(Aggregates(c.Arg)).Concat(c.Args.SelectMany(Aggregates)),
+            CallExpr c => c.Args.SelectMany(Aggregates),
+            UnaryExpr u => Aggregates(u.Operand),
+            BinaryExpr b => Aggregates(b.Left).Concat(Aggregates(b.Right)),
+            MemberExpr m => Aggregates(m.Of),
+            _ => [],
+        };
+        static string Said(Formula of, Expr e) => Regex.Replace(of.Slice(e), @"\s+", " ").Trim();
+        var ctx = new Ctx(null, 0, null, f, null);
+        var told = new List<string>();
+        foreach (var agg in Aggregates(f.Root))
+        {
+            if (agg is not { Arg: PathExpr { Segs: [NameSeg among, ..] }, Where: not null, By.Count: 0 } || !_tables.TryGetValue(among.Name, out var looked)) continue;
+            var conditions = Each(agg.Where).ToList();
+            foreach (var said in conditions.OfType<CallExpr>())
+            {
+                if (said is not { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } || SaysThis(than)) continue;
+                if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
+                if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
+                var rest = conditions.Where(c => !ReferenceEquals(c, said)).ToList();
+                if (rest.Any(SaysThis)) continue;
+                string kept = string.Join(" and ", rest.Select(c => $"({Said(f, c)})")), name = Said(f, than);
+                Formula atIt;
+                try { atIt = ExprParser.Parse(kept.Length == 0 ? $"count({among.Name} at {name})" : $"count({among.Name} where {kept} at {name})"); }
+                catch (SyntaxException) { continue; }
+                if (Eval(atIt.Root, new Ctx(null, 0, null, atIt, null)) is not NumberValue { N: var n }) continue;
+                // (The row itself, where it is one of those the condition keeps: it is at its own time, and was not meant.)
+                if (mark.Table == looked.Name)
+                {
+                    bool itself = kept.Length == 0;
+                    if (!itself)
+                    {
+                        try
+                        {
+                            var keeps = ExprParser.Parse(kept);
+                            itself = Eval(keeps.Root, RowCtx(looked, mark.Row, keeps, null)) is BoolValue { B: true };
+                        }
+                        catch (SyntaxException) { continue; }
+                    }
+                    if (itself) n--;
+                }
+                if (n <= 0) continue;
+                string at = then.ToString(then.Millisecond > 0 ? "yyyy-MM-dd HH:mm:ss.fff" : "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                string within = said.Args is [_, var span] ? Said(f, span) : "";
+                string with = within.Length == 0
+                    ? $"they are `at {name}`: `{(kept.Length == 0 ? $"count({among.Name} at {name})" : $"count({among.Name} where {kept} at {name})")}` counts them"
+                    : said.Name == "after" ? $"to count them in, `around {name} before 0s after {within}`" : $"to count them in, `around {name} before {within} after 0s`";
+                told.Add($"`{Said(f, agg)}` leaves out {n:#,0} {(n == 1 ? "row" : "rows")} of '{looked.Name}'{(kept.Length == 0 ? "" : $" that {string.Join(" and ", rest.Select(c => $"`{Said(f, c)}`"))} keeps")}, written at the same time as '{name}' ({at}): "
+                    + $"{(n == 1 ? "it is" : "they are")} neither before it nor after it; {with}");
+            }
+        }
+        return told;
+    }
+
     // The first row a count counted: `at Robot.log:75117 (Application is shutting down...)`, by its place and the
     // longest of its texts that is of words (its first line; what a row of a log says: an id of a trace is longer and
     // has no space in it), or `row "A-3"` by its key. Null: no row. (Read inside the check: what it reads is noted
@@ -4526,6 +4592,8 @@ public sealed partial class Workbook
         // nothing of the row asking is read there. The rows like it are `by`; held against it, an aggregate. §11.257.)
         if (window && ReadsAsking(call))
             return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+        // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
+        if (SameRowsWrong(call, ctx.Formula) is { } again) return again;
         // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).
         TableData? counted = null;
         if (CountedTable(call, ctx) is { } named) (counted, call) = (named, call with { Arg = null });

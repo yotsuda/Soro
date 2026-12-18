@@ -409,6 +409,12 @@ pair ジョブ from 実行
 - Not ended: `ジョブ where 終了 is empty`. The name of an end is its row, as of a silence: where a job
   ended is `終了.at`, what that line said `終了.message` (no column added for them). The rest is in
   "Logs: lines that took long", 2.
+- **One thing that begins several at once** (a launch writes a line for each process it starts, each
+  with its id, and a line as each ends): `by` that id (`col PID = match(内容, "PID (\d+)")`, `by PID`),
+  a row for each process, and each end's own line is `終了.終了コード`. Without `by`, the first end closes
+  the row and the others are "alone" (SR262 then names the column). Which of them is the program
+  itself is a condition of its start, `mark 本体 = プロセス where 開始.内容 has ".exe" and 開始.内容 not
+  has "--attach"`.
 - **The lines of one of them, by its key**: `by`, in a column of the pair (or wherever a row of it
   asks): `col アプリ = first(実行 where program is not empty by jobId).program`,
   `count(ジョブ where 終了 is empty and any(実行 where program has "hangprobe" by jobId))`.
@@ -448,7 +454,13 @@ pair ジョブ from 実行
   ROW.開始`), so "after the service stopped" is `count(agent where … after first(稼働 at 停止)) = 0`,
   the run the line 停止 is in, with no counting of how many lines the stopping wrote; one that did
   not end lasts until the next of its `by` begins, and with none after it nothing is `after` it. An
-  `or` beside them is written in brackets, `where (A or B) after 印`.
+  `or` beside them is written in brackets, `where (A or B) after 印`. `after ROW` of a line of a log
+  leaves out the lines of its very second (they are `at ROW`, neither before nor after): "from it, for
+  30 minutes" is `around ROW before 0s after 30min`; SR289 says how many were left out.
+- **The start of the burst a line is in** (the first of the disconnections before a failure, not the
+  last): the rows of the kind as a mark, and the last start of a run among them before it, `mark 切断系
+  = 全体 where 切断 or 接続失敗`, `mark 騒ぎの始まり = last(切断系 where runStart(時刻 gap usual) before
+  最初の失敗)` (no window guessed; `runStart` over the mark's own rows).
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a
   state or an event's name: the words of a message are of the language of the machine.
 - Then look at every source about each: `全体 around 終わらない.開始 before 10s after 3min`. **And the
@@ -636,7 +648,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    - It shows `by`, the two times and its `col`s; the other columns of the row that begins are there
      (`show 開始, 所要, 内容`, `show *`, `where 発信 = "Svc"`). `where`, `sort`, `top`, `check`, `warn`,
      `mark` under it as under a table. Without `by`: one thing at a time, the next row that ends.
-   - An end with nothing begun before it (the file begins in the middle) is in no row: SR262 counts them.
+   - An end with nothing begun before it (the file begins in the middle) is in no row: SR262 counts them, and names the column that pairs them where one does (`by PID`).
    - what came next after each of them: `col 次 = first(全体 where 重さ >= "Error" after this.開始).at`; the
      rows about them, of any table: `全体 around 要求ごと.開始 within 30s`. Not their times typed. In a
      page the same, quoted: `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}`.

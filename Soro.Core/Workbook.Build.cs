@@ -763,6 +763,7 @@ public sealed partial class Workbook
         SayTypedTimes();
         SayConditionsAgain();
         SayRowsAgain();
+        SaySameMoments();
         SayRowsAskedTwice();
         SayOutOfOrder(); SayPairs();
 
