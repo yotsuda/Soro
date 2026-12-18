@@ -423,6 +423,7 @@
   - **読めなくなる本・答えが変わる本**: 無い。所見 SR283（情報）が増える（r61 の本に 1 件）。
   - **確かめたこと**: 全テスト 2,061 件が Debug（名前の見張りつき）と Release で通った（`SixtyFirstTimeTests` 2 件、`ReviewOf1217Tests` に 2 件、`FiftyNinthTimeTests` に 1 件。見本のテストは git が追う本だけになり、その分減った）。実物のログ（CLI、Debug）: r61 の本に SR283 が 1 件、`沈黙 where サービス` に直した写しは所見なしで印は同じ行、`around` の注に中身。
   - **見ていないもの**: ランダム編集（増分の作りは触っていない: 所見が条件の列を引く所と、問いの答えの注だけ。**次は 349 から**のまま）、e2e・`Check-Xlsx`（拡張にも書き出しの式にも触っていない）、MCP 経由（CLI で通した）、`Equivalence.Shipped` の CI での動き（Linux・macOS の git。聞けなければ全部の見本を見る作りで、CI の checkout に未追跡の本は無い）。
+  - **その後（同じセッション、利用者の依頼）**: `samples/budget/actual.soro`・`actual-pivot.soro`・`actual-pivot3.soro` を今の書き方に直して（`cols 月` → `across 月`、`actual-pivot3` は `total 計`）コミットした。3 冊とも git が追う見本になり、見本のテストが見る。未追跡で残る利用者のものは `samples/fixed/stock-2.soro`、`samples/scenarios/ほえほえデータ.csv` と `samples/scenarios/work.soro` の変更。
   - **次の候補**: 新しい試用（r62）で、SR283 が対の行の条件に出て直されるか（出すぎないか）、「起動」に `pair … end next` と check が付くか。手引きの長さ。
 
 - **計測データの試用（Lab の `kits/measure`、r44・r45。DESIGN §11.184）の指摘は全部済み**（F0024 §11.185、F0039 §11.187、F0026 §11.188、F0027・F0040 §11.190、F0028 §11.201、F0029 §11.202、F0031 §11.204、F0033〜F0038 ほか）。日付が下に並ぶ線の穴は §11.241 で埋めた（時の場所に描く）。型は今も単位を換算しない（SR302 が `in` を言う）。

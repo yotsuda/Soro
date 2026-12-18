@@ -1,0 +1,14 @@
+// actual.csv のピボット。Soro が列の中身から選んだもの（行: 科目、列: 月、値: 金額 の合計）。
+// ここから変えていく: `rows`・`across`・`cell` を書き換えると、別の集計になる。プレビューは打つそばから変わる。
+book actual
+
+table データ from actual.csv
+  col 月 = 日付.yearMonth
+
+pivot 集計 from データ
+  rows 科目
+  across 月
+  cell max(金額)
+  col 計 = max(金額)
+  total 計
+
