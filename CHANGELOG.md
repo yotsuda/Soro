@@ -10,6 +10,16 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` Three things random edits found (DESIGN §11.302).
+  - A pivot that could not be made, made in the next version (of no rows), had the names of its formulas looked for
+    again: the book calculated from the one before said nothing of a name its source has (SR208), where the book opened
+    anew did.
+  - A column that a pair or a pivot has a table calculate for it, by a name the book does not write
+    (`spans_ended_alone`), is no key (SR205): a table made from that one was given a key of no column, and a book with
+    a page threw.
+  - A cell worked out while the column of times of its table was looked for no longer keeps that the table was read
+    before it was made (SR215): the first row of a table sorted by its own column said so, the others that it had no
+    column of times.
 - `[books]` **What a sixty-seventh reading of logs found** (DESIGN §11.301).
   - **A text with a quote in it stands between backquotes, as the log writes it**: `` find(内容, `process ""{パス}"`) ``.
     A quote written twice inside quotes (`"Started """`) is no longer read: it is refused, with the text between

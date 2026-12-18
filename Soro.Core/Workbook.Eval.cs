@@ -4323,6 +4323,8 @@ public sealed partial class Workbook
     {
         NotAhead();
         if (_making is { } making) making.Loose = true;
+        // (Met while a column of times is looked for: so only meanwhile, and the cell is not kept. See t_foundMeanwhile.)
+        if (FindingTime) t_foundMeanwhile++;
         return UnmadeSaid(t);
     }
 

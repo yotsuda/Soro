@@ -2572,6 +2572,10 @@ public sealed partial class Workbook
         foreach (var name in t.Decl.Keys)
         {
             var c = t.Find(name);
+            // (Not one a pair or a pivot has the table calculate for it, by a name nobody writes, ColDecl.As: a table made
+            // from this one does not carry it, and its key came to a column of none, which a page's findings read, and
+            // threw. Random edits, run 363. DESIGN.md §11.302.)
+            if (c?.Decl is { } made && t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, made))) c = null;
             if (c == null) Error("SR205", $"'{t.Name}' has no column '{name}' to be its key (columns: {ColumnNames(t)})", t.Decl.At, t.Name);
             else t.Keys.Add(c);
         }

@@ -122,6 +122,23 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_pivot_that_could_not_be_made_and_is_made_now_has_the_names_of_its_formulas_looked_for_again()
+    {
+        // (Random edits, run 366 of pl.soro: the file's two columns of one name, its pivot not made, and the next version
+        // of no rows. Nothing could be told of `g - c` while the pivot was not made, and that was kept: the book made on
+        // said nothing of 'c', where the book opened anew says it is the source's. DESIGN.md §11.302.)
+        var dir = TestDirs.New();
+        const string book = "table t from t.csv\n\npivot p from t\n  rows m\n  across k\n  cell sum(v)\n  col g = a - b\n  col h = g - c\n";
+        var csv = Path.Combine(dir, "t.csv");
+        File.WriteAllText(csv, "m,k,v,v\n1,a,1,1\n");
+        var before = new Workbook(book, dir);
+        File.WriteAllText(csv, "m,k,v,c\n");
+        var fresh = new Workbook(book, dir);
+        Assert.Contains(fresh.Diagnostics, d => d.Code == "SR208");
+        Equivalence.Same(fresh, new Workbook(book, dir, previous: before), "the pivot made now");
+    }
+
+    [Fact]
     public void After_a_cell_is_typed_the_rows_far_from_it_are_the_cells_calculated_before()
     {
         var desk = new Desk(Csv(5000));

@@ -87,7 +87,10 @@ public sealed partial class Workbook
     // none). Of a table not made yet, nothing can be told.
     Column? Named(TableData t, string name, ref bool untold)
     {
-        if (Unsure(t)) untold = true;
+        // (That nothing could be told is so of this table as it is now: its rows are noted, or, of none, the unit is not
+        // kept. A pivot that could not be made, made in the next version, was not looked at again: the column that read
+        // `粗利 - 販管費` went on saying nothing of '販管費', where the book opened anew said it was the source's. §11.302.)
+        if (Unsure(t)) { untold = true; Note(t.Rows); }
         var column = t.Find(name);
         if (column != null) HasColumn(t, name);
         return column;
