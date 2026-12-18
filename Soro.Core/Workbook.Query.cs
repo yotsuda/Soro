@@ -445,7 +445,8 @@ public sealed partial class Workbook
             // (`ジョブ.開始 where 終了 is empty`, `(ジョブ where 終了 is empty).開始`: the rows of that table a condition keeps.
             // "What did not end" was asked of a pair at once, and the times were typed by hand. DESIGN.md §11.140.)
             if (MomentOf(whole, out said) is not var (part, narrowing)) return null;
-            part = part.TrimStart('(').TrimEnd(')').Trim();
+            // (Brackets about the whole of it, not the one that closes `first(app)`: that was read as `first(app`, "no time".)
+            while (part.Length > 1 && part[0] == '(' && part[^1] == ')' && Balanced(part[1..^1])) part = part[1..^1].Trim();
             if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } of && FindTable(of.Groups[1].Value) is { } other && other.Find(of.Groups[2].Value) is { } column)
             {
                 AllCellsOf(other, column);
@@ -464,11 +465,22 @@ public sealed partial class Workbook
                 said = $"the row at {written} has no time to look about";
                 return null;
             }
+            // (The rows of a mark of rows, `around 落ち within 1min`, or of any table by its name: each a moment, as a
+            // column of times of theirs. Soro-Lab r64, DESIGN.md §11.298.)
+            if (Lexer.IsName(part) && FindTable(part) is { } rowsOf && rowsOf.Groups == null)
+            {
+                if (TimeColumn(rowsOf) is not { } theirs) { said = $"'{part}' has no column of times to be moments of"; return null; }
+                AllCellsOf(rowsOf, theirs);
+                moments.AddRange(Listed(rowsOf).Select(r => GetCell(rowsOf, r, theirs)).OfType<DateTimeValue>().Select(v => v.T));
+                continue;
+            }
             // (A moment that is none, `途絶.後` of a mark that found no row: no moment, and no rows about it. It was "no
             // time: write a time as a formula does", of a time written as one, in a case whose log held no such row.)
             var moment = Evaluate(part);
             if (moment is DateTimeValue { T: var at }) { moments.Add(at); continue; }
             if (moment is EmptyValue) continue;
+            // (A row, `around first(app where …) within 10s`, as an aggregate's `around` takes it: its time.)
+            if (moment is RowValue found && Of(found) is var foundIn && TimeOf(foundIn) is { } when && Moment(Read(foundIn, found.Row, when)) is { } itsTime) { moments.Add(itsTime); continue; }
             // (A row by its name, `around 再起動 within 30s` of a mark: its time, as `after 再起動` and an aggregate's
             // `around 再起動` take it. Here alone it was "no time". DESIGN.md §11.293.)
             if (Lexer.IsName(part) && Evaluate(part + ".time") is DateTimeValue { T: var ofRow }) { moments.Add(ofRow); continue; }
@@ -502,6 +514,21 @@ public sealed partial class Workbook
             return null;
         }
         return (whole, null);
+    }
+
+    // Whether every bracket a text opens it closes, and none it closes before it opens (outside quotes).
+    static bool Balanced(string text)
+    {
+        int depth = 0;
+        bool quoted = false;
+        foreach (char ch in text)
+        {
+            if (ch == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (ch is '(' or '[') depth++;
+            else if (ch is ')' or ']' && --depth < 0) return false;
+        }
+        return depth == 0;
     }
 
     // `… around … within 30s where 元 != "uia"`: the condition written after the window, for it to be said where it goes.
@@ -1739,7 +1766,7 @@ public sealed partial class Workbook
         {
             // (What an aggregate that names no table is of: the table's own rows; in a pivot, its source's, where the
             // pivot keeps all of them.)
-            string? own = d.IsPivot ? d.Where == null ? d.SourceTable : null : d.IsCompare ? null : d.Name;
+            string? own = d.IsPivot ? d.Where == null && d.Around == null ? d.SourceTable : null : d.IsCompare ? null : d.Name;
             foreach (var c in d.Cols.Where(c => c.For == null && c.ByPart == null && c.Formula != null))
             {
                 Look(c.Formula, c.At, own, d);
@@ -1749,7 +1776,7 @@ public sealed partial class Workbook
             foreach (var c in d.Checks) Look(c.Formula, c.At, d.IsPivot ? null : own, d);
             foreach (var m in d.Marks) if (m.Condition is { } starred && !d.IsPivot && ConditionWritten(starred.Text) is { } condition) Add((d.Name, condition), m.At, 0, d);
             // (The rows of another table a condition keeps, as a table or a mark of them: `mark 切断 = robot where …`.)
-            if (d is { Where: { } keeps, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && source.Groups == null && !source.Decl.IsCompare
+            if (d is { Where: { } keeps, Around: null, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && source.Groups == null && !source.Decl.IsCompare
                 && ConditionWritten(keeps.Text) is { } rows)
             {
                 Add((from, rows), d.At, 0, null);
@@ -1818,6 +1845,76 @@ public sealed partial class Workbook
                         ? $"'{rows.Name}' (line {LineOf(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`, in a page `{{{{ {rows.Name} show A, B }}}}`); where a column of a pivot counts them, {name}"
                         : char.ToUpperInvariant(name[0]) + name[1..]), 0);
             }
+            lock (_said) _said.Add((first.At, first.Inner, said));
+        }
+    }
+
+    // The same row of a table by its keys, the keys a formula (`大量行の日[在庫失敗の最初.時刻.date, "inventory"]`), written
+    // out again at the margin, in a check, in a page: as a condition written out again (SR283), a copy changed alone
+    // reads another row. Named once (`mark 嵐 = 大量行の日[…]`), `嵐.件数`, `嵐.最初` cannot. Keys that are written values
+    // alone (`予算["設計"]`) are the row's name already. Two copies on one line (`from … to …` of a sentence) are read
+    // together, and not told. Soro-Lab r64, DESIGN.md §11.298. SR287.
+    void SayRowsAgain()
+    {
+        var written = new Dictionary<string, List<(Statement At, int Inner)>>(StringComparer.Ordinal);
+        var named = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Walk(Expr? e, Formula f, Action<string> found)
+        {
+            switch (e)
+            {
+                case PathExpr { Segs: [NameSeg { Name: var table }, IndexSeg { Keys: var keys }, ..] } when _tables.ContainsKey(table)
+                        && keys.Any(k => k is not (NumberLit or TextLit or DateLit or DateTimeLit or MonthLit or BoolLit)):
+                    found($"{table}[{string.Join(", ", keys.Select(k => Regex.Replace(f.Slice(k), @"\s+", " ").Trim()))}]");
+                    foreach (var k in keys) Walk(k, f, found);
+                    break;
+                case PathExpr p: foreach (var seg in p.Segs) if (seg is IndexSeg ix) foreach (var k in ix.Keys) Walk(k, f, found); break;
+                case UnaryExpr u: Walk(u.Operand, f, found); break;
+                case MemberExpr m: Walk(m.Of, f, found); break;
+                case BinaryExpr b: Walk(b.Left, f, found); Walk(b.Right, f, found); break;
+                case CallExpr c: foreach (var a in c.Args) Walk(a, f, found); Walk(c.Arg, f, found); Walk(c.Where, f, found); break;
+            }
+        }
+        void Add(string row, Statement at, int inner)
+        {
+            if (!written.TryGetValue(row, out var places)) written[row] = places = [];
+            places.Add((at, inner));
+        }
+        foreach (var v in Decl.Values)
+        {
+            // (A mark that is that very row is its name: `mark 嵐 = 大量行の日[…]`.)
+            if (v.OfMark && v.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg] }) Walk(v.Formula.Root, v.Formula, row => named.TryAdd(row, v.Name));
+            else Walk(v.Formula.Root, v.Formula, row => Add(row, v.At, 0));
+        }
+        foreach (var c in Decl.Checks) Walk(c.Formula.Root, c.Formula, row => Add(row, c.At, 0));
+        foreach (var page in Decl.Pages)
+            foreach (var text in page.Texts)
+            {
+                bool block = false;
+                var lines = text.Text.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
+                    if (block || !lines[i].Contains('[')) continue;
+                    foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                    {
+                        Formula f;
+                        try { f = ExprParser.Parse(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", "")); }
+                        catch (SyntaxException) { continue; }
+                        Walk(f.Root, f, row => Add(row, text.At, 1 + i));
+                    }
+                }
+            }
+        int told = 0;
+        foreach (var (row, places) in written.OrderBy(w => w.Value.Min(p => LineOf(p.At) + p.Inner)))
+        {
+            var at = places.Select(p => LineOf(p.At) + p.Inner).Distinct().Order().ToList();
+            if (places.Count < 2 || places.Count < 3 && at.Count < 2 || told++ >= 6) continue;
+            var first = places.MinBy(p => LineOf(p.At) + p.Inner);
+            string where = $"{(at.Count == 1 ? "line" : "lines")} {string.Join(", ", at.Take(MostLinesSaid))}{(at.Count > MostLinesSaid ? $" and {at.Count - MostLinesSaid} more" : "")}";
+            string table = row[..row.IndexOf('[')];
+            var said = new Diagnostic("SR287", Severity.Info, $"`{row}` is written out {places.Count} times ({where}): a copy changed alone reads another row. "
+                + (named.TryGetValue(row, out var name) ? $"'{name}' is that row: say it by that name, `{name}.COLUMN`"
+                    : $"Name the row once, `mark NAME = {row}` at the margin, and say `NAME.COLUMN` (a row of '{table}' by a name is starred where it stands)"), 0);
             lock (_said) _said.Add((first.At, first.Inner, said));
         }
     }
@@ -2624,22 +2721,13 @@ public sealed partial class Workbook
         if (top == null && shown < results.Count) sb.AppendLine($"  … {results.Count - shown:#,0} more groups");
         Mistakes(sb, results.Take(shown).SelectMany(r => r.Values.Select((v, i) => (columns[i].Name, string.Join(", ", r.Keys.Select((k, at) => masked.Contains(keyed[at].Formula.Text) ? Masked : Cell(k))), v))));
         // (The same, as a pivot of the book: to keep what the question found, written as the book writes it. DESIGN.md §11.105.)
-        // (Of the rows about moments: a pivot has no `around`, and takes them by the times, as a condition.)
-        // (Now a table of those rows, with `around` under it as the question says it, and a pivot of that table: the
-        // times were written out as a `where`, typed times that do not follow the data. DESIGN.md §11.143.)
-        string from = table.Name;
-        if (aboutSaid != null)
-        {
-            from = $"{table.Name}_around";
-            sb.AppendLine("In the book, as a table of the rows about the moments and a pivot of it:");
-            sb.AppendLine($"  table {from} from {table.Name}");
-            if (condition.Length > 0) sb.AppendLine($"    where {condition}");
-            sb.AppendLine($"    {aboutSaid.Trim()}");
-        }
-        else sb.AppendLine("In the book, as a pivot:");
+        // (Of the rows about moments: the pivot's `where` ends with the `around` as the question says it, as any `where`
+        // may. It was a table of those rows with `around` a line under it, and a pivot of that table: a pivot's `where`
+        // had no `around`. DESIGN.md §11.143, §11.298.)
+        sb.AppendLine("In the book, as a pivot:");
         string pivot = named ?? $"{table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}";
-        sb.AppendLine($"  pivot {pivot} from {from}");
-        if (aboutSaid == null && condition.Length > 0) sb.AppendLine($"    where {condition}");
+        sb.AppendLine($"  pivot {pivot} from {table.Name}");
+        if ($"{condition} {aboutSaid?.Trim()}".Trim() is { Length: > 0 } narrowing) sb.AppendLine($"    where {narrowing}");
         // (A key named other than it is written, `実行.jobId` as jobId: by its name, `rows jobId = 実行.jobId`.)
         // (Runs the question gave no name: none in the pivot either, where they tell the rows apart and are no column.)
         sb.AppendLine($"    rows {string.Join(", ", keyed.Select((k, i) => k.Name == k.Formula.Text.Trim() ? k.Name

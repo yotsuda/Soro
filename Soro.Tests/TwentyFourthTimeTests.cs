@@ -41,17 +41,22 @@ public class TwentyFourthTimeTests
     public void A_table_keeps_the_rows_about_moments_and_a_question_gives_that_table_to_copy()
     {
         // (A question of the rows about moments gave a pivot with the times written out: typed times, which SR260 warns of.)
-        var wb = Calc("table 終わらない from ジョブ\n  where 終了 is empty\ntable 周り from app\n  where 重さ != \"INFO\"\n  around 終わらない.開始 before 0s after 2s\npivot 周りの重さ from 周り\n  rows 重さ\n  col n = count()\n"
-            + "table 前後 from app\n  around (ジョブ where 終了 is not empty).開始, 2026-12-01 10:10:24 within 1s\n  top 1\n");
+        var wb = Calc("table 終わらない from ジョブ\n  where 終了 is empty\ntable 周り from app\n  where 重さ != \"INFO\" around 終わらない.開始 before 0s after 2s\npivot 周りの重さ from 周り\n  rows 重さ\n  col n = count()\n"
+            + "table 前後 from app\n  where around (ジョブ where 終了 is not empty).開始, 2026-12-01 10:10:24 within 1s\n  top 1\n"
+            // (Of a pivot and of a mark of rows too, and the rows of a mark as the moments. DESIGN.md §11.298.)
+            + "pivot 直接 from app\n  where 重さ != \"INFO\" around 終わらない.開始 before 0s after 2s\n  rows 重さ\n  col n = count()\n"
+            + "mark 始まり = ジョブ where 終了 is empty\nmark 近く = app where 重さ != \"INFO\" around 始まり before 0s after 2s\n");
         NoErrors(wb);
         Assert.Equal(["Completed timed out 'C:\\x\\b.dll'"], Column(wb, "周り", "内容"));
         Assert.Equal(["1"], Column(wb, "周りの重さ", "n"));
         Assert.Equal(["job a start"], Column(wb, "前後", "内容"));
+        Assert.Equal(["1"], Column(wb, "直接", "n"));
+        Assert.Equal(["Completed timed out 'C:\\x\\b.dll'"], Column(wb, "近く", "内容"));
         var asked = Asked(wb, "app show n = count() by 重さ around 終わらない.開始 before 0s after 2s");
-        Assert.Contains("In the book, as a table of the rows about the moments and a pivot of it:\n  table app_around from app\n    around 終わらない.開始 before 0s after 2s\n  pivot app_by_重さ from app_around\n    rows 重さ", asked);
+        Assert.Contains("In the book, as a pivot:\n  pivot app_by_重さ from app\n    where around 終わらない.開始 before 0s after 2s\n    rows 重さ", asked);
         Assert.DoesNotContain("時刻 >=", asked);
         // What is wrong with it is said at its line.
-        var wrong = Calc("table 周り from app\n  around 終わらない.開始\n");
+        var wrong = Calc("table 周り from app\n  where around 終わらない.開始\n");
         Assert.Contains(wrong.Diagnostics, d => d.Code == "SR233" && d.Line == 10 && d.Message.Contains("`around 終わらない.開始` cannot be told"));
     }
 

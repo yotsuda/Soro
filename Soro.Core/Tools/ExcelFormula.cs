@@ -502,6 +502,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             // `長さ in m`: so many times the number, by what its unit is.
             case CallExpr { Name: "in", Args: [var of, TextLit to] }:
             {
+                // (`in %`: the same number, a percentage only in how it is shown.)
+                if (to.Value == "%") return Expr(of, s);
                 Unit.TryParse(to.Value, out var target);
                 var (kind, per) = TimeOf(of, s);
                 string number = Expr(of, s);

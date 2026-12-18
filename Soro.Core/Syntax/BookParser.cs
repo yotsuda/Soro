@@ -136,7 +136,7 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "start", "find", "end", "level"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "start", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
     internal static readonly string[] CompareWords = ["except", "same", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note"];
@@ -1034,8 +1034,7 @@ public static partial class BookParser
                     if (MarkedRows().Match(rest) is { Success: true } kept && kept.Groups[1].Value != "at")
                     {
                         var rows = new TableDecl(RequireName(kept.Groups[1].Value), s) { SourceTable = RequireName(kept.Groups[2].Value), OfMark = true };
-                        rows.Where = s.Read("formula", () => ExprParser.Parse(kept.Groups[3].Value.Trim()));
-                        rows.WhereLines.Add(s);
+                        Narrow(rows, kept.Groups[3].Value.Trim(), s);
                         rows.Shape.Add(s);
                         book.Tables.Add(rows);
                         return null;
@@ -1304,13 +1303,6 @@ public static partial class BookParser
                 }
                 if (!PairWords.Contains(keyword)) throw new SyntaxException($"'{keyword}' does not stand under pair ({string.Join(", ", PairWords)}). {how}");
             }
-            else if (keyword == "around" && !table.IsPivot)
-            {
-                if (table.Around != null) throw new SyntaxException("`around` is said once for a table: several moments with commas between, `around A.時刻, B.時刻 within 30s`");
-                if (rest.Length == 0) throw new SyntaxException("write: around MOMENTS within 30s (the moments: times, or a column of times of a table, `終わらない.開始`; then `within 30s`, or `before 10s after 3min`)");
-                table.Around = (rest, s);
-                return null;
-            }
             else if (keyword == "time" && !table.IsPivot)
             {
                 // `time COLUMN` under a table: the column its rows are in time by (`around`, `after`, `.time` of a row).
@@ -1474,10 +1466,7 @@ public static partial class BookParser
                     // Each `where` narrows the rows more: the rows to take on one line, those to leave out on the next, and
                     // no brackets to forget between them (as `mark`, a line each; DESIGN.md §11.112). One condition is
                     // read of them, each in brackets, said at the first.
-                    var condition = s.Read("formula", () => ExprParser.Parse(rest));
-                    if (table.Where is { } before) table.Where = ExprParser.Parse($"({before.Text}) and ({condition.Text})");
-                    else table.Where = condition;
-                    table.WhereLines.Add(s);
+                    Narrow(table, rest, s);
                     return null;
                 }
 
@@ -1769,7 +1758,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };
@@ -2123,6 +2112,49 @@ public static partial class BookParser
     // Whether the `last` of `… last 3)` stands at a token, not a call of `last(…)`.
     static bool LastAt(List<Token> tokens, int j) =>
         tokens[j] is { Kind: Tok.Name, Text: "last" } && !(j + 1 < tokens.Count && tokens[j + 1] is { Kind: Tok.Sym, Text: "(" });
+
+    // A `where` of a table, a pivot or a mark of rows: the condition, and at its end, as an aggregate's conditions end,
+    // `around MOMENTS within 30s` (the rows about them: several moments, a column of times, the rows of a mark). It was a
+    // line of its own under a table, and not to be said of a pivot or a mark of rows; `after`, `before`, `during`, `at`
+    // ended the `where` there as everywhere. Soro-Lab r64, DESIGN.md §11.298.
+    static void Narrow(TableDecl table, string said, Statement s)
+    {
+        string? about = null;
+        if (AroundAt(said) is int at)
+        {
+            about = said[(at + "around".Length)..].Trim();
+            said = said[..at].Trim();
+            if (table.IsPair || table.IsCompare) throw new SyntaxException($"the rows of a {(table.IsPair ? "pair" : "compare")} are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the {(table.IsPair ? "pair" : "compare")} from that");
+            if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.時刻, B.時刻 within 30s`");
+            if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `終わらない.開始`, the rows of a mark; then `within 30s`, or `before 10s after 3min`)");
+        }
+        if (said.Length > 0)
+        {
+            var condition = s.Read("formula", () => ExprParser.Parse(said));
+            table.Where = table.Where is { } before ? ExprParser.Parse($"({before.Text}) and ({condition.Text})") : condition;
+        }
+        if (about != null) table.Around = (about, s);
+        table.WhereLines.Add(s);
+    }
+
+    // Where the word `around` stands in a condition, outside brackets and quotes; null where it does not.
+    internal static int? AroundAt(string text)
+    {
+        int depth = 0;
+        bool quoted = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (ch == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (ch is '(' or '[') depth++;
+            else if (ch is ')' or ']') depth--;
+            else if (depth == 0 && string.CompareOrdinal(text, i, "around", 0, 6) == 0 && (i == 0 || char.IsWhiteSpace(text[i - 1]))
+                && (i + 6 == text.Length || char.IsWhiteSpace(text[i + 6])))
+                return i;
+        }
+        return null;
+    }
 
     // The parts of a text between a sign, where the sign stands outside quotes, parentheses and brackets.
     internal static List<string> SplitOutside(string text, char sign)

@@ -132,7 +132,8 @@ public class ThirtySeventhTimeTests
         NoErrors(wb);
         Assert.Equal(["", "", "", "a JWT"], Column(wb, "h", "秘密"));
         Assert.Equal("1 at history.jsonl:4", wb.Embed("{{ count(h where secret(display) is not empty) }} at {{ 秘密の行.at }}").Trim());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Message.Contains("`h where secret(COLUMN) is not empty`"));
+        // (The book reads which rows they are: told as an information, DESIGN.md §11.298.)
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Severity == Severity.Info && d.Message.Contains("the book reads which rows they are"));
     }
 
     [Fact]

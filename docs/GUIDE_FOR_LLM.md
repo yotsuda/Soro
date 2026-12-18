@@ -130,7 +130,6 @@ Under `table`:
 | `names`, `widths`, `range`, `each` | how a file is read: 3.1 |
 | `format`, `pattern`, `lines`, `rest`, `day`, `level`, `start`, `find`, `end` | how a log written as text is read: 3.2 |
 | `zone +09:00`, `time COLUMN` | the zone of its times (3.3); the column it goes by time with, where it is not the first of times (3.6) |
-| `around MOMENTS within 30s` | of its rows, those about the moments: 3.4 |
 | `mask COLUMN`, `mask secrets` | kept out of whatever is shown: 3.7 |
 | `stripes blue` | the shade of every other row in the preview: gray, blue, green, orange, violet or off. Under a view too, not a pivot |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
@@ -386,7 +385,7 @@ table 全体 from app, db.csv as db
 | `where CONDITION` | `table B from A`, a table that reads a file, a pivot | only the rows the condition holds for |
 | `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows (a pivot: the order its rows are listed in, shown flat) |
 | `top N` | the same | only the first N rows, after `sort` |
-| `around MOMENTS within 30s` | `table B from A`, a table that reads a file | of the rows `where` keeps, those about the moments (`around 終わらない.開始 before 10s after 3min`): as a question asks them, kept in the book |
+| `where … around MOMENTS within 30s` | the same, a pivot, `mark NAME = TABLE where …` | at the end of the `where` (or alone, `where around …`): of the rows it keeps, those about the moments, as a question asks them. The moments: a row, a time, a column of times (`終わらない.開始`), the rows of a mark by its name (`around 落ち within 2s`), several with commas; `before 10s after 3min` |
 | `join T on A` | `table NAME from TABLE` | each row beside the rows of T that go with it |
 
 **`where`**:
@@ -491,7 +490,8 @@ A condition is said with `where`, as every condition of a table is: `mark where 
 - **By a name**: `mark 最後の心拍 = 全体["internal/Agent0.log:37245"]`, `mark 起動失敗 =
   first(全体 where 内容 has "ListenerPort timed out")`. The name is a value that is that row
   (`{{ 最後の心拍.時刻 }}` at `{{ 最後の心拍.at }}` in a page), and the row is marked: the page and
-  the ★ are of one row. One that finds no row is said (SR254); what is no row is a `value` (SR281).
+  the ★ are of one row. A row of a pivot by its keys too, read for several of its columns: `mark 嵐 =
+  日別[切断.時刻.date, "inventory"]`, then `嵐.件数`, `嵐.最初` (one written out again is told, SR287). One that finds no row is said (SR254); what is no row is a `value` (SR281).
 - **By a place**: a file of a name the book reads in more than one folder by as much of its path
   as tells it (`mark at internal/Agent.log:120`; a name that is more than one file is told, SR235).
   A place with a blank in its path is in quotes: `mark at "OneDrive - Acme/Agent.log:120"`. A
@@ -607,6 +607,10 @@ pair ジョブ from 実行
   `first(ジョブ at this.時刻).終了.message`. `開始.COLUMN` is of the row that begins it, the pair's
   own row. (A part of the time goes first: `終了.date`.)
 - Ends with nothing begun before them are in no row, and are counted (SR262).
+- Of one writer of a table of several: a pair from a mark of its rows, `mark ゲーム = 全体 where 元 = "game_log"`,
+  `pair 稼働 from ゲーム` (no `元 = …` in each condition). What was written in the very second a row ended (an
+  exit code a line before its end): `col 落ちた = any(ゲーム where 内容 has "exit code -1" at this.終了)`, not
+  `around … within 1s`.
 - Of a `gap`: `前.COLUMN` is of the last row before the silence, `後.COLUMN` of the row after it
   (`途絶.前.at`, `途絶.後.at`, `途絶.後.版`). The
   longest of a writer, named: `mark 途絶 = largest(沈黙 where 発信 = "…", 長さ)` with `col 長さ =
@@ -652,7 +656,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 | written | the rows |
 |---|---|
 | `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(T.ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
-| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
+| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. At the end of the `where` of a table, a pivot, a mark of rows too, where it takes several moments: 3.4 |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
 | `count(全体 where 失敗 during 前のログオン to 復帰)` | from one row or time to another, both of it: from when the first began (a row of a pair or a pivot) or was written to when the second was over, a line written in the very second of either among them (`after A before B` is between the two, neither of it). Rows, times (`during 2026-11-18 to 2026-11-19`: two whole days), or places in a question (`during app.log:120 to app.log:480`). A name for such rows: `mark 切断中 = 全体 where during 最初の切断 to 復帰`, then `count(切断中 where 失敗)` |
 | `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins (a `by` that begins once, a job id: the next row of the pair): what came after a job ended, before the next (`during ROW to next`: from its start, ended or not) |
@@ -751,7 +755,7 @@ digit. `x ^ 2` of a number in m is in m², `sqrt` of it in m again. **Seconds ar
 a number is the length of time it is wherever it meets one or a day (`時間 > 12s`, `開始 + 時間`,
 `timespan(時間)`), and a length of time is its seconds among numbers of units: `距離 / (終了 - 開始)` is
 in m/s, `(終了 - 開始) ^ 2` in s². A length of time as a number of seconds for a column: `col T = 終了 -
-開始 : s`. (Numbers of two units of time are not added, `s + ms`: say one a length first, `timespan(a) + b`.) A unit is changed into another of its kind with `in`: `長さ in m` (cm to m), `時間 in s`, `(終了 - 開始) in min`, `濃度 in g/L`, `面積 in m²`; it binds looser than `+` and tighter than a comparison (`長さ in m > 0.5m`). Soro knows the SI's units and their prefixes (k, c, m, µ, …), the litre and the words of time; of others (円, 件) only the same unit. A type does not change a unit, it checks it: `col L = 長さ : m` of a column in cm is SR302, which says to write `長さ in m`. Numbers are decimal:
+開始 : s`. (Numbers of two units of time are not added, `s + ms`: say one a length first, `timespan(a) + b`.) A unit is changed into another of its kind with `in`: `長さ in m` (cm to m), `時間 in s`, `(終了 - 開始) in min`, `濃度 in g/L`, `面積 in m²`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`長さ in m > 0.5m`). Soro knows the SI's units and their prefixes (k, c, m, µ, …), the litre and the words of time; of others (円, 件) only the same unit. A type does not change a unit, it checks it: `col L = 長さ : m` of a column in cm is SR302, which says to write `長さ in m`. Numbers are decimal:
 0.1 + 0.2 is 0.3.
 
 ## 5. Pivot

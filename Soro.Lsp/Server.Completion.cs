@@ -32,7 +32,6 @@ public sealed partial class Server
         ("find", "of such a table: a column of what the first line of a section written so holds (find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\")"),
         ("end", "of such a table: how the line a section ends with begins (end \"<<<  [Exit status\"); what follows, to the next that begins, is of no section"),
         ("level", "of a table whose rows hold many lines (sections): how grave a row is by the lines it holds, the first written that finds one, else Info (level \"^!!!\" Error, \"^!\\s\" Warn): a column 重さ, as other logs have"),
-        ("around", "of a table made from another: only the rows about some moments (around 終わらない.開始 before 10s after 3min; the moments a column of times of a table, or times written out)"),
         ("time", "the column the table's rows are in time by (time timeStamp): what `around`, `after` and `.time` of a row go by"),
         ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
         ("day", "of a table from a text file read by a format: the day of its times of a day ({時刻:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),

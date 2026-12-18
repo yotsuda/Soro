@@ -410,6 +410,11 @@ public sealed partial class Workbook
         if (v is EmptyValue) return v;
         if (v is SpanValue span) v = Seconds(span);
         string to = ((TextLit)c.Args[1]).Value, said = ctx.Formula.Slice(c.Args[0]);
+        // (`count(A where …) / count(A) in %`: a share, shown as a percentage, as `: %` shows a column's. A page wrapped it
+        // in `text(…, "0%")`. Soro-Lab r64, DESIGN.md §11.298.)
+        if (to == "%")
+            return v is NumberValue { Unit: var plain } share && (plain.IsNone || plain.IsAny) ? share with { Percent = true, Unit = Unit.None }
+                : Err("SR302", $"'{said} in %' shows a share as a percentage, but '{said}' is {Kind(v)}: a share is a plain number, of two of the same unit (A / B)");
         Unit.TryParse(to, out var unit);
         if (v is not NumberValue { Percent: false } n) return Err("SR303", $"'{said} in {to}' turns a number of a unit into another, but '{said}' is {Kind(v)}");
         if (n.Unit.IsAny) return n with { Unit = unit };

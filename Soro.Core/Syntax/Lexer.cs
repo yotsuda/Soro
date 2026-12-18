@@ -105,6 +105,13 @@ public static partial class Lexer
                 {
                     int u = i;
                     while (u < n && s[u] == ' ') u++;
+                    // (`A / B in %`: a share as a percentage, as `: %` shows a column. DESIGN.md §11.298.)
+                    if (u < n && s[u] == '%')
+                    {
+                        tokens.Add(new Token(Tok.Unit, "%", u, u + 1));
+                        i = u + 1;
+                        continue;
+                    }
                     if (u < n && (IsNameStart(s[u]) || s[u] == '1' && u + 1 < n && s[u + 1] == '/'))
                     {
                         int k = u;

@@ -153,10 +153,10 @@ public class GroupRowsTests
             Assert.Matches(@"A\s+1\n", counted);
             // (What the answer gives to copy is of the same rows: a table with the `around`, and a pivot of it. The times
             // were written out as a `where` before: DESIGN.md §11.143.)
-            Assert.Contains("  table t_around from t\n    around 2026-12-01 00:00:10 within 15s\n  pivot t_by_発信 from t_around\n", counted);
+            Assert.Contains("  pivot t_by_発信 from t\n    where around 2026-12-01 00:00:10 within 15s\n", counted);
         }
         // (And that, written in the book, counts the same.)
-        var book = Calc("table 周り from t\n  around 2026-12-01 00:00:10 within 15s\npivot p from 周り\n  rows 発信\n  col n = count()\n");
+        var book = Calc("pivot p from t\n  where around 2026-12-01 00:00:10 within 15s\n  rows 発信\n  col n = count()\n");
         NoErrors(book);
         Assert.Equal(["1", "2"], new[] { Cell(book, "p", 0, "n"), Cell(book, "p", 1, "n") });
         var kept = Asked(wb, "t where 発信 = \"B\" show n = count() around 2026-12-01 00:00:10, 2026-12-01 01:00:00 before 15s after 15s by 時 sort 時");

@@ -75,14 +75,18 @@ public sealed partial class Workbook
     // Of a table read from files with `mask secrets`: how many of its rows, in how many files, seem to hold a secret. A
     // finding of its own (a log that writes tokens out is worth telling), said by count, never by value.
     // (A unit for each table: what it reads is the table's rows.)
+    // (A book that reads which rows they are, `secret(内容)` in a formula or a page, has looked at them, and its writer
+    // has what to tell: then an information, not a warning said again at every edit beside the new ones. Soro-Lab r64,
+    // DESIGN.md §11.298.)
     void CountSecrets()
     {
+        bool looked = _tree.Statements.Any(s => s.Text.Contains("secret(", StringComparison.Ordinal));
         foreach (var t in Tables.Where(t => (Decl.MaskSecrets || t.Decl.MaskSecrets) && t.FilesRead.Count > 0))
-            Made<object?>(new LeafKey("secrets", t.Key!), new Green(t.Decl.At), () =>
+            Made<object?>(new LeafKey("secrets", t.Key!), new Green(t.Decl.At, looked), () =>
             {
                 // (The first row is named by its file, by its path when another table reads a file of that name.)
                 foreach (var files in Tables.Where(other => other.FilesRead.Count > 0)) Note(files.Rows);
-                CountSecrets(t.Own);
+                CountSecrets(t.Own, looked);
                 return null;
             });
     }
@@ -90,7 +94,7 @@ public sealed partial class Workbook
     // What one chunk holds of secrets: how many of its rows, the first of them (by its place in the chunk) and its kind.
     sealed record ChunkSecrets(int Rows, int First, string? Kind);
 
-    void CountSecrets(TableData t)
+    void CountSecrets(TableData t, bool looked)
     {
         var raw = t.Columns.Where(c => c.Raw != null).ToList();
         int rows = 0, first = -1;
@@ -121,7 +125,9 @@ public sealed partial class Workbook
                 if (first < 0) first = r;
                 if (RowPlace(t, r) is { } place) files.Add(place.File);
             }
-        if (rows > 0)
+        if (rows > 0 && looked)
+            Say(new Diagnostic("SR227", Severity.Info, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, and the book reads which rows they are (`secret(…)`)", 0, t.Name), t.Decl.At);
+        else if (rows > 0)
             Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them. Which rows, of a column that holds them: `{t.Name} where secret(COLUMN) is not empty`", 0, t.Name), t.Decl.At);
     }
 

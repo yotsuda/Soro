@@ -567,8 +567,8 @@ public sealed partial class Workbook
         for (var d = t.Decl; d != null && under.Add(d); d = d.SourceTable is { } s && _tables.TryGetValue(s, out var from) ? from.Decl : null)
         {
             if (d.Where != null) named.UnionWith(Names(d.Where.Root));
-            // (The tables whose times an `around` looks about.)
-            if (d.Around is var (about, _)) named.UnionWith(System.Text.RegularExpressions.Regex.Matches(about, @"([\p{L}_][\p{L}\p{Nd}_]*)\s*(?:\.|where\b)").Select(m => m.Groups[1].Value));
+            // (The tables whose times an `around` looks about: of a column, `終わらない.開始`, or by its name, a mark of rows.)
+            if (d.Around is var (about, _)) named.UnionWith(System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(about, "\"[^\"]*\"", ""), @"[\p{L}_][\p{L}\p{Nd}_]*").Select(m => m.Value));
             foreach (var c in d.Cols)
             {
                 if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
@@ -762,6 +762,7 @@ public sealed partial class Workbook
         SayMarkNowhere();
         SayTypedTimes();
         SayConditionsAgain();
+        SayRowsAgain();
         SayRowsAskedTwice();
         SayOutOfOrder(); SayPairs();
 
@@ -1035,15 +1036,15 @@ public sealed partial class Workbook
             // book can use: the same columns, the rows the condition holds for.
             // (A pivot of a pivot by two columns or more: of the combinations that have rows, as that one is listed.
             // DESIGN.md §11.171.)
-            if (t.Decl.Where != null || source.Groups is { Sets.Length: >= 2 })
+            if (t.Decl.Where != null || t.Decl.Around != null || source.Groups is { Sets.Length: >= 2 })
             {
                 var rows = Choosing($"{t.Key}/where", t, source, source, t.Decl.Where, [], null);
-                if (t.Decl.Where != null || ((int[])rows.Made!).Length != source.RowCount)
+                if (t.Decl.Where != null || t.Decl.Around != null || ((int[])rows.Made!).Length != source.RowCount)
                 {
                     var taken = Taking(source, (int[])rows.Made!);
                     Keyed(taken, $"{t.Key}/where");
                     taken.Rows = rows;
-                    if (t.Decl.Where != null) (taken.Keeps, taken.KeptBy) = (true, t.Decl.Where);
+                    if (t.Decl.Where != null && t.Decl.Around == null) (taken.Keeps, taken.KeptBy) = (true, t.Decl.Where);
                     t.Source = source = taken;
                 }
             }
@@ -1745,7 +1746,7 @@ public sealed partial class Workbook
             // (Not the combinations of a pivot no row stands behind: no rows of it, anywhere it is read by its rows.)
             if (Solid(source) is { } solid) { var has = solid.ToHashSet(); chosen = [.. chosen.Where(has.Contains)]; }
             // (`around` under the table: of those, the rows about the moments, in the order they have.)
-            if (!t.Decl.IsPivot && t.Decl.Around is var (said, at))
+            if (t.Decl.Around is var (said, at))
             {
                 string? wrong = null;
                 var parts = AroundSaid.Match(said.Trim());

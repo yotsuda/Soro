@@ -1487,7 +1487,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "around", "time", "zone", "day", "format", "pattern", "widths", "each", "names", "range", "note", "```md"], words);
+        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "format", "pattern", "widths", "each", "names", "range", "note", "```md"], words);
         // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
         static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Append("```md").Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
         AsTheFindingSays(BookParser.TableWords, words);

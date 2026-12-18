@@ -65,9 +65,10 @@ public sealed class ExprParser
                 Expr? read = parser.AtInTime(alone: true) ? null : parser.Coalesce();
                 while (parser.AtInTime(alone: read == null)) read = parser.InTime(read);
                 var root = read!;
-                // (`where 重さ = "WARN" around 印 within 10s` under a table: the rows about moments are a line of their own
-                // there, which takes several moments and lists the rows of each. It was "unexpected 'around'".)
-                if (parser.IsWord("around") && read != null) throw parser.Here("`around MOMENTS within 30s` is a line of its own under a table, after its `where` (in a question, a clause after the `where`); within the brackets of an aggregate it is a condition of the rows: count(TABLE where … around ROW within 30s)");
+                // (`where 重さ = "WARN" around 印 within 10s` of a table, a pivot, a mark of rows: the book reads the `around`
+                // off the end of the `where` before the condition comes here, as it takes several moments (BookParser.Narrow).
+                // Here it is where it cannot stand. It was "unexpected 'around'".)
+                if (parser.IsWord("around") && read != null) throw parser.Here("`around MOMENTS within 30s` ends the `where` of a table, a pivot or a mark of rows (`mark NAME = TABLE where … around …`) and the conditions of an aggregate (count(TABLE where … around ROW within 30s)); in a question, a clause beside the `where`");
                 if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
                 return new Formula(root, text);
             }
@@ -179,7 +180,7 @@ public sealed class ExprParser
         {
             _pos++;
             var unit = Take();
-            if (!Unit.TryParse(unit.Text, out var parsed) || parsed.IsNone)
+            if (unit.Text != "%" && (!Unit.TryParse(unit.Text, out var parsed) || parsed.IsNone))
                 throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, 長さ in m, 濃度 in mg/L, 時間 in min");
             left = new CallExpr("in", false, [left, new TextLit(unit.Text, unit.Start, unit.End)], null, null, [], null, left.Start, unit.End);
         }

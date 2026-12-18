@@ -95,9 +95,14 @@ public class OneWayOfWritingTests
         Assert.Equal("5", Q(wb, "{{ count(app around 警告 before 1min after 9min) }}"));
         Assert.Contains("not both", Refused("count(t around this.x before 2s within 3s)"));
         Assert.Contains("around this.時刻 before 2s after 5min", Refused("count(t around this.x)"));
-        // (At the end of a table's `where` it is no condition: the table has a line for it, and is told so.)
+        // (At the end of a table's `where` as of an aggregate's conditions: one way, DESIGN.md §11.298.)
         var line = Calc("table 近い from app\n  where 重さ = \"WARN\" around first(app) within 10s\n");
-        Assert.Contains(line.Diagnostics, d => d.Code == "SR111" && d.Message.Contains("a line of its own under a table"));
+        Assert.DoesNotContain(line.Diagnostics, d => d.Severity == Severity.Error);
+        // (A line of its own under a table, as it was, is no word of a table.)
+        var old = Calc("table 近い from app\n  around first(app) within 10s\n");
+        Assert.Contains(old.Diagnostics, d => d.Code == "SR110");
+        // (Where no `where` reads it off its end, it is said where it stands.)
+        Assert.Contains("ends the `where` of a table, a pivot or a mark of rows", Refused("x > 1 around first(app) within 10s"));
     }
 
     // What starts is `start` wherever it is said: the rows of a pair, the row of a run (`runStart`), and the line a

@@ -10,6 +10,17 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-fourth reading of logs found** (DESIGN §11.298).
+  - **`around` ends a `where` wherever one is written**, as `after`, `before`, `during` and `at` do: of a table, of a
+    pivot, of a mark of rows (`mark 嵐 = 全体 where 在庫失敗 around 最初 before 0s after 1h`), alone (`where around …`).
+    Its moments may be the rows of a mark by its name (`around 落ち within 2s`) and a row a formula finds
+    (`around first(app where …) within 10s`, which was read without its closing bracket). The line `around …` under a
+    table is gone: write it at the end of the `where`. A question's "in the book" is one pivot with that `where`.
+  - **A share as a percentage: `count(A where …) / count(A) in %`** (`82.6%` in a page), not `text(…, "0%")`.
+  - **The same row of a table by keys that are formulas, written out again, is told** (SR287), with `mark NAME =
+    TABLE[…]` to name it once.
+  - **A book that reads which rows hold a secret** (`secret(…)` in it) is told of them as an information (SR227),
+    not warned again at every edit.
 - `[books]` **What a sixty-third reading of logs found** (DESIGN §11.297).
   - **`series()` is one writer of a log written in turn**: `console_log` of `console_log.previous.txt`, and of `.old`,
     `.bak`, `app.log.1`. A book to start from says which of a folder's files a row is of by it (`of logs = series()`).

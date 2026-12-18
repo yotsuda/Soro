@@ -212,7 +212,7 @@ table 全体 from designer, agent, auth, 実行
 | the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = shape(exception(内容) ?? firstLine(内容))` (`shape` about both: an exception's line names paths and ids too); by the exception alone, whatever it says: `by 型 = exceptionType(内容)` |
 | where something is concentrated | `全体 where 重さ = "Error" by file() top 5` |
 | several things of each group | `全体 show count(), 最長 = max(所要) by 元, 内容 sort 最長 desc top 10` |
-| by a formula of a row | `by 日 = 時刻.date`, `by 週 = 時刻.week` (the Monday of its week), `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour` |
+| by a formula of a row | `by 日 = 時刻.date`, `by 週 = 時刻.week` (the Monday of its week), `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour`, `by 時刻.weekday` (`"Mon"` to `"Sun"`, in the week's order: `where 時刻.weekday = "Wed"`) |
 | the groups that count | `全体 show 件数 = count() by 発信 having 件数 > 1000` |
 | the rows that say something | `全体 show 時刻, 元, 内容 where 内容 has "timeout"` |
 | first, last and how many, of some rows | `全体 show 最初 = min(時刻), 最後 = max(時刻), 数 = count() where 発信 = "Svc"` |
@@ -828,7 +828,7 @@ are and where to look.
 
      At 09:58:09 a payment waited **{{ max(all.took where source = "db") }}** for a lock
      (`db.csv:3`); the web server answered 504 (`web.jsonl:5`). Of all the requests,
-     {{ text(count(all where took >= 3s) / count(all), "0%") }} took 3 seconds or more.
+     {{ count(all where took >= 3s) / count(all) in % }} took 3 seconds or more.
 
      {{ slow where took >= 3s }}
 
@@ -838,7 +838,7 @@ are and where to look.
      ```
    ````
    `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. **No number by hand**, a
-   share least of all: `text(A / B, "0%")`, nor a time or a place of one row: `first(全体 where …).時刻`, `.at`, and two such
+   share least of all: `A / B in %`, nor a time or a place of one row: `first(全体 where …).時刻`, `.at`, and two such
    times less one another for how long between (`{{ first(b).時刻 - first(a).時刻 }}`; in words, as a
    finding says it, `{{ text(first(b).時刻 - first(a).時刻, "d日h時間") }}`: 6日20時間). A row a finding
    rests on, named once: `mark 最後の心拍 = 全体["internal/Agent0.log:37245"]` or `mark 起動失敗 =
