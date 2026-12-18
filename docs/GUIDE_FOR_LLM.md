@@ -147,16 +147,17 @@ Under `table`:
 | a CSV file without a line of names | `names A, B, C` under it: the first line is then a row |
 | a CSV file whose names a formula cannot write (`長さ(cm)`, `unit price`) | `col 長さ from "長さ(cm)" : cm` under it, a line for each such column (not `names`: the first line stays the names) |
 | several with the same header | `from runs/*.csv`, or a list (`from A.csv, B.csv`: in that order) |
-| files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"` (each zip of the folder); a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named by their place in the archive (`case.zip/logs/Agent.log:120`) |
-| a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "成績.xlsx/課題1"`, `from "提出/*/成績.xlsx/課題1"` (`folder(2)` says whose); a workbook of one sheet, `from 成績.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last that holds anything): needed when a title stands over the table, which is refused, and for leaving a row of totals out. A cell is what Excel shows (a formula its value; dates, times and `%` by the cell's format; `#DIV/0!` as written). Rows are named by their row of the sheet (`課題1:7`). Read only; `soro_inspectFile` on the workbook writes the `range` |
+| files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"`; a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named in the archive (`case.zip/logs/Agent.log:120`) |
+| a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "成績.xlsx/課題1"`, `from "提出/*/成績.xlsx/課題1"`; a workbook of one sheet, `from 成績.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last held), past a title over the table (refused without it) and a row of totals. A cell is what Excel shows (a formula's value, a date by its format). Rows are named by their row of the sheet (`課題1:7`). Read only; `soro_inspectFile` on the workbook writes the `range` |
+| a table of a database (SQLite; LiteDB 5) | a folder of its tables: `from "History/urls"`, `from "*/state.db/jobs"`. Rows are named by rowid (`urls:1234`). Read only |
 | all the files a pattern finds but for some | `from "*.txt" except cef, overlay, "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which); a name alone is a table of the book, whose files are left out whatever they come to be (`cef_log.2.txt` written tomorrow); a file or a pattern in quotes. A kind of file that wants columns of its own is a table of its own, left out so, and a source of the table of them all (`of gameprocess = …`) |
 | rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array, the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). Rows are named by file line (`log.jsonl:53`). Read only |
 | columns at fixed places | `table NAME from FILE.txt` with `widths 8, 22, 6` under it. Read only |
 | a log written as text | `format` or `pattern` under it: 3.2. Read only |
 
-- **`widths`**: each column that wide in places of the line (a kana, a kanji or a full-width letter
-  takes two), the last taking what is left. The first line names the columns, or `names A, B, C`
-  does. Empty lines and lines that only rule the table off (`----`) are no rows.
+- **`widths`**: each column that wide in places of the line (a full-width letter takes two), the
+  last taking what is left. The first line names the columns, or `names A, B, C` does. Empty lines
+  and lines that only rule the table off (`----`) are no rows.
 - **Where the files are**: `*` and `?` within a name, `**` for any folders below
   (`from Logs/**/*.log`). A path in quotes is as written (spaces, a drive):
   `from "C:/Data/Logs/*.log"`. The book need not stand beside the data. In quotes a name is a file

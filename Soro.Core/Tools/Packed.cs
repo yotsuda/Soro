@@ -57,11 +57,22 @@ public static class Packed
         archive = Shown(archive);
         // (A sheet of a workbook: by the sheet's name, `成績.xlsx/課題1`. DESIGN.md §11.228.)
         if (Sheets.Is(archive)) return Path.Combine(archive, Sheets.Unescape(rest[(cut + 1)..]));
+        // (A table of a database: by the table's name, `History/urls`. DESIGN.md §11.317.)
+        if (Databases.Is(new FileInfo(archive))) return Path.Combine(archive, Databases.Unescape(rest[(cut + 1)..]));
         return IsGz(archive) ? archive : Path.Combine(archive, rest[(cut + 1)..]);
     }
 
     /// <summary>Whether a file is one unpacked here: read, never written.</summary>
     public static bool IsUnpacked(string path) => Shown(path) != path;
+
+    /// <summary>Why a file unpacked here is not written (to say when something would): of what it was read out of, and how to write it.</summary>
+    public static string NotWritten(string path)
+    {
+        var shown = Shown(path);
+        return Databases.Holds(path)
+            ? $"{shown} is a table of a database, which Soro reads and does not write to."
+            : $"{shown} is read out of an archive, which is not written into. Unpack it, and read the file from there.";
+    }
 
     // The archive a folder holds: as this process unpacked it, or as the folder says.
     static string? Source(string folder)
@@ -85,14 +96,15 @@ public static class Packed
         var parts = full.Replace('\\', '/').Split('/');
         for (int i = parts.Length; i >= 1; i--)
         {
-            // (A workbook of Excel is a folder of its sheets; named alone, it is its one sheet.)
-            if (!IsZip(parts[i - 1]) && !Sheets.Is(parts[i - 1]) && !(i == parts.Length && IsGz(parts[i - 1]))) continue;
+            // (A workbook of Excel is a folder of its sheets; named alone, it is its one sheet. A database, which its first
+            // bytes say and not its name (Chrome's `History`), is a folder of its tables. DESIGN.md §11.317.)
+            bool named = IsZip(parts[i - 1]) || Sheets.Is(parts[i - 1]) || i == parts.Length && IsGz(parts[i - 1]);
             var path = string.Join(Path.DirectorySeparatorChar, parts[..i]);
-            if (path.EndsWith(':')) continue;
+            if (path.EndsWith(':') || path.Length == 0) continue;
             // (No `*` in the archive's own name: a pattern lists the zips, and goes into each.)
-            if (path.Contains('*') || path.Contains('?')) return null;
+            if (path.Contains('*') || path.Contains('?')) { if (named) return null; continue; }
             var info = new FileInfo(path);
-            if (info.Exists) return (info, parts[i..]);
+            if (info.Exists && (named || Databases.Is(info))) return (info, parts[i..]);
         }
         return null;
     }
@@ -106,6 +118,7 @@ public static class Packed
     {
         if (IsGz(archive.Name)) return rest.Length == 0 ? [Gz(archive)] : [];
         if (Sheets.Is(archive.Name)) return Sheets.Files(archive, rest, Unpacked(archive));
+        if (Databases.Is(archive)) return Databases.Files(archive, rest, Unpacked(archive, Databases.Logs(archive)));
         if (rest.Length == 0) return [];
         var folder = Unpacked(archive);
         var found = new List<FileInfo>();
@@ -168,13 +181,15 @@ public static class Packed
     }
 
     // The folder an archive is unpacked into, as it stands: made, and said to be used (it is swept as the made files are).
-    internal static string Unpacked(FileInfo archive)
+    // (`with`: what is written beside it that holds part of it, a database's log: when it changes, so does the folder.)
+    internal static string Unpacked(FileInfo archive, params FileInfo[] with)
     {
         long length;
         DateTime written;
         lock (archive) { archive.Refresh(); length = archive.Length; written = archive.LastWriteTimeUtc; }
         var path = OperatingSystem.IsWindows() ? archive.FullName.ToUpperInvariant() : archive.FullName;
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{Version}\n{path}\n{length}\n{written.Ticks}")).AsSpan(0, 16));
+        var also = string.Concat(with.Select(f => { f.Refresh(); return f.Exists ? $"\n{f.Name}\n{f.Length}\n{f.LastWriteTimeUtc.Ticks}" : ""; }));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{Version}\n{path}\n{length}\n{written.Ticks}{also}")).AsSpan(0, 16));
         var folder = Path.Combine(MadeFiles.Root, Prefix + hash);
         // (Asked whether it is still there: swept, it is made again.)
         if (!Sources.ContainsKey(folder) || !File.Exists(folder + Said))

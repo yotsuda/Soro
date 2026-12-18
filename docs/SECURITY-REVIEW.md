@@ -74,6 +74,10 @@ and updates the extension) and the AI client are programs of their own, with the
   workspaces.
 - **Archives**: a `.zip` or `.gz` that a book reads is unpacked into Soro's cache (below). Entries
   whose names lead out of that folder (`../`, absolute paths) are not unpacked.
+- **Databases** (SQLite, LiteDB 5): a database a book reads is never opened where it is. It is copied
+  into Soro's cache with its log (`-wal`, `-log`), the copy opened, the tables the book names written
+  out of it as CSV or rows of JSON (below), and the copy deleted. A program that has the database
+  open goes on as it was; the database and its log are not written.
 - **The CSV files opened in the grid**, and the files `soro inspect` / `soro_inspectFile` is pointed at.
 
 ## Files Soro writes

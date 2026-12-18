@@ -517,7 +517,7 @@ public sealed partial class Server
         if (change.Ok && inGrid.FirstOrDefault(TooLargeToHand) is { } large) return Answer(GridChange.Refuse(string.Format(TooLarge, Path.GetFileName(large))));
         // (A file read out of an archive is a copy: changed, the change would be lost, and the archive stays. §11.224.)
         if (change.Ok && change.Edits.Select(e => e.File).Concat(change.Cuts.Select(c => c.File)).Concat(change.Ops.Select(o => o.File)).FirstOrDefault(Packed.IsUnpacked) is { } packed)
-            return Answer(GridChange.Refuse($"{Packed.Shown(packed)} is read out of an archive, which is not written into. Unpack it, and read the file from there."));
+            return Answer(GridChange.Refuse(Packed.NotWritten(packed)));
         return new
         {
             ok = change.Ok,

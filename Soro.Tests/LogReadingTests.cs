@@ -559,7 +559,7 @@ public class LogReadingTests
         Assert.Equal(when, Assert.IsType<DateTimeValue>(wb.Evaluate("asof()")).T);
         File.WriteAllBytes(Path.Combine(dir, "x.db"), [.. "SQLite format 3\0"u8.ToArray(), .. new byte[100]]);
         var said = Assert.Single(new Workbook("table x from x.db\n", dir).Diagnostics, d => d.Code == "SR223");
-        Assert.Contains("x.db is a SQLite database, which Soro does not read: export its tables to CSV", said.Message);
+        Assert.Contains("x.db cannot be read as a database of SQLite", said.Message);
     }
 
     // ---- the sixth time (DESIGN.md §11.106) ----
@@ -1003,11 +1003,11 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void Inspect_says_a_database_is_not_read_and_a_log_written_in_turn_begins_where_the_file_does()
+    public void Inspect_says_why_a_database_cannot_be_read_and_a_log_written_in_turn_begins_where_the_file_does()
     {
         var dir = TestDirs.New();
         File.WriteAllBytes(Path.Combine(dir, "x.db"), [.. "SQLite format 3\0"u8.ToArray(), .. new byte[64]]);
-        Assert.Contains("SQLite database, which Soro does not read", Inspector.Describe(Path.Combine(dir, "x.db")));
+        Assert.Contains("x.db cannot be read as a database of SQLite", Inspector.Describe(Path.Combine(dir, "x.db")));
         File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-01 10:00:00 [Info] one\n2026-12-01 11:00:00 [Info] two\n");
         File.WriteAllText(Path.Combine(dir, "Robot1.log"), "2026-11-30 10:00:00 [Info] zero\n");
         Assert.Contains("written in turn with Robot1.log", Inspector.Describe(Path.Combine(dir, "Robot.log")));

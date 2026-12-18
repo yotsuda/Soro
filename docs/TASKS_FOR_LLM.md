@@ -76,7 +76,9 @@ and `write` 4 for conditions (`has`, `not has`, `is empty`, `this`).
 - **Logs sent packed are read as they came**: do not unpack them. A zip is a folder in a path
   (`from "case.zip/Logs/*.log"`; `soro_inspectFile` on the zip answers as on a folder and its start
   reads the zip), and a rotated `app.1.log.gz` is the log it holds (`from "app*.log*"`). Places,
-  `file()` and `around` name the archive: `case.zip/Logs/Agent.log:120`.
+  `file()` and `around` name the archive: `case.zip/Logs/Agent.log:120`. A database beside the logs
+  (a browser's `History`, an app's `state.db`) is a folder of its tables the same way: do not export
+  it (`from "History/urls"`; `soro_inspectFile` on it says its tables).
 - A book need not stand beside its data: `folder "…"` once at the margin, or a path in quotes
   (`from "C:/Data/Logs/**/*.log"`); a book of two folders or more names each (`write` 3.1; the starts
   `soro_inspectFile` gives of two folders go into one book so). Write the book in a folder the

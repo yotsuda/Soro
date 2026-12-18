@@ -250,25 +250,25 @@ public sealed partial class Workbook
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern, the cells of a
     // sheet `range` says); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
-        Database(file) is { } kind ? throw new InvalidDataException($"{file.Name} is a {kind} database, which Soro does not read: export its tables to CSV (sqlite3 {file.Name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those")
-        : t.Decl.Range is { } range ? Sheets.Csv(file.FullName, range)
+        t.Decl.Range is { } range ? Sheets.Csv(file.FullName, range)
         : t.Decl.ColumnNames == null && Sheets.Laid(file.FullName)?.Titled(Packed.Shown(file.FullName) is var shown ? $"{Path.GetFileName(Path.GetDirectoryName(shown))}/{Path.GetFileName(shown)}" : "") is { } titled ? throw new InvalidDataException(titled)
         : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections])
         // (`each`: a row of each item of an array of the rows of JSON. DESIGN.md §11.240.)
         : t.Decl.Each is { } each ? (JsonRows.Is(file.FullName) ? JsonRows.Csv(file.FullName, t.Files, each) : throw new InvalidDataException($"`each {each}` makes a row of each item of an array in rows of JSON: {file.Name} holds none (CSV, a text, a sheet)"))
         : null;
 
-    // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
-    // came out a table of binary (DESIGN.md §11.105). Asked of a file once for as long as it stays the same: a book is
-    // read again at every edit, and a table of 609 files opened each of them for it.
+    // A file of a database (SQLite, LiteDB: its first bytes say so, "SQLite", "LiteDB" or "LiteDB 4"; null: none), read as
+    // a folder of its tables (DESIGN.md §11.317. Read as CSV, it came out a table of binary: §11.105). Asked of a file once
+    // for as long as it stays the same: a book is read again at every edit, and a table of 609 files opened each of them for it.
     internal static string? Database(FileInfo file)
     {
         if (!file.Exists || file.Length < 16) return null;
         if (_databases.TryGetValue(file.FullName, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc) return known.Kind;
         Span<byte> head = stackalloc byte[64];
         using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 64, throwOnEndOfStream: false);
-        // (LiteDB writes its name into its first page: a `.db` of it was read as a text of columns at fixed places.)
-        var kind = head[..16].SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : head.IndexOf("** This is a LiteDB file **"u8) >= 0 ? "LiteDB" : null;
+        // (LiteDB writes its name into its first page: a `.db` of it was read as a text of columns at fixed places. LiteDB 5
+        // writes it 32 bytes in, LiteDB 4 25: Soro reads only the first. DESIGN.md §11.317.)
+        var kind = head[..16].SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : head.IndexOf("** This is a LiteDB file **"u8) is var at and >= 0 ? (at == 25 ? "LiteDB 4" : "LiteDB") : null;
         // (Kept for as long as the process runs, which may be long, and over every file looked at: a few at a time.)
         if (_databases.Count >= MostDatabasesKnown) _databases.Clear();
         _databases[file.FullName] = (file.Length, file.LastWriteTimeUtc, kind);
@@ -358,14 +358,17 @@ public sealed partial class Workbook
                 else if (e is DirectoryInfo sub) Walk(sub, i + 1);
                 // (A zip the pattern goes on into, `logs/*.zip/**/*.log`: as a folder.)
                 // (A workbook too, as a folder of its sheets: `提出/*/成績.xlsx/課題1`.)
-                else if (e is FileInfo zip && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name))) found.AddRange(Packed.Files(zip, parts[(i + 1)..]));
+                // (And a database, as a folder of its tables: `cases/*/state.db/jobs`. DESIGN.md §11.317.)
+                else if (e is FileInfo zip && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name) || Databases.Is(zip))) found.AddRange(Packed.Files(zip, parts[(i + 1)..]));
             }
         }
-        // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`. A workbook is its one sheet.)
+        // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`. A workbook is its one sheet, a
+        // database its one table.)
         void Add(FileInfo f)
         {
             // (Not what Excel writes beside a workbook it has open, `~$成績.xlsx`: no workbook.)
             if (Sheets.Is(f.Name)) { if (!Sheets.IsOwner(f.Name)) found.AddRange(Packed.Files(f, [])); }
+            else if (Databases.Is(f)) found.AddRange(Packed.Files(f, []));
             else found.Add(Packed.IsGz(f.Name) ? Packed.Gz(f) : f);
         }
         Walk(new DirectoryInfo(root), first);
@@ -438,6 +441,7 @@ public sealed partial class Workbook
         var parts = File.Exists(Path.GetFullPath(Path.Combine(FilesDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
         var found = new List<string>();
         var seen = new HashSet<string>(PathComparer);
+        bool emptied = false;
         // (The files a pattern found, as the folder listed them, with their sizes and times: the largest are read first, and
         // what a file is made into is named by its size and time without asking each file again.)
         var listed = new Dictionary<string, FileInfo>(PathComparer);
@@ -501,11 +505,13 @@ public sealed partial class Workbook
                 WithoutFiles(t);
                 return;
             }
-            foreach (var file in of) if (seen.Add(file)) found.Add(file);
+            // (A collection of a database that holds no document is no file of rows: no rows, and no columns but those the
+            // table's lines name, as of files that are not there. DESIGN.md §11.317.)
+            foreach (var file in of) if (seen.Add(file)) { if (Databases.Holds(file) && Listed(file).Length == 0) emptied = true; else found.Add(file); }
         }
         if (found.Count == 0)
         {
-            t.Origin = $"{string.Join(", ", parts)} (no file)";
+            t.Origin = $"{string.Join(", ", parts)} ({(emptied ? "no rows" : "no file")})";
             WithoutFiles(t);
             return;
         }

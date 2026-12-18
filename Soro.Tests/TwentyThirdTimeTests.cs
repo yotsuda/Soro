@@ -81,7 +81,7 @@ public class TwentyThirdTimeTests
         Encoding.ASCII.GetBytes("** This is a LiteDB file **").CopyTo(lite, 25);
         File.WriteAllBytes(Path.Combine(dir, "data.db"), lite);
         var said = Inspector.Describe(Path.Combine(dir, "data.db"));
-        Assert.StartsWith("data.db is a LiteDB database, which Soro does not read", said);
+        Assert.StartsWith("data.db is a database of LiteDB 4: Soro reads those of LiteDB 5", said);
         Assert.DoesNotContain('\n', said);
         File.WriteAllBytes(Path.Combine(dir, "blob.dat"), [.. Enumerable.Range(0, 5000).Select(i => (byte)(i % 7 == 0 ? 0 : 65 + i % 20))]);
         var blob = Inspector.Describe(Path.Combine(dir, "blob.dat"));

@@ -11484,3 +11484,27 @@ Soro-Lab の `trials/r72_20261218`（`F:\tmp\Logs`、`tasks:logs`・`tasks:logs2
 **触るときの注意**: 集計の行を決める道を足したら、窓のある式（`WindowIn`）を読む前に `AlongKept` を通す（通さないと、窓が表の全部の行に沿う）。`hide` の行を読む所は `HideLines`（`HideAt` は最後の 1 行だけ）。
 
 
+
+### 11.317 データベースのファイルを表のフォルダとして読む: SQLite と LiteDB 5（2026-12-19、利用者が決めた仕事）
+
+テクサポの案件のフォルダには、ログの横にデータベースのファイルがある（ブラウザの履歴、Windows と多くのデスクトップアプリの状態、UiPath の送れなかったログの待ち行列）。§11.105・§11.109 からは、先頭のバイトで SQLite・LiteDB を見分けて「Soro は読まない、`sqlite3 … -csv` で書き出して」と断っていた。書き出しの一手間と、書き出した CSV が案件のフォルダに溜まるのは、zip（§11.224）を展開させていたのと同じ形。利用者の問い（「.db は簡単に読める？使いやすい形になる？UiPath 以外の製品ログにも有益？」）に答えて、利用者が「SQLite を先に、LiteDB 5 を同じ形の 2 つ目に」と決めた。
+
+- **書き方（新しい語は無い。パスの書き方だけ）**: データベースは表のフォルダ。xlsx のシート（§11.228）と同じ形。
+  - SQLite: `from "History/urls"`（Chrome の履歴。拡張子の無いファイル）、`from "app.db/events"`、`from "cases/*/state.sqlite/jobs"`。表の名前に `*`（`app.db/log_*`）。ビューも表として読める。
+  - LiteDB 5: `from "execution_log_data/*.v5.db/LogMessage"`（コレクション）。
+  - 名前を言わないパス（`from "app.db"`、パターンが拾ったデータベース）は、表が 1 つならそれ、2 つ以上なら表の名前を並べて断る（最初の表を黙って選ばない。シートと同じ）。無い表も名前を並べて断る。表の名前は大小を問わない（SQLite と同じ）。`sqlite_` で始まる中の表は数えない。
+- **見分け方は中身の頭**（§11.105 の `Workbook.Database`）: `SQLite format 3\0`、LiteDB は 32 バイト目（5）・25 バイト目（4）の `** This is a LiteDB file **`。拡張子は見ない（`.db`・`.sqlite`・`.db3`・無し: Chrome の `History`、Firefox の `places.sqlite`）。パスの途中のファイル（後ろにまだ名前が続く）は中身の頭を見て、データベースなら入れ物。パターンが拾った最後のファイルも見る（前から見ていた。答えが「読まない」から「その表」に変わる）。
+  - **読まないもの**: LiteDB 4 の形式（LiteDB 5 は 4 を読むときに書き換えるので、写しでも使わない: 「LiteDB 4 の形式で、Soro は 5 だけを読む」と断る）、暗号化した SQLite（SQLCipher: 頭が `SQLite format 3` でないので、データベースと見分けられない。パスの途中にあれば「データベースでない」と言う）、パスワードつきの LiteDB（断る）。
+- **作り（`Tools/Databases.cs`）**: zip・xlsx と同じく、`Packed.Unpacked` のフォルダ（`unpacked-<ハッシュ>/`）に、初めて名指された表を一度だけ書き出す。SQLite は CSV（`<表>.csv`）、LiteDB は JSON の行（`<コレクション>.jsonl`）。**読み手はふつうのファイルとして読む**（熱い道は触らない）。
+  - **元のファイルは開かない**: 動いている製品（Chrome、ロボット）が掴んでいても読めるように、また SQLite が読むだけでも `-shm` を書き、WAL を戻しうるので、まずファイルを写し（`FileShare.ReadWrite | Delete` で読む）、写しを開いて、終わったら消す。SQLite の `-wal`・LiteDB 5 の `-log` もあれば一緒に写す（書かれたばかりの行はそこにある）。写しの途中で書き換えられると壊れた写しになりうる: SQLite が言う誤りをそのまま SR223 で言う。
+  - **変わったことを知る**: 写しのフォルダのハッシュに、`-wal`・`-log` の長さと時刻も入れる（WAL に書かれても本体の時刻は変わらない）。見張るのは本体のあるフォルダ（zip と同じ `FolderOf`）なので、`-wal` の書き換えでも読み直す。
+- **値（SQLite）**: NULL は空、整数・実数は数（実数は Excel と同じ 15 桁: `Workbook.OfDouble`）、文字はそのまま、BLOB は UTF-8 の文字として読めて制御文字（タブ・改行を除く）が無ければその文字（JSON を BLOB に入れる製品がある）、ほかは `0x` と頭 32 バイトの 16 進（長ければ `… (N bytes)`）。型の推論は CSV と同じ（列の宣言の型は使わない: SQLite の型は飾りで、`DATETIME` の列に Unix 秒も文字も入る）。**時刻の数は数のまま**（Unix 秒・ミリ秒は `: datetime unix`・`unixms` が前からある。inspect が前から 2000〜2100 年に入る列を言う）。Chrome・Safari の 1601 年起点のマイクロ秒（WebKit 時刻）は読み方を足していない（下の「しなかったこと」）。
+- **値（LiteDB）**: 文書を JSON にして、JSON の行の読み手（辞書の見分け、`each`: §11.237・§11.240）へ。ObjectId・Guid は文字、日時は ISO 8601（UTC の `Z`）、Decimal・Int64 は数、Binary は SQLite の BLOB と同じ書き方、MinValue・MaxValue は null。
+- **空のコレクション**（文書が 0。UiPath の待ち行列はふだん空）: LiteDB には型の定めが無いので列も分からない。JSON の行として読むと「空のファイル」の SR223 になり、列を名指す式が SR201 になる（案件のひな形が、待ち行列が空の日に落ちる）。**`table tray? from …` のファイルが無い表と同じに読む**（`WithoutFiles`: 0 行、列は表の行が型で言うもの: `col Level : text`）。新しい決まりではなく、前からの「行の無い表の列は本が言う」に乗せた。`Origin` は「(no rows)」。SQLite の空の表は列の名前があるので、ふつうの 0 行の表。
+- **行の場所**: SQLite は `rowid`（`History/urls:1234`。`line()` も 1234、`mark at History/urls:1234`、`at` の問い、拠りどころ）。消された行があっても場所は変わらない（行の番号でなく行の名前）。`rowid` の無い表（WITHOUT ROWID）、ビュー、`rowid` が int に収まらない表は、主キー（無ければ SQLite が返す）の順の 1 からの番号。LiteDB は `_id` の順の 1 からの番号（`_id` は列にある: ObjectId は int にならない）。作った CSV の行と場所の対応は、シートと同じく横の `.read` に書き（頭の語が `table`）、`Sheets.Laid` が両方を読む（`Layout.Places` が rowid の並び、`Layout.Sheet` がシートか）。LiteDB は JSON の行の場所（§11.239）がそのまま番号になる。
+- **名前**: `file()`・`stem()` は表の名前、`folder()` はデータベースのファイルの名前、`ext()` は空（シートと同じ）。2 つのデータベースに同じ名前の表があれば、データベースの名前で分かる（`Packed.Shown`）。
+- **書かない**: `soro_editRows`・プレビューの編集は断る（`Packed.IsUnpacked`）。`formula()` はシートの表だけ（SR217）。`range` はシートだけ（前からの断り）。
+- **`soro_inspectFile`**: データベースは表の一覧（行の数）と、表ごとの説明と下書き（`from "app.db/events"`）。表が多いとき（`MostCompared` を越える）は名前と行の数だけ。フォルダの答えは、データベースを「読まない」でなく、xlsx・zip と同じく「それぞれのフォルダとして読む」と表の数つきで言う。
+- **依存**: `Microsoft.Data.Sqlite`（MIT。ネイティブの e_sqlite3 が RID ごとに付く: SkiaSharp と同じ種類。`release.yml` の 8 つの RID で成果物に入ることを見る）、`LiteDB` 5.0.21（MIT、マネージドだけ）。`THIRD-PARTY-NOTICES.md` に足す。
+- **しなかったこと**: 1601 年起点のマイクロ秒の時刻（`: datetime webkit` のような書き方。求められたら §11.165 の `unix` の形で）、SQL を書くこと（`from "app.db" sql "select …"`: 本の `where`・ピボット・`join` で書け、書き方が 2 通りになる）、LiteDB 4、暗号化したデータベース、ほかのデータベース（Access の `.mdb`・`.accdb`、ESE の `.edb`、LevelDB）、データベースへの書き戻し、補完の `app.db/` の中の表。
+

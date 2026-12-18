@@ -132,7 +132,7 @@ public static partial class Sheets
     }
 
     // A sheet's name as the name of a file: what a file's name cannot hold, and `%`, as `%` and its code.
-    static string Escape(string name)
+    internal static string Escape(string name)
     {
         var escaped = new StringBuilder(name.Length);
         for (int i = 0; i < name.Length; i++)
@@ -189,18 +189,28 @@ public static partial class Sheets
         public string? FormulaAt(int row, int field) =>
             Formulas?.Value.TryGetValue((row, Left + field), out var formula) == true ? formula : null;
 
+        /// <summary>Whether it is of a sheet of Excel; else of a table of a database (<see cref="Databases"/>), which has no formulas.</summary>
+        public bool Sheet { get; init; } = true;
+
+        /// <summary>
+        /// Of a table of a database, the place of each of its rows under the line of names, in order: its `rowid` (DESIGN.md
+        /// §11.317). Null: the rows are counted from <see cref="Top"/> (the line of names is Top, the first row Top + 1).
+        /// </summary>
+        public int[]? Places { get; init; }
+
         /// <summary>The row of the sheet a record that starts on a line of the CSV (from 0) is; -1: no record starts there.</summary>
         public int Row(int line)
         {
-            if (Starts == null) return Top + line;
-            int k = Array.BinarySearch(Starts, line);
-            return k >= 0 ? Top + k : -1;
+            int k = line;
+            if (Starts != null) { k = Array.BinarySearch(Starts, line); if (k < 0) return -1; }
+            return Places == null || k == 0 ? Top + k : k - 1 < Places.Length ? Places[k - 1] : -1;
         }
 
         /// <summary>The line of the CSV (from 0) a row of the sheet starts on; -1: it is not among them.</summary>
         public int Line(int row)
         {
             int k = row - Top;
+            if (Places != null && k != 0) k = Array.BinarySearch(Places, row) is >= 0 and var at ? at + 1 : -1;
             if (k < 0) return -1;
             if (Starts == null) return k;
             return k < Starts.Length ? Starts[k] : -1;
@@ -209,7 +219,7 @@ public static partial class Sheets
 
     static readonly ConcurrentDictionary<string, Layout?> Layouts = new(Workbook.PathComparer);
 
-    /// <summary>How the CSV file at a path was laid out of a sheet; null: it is none made of a sheet.</summary>
+    /// <summary>How the CSV file at a path was laid out of a sheet, or of a table of a database; null: it is none made of either.</summary>
     public static Layout? Laid(string csv)
     {
         if (!csv.StartsWith(MadeFiles.Root, Workbook.PathComparison)) return null;
@@ -219,7 +229,16 @@ public static partial class Sheets
             {
                 var lines = File.ReadAllLines(csv + MadeFiles.Beside);
                 var head = lines.Length > 0 ? lines[0].Split(' ') : [];
-                if (head is not ["sheet", var top, var left, var uncalculated, var errors, var title, var end]) return null;
+                // (Of a table of a database: `table`, and the places of its rows on the fourth line. DESIGN.md §11.317.)
+                if (head is not [var kind and ("sheet" or "table"), var top, var left, var uncalculated, var errors, var title, var end]) return null;
+                if (kind == "table")
+                    return new Layout(int.Parse(top, CultureInfo.InvariantCulture), int.Parse(left, CultureInfo.InvariantCulture),
+                        lines.Length > 1 && lines[1].Length > 0 ? [.. lines[1].Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture))] : null, 0, 0, null, null)
+                    {
+                        Sheet = false,
+                        Names = lines.Length > 2 ? lines[2].Split('\t') : [],
+                        Places = lines.Length > 3 && lines[3].Length > 0 ? [.. lines[3].Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture))] : null,
+                    };
                 int[]? starts = lines.Length > 1 && lines[1].Length > 0 ? [.. lines[1].Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture))] : null;
                 return new Layout(int.Parse(top, CultureInfo.InvariantCulture), int.Parse(left, CultureInfo.InvariantCulture), starts,
                     int.Parse(uncalculated, CultureInfo.InvariantCulture), int.Parse(errors, CultureInfo.InvariantCulture), title == "-" ? null : title, end == "-" ? null : end)
@@ -578,7 +597,7 @@ public static partial class Sheets
     }
 
 
-    static void Field(TextWriter writer, string text)
+    internal static void Field(TextWriter writer, string text)
     {
         // (A break of a line inside a cell is written as one \n: a line of the CSV, which the rows' places count.)
         if (text.Contains('\r')) text = text.Replace("\r\n", "\n").Replace('\r', '\n');

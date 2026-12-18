@@ -24,6 +24,12 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[book]` **A database is read as a folder of its tables** (DESIGN §11.317): SQLite (`from "History/urls"`, a
+  browser's history; `from "*/state.db/jobs"`) and LiteDB 5 (`from "queue.v5.db/LogMessage"`, a collection), known by
+  their bytes, not their names. A copy is read, with its log (`-wal`), so a program may hold the database while it is
+  read, and it is not written. A row is named by its rowid (`urls:1234`). An empty collection is a table of no rows, its
+  columns those the table types. `soro inspect` and `soro_inspectFile` say a database's tables and a start for each.
+  *Books change*: a database was refused ("Soro does not read"); LiteDB 4 still is.
 - `[book]` **A window within an aggregate goes along the rows the aggregate counts** (DESIGN §11.316):
   `median(next(robot.時刻) - robot.時刻 where 失敗)` is the time from one 失敗 to the next, as in a pivot and in a question.
   *Answers change*: it went along every row of the table (from each 失敗 to the next line of any kind). Along every row

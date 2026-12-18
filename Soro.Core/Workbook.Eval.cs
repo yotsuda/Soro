@@ -1618,7 +1618,7 @@ public sealed partial class Workbook
         if (at?.Table == null) return Err("SR217", "formula() is of a row of a table that reads a sheet of Excel: write it in a `col` of such a table");
         var (table, row, _) = Under(at.Table, at.Row);
         if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
-        if (Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is not { } sheet)
+        if (Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is not { Sheet: true } sheet)
             return Err("SR217", $"formula() is of a row read from a sheet of Excel (from \"BOOK.xlsx/SHEET\"): '{table.Name}' reads {Path.GetFileName(Packed.Shown(file))}");
         // (Which column of the sheet: by the name its first line gives it, or by its place among those `names` says.)
         if (table.Find(name) is not { Kind: ColumnKind.Data } column)
@@ -1670,7 +1670,8 @@ public sealed partial class Workbook
             // `2026-12-01_Execution.log` is Execution. One writer, where stem() is as many as there are files. §11.156.)
             "series" => new TextValue(SeriesOf(Path.GetFileNameWithoutExtension(read))),
             // (A sheet of a workbook has no ending of its own: what it was set out as is no file a person knows.)
-            "ext" => new TextValue(Sheets.Is(Path.GetDirectoryName(file) ?? "") ? "" : Path.GetExtension(read).TrimStart('.')),
+            // (Of a sheet or a table of a database, none: what it was written to is no file of its own. §11.317.)
+            "ext" => new TextValue(Sheets.Is(Path.GetDirectoryName(file) ?? "") || Databases.Holds(read) ? "" : Path.GetExtension(read).TrimStart('.')),
             "path" => new TextValue(file),
             "folderPath" => new TextValue(Up(file, up)),
             "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } named ? named : folder : ""),

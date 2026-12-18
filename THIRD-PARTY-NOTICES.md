@@ -7,13 +7,15 @@ library bundled into the VS Code extension's script keeps its notice here.
 ## .NET packages (referenced)
 
 The language server and the MCP server reference these NuGet packages and the packages they
-depend on (44 in all, each with its license in the package). The core (`Soro.Core`) references
-two, UTF.Unknown and Markdig.
+depend on (56 in all, each with its license in the package). The core (`Soro.Core`) references
+four, UTF.Unknown, Markdig, Microsoft.Data.Sqlite and LiteDB.
 
 | Package | License | Used for |
 |---|---|---|
 | UTF.Unknown 2.8.0 | MPL-1.1 (alternatively GPL-2.0-or-later or LGPL-2.1-or-later). Used unchanged, as its own file beside the programs (`UtfUnknown.dll`). Its source: https://github.com/CharsetDetector/UTF-unknown | Telling the encoding of a file that is neither UTF-8 nor UTF-16 (`Soro.Core`, so it is beside every program of Soro) |
 | Markdig 1.6.0 | BSD-2-Clause (Copyright (c) Alexandre Mutel). Used unchanged, as its own file beside the programs (`Markdig.dll`). https://github.com/xoofx/markdig | A page written out as HTML, or printed to PDF (`Soro.Core`) |
+| Microsoft.Data.Sqlite 11.0.1 (Microsoft.Data.Sqlite.Core), with SQLitePCLRaw 3.0.5 (bundle_e_sqlite3, config, core, provider) and the native library of SQLite 3.53.4 (the `SQLite` package: `e_sqlite3`) | MIT (Microsoft.Data.Sqlite: © Microsoft Corporation); Apache-2.0 (SQLitePCLRaw: Copyright 2014-2025 SourceGear, LLC, https://github.com/ericsink/SQLitePCL.raw); SQLite itself is in the public domain (https://sqlite.org/copyright.html). Used unchanged, as their own files beside the programs | Reading a table of a SQLite database (`Soro.Core`) |
+| LiteDB 5.0.21 | MIT (Copyright (c) Maurício David, https://www.litedb.org/). Used unchanged, as its own file beside the programs (`LiteDB.dll`) | Reading a collection of a LiteDB database (`Soro.Core`) |
 | StreamJsonRpc and its dependencies (MessagePack, Nerdbank.Streams, Nerdbank.MessagePack, PolyType, Newtonsoft.Json, Microsoft.VisualStudio.Threading, Microsoft.VisualStudio.Validation, Microsoft.NET.StringTools) | MIT | The language server's JSON-RPC |
 | ModelContextProtocol, ModelContextProtocol.Core | Apache-2.0 | The MCP server |
 | Microsoft.Extensions.Hosting and its dependencies | MIT | Hosting the MCP server |

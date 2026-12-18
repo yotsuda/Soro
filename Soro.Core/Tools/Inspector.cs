@@ -373,6 +373,7 @@ public static class Inspector
         try
         {
             if (Sheets.Is(archive.Name)) return OfWorkbook(archive, inside);
+            if (Databases.Is(archive)) return OfDatabase(archive, inside);
             if (Packed.IsGz(archive.Name))
             {
                 var held = Packed.Gz(archive);
@@ -430,6 +431,39 @@ public static class Inspector
             sb.AppendLine();
         }
         if (sheets.Length > MostCompared) sb.AppendLine($"The other {sheets.Length - MostCompared} sheets were not looked at: name one, {workbook.Name}/SHEET.");
+        return sb.ToString().TrimEnd();
+    }
+
+    // A database (SQLite, LiteDB 5): its tables and how many rows each has, and each as the table a book reads of it
+    // (DESIGN.md §11.317). Of many tables, the first ones; the others by their names and rows.
+    static string OfDatabase(FileInfo database, string[] inside)
+    {
+        var kind = Workbook.Database(database);
+        bool lite = kind != "SQLite";
+        string table = lite ? "collection" : "table", tables = lite ? "collections" : "tables";
+        var all = Databases.Tables(database);
+        var tablesNamed = Packed.Files(database, inside.Length == 0 ? ["*"] : inside).Take(MostCompared).ToArray();
+        if (tablesNamed.Length == 0) return all.Length == 0 ? $"{database.Name} holds no {table}." : $"No {table} of {database.Name} is named {string.Join('/', inside)}.";
+        var sb = new StringBuilder();
+        if (inside.Length == 0 || tablesNamed.Length > 1)
+        {
+            sb.AppendLine($"{database.Name}: a database of {kind}, {all.Length} {(all.Length == 1 ? table : tables)} ({string.Join(", ", all.Take(MostCompared).Select(t => $"{t.Name} {t.Rows:#,0} {(t.Rows == 1 ? "row" : "rows")}"))}{(all.Length > MostCompared ? ", …" : "")}). Each is a table of its own: `table <name> from \"{database.Name}/{table.ToUpperInvariant()}\"`. Read only: a copy is read, the database is not opened.");
+            sb.AppendLine(lite ? "A row's place is its count in the order of `_id` (`LogMessage:3`)." : "A row's place is its rowid (`urls:1234`), which stays as other rows are deleted; of a view, or a table without one, its count from 1.");
+            sb.AppendLine();
+        }
+        foreach (var file in tablesNamed)
+        {
+            var name = $"{database.Name}/{Databases.Unescape(file.Name)}";
+            // (A collection of no document is no file of no line of names: it is empty, and a book reads no row of it.)
+            if (lite && file.Length == 0) { sb.AppendLine($"{name}: no rows (the collection is empty), and no columns to tell. A table reads it all the same, of no rows, its columns those it types: `table <name> from \"{name}\"` and `col NAME : text` under it."); sb.AppendLine(); continue; }
+            var said = Describe(file.FullName).Replace(file.FullName, name).Replace(file.FullName.Replace('\\', '/'), name).Replace(file.Name, name);
+            // (The lines the description counts are those of the file made of the table, not its rows' places.)
+            said = Regex.Replace(said, @" \(lines? [^)]*\)", "");
+            said = Regex.Replace(said, @"^(table <name> from )(.*)$", m => $"{m.Groups[1].Value}\"{name}\"", RegexOptions.Multiline);
+            sb.AppendLine(said.TrimEnd());
+            sb.AppendLine();
+        }
+        if (inside.Length == 0 && all.Length > tablesNamed.Length) sb.AppendLine($"The other {all.Length - tablesNamed.Length} {tables} were not looked at: name one, {database.Name}/{table.ToUpperInvariant()}.");
         return sb.ToString().TrimEnd();
     }
 
@@ -534,7 +568,9 @@ public static class Inspector
         // file it holds, of its kind (`app.log.1.gz` with `app.log`).
         var workbooks = all.Where(f => Sheets.Is(f.Name) && !Sheets.IsOwner(f.Name) && f.Length > 0).ToList();
         var zips = all.Where(f => Packed.IsZip(f.Name) && f.Length > 0).ToList();
-        all = [.. all.Except(workbooks).Except(zips)];
+        // (And a database, as a folder of its tables: they were "not read", which Soro has read since. §11.317.)
+        var databases = all.Where(f => Workbook.Database(f) is "SQLite" or "LiteDB").ToList();
+        all = [.. all.Except(workbooks).Except(zips).Except(databases)];
         static string Inner(FileInfo f) => Packed.IsGz(f.Name) ? f.Name[..^3] : f.Name;
         // What is no text is named and left out.
         var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || !Packed.IsGz(f.Name) && Binary(f.FullName)).ToList();
@@ -925,6 +961,8 @@ public static class Inspector
             sb.AppendLine($"Workbooks of Excel, in no table below ({workbooks.Count:#,0}): {string.Join(", ", workbooks.Take(6).Select(Rel))}{(workbooks.Count > 6 ? ", …" : "")}. Each sheet is a table of its own, `table NAME from \"{Rel(workbooks[0])}/SHEET\"`: {Asked(Rel(workbooks[0]))} says its sheets.");
         if (zips.Count > 0)
             sb.AppendLine($"Zip archives, in no table below ({zips.Count:#,0}): {string.Join(", ", zips.Take(6).Select(Rel))}{(zips.Count > 6 ? ", …" : "")}. Each is read as a folder, its files as they are: {Asked(Rel(zips[0]))} looks through it.");
+        if (databases.Count > 0)
+            sb.AppendLine($"Databases, in no table below ({databases.Count:#,0}): {string.Join(", ", databases.Take(6).Select(f => $"{Rel(f)} ({Workbook.Database(f)})"))}{(databases.Count > 6 ? ", …" : "")}. Each table is a table of its own, `table NAME from \"{Rel(databases[0])}/TABLE\"`: {Asked(Rel(databases[0]))} says its tables.");
         if (others.Count > 0)
             sb.AppendLine($"Not looked at ({others.Count:#,0}), by their endings no data and no log: {string.Join(", ", others.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} ×{g.Count():#,0}"))}. {(byCommand ? "soro inspect" : "soro_inspectFile")} on one of them looks at it all the same.");
         if (apart.Count > 0)
@@ -1024,9 +1062,6 @@ public static class Inspector
         // look beside it in, and a log written as text was answered "The path is empty".)
         path = Path.GetFullPath(path);
         var name = Path.GetFileName(path);
-        // (A database: no rows Soro reads, said at once, not left for the reader to judge. DESIGN.md §11.109.)
-        if (Workbook.Database(new FileInfo(path)) is { } database)
-            return $"{name} is a {database} database, which Soro does not read: leave it out, or export its tables to CSV ({(database == "LiteDB" ? "LiteDB Studio or LiteDB.Shell: each collection as JSON or CSV" : $"sqlite3 {name} -csv -header \"select * from TABLE\" > TABLE.csv")}) and read those.";
         // (Bytes that are no text: said in a line, not read as columns at fixed places, 81 KB of it given back.)
         if (Binary(path)) return $"{name} is no text (a binary file): Soro reads CSV, TSV, rows of JSON, logs written as text and texts of columns at fixed places. Leave it out, or export what it holds to one of those.";
         // A log whose lines mostly start with a time, with something after the time that is not an object of JSON

@@ -48,7 +48,7 @@ public class FolderDraftTests
         Assert.Contains("  execution: 1 file", said);
         Assert.Contains("  robot: 2 files", said);
         Assert.Contains("(internal/Robot*.log)", said);
-        Assert.Contains("Not read (1): data/store.db (LiteDB database)", said);
+        Assert.Contains("Not read (1): data/store.db (LiteDB 4 database)", said);
         Assert.Contains("It was read, on a few files of each table, with no error.", said);
         // The book: as it is given, it reads the folder; the day of a time of a day from the file's name, a pair of what
         // begins and ends, and one table of them all by time, each column said for the sources it differs in.

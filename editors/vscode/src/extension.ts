@@ -246,7 +246,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const [folder, watch] of outside) if (!wanted.has(folder)) { watch.dispose(); outside.delete(folder); }
         for (const folder of wanted) {
             if (outside.has(folder)) continue;
-            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz}'));
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz,db,db3,sqlite,sqlite3,db-wal,sqlite-wal}'));
             outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(changedAt), watch.onDidCreate(changedAt), watch.onDidDelete(changedAt)));
         }
     };
@@ -302,7 +302,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }, 200);
     };
     const changedAt = (uri: vscode.Uri): void => { changed.add(uri.toString()); recalculate(); };
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz}');
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz,db,db3,sqlite,sqlite3,db-wal,sqlite-wal}');
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);
