@@ -2275,6 +2275,11 @@ public static partial class BookParser
             int open = named.Length - 1;
             if (Lexer.ReadText(rest, open) is { Wrong: null, End: var shut } && rest[shut..].TrimStart() is { Length: > 0 } then && Begins(then)) (name, rest) = (named.Groups[1].Value, rest[open..]);
         }
+        // (`check 429の後も心拍 "…" all(…)`: a name that begins with a digit is no name, as of `value` and `mark`, and is
+        // said of the name. It was read as the formula's first word, a number, and the label was said to be unexpected.
+        // Soro-Lab r70, DESIGN.md §11.314.)
+        else if (DigitName().Match(rest) is { Success: true } numbered && Lexer.ReadText(rest, numbered.Length - 1) is { Wrong: null, End: var shut } && rest[shut..].TrimStart() is { Length: > 0 } then && Begins(then))
+            throw new SyntaxException($"'{numbered.Groups[1].Value}' is not a name: a name is letters (of any language), digits and _, not starting with a digit") { Written = numbered.Groups[1].Value };
         string? label = null;
         if (rest.Length > 0 && Lexer.IsTextMark(rest[0]) && Lexer.ReadText(rest, 0) is { Wrong: null, Text: { } said, End: var close })
         {
@@ -2292,6 +2297,10 @@ public static partial class BookParser
     // `check NAME "…`: a name, and the quote that opens its label.
     [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+[""`]")]
     private static partial System.Text.RegularExpressions.Regex CheckName();
+
+    // `check 429の後 "…`: what would be a name but for its first letter, a digit, and the quote of a label after it.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\p{Nd}[\p{L}\p{Nd}_]*\p{L}[\p{L}\p{Nd}_]*)\s+[""`]")]
+    private static partial System.Text.RegularExpressions.Regex DigitName();
 
     // Whether a formula begins here and does not go on from what stood before it.
     static bool Begins(string text)

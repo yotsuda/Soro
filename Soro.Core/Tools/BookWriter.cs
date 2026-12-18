@@ -6,7 +6,14 @@ namespace Soro;
 /// it, becomes <see cref="New"/> (DESIGN.md §11.110: a page of findings rewritten by copying it whole into `old` was
 /// the most fragile thing a session did).
 /// </summary>
-public sealed record TextEdit(string Old, string New, bool All = false, string? Block = null);
+public sealed record TextEdit(string Old, string New, bool All = false, string? Block = null)
+{
+    /// <summary>
+    /// Instead of <see cref="Old"/>: the places of the book's text (LF line ends) that each become <see cref="New"/>, found
+    /// before (a name renamed, <see cref="GridEditor.RenameName"/>).
+    /// </summary>
+    public IReadOnlyList<(int At, int Length)>? Spans { get; init; }
+}
 
 /// <summary>
 /// Writes a book only when it can be read: a book that does not parse, or names a table, a column
@@ -222,6 +229,21 @@ public static partial class BookWriter
         return Checked(path, text, result, before, hasEdits, rows, brief, fresh);
     }
 
+    /// <summary>
+    /// The edit that renames a name of the book wherever the book says it (soro_proposeBook's `rename`), found in the book
+    /// as it was calculated (<paramref name="wb"/>, of <paramref name="bookText"/>): null, with why, where it is refused.
+    /// </summary>
+    public static TextEdit? Renaming(Workbook wb, string bookPath, string bookText, string old, string name, out string? wrong)
+    {
+        bookText = bookText.Replace("\r\n", "\n");
+        var change = GridEditor.RenameName(wb, bookPath, bookText, old, name);
+        wrong = change.Ok ? null : change.Message;
+        if (!change.Ok) return null;
+        var starts = new List<int> { 0 };
+        for (int i = 0; i < bookText.Length; i++) if (bookText[i] == '\n') starts.Add(i + 1);
+        return new TextEdit("", name.Trim()) { Spans = change.Edits.Select(e => (starts[e.Line] + e.Start, e.End - e.Start)).ToList() };
+    }
+
     // A text with edits made in it: each `old` found in the text as it stands, and what is added put at its end (a page,
     // before the tables). Null with what is wrong: an edit that finds nothing, or two that change the same text.
     static (string? Text, string? Wrong) Edited(string before, IReadOnlyList<TextEdit> edits)
@@ -236,6 +258,11 @@ public static partial class BookWriter
             {
                 var old = edits[i].Old.Replace("\r\n", "\n");
                 var replacement = edits[i].New.Replace("\r\n", "\n");
+                if (edits[i].Spans is { } spans)
+                {
+                    places.AddRange(spans.Select(s => (s.At, s.Length, replacement, i)));
+                    continue;
+                }
                 if (edits[i].Block is { } block)
                 {
                     if (old.Length > 0) return (null, $"Nothing was written. Edit {i + 1}: give `block` or `old`, not both.");
@@ -250,7 +277,10 @@ public static partial class BookWriter
                 var found = new List<int>();
                 for (int at = before.IndexOf(old, StringComparison.Ordinal); at >= 0; at = before.IndexOf(old, at + old.Length, StringComparison.Ordinal)) found.Add(at);
                 if (found.Count == 0) return (null, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
-                if (found.Count > 1 && !edits[i].All) return (null, $"Nothing was written. Edit {i + 1}: `old` occurs {found.Count} times. Add a line around it so it occurs once, or set `all`.");
+                // (`old: "check 起動はStudioから "` was found in the page's `{{ check 起動はStudioから }}` too. A line at the
+                // margin is found by its start as a block is; a name, everywhere it is said, by `rename`. Soro-Lab r70.)
+                if (found.Count > 1 && !edits[i].All) return (null, $"Nothing was written. Edit {i + 1}: `old` occurs {found.Count} times. Add a line around it so it occurs once, or set `all`. "
+                    + "A line at the margin (`check NAME`, `mark NAME`, `value NAME`) is found by the start of it as `block`, and replaced whole, its first line too; a name of the book is changed wherever it is said by `rename`.");
                 places.AddRange(found.Select(at => (at, old.Length, replacement, i)));
             }
             places.Sort((a, b) => a.At.CompareTo(b.At));

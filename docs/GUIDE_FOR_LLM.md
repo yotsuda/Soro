@@ -24,7 +24,9 @@ does not add up, naming the row and the reason.
 5. **Change data** with `soro_editRows`, by key. Change the book with `soro_proposeBook` and
    `edits`: a list of `{ "old": "…", "new": "…" }`, each `old` copied from the book as it stands
    and standing there once (`"all": true` for every place); `{ "block": "page 所見", "new": "…" }`
-   puts `new` in the place of a whole block, named by its first line; `new` alone adds it at the
+   puts `new` in the place of a whole block, named by its first line (`check 名前` too);
+   `{ "rename": "窓", "new": "起動の窓" }` renames a value, mark, check or table wherever the book
+   says it (`{{ }}` too; not in `復帰の窓`); `new` alone adds it at the
    end (a page, before the tables). `show: "findings"` answers a small edit with the findings and
    the lines of the pages that are new. Ask a question without changing anything with `soro_query`.
 6. **Hand it on** with `soro_export`: an Excel workbook in which every calculated column, pivot

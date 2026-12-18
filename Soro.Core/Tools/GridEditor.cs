@@ -895,9 +895,63 @@ public static partial class GridEditor
         string old = mark.Row!;
         if (wb.Tables.FirstOrDefault(t => t.Find(old) != null) is { } with)
             return GridChange.Refuse($"'{with.Name}' has a column '{old}' too: rename the bookmark in the book (line {wb.LineOf(mark.At)}).");
+        int markAt = wb.LineOf(mark.At) - 1;
+        var edits = NameSaid(bookPath, bookText, old, name);
+        if (!edits.Any(e => e.Line == markAt))
+            return GridChange.Refuse($"The bookmark '{old}' could not be found on its line ({markAt + 1}): rename it in the book.");
+        int elsewhere = edits.Count - edits.Count(e => e.Line == markAt);
+        return new GridChange(true, elsewhere == 0 ? $"Renamed '{old}' to '{name}'." : $"Renamed '{old}' to '{name}', and where the book says it ({elsewhere}).", edits);
+    }
+
+    /// <summary>
+    /// A name of the book renamed (soro_proposeBook's `rename`): a value, a mark, a named check, a table (a pivot, a pair,
+    /// a view), a chart or a fit; on the line that says it, and every place the book says the name, as a mark is renamed
+    /// from the preview (<see cref="RenamedMark"/>). Refused where which of two a place means would be guessed: a column of
+    /// a table has the name too; or the name is a table's that a table of several sources reads, whose `source()` says it
+    /// in quotes. And where the new name is not free. (Renaming by copying `old` with `all` changed `窓` in `復帰の窓`
+    /// as well, or had to be checked by hand for it. Soro-Lab r69, r70, DESIGN.md §11.314.)
+    /// </summary>
+    public static GridChange RenameName(Workbook wb, string bookPath, string bookText, string old, string name)
+    {
+        old = old.Trim(); name = name.Trim();
+        if (old == name) return GridChange.Refuse($"'{old}' is the name already.");
+        if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' is not a name: letters (of any language), digits and _, not starting with a digit.");
+        var d = wb.Decl;
+        Syntax.Statement? at =
+            d.Values.FirstOrDefault(v => v.Name == old)?.At
+            ?? d.Marks.Concat(d.Tables.SelectMany(t => t.Marks)).FirstOrDefault(m => m.Row == old)?.At
+            ?? d.Checks.Concat(d.Tables.SelectMany(t => t.Checks)).FirstOrDefault(c => c.Name == old)?.At
+            ?? d.Tables.FirstOrDefault(t => t.Name == old)?.At
+            ?? d.Views.FirstOrDefault(v => v.Name == old)?.At
+            ?? d.Charts.FirstOrDefault(c => c.Name == old)?.At
+            ?? d.Fits.FirstOrDefault(f => f.Name == old)?.At;
+        if (at == null)
+            return GridChange.Refuse(wb.Tables.Any(t => t.Find(old) != null)
+                ? $"'{old}' is a column: `rename` is of the names of the book (a value, a mark, a check, a table, a chart). Rename a column with `old` and `new`."
+                : $"The book says no value, mark, check, table, chart or fit '{old}'.");
+        if (Elsewhere(wb, at, $"'{old}'") is { } theirs) return GridChange.Refuse(theirs);
+        if (wb.Tables.FirstOrDefault(t => t.Find(old) != null && t.Name != old) is { } with)
+            return GridChange.Refuse($"'{with.Name}' has a column '{old}' too, and which of the two a place means is not guessed: rename one of them with `old` and `new`.");
+        if (d.Tables.FirstOrDefault(t => t.Parts.Any(p => p.Source == old)) is { } several)
+            return GridChange.Refuse($"'{several.Name}' reads '{old}' among its sources, and `source()` says it in quotes (`元 = \"{old}\"`), which is not renamed: rename it with `old` and `new`, and those too.");
+        bool taken = d.Values.Any(v => v.Name == name) || d.Marks.Concat(d.Tables.SelectMany(t => t.Marks)).Any(m => m.Row == name)
+            || d.Checks.Concat(d.Tables.SelectMany(t => t.Checks)).Any(c => c.Name == name) || d.Tables.Any(t => t.Name == name)
+            || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Fits.Any(f => f.Name == name)
+            || wb.Tables.Any(t => t.Find(name) != null);
+        if (taken) return GridChange.Refuse($"'{name}' is a name of the book already: choose another.");
+        int line = wb.LineOf(at) - 1;
+        var edits = NameSaid(bookPath, bookText, old, name);
+        if (!edits.Any(e => e.Line == line)) return GridChange.Refuse($"'{old}' could not be found on its line ({line + 1}): rename it with `old` and `new`.");
+        int elsewhere = edits.Count(e => e.Line != line);
+        return new GridChange(true, elsewhere == 0 ? $"Renamed '{old}' to '{name}'." : $"Renamed '{old}' to '{name}', and where the book says it ({elsewhere}).", edits);
+    }
+
+    // Every place a book's text says a name of the book: in a formula (not in a comment, nor in a text in quotes, nor after
+    // a dot, where a name is a column's), and in the `{{ … }}` of a text. Each becomes the new name.
+    static List<LineEdit> NameSaid(string bookPath, string bookText, string old, string name)
+    {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var edits = new List<LineEdit>();
-        int markAt = wb.LineOf(mark.At) - 1;
         bool fenced = false;
         for (int i = 0; i < lines.Length; i++)
         {
@@ -925,17 +979,14 @@ public static partial class GridEditor
                 {
                     if (Lexer.Step(ref quoted, line[k])) continue;
                     if (string.CompareOrdinal(line, k, old, 0, old.Length) != 0 || k + old.Length > to) continue;
-                    if (k > 0 && IsWord(line[k - 1]) || k + old.Length < line.Length && IsWord(line[k + old.Length])) continue;
+                    if (k > 0 && (IsWord(line[k - 1]) || line[k - 1] == '.') || k + old.Length < line.Length && IsWord(line[k + old.Length])) continue;
                     // (On the mark's own line, the name after `mark`; a name that the row it marks is written by is no other.)
                     edits.Add(new LineEdit(bookPath, i, k, k + old.Length, name));
                     k += old.Length - 1;
                 }
             }
         }
-        if (!edits.Any(e => e.Line == markAt))
-            return GridChange.Refuse($"The bookmark '{old}' could not be found on its line ({markAt + 1}): rename it in the book.");
-        int elsewhere = edits.Count - edits.Count(e => e.Line == markAt);
-        return new GridChange(true, elsewhere == 0 ? $"Renamed '{old}' to '{name}'." : $"Renamed '{old}' to '{name}', and where the book says it ({elsewhere}).", edits);
+        return edits;
     }
     static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_';
 

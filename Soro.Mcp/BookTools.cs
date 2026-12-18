@@ -7,10 +7,11 @@ namespace Soro.Mcp;
 
 /// <summary>An edit to a book: <see cref="Old"/> copied from the book as it stands, replaced by <see cref="New"/>.</summary>
 public sealed record BookEdit(
-    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty, without `block`: `new` is added to the book: a table at its end, a `page` before its tables.")] string? Old,
+    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty with `block` or `rename`. Empty, without them: `new` is added to the book: a table at its end, a `page` before its tables.")] string? Old,
     [property: Description("What replaces it. Empty with `block`: the block is taken out.")] string New,
     [property: Description("Replace every occurrence instead of exactly one.")] bool All = false,
-    [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it. A section of a page by the start of its heading, `page 所見 ## 2.`: the heading and what is under it, as far as the next heading (`new` written at the margin is set in as the page is).")] string? Block = null);
+    [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`, `check 名前`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it, or putting a line before or after one at the margin (`new` is that line and the new one). A section of a page by the start of its heading, `page 所見 ## 2.`: the heading and what is under it, as far as the next heading (`new` written at the margin is set in as the page is).")] string? Block = null,
+    [property: Description("Instead of `old`: a name of the book (a value, a mark, a named check, a table, pivot or pair, a chart, a fit), renamed to `new` on its own line and wherever the book says it, in formulas and in a page's `{{ }}`: not in quotes, comments, the words of a page, nor another name it is part of. Refused if a column has that name too.")] string? Rename = null);
 
 /// <summary>A change to the rows of a CSV file; see <see cref="RowOp"/>.</summary>
 public sealed record RowChange(
@@ -361,7 +362,21 @@ public static class BookTools
         Tell(progress);
         if (show is not ("all" or "findings")) return Failed($"`show` is `all` or `findings`, not '{show}'. Nothing was written.");
         bool created = !File.Exists(path);
-        var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
+        var made = new List<TextEdit>();
+        for (int i = 0; i < (edits?.Length ?? 0); i++)
+        {
+            var e = edits![i];
+            if (e.Rename is not { } renamed) { made.Add(new TextEdit(e.Old ?? "", e.New, e.All, e.Block)); continue; }
+            // (A name renamed where the book as it was calculated says it: of the book on the disk, never of a draft.)
+            if (draft || created || !string.IsNullOrEmpty(e.Old) || e.Block != null || e.All)
+                return Failed($"Nothing was written. Edit {i + 1}: `rename` goes with `new` alone, in a book that is there (not with `draft`).");
+            var (book, _) = BookCache.Get(path);
+            TextEdit? one; string? wrong;
+            lock (book) one = BookWriter.Renaming(book, path, File.ReadAllText(path), renamed, e.New ?? "", out wrong);
+            if (one == null) return Failed($"Nothing was written. Edit {i + 1}: {wrong}");
+            made.Add(one);
+        }
+        var (written, message) = BookWriter.Propose(path, text, edits == null ? null : made, Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
         if (!written) return Failed(message);
         if (created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
