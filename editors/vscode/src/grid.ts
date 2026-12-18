@@ -180,7 +180,11 @@ void _sameKinds;
 
 /** The message as the page sent it, when it is one of its kinds (see pageMessages.ts); else undefined. */
 function fromPage(m: unknown): FromPage | undefined {
-    return shaped(m) as FromPage | undefined;
+    const message = shaped(m) as FromPage | undefined;
+    // (Said where a developer looks: a message the page sends in a shape it should not is a fault of the page, and a
+    // press that did nothing hid one for days: a pivot's rows chosen in the preview, never written.)
+    if (!message) console.warn('Soro: a message of the page was not taken:', JSON.stringify(m)?.slice(0, 300));
+    return message;
 }
 
 

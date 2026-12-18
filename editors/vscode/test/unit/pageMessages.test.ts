@@ -53,3 +53,13 @@ test('what a field holds within is looked at where it is kept or handed on', () 
         { type: 'detailValues', id: 1, row: 0, column: 0, filters: [3] }, { type: 'pivotSet', table: 't', rows: [1], cols: null, fn: null, column: null }])
         assert.equal(shaped(bad), undefined, JSON.stringify(bad).slice(0, 80));
 });
+
+test('a pivot with nothing across, or counting its rows, is set: the page sends null where the server left a field out', () => {
+    // The language server leaves a null out of what it answers (WhenWritingNull): the page reads those fields as undefined,
+    // and an undefined is no message. A pivot's rows chosen in the preview were never written, when it had no `across`.
+    assert.ok(shaped({ type: 'pivotSet', table: 'p', rows: ['a', 'b'], cols: null, fn: null, column: null }));
+    assert.equal(shaped({ type: 'pivotSet', table: 'p', rows: ['a', 'b'], cols: undefined, fn: 'sum', column: 'x' }), undefined);
+    const script = fs.readFileSync(path.join(__dirname, '..', '..', 'media', 'grid.js'), 'utf8');
+    assert.match(script, /let cols = f\.cols \?\? null, fn = f\.function \?\? null, column = f\.column \?\? null;/);
+});
+

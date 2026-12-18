@@ -518,6 +518,7 @@
   - **紹介を止めている最大のもの: Marketplace は 0.3.0（12-16）のまま**。SUPPORT_LOGS とひな形（Lab の `kits/support-uipath`）は今の文法（`of`、`largest`、`this`、逆引用符ほか）で書かれ、0.3.0 では読めない。CHANGELOG の `## 0.3.1` の節の版の番号（文法が大きく変わったので 0.4.0 が妥当）とタグは利用者。
   - **見ていないもの**: 入れた拡張の実物の VS Code でのターミナル、macOS・Linux の `server/soro`（release の CI でだけ作られる）。文書の概観の抜粋は 12-17 の zip のもの（今の見出しと違う）。
   - **続けて（同じセッション、利用者が 0.4.0 を了承）: リリースの準備**。CHANGELOG のいちばん上の節を `## 0.4.0` にし、頭の段落を書き直した（テクサポの筋、21 回の試用、文法を 1 つの書き方に。本の書き方が変わったものと黙って答えが変わるもの）。`Check-Xlsx` を見本 25 冊（`git ls-files` の全部）で回し、全部一致・修復なし。Lab のひな形 `kits/support-uipath/case-template.soro` の SR283（同じ条件を 2 度）を `mark 未完 = ジョブ where 終了 is empty` に直し、`F:\tmp\Logs` で所見 0・ページを書き出せた（**Lab の commit はしていない**）。README の「Not there yet」は今も正しい。
+  - **続けて: プレビューのピボットの rows が本に書かれなかった（§11.305、利用者の報告）**。`across` の無いピボットと `count()` のピボットで、サーバーが省いた null が undefined になり、知らせの形の確かめが黙って捨てていた（0.3.0 にもある）。grid.js で `?? null`、捨てた知らせは `console.warn`、試験台はサーバーと同じに null を省く。Chrome の試験台で確かめた、`npm run unit` 16 件、e2e 全部通った。**実物の VS Code の画面では見ていない**（VSIX の作り直しが要る）。
   - **タグの後に見ること**: Release の workflow（`VSCE_PAT` の期限は確かめていない）、macOS・Linux の VSIX の `server/soro` に実行権限があること、Marketplace の 0.4.0。入れ替えた後、ターミナルで `soro --help`。
 
 

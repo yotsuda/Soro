@@ -11228,3 +11228,22 @@ CLI は GitHub Releases の zip を自分で PATH に置く人だけが持って
 実物の VS Code（入れた拡張）でのターミナル。文書の概観の抜粋（`7,722 rows`、`The longest silences`）は 12-17 の作り物の
 zip のもので、今の overview の見出し（「Who wrote, and when」「Nobody wrote」）とは違う: その zip は残っていない。
 
+
+### 11.305 プレビューでピボットの rows を選んでも本に書かれなかった（2026-12-18）
+
+利用者:「プレビューで、ピボットの rows を選択しても .soro に反映されない」。核（`PivotEditor.Set`）は見本の全ピボットで
+通った（使い捨ての探りで: 同じ rows、1 列足した rows）。落ちていたのはページと拡張の間: 言語サーバーは null を答えから
+省く（`Server.cs` の `WhenWritingNull`）ので、`across` の無いピボット・`count()` のピボットでは `soro/pivot/fields` の
+`cols`・`function`・`column` がページで undefined になり、`pivotSet` の知らせの `cols: undefined` を、§11.220 の形の確かめ
+（`'sz'`: 文字か null）が黙って捨てた。0.3.0 にも入っている。
+
+- grid.js の `drawFields` が `?? null` で受ける。`readAs` の文字コード・区切りも同じに。
+- 拡張は、捨てた知らせを `console.warn` で言う（`grid.ts` の `fromPage`）: 黙って捨てたので見つからなかった。
+- 試験台（`grid-harness.html`）の `fields` の答えは、サーバーと同じに null を省く。`?down` で `across` なし。試験台の
+  答えが null を書いていたので、試験台でもこの不具合は見えなかった。Chrome で、直した後に `pivotSet` が `cols: null` で
+  届き `shaped` を通ること、前の形（undefined）は通らないことを見た。
+- `npm run unit` に 1 件（形と、grid.js の `?? null` の行）。e2e はハンドラをじかに呼ぶので、この道を通らない。
+
+**触るときの注意**: サーバーの答えをページがそのまま知らせに載せる所は、null が undefined で来ると思って `?? null` で受ける。
+形の `'z'`（`?` なし）の欄を足したら、その値の出どころを見る。
+

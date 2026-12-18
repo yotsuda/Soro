@@ -58,7 +58,10 @@
         fieldsBar.replaceChildren();
         if (!f) return;
         const rows = f.rows.slice();
-        let cols = f.cols, fn = f.function, column = f.column;
+        // (The server leaves a null out of what it answers: none across, a formula that is more than one function of one
+        // column, the rows counted. Each is sent as null, as the extension takes it: an undefined was no message at all,
+        // and a pivot without `across` was never written, whatever was chosen.)
+        let cols = f.cols ?? null, fn = f.function ?? null, column = f.column ?? null;
         const apply = () => vscode.postMessage({ type: 'pivotSet', table, rows, cols, fn, column });
         // A list to choose one of: `options` are [value, text] pairs.
         const pick = (options, value, chosen, title) => {
@@ -3923,7 +3926,7 @@
             formatMenu.append(row);
         };
         // The one not being chosen stays as it is: as said, or as found.
-        const read = (encoding, delimiter) => vscode.postMessage({ type: 'readAs', encoding, delimiter });
+        const read = (encoding, delimiter) => vscode.postMessage({ type: 'readAs', encoding: encoding ?? null, delimiter: delimiter ?? null });
         const saidEncoding = format.saidEncoding ? format.encodingKey : null, saidDelimiter = format.saidDelimiter ? format.delimiter : null;
 
         formatMenu.append(el('div', 'group', say('encoding')));

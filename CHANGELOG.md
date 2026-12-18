@@ -24,6 +24,8 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[preview]` **A pivot's rows chosen in the preview are written into the book again** (DESIGN §11.305). Of a pivot with
+  nothing across, or one that counts its rows, nothing chosen was written, without a word (0.3.0 too).
 - `[books]` Three things random edits found (DESIGN §11.302).
   - A pivot that could not be made, made in the next version (of no rows), had the names of its formulas looked for
     again: the book calculated from the one before said nothing of a name its source has (SR208), where the book opened

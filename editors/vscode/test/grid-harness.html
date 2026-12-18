@@ -103,9 +103,11 @@
             const t = book.tables.find(x => x.name === m.table), source = book.tables.find(x => !x.pivot && x.rows.length > 4) || book.tables[0];
             const columns = source.columns.map(c => ({ name: c.name, number: c.right }));
             const keys = t.columns.filter(c => c.kind === 'key').map(c => c.name);
-            post({ type: 'fields', table: m.table, fields: query.has('formula')
+            // (?down: nothing across. The language server leaves a null out of what it answers, so a null here is left out too.)
+            const fields = query.has('formula')
                 ? { source: source.name, columns, rows: keys, cols: null, function: null, column: null, formula: 'sum(a) / sum(b)', functions: ['sum', 'avg', 'min', 'max', 'count'] }
-                : { source: source.name, columns, rows: keys, cols: columns.find(c => !c.number && !keys.includes(c.name))?.name ?? null, function: 'sum', column: columns.find(c => c.number)?.name ?? null, formula: 'sum(x)', functions: ['sum', 'avg', 'min', 'max', 'count'] } });
+                : { source: source.name, columns, rows: keys, cols: query.has('down') ? null : columns.find(c => !c.number && !keys.includes(c.name))?.name ?? null, function: 'sum', column: columns.find(c => c.number)?.name ?? null, formula: 'sum(x)', functions: ['sum', 'avg', 'min', 'max', 'count'] };
+            post({ type: 'fields', table: m.table, fields: JSON.parse(JSON.stringify(fields, (k, v) => v === null ? undefined : v)) });
         } else if (m.type === 'detail') {
             // The rows behind a row of a pivot: here, the rows of the first table that hold the pivot row's name.
             const t = book.tables.find(x => x.name === m.table), source = book.tables.find(x => !x.pivot && x.rows.length > 4) || book.tables[0];
