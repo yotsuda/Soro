@@ -205,13 +205,26 @@ public sealed partial class Workbook
     public string Shown(TableData t, int row, Column c) => !Masks(t, c) && ShownExcluded(t, row, c) is { } struck ? struck : Shown(t, GetCell(t, row, c), c);
 
     /// <summary>The same of a value of a column of a table (a cell of one laid out otherwise: a view, a pivot's outline).</summary>
-    public string Shown(TableData t, Value v, Column c)
-    {
+    public string Shown(TableData t, Value v, Column c) =>
         // (So many digits, when the table says: `places T 3`. DESIGN.md §11.202.)
-        var text = DigitsOf(t, c) is { } digits && WithDigits(v, digits) is { } with ? with : Format(v);
-        if (text.Length > 0 && v is not ErrorValue && (Masks(t, c) || v is TextValue && GivesMasked(t, c))) return Masked;
-        return MaskOf(t).Secrets ? WithoutSecrets(text) : text;
+        Exported(t, v, c, DigitsOf(t, c) is { } digits && WithDigits(v, digits) is { } with ? with : Format(v));
+
+    /// <summary>
+    /// A cell as it leaves the book, written <paramref name="written"/> (as it is shown, or as a file holds it: a CSV, a
+    /// workbook): with what the table masks hidden. Every way out of the book goes through this. DESIGN.md §11.308.
+    /// </summary>
+    public string Exported(TableData t, Value v, Column c, string written)
+    {
+        if (written.Length > 0 && v is not ErrorValue && (Masks(t, c) || v is TextValue && GivesMasked(t, c))) return Masked;
+        return MaskOf(t).Secrets ? WithoutSecrets(written) : written;
     }
+
+    /// <summary>
+    /// Whether the book hides what some cell holds: a column it masks whole, or a secret found in what it reads (SR227).
+    /// Then a workbook written of it holds the cells as they are shown, and no formula (one over a masked cell would
+    /// calculate on the mask). DESIGN.md §11.308.
+    /// </summary>
+    public bool HidesCells => MaskedColumns.Count > 0 || HidesSecrets && Diagnostics.Any(d => d.Code == "SR227");
 
     // Whether a column the table calculates gives, as a text, what a masked column holds (`col up = upper(pin)`): its
     // texts are masked as the column is. Its numbers are not (how many, their sum), as of a formula asked (ReadsMasked).

@@ -538,8 +538,9 @@ Of a few marks or moments, the rows of each come under it.
 - Kept out of whatever is shown: the report, the answers of the tools, `explain`, findings, quoted
   values and tables, charts, the preview. A table made from it masks the same, and a `value` or an
   answer that reads what is masked.
-- What is calculated, filtered, copied and exported reads the data as it is. `‹secret›` written
-  back into a cell is refused.
+- What is calculated, filtered and copied reads the data as it is. What is written out is masked: a
+  table as CSV, and a workbook, which then holds values and no formulas. `‹secret›` written back
+  into a cell is refused.
 - For logs write it at the margin: a table added later needs no line.
 
 ### 3.8 Functions of texts, rows and times

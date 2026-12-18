@@ -128,7 +128,7 @@ try
         var full = Path.GetFullPath(file).TrimEnd('\\', '/');
         // (A zip, or a folder in one, is a folder here too: what a customer sends.)
         bool folder = Inspector.AsFolder(full), unpacked = Directory.Exists(full);
-        string target;
+        string target, stemDir = "", stemOf = "";
         if (given.Count > 1)
         {
             target = Path.GetFullPath(given[1]);
@@ -143,12 +143,20 @@ try
             if (!unpacked && Packed.Into(named) is { Inside.Length: > 0 } within) named = within.Archive.FullName;
             string dir = Path.GetDirectoryName(named) ?? named, stem = unpacked || named != full && !File.Exists(named) ? Path.GetFileName(named) : Path.GetFileNameWithoutExtension(named);
             if (stem.Length == 0) stem = "book";
-            target = Path.Combine(dir, stem + ".soro");
+            (stemDir, stemOf, target) = (dir, stem, Path.Combine(dir, stem + ".soro"));
             for (int n = 2; !BookWriter.NothingAt(target); n++) target = Path.Combine(dir, $"{stem}-{n}.soro");
         }
         var (text, of) = Inspector.NewBook(full, target);
         if (text == null) { Console.WriteLine(of); Console.Error.WriteLine("No book written: nothing in it was read as a table."); return 1; }
-        File.WriteAllText(target, text, new UTF8Encoding(false));
+        // (Only as a new file: what came to be at the name since it was chosen is not written over. Named, it is refused; a
+        // name chosen here gives way to the next free one, the book's first line, its title, with it. 2026-12-18 code
+        // review, B; DESIGN.md §11.309.)
+        while (!BookWriter.WriteNew(target, text))
+        {
+            if (given.Count > 1) { Console.Error.WriteLine($"Not written: {target} is there, and a book is never written over. Name another."); return 1; }
+            for (int n = 2; !BookWriter.NothingAt(target); n++) target = Path.Combine(stemDir, $"{stemOf}-{n}.soro");
+            text = $"book {Path.GetFileNameWithoutExtension(target)}" + text[text.IndexOf('\n')..];
+        }
         var made = Workbook.Load(target);
         Console.WriteLine($"{target}: {made.Tables.Count} {(made.Tables.Count == 1 ? "table" : "tables")}. Change the names in it as you like; soro check \"{target}\" calculates it again.");
         Console.WriteLine();

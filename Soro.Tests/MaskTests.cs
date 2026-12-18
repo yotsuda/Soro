@@ -30,6 +30,29 @@ public class MaskTests
         foreach (var q in new[] { "head", "code", "log", "log show text, pin", "log[1].text", "copy", "log[1].text * 2", "first(log).pin" }) yield return ("quote " + q, wb.Embed("{{ " + q + " }} and `{{ " + q + " }}`"));
         foreach (var chart in wb.Charts) yield return ("chart", string.Join("|", chart.Categories.Concat(chart.Series.Select(s => s.Name))));
         foreach (var view in wb.Views) yield return ("view", string.Join("|", view.Columns.Concat(view.Rows.SelectMany(r => r))));
+        // What is written out of the book: a table and a view as CSV, the book as a workbook. DESIGN.md §11.308.
+        var dir = TestDirs.New();
+        foreach (var t in wb.Tables.Where(t => t.Columns.Count > 0))
+        {
+            var csv = Path.Combine(dir, t.Name + ".csv");
+            CsvExport.Write(wb, t, csv);
+            yield return ("csv " + t.Name, File.ReadAllText(csv));
+        }
+        foreach (var view in wb.Views)
+        {
+            var csv = Path.Combine(dir, view.Name + ".view.csv");
+            CsvExport.Write(view, csv);
+            yield return ("csv " + view.Name, File.ReadAllText(csv));
+        }
+        yield return ("xlsx", Workbook(wb, Path.Combine(dir, "book.xlsx")));
+    }
+
+    // Every text a workbook written of the book holds (its sheets, its shared strings), one after another.
+    static string Workbook(Workbook wb, string path)
+    {
+        XlsxExport.Write(wb, path);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+        return string.Join("\n", zip.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => new StreamReader(e.Open()).ReadToEnd()));
     }
 
     const string Rest = """
@@ -91,7 +114,7 @@ public class MaskTests
             Assert.False(text.Contains(Secret), $"{where} shows the secret:\n{text}");
             Assert.False(text.Contains(Pin, StringComparison.OrdinalIgnoreCase), $"{where} shows the masked column:\n{text}");
         }
-        // What is calculated reads the data as it is, and what is handed on has it.
+        // What is calculated reads the data as it is.
         Assert.Contains("=> 1", wb.Query($"count(log where text has \"{Secret}\")"));
         Assert.Equal(4, Assert.IsType<NumberValue>(wb.Evaluate("len(first(log).pin) - 8")).N);
         // A number made of a masked column is not it.
@@ -111,6 +134,22 @@ public class MaskTests
             Assert.False(text.Contains(Pin, StringComparison.OrdinalIgnoreCase), $"{where} shows the masked column:\n{text}");
         // (A number made of it is shown: how long it is.)
         Assert.Contains("12", TextReport.Render(wb));
+    }
+
+    [Fact]
+    public void A_workbook_of_a_book_that_masks_holds_what_is_shown_and_no_formula()
+    {
+        var wb = new Workbook("table log from log.csv\n  key id\n  mask secrets\n  mask pin" + Rest, Dir());
+        var dir = TestDirs.New();
+        var result = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx"));
+        Assert.Equal(0, result.Formulas);
+        Assert.Contains(result.Notes, n => n.StartsWith("The book masks what some cells hold", StringComparison.Ordinal));
+        Assert.DoesNotContain("<f>", Workbook(wb, Path.Combine(dir, "again.xlsx")));
+        // (A book that masks nothing it reads keeps its formulas: `mask secrets` where no secret is found.)
+        var clean = TestDirs.New();
+        File.WriteAllText(Path.Combine(clean, "log.csv"), "id,at,text,pin\n1,x,a,b\n");
+        var plain = new Workbook("mask secrets\n\ntable log from log.csv\n  key id\n  col twice = id * 2", clean);
+        Assert.True(XlsxExport.Write(plain, Path.Combine(dir, "plain.xlsx")).Formulas > 0);
     }
 
     [Fact]

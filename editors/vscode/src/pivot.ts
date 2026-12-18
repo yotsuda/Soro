@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { LanguageClient } from 'vscode-languageclient/node';
 import { isJapanese, t } from './l10n';
 import { Said } from './grid';
+import { writeNew } from './newFile';
 
 /**
  * "Add a Pivot": a book (.soro) made beside a CSV file, with one pivot chosen from what the file's columns
@@ -16,9 +17,8 @@ export async function addPivot(client: LanguageClient, csv: vscode.Uri, by?: str
     if (!advice.book) return { message: advice.message, bad: true };
 
     const dir = path.dirname(csv.fsPath), base = path.basename(csv.fsPath, path.extname(csv.fsPath));
-    let target = path.join(dir, base + '.soro');
-    for (let n = 1; fs.existsSync(target); n++) target = path.join(dir, `${base}-pivot${n > 1 ? n : ''}.soro`);
-    fs.writeFileSync(target, advice.book, 'utf8');
+    // (Never over a file that is there when it is written: `base.soro`, then `base-pivot.soro`, `base-pivot2.soro`, ….)
+    const target = writeNew(n => path.join(dir, n === 1 ? `${base}.soro` : `${base}-pivot${n > 2 ? n - 1 : ''}.soro`), advice.book);
 
     await showBook(await vscode.workspace.openTextDocument(target), csv);
     return { message: advice.message, bad: false };

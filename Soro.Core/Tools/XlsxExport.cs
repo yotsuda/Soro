@@ -75,6 +75,11 @@ public static partial class XlsxExport
         // names were always given (a second of one name is `_2`).
         var tabs = new List<(int Line, Action<Book> Write)>();
         int formulaCount = 0;
+        // Where the book hides what some cell holds (`mask`): every cell as it is shown, and no formula. A formula over a
+        // masked cell would calculate on the mask, and the mask goes on through what is made of the table (a pivot, a join,
+        // a value): what is handed on is what the book shows. DESIGN.md §11.308.
+        bool masking = wb.HidesCells;
+        if (masking) notes.Add("The book masks what some cells hold (`mask`): the workbook holds every cell as the book shows it, a value, and no formula (a formula over a masked cell would calculate on the mask).");
 
         // ---- a sheet for each table ----
 
@@ -93,6 +98,7 @@ public static partial class XlsxExport
             for (int c = 0; c < t.Columns.Count; c++)
             {
                 var column = t.Columns[c];
+                if (masking) continue;
                 try
                 {
                     // (A compare, or a table made from one: a row may be of one of its two tables alone, where what one
@@ -155,6 +161,7 @@ public static partial class XlsxExport
                     if (rounded[c] == null && value is NumberValue n && Workbook.PastExcelDigits(n.N)) rounded[c] = n.N.ToString(CultureInfo.InvariantCulture);
                     // (Of significant figures: the places depend on the number, so each cell its own format. §11.202.)
                     int style = Workbook.DigitsOf(t, column) is { Sig: true } sig && value is NumberValue sn ? styles.For(DigitsFormat(sn, sig)) : formats[c];
+                    if (masking && wb.Exported(t, value, column, wb.Format(value)) is var shown && shown != wb.Format(value)) return Cell.Text(shown);
                     return Cell.Of(wb, value, style, columnFormulas[c]);
                 }));
             }
@@ -265,12 +272,12 @@ public static partial class XlsxExport
             {
                 var value = wb.Values.First(x => x.Name == v.Name).Value;
                 string? formula = null;
-                try { formula = Entered(formulas, formulas.ForValue(v.Formula)); formulaCount++; }
+                try { if (!masking) { formula = Entered(formulas, formulas.ForValue(v.Formula)); formulaCount++; } }
                 catch (NotSupportedException e) { notes.Add($"The value '{v.Name}' is written as a value, not as a formula: {e.Message}."); }
                 if (formula != null && value is ErrorValue failed)
                     notes.Add($"The value '{v.Name}' is an error in the book ({failed.Code}: {failed.Message}), and Excel calculates it anyway (an empty cell is 0 there): what Excel shows there is not the book's.");
                 defined.Add((valueNames[v.Name], $"'{sheetName.Replace("'", "''")}'!$B${sheet.Count + 1}"));
-                sheet.Row([Cell.Text(v.Name), Cell.Of(wb, value, styles.For(Format(value, true)), formula), Cell.Text(v.Formula.Text)]);
+                sheet.Row([Cell.Text(v.Name), masking && wb.Shown(value, v.Name) is var shown && shown != wb.Format(value) ? Cell.Text(shown) : Cell.Of(wb, value, styles.For(Format(value, true)), formula), Cell.Text(v.Formula.Text)]);
             }
             sheet.End();
         }
@@ -290,7 +297,7 @@ public static partial class XlsxExport
             {
                 var table = check.Table == null ? null : wb.FindTable(check.Table);
                 string? formula = null;
-                try { formula = Entered(formulas, formulas.ForCheck(table, check.Decl.Formula)); formulaCount++; }
+                try { if (!masking) { formula = Entered(formulas, formulas.ForCheck(table, check.Decl.Formula)); formulaCount++; } }
                 catch (NotSupportedException e) { notes.Add($"The check {(check.Decl.Label is { } l ? $"\"{l}\" " : "")}`{check.Decl.Formula.Text}` is written as its result, not as a formula: {e.Message}."); }
                 sheet.Row([
                     Cell.Text(check.Decl.Label ?? check.Decl.Formula.Text), Cell.Text(check.Table ?? ""),

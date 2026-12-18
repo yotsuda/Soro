@@ -24,6 +24,13 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[export]` **What a book masks is masked in what is written out** (DESIGN §11.308): a table and a view as CSV, and the
+  workbook, which, of a book that hides something, holds every cell as shown and no formula (a formula over a masked
+  cell would calculate on the mask).
+- `[books]` **A new book is never written over a file that came to be there meanwhile** (§11.309): `soro new`, the
+  explorer's New Soro Book, a book with a pivot, and `soro_proposeBook`.
+- `[inspect]` A folder's draft is in the order of its paths, the same on any disk (§11.310).
+- `[export]` A list of numbers in a list item begins at its number in Word (§11.311).
 - `[books]` **What only the book calls is no function written by hand** (DESIGN §11.307): `ended(…)`, `lineHas(…)`,
   `agree(…)`, `compared()`, `differing()` are refused, each with how it is written (`end` under a pair, `内容 line has
   "x"`, a compare's own check, its `state` and `differs`). A word of a formula is no unit: `長さ in where` is refused.

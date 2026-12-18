@@ -12,16 +12,23 @@ namespace Soro;
 public static class CsvExport
 {
     /// <summary>
-    /// Writes the table (UTF-8 with its mark, so that Excel reads it; CRLF). Answers with how many rows were written.
-    /// <paramref name="guardFormulas"/>: a text that is no number and starts with = + - @, or any that starts with a tab or a
-    /// carriage return (which Excel would run as a
-    /// formula, `=HYPERLINK(…)` from a log) is written with a ' before it, which Excel shows as the text and does not
-    /// run. Off by default: the file holds what the table holds (the reader's choice, `soro.export.csvGuardFormulas`).
+    /// Writes the table (UTF-8 with its mark, so that Excel reads it; CRLF), its cells as a book reads them back, with what
+    /// the book masks hidden (as everywhere the table leaves the book: DESIGN.md §11.308). Answers with how many rows were
+    /// written. <paramref name="guardFormulas"/>: a text that is no number and starts with = + - @, or any that starts with
+    /// a tab or a carriage return (which Excel would run as a formula, `=HYPERLINK(…)` from a log) is written with a '
+    /// before it, which Excel shows as the text and does not run. Off by default: the file holds what the table holds (the
+    /// reader's choice, `soro.export.csvGuardFormulas`).
     /// </summary>
     public static int Write(Workbook wb, TableData t, string path, bool guardFormulas = false)
     {
         var columns = t.Shown;
-        return Written(path, columns.Select(c => c.Name), Enumerable.Range(0, t.RowCount).Select(r => columns.Select(c => Text(wb, wb.GetCell(t, r, c)))), guardFormulas);
+        return Written(path, columns.Select(c => c.Name), Enumerable.Range(0, t.RowCount).Select(r => columns.Select(c => Cell(r, c))), guardFormulas);
+
+        string Cell(int r, Column c)
+        {
+            var v = wb.GetCell(t, r, c);
+            return wb.Exported(t, v, c, Text(wb, v));
+        }
     }
 
     /// <summary>Writes a view as a CSV file: its cells as they are copied to a spreadsheet (numbers without units and commas).</summary>

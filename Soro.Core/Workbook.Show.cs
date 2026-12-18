@@ -250,7 +250,7 @@ public sealed partial class Workbook
                 rowOf[id] = both = (new string[width], new string[width]);
                 Array.Fill(both.Shown, "");
                 Array.Fill(both.Plain, "");
-                for (int k = 0; k < keys.Count; k++) (both.Shown[k], both.Plain[k]) = (Shown(t, keys[k], rowKeys[k]), Plain(keys[k]));
+                for (int k = 0; k < keys.Count; k++) (both.Shown[k], both.Plain[k]) = (Shown(t, keys[k], rowKeys[k]), Exported(t, keys[k], rowKeys[k], Plain(keys[k])));
                 rows.Add(both.Shown);
                 plain.Add(both.Plain);
             }
@@ -259,7 +259,7 @@ public sealed partial class Workbook
             for (int s = 0; s < shown.Count; s++)
             {
                 var cell = GetCell(t, r, shown[s]!);
-                (row[at + s], both.Plain[at + s]) = (Shown(t, cell, shown[s]!), Plain(cell));
+                (row[at + s], both.Plain[at + s]) = (Shown(t, cell, shown[s]!), Exported(t, cell, shown[s]!, Plain(cell)));
             }
         }
 

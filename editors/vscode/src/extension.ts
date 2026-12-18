@@ -12,6 +12,7 @@ import { askColumns, ColumnsSaid } from './fixedWidth';
 import { exportAs, exportsHost, exportXlsx } from './exports';
 import { serverPath } from './serverPath';
 import { cliOnPath } from './cliPath';
+import { bookNames, writeNew } from './newFile';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -654,6 +655,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             if (zip || fs.statSync(picked.fsPath, { throwIfNoEntry: false })?.isDirectory()) {
                 const folder = picked.fsPath.replace(/[\\/]+$/, '');
                 const dir = path.dirname(folder), base = (zip ? path.basename(folder, path.extname(folder)) : path.basename(folder)) || 'book';
+                // (The name asked for first, as the book's paths are written from where it lies: the next free one where it is
+                // taken when the book is written.)
                 let target = path.join(dir, base + '.soro');
                 for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
                 const made = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Soro: reading {0}', base) },
@@ -663,7 +666,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                     void vscode.window.showWarningMessage(t('Soro: nothing in {0} was read as a table.', base), { modal: true, detail: made.said });
                     return { message: made.said, bad: true };
                 }
-                fs.writeFileSync(target, made.text, 'utf8');
+                const first = target;
+                target = writeNew(n => n === 1 ? first : bookNames(dir, base)(n), made.text);
                 await placeBook(vscode.Uri.file(target));
                 return { message: made.said, bad: false };
             }
@@ -675,11 +679,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                     const chosen = columns ?? await askColumns(path.basename(picked.fsPath), look.lines, look.widths);
                     if (!chosen) return undefined;
                     const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
-                    let target = path.join(dir, base + '.soro');
-                    for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
                     const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
                     const names = chosen.header ? '' : `  names ${chosen.widths.map((_, i) => 'c' + (i + 1)).join(', ')}\n`;
-                    fs.writeFileSync(target, `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`, 'utf8');
+                    const target = writeNew(bookNames(dir, base), `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`);
                     await placeBook(vscode.Uri.file(target), picked);
                     return { message: '', bad: false };
                 }
@@ -689,10 +691,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             // No pivot to choose (no column to group by, a file that cannot be read as a table): the book of the table alone,
             // and what was said of the file.
             const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
-            let target = path.join(dir, base + '.soro');
-            for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
             const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
-            fs.writeFileSync(target, `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`, 'utf8');
+            const target = writeNew(bookNames(dir, base), `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`);
             await placeBook(vscode.Uri.file(target), picked);
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;

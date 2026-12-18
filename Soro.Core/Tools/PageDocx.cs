@@ -126,7 +126,9 @@ public static class PageDocx
         readonly StringBuilder _body = new();
         readonly List<string> _links = [];
         // (A list of numbers begins where it says, each its own: the numbering of one is not carried on by the next.)
-        readonly List<int> _starts = [];
+        // (A list of numbers begins where it says, each its own: the numbering of one is not carried on by the next. With
+        // the level its items stand at: a list in an item is at a deeper one, and begins there. 2026-12-18 code review, D.)
+        readonly List<(int From, int Level)> _starts = [];
         char _last = ' ';
 
         public string Body => _body.ToString();
@@ -147,7 +149,7 @@ public static class PageDocx
             for (int i = 0; i < _starts.Count; i++)
             {
                 sb.Append($"<w:num w:numId=\"{i + 2}\"><w:abstractNumId w:val=\"1\"/>");
-                for (int level = 0; level < 9; level++) sb.Append($"<w:lvlOverride w:ilvl=\"{level}\"><w:startOverride w:val=\"{(level == 0 ? _starts[i] : 1)}\"/></w:lvlOverride>");
+                for (int level = 0; level < 9; level++) sb.Append($"<w:lvlOverride w:ilvl=\"{level}\"><w:startOverride w:val=\"{(level == _starts[i].Level ? _starts[i].From : 1)}\"/></w:lvlOverride>");
                 sb.Append("</w:num>");
             }
             return sb.Append("</w:numbering>").ToString();
@@ -191,7 +193,7 @@ public static class PageDocx
                 case ListBlock list:
                 {
                     int number = 1;
-                    if (list.IsOrdered) { _starts.Add(int.TryParse(list.OrderedStart, out int from) ? from : 1); number = _starts.Count + 1; }
+                    if (list.IsOrdered) { _starts.Add((int.TryParse(list.OrderedStart, out int from) ? from : 1, Math.Min(at.Depth, 8))); number = _starts.Count + 1; }
                     foreach (var item in list)
                     {
                         if (item is not ListItemBlock lines) { Block(item, at); continue; }

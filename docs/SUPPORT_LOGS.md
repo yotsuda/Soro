@@ -146,7 +146,7 @@ soro export case-12345.soro case.xlsx
 - `--evidence` puts the rows the page rests on after it, as their files have them, with the lines around them
   (`Agent2.log:1536`): what a developer asks for first. `--sources` gives each number a footnote of what it was
   worked out from.
-- The Excel workbook calculates the same by itself, with formulas, for a reader without Soro.
+- The Excel workbook calculates the same by itself, with formulas, for a reader without Soro. Of a book that hides something (as this one does: `mask secrets` found a token), it holds the values as they are shown, and no formula: a formula over a masked cell would calculate on the mask. A table written as CSV is masked too.
 
 ## 5. The next case
 

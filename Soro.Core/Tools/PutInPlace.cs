@@ -10,7 +10,9 @@ static class PutInPlace
     /// leaves the new file, not an empty one), then puts it in the target's place. What was written beside is gone
     /// whatever happens.
     /// </summary>
-    public static void Write(string target, Action<Stream> write)
+    /// <remarks><paramref name="overwrite"/> false: only where nothing is. False is answered, and nothing written, where
+    /// something came to be meanwhile (the move does not take its place).</remarks>
+    public static bool Write(string target, Action<Stream> write, bool overwrite = true)
     {
         var temp = Beside(target);
         try
@@ -20,7 +22,7 @@ static class PutInPlace
                 write(stream);
                 stream.Flush(true);
             }
-            Of(temp, target);
+            return Of(temp, target, overwrite);
         }
         finally
         {
@@ -79,14 +81,20 @@ static class PutInPlace
     /// (a virus scanner looking at what was just written, an indexer): that passes, so it is tried again for a second
     /// before it is given up.
     /// </summary>
-    public static void Of(string temp, string target)
+    /// <remarks><paramref name="overwrite"/> false: false where the target is there (a file, a folder), and the temp stays
+    /// for the caller to take away.</remarks>
+    public static bool Of(string temp, string target, bool overwrite = true)
     {
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                File.Move(temp, target, overwrite: true);
-                return;
+                File.Move(temp, target, overwrite);
+                return true;
+            }
+            catch (IOException) when (!overwrite && (File.Exists(target) || Directory.Exists(target)))
+            {
+                return false;
             }
             catch (Exception e) when (attempt < 20 && e is IOException or UnauthorizedAccessException)
             {

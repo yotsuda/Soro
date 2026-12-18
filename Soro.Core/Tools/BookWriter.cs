@@ -140,14 +140,6 @@ public static partial class BookWriter
             Told.TryRemove(full, out _);
             fresh = true;
         }
-        // (A path beside it that no file has: `logs-2.soro`. One told to leave the book there unread had to make a name up,
-        // and two sessions of a day made up the same. Soro-Lab r57.)
-        static string Free(string taken)
-        {
-            string dir = Path.GetDirectoryName(taken) ?? "", stem = Path.GetFileNameWithoutExtension(taken);
-            for (int n = 2; ; n++)
-                if (Path.Combine(dir, $"{stem}-{n}.soro") is var free && NothingAt(free)) return free;
-        }
         var (written, message) = Proposed(path, text, edits, rows, brief, fresh, out var whole);
         if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;
         if (written) Refused.TryRemove(full, out _);
@@ -167,6 +159,31 @@ public static partial class BookWriter
         else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
             message += " The whole text proposed before was refused, so it was not written: the book is as it was. To change the text that was refused, give these `edits` with `draft: true`; or propose the whole `text` again, with the fix.";
         return (written, message);
+    }
+
+    // (A path beside it that no file has: `logs-2.soro`. One told to leave the book there unread had to make a name up,
+    // and two sessions of a day made up the same. Soro-Lab r57. A path named, not kept: whoever writes there first has it,
+    // and a book is written there only as a new file, WriteNew.)
+    static string Free(string taken)
+    {
+        string dir = Path.GetDirectoryName(taken) ?? "", stem = Path.GetFileNameWithoutExtension(taken);
+        for (int n = 2; ; n++)
+            if (Path.Combine(dir, $"{stem}-{n}.soro") is var free && NothingAt(free)) return free;
+    }
+
+    /// <summary>
+    /// Writes a new book: only where nothing is, never over a file that comes to be there meanwhile (another program,
+    /// another window that chose the same name). False, and nothing written, where something is. Its text with LF line ends.
+    /// DESIGN.md §11.309.
+    /// </summary>
+    public static bool WriteNew(string path, string text)
+    {
+        var full = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(text.Replace("\r\n", "\n"));
+        if (!PutInPlace.Write(full, stream => stream.Write(bytes), overwrite: false)) return false;
+        Saw(full);
+        return true;
     }
 
     /// <summary>
@@ -279,6 +296,9 @@ public static partial class BookWriter
         if (!result.EndsWith('\n')) result += "\n";
 
         var full = Path.GetFullPath(path);
+        // (A new book: nothing was there when it was asked for. It is written only as a new file: what comes to be there
+        // while it is calculated is not written over. 2026-12-18 code review, B; DESIGN.md §11.309.)
+        bool isNew = !hasEdits && !fresh && NothingAt(full);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         // A table of many files is checked on its first few: what is wrong with the book is said at once, and a book that
         // is right is written without waiting for hundreds of files (they are read when the book is asked, with progress).
@@ -304,7 +324,12 @@ public static partial class BookWriter
         // (A whole text over a book that is there changes what it changes of it, as edits do: a second version that added a
         // finding to a page gave the rows of every table again. DESIGN.md §11.124.)
         if (!hasEdits && !fresh && File.Exists(full)) before = File.ReadAllText(full).Replace("\r\n", "\n");
-        WriteBook(full, result);
+        if (isNew)
+        {
+            if (!WriteNew(full, result))
+                return (false, $"Not written: something came to be at {full} while the book was calculated, and it is not written over. Read it (soro_readBook), or propose the book at another path ({Free(full)} is free).");
+        }
+        else WriteBook(full, result);
         // (Calculated on all its files: the book the next question is answered from. One checked on part of them is not.)
         if (wb.Sampled.Count == 0) BookCache.Put(full, wb); else BookCache.Forget(full);
         var trial = wb.Sampled.Count == 0 ? ""

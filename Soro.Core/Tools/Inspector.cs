@@ -509,6 +509,9 @@ public static class Inspector
         if (all.Count == 0) return $"{path} holds no file.";
         if (all.Count > MostFolderFiles) return $"{path} holds more than {MostFolderFiles:#,0} files: ask of one of its folders, or of a pattern of files ({path.TrimEnd('/', '\\').Replace('\\', '/')}/**/*.log).";
         string Rel(FileInfo f) => Path.GetRelativePath(root.FullName, f.FullName).Replace('\\', '/');
+        // (By their paths in the folder, not as the file system lists them: the same folder is the same draft on any disk.
+        // tmpfs listed them in another order, and the groups came in another. 2026-12-18 code review, C; DESIGN.md §11.310.)
+        all.Sort((a, b) => string.CompareOrdinal(Rel(a), Rel(b)));
         // (A folder named by a day or a number, a folder each run: its files are of one kind with those of the others.)
         string Dir(FileInfo f) => string.Join("/", Path.GetDirectoryName(Rel(f))!.Replace('\\', '/').Split('/').Select(part => part.Any(char.IsDigit) ? Shaped(part) : part));
         // What may not be opened is named with why, and the rest is looked at (one file of a folder that only an
