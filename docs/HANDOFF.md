@@ -571,7 +571,7 @@
   - **SQLite を先にする訳**: テクサポの案件で当たるのは SQLite がずっと多い（ブラウザの履歴、Windows と多くのデスクトップアプリの状態、モバイル）。LiteDB は .NET の一部のアプリだけ。
   - **形の案（決めていない。設計で決める）**: xlsx・zip と同じ「入れ物はフォルダ」（`Tools/Packed.cs`・`Tools/Sheets.cs` の作り）。`table 未送信 from "execution_log_data/*.db/LogMessage"`、`from "History/urls"`（SQLite の表）。読むときに `MadeFiles.Root` へ一度だけ書き出し（動いている製品がファイルを掴んでいても写してから読む）、読み手はふつうのファイルとして読む（熱い道を触らない）。LiteDB の文書は JSON 行として今の読み手へ（辞書の見分け、`each`）。SQLite は列の型を持つので CSV へ（BLOB・日時の数の扱いを決める: Unix 時刻・Chrome の 1601 年起点のマイクロ秒など）。行の場所は行番号でなく、SQLite は `rowid`、LiteDB は `_id`（`….db/LogMessage:6b1b…`）: `Workbook.PlaceLine` ほか場所を言う所すべてと、拠りどころ（`Evidence`）・`at` の問いがそれを言えるか。`soro_inspectFile` はフォルダの中の `.db` を「読まなかった」と言う代わりに表・コレクションと件数を言い、表ごとに `from` を勧める。SQLite のファイルか LiteDB かは中身の頭で見分ける（拡張子 `.db`・`.sqlite`・無しもある）。パスワードつき・WAL の残り（`-wal` の写しも要る）・LiteDB v4 は断るか読むかを決める。
   - **依存**: SQLite は `Microsoft.Data.Sqlite`（MIT）＋ネイティブの e_sqlite3（RID ごと。SkiaSharp と同じ種類の重さ: `release.yml` の 8 つの RID で成果物に入ることを見る）。LiteDB は `LiteDB` 5.0.21（MIT、マネージドだけ）。足したら `THIRD-PARTY-NOTICES.md`。スクラッチの試しは `%TEMP%\claude\…\scratchpad\dbprobe`（消えてよい）。
-  - 試用: 作ったら、SQLite を含む実物のフォルダで試す（Soro-Lab のキットにするのは Lab のセッション）。利用者が前に言った「次の試用はジョブが多く失敗が混ざった実行ログで」も残っている。
+  - 試用: 作ったら、SQLite を含む実物のフォルダで試す（Soro-Lab のキットにするのは Lab のセッション）。こちらが勧めた「次の試用は、ジョブが数百件あり失敗が混ざった実行ログで」も残っている（利用者はまだ決めていない）。
 
 
 
