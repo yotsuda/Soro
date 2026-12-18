@@ -230,7 +230,7 @@ table 全体 from designer, agent, auth, 実行
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each, then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"` (`write` 4): the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (not an `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Agent0.log:37245 within 30s` |
-| the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them), `agent after Agent0.log:37245 before 起動失敗`; so long after one, `agent after 再起動 within 2min` |
+| the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after Agent0.log:37245 before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗`; so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
@@ -649,7 +649,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = next(時刻 by スレッド) - 時刻`, then `max(app.次まで)` or a table sorted by it.
    (`prev` the same way: the time since the line before. At the ends it is empty, not 0: `max`, `min`,
-   `median` pass it over; `avg(app.次まで where app.次まで is not empty)`.)
+   `median` pass it over; `avg(app.次まで where 次まで is not empty)`: within the brackets, a name alone is a column of the rows gone over, `countDistinct(全体.時刻.date where 統計制限)`.)
    **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
    `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`. In a sentence of a page it needs no

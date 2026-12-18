@@ -730,14 +730,21 @@ public sealed class ExprParser
         // such time: it lasts until the next begins. What came after a job had ended, a timeout waiting for a
         // completion that never arrived, stood in one column with what came while a job ran. Soro-Lab r55, DESIGN.md
         // §11.281. Read as the two conditions it is: after the row, and before the next of its pair begins.)
+        // (`during A to B`: from one row or time to another, both of it: from when A began to when B was over. The one
+        // span between two rows that holds what was written in the very second of either, which `after A before B`
+        // leaves out. Workbook.Stood; DESIGN.md §11.296.)
         bool afterToNext = false;
         if (within == null && word.Text is "during" or "after" && IsWord("to"))
         {
             _pos++;
-            if (!IsWord("next")) throw new SyntaxException($"after `{word.Text} ROW to`, `next`: until the next row of the pair begins (`{word.Text} this to next`, in a column of the pair); up to another row or time it is `after ROW before OTHER`");
-            within = new TextLit("next", Cur.Start, Cur.End);
-            _pos++;
-            afterToNext = word.Text == "after";
+            if (IsWord("next"))
+            {
+                within = new TextLit("next", Cur.Start, Cur.End);
+                _pos++;
+                afterToNext = word.Text == "after";
+            }
+            else if (word.Text == "after") throw new SyntaxException("after `after ROW to`, `next`: from when the row was over until the next of its pair begins. Up to another row or time: `during ROW to OTHER` (from the one to the other, both of it), or `after ROW before OTHER` (between the two, neither of it)");
+            else within = Moment();
         }
         else if (word.Text == "after" && within != null && IsWord("to")) throw new SyntaxException("`after ROW to next` is the whole time from when the row was over until the next of its pair begins: no `within` in it (so long after it, and before the next: `after ROW within 1min and during ROW to next`)");
         Expr than = about ?? (afterToNext

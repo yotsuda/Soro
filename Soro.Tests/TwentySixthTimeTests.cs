@@ -85,7 +85,8 @@ public class TwentySixthTimeTests
         Assert.Contains("3 kind(s) a table reads", said.Split('\n')[0]);
         Assert.Contains("with no error", said);
         // One table of the nine written alike, by what their names have alike or by their ending and what is left out.
-        Assert.Matches("table \\w+ from \"\\*\\.txt\" except \"cef_log\\.previous\\.txt\", \"cef_log\\.txt\", \"overlay_r\\.txt\", \"overlay_ui\\.txt\"\n  format \"\\[\\{時刻:datetime\\}\\] \\{内容\\}\"\n", said);
+        // (What another table of the draft reads, by that table's name: whatever files it comes to read. §11.296.)
+        Assert.Matches("table \\w+ from \"\\*\\.txt\" except (cef, overlay|overlay, cef)\n  format \"\\[\\{時刻:datetime\\}\\] \\{内容\\}\"\n", said);
         // A browser's log, and a time with the day of the week before it and its zone after: read by their formats.
         Assert.Contains("table cef from \"cef_log*.txt\"\n  format \"[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}\"\n", said);
         Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{時刻:datetime ddd MMM d HH:mm:ss yyyy} - {内容}\"\n", said);

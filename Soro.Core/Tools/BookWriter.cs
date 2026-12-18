@@ -148,13 +148,21 @@ public static partial class BookWriter
             for (int n = 2; ; n++)
                 if (Path.Combine(dir, $"{stem}-{n}.soro") is var free && NothingAt(free)) return free;
         }
-        var (written, message) = Proposed(path, text, edits, rows, brief, fresh);
+        var (written, message) = Proposed(path, text, edits, rows, brief, fresh, out var whole);
         if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;
         if (written) Refused.TryRemove(full, out _);
         else if (text != null)
         {
             Refused[full] = (text, DateTime.UtcNow);
             if (text.Count(c => c == '\n') >= 20) message += "\n\nThe text is kept for ten minutes: to fix it, give `edits` with `draft: true` (each `old` found in this text), and it is proposed whole again without being sent.";
+        }
+        // (Edits whose book cannot be read: the book with them made is kept as a whole text refused is, and the fix is
+        // made in it. Three edits were refused for a line of one of them, and all three were sent again: `draft` was of a
+        // whole `text` alone. Soro-Lab r62, DESIGN.md §11.296.)
+        else if (whole != null && message.StartsWith("Not written", StringComparison.Ordinal))
+        {
+            Refused[full] = (whole, DateTime.UtcNow);
+            message += "\n\nThe book with these edits made is kept for ten minutes: to fix what is said above, give `edits` with `draft: true` (each `old` found in that text, the book with these edits in it), and the whole is proposed again. Without `draft`, edits are made in the book on the disk, which is as it was.";
         }
         else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
             message += " The whole text proposed before was refused, so it was not written: the book is as it was. To change the text that was refused, give these `edits` with `draft: true`; or propose the whole `text` again, with the fix.";
@@ -177,8 +185,9 @@ public static partial class BookWriter
     }
 
     // (`fresh`: the whole text stands where a book was that was not read, and is answered as a book made now.)
-    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows, bool brief = false, bool fresh = false)
+    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows, bool brief, bool fresh, out string? edited)
     {
+        edited = null;
         if (!path.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) return (false, "A book's file name ends with .soro.");
         bool hasEdits = edits is { Count: > 0 };
         if ((text != null) == hasEdits) return (false, "Give either `text` (the whole book) or `edits` (changes to the book as it stands).");
@@ -189,9 +198,9 @@ public static partial class BookWriter
         {
             if (!File.Exists(path)) return (false, $"No book at {path} to edit (a book that could not be read was not written): propose its whole `text`, with the fixes; or, within ten minutes of a whole text refused, give these `edits` with `draft: true`, and they are made in that text.");
             before = File.ReadAllText(path).Replace("\r\n", "\n");
-            var (edited, wrong) = Edited(before, edits!);
-            if (edited == null) return (false, wrong!);
-            result = edited;
+            var (made, wrong) = Edited(before, edits!);
+            if (made == null) return (false, wrong!);
+            result = edited = made;
         }
         return Checked(path, text, result, before, hasEdits, rows, brief, fresh);
     }
@@ -247,6 +256,24 @@ public static partial class BookWriter
         return (result, null);
     }
 
+    // Whether a text of the book reads its files as the book kept does: every table of it that reads files is in that
+    // one, of the same files and the same lines that say how they are read. The rows of the files are then taken from
+    // the book kept, and calculating this one on all of them reads none again. (A line that cannot be read: not so.)
+    static bool ReadsAsBefore(Workbook kept, string text)
+    {
+        if (kept.Sampled.Count > 0) return false;
+        Syntax.BookDecl now;
+        try { now = Syntax.BookParser.Parse(text, []); }
+        catch (Exception e) when (e is Syntax.SyntaxException or InvalidOperationException) { return false; }
+        if (now.Folder != kept.Decl.Folder || now.Zone != kept.Decl.Zone) return false;
+        foreach (var t in now.Tables.Where(t => t.SourceFile != null))
+        {
+            if (kept.Decl.Tables.FirstOrDefault(x => x.Name == t.Name) is not { } was || was.SourceFile != t.SourceFile || !was.Except.SequenceEqual(t.Except)
+                || !was.Shape.Select(s => s.Text).SequenceEqual(t.Shape.Select(s => s.Text))) return false;
+        }
+        return true;
+    }
+
     static (bool Written, string Message) Checked(string path, string? text, string result, string? before, bool hasEdits, int rows, bool brief, bool fresh)
     {
         if (!result.EndsWith('\n')) result += "\n";
@@ -257,10 +284,14 @@ public static partial class BookWriter
         // is right is written without waiting for hundreds of files (they are read when the book is asked, with progress).
         Workbook wb;
         var sampled = Workbook.SampleFiles.Value;
-        Workbook.SampleFiles.Value = sampled ?? TrialFiles;
         // (From the book kept of this path, when one is: what did not change is taken from it, as a question takes it.
         // A book of logs was calculated whole at every proposal, an edit of one line of a page with it.)
         var kept = BookCache.KeptOf(full);
+        // (And on all the files, when the book kept has read them all and this text reads the files as it did: their
+        // rows are taken from it, and the findings are those of the whole. Checked on five files of forty-four at every
+        // edit, a book whose marks were of rows in the others said "finds no row" of each, each time, after a question
+        // had read them all a minute before. Soro-Lab r62, DESIGN.md §11.296.)
+        Workbook.SampleFiles.Value = sampled ?? (kept != null && ReadsAsBefore(kept, result) ? null : TrialFiles);
         try { wb = new Workbook(result, Path.GetDirectoryName(full)!, kept?.Sources, previous: kept); }
         finally { Workbook.SampleFiles.Value = sampled; }
         var took = clock.Elapsed;

@@ -431,13 +431,38 @@ public static partial class BookParser
             }
             if (startName == endName) { Say(endAt, "SR110", $"the two columns of a pair have two names: '{startName}' is its start"); return; }
             var source = Book.Tables.FirstOrDefault(t => t.Name == pair.SourceTable && !t.IsPivot);
-            string? time = pair.PairTime;
-            for (var under = source; time == null && under != null; under = under.SourceTable is { } from && from != under.Name ? Book.Tables.FirstOrDefault(t => t.Name == from) : null)
-                time = under.Times.Concat(under.Day != null ? under.Clocks : []).FirstOrDefault() ?? under.Cols.FirstOrDefault(c => c.TypeText == "datetime" && c.Formula == null)?.Name;
+            // The column of times of a table, as the book's lines tell it: the one it says (`time COLUMN`), the first its
+            // `format` reads as a time, a column typed one; of a table made from another, that one's; and of a table of
+            // several sources, the column that is the time of one of them (by its name there, or by the line `of SOURCE =
+            // COLUMN` under it). (A table of five logs, each with `{時刻:datetime}` in its format, put in order by `sort
+            // 時刻`: a pair of its rows was refused until `time 時刻` was written, while `after` and `before` told its rows
+            // by that column without a word. Soro-Lab r62, DESIGN.md §11.296.)
+            string? TimeSaid(TableDecl? of, int deep = 0)
+            {
+                if (of == null || deep > 16) return null;
+                if (!of.IsPair && of.PairTime is { } said) return said;
+                if (of.Times.Concat(of.Day != null ? of.Clocks : []).FirstOrDefault() is { } read) return read;
+                if (of.Cols.FirstOrDefault(c => c.TypeText == "datetime" && c.Formula == null)?.Name is { } typed) return typed;
+                if (of.Parts.Count > 0)
+                {
+                    var theirs = of.Parts.Select(p => p.IsFile ? null : TimeSaid(Book.Tables.FirstOrDefault(t => t.Name == p.Source && t != of), deep + 1)).ToArray();
+                    bool Theirs(ColDecl c) => c.Formula == null && !c.Maybe && c.As == null
+                        && theirs.Select((time, i) => time != null && time == (c.ByPart != null && c.OfItself?[i] != true ? c.ByPart[i].Text.Trim() : c.Name)).Any(same => same);
+                    return of.Sort.Select(by => of.Cols.FirstOrDefault(c => c.Name == by.Name)).FirstOrDefault(c => c != null && Theirs(c))?.Name ?? of.Cols.FirstOrDefault(Theirs)?.Name
+                        // (A column all the sources have by one name is the table's without a line.)
+                        ?? (theirs.Where(time => time != null).Distinct().ToList() is [{ } one] && of.Cols.All(c => c.Name != one) ? one : null);
+                }
+                return of.SourceTable is { } from && from != of.Name ? TimeSaid(Book.Tables.FirstOrDefault(t => t.Name == from), deep + 1) : null;
+            }
+            string? time = pair.PairTime ?? TimeSaid(source);
             if (time == null)
             {
-                Say(pair.At, "SR110", $"a pair holds the times of its rows: say the column of '{pair.SourceTable}' they are in, `time COLUMN` under it (its `format` names none as {{NAME:datetime}})");
-                time = startName;
+                // (And nothing more of it: with a column that is none in the place of its time, each line of the pair said
+                // an unknown name on every row of the source, and each quote of a page after them.)
+                Say(pair.At, "SR110", $"a pair holds the times of its rows: say the column of '{pair.SourceTable}' they are in, `time COLUMN` under it (no `format` of it reads one as {{NAME:datetime}}, and no column is typed `: datetime`)");
+                pair.IsPair = false;
+                pair.Where ??= ExprParser.Parse("false");
+                return;
             }
             string by = pair.PairBy.Count > 0 ? " by " + string.Join(", ", pair.PairBy) : "";
             string either = $"({starts.Text}) or ({ends.Text})";
@@ -1828,10 +1853,15 @@ public static partial class BookParser
         var except = new List<string>();
         if (System.Text.RegularExpressions.Regex.Match(tail, "^(from\\s+(?:\"[^\"]*\"|\\S+))\\s+except\\s+(.+)$") is { Success: true } but)
         {
-            foreach (var one in SplitOutside(but.Groups[2].Value, ',').Select(p => Unquoted(p.Trim())))
+            foreach (var written in SplitOutside(but.Groups[2].Value, ',').Select(p => p.Trim()))
             {
-                if (one.Length == 0) throw new SyntaxException("after `except`, the files left out, by their names or patterns, with commas between: from \"*.txt\" except \"cef_log*\", \"runprocess_log.txt\"");
-                except.Add(one);
+                var one = Unquoted(written);
+                if (one.Length == 0) throw new SyntaxException("after `except`, the files left out, by their names or patterns, or the tables that read them, with commas between: from \"*.txt\" except \"cef_log*\", \"runprocess_log.txt\"; from \"*.txt\" except cef, overlay");
+                // (`except cef, overlay`: a name alone is a table of the book, and what is left out is the files it
+                // reads, whatever they come to be. A draft listed eight files by name, those its other tables read: a
+                // ninth of their kind, written the day after, is read by both tables and counted twice. Soro-Lab r62,
+                // DESIGN.md §11.296. Kept with the mark of a table before its name: TableDecl.ExceptTable.)
+                except.Add(one == written && Lexer.IsName(one) ? TableDecl.ExceptTable + one : one);
             }
             tail = but.Groups[1].Value;
             if (tail.IndexOfAny(['*', '?']) < 0) throw new SyntaxException("`except` leaves out some of the files a pattern finds: from \"*.txt\" except \"cef_log*\"");

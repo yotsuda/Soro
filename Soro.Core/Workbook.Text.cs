@@ -215,7 +215,13 @@ public sealed partial class Workbook
         var said = text.AsSpan().Trim();
         if (LevelOfSpelling.TryGetValue(said, out var level)) return level;
         int end = said.IndexOfAny(' ', '\t');
-        return end > 0 && LevelOfSpelling.TryGetValue(said[..end], out var first) ? first : said.ToString();
+        var word = end > 0 ? said[..end] : said;
+        if (end > 0 && LevelOfSpelling.TryGetValue(word, out var first)) return first;
+        // (A level written with how deep it is, `VERBOSE1` of Chromium and what is built on it, `DEBUG3` of PostgreSQL:
+        // the level of the word, a whole word of four letters or more, with digits after it. 59,510 rows of a browser's
+        // log stayed `VERBOSE1`, and were held against by `starts "VERBOSE"`. Soro-Lab r62, DESIGN.md §11.296.)
+        var bare = word.TrimEnd("0123456789");
+        return bare.Length >= 4 && bare.Length < word.Length && LevelOfSpelling.TryGetValue(bare, out var deep) ? deep : said.ToString();
     }
 
     // A moment kept as a number, counted from 1970-01-01 00:00 UTC (Unix time): `unix` its seconds, `unixms` its
@@ -346,6 +352,14 @@ public sealed partial class Workbook
                     return new TextValue(args[0] switch
                     {
                         TextValue t => t.S,
+                        // (A whole number in hex, `text(終了コード, "X8")`: C0000005, as .NET writes an integer: `X` in
+                        // capitals, `x` small, then how many digits at least. One below nothing is the 32 bits it is
+                        // kept in, as an exit code of Windows is written, -1073741819 the same code as 0xC0000005; one
+                        // that does not fit them, the 64. What `hex(t)` reads, written. Soro-Lab r62, DESIGN.md §11.296.)
+                        NumberValue n when format is ['x' or 'X', ..] && format.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0 =>
+                            n.N != decimal.Truncate(n.N) || n.N < long.MinValue || n.N > ulong.MaxValue ? throw new FormatException()
+                            : n.N >= 0 ? ((ulong)n.N).ToString(format, CultureInfo.InvariantCulture)
+                            : n.N >= int.MinValue ? ((int)n.N).ToString(format, CultureInfo.InvariantCulture) : ((long)n.N).ToString(format, CultureInfo.InvariantCulture),
                         NumberValue n when format != null => n.N.ToString(format, CultureInfo.InvariantCulture),
                         NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
                         DateValue d when format != null => d.D.ToString(format, CultureInfo.InvariantCulture),
@@ -357,7 +371,7 @@ public sealed partial class Workbook
                         var other => Format(other),
                     });
                 }
-                catch (FormatException) { return Err("SR303", $"'{format}' is not a format text() can write with (\"yyyy-MM-dd HH:mm\", \"0.00\")"); }
+                catch (FormatException) { return Err("SR303", $"'{format}' is not a format text() can write with (\"yyyy-MM-dd HH:mm\", \"0.00\"; a whole number in hex, \"X8\")"); }
             }
             case "number":
             {

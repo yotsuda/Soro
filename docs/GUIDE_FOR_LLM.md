@@ -148,7 +148,7 @@ Under `table`:
 | several with the same header | `from runs/*.csv`, or a list (`from A.csv, B.csv`: in that order) |
 | files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"` (each zip of the folder); a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named by their place in the archive (`case.zip/logs/Agent.log:120`) |
 | a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "成績.xlsx/課題1"`, `from "提出/*/成績.xlsx/課題1"` (`folder(2)` says whose); a workbook of one sheet, `from 成績.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last that holds anything): needed when a title stands over the table, which is refused, and for leaving a row of totals out. A cell is what Excel shows (a formula its value; dates, times and `%` by the cell's format; `#DIV/0!` as written). Rows are named by their row of the sheet (`課題1:7`). Read only; `soro_inspectFile` on the workbook writes the `range` |
-| all the files a pattern finds but for some | `from "*.txt" except "cef_log*", "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which) |
+| all the files a pattern finds but for some | `from "*.txt" except cef, overlay, "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which); a name alone is a table of the book, whose files are left out whatever they come to be (`cef_log.2.txt` written tomorrow); a file or a pattern in quotes. A kind of file that wants columns of its own is a table of its own, left out so, and a source of the table of them all (`of gameprocess = …`) |
 | rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array, the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). Rows are named by file line (`log.jsonl:53`). Read only |
 | columns at fixed places | `table NAME from FILE.txt` with `widths 8, 22, 6` under it. Read only |
 | a log written as text | `format` or `pattern` under it: 3.2. Read only |
@@ -290,7 +290,7 @@ table 節 from "setupapi*.log"
   `[{時刻:datetime dd/MMM/yyyy:HH:mm:ss zzz}]`. `soro_inspectFile` gives it for the ways it knows.
   A number counted from 1970, as a column's type says it: `{時刻:datetime unixms}`, `{時刻:datetime unix}`.
 - `{NAME:TYPE}`: `datetime`, `date`, `time`, `int`, `number`, `word`, `hex` (a code, kept as written), `text` (to what follows it),
-  `level` (a log's level as `level()` writes it: INFO, Information and I are Info, so logs of
+  `level` (a log's level as `level()` writes it: INFO, Information and I are Info, VERBOSE1 is Trace, so logs of
   several writers compare alike).
 - A column before a mark runs to it: `[{重さ}]` to the `]`; `[]` is an empty one.
 - `[{操作}]?`: a tag some lines write and others do not, empty where a line does not. One `[{…}]?`
@@ -449,7 +449,7 @@ number, a time or a length copied from a table.
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ agent show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Agent.log:75177`); in a condition too, `where at = "Agent.log:75177"` |
-| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds by how it is written, whatever the data are (nothing counted after the last row of its own kind: SR275), or is of logs that are not there (SR284): put those right before the page is sent. With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (by its name alone: not by its label) |
+| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264; written out, soro_export, a claim that holds is the sentence alone, no sign); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds by how it is written, whatever the data are (nothing counted after the last row of its own kind: SR275), or is of logs that are not there (SR284): put those right before the page is sent. With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (by its name alone: not by its label) |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
@@ -537,7 +537,7 @@ Of a few marks or moments, the rows of each come under it.
 
 | function | gives |
 |---|---|
-| `text(v)`, `text(v, "FORMAT")` | a value as a text |
+| `text(v)`, `text(v, "FORMAT")` | a value as a text; a whole number in hex, `text(n, "X8")` (`C0000005`; `x` small): one below nothing as the 32 bits it is kept in, an exit code `-1073741819` is `C0000005` (a code read with `match` is a text: `number(…)` first) |
 | `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(left(内容, 19), "dd/MM/yyyy HH:mm:ss")` (a whole column of a file written so is typed instead, `col when : datetime "dd/MM/yyyy HH:mm:ss"`: section 4) |
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
@@ -586,12 +586,12 @@ pair ジョブ from 実行
 | `end 終了 = CONDITION` | the rows that end; the column holds the time of the one that ends the row, empty where none does |
 | `end next` | in place of `end NAME = …`: no row ends one, and each lasts until the next of its `by` begins. The runs of a writer that says when it starts (a line of its version), a row each: `start 開始 = 内容 starts "Designer version:"`, `end next` |
 | `by COLUMN, …` | what the two have alike (a job's id). Left out: the next row that ends |
-| `time COLUMN` | the column of times, where the source's `format` names none as `{…:datetime}` (rows of JSON, a CSV file) |
+| `time COLUMN` | the column of times, where nothing names one: no `format` of the source (or of its sources) reads one as `{…:datetime}`, no column is typed `: datetime` (rows of JSON, a CSV file) |
 | `gap 前 to 後 over usual` | in place of `start` and `end`: the silences of each `by`, a row each. A row for each row after which its `by` wrote nothing for long: `前` holds its time, `後` the time of the next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and a minute at least, of a `by` of 20 rows or more (what `TABLE overview` lists as silences); `over 10min`: a length |
 
 - The row that ends one is the next that ends, of the same `by`, before another begins.
 - `col 所要 = 終了 - 開始` is empty where it did not end.
-- The other columns are those of the row that begins. Shown: `by`, the two times, its `col`s
+- The other columns are those of the row that begins (`開始.COLUMN` too); a `col` of the pair by a name that row has is the pair's (`col 終了コード = 終了.終了コード`), and the row's stays `開始.終了コード`. Shown: `by`, the two times, its `col`s
   (`show *` for all). A table made from the pair shows the same, and what it calculates itself.
 - `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
 - The name of an end is its row: its time as a value, and after a point a column of that row,
@@ -647,6 +647,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 | `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(T.ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`) |
 | `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
+| `count(全体 where 失敗 during 前のログオン to 復帰)` | from one row or time to another, both of it: from when the first began (a row of a pair or a pivot) or was written to when the second was over, a line written in the very second of either among them (`after A before B` is between the two, neither of it). Rows, times (`during 2026-11-18 to 2026-11-19`: two whole days), or places in a question (`during app.log:120 to app.log:480`). A name for such rows: `mark 切断中 = 全体 where during 最初の切断 to 復帰`, then `count(切断中 where 失敗)` |
 | `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins (a `by` that begins once, a job id: the next row of the pair): what came after a job ended, before the next (`during ROW to next`: from its start, ended or not) |
 | `first(稼働 at 途絶.前)`, `count(ジョブ at this.時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
 | `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `agent show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Agent0.log:37245"`; in a question without the quotes, and `全体 around Agent0.log:37245 within 30s` |

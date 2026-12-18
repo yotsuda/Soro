@@ -279,6 +279,8 @@ public sealed class TableDecl(string name, Statement at)
     public string? SourceTable { get; set; }
     /// <summary>`from "*.txt" except "cef_log*"`: the files its pattern finds that it does not read, by their names or patterns.</summary>
     public List<string> Except { get; } = [];
+    /// <summary>Before a name in <see cref="Except"/>: not a file but a table of the book, `except cef`: the files that table reads are left out.</summary>
+    public const string ExceptTable = "\u0002";
     /// <summary>
     /// `from web.log as web, db.csv as db`: the sources the table puts one under another, each a file or a table, with
     /// the name its columns are read by under the table (`web.timestamp`). Empty: the table has one source, or none.

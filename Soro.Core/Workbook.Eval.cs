@@ -959,7 +959,15 @@ public sealed partial class Workbook
         // is read by the row, `first(TABLE at …)`.) DESIGN.md §11.289.
         // (Whether the column is an end of a pair is asked first: of any other it is two looks, at every `時刻.date` read.)
         if (came is { } cell && v is DateTimeValue or DateValue && EndNamed(cell.Column) is var (pair, ends) && !DateParts.Contains(name))
-            return ends ? OfEndRow(pair, cell, name) : OfRow(cell.Table, cell.Row, name, ref from);
+        {
+            if (ends) return OfEndRow(pair, cell, name);
+            // (`開始.終了コード`: of the row that begins it, in the source, as the end's is of the row that ends it: a pair
+            // may have a column of its own by a name that row has, `col 終了コード = 終了.終了コード`, and the row that
+            // begins still says its own. DESIGN.md §11.296.)
+            var (t, r, c) = (cell.Table, cell.Row, cell.Column);
+            while (c.LinkedTo is { } down && t.Source is { } under) (t, r, c) = (under, t.SourceRow(r), down);
+            return OfRow(t, r, name, ref from);
+        }
         // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
         // 2027-01). Of a month: its year and its month.
         // A length of time as a number: all of it in days, hours, minutes or seconds (90s is 1.5 .minutes).
@@ -1904,7 +1912,7 @@ public sealed partial class Workbook
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
             else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 }) (moments ??= []).Add((CallExpr)e);
-            else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
+            else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && lasting.Args.Count is 1 or 2) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
         Parts(where);
@@ -1967,7 +1975,7 @@ public sealed partial class Workbook
             // (`during ROW`: from when the row of the pair began to when it ended, or to the next.)
             if (said.Name == "during")
             {
-                if (Lasting(said, outer, out var atOnce) is not var (began, over)) { if (atOnce is ErrorValue) return null; return []; }
+                if (Lasting(said, outer, out var atOnce, t) is not var (began, over)) { if (atOnce is ErrorValue) return null; return []; }
                 bounds.Add(('L', began.Ticks));
                 if (over is { } end) bounds.Add(('B', end.Ticks));
                 continue;
@@ -2678,7 +2686,7 @@ public sealed partial class Workbook
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(t, over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(t, under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
             else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 }) (moments ??= []).Add((CallExpr)e);
-            else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
+            else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && lasting.Args.Count is 1 or 2) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
         Parts(where);
@@ -2758,7 +2766,7 @@ public sealed partial class Workbook
             {
                 if (said.Name == "during")
                 {
-                    if (Lasting(said, ctx, out var atOnce) is not var (began, done)) { if (atOnce is ErrorValue) return null; unsaid = true; continue; }
+                    if (Lasting(said, ctx, out var atOnce, t) is not var (began, done)) { if (atOnce is ErrorValue) return null; unsaid = true; continue; }
                     since = Math.Max(since, began.Ticks);
                     // (Here the bounds are both among the times: the last tick of the span.)
                     if (done is { } end) until = Math.Min(until, end.Ticks - 1);
@@ -3087,7 +3095,7 @@ public sealed partial class Workbook
         if (on?.Table is not { } t) return Err("SR216", "`during` is said of the rows of a table: count(TABLE where … during ROW), ROW a row of a pair");
         if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
         var outer = on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null);
-        if (Lasting(c, outer, out var atOnce) is not var (start, over)) return atOnce!;
+        if (Lasting(c, outer, out var atOnce, t) is not var (start, over)) return atOnce!;
         var when = Read(t, on.Row, time);
         if (when is ErrorValue) return when;
         if (Moment(when) is not { } at) return BoolValue.False;
@@ -3102,10 +3110,17 @@ public sealed partial class Workbook
     // next`, when the next of its `by` began; a silence begins the moment after the line before it and is over when
     // the next line is written; with none after it, there is no end (`Over` null). DESIGN.md §11.275.
     // Null: no such time (`atOnce` false: no row, or one that never began), or what is wrong (`atOnce` an error).
-    (DateTime Began, DateTime? Over)? Lasting(CallExpr c, Ctx outer, out Value? atOnce)
+    (DateTime Began, DateTime? Over)? Lasting(CallExpr c, Ctx outer, out Value? atOnce, TableData? asked = null)
     {
         atOnce = null;
         outer = outer.Asked();
+        // (`during A to B`: from when A began to when B was over, both of it. Stood.)
+        if (c.Args is [var from, var to] && to is not TextLit { Value: "next" })
+        {
+            if (Stood(from, outer, asked, out atOnce) is not var (first, _)) return null;
+            if (Stood(to, outer, asked, out atOnce) is not var (_, last)) return null;
+            return (first, last);
+        }
         var than = Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
@@ -3121,10 +3136,47 @@ public sealed partial class Workbook
         }
         if (than is not RowValue row || PairOf(Of(row)) is not { } pair)
         {
-            atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 is empty)`), but '{outer.Formula.Slice(c.Args[0])}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: of a time, `after … before …`");
+            atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 is empty)`), but '{outer.Formula.Slice(c.Args[0])}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: from one row or time to another, `during A to B` (both of it) or `after A before B` (neither)");
             return null;
         }
         return LastingOf(Of(row), row.Row, pair, c.Args.Count != 1, out atOnce);
+    }
+
+    // `count(全体 where 失敗 during 前のログオン to 復帰)`: the rows written from one row or time to another, both of it:
+    // the time from when the first began to when the second was over, as one span, held as every span is (Lasting).
+    // What stands for a time: a row of a pair or a pivot, as `during` it says; a row of any other table, the moment it
+    // was written; a time, that moment; a day, the whole of it. Either not there (a mark that finds no row): no row.
+    // `after A before B` is the time between the two, neither of it, and leaves out what was written in the very
+    // second of either: of 49,301 failures up to the line that ended them, ten were written in that line's second and
+    // were not `before` it, and the bound was written `before 復帰.時刻 + 1s`. Asked for three times (Soro-Lab r41, r48,
+    // r62) and twice put off as a second way to say `after A before B`, which it is not. DESIGN.md §11.296.
+    (DateTime Began, DateTime? Over)? Stood(Expr said, Ctx outer, TableData? asked, out Value? atOnce)
+    {
+        atOnce = null;
+        var v = Eval(said, outer);
+        if (v is ErrorValue) { atOnce = v; return null; }
+        if (v is EmptyValue) { atOnce = BoolValue.False; return null; }
+        if (v is TextValue { S: var place } && PlaceSaid().IsMatch(place))
+        {
+            string? wrong = null;
+            if (asked == null || RowAtPlace(asked, place, out wrong) is not { } there) { atOnce = Err("SR310", wrong ?? $"'{place}' names no row here"); return null; }
+            v = there;
+        }
+        if (v is RowValue row)
+        {
+            var of = Of(row);
+            if (of.Groups != null) return Spanned(of, row.Row, out atOnce) is var (first, last) ? (first, last.AddTicks(1)) : null;
+            if (PairOf(of) is { } pair) return LastingOf(of, row.Row, pair, false, out atOnce);
+            if (TimeOf(of) is not { } time) { atOnce = Err("SR216", $"'{of.Name}' has no column of times to tell when its row '{outer.Formula.Slice(said)}' was written"); return null; }
+            var when = Read(of, row.Row, time);
+            if (when is ErrorValue) { atOnce = when; return null; }
+            if (when is EmptyValue) { atOnce = BoolValue.False; return null; }
+            v = when;
+        }
+        if (v is DateValue day) return (day.D.ToDateTime(TimeOnly.MinValue), day.D.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        if (v is DateTimeValue at) return (at.T, at.T.AddTicks(1));
+        atOnce = Err("SR303", $"`during A to B` takes two rows or times (from when the first began to when the second was over, both of it), but '{outer.Formula.Slice(said)}' is {Kind(v)}");
+        return null;
     }
 
     // The same of a row of a pair (of a table made from one), by its place. `toNext`: until the next begins, whether
@@ -3309,10 +3361,10 @@ public sealed partial class Workbook
         if (where is not CallExpr { IsAggregate: false } said) return null;
         Value? atOnce = null;
         if (said.Name is "after" or "before" && said.Args.Count is 1 or 2 || said.Name == "around" && said.Args.Count is 2 or 3) MomentOf(said, t, ctx, out atOnce);
-        else if (said.Name == "during" && (said.Args.Count == 1 || said.Args is [_, TextLit { Value: "next" }]))
+        else if (said.Name == "during" && said.Args.Count is 1 or 2)
         {
             if (TimeOf(t) == null) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
-            Lasting(said, ctx, out atOnce);
+            Lasting(said, ctx, out atOnce, t);
         }
         else if (said.Name == "at" && said.Args.Count == 1) return WrongAt(said, ctx, t);
         return atOnce as ErrorValue;
@@ -3867,7 +3919,7 @@ public sealed partial class Workbook
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name == "formula") return FormulaOf(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count is 2 or 3) return AfterOrBefore(c, ctx);
-        if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
+        if (c.Name == "during" && c.Args.Count is 1 or 2) return During(c, ctx);
         if (c.Name == "at" && c.Args.Count == 1) return At(c, ctx);
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
         if (c.Name == "in" && c.Args is [_, TextLit]) return InUnit(c, ctx);

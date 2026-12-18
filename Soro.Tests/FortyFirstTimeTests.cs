@@ -69,7 +69,7 @@ public class FortyFirstTimeTests
         Assert.StartsWith("app: 31 of 111 rows\n", Asked(wb, "app where 発信 != \"Svc\" during 途絶"));
         Assert.StartsWith("app: 71 of 111 rows\n", Asked(wb, "app during 途絶 to next"));
         Assert.Contains("=> 71", Asked(wb, "count(app during 途絶 to next)"));
-        Assert.Contains("after `during ROW to`, `next`", Asked(wb, "count(app during 途絶 to 道具)"));
+        Assert.Contains("`during ROW to OTHER` (from the one to the other, both of it)", Asked(wb, "count(app after 途絶 to 道具)"));
         // In a page.
         var page = wb.Embed("{{ count(app after 最初のJs before 道具) }} 行: {{ app show 発信 after 最初のJs before 道具 top 1 }}");
         Assert.DoesNotContain("⚠", page);
@@ -128,7 +128,8 @@ public class FortyFirstTimeTests
         File.WriteAllText(Path.Combine(logs, "app.txt"), app.ToString(), new UTF8Encoding(false));
         var said = Inspector.Describe(logs).Replace("\r\n", "\n");
         Assert.Contains("[{発信}] [{タグ2}]? [req={req}]? {内容}\"", said);
-        Assert.Matches(@"\ntable 全体 from [^\n]+\n  zone \+09:00\n  // some of these logs write their zone \(\+09:00\) and the others none", said);
+        // (Which of them writes it; the files were written now, and their lines say another day: nothing tells the clock of the others. §11.296.)
+        Assert.Matches(@"\ntable 全体 from [^\n]+\n  zone \+09:00\n  // '\w+' writes the zone of its times \(\+09:00\) and the others none: those are taken to be of the same clock, which nothing here tells", said);
         Assert.DoesNotContain("col req?", said);
         Assert.Contains("with no error", said);
     }

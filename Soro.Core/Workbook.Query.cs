@@ -2180,6 +2180,12 @@ public sealed partial class Workbook
             // (A place without quotes, as it was copied: in quotes, as a formula reads one.)
             string name = word.Trim(), of = body.Trim(), more = "";
             if (name is "during" or "after" && Regex.Match(of, @"\s+to\s+next$") is { Success: true } toNext) (of, more) = (of[..toNext.Index], " to next");
+            // (`全体 during Agent.log:120 to Agent.log:480`: from one row to another, each by its place as it was copied.)
+            else if (name == "during" && TopLevel(of, " to ") is >= 0 and var to)
+            {
+                string until = of[(to + 4)..].Trim();
+                (of, more) = (of[..to].Trim(), " to " + (PlaceAsked(until) is { } last ? $"\"{last}\"" : until));
+            }
             else if (TopLevel(of, " within ") is >= 0 and var within) (of, more) = (of[..within].Trim(), " " + of[(within + 1)..].Trim());
             if (PlaceAsked(of) is { } place) of = $"\"{place}\"";
             said.Add($"{name} {of}{more}");

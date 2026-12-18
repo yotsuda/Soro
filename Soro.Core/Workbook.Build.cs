@@ -1091,10 +1091,18 @@ public sealed partial class Workbook
             // next row and whether that is long. Those have no name in the pair: ColDecl.As.)
             bool own = made.Col is { As: not null } && t.Decl.IsPair && made.Pivot == t.Name;
             if (made.Col != null && !own) continue;
+            // (A column the pair calculates itself, by a name the row that begins has: the pair's, and the row's is
+            // `開始.NAME`. `col 終了コード = 終了.終了コード` was refused, SR204, for an empty column of the row that began.
+            // Soro-Lab r62, DESIGN.md §11.296.)
+            if (!own && OwnOfPair(t, c.Name)) continue;
             if (!own && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
             t.Columns.Add(new Column(own ? made.Col!.As! : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = own ? c.Name : null });
         }
     }
+
+    // Whether a pair calculates a column of that name itself (`col 終了コード = 終了.終了コード`): the row that begins has
+    // one too, and it is `開始.終了コード` there.
+    static bool OwnOfPair(TableData t, string name) => t.Decl.IsPair && t.Decl.Cols.Any(d => d.Name == name && d.Formula != null);
 
     // The table without a name under one that reads a file (or has rows in the book) and chooses some of them: it reads
     // them as such a table does, chunk by chunk, with the table's columns, its key and what it masks. Not the lines that
@@ -1616,6 +1624,7 @@ public sealed partial class Workbook
         {
             var made = t.Decl.IsPair ? source.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == t.Name).Col : null;
             if (made == null && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
+            if (made == null && OwnOfPair(t, c.Name)) continue;
             among.Columns.Add(new Column(made?.As ?? c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = made?.As != null ? c.Name : null });
         }
         // What is wrong with a column is said of the table itself, where the column is calculated again for the rows it has.

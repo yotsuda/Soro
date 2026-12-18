@@ -464,8 +464,15 @@ public sealed partial class Workbook
                 // (But those the table leaves out, `except "cef_log*"`: by their names, as they are known: in the archive.)
                 if (t.Decl.Except.Count > 0)
                 {
-                    var left = t.Decl.Except.Select(e => new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(e.Replace('\\', '/')).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
-                    of = [.. of.Where(f => Packed.Shown(f) is var shown && !left.Any(rx => rx.IsMatch(Path.GetFileName(shown)) || rx.IsMatch(Path.GetRelativePath(folder, shown).Replace('\\', '/'))))];
+                    try { of = LeftAfter(t.Decl, folder, of, [t.Name]); }
+                    catch (InvalidDataException e)
+                    {
+                        Error(e.Message.StartsWith('\'') ? "SR201" : "SR223", e.Message, t.Decl.At, t.Name);
+                        // (Of no rows, with the columns its lines name: what reads them says nothing more of it.)
+                        t.Origin = $"{string.Join(", ", parts)} (no file)";
+                        WithoutFiles(t);
+                        return;
+                    }
                 }
                 Array.Sort(of, StringComparer.Ordinal);
                 listings.Add((full, of));
@@ -627,6 +634,42 @@ public sealed partial class Workbook
     // says of it). What reads them is of no rows, and is no mistake; a name none of these lines says is unknown, as of
     // any table. (It had no column at all, and every formula that read one was an error of its own: `内容` of a table
     // with a `format` that names it was "unknown name". DESIGN.md §11.283.)
+    // The files a pattern found, without those the table leaves out: `except "cef_log*"`, by their names or patterns (as
+    // they are known: in the archive), and `except cef`, the files another table of the book reads, whatever they come
+    // to be: found as that table finds them, its own `except` and all. `asking`: the tables on the way here (two that
+    // leave each other out leave nothing out of the second). What is wrong, a name that is no table that reads files,
+    // is thrown, the name first in quotes. DESIGN.md §11.149, §11.296.
+    string[] LeftAfter(TableDecl d, string folder, string[] of, HashSet<string> asking)
+    {
+        var names = d.Except.Where(e => !e.StartsWith(TableDecl.ExceptTable, StringComparison.Ordinal)).ToList();
+        if (names.Count > 0)
+        {
+            var left = names.Select(e => new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(e.Replace('\\', '/')).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
+            of = [.. of.Where(f => Packed.Shown(f) is var shown && !left.Any(rx => rx.IsMatch(Path.GetFileName(shown)) || rx.IsMatch(Path.GetRelativePath(folder, shown).Replace('\\', '/'))))];
+        }
+        foreach (var table in d.Except.Where(e => e.StartsWith(TableDecl.ExceptTable, StringComparison.Ordinal)).Select(e => e[TableDecl.ExceptTable.Length..]))
+        {
+            var other = Decl.Tables.FirstOrDefault(x => x.Name == table);
+            if (other?.SourceFile is not { } theirs || theirs.StartsWith('\u0001'))
+                throw new InvalidDataException($"'{table}' after `except` is {(other == null ? "no table of the book" : "a table that reads no files")}: a name alone there is a table that reads files, whose files are left out (tables: {string.Join(", ", Decl.Tables.Where(x => x.SourceFile is { } f && !f.StartsWith('\u0001') && x.Name != d.Name).Select(x => x.Name))}); a file is named in quotes, except \"{table}.log\"");
+            if (!asking.Add(table)) continue;
+            var read = new HashSet<string>(PathComparer);
+            string pattern = Expanded(theirs);
+            foreach (var part in File.Exists(Path.GetFullPath(Path.Combine(FilesDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray())
+            {
+                var full = Path.GetFullPath(Path.Combine(FilesDir, part));
+                if (!ReadAsPattern(full)) { read.Add(full); continue; }
+                var within = FolderOf(full)!;
+                lock (_listedFolders) _listedFolders.Add(within);
+                string[] found = [.. _sources.Found(full, within, () => GlobFiles(full)).Select(f => f.FullName)];
+                read.UnionWith(other.Except.Count > 0 ? LeftAfter(other, within, found, asking) : found);
+            }
+            asking.Remove(table);
+            of = [.. of.Where(f => !read.Contains(f))];
+        }
+        return of;
+    }
+
     void WithoutFiles(TableData t)
     {
         var names = new List<string>();

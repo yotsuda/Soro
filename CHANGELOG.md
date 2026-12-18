@@ -10,6 +10,23 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-second reading of logs found** (DESIGN §11.296).
+  - **`during A to B`: the rows from one row or time to another, both of it** (`count(全体 where 失敗 during 前のログオン
+    to 復帰)`): from when the first began to when the second was over. `after A before B` is between the two and
+    leaves out what was written in their very seconds; the bound had to be moved by hand (`before 復帰.時刻 + 1s`).
+  - **A pair of the rows of a table of several sources goes by that table's time**, the column its sources read as
+    a time: no `time` line. Where there is none, it is said once, not by every line of the pair.
+  - **`from "*.txt" except cef, overlay`**: the files another table of the book reads are left out, whatever they come
+    to be. A book to start from writes it so (it named eight files, and the ninth of their kind was read twice).
+  - **A pair may have a column of its own by a name its row that begins has** (`col 終了コード = 終了.終了コード`;
+    it was SR204), and `開始.終了コード` is that row's.
+  - `level()` reads a level written with how deep it is: `VERBOSE1` is Trace, `DEBUG3` Debug. `text(n, "X8")` writes a
+    whole number in hex (`-1073741819` is `C0000005`).
+  - **A book proposed and checked on some of its files says so above its findings**; once a question has read all of
+    them, an edit that reads the files as before is checked on them all. Edits refused for a book that cannot be read
+    are kept for `draft: true`, as a whole text is.
+  - A book to start from tells the clock of the logs that write no zone by when their files were last written (it said
+    `zone +00:00` of logs written in +09:00, beside four that write UTC).
 - `[books]` **What a sixty-first reading of logs found** (DESIGN §11.295). No word of a book is written otherwise.
   - **A condition written of the rows of a pair, a table or a mark made of another table's rows is told by that
     table's column that is it** (SR283): `largest(沈黙 where 発信 = "Svc", 長さ)` where the table the pair is of has

@@ -730,7 +730,23 @@ public static class Inspector
             var k = kinds[i];
             string from = k.Dir.Length > 0 ? $"{k.Dir}/{k.Pattern}" : k.Pattern;
             // (In quotes: a file whatever its ending, `messages`, `app.log.1`.)
-            book.AppendLine($"table {names[i]} from \"{from}\"" + (exceptOf.TryGetValue((k.Dir, k.Pattern), out var but) ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : ""));
+            // (What its pattern finds and another table of the draft reads is left out by that table's name, `except cef,
+            // overlay`: the files it reads, whatever they come to be. By their names, eight of them, the next file of
+            // their kind was read by both tables. What no table reads, by its name. DESIGN.md §11.296.)
+            string leftOut = "";
+            if (exceptOf.TryGetValue((k.Dir, k.Pattern), out var but))
+            {
+                var (byTable, byName) = (new SortedSet<int>(), new List<string>());
+                foreach (var b in but)
+                {
+                    var theirs = all.Where(f => Dir(f) == k.Dir && (string.Equals(Shaped(f.Name), b, StringComparison.OrdinalIgnoreCase) || string.Equals(f.Name, b, StringComparison.OrdinalIgnoreCase)))
+                        .Select(f => kinds.FindIndex(x => x.Files.Contains(f))).ToList();
+                    if (theirs.Count > 0 && theirs.All(o => o >= 0 && o != i)) byTable.UnionWith(theirs);
+                    else byName.Add($"\"{b}\"");
+                }
+                leftOut = " except " + string.Join(", ", byTable.Select(o => names[o]).Concat(byName));
+            }
+            book.AppendLine($"table {names[i]} from \"{from}\"{leftOut}");
             if (k.Start.Length > 0) book.AppendLine(k.Start);
             // (The remark of what its lines write in brackets past the format, kept: how to take one is said nowhere else.)
             foreach (var remark in k.Said.Split('\n').Where(l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("`bracket(内容, 1)`", StringComparison.Ordinal)
@@ -811,7 +827,43 @@ public static class Inspector
                 && Regex.Matches(zones.Message[..Math.Max(0, zones.Message.IndexOf("): a time", StringComparison.Ordinal))], @"(?<![\d:])[+-]\d{2}:\d{2}\b").Select(m => m.Value).Distinct().ToList() is [var zone]
                 && draft.IndexOf("\ntable 全体 from ", StringComparison.Ordinal) is >= 0 and var whole && draft.IndexOf('\n', whole + 1) is >= 0 and var under)
             {
-                draft = draft[..(under + 1)] + $"  zone {zone}\n  // some of these logs write their zone ({zone}) and the others none: those are taken to be of the same clock. Were one of them written in UTC: `zone Z` under its table\n" + draft[(under + 1)..];
+                // Which of them write it, and what tells the clock of the others: a log's last line is written the moment its
+                // file is last written, so the two say which clock the lines are of: this machine's own, or UTC's. (A
+                // game overlay's four small logs wrote `… 2026 UTC`, and forty-eight others no zone, by the machine's
+                // clock, nine hours on: the draft said `zone +00:00` for them all, "some of these logs", and every row
+                // of the overlay stood nine hours before what it was written beside. Soro-Lab r62, DESIGN.md §11.296.)
+                var sources = wb.Tables.Where(t => t.Decl.Parts.Count == 0 && timed.Any(x => x.Name == t.Name)).ToList();
+                // (As the finding lists them, `(logs none, cef none, gameoverlay +00:00)`: a table's column may stand for another's.)
+                var writing = Regex.Match(zones.Message, @"\(([^()]*)\): a time").Groups[1].Value.Split(", ").Select(z => z.Split(' ')).Where(z => z.Length == 2 && z[1] != "none").Select(z => z[0]).ToList();
+                (TimeSpan Offset, string Table, string File, DateTime Written)? told = null;
+                bool agree = true;
+                foreach (var t in sources.Where(t => !writing.Contains(t.Name)))
+                {
+                    try
+                    {
+                        var theirFiles = t.FilesRead.Where(f => !Packed.IsUnpacked(f)).Select(f => new FileInfo(f)).Where(f => f.Exists).ToList();
+                        if (theirFiles.Count == 0 || wb.Evaluate($"max({t.Name}.{timed.First(x => x.Name == t.Name).Time})") is not DateTimeValue { T: var last }) continue;
+                        var latest = theirFiles.MaxBy(f => f.LastWriteTimeUtc)!;
+                        var near = TimeSpan.FromMinutes(2);
+                        TimeSpan? offset = (last - latest.LastWriteTime).Duration() <= near ? TimeZoneInfo.Local.GetUtcOffset(latest.LastWriteTime)
+                            : (last - latest.LastWriteTimeUtc).Duration() <= near ? TimeSpan.Zero : null;
+                        if (offset is not { } found) continue;
+                        if (told is { } before && before.Offset != found) agree = false;
+                        told ??= (found, t.Name, latest.Name, latest.LastWriteTime);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+                string who = writing.Count == 0 ? "some of these logs" : string.Join(", ", writing.Select(w => $"'{w}'"));
+                string said = zone, why;
+                if (told is var (clock, table, file, written) && agree && Workbook.OffsetWritten(zone) is { } theirs)
+                {
+                    string own = (clock < TimeSpan.Zero ? "-" : "+") + clock.Duration().ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
+                    string tells = $"the last line of '{table}' is of the minute its file was last written by that clock ({file}, {written:yyyy-MM-dd HH:mm})";
+                    if (clock == theirs) why = $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are of the same clock ({tells})";
+                    else (said, why) = (own, $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are of the clock {own} ({tells}), and the times of {who} are moved to it. Were a table of another clock: `zone …` under it");
+                }
+                else why = $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are taken to be of the same clock, which nothing here tells. Were they written by another (a machine's own clock, where a log beside them writes UTC): that zone on this line, `zone +09:00`, and the times of {who} are moved to it";
+                draft = draft[..(under + 1)] + $"  zone {said}\n  // {why}\n" + draft[(under + 1)..];
                 wb = new Workbook(draft, root.FullName);
             }
             // Logs written in zones of their own (one in +09:00, one in Z), and no zone said: the zone at the margin, so
