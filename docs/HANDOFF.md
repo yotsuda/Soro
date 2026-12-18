@@ -581,6 +581,8 @@
   - **確かめたこと**: `DatabasesTests` 7 件（rowid の場所と消した行、セルの値（NULL・改行・実数・BLOB）、ビューと WITHOUT ROWID、表の名前の断り、パターン、WAL の行と元のファイルの時刻、LiteDB 5 と空のコレクション、LiteDB 4 の断り、inspect、書かない）。古い断りを見ていたテスト 4 件の期待値。全テスト 2,191 件が Release（手引きの長さの 1 件は直した後に回し直した）と Debug（名前の見張りつき）で通った。e2e（`-Build`）は全部通った。`npm run build`・`npm run unit`（16 件）。実物の LiteDB 5（`F:\tmp\Logs\execution_log_data`）で CLI の inspect（フォルダとファイル）と、空の `LogMessage` を読む本。
   - **見ていないもの**: 実物の SQLite（ブラウザの履歴など。利用者の個人のデータなので、こちらからは開いていない: 試用で）、VS Code の画面、macOS・Linux でネイティブの e_sqlite3 が読み込まれること（CI のテストで見える）、配布の形（VSIX・zip）に `e_sqlite3` と `LiteDB.dll` が入ること、大きなデータベース（写しと全部の表を書く inspect の時間）、拡張子の無いデータベースを VS Code が見張ること（見張りはパターンの拡張子だけ）、ランダム編集（増分の作りは触っていない: 読み手の前で CSV にするだけ）。
   - **しなかったこと**（訳は DESIGN）: 1601 年起点のマイクロ秒（Chrome の時刻）、SQL を書くこと、LiteDB 4、暗号化、ほかのデータベース。
+  - **コミットは `d8ef00b`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**（`tools/Deploy-Mcp.ps1`）: `/mcp` でつなぎ直すと、AI にデータベースの読み方・新しい手引き・inspect の説明が見える。
+  - **次の候補**: 実物の SQLite を含む案件のフォルダで試用（Soro-Lab のセッションがキットに）。試用で Chrome の時刻が出たら、1601 年起点の読み方（`: datetime webkit` の形）を §11.165 の `unix` に並べて考える。
 
 
 
