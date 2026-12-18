@@ -1759,7 +1759,8 @@ public class LspTests
         var table = await At("  col more = ");
         Assert.StartsWith("id price note twice if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum count avg", Labels(table));
         // (Last, `this`: the row that asks, where an aggregate reads other rows.)
-        Assert.EndsWith("limit byNote this", Labels(table));
+        // (Then the words of the grammar a formula may begin with, `not`; last, `this`.)
+        Assert.EndsWith("limit byNote not this", Labels(table));
         Assert.Contains(("this", "this.", true), table);
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
@@ -1785,7 +1786,7 @@ public class LspTests
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
         Assert.StartsWith("if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum", Labels(await At("check ")));
-        Assert.EndsWith("limit items byNote", Labels(await At("check ")));
+        Assert.EndsWith("limit items byNote not", Labels(await At("check ")));
         Assert.Equal(Labels(await At("check ")), Labels(await At("warn ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));
         rpc.Dispose();

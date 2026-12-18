@@ -11247,3 +11247,44 @@ zip のもので、今の overview の見出し（「Who wrote, and when」「No
 **触るときの注意**: サーバーの答えをページがそのまま知らせに載せる所は、null が undefined で来ると思って `?? null` で受ける。
 形の `'z'`（`?` なし）の欄を足したら、その値の出どころを見る。
 
+
+### 11.306 補完を文法と突き合わせた: 式の中の語は構文解析器に聞く（2026-12-18）
+
+利用者:「vs code editor の補完入力が、漏れなく実装されていることを確かめて」。使い捨ての探りで、構文解析器が受け取るものと補完が
+出すものを場所ごとに突き合わせた。
+
+**行の頭の語**（行の言葉）: 余白・table・pivot・compare・fit・chart・view・solve・scenario・test・page は解析器と一致。
+**pair だけ `mask` と `stripes` が抜けていた**（解析器は受け取る）。合わせて、pair・compare の下で別の塊の語（`rows`、`cell`、
+`except`）を書いたときの断りが、table の語の一覧を言っていた（`BookParser.Child` の `Here()`）。
+
+**関数**: 評価器が名前で知る関数（`SR216` の一覧）は全部出ていた。出ないのは中だけの名前（`agree`・`compared`・`differing`・
+`ended`・`lineHas`・`year`・`month`・`day`: パーサーが `.year`・`line has`・`compare` を読み替える先）で、正しい。
+
+**抜けていたもの（大きい）**: 式の途中で、文法の語を一つも出していなかった。名前と関数だけを、どこでも出していた。
+- 値の後（`price `）: `and or not in is has starts ends after before during at`。集計の中（`count(items `）: `where by sort last`、
+  時の節、`around`。`is ` の後: `not empty`。`has ` の後: `word`（`any`・`all` は関数として出る）。`sort 列 ` の後: `desc`。
+  時の後: `within`・`to`。
+- **作り**: 語の一覧を手で持たず、**構文解析器に聞く**（`ExprParser.WordsAt`）。語 w を、カーソルまでの文字の後に置いて読ませ、
+  読みが w を越えて進み、かつ名前を置いたときと違う読み方になる（後ろに文字・数・長さ・リストを置いて比べる）ものだけを出す。
+  文法が語を足せば補完も出る。値の後では語だけを出す（名前は立たない）。名前が立つ所では名前と関数に足す。`in` の後の単位の
+  ように予約語さえ名前として読まれる所では、語を出さない。`empty`・`true`・`false` は値の所では出さない（`is empty` で書く）。
+  式の頭の時の節（`after X` だけの条件）は `where` の行だけ。
+- **集計の中の名前**: `count(items where ` で、行の表の列を出していた。§11.257 から、裸の名前は読んでいる表（items）の列で、
+  行の表の列は `this.`。読んでいる表の列を出す（`GoneOver`）。
+- **行の後の点**: `first(T where …).`、`T["鍵"].`、印の名前（`途絶.`）の後に何も出なかった。本に値を尋ね（`Evaluate`）、
+  `RowValue` ならその表の列と `at`、時のある表なら `time`。尋ねられない（`this` を読む）ときは `first(T` の T。
+- **行の言葉の後ろ**: `mark `（表の下 `where`・`at`、余白 `at`・`名前 = …`）、`mark 名前 = T where `・`mark where `・`exclude `・
+  pair の `start 名前 = `・`end 名前 = `（条件として）、`mask `（`secrets` と列）、`zone `、`weekend `、pair の `end `（`next`）・
+  `gap A to B over usual` の各語、`through origin`、`subject to`、ピボットの `rows 名前 = 式 ` の後の `every`、書式の `{名前:` の型
+  （`PatternRows.Types`: 断りの一覧も同じ配列から）、ページの `{{ 表 ` の後の問いの語 12（`Server.QuestionWords`: 問いの読み手が
+  断る `hide`・`within` は出さない）、`{{ check ` の後は条件。
+
+**テスト**: `CompletionGrammarTests`。塊ごとの語は、**解析器が知らない語を断るときの一覧**と突き合わせる（文法が語を足せば
+テストが落ちる）。式の語は `WordsAt` の答えを場所ごとに。問いの語は `Workbook.Query` が読むこと、書式の型は `FromFormat` が読む
+ことを見る。
+
+**見つけて直していないもの**（補完の外。文法の「書き方は 1 つ」に関わる）:
+1. 中だけの関数の名前を手で書くと断られない: `year(bought)` は `bought.year` と同じに読まれる（`ended`・`lineHas`・`agree` ほかも）。
+2. 構文解析器が `price line has "x"`（値の後の `line has`）を最後まで読む。
+3. `in` の後の単位に予約語（`price in where`）が通る。
+

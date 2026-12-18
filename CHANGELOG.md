@@ -24,6 +24,13 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[editor]` **Completion offers what the grammar takes next, everywhere** (DESIGN §11.306). In a formula, after a value
+  (`and`, `or`, `in`, `is`, `has`, `after`…), in an aggregate (`where`, `by`, `sort`, `desc`, `within`, `to`, `last`), after
+  `is` (`not empty`): the words are those the parser reads there, so they keep up with the grammar. Inside `count(T where `,
+  the columns of T (the asking row is `this.`). After a row and a point (`first(…).`, `T["k"].`, a mark): its columns, `at`,
+  `time`. After the words of a line: `mark where`/`at`, `mask secrets`, `zone`, `weekend`, a pair's `end next` and
+  `gap … to … over usual`, `through origin`, `subject to`, `every` after `rows NAME = …`, the types of `{NAME:`, and the
+  words of a question after `{{ TABLE `. A pair offers `mask` and `stripes`.
 - `[preview]` **A pivot's rows chosen in the preview are written into the book again** (DESIGN §11.305). Of a pivot with
   nothing across, or one that counts its rows, nothing chosen was written, without a word (0.3.0 too).
 - `[books]` Three things random edits found (DESIGN §11.302).

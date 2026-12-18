@@ -3939,6 +3939,9 @@ public sealed partial class Workbook
         return (PairStarts)known.Made!;
     }
 
+    /// <summary>The column of times a table goes by (what `ROW.time`, `around` and `after` read), or null where it has none.</summary>
+    public Column? TimesOf(TableData t) => TimeOf(t);
+
     // The column of times of a table, as `around` and `marked within` tell its rows by: asked once for a table.
     // (Found by reading cells of its columns, and a cell read may ask for it in turn, `first(t where … after 時刻)` in a
     // column of a table that has no column of times: asked again while it is being found, there is none yet. Each cell

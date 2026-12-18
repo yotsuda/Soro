@@ -50,6 +50,54 @@ public sealed class ExprParser
     // The formula as written: for what a refusal says of it in its own words.
     string _text = "";
 
+    /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
+    public static readonly string[] Words =
+        ["where", "by", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
+         "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
+
+    /// <summary>
+    /// The words of <see cref="Words"/> that the parser takes after <paramref name="text"/> (a formula up to the cursor, at a
+    /// blank or a bracket): a word is taken where the reading goes past it, and is not read as any name would be read there
+    /// (where a name may stand, `desc` is a name). So what completion offers is what the grammar is, and cannot be left
+    /// behind by it. <paramref name="calls"/>: the names that are called too (`any(…)`, `next(…)`), offered as words only
+    /// where no name stands.
+    /// </summary>
+    public static (List<string> Words, bool NameStands) WordsAt(string text, ISet<string> calls)
+    {
+        const int Whole = int.MaxValue, Nowhere = int.MaxValue - 1;
+        // How far the reading went, from the end of what was tried, and what it said there (the word tried put back as a
+        // name, so two readings compare). Read whole, or stopped where no place is said.
+        (int At, string Said) Read(string tried, string after)
+        {
+            try { Parse(text + tried + " " + after + " "); return (Whole, ""); }
+            catch (SyntaxException e) { return (e.From < 0 ? Nowhere : e.From - text.Length - tried.Length, e.Message.Replace($"'{tried}'", "'_'").Replace($"`{tried}`", "`_`")); }
+        }
+        const string Name = "zq_name";
+        // Where even a word the grammar keeps for itself is read as a name (the unit after `in`: `長さ in m`), any name
+        // stands, and no word of the grammar is offered.
+        if (Read("where", "").At == Whole) return ([], true);
+        bool nameStands = Read(Name, "").At > 0;
+        // (What may follow a word: nothing yet, a text, a number, a length of time; after a value, a list too, and after its
+        // `not`, what it goes on with: `not in (…)`, `not has …`. Where a name stands, a word before a list would be read as
+        // a call.)
+        string[] followers = nameStands ? ["", "\"x\"", "1", "1s"] : ["", "\"x\"", "(\"x\")", "1", "1s"];
+        var asName = followers.Select(f => Read(Name, f)).ToList();
+        var taken = new List<string>();
+        foreach (var w in Words)
+        {
+            var read = (w == "not" && !nameStands ? [.. followers, "in (\"x\")", "has \"x\""] : followers).Select(f => Read(w, f)).ToList();
+            // (Stopped before the word, or at it, whatever follows: not taken. At the end, where more is wanted, or read whole,
+            // with what may follow it: taken. `in` and `not` after a value are read only with a list or `has` after them.)
+            if (read.All(r => r.At < 0)) continue;
+            // Where a name stands, a word is one only if something after it is read otherwise than after a name. A word that
+            // is called too (`any(…)`) is offered there as what is called; and where a value stands, `empty`, `true` and
+            // `false` are not offered (whether a cell holds nothing is asked with `is empty`, after a name).
+            if (nameStands && (read.Take(asName.Count).SequenceEqual(asName) || calls.Contains(w) || w is "empty" or "true" or "false")) continue;
+            taken.Add(w);
+        }
+        return (taken, nameStands);
+    }
+
     public static Formula Parse(string text)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing") { Formula = text };

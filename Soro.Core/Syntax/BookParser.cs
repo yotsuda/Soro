@@ -1205,10 +1205,14 @@ public static partial class BookParser
         {
             string pivotWords = string.Join(", ", PivotWords);
             string tableWords = string.Join(", ", TableWords) + ", or a row starting with '- '";
+            // The words of the block the line is in, said with a word that belongs under another. (Under a pair or a compare,
+            // those of a table were said: words the line could not take there either.)
+            string Here() => table.IsPivot ? "pivot: " + pivotWords : table.IsPair ? "pair: " + string.Join(", ", PairWords)
+                : table.IsCompare ? "compare: " + string.Join(", ", CompareWords) : "table: " + tableWords;
             if (table.IsPivot && keyword is "key" or "-")
                 throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
             if (!table.IsPivot && keyword is "rows" or "across" or "cell")
-                throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under table: {tableWords})");
+                throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under {Here()})");
             // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`),
             // or in several, with commas between (`robot, oidc = 本文 ?? 内容`: one formula, DESIGN.md §11.104).
             // The line begins with its word, `of`, as a pivot's column says which source it is of at its end (`… of robot`).
@@ -1252,7 +1256,7 @@ public static partial class BookParser
                     throw new SyntaxException($"'{keyword}' does not stand under compare ({string.Join(", ", CompareWords)}). `except COLUMN, …`: columns not held against each other; `same COLUMN = COLUMN_OF_THE_OTHER within 1円`: two of different names, or how far apart two may be");
             }
             else if (keyword is "except" or "same")
-                throw new SyntaxException($"'{keyword}' belongs under compare: `compare NAME from TABLE with TABLE on COLUMN` holds the rows of two tables against each other (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
+                throw new SyntaxException($"'{keyword}' belongs under compare: `compare NAME from TABLE with TABLE on COLUMN` holds the rows of two tables against each other (under {Here()})");
 
             if (table.IsPair)
             {
@@ -1315,7 +1319,7 @@ public static partial class BookParser
             }
             // (`start "…"`, `end "…"` under a table that reads a file: the lines a section starts and ends with, below.)
             else if (keyword is "start" or "end" or "time" or "by" && !(keyword is "start" or "end" && table.SourceFile != null && !table.IsPivot))
-                throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
+                throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {Here()})");
 
             switch (keyword)
             {
@@ -2017,7 +2021,7 @@ public static partial class BookParser
     }
 
     /// <summary>The days of the week, as `weekend` writes them, Monday first.</summary>
-    internal static readonly string[] Weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    public static readonly string[] Weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
     // `weekend sat, sun`, `weekend fri, sat`, `weekend sun`, `weekend none`: the days said, Monday first, as they are kept
     // (two books that say the same days alike say the same thing).

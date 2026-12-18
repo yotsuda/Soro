@@ -99,6 +99,9 @@ public static partial class PatternRows
     /// the rest as it is written, a run of blanks any blanks. A column runs to the next blank (`{NAME:text}`: to what
     /// follows it), the last to the end of the line. `{{` and `}}` are braces. DESIGN.md §11.104.
     /// </summary>
+    /// <summary>The types a field of a format is read as: `{時刻:datetime}`, `{n:int}`.</summary>
+    public static readonly string[] Types = ["datetime", "date", "time", "int", "number", "word", "hex", "text", "level"];
+
     public static string FromFormat(string format)
     {
         static string Of(string type) => type switch
@@ -124,7 +127,7 @@ public static partial class PatternRows
             // what a column's type and `datetime()` say so, said in a format too. DESIGN.md §11.286.)
             _ when type.StartsWith("datetime ", StringComparison.Ordinal) && type["datetime ".Length..].Trim() is var how =>
                 Workbook.UnixUnit(how) != null ? @"\d+(?:\.\d+)?" : "(?>" + StampShape(how) + (how.Contains('z') ? "" : ZoneAfter) + ")",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, hex, text, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: {string.Join(", ", Types)} (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written

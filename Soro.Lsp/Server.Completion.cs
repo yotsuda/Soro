@@ -54,7 +54,9 @@ public sealed partial class Server
         ("where", "only the rows this holds for"), ("sort", "the order of the rows"), ("top", "the first so many rows"),
         ("show", "the columns shown (show *: all of the row that begins)"), ("hide", "columns not shown"),
         ("total", "columns to add up in a row at the bottom"), ("check", "what must hold for every row"), ("warn", "what should hold"),
-        ("mark", "rows to mark"), ("note", "what the pair is"),
+        ("mark", "rows to mark"),
+        ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
+        ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the pair is"),
     ];
     static readonly (string Word, string For)[] CompareWords =
     [
@@ -222,6 +224,75 @@ public sealed partial class Server
     ];
 
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
+    // What a formula calls, by name: a word of the grammar that is called too (`any(…)`, `next(…)`) is offered where a name
+    // stands as what is called.
+    static readonly HashSet<string> CallNames = [.. Scalars.Select(s => s.Name), .. Aggregates.Select(a => a.Name), .. Places.Select(p => p.Name)];
+
+    // The words of a formula's grammar (ExprParser.Words), as completion says them.
+    static readonly Dictionary<string, string> WordSays = new()
+    {
+        ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["by"] = "of the rows that have this row's value of a column: sum(金額 by 部門)",
+        ["sort"] = "the order of the rows: first(T sort 時刻), rank(sort 金額 desc)", ["desc"] = "the other way: the largest first",
+        ["last"] = "the last N rows up to this one: avg(売上 sort 月 last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
+        ["in"] = "one of a list: 重さ in (\"Error\", \"Fatal\"); of a unit, the same in another: 長さ in m", ["is"] = "whether a cell holds nothing: is empty, is not empty",
+        ["empty"] = "a cell that holds nothing", ["has"] = "holds a text: 内容 has \"timeout\", has any (…), has all (…), has word \"x\"",
+        ["any"] = "one of the list: has any (\"429\", \"503\")", ["all"] = "every one of the list: has all (\"a\", \"b\")", ["word"] = "a whole word: has word \"fail\"",
+        ["starts"] = "begins with: starts \"ERR\", starts any (…)", ["ends"] = "ends with: ends \".dll\"", ["line"] = "the line as written: line has \"x\"",
+        ["after"] = "the rows after a row or a time: after 再起動, after this.開始", ["before"] = "the rows before a row or a time",
+        ["during"] = "the rows while a row lasts: during this, during 途絶", ["at"] = "the rows a time is in: at this.時刻",
+        ["around"] = "the rows about a row: around 印 within 30s", ["within"] = "how long: within 30s", ["to"] = "until: after this to next, during A to B",
+        ["next"] = "the row of the pair that comes next: after this to next", ["gap"] = "where the rows are far apart: runs(時刻 gap 10min)",
+        ["usual"] = "the silence a writer is told by: gap usual", ["this"] = "the row that asks: this.月, during this", ["true"] = "true", ["false"] = "false",
+    };
+
+    // The value written before a point at the end of `text` (`first(T where …)`, `T["k"]`, `途絶`, `途絶.前`): from the
+    // point back to where it begins, its brackets as a whole. Null where none is.
+    static string? Operand(string text)
+    {
+        int i = text.Length, depth = 0;
+        while (i > 0)
+        {
+            char c = text[i - 1];
+            if (c is ')' or ']') depth++;
+            else if (c is '(' or '[') { if (depth == 0) break; depth--; }
+            else if (depth == 0 && !(Lexer.IsNameChar(c) || c == '.')) break;
+            else if (depth > 0 && c == '"') { int q = text.LastIndexOf('"', i - 2); if (q < 0) return null; i = q + 1; }
+            i--;
+        }
+        var said = text[i..].Trim();
+        return said.Length == 0 || said.StartsWith('.') ? null : said;
+    }
+
+    // What a question asks of a table (`{{ TABLE … }}` in a page, soro_query), after its name: each as the question reads it.
+    public static readonly (string Word, string For)[] QuestionWords =
+    [
+        ("show", "the columns, or what is counted: show 時刻, 内容; show count() by 元"), ("where", "the rows a condition keeps"),
+        ("marked", "the marked rows: marked, marked 5, marked within 30s"), ("around", "the rows about moments: around 印 within 30s"),
+        ("overview", "who wrote, when, how often, its silences, its levels and the shapes of what it says"),
+        ("sort", "the order of the rows"), ("top", "the first so many rows"), ("by", "counted by a column: by 元"),
+        ("at", "a row whole, by where it is written: at Agent.log:120"), ("after", "the rows after a row or a time"),
+        ("before", "the rows before a row or a time"), ("during", "the rows while a row of a pair lasts"),
+    ];
+
+    // The table an aggregate goes over where the text ends inside its brackets: `count(T where …`, `first(T sort …`, of the
+    // innermost bracket left open whose first word is a name (a table, as the caller checks). Null where none is open so.
+    static string? GoneOver(string text)
+    {
+        int depth = 0;
+        for (int i = text.Length - 1; i >= 0; i--)
+        {
+            char c = text[i];
+            if (c == ')') depth++;
+            else if (c == '(' && depth-- == 0)
+            {
+                var first = System.Text.RegularExpressions.Regex.Match(text[(i + 1)..], @"^\s*([\p{L}_][\p{L}\p{N}_]*)\s");
+                // (Only an aggregate's bracket that a name precedes: not a list, `in ("a", "b")`.)
+                return i > 0 && Lexer.IsNameChar(text[i - 1]) && first.Success ? first.Groups[1].Value : null;
+            }
+        }
+        return null;
+    }
+
     static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y", "except", "same", "given"];
 
     /// <summary>
@@ -276,6 +347,11 @@ public sealed partial class Server
                 var taken = said.SkipLast(1).Select(n => n.Trim()).ToHashSet();
                 return quoted.Columns.Where(c => Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
             }
+            // `{{ TABLE `: what a question asks of a table (as soro_query asks it).
+            if (System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+\p{L}*$") is { Success: true } asking && book?.FindTable(asking.Groups[1].Value) != null)
+                return QuestionWords.Select((w, i) => (object)new { label = w.Word, kind = 14, detail = w.For, sortText = $"{i:D4}", insertText = w.Word + " " }).ToList();
+            // (`{{ check CONDITION }}`: a claim, its condition a formula.)
+            if (asked.StartsWith("check ", StringComparison.Ordinal)) asked = asked[6..];
             // (The rest is read as a formula written at the margin.)
             before = "value _ = " + asked;
             quoting = true;
@@ -469,6 +545,21 @@ public sealed partial class Server
             return Beside(after[5..].TrimStart(), comparing.Groups["own"].Value, book?.FindTable(comparing.Groups["from"].Value));
         }
 
+        // What is a formula, as another line writes one: at the margin `mark NAME = ` (as `value NAME =`); under a table a
+        // condition, `mark where `, `exclude `, a pair's `start NAME = ` and `end NAME = ` (as `where`).
+        // (`mark NAME = TABLE where …`: the rows a condition keeps, the condition as an aggregate of that table says it.)
+        if (System.Text.RegularExpressions.Regex.Match(before, @"^mark\s+([\p{L}_][\p{L}\p{N}_]*)\s*=\s*([\p{L}_][\p{L}\p{N}_]*)\s+where\s(.*)$") is { Success: true } markRows && book?.FindTable(markRows.Groups[2].Value) != null)
+            before = $"value {markRows.Groups[1].Value} = count({markRows.Groups[2].Value} where {markRows.Groups[3].Value}";
+        else if (System.Text.RegularExpressions.Regex.Match(before, @"^mark\s+([\p{L}_][\p{L}\p{N}_]*)\s*=(.*)$") is { Success: true } markNamed)
+            before = "value " + markNamed.Groups[1].Value + " =" + markNamed.Groups[2].Value;
+        else if (before.Length > 0 && char.IsWhiteSpace(before[0])
+            && System.Text.RegularExpressions.Regex.Match(before.TrimStart(), @"^(?:mark\s+where|exclude|(?:start|end)\s+[\p{L}_][\p{L}\p{N}_]*\s*=)\s(.*)$") is { Success: true } condition)
+            before = before[..(before.Length - before.TrimStart().Length)] + "where " + condition.Groups[1].Value;
+
+        // `{NAME:` in a format (of a table's `format`, a `find`, a pattern, `find(TEXT, "…")`): the types a field is read as.
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"""[^""]*\{[\p{L}_][\p{L}\p{N}_]*:\p{L}*$"))
+            return PatternRows.Types.Select((type, i) => Item(type, 25 /* type */, order: i)).ToList();
+
         // ---- in a formula, and around it ----
 
         var line = before.TrimStart();
@@ -501,6 +592,25 @@ public sealed partial class Server
             // After `:` at the end of a column's line: its type.
             if (starts == "col" && System.Text.RegularExpressions.Regex.IsMatch(text, @":\s*[^\s:]*$") || System.Text.RegularExpressions.Regex.IsMatch(line, @"^col\s+[\p{L}_][\p{L}\p{N}_]*\s*:\s*[^\s:=]*$"))
                 return Types();
+            // After a row and a point: the columns of its table, and where it is written. A row is what the book names one (a
+            // mark, `途絶`), or what gives one: `first(T where …).`, `largest(T where …, C).`, `T["key"].`. What it is, is asked
+            // of the book; one it cannot work out (it reads `this`) is the row of the table it names.
+            if (System.Text.RegularExpressions.Regex.Match(text, @"\.[\p{L}\p{N}_]*$") is { Success: true } point && Operand(text[..point.Index]) is { Length: > 0 } operand
+                && book != null && book.FindTable(operand) == null && operand != Workbook.This && (indented ? table?.Find(operand) : null) == null && Source()?.Find(operand) == null)
+            {
+                TableData? rowOf = null;
+                try { if (book.Evaluate(operand) is RowValue row) rowOf = book.FindTable(row.Table); }
+                catch (Exception e) when (e is SyntaxException or InvalidOperationException or ArgumentException or KeyNotFoundException) { }
+                rowOf ??= System.Text.RegularExpressions.Regex.Match(operand, @"^(?:first|last|largest|smallest)\(\s*([\p{L}_][\p{L}\p{N}_]*)|^([\p{L}_][\p{L}\p{N}_]*)\[") is { Success: true } gives
+                    ? book.FindTable(gives.Groups[1].Success ? gives.Groups[1].Value : gives.Groups[2].Value) : null;
+                if (rowOf != null)
+                {
+                    var ofRow = Columns(rowOf, []).ToList();
+                    if (rowOf.Find("at") == null) ofRow.Add(Item("at", 5, "where the row is written: Agent.log:120", order: 990));
+                    if (rowOf.Find("time") == null && book.TimesOf(rowOf) != null) ofRow.Add(Item("time", 5, "the time of the row, by the column its table goes by time with", order: 991));
+                    return ofRow;
+                }
+            }
             // `table.`: the columns of that table.
             var dotted = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\.[\p{L}\p{N}_]*$");
             // `this.`: the columns of the table the line is in, whose row asks what an aggregate reads of other rows.
@@ -576,6 +686,16 @@ public sealed partial class Server
             // A name is to come: at the start, after a blank, an operator, a bracket or a comma. (Not in the middle of a number: 0円.)
             var partial = System.Text.RegularExpressions.Regex.Match(text, @"(^|[\s(,+\-*/=<>])[\p{L}_][\p{L}\p{N}_]*$|(^|[\s(,+\-*/=<>])$");
             if (!partial.Success) return null;
+            // The words of the grammar that may come here, as the parser reads them (ExprParser.WordsAt): after a value only
+            // they (`and`, `where`, `desc`, `within`…), where a name stands those beside the names (`not`, `word` after `has`).
+            var begun = System.Text.RegularExpressions.Regex.Match(text, @"[\p{L}_][\p{L}\p{N}_]*$").Value;
+            var (grammar, nameStands) = ExprParser.WordsAt(text[..^begun.Length], CallNames);
+            // (A time alone, `after 再起動`, ends a condition of rows: a `where`. A value, a column or a check is no condition of rows.)
+            if (starts != "where" && text[..^begun.Length].Trim().Length == 0) grammar.RemoveAll(w => w is "after" or "before" or "during" or "at");
+            // (After a value they are all there is, first. Where a name stands, after the names, the values and the tables: a
+            // formula mostly begins with a column or what is called, seldom with `not`.)
+            var words = grammar.Select((w, i) => Item(w, 14 /* keyword */, WordSays.GetValueOrDefault(w), w + " ", again: true, order: nameStands ? 980 + i : i, place: nameStands ? null : ' ')).ToList();
+            if (!nameStands) return held.Concat(words).ToList();
 
             // (One that is given nothing is put in whole, with its closing bracket: there is nothing to type between them. One
             // that may be given something or nothing is put in whole too, the cursor between the brackets and the list open
@@ -593,20 +713,23 @@ public sealed partial class Server
             var values = (book?.Decl.Values ?? []).Where(v => v.Name != ownValue).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
             // (Every table but the one the line is in; a line at the margin is in none.)
             var tables = (book?.Tables ?? []).Where(t => !indented || t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + ".", again: true, order: 700 + i));
-            var all = new List<object>(held);
+            var all = new List<object>(held.Concat(words));
+            // (Inside an aggregate over a table, `count(T where …`, a name alone is a column of T: its columns stand in
+            // place of those of the line's table, whose row is `this`. DESIGN.md §11.257.)
+            var over = GoneOver(text) is { } goneOver ? book?.FindTable(goneOver) : null;
             if (indented && kind == "pivot")
             {
                 // A pivot's formula is of many rows: what adds them up comes first, then the pivot's own columns (calculated
                 // with by name), then those of the table it is made of (to go inside sum(…)).
                 all.AddRange(Calls(Aggregates, 0));
                 if (starts == "col") all.AddRange(Named(table, 100));
-                all.AddRange(Named(Source(), 300));
+                all.AddRange(Named(over ?? Source(), 300));
                 all.AddRange(Calls(Scalars, 500));
             }
             else
             {
                 // A table's formula is of one row: its columns first, then what is called.
-                all.AddRange(Named(indented ? table : null, 0));
+                all.AddRange(Named(over ?? (indented ? table : null), 0));
                 all.AddRange(Calls(Scalars, 300));
                 all.AddRange(Calls(Aggregates, 400));
                 if (indented) all.AddRange(Calls(Places, 450));
@@ -689,6 +812,61 @@ public sealed partial class Server
                     return $"{c.Name}: {{{{ ${{2:sum({t.Name}.{c.Name})}} }}}}";
             return (book?.Decl.Values ?? []).FirstOrDefault() is { } v ? $"{v.Name}: {{{{ ${{2:{v.Name}}} }}}}" : "{{ ${2:1 + 2} }}";
         }
+        // ---- what a word at the head of a line takes, where it is a word of the grammar (each as the parser reads it) ----
+        {
+            var said = before.TrimStart();
+            bool under = before.Length > 0 && char.IsWhiteSpace(before[0]);
+            List<object> Choose(params (string Word, string For)[] some) =>
+                some.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", again: true, order: i)).ToList();
+            object Fill(string label, string about, string insert) => Item(label, 15 /* a line to fill in */, about, insert, place: '~', pattern: true);
+            // `mark `: under a table, by a condition or by a key; at the margin, rows of files, or a row (or the rows of a
+            // condition) by a name.
+            if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^mark\s+\p{L}*$"))
+            {
+                if (under) return kind is "table" or "pair" or "compare" ? Choose(("where", "the rows a condition keeps: mark where 重さ = \"Error\""), ("at", "a row by its key: mark at \"設計\"")) : null;
+                var marks = Choose(("at", "rows of files: mark at Agent.log:120, db.csv:3"));
+                marks.Add(Fill("name = …", "a row by a name (mark 途絶 = largest(沈黙 where …, 長さ)), or the rows a condition keeps (mark 切断 = robot where …)", "${1:name} = $0"));
+                return marks;
+            }
+            // `mask `: at the margin, secrets; under a table, secrets or its columns.
+            if (System.Text.RegularExpressions.Regex.Match(said, @"^mask\s+(.*)$") is { Success: true } masking && masking.Groups[1].Value.Split(',')[^1].Trim().All(Lexer.IsNameChar))
+            {
+                var secrets = Item("secrets", 14, "what looks like a token or a password, in any cell", order: 0, place: ' ');
+                if (!under) return new List<object> { secrets };
+                if (kind is not ("table" or "pair" or "compare" or "pivot")) return null;
+                var taken = masking.Groups[1].Value.Split(',').SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                var masked = taken.Contains("secrets") ? new List<object>() : new List<object> { secrets };
+                masked.AddRange(Columns(table, taken));
+                return masked;
+            }
+            // `zone `: at the margin and under a table.
+            if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^zone\s+\S*$") && (!under || kind == "table"))
+                return new List<object> { Item("+09:00", 20, "the zone as a time writes it", order: 0), Item("Z", 20, "UTC", order: 1), Item("local", 20, "this machine's zone", order: 2) };
+            // `weekend `: the days of the week (those not said yet), or none.
+            if (!under && System.Text.RegularExpressions.Regex.Match(said, @"^weekend\s+(.*)$") is { Success: true } weekend && weekend.Groups[1].Value.Split(',')[^1].Trim().All(char.IsLetter))
+            {
+                var days = weekend.Groups[1].Value.Split(',').SkipLast(1).Select(d => d.Trim()).ToHashSet();
+                var off = BookParser.Weekdays.Where(d => !days.Contains(d)).Select((d, i) => Item(d, 20, order: i)).ToList();
+                if (days.Count == 0) off.Add(Item("none", 20, "no day of the week is off", order: 9));
+                return off;
+            }
+            if (under && kind == "pair")
+            {
+                // `end next`: none ends one, each lasts until the next begins; `gap 前 to 後 over usual`.
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^end\s+\p{L}*$"))
+                    return new List<object> { Item("next", 14, "no row ends one: each lasts until the next of its `by` begins", order: 0), Fill("name = …", "a row that ends one: end 終了 = CONDITION", "${1:name} = $0") };
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^gap\s+\S+\s+\p{L}*$")) return Choose(("to", "the name of the row after the silence"));
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^gap\s+\S+\s+to\s+\S+\s+\p{L}*$")) return Choose(("over", "how long a silence is: over usual, over 10min"));
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^gap\s+\S+\s+to\s+\S+\s+over\s+\p{L}*$")) return Choose(("usual", "twenty times the usual time between its rows, and a minute at least"));
+            }
+            if (under && kind == "fit" && System.Text.RegularExpressions.Regex.IsMatch(said, @"^through\s+\p{L}*$")) return Choose(("origin", "the line goes through 0, 0"));
+            if (under && kind == "solve" && System.Text.RegularExpressions.Regex.IsMatch(said, @"^subject\s+\p{L}*$")) return Choose(("to", "the condition the values found are to meet"));
+            // `rows NAME = FORMULA ` of a pivot (and `across`): its steps, `every`, where the formula is whole.
+            if (under && kind == "pivot" && System.Text.RegularExpressions.Regex.Match(said, @"^(?:rows|across)\s.*[\p{L}_][\p{L}\p{N}_]*\s*=(?<formula>[^,]*\S)\s+\p{L}*$") is { Success: true } stepped
+                && ExprParser.WordsAt(stepped.Groups["formula"].Value + " ", CallNames) is { NameStands: false })
+                return Choose(("every", "its steps, each a row though no row is of it: every 5min, every 1000"));
+        }
+
         // After `colors ` and `style ` (at the margin for the book, under a chart for that chart): the sets there are.
         var look = System.Text.RegularExpressions.Regex.Match(before, @"^\s*(colors|style)\s+\p{L}*$");
         if (look.Success && (!char.IsWhiteSpace(before[0]) || kind == "chart"))
@@ -739,7 +917,7 @@ public sealed partial class Server
                 .Concat(kind is "table" or "pivot" or "pair" or "compare" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.
-        if (kind is "table" or "view" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
+        if (kind is "table" or "view" or "pair" or "compare" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
             return TableDecl.Shades.Select((shade, i) => Item(shade, 16 /* color */, order: i)).ToList();
 
         // After a word that takes columns: the columns, without those the line has already.
