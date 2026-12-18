@@ -118,13 +118,30 @@ public class FiftyNinthTimeTests
     }
 
     // A sample went on writing `end.level` after the end of a pair came to be said by its name (`ended.level`), and
-    // nothing looked: no sample says a name its book does not have.
+    // nothing looked. No sample that is given out has a mistake of any kind: a line or a formula that cannot be read
+    // (what a way of writing taken away leaves behind), a name its book does not have, a cell that failed. The one
+    // mistake a sample is there to show is a check that does not hold (SR401: the runs too few in `bench`, the two
+    // lists that do not agree in `reconcile`), and whether each of those holds is the samples' own tests' to say.
     [Theory]
-    [MemberData(nameof(Equivalence.Samples), MemberType = typeof(Equivalence))]
-    public void No_sample_says_a_name_its_book_does_not_have(string path)
+    [MemberData(nameof(Equivalence.Shipped), MemberType = typeof(Equivalence))]
+    public void No_sample_has_a_mistake_but_a_check_it_shows_not_to_hold(string path)
     {
         var wb = Workbook.Load(path);
-        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code is "SR201" or "SR205" or "SR206" or "SR207" or "SR209" or "SR216"));
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code != "SR401").Select(d => $"{d.Code} line {d.Line}: {d.Message}"));
+    }
+
+    // (That the look sees it: the sample as it was, `end.level` where the end is named `ended`, and a line of a way
+    // of writing that is no more.)
+    [Fact]
+    public void A_sample_written_the_old_way_is_seen()
+    {
+        string path = Equivalence.Shipped().Select(s => (string)s[0]).Single(p => p.Replace('\\', '/').EndsWith("samples/support/reading.soro"));
+        string text = File.ReadAllText(path);
+        Assert.Contains("ended.level", text);
+        var named = new Workbook(text.Replace("ended.level", "end.level"), Path.GetDirectoryName(path)!);
+        Assert.Contains(named.Diagnostics, d => d.Severity == Severity.Error && d.Code != "SR401");
+        var line = new Workbook(text + "\nscenario 旧\n  x = 1\n", Path.GetDirectoryName(path)!);
+        Assert.Contains(line.Diagnostics, d => d.Severity == Severity.Error && d.Code is "SR110" or "SR111");
     }
 
     // An edit changed a column of a pivot a page quotes, and no line of the page: "lines were taken out" was said of

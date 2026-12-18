@@ -108,7 +108,7 @@ public class ThirtyNinthTimeTests
         Assert.Contains("the one to see", said);
         Assert.Contains("dep0.dll", said);
         Assert.DoesNotContain("dep1.dll", said);
-        Assert.Contains("(rows alike, one after another, are given by their first: app.log:2 ×20)", said);
+        Assert.Contains("(rows alike, one after another, are given by their first: app.log:2 ×20 (Could not load 'C:\\lib\\dep0.dll'))", said);
         // Of a moment whose rows are all given, each as it is.
         var few = wb.Query("app around 2026-12-01 11:00:00, 2026-12-01 12:00:00 within 5s", 20);
         Assert.DoesNotContain("alike", few);

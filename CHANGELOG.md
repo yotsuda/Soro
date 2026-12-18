@@ -10,6 +10,12 @@ What five readings of logs with 0.3.0 found. Some things of a book are written o
 `where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
 the largest is `largest(…)`, and a time takes its zone.
 
+- `[books]` **What a sixty-first reading of logs found** (DESIGN §11.295). No word of a book is written otherwise.
+  - **A condition written of the rows of a pair, a table or a mark made of another table's rows is told by that
+    table's column that is it** (SR283): `largest(沈黙 where 発信 = "Svc", 長さ)` where the table the pair is of has
+    `col サービス = 発信 = "Svc"` is answered with `沈黙 where サービス`.
+  - A question about several moments: rows alike given by their first are said with how they begin
+    (`app.log:2 ×20 (Could not load file or assembly…)`), not by their place alone.
 - `[books]` **What a sixtieth reading of logs found** (DESIGN §11.294). No word of a book is written otherwise.
   - **A comparison after a comparison is told how it is written**, in the words that were written: `内容 has
     "timeout" = false` is answered with `内容 not has "timeout"`, `… = true` with the condition alone, `1 < A < 5`

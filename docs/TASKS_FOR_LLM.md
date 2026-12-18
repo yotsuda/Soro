@@ -434,7 +434,8 @@ pair ジョブ from 実行
   failure "of a job that did not end"), write the two apart: `col 実行中の失敗 = first(designer where 内容
   has "JobCompleted timed out" during this).時刻` and `col 完了後の失敗 = first(… after this to
   next).時刻`. **`after ROW to next`** is from when it was over until the next of its `by` begins (of
-  one that did not end there is no such time: it lasts until then). A timeout written thirty
+  one that did not end there is no such time: it lasts until then). The next of a `by` that begins
+  once, a job by its id, is the next row of the pair: the next job. A timeout written thirty
   seconds after a job's last line is of that job, and is not one written while it ran (not `after
   this.開始 within 1min`).
 - `after`, `before`, `during` and `at` are in `write:logs` 3.11. What goes wrong with them: `after

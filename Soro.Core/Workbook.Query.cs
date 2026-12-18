@@ -383,8 +383,16 @@ public sealed partial class Workbook
                 var runs = its.Count > share[k] ? Alike(t, its, only ?? t.Shown, time) : null;
                 var given = runs == null ? its : [.. runs.Select(run => run.Row)];
                 TextReport.Grid(told, this, t, [.. given.Take(share[k])], its.Count, totals: false, only, places: true);
+                // (Each with how its longest text begins: by its place alone, which of the rows above it was had to be
+                // looked for, or asked again. Soro-Lab r61, DESIGN.md §11.295.)
+                string Begins(int row)
+                {
+                    string longest = (only ?? t.Shown).Where(c => !ReferenceEquals(c, time) && c.Name != "at")
+                        .Select(c => GetCell(t, row, c) is TextValue { S: var s } ? (s.AsSpan().IndexOfAny('\r', '\n') is >= 0 and var end ? s[..end] : s).Trim() : "").MaxBy(s => s.Length) ?? "";
+                    return longest.Length == 0 ? "" : $" ({(longest.Length > 40 ? longest[..40].TrimEnd() + "…" : longest)})";
+                }
                 if (runs?.Take(share[k]).Where(run => run.Count > 1).ToList() is { Count: > 0 } folded)
-                    told.AppendLine($"  (rows alike, one after another, are given by their first: {string.Join(", ", folded.Take(8).Select(run => $"{PlaceName(t, run.Row) ?? RowLabel(t, run.Row)} ×{run.Count}"))}{(folded.Count > 8 ? ", …" : "")})");
+                    told.AppendLine($"  (rows alike, one after another, are given by their first: {string.Join(", ", folded.Take(8).Select(run => $"{PlaceName(t, run.Row) ?? RowLabel(t, run.Row)} ×{run.Count}{Begins(run.Row)}"))}{(folded.Count > 8 ? ", …" : "")})");
             }
             return told.ToString().TrimEnd();
         }
@@ -1750,13 +1758,24 @@ public sealed partial class Workbook
         {
             Diagnostic said;
             (Statement At, int Inner, TableDecl? Block) first;
-            if (columns.GetValueOrDefault((table, where)) is { } column)
+            // (A table made of the rows of another, a pair, a table kept by a condition, a mark of rows, has that one's
+            // columns: a condition written of its rows that a column of the other is, is that column there as well.
+            // `largest(沈黙 where 発信 = "…", 長さ)` beside `col サービス = 発信 = "…"` under the table the pair is of,
+            // and nothing was said: Soro-Lab r61, DESIGN.md §11.295. A name of the other table's column is that column
+            // here too: a made table is given no column of a name its source has, SR204.)
+            var (column, whose) = (columns.GetValueOrDefault((table, where)), table);
+            for (var made = _tables[table]; column == null && made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 }
+                && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
+                if (columns.GetValueOrDefault((from, where)) is { } theirs && _tables[table].Find(theirs.Name) != null) (column, whose) = (theirs, from);
+            if (column != null)
             {
                 // (A column is that condition: each place that writes it out is told its name. The column's own line writes nothing again.)
                 var again = places.Where(p => !ReferenceEquals(p.At, column.At)).ToList();
                 if (again.Count == 0) continue;
                 first = again.MinBy(p => LineOf(p.At) + p.Inner);
-                said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out ({Lines(again)}), and '{table}' has a column that is that very condition, '{column.Name}' (line {LineOf(column.At)}): "
+                said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out ({Lines(again)}), and "
+                    + (whose == table ? $"'{table}' has" : $"'{whose}', whose rows those of '{table}' are, has")
+                    + $" a column that is that very condition, '{column.Name}' (line {LineOf(column.At)}): "
                     + $"say it by that name, `{table} where {column.Name}`; in a pivot of '{table}', `count(where {column.Name})`", 0);
             }
             else

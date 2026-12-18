@@ -129,6 +129,31 @@ static class Equivalence
         while (!Directory.Exists(Path.Combine(dir, "samples"))) dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("samples");
         return Directory.GetFiles(Path.Combine(dir, "samples"), "*.soro", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(p => new object[] { p });
     }
+
+    /// <summary>
+    /// The sample books that are given out: the ones git keeps. A book somebody is trying out beside them is theirs,
+    /// and may be wrong as long as they like. (Where git cannot be asked, a copy of the source alone, every book is one.)
+    /// </summary>
+    public static IEnumerable<object[]> Shipped()
+    {
+        var all = Samples().ToList();
+        string root = Path.GetDirectoryName(all.Select(s => (string)s[0]).First())!;
+        while (Path.GetFileName(root) != "samples") root = Path.GetDirectoryName(root)!;
+        root = Path.GetDirectoryName(root)!;
+        HashSet<string>? kept = null;
+        try
+        {
+            var asked = new System.Diagnostics.ProcessStartInfo("git", "ls-files -z -- samples")
+            { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
+            using var git = System.Diagnostics.Process.Start(asked)!;
+            string said = git.StandardOutput.ReadToEnd();
+            git.WaitForExit();
+            if (git.ExitCode == 0 && said.Length > 0)
+                kept = said.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(p => Path.GetFullPath(Path.Combine(root, p))).ToHashSet(Workbook.PathComparer);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { }
+        return kept == null ? all : all.Where(s => kept.Contains(Path.GetFullPath((string)s[0])));
+    }
 }
 
 /// <summary>Every sample book, edited in each way, made from the version before it: as if calculated from nothing.</summary>

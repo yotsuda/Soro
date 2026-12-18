@@ -64,6 +64,26 @@ public class ReviewOf1217Tests
         Assert.Equal(["app.log:1", "app.log:1", "app.log:3", "app.log:1", "app.log:5", "app.log:3"], Column(wb, "app", "起動の行"));
     }
 
+    // Two of one writer that begin at the same time: neither is the next of the other. Both last until the one that
+    // begins later, and a line between is of both; the two that begin together last, at the end, have no end.
+    [Fact]
+    public void Rows_of_end_next_that_begin_together_last_until_the_one_that_begins_later()
+    {
+        var wb = Calc("2026-12-01 10:00:00 [A] start\n2026-12-01 10:00:00 [A] start\n2026-12-01 10:00:30 [A] work\n2026-12-01 10:01:00 [B] start\n"
+            + "2026-12-01 11:00:00 [A] start\n2026-12-01 11:30:00 [A] work\n2026-12-01 12:00:00 [B] start\n2026-12-01 12:00:00 [B] start\n2026-12-01 12:30:00 [B] work\n",
+            Format + "  col 起動の数 = count(起動 where 発信 = this.発信 at this.時刻)\n"
+            + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end next\n"
+            + "  col 自分 = count(app where 発信 = this.発信 during this)\n  col 次まで = count(app where 発信 = this.発信 during this to next)\n"
+            + "  col 後 = count(app where 発信 = this.発信 after this)\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (The rows of the pair: A, A, B, A, B, B. Of A's two at 10:00, each has both starts and the work; of B's two
+        // at 12:00, each both starts and the work, with nothing after.)
+        Assert.Equal(["3", "3", "1", "2", "3", "3"], Column(wb, "起動", "自分"));
+        Assert.Equal(Column(wb, "起動", "自分"), Column(wb, "起動", "次まで"));
+        Assert.Equal(["2", "2", "3", "0", "0", "0"], Column(wb, "起動", "後"));
+        Assert.Equal(["2", "2", "2", "1", "1", "1", "2", "2", "2"], Column(wb, "app", "起動の数"));
+    }
+
     // A pair that says what ends one: the row that did not end is the one whose `by` began another before it ended, and
     // it lasts until that one begins. Of a `by` that begins nothing more (a job by its id), until the next of the pair.
     [Fact]
@@ -182,6 +202,70 @@ public class ReviewOf1217Tests
             Assert.Equal("#SR303", Column(wb, "q", name + "初")[1]);
             Assert.DoesNotContain("#", Column(wb, "q", name)[0]);
         }
+    }
+
+    static string Said(Workbook wb, string table, int row, string column) =>
+        wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!) is ErrorValue e ? $"#{e.Code}: {e.Message}" : Cell(wb, table, row, column);
+
+    // An empty bound with no mistake beside it is as it was: no row is past what is not there, and nothing is wrong.
+    // And where it is the rows looked at that fail (a part of the condition that reads the row alone), what is said
+    // is what the first row to fail says, as when every row is asked in turn: the count, the first row and the last.
+    [Fact]
+    public void An_empty_bound_alone_is_no_row_and_a_row_that_fails_says_what_it_says_asked_in_turn()
+    {
+        (string Name, string Where)[] conditions =
+        [
+            ("間", "金額 > this.下 and 金額 < this.上"), ("間_逆", "金額 < this.上 and 金額 > this.下"),
+            ("二列", "金額 > this.下 and 数 < this.上"), ("等しい", "種別 = this.種別 and 金額 > this.下 and 数 < this.上"),
+            ("読", "金額 > this.下 and 読 > 0"), ("読が先", "読 > 0 and 金額 > this.下"),
+            ("間と読", "金額 > this.下 and 金額 < this.上 and 読 > 0"), ("二列と読", "金額 > this.下 and 数 < this.上 and 読 > 0"),
+            ("等しいと読", "種別 = this.種別 and 金額 > this.下 and 読 > 0"),
+        ];
+        // (Of the rows looked at, the second and the third have a `文` that is no number, each its own: `読` fails on them,
+        // and says which.)
+        var book = new StringBuilder("table 明細\n  key id\n  col 金額 : number\n  col 数 : number\n  col 種別\n  col 文\n  col 読 = number(文)\n"
+            + "  - 1, 50, 1, a, 5\n  - 2, 80, 2, a, x\n  - 3, 60, 3, a, y\n  - 4, 90, 4, b, 7\n  - 5, , 5, b, 8\n"
+            + "table q\n  key n\n  col 下 : number\n  col 上 : number\n  col 種別\n");
+        foreach (var (name, where) in conditions)
+            foreach (var (how, said) in new[] { ("", where), ("_each", $"({where}) or false") })
+                book.Append($"  col {name}数{how} = count(明細 where {said})\n  col {name}初{how} = first(明細 where {said}).id\n  col {name}終{how} = last(明細 where {said}).id\n");
+        // (The first three ask with a bound that is empty, or both; the others with numbers: all the rows, the two that
+        // fail alone, the one that fails first and a row that does not, and none.)
+        book.Append("  - 1, , 100, a\n  - 2, 10, , a\n  - 3, , , a\n  - 4, 10, 100, a\n  - 5, 55, 85, a\n  - 6, 70, 100, a\n  - 7, 95, 100, b\n");
+        var wb = new Workbook(book.ToString(), TestDirs.New());
+        int askers = wb.FindTable("q")!.RowCount;
+        var apart = new List<string>();
+        foreach (var (name, _) in conditions)
+            foreach (string of in new[] { "数", "初", "終" })
+                for (int r = 0; r < askers; r++)
+                {
+                    var (found, each) = (Said(wb, "q", r, name + of), Said(wb, "q", r, name + of + "_each"));
+                    if (found != each) apart.Add($"{name}{of}, asker {r + 1}: found '{found}', each row asked '{each}'");
+                }
+        Assert.True(apart.Count == 0, string.Join("\n", apart));
+        // An empty bound, and nothing that fails: no row, and no mistake.
+        foreach (string name in new[] { "間", "間_逆", "二列", "等しい" })
+        {
+            Assert.Equal(["0", "0", "0"], Column(wb, "q", name + "数")[..3]);
+            Assert.DoesNotContain(Column(wb, "q", name + "初").Concat(Column(wb, "q", name + "終")), v => v.StartsWith('#'));
+        }
+        // The rows that fail: the one that comes first says it for the count and the first row, the last one for the last.
+        var (x, y) = (Said(wb, "明細", 1, "読"), Said(wb, "明細", 2, "読"));
+        Assert.StartsWith("#", x);
+        Assert.StartsWith("#", y);
+        Assert.NotEqual(x, y);
+        Assert.Equal("1", Said(wb, "q", 3, "読初"));
+        Assert.Equal("4", Said(wb, "q", 3, "読終"));
+        foreach (string name in new[] { "読", "読が先", "間と読", "二列と読", "等しいと読" })
+        {
+            Assert.StartsWith("#", Said(wb, "q", 4, name + "数"));
+            Assert.Equal(x, Said(wb, "q", 4, name + "初"));
+        }
+        // (Between 55 and 85, or of the kind `a` past 55, the rows are those two alone.)
+        Assert.Equal(y, Said(wb, "q", 4, "間と読終"));
+        Assert.Equal(y, Said(wb, "q", 4, "等しいと読終"));
+        Assert.Equal("4", Said(wb, "q", 4, "読終"));
+        Assert.Equal("0", Said(wb, "q", 6, "読数"));
     }
 
     // Rows whose time is a cell that failed (and rows with none): what a condition that says a time comes to, found by
