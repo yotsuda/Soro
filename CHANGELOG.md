@@ -24,6 +24,16 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
   docs/SUPPORT_LOGS.md says how to install (section 0).
+- `[books]` **What a sixty-eighth reading of logs found** (DESIGN §11.312).
+  - **One condition written under a pivot and of the rows of a pair of the same table is told** (SR283): `pivot 稼働 from
+    全体` `where 元 = "robot" and 発信 = "…"` and `largest(沈黙 where 元 = "robot" and 発信 = "…", 長さ)`, `沈黙` a pair of
+    `全体`, were not held together, and a pivot's `where` was not looked at. The finding says how to name it once
+    (`col NAME = …` under the table), and how each place then says it: `全体 where NAME`, `沈黙 where NAME`, `where NAME`
+    under the pivot.
+  - **A check's label that types a fact of the data is told** (SR290, information): a day (`12-04`), a time, a count, a
+    length. The ✓ beside a label vouches for every word of it, and the check does not hold that day to the data: when
+    the logs grow, the label says what was so. Not said of the bound the check holds the data to (`"30 秒以内"` over
+    `<= 30s`, or over `within 窓` with `value 窓 = 30s`).
 - `[export]` **What a book masks is masked in what is written out** (DESIGN §11.308): a table and a view as CSV, and the
   workbook, which, of a book that hides something, holds every cell as shown and no formula (a formula over a masked
   cell would calculate on the mask).

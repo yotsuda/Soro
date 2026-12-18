@@ -235,7 +235,7 @@ table 全体 from designer, agent, auth, 実行
 | the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after Agent0.log:37245 before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗`; so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
-| the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change) |
+| the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (the first row of each 発信 is no change; nor is an empty cell) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
 | a row whole | `全体 at Agent.log:69864`; of a long one, its lines written some way, `全体 at Agent.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Agent.log:70050 context 25` (each with its line of the file) |

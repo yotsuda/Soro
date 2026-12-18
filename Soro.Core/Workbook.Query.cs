@@ -1610,6 +1610,51 @@ public sealed partial class Workbook
         }
     }
 
+    // A day as a label writes it: `2026-12-04`, `2026/12/04`, `12-04` (a month and a day of two figures each), `12月4日`.
+    [GeneratedRegex(@"(?<![\p{Nd}\-/.:])(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|(?:\d{4}\s?年\s?)?\d{1,2}\s?月\s?\d{1,2}\s?日)(?![\p{Nd}\-/.:])")]
+    private static partial Regex DayTyped();
+
+    // What a check's label types of the data: a day, a time of day, a count, a length (`check 無言の停止 "12-04 の停止に
+    // 終了の行はない" …`). The ✓ beside a label vouches for every word of it, and the check holds none of those to the
+    // data: when the data grow and the claim is of other rows (the longest silence another one), the label says the old
+    // day, ✓. A label is the claim's name, and stays as it is written (its `{{ }}` is not taken: §11.289 F); a fact of the
+    // data is said in the sentence that quotes the claim. Not what the check's own formula writes, the bound it holds
+    // the data to (`"30 秒以内"` over `<= 30s`, `"0 件"` over `= 0`). Soro-Lab r68, DESIGN.md §11.312. SR290.
+    void SayTypedInLabels()
+    {
+        void Look(CheckDecl c)
+        {
+            if (c.Label is not { Length: > 0 } label) return;
+            // (And the values it names, `within 窓` of `value 窓 = 1min`, and the columns of the tables it reads,
+            // `all(稼働, 直前のStudio)`: a bound written there is the check's too, "1 分以内" its label. Soro-Lab r59.)
+            var read = Names(c.Formula.Root).ToHashSet(StringComparer.Ordinal);
+            var columns = Decl.Tables.Where(t => read.Contains(t.Name)).SelectMany(t => t.Cols).Where(col => read.Contains(col.Name) && col.Formula != null).Select(col => col.Formula!).ToList();
+            foreach (var col in columns) read.UnionWith(Names(col.Root));
+            string formula = string.Join("\n", Decl.Values.Where(v => read.Contains(v.Name)).Select(v => v.Formula.Text)
+                .Concat(columns.Select(col => col.Text)).Prepend(c.Formula.Text));
+            var bounds = new HashSet<long>();
+            foreach (Match length in LengthWritten().Matches(formula)) if (TrySpan(length.Value, out var span)) bounds.Add(span.Ticks);
+            var numbers = Regex.Matches(formula, @"(?<![\p{L}\p{Nd}_.])\d+(?:\.\d+)?").Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+            string plain = Regex.Replace(label, "`[^`]*`", "\u0001");
+            var typed = new List<Match>();
+            var moments = DayTyped().Matches(plain).Concat(TimeTyped().Matches(plain)).Where(m => !formula.Contains(m.Value, StringComparison.Ordinal)).ToList();
+            var amounts = CountTyped().Matches(plain).Where(m => !numbers.Contains(Regex.Match(m.Value, @"\d[\d,]*(?:\.\d+)?").Value.Replace(",", "")))
+                .Concat(LengthTyped().Matches(plain).Concat(DaysTyped().Matches(plain)).Where(m => !(TypedTicks(m.Value) is { } ticks && bounds.Contains(ticks)))).ToList();
+            typed.AddRange(moments);
+            typed.AddRange(amounts);
+            // (One place said once: `12-04 10:58:14` is a day and a time, `30 秒` a length and not a count too.)
+            var said = typed.OrderBy(m => m.Index).ThenByDescending(m => m.Length)
+                .Aggregate(new List<Match>(), (kept, m) => { if (!kept.Any(k => k.Index < m.Index + m.Length && m.Index < k.Index + k.Length)) kept.Add(m); return kept; });
+            if (said.Count == 0) return;
+            string name = c.Name is { } n ? $"check {n}" : "the check";
+            string quote = c.Name is { } named ? $"{{{{ check {named} }}}}" : "{{ check … }}";
+            var diagnostic = new Diagnostic("SR290", Severity.Info, $"The label of {name} types {string.Join(", ", said.Select(m => $"`{m.Value.Trim()}`"))}, of the data: the ✓ beside a label vouches for all of it, and the check does not hold that to the data (when the data grow, the label says what was so). Leave it out of the label, which names the claim, and say it in the sentence that quotes it, from the data: {string.Join("; ", new[] { moments.Count > 0 ? $"{{{{ 印.時刻.date }}}} … {quote}" : null, amounts.Count > 0 ? $"{{{{ count(TABLE where …) }}}}, {{{{ 後の印.時刻 - 前の印.時刻 }}}} … {quote}" : null }.OfType<string>())}. (Not said of what the check's own formula writes, the bound it holds the data to.)", 0);
+            lock (_said) _said.Add((c.At, 0, diagnostic));
+        }
+        foreach (var c in Decl.Checks) Look(c);
+        foreach (var d in Decl.Tables) foreach (var c in d.Checks) Look(c);
+    }
+
     // The units the book's data and values are in, as a page writes them (`m/s²`, `mg/L`; `m2` too): of its values, and
     // of the first row of each of its tables. Not the units of time (SR270 says those), nor a share.
     // And the keys of rows in those units, `70 cm` (a number and its unit, `70 cm`), of tables of a few rows.
@@ -1780,9 +1825,14 @@ public sealed partial class Workbook
             if (d is { Where: { } keeps, Around: null, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && source.Groups == null && !source.Decl.IsCompare
                 && ConditionWritten(keeps.Text) is { } rows)
             {
-                Add((from, rows), d.At, 0, null);
+                Add((from, rows), d.WhereAt ?? d.At, 0, null);
                 kept.TryAdd((from, rows), d);
             }
+            // (The rows a pivot is of: `pivot 稼働 from 全体` `where 元 = "robot" and 発信 = "…"` beside the same condition in
+            // a mark and a check, and nothing was said of the pivot's line. Soro-Lab r68, DESIGN.md §11.312.)
+            if (d is { IsPivot: true, Where: { } groups, Around: null, SourceTable: { } of } && _tables.TryGetValue(of, out var grouped) && grouped.Groups == null && !grouped.Decl.IsCompare
+                && ConditionWritten(groups.Text) is { } grouping)
+                Add((of, grouping), d.WhereAt ?? d.At, 0, d);
         }
         foreach (var page in Decl.Pages)
             foreach (var text in page.Texts)
@@ -1797,6 +1847,29 @@ public sealed partial class Workbook
                         foreach (var rows in RowsAskedFor(quote.Groups[1].Value)) Add(rows, text.At, 1 + i, null);
                 }
             }
+        // A copy written of the rows of a table made of another's (a pair, a table a condition keeps) and one of the
+        // other's rows are one condition: the same columns, the same rows of the source. Told as one, of the table the
+        // rows are of, where no column names it yet (one that does is said to each place by its name, below).
+        // (`pivot サービス稼働 from 全体 where 元 = "robot" and 発信 = "…"` and `largest(沈黙 where 元 = "robot" and
+        // 発信 = "…", 長さ)`, 沈黙 a pair of 全体: two copies, and nothing was said. Soro-Lab r68, DESIGN.md §11.312.)
+        var alsoOf = new Dictionary<(string Table, string Where), SortedSet<string>>();
+        foreach (var key in written.Keys.ToList())
+        {
+            (string Table, string Where)? into = null;
+            if (columns.ContainsKey(key)) continue;
+            for (var made = _tables[key.Table]; made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 }
+                && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
+            {
+                if (columns.ContainsKey((from, key.Where))) { into = null; break; }
+                if (written.ContainsKey((from, key.Where))) into = (from, key.Where);
+            }
+            if (into is not { } to) continue;
+            written[to].AddRange(written[key]);
+            written.Remove(key);
+            if (!alsoOf.TryGetValue(to, out var tables)) alsoOf[to] = tables = new(StringComparer.Ordinal);
+            tables.Add(key.Table);
+            if (alsoOf.Remove(key, out var before)) tables.UnionWith(before);
+        }
         string Lines(IEnumerable<(Statement At, int Inner, TableDecl? Block)> of)
         {
             var at = of.Select(p => LineOf(p.At) + p.Inner).Distinct().Order().ToList();
@@ -1840,7 +1913,9 @@ public sealed partial class Workbook
                 if (written.Any(outer => outer.Key.Where.Length > where.Length && outer.Key.Where.Contains(where, StringComparison.Ordinal)
                         && places.All(p => outer.Value.Any(o => ReferenceEquals(o.At, p.At) && o.Inner == p.Inner))) || told++ >= 6) continue;
                 first = places.MinBy(p => LineOf(p.At) + p.Inner);
-                string name = $"name the condition among the columns of '{table}', `col NAME = {where}`, and say `{table} where NAME`; in a pivot of '{table}', `count(where NAME)`";
+                string name = $"name the condition among the columns of '{table}', `col NAME = {where}`, and say `{table} where NAME`"
+                    + (alsoOf.GetValueOrDefault((table, where)) is { } made ? string.Concat(made.Select(m => $", `{m} where NAME` (its rows are of '{table}')")) : "")
+                    + $"; in a pivot of '{table}', `where NAME` under it, `count(where NAME)`";
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "
                     + (kept.GetValueOrDefault((table, where)) is { } rows
                         ? $"'{rows.Name}' (line {LineOf(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`, in a page `{{{{ {rows.Name} show A, B }}}}`); where a column of a pivot counts them, {name}"

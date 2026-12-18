@@ -761,6 +761,7 @@ public sealed partial class Workbook
         SayFindsNothing();
         SayMarkNowhere();
         SayTypedTimes();
+        SayTypedInLabels();
         SayConditionsAgain();
         SayRowsAgain();
         SaySameMoments();

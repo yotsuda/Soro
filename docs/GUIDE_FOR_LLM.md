@@ -99,7 +99,7 @@ At the left edge:
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
 | ```` ```md ```` … ```` ``` ```` | a text in Markdown, with `{{ … }}` that quotes the book: 3.5 |
-| `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown; `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
+| `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown (a name: no day, count or length read off the data, which the sentence quoting it says; SR290); `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
@@ -565,7 +565,7 @@ Of a few marks or moments, the rows of each come under it.
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps, in the table's own order (`first(agent where 版 = "25.10.20.0").時刻`, `.at`, `.time`); by a column it is `smallest`, `largest`, and no `sort` here |
 | `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME "…" all(稼働 where 発信 = "x", any(全体 where 元 = "designer" before this.開始 within 1min))` (`this` is the row of 稼働 gone over). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says for how many rows, and where the first is (`✗ (not so of 2 rows, the first at app.log:4)`). Not `内容 has any (…)`, which is of texts |
 | `largest(TABLE where …, 所要)`, `smallest(TABLE, 所要)` | the row whose column is the largest (the smallest): "the one that took longest", named by what it is, not by a day written by hand |
-| `changed(版 by 発信)` | whether the value is another than on the row before that has one (of the same 発信): the rows a version, a state changes at. The first row with a value is no change |
+| `changed(版 by 発信)` | whether the value is another than on the row before that has one (of the same 発信): the rows a version, a state changes at. The first row with a value is no change; an empty cell is never a change, nor what the next is held to |
 | `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |
 | `min(TABLE.COLUMN where …)`, `min((TABLE where …).COLUMN)` | an aggregate of the rows a condition keeps, written either way (the second as `around` takes its moments) |
 | `first(COLUMN)`, `last(COLUMN)` | a value: that of the first, or the last, row of a group (a pivot's `col 版 = first(版)`; `last(版 sort 時刻)`) |
