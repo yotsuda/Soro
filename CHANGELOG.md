@@ -20,6 +20,9 @@ the largest is `largest(…)`, and a time takes its zone.
   - A cell worked out while the column of times of its table was looked for no longer keeps that the table was read
     before it was made (SR215): the first row of a table sorted by its own column said so, the others that it had no
     column of times.
+  - The same as the first, of the rows an aggregate goes over: `count(p where levle = 1)`, with `p` a pivot not made
+    in one version and made in the next, says the unknown name in the book calculated from the one before too
+    (DESIGN §11.303).
 - `[books]` **What a sixty-seventh reading of logs found** (DESIGN §11.301).
   - **A text with a quote in it stands between backquotes, as the log writes it**: `` find(内容, `process ""{パス}"`) ``.
     A quote written twice inside quotes (`"Started """`) is no longer read: it is refused, with the text between

@@ -139,6 +139,23 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_pivot_an_aggregate_goes_over_that_could_not_be_made_and_is_made_now_has_the_names_looked_for_again()
+    {
+        // (As the one above, of the rows an aggregate goes over: `count(p where levle = 1)` of a table of no rows, with p
+        // not made, said nothing, and that was kept when p was made. DESIGN.md §11.303.)
+        var dir = TestDirs.New();
+        const string book = "table t from t.csv\n\npivot p from t\n  rows m\n  col n = count()\n\ntable e from e.csv\n  col c = count(p where levle = 1)\n";
+        var csv = Path.Combine(dir, "t.csv");
+        File.WriteAllText(Path.Combine(dir, "e.csv"), "x\n");
+        File.WriteAllText(csv, "m,v,v\n1,1,1\n");
+        var before = new Workbook(book, dir);
+        File.WriteAllText(csv, "m,v,level\n1,1,1\n");
+        var fresh = new Workbook(book, dir);
+        Assert.Contains(fresh.Diagnostics, d => d.Code == "SR201" && d.Message.Contains("levle"));
+        Equivalence.Same(fresh, new Workbook(book, dir, previous: before), "the pivot made now");
+    }
+
+    [Fact]
     public void After_a_cell_is_typed_the_rows_far_from_it_are_the_cells_calculated_before()
     {
         var desk = new Desk(Csv(5000));

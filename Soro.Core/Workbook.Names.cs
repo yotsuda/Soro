@@ -166,7 +166,7 @@ public sealed partial class Workbook
 
         if (_tables.TryGetValue(head, out var table))
         {
-            if (!table.Built) { untold = true; return null; }
+            if (!table.Built) { untold = true; Note(table.Rows); return null; }
             // (A table alone, where a value is read: no cell, whatever the rows hold.)
             if (p.Segs.Count < 2) { Flag(p, s); return TableAlone(table, s); }
             if (p.Segs[1] is not NameSeg { Name: var name }) return null;
@@ -245,7 +245,7 @@ public sealed partial class Workbook
             else source = s.Table;
         }
         if (untold || source == null) return null;
-        if (Unsure(source)) { untold = true; return null; }
+        if (Unsure(source)) { untold = true; Note(source.Rows); return null; }
         // (An aggregate of an aggregate of the very rows it goes over, `max(count())` of a group: the inner one is the
         // same on every row, and the outer comes to it again. `秒間最大 = max(count())` by the day gave the day's count
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
