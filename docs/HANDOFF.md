@@ -517,6 +517,8 @@
   - `docs/SUPPORT_LOGS.md` の通しを今の版で作り物の zip に当てて頭から回した: 文法はそのまま通った。穴は入口: **拡張に CLI が無かった**。拡張が `soro` を持ち、VS Code のターミナルの PATH に置く（`src/cliPath.ts`）、zip を右クリックで本に、文書に「0. 入れるもの」。全テスト 2,111 件（Release）、e2e は全部通った（2 手を足した）、VSIX に `soro.exe` が入ることを見た。
   - **紹介を止めている最大のもの: Marketplace は 0.3.0（12-16）のまま**。SUPPORT_LOGS とひな形（Lab の `kits/support-uipath`）は今の文法（`of`、`largest`、`this`、逆引用符ほか）で書かれ、0.3.0 では読めない。CHANGELOG の `## 0.3.1` の節の版の番号（文法が大きく変わったので 0.4.0 が妥当）とタグは利用者。
   - **見ていないもの**: 入れた拡張の実物の VS Code でのターミナル、macOS・Linux の `server/soro`（release の CI でだけ作られる）。文書の概観の抜粋は 12-17 の zip のもの（今の見出しと違う）。
+  - **続けて（同じセッション、利用者が 0.4.0 を了承）: リリースの準備**。CHANGELOG のいちばん上の節を `## 0.4.0` にし、頭の段落を書き直した（テクサポの筋、21 回の試用、文法を 1 つの書き方に。本の書き方が変わったものと黙って答えが変わるもの）。`Check-Xlsx` を見本 25 冊（`git ls-files` の全部）で回し、全部一致・修復なし。Lab のひな形 `kits/support-uipath/case-template.soro` の SR283（同じ条件を 2 度）を `mark 未完 = ジョブ where 終了 is empty` に直し、`F:\tmp\Logs` で所見 0・ページを書き出せた（**Lab の commit はしていない**）。README の「Not there yet」は今も正しい。
+  - **タグの後に見ること**: Release の workflow（`VSCE_PAT` の期限は確かめていない）、macOS・Linux の VSIX の `server/soro` に実行権限があること、Marketplace の 0.4.0。入れ替えた後、ターミナルで `soro --help`。
 
 
 - **計測データの試用（Lab の `kits/measure`、r44・r45。DESIGN §11.184）の指摘は全部済み**（F0024 §11.185、F0039 §11.187、F0026 §11.188、F0027・F0040 §11.190、F0028 §11.201、F0029 §11.202、F0031 §11.204、F0033〜F0038 ほか）。日付が下に並ぶ線の穴は §11.241 で埋めた（時の場所に描く）。型は今も単位を換算しない（SR302 が `in` を言う）。

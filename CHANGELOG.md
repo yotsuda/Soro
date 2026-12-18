@@ -4,11 +4,21 @@ Notable changes to Soro are recorded here, newest first. Release notes are taken
 the topmost section is the version being tagged, and the release workflow attaches that section
 to the GitHub Release as it is.
 
-## 0.3.1
+## 0.4.0
 
-What five readings of logs with 0.3.0 found. Some things of a book are written otherwise: a mark by a condition says
-`where`, the row that asks an aggregate is `this`, a list after `has` says `any` or `all`, a row by a name is a `mark`, the row of
-the largest is `largest(…)`, and a time takes its zone.
+For technical support: a customer's logs, from the zip to the answer
+([docs/SUPPORT_LOGS.md](https://github.com/yotsuda/soro/blob/main/docs/SUPPORT_LOGS.md), in Japanese too). The extension carries the `soro` command, and a zip
+right-clicked is a book that reads it. What twenty-one readings of logs with 0.3.0 found, a code review and an audit of the
+guide: the rows a time is in (`at`, `during`, `before`, `after`, one half-open interval each row), runs and silences
+(`runStart`, `gap usual`), the claims of a page told when they may say less than their sentence (`✓?`), and many ways
+that took rows times rows made fast.
+
+**A book is written one way.** Many things of a book are written otherwise than in 0.3.0, and the earlier way is
+refused with the one to write in its place: the row that asks an aggregate is `this`, a row by a name is a `mark`, a mark
+by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
+takes the zone written after it, a text with a quote in it stands between backquotes, a column of one source of several
+begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
+`after` a row of a pair (now after it ended) and `or` over empty cells below.
 
 - `[extension]` **The extension carries the command line**: `soro new`, `soro check`, `soro export` work in VS Code's
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
