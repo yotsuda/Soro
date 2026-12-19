@@ -658,7 +658,7 @@
   - **回したもの**: `Check-Xlsx` 見本 21 冊（全部一致・修復なし）、e2e（`-Build`、ALL PASSED）。どちらも §11.312 からとばしていた。
   - **直したもの**: Excel への書き出しで `largest(価格表 where 下限 <= this.数量, 下限).単価` の列が値になる訳を「the name '下限' is not known」と言っていた（§11.257 の気づき）→「'largest(…)' picks one row, which has no plain Excel formula here」。`after(x)` の気づき（§11.260）は、かっこでくくった式で、書き方が 2 通りなのではないので、変えなかった。
   - **確かめたこと**: 全テスト 2,249 件が Release と Debug で `work.soro` の 1 件を除いて通った。MCP サーバー（`soro`）を配置し直した。ランダム編集は回していない（増分の作りは触っていない。**次は 430 から**のまま）。
-  - **見つけたこと（利用者に聞く）**: 利用者の `samples/scenarios/work.soro` の変更（` ```md ` のブロック、`stripes blue`、scenario `大きな仕事`、`ほえほえデータ` の表）が、HANDOFF のコミット `5fa9b3f`（2026-12-19、前のセッション）に**誤って一緒に入っていた**。未 push。このままでは push の後の CI で `FiftyNinthTimeTests` の 1 件が赤になる。HANDOFF の「利用者の未コミットの `work.soro`」はもう未コミットではない。**コミットには `git add` でファイルを名指す**（`-a` や `.` を使わない）。
+  - **見つけたこと（利用者に聞く）**: 利用者の `samples/scenarios/work.soro` の変更（` ```md ` のブロック、`stripes blue`、scenario `大きな仕事`、`ほえほえデータ` の表）が、HANDOFF のコミット `5fa9b3f`（2026-12-19、前のセッション）に**誤って一緒に入っていた**。利用者の了承を得て、`ed6e9c8` でリポジトリの中身だけを `5fa9b3f` の前に戻した（`git update-index --cacheinfo` で、作業ツリーのファイルは触らずに。手元のファイルは前と同じ未コミットの変更のまま）。戻した形は `soro check` で test 1 件が通る。**コミットには `git add` でファイルを名指す**（`-a` や `.` を使わない）。
 
 
 
