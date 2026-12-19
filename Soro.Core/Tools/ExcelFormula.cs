@@ -99,27 +99,47 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     // be both (see CountedUnit), or numbers in two units of time (not known: no formula reads the column).
     (Time Kind, decimal Per, Unit? Counted) Holds(TableData t, Column c)
     {
-        if (_holds.TryGetValue((t, c), out var known)) return known;
-        (Time Kind, decimal Per)? first = null;
-        Unit? counted = null;
-        bool span = false, other = false;
-        for (int r = 0; r < t.RowCount; r++)
+        if (!_holds.ContainsKey((t, c))) HoldsAll(t, [c]);
+        return _holds[(t, c)];
+    }
+
+    /// <summary>
+    /// What each of the columns holds (see Holds), found row by row, each row's cells together: a file is read a window
+    /// of rows at a time, and column by column, a column mostly empty read to its end, the windows were read again for
+    /// each column. A table of two logs of Windows events, 473 columns, took 105 seconds to write. DESIGN.md §11.332.
+    /// </summary>
+    public void HoldsAll(TableData t, IReadOnlyList<Column> columns)
+    {
+        var looked = columns.Where(c => !_holds.ContainsKey((t, c))).Distinct().Select(c => new Seen(c)).ToList();
+        var open = looked.ToList();
+        for (int r = 0; r < t.RowCount && open.Count > 0; r++)
         {
-            var v = wb.GetCell(t, r, c);
-            if (v is EmptyValue or ErrorValue) continue;
-            var k = KindOf(v);
-            first ??= k;
-            if (first.Value.Kind is not (Time.Span or Time.Counted)) break;
-            if (k.Kind == Time.Span) span = true;
-            else if (k.Kind == Time.Counted && (counted == null || ((NumberValue)v).Unit.Equals(counted))) counted = ((NumberValue)v).Unit;
-            else { other = true; break; }
+            for (int i = open.Count - 1; i >= 0; i--)
+            {
+                var s = open[i];
+                var v = wb.GetCell(t, r, s.Column);
+                if (v is EmptyValue or ErrorValue) continue;
+                var k = KindOf(v);
+                s.First ??= k;
+                if (s.First.Value.Kind is not (Time.Span or Time.Counted)) { open.RemoveAt(i); continue; }
+                if (k.Kind == Time.Span) s.Span = true;
+                else if (k.Kind == Time.Counted && (s.Counted == null || ((NumberValue)v).Unit.Equals(s.Counted))) s.Counted = ((NumberValue)v).Unit;
+                else { s.Other = true; open.RemoveAt(i); }
+            }
         }
-        var holds = first == null ? (OfType(c).Kind, OfType(c).Per, (Unit?)null)
-            : other ? (Time.Unknown, 0m, null)
-            : span && counted != null ? (Time.Counted, Workbook.SecondsPer(counted)!.Value, counted)
-            : (first.Value.Kind, first.Value.Per, null);
-        _holds[(t, c)] = holds;
-        return holds;
+        foreach (var s in looked)
+            _holds[(t, s.Column)] = s.First == null ? (OfType(s.Column).Kind, OfType(s.Column).Per, (Unit?)null)
+                : s.Other ? (Time.Unknown, 0m, null)
+                : s.Span && s.Counted != null ? (Time.Counted, Workbook.SecondsPer(s.Counted)!.Value, s.Counted)
+                : (s.First.Value.Kind, s.First.Value.Per, null);
+    }
+
+    sealed class Seen(Column column)
+    {
+        public Column Column => column;
+        public (Time Kind, decimal Per)? First;
+        public Unit? Counted;
+        public bool Span, Other;
     }
 
     // (Of a column with no value: as its type says.)

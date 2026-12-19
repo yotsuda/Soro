@@ -124,6 +124,7 @@ public static partial class XlsxExport
             }
             // (Lengths of time beside numbers in s: all numbers in s, as formulas over the column take them, and as a
             // formula over such a column makes them. DESIGN.md §11.205.)
+            formulas.HoldsAll(t, t.Columns);
             var inUnit = t.Columns.Select(column => formulas.CountedUnit(t, column)).ToList();
             Value Written(int c, Value v) => inUnit[c] is { } unit ? ExcelFormula.InUnit(v, unit) : v;
             var formats = t.Columns.Select((column, c) => styles.For(Format(wb, t, column, v => Written(c, v)))).ToList();

@@ -71,7 +71,8 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   its kinds by provider and id, and those at Warn and above. An event's number, a record's and a process's are shown
   as Event Viewer shows them, `6006`, not `6,006`.
 - `[tools]` **`TABLE overview` of a table of many columns is fast** (DESIGN §11.331): it looked at each column through
-  all the rows, reading the file again for each; two logs of events, 473 columns, took 72 seconds, now 3.
+  all the rows, reading the file again for each; two logs of events, 473 columns, took 72 seconds, now 3. Written to
+  Excel, the same table took 105 seconds for the same reason, now 5 (DESIGN §11.332); the workbook is as it was.
 - `[book]` **SR221 says what differs** (DESIGN §11.331): of files of many columns, how many each has and those one has
   and the other has not, not every name of both.
 - `[export]` Written to Excel as values, a column of `first`, `last`, `largest` or `smallest` says so by that word, not
