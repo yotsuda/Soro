@@ -85,9 +85,9 @@ public class ThirtyThirdTimeTests
             + "<<<  [Exit status: SUCCESS]\n", new UTF8Encoding(false));
         var wb = new Workbook(Sections, dir);
         NoErrors(wb);
-        // `context 2`: the lines about the line asked, of the row it is in, each with its line.
-        Assert.Equal("setupapi.dev.log:1, a row of 407 lines (to line 407); line 11 is within the row that begins at line 1: lines 9 to 13, 5:\n"
-            + "  9:      inf:      {Configure 6}\n  10:      inf:      {Configure 7}\n  11: !!!  inf: DeviceData refused\n  12:      inf:      {Configure 8}\n  13:      inf:      {Configure 9}",
+        // `context 2`: the lines of the file about the line asked, each with its line, those of its row with a *.
+        Assert.Equal("setupapi.dev.log:11, lines 9 to 13 of the file (the row is lines 1 to 407, each with a *):\n"
+            + "* 9:      inf:      {Configure 6}\n* 10:      inf:      {Configure 7}\n* 11: !!!  inf: DeviceData refused\n* 12:      inf:      {Configure 8}\n* 13:      inf:      {Configure 9}",
             Asked(wb, Sections, "節 at \"setupapi.dev.log:11\" context 2"));
         // A pattern of several ways that finds more than are shown: how many each way finds.
         var many = Asked(wb, Sections, "節 at \"setupapi.dev.log:1\" lines \"(DeviceData|inf:\\s+\\{|nothing)\"");

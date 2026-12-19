@@ -672,9 +672,8 @@ public sealed partial class Workbook
                 return No($"no file has a line {asked.Groups["to"].Value}");
             part = (first, through);
         }
-        // (`… context 25`: so many lines before and after the line asked, of the row it is in. The line of a row of a
-        // table of lines (`lines "^!!!"`) is what its `at` gives: the lines about it, without a sum done by hand. §11.159.)
-        if (asked.Groups["about"].Success && int.TryParse(asked.Groups["about"].Value, out int about)) part = (Math.Max(1, line - about), line + about);
+        // (`… context 25`: so many lines of the file before and after the line asked, below.)
+        int? about = asked.Groups["about"].Success && int.TryParse(asked.Groups["about"].Value, out int aboutLines) ? aboutLines : null;
         bool some = only != null || part != null;
         int most = some ? int.MaxValue : MostWholeLines, all = 0;
         // (A line within a row, under its first: the row from its first line. The lines before the line asked are kept
@@ -704,6 +703,22 @@ public sealed partial class Workbook
         var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
         all = lines.Count;
         string name = FileName(file), row = $"{asked.Groups[1].Value} at \"{name}:{start}\"";
+        // (`… context 25`: so many lines of the file before and after the line asked, whatever rows they are of, as grep's
+        // -C gives them, each with its line; those of the row the line is in with a * before them. The line of a row of a
+        // table of lines (`lines "^!!!"`) is what its `at` gives: the lines about it, without a sum done by hand (§11.159).
+        // It was of the row alone: of a row of one line, that line, under a head that said lines 553 to 559. Soro-Lab r80.)
+        if (about is { } wide)
+        {
+            int from = Math.Max(1, line - wide), to = line + wide, end = start + all - 1;
+            var about2 = new List<string>();
+            stream.Position = 0;
+            using var again = new StreamReader(stream, PatternRows.EncodingOf(file).Encoding, detectEncodingFromByteOrderMarks: true);
+            for (int n = 1; n <= to && again.ReadLine() is { } l; n++)
+                if (n >= from && about2.Count < MostChosenLines) about2.Add($"{(n >= start && n <= end ? "*" : " ")} {n}: {l.TrimEnd()}");
+            int through = from + about2.Count - 1;
+            string its = start == end ? $"line {start}" : $"lines {start} to {end}";
+            return $"{name}:{line}, lines {from} to {through} of the file (the row is {its}, each with a *):\n" + string.Join("\n", about2);
+        }
         if (some)
         {
             // (Each with the line of the file it is written on: a mark names a row so, and the next question a part.)
@@ -845,7 +860,7 @@ public sealed partial class Workbook
             else Signed([.. about.Take(maxRows)], about.Count);
             return told.ToString().TrimEnd();
         }
-        if (RowsOf(text, maxRows, out var said) is var (t, rows, only, once))
+        if (RowsOf(text, maxRows, out var said, out var windows) is var (t, rows, only, once))
         {
             var sb = new StringBuilder();
             // (What adds up the rows, alone: said once, of the rows the condition keeps. DESIGN.md §11.124.)
@@ -879,6 +894,7 @@ public sealed partial class Workbook
             if (rows.Count > maxRows)
                 sb.AppendLine($"  (the first {maxRows} of {rows.Count:#,0}, in the table's order. To see what they are before reading them: `{t.Name} show count() by COLUMN where …` counts them by a column, `… by shape(COLUMN)` by what a text says; `… sort COLUMN desc top 20` takes the largest)");
             Mistakes(sb, t, rows.Take(maxRows), only);
+            if (windows != null) sb.AppendLine($"  ({windows})");
             return sb.ToString().TrimEnd();
         }
         if (said != null) return No(said);
@@ -938,9 +954,10 @@ public sealed partial class Workbook
     // `showing`: how many of the rows will be shown, the first: a formula `show` says is calculated for those.
     // `Once`: what the question shows is of its rows together (`T show count(), max(ms) where …`): each thing asked and
     // what it came to, said once; Rows are then those it is of.
-    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said)
+    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? windows)
     {
         said = null;
+        windows = null;
         string whole = text;
         (text, var sort, var top) = SortTop(text);
         if (RowParts(text) is not var (name, show, condition)) return null;
@@ -994,7 +1011,37 @@ public sealed partial class Workbook
             rows = [.. Sorted(t, rows, keys)];
         }
         if (top is { } n && rows.Count > n) rows = rows[..n];
-        return Made(t, rows, made, showing, among, out said) ? (t, rows, only, null) : null;
+        if (!Made(t, rows, made, showing, among, out said)) return null;
+        windows = EmptyWindows(t, rows.Take(showing).ToList(), made, among);
+        return (t, rows, only, null);
+    }
+
+    // (`next` and `prev` of what `show` calculates under a condition are of the rows it keeps (§11.124), as a table of the
+    // book made of those rows would say them: `T show median(next(時刻) - 時刻) where 心拍` is so. Where that left each
+    // of them empty, of rows the table goes on past: said, with the column of the table that is of all its rows.
+    // `稼働 show 開始, 次の起動 = next(開始) where 異常終了` kept one row, its next empty, and a page showed the empty
+    // column with nothing said. Soro-Lab r80, DESIGN.md §11.333.)
+    string? EmptyWindows(TableData t, List<int> shown, List<(Column Column, Formula Formula)> made, RowSet? among)
+    {
+        if (among == null || shown.Count == 0 || among.Rows.Count >= Listed(t).Count) return null;
+        static IEnumerable<CallExpr> Calls(Expr? e) => e switch
+        {
+            CallExpr c => new[] { c }.Concat(Calls(c.Arg)).Concat(c.Args.SelectMany(Calls)),
+            UnaryExpr u => Calls(u.Operand),
+            BinaryExpr b => Calls(b.Left).Concat(Calls(b.Right)),
+            MemberExpr m => Calls(m.Of),
+            _ => [],
+        };
+        foreach (var (column, formula) in made)
+        {
+            if (Calls(formula.Root).FirstOrDefault(c => c is { IsAggregate: true, Name: "next" or "prev" }) is not { } window) continue;
+            if (column.Cells is not { } cells || !shown.All(r => cells[r] is EmptyValue)) continue;
+            string call = Regex.Replace(formula.Slice(window), @"\s+", " ").Trim(), whole = Regex.Replace(formula.Text, @"\s+", " ").Trim();
+            int kept = among.Rows.Count;
+            return $"`{call}` goes along the {kept:#,0} {(kept == 1 ? "row" : "rows")} the condition keeps, and is empty on each shown: "
+                + $"of all the rows of '{t.Name}', a column of it, `col {column.Name} = {whole}`, and `show {column.Name}`";
+        }
+        return null;
     }
 
     // Rows in the order of their table (a pivot listed in an order of its own gives them otherwise).
@@ -1335,6 +1382,9 @@ public sealed partial class Workbook
             else if (answer.Vacuous is { } vacuous) failed.Add((of, "SR275", Severity.Warning, $"a text claims what {vacuous}: {{{{ {question} }}}}"));
             else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
+            // (Rows quoted whose `next`/`prev` came to nothing on each, of the rows the condition keeps: SR295.)
+            if (answer.Unanswered == null && !code && Regex.IsMatch(question, @"\b(next|prev)\s*\(") && RowsOf(question.Trim(), MaxQuotedRows, out _, out var windows) != null && windows != null)
+                failed.Add((of, "SR295", Severity.Info, $"{windows}: {{{{ {question.Trim()} }}}}"));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
             string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && new[] { Doubted, "✓", NotTold }.FirstOrDefault(answer.Text.EndsWith) is { } sign
                 ? answer.Text[..^sign.Length].TrimEnd() : answer.Text;
@@ -2325,7 +2375,7 @@ public sealed partial class Workbook
             return table.ToString();
         }
         if (aboutSaid != null) return Failed(aboutSaid);
-        if (RowsOf(question, MaxQuotedRows, out var said) is var (t, rows, only, once))
+        if (RowsOf(question, MaxQuotedRows, out var said, out _) is var (t, rows, only, once))
         {
             if (code && once is not (_, { Length: 1 })) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (once is var (asked, values)) return Once(t, asked, values);

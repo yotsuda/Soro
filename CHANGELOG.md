@@ -33,6 +33,13 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **A claim of nothing before the first of those very rows is told however the row is written** (SR275, DESIGN
+  §11.333): `before first(runs where errors > 0)` written in place, and the time held against that row,
+  `start < first(runs where errors > 0).start`, as `before` a mark of it was. A question's `next` or `prev` under a
+  condition that comes to nothing on every row shown says it goes along the rows the condition keeps, and gives the
+  column of the table (SR295 in a page). `TABLE at "FILE:LINE" context N` is N lines of the file before and after,
+  those of the row with a `*`. *Answers change*: such claims are `–`, not ✓; `context` of a row of one line shows the
+  lines about it.
 - `[book]` **What each row of a table is asked, written out twice, is told a column of the table** (SR294, DESIGN
   §11.328): `any(log where start around this.time within 10s)` in a check of `errors` and in a page's count of a mark of
   its rows is `col NAME = any(…)` under `errors`, read by both. Also: a condition of a pair's own column, of a name the

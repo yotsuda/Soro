@@ -3541,18 +3541,52 @@ public sealed partial class Workbook
         static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and", Grouped: false } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
         static string Said(Formula of, Expr e) => Regex.Replace(of.Slice(e), @"\s+", " ").Trim();
         var conditions = Each(count.Where).ToList();
-        foreach (var moment in conditions.OfType<CallExpr>())
+        // (The row it is after or before, as a mark of it, `before 入替の始め`, or written in place, `before first(稼働 where
+        // …)`; and the same said by the table's time held against that row's, `開始 < first(稼働 where …).開始`, which a
+        // check of the first of some rows had written so, and was a ✓. Soro-Lab r80.)
+        var time = _tables.TryGetValue(table.Name, out var asked) ? TimeOf(asked)?.Name : null;
+        foreach (var condition in conditions)
         {
-            if (moment is not { Name: "after" or "before", IsAggregate: false, Args: [PathExpr { Segs: [NameSeg mark] }] }) continue;
-            if (Decl.Values.FirstOrDefault(v => v.Name == mark.Name)?.Formula is not { Root: CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg of] }, By.Count: 0, Sort: null } named } theirs
-                || named.Name != (moment.Name == "after" ? "last" : "first") || of.Name != table.Name) continue;
-            var others = conditions.Where(c => !ReferenceEquals(c, moment)).Select(c => Said(f, c)).ToHashSet();
+            string? word = null;
+            Expr? row = null;
+            if (condition is CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var at] } moment) (word, row) = (moment.Name, at);
+            else if (time != null && condition is BinaryExpr { Op: "<" or ">", Grouped: false } compared)
+            {
+                // (Strictly: `<=` holds of the first row itself, and the claim is not of nothing.)
+                if (compared.Left is PathExpr { Segs: [NameSeg own] } && own.Name == time && OfRow(compared.Right, time) is { } right)
+                    (word, row) = (compared.Op == "<" ? "before" : "after", right);
+                else if (compared.Right is PathExpr { Segs: [NameSeg own2] } && own2.Name == time && OfRow(compared.Left, time) is { } left)
+                    (word, row) = (compared.Op == "<" ? "after" : "before", left);
+            }
+            if (word == null || row == null) continue;
+            string said, by;
+            Formula theirs;
+            CallExpr named;
+            if (row is PathExpr { Segs: [NameSeg mark] })
+            {
+                if (Decl.Values.FirstOrDefault(v => v.Name == mark.Name)?.Formula is not { Root: CallExpr markOf } markFormula) continue;
+                (said, theirs, named) = ($"'{mark.Name}'", markFormula, markOf);
+            }
+            else if (row is CallExpr inPlace) (said, theirs, named) = ($"`{Said(f, inPlace)}`", f, inPlace);
+            else continue;
+            if (named is not { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg of] }, By.Count: 0, Sort: null, Extreme: false }
+                || named.Name != (word == "after" ? "last" : "first") || of.Name != table.Name) continue;
+            var others = conditions.Where(c => !ReferenceEquals(c, condition)).Select(c => Said(f, c)).ToHashSet();
             if (named.Where != null && !Each(named.Where).All(c => others.Contains(Said(theirs, c)))) continue;
             string kept = named.Where == null ? "" : $" that `{Said(theirs, named.Where)}` keeps";
-            return $"holds whatever the data are: '{mark.Name}' is the {named.Name} row of '{table.Name}'{kept}, so none of those rows is {moment.Name} it. "
-                + $"To say that nothing of the kind was written {moment.Name} something happened, name the row where that happened (the {(moment.Name == "after" ? "last line of a shutdown, or the next start" : "first line of it")}) and say `{moment.Name}` that";
+            by = condition is BinaryExpr ? $" (`{Said(f, condition)}` is `{word}` it, said by the time)" : "";
+            return $"holds whatever the data are: {said} is the {named.Name} row of '{table.Name}'{kept}, so none of those rows is {word} it{by}. "
+                + $"To say that nothing of the kind was written {word} something happened, name the row where that happened (the {(word == "after" ? "last line of a shutdown, or the next start" : "first line of it")}) and say `{word}` that";
         }
         return null;
+
+        // (`入替の始め.開始`, `first(稼働 where …).開始`: the row, of a column by the name of the table's time.)
+        static Expr? OfRow(Expr e, string time) => e switch
+        {
+            PathExpr { Segs: [NameSeg mark, NameSeg column] } when column.Name == time => new PathExpr([mark], e.Start, e.End),
+            MemberExpr { Of: CallExpr call, Names: [var column] } when column == time => call,
+            _ => null,
+        };
     }
 
     // A claim every table of which is one whose files are not there (`table robot? from …` in a folder with no such

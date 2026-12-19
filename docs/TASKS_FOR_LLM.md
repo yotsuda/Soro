@@ -249,7 +249,7 @@ table 全体 from designer, agent, auth, 実行
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
-| a row whole | `全体 at "Agent.log:69864"` (a place is in quotes, as in a formula); of a long one, its lines written some way, `全体 at "Agent.log:69864" lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines about one of them, `… at "Agent.log:70050" context 25` (each with its line of the file) |
+| a row whole | `全体 at "Agent.log:69864"` (a place is in quotes, as in a formula); of a long one, its lines written some way, `全体 at "Agent.log:69864" lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines of the file about one of them, `… at "Agent.log:70050" context 25` (each with its line, those of its row with a *) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have | `only(失敗.機器)` (more than one: said, SR307) |

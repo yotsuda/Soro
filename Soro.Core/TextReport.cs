@@ -452,7 +452,7 @@ public static class TextReport
     {
         if (columns.Count <= MostColumnNames) return string.Join(", ", columns.Select(c => c.Name));
         var named = columns.Where(c => c.Decl != null).Concat(columns.Where(c => c.Decl == null)).Take(MostColumnNames).Select(c => c.Name);
-        return $"{string.Join(", ", named)}, … and {columns.Count - MostColumnNames:#,0} more of its files (soro_inspectFile names them)";
+        return $"{string.Join(", ", named)}, … and {columns.Count - MostColumnNames:#,0} more of its columns (soro_inspectFile names them)";
     }
 
     static string SomeNames(IReadOnlyList<string> names, int most = MostColumnNames) =>

@@ -270,7 +270,7 @@ table 節 from "setupapi*.log"
 
   `印行 show count() by 型 = shape(内容)` is then every such line by its kind (a count of them a
   section, `matchCount`, does not say what they are; `match` gives the first of a section alone).
-  `at` of such a row is the line itself; the lines about it, `印行 at "FILE:LINE" context 25`.
+  `at` of such a row is the line itself; the lines of the file about it, `印行 at "FILE:LINE" context 25` (those of its row with a *).
 - `above("PATTERN")`: what the nearest line above the row's line that the pattern finds holds, no
   further up than the section: the heading a line stands under (a device, a step). With a group,
   what the group holds (`above("Hardware Id\s*=\s*(\S+)")`: the id); without one, what the pattern
