@@ -250,6 +250,7 @@ public sealed partial class Workbook
         // same on every row, and the outer comes to it again. `秒間最大 = max(count())` by the day gave the day's count
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
         if (!row && SameRowsWrong(c, s.Formula) is { } again) return again;
+        if (!row && arg != null && TruthCountedWrong(c, s.Formula, source) is { } truth) return truth;
 
         var inner = s.Inner(source, -1);
         if (NameWrong(arg, inner, ref untold) is { } inArg) return inArg;
@@ -286,6 +287,55 @@ public sealed partial class Workbook
         c.IsWindow || OfTheSameRows(c.Arg) is not { } again ? null
         : Err("SR216", $"`{f.Slice(again)}` in {c.Name}(…) is of all the rows {c.Name} goes over, the same on each of them, and {c.Name} of it comes to it again: an aggregate is not taken of an aggregate of the same rows. "
             + "Of smaller groups (each second, each id), make them rows first: a pivot with `rows 秒 = floor(時刻, 1s)` and `col n = count()`, then `max(PIVOT.n)`; in a question, `… show n = count() by 秒 = floor(時刻, 1s) sort n desc top 1`");
+
+    // `count(重さ = "Error")`, `count(エラー)` of a column of true and false: count(x) is how many rows hold a value of x,
+    // and true and false are both values, so it came to every row (769 where 45 were meant) with nothing said. The rows
+    // where it holds are `count(where …)`: one way to say it, so the other is refused, not read as it. Said alike by
+    // Eval's Aggregate and by AggregateWrong; the column, where the table the aggregate goes over is known (`source`).
+    // Soro-Lab r84, DESIGN.md §11.338.
+    ErrorValue? TruthCountedWrong(CallExpr c, Formula f, TableData? source)
+    {
+        if (c is not { Name: "count", IsWindow: false, Arg: { } arg }) return null;
+        string said = f.Slice(arg);
+        if (Truth(arg))
+        {
+            // (Of a table's column, `count(logs.重さ = "Error")`: the table's rows where it holds, `count(logs where 重さ = "Error")`.)
+            string? table = FirstPath(arg) is { Segs: [NameSeg of, NameSeg, ..] } && _tables.ContainsKey(of.Name) ? of.Name : null;
+            string rows = table == null ? $"where {said}" : $"{table} where {said.Replace(table + ".", "")}";
+            return Err("SR216", $"count({said}) counts the rows where `{said}` is true and where it is false alike: the rows where it holds are count({rows})");
+        }
+        bool untold = false;
+        string? counted = arg switch
+        {
+            PathExpr { Segs: [NameSeg alone] } => alone.Name,
+            PathExpr { Segs: [NameSeg of, NameSeg its] } when source != null && of.Name == source.Name => its.Name,
+            _ => null,
+        };
+        if (source != null && counted != null && Named(source, counted, ref untold) is { } column
+            && (column.Type.Kind == TypeKind.Bool || column.Decl?.Formula is { } made && Truth(made.Root)))
+            return Err("SR216", $"'{counted}' is true or false on every row, and count({said}) counts them all: the rows where it is true are count({(arg is PathExpr { Segs.Count: 2 } ? source.Name + " " : "")}where {counted})");
+        return null;
+    }
+
+    static PathExpr? FirstPath(Expr e) => e switch
+    {
+        PathExpr p => p,
+        UnaryExpr u => FirstPath(u.Operand),
+        BinaryExpr b => FirstPath(b.Left) ?? FirstPath(b.Right),
+        MemberExpr m => FirstPath(m.Of),
+        CallExpr { IsAggregate: false } c => c.Args.Select(FirstPath).FirstOrDefault(p => p != null),
+        _ => null,
+    };
+
+    // Whether what an expression comes to is true or false by its form: a comparison, `and`, `or`, `not`, `has`, `in`.
+    internal static bool Truth(Expr e) => e switch
+    {
+        BoolLit => true,
+        UnaryExpr { Op: "not" } => true,
+        BinaryExpr { Op: "=" or "!=" or "<" or "<=" or ">" or ">=" or "and" or "or" or "has" or "starts" or "ends" or "has word" } => true,
+        CallExpr { Name: "lineHas" or "isWorkday", IsAggregate: false } => true,
+        _ => false,
+    };
 
     CallExpr? OfTheSameRows(Expr? e) => e switch
     {

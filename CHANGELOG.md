@@ -20,6 +20,10 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **`count(重さ = "Error")` is refused** (DESIGN §11.338): true and false are both values, so it counted every
+  row (769 where 45 were meant) and said nothing. The rows where it holds are `count(where 重さ = "Error")`; a column of
+  true and false counted alone, `count(エラー)`, is refused the same way. A page's "約 1 日" is a length (SR270), and the
+  draft of a folder names the columns of the tables of a database it puts in.
 - `[logs]` **How grave a line says it is, inside it** (DESIGN §11.337): `level "!ERROR!" Error, "!WARNING!" Warn`
   under a table of a log of lines makes `重さ`, as of sections, and the draft writes it when the lines hold such marks.
 - `[book]` **Of the rows an aggregate counts, a window and where each row is** (DESIGN §11.337): `max(runs(logs.時刻 gap

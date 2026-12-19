@@ -963,7 +963,11 @@ public static class Inspector
                 book.AppendLine($"table {one} from \"{Rel(db)}/{table}\"");
                 if (start.Length > 0) book.AppendLine(start);
                 book.AppendLine();
-                drafted.Add($"{Rel(db)}/{table}");
+                // (With its columns, to tell from the answer whether the table is wanted: "送信待ちの遠隔測定" was guessed
+                // of a file's name, the table not looked at. Soro-Lab r84.)
+                var columns = lines.Skip(1).TakeWhile(l => !l.StartsWith("table <name> from ", StringComparison.Ordinal))
+                    .Select(l => Regex.Match(l, @"^([^\s:][^:]*): ")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
+                drafted.Add($"{Rel(db)}/{table}" + (columns.Count == 0 ? "" : $": {string.Join(", ", columns.Take(10))}{(columns.Count > 10 ? ", …" : "")}"));
                 if (++added >= 4) break;
             }
         }
@@ -1112,7 +1116,7 @@ public static class Inspector
         if (zips.Count > 0)
             sb.AppendLine($"Zip archives, in no table below ({zips.Count:#,0}): {string.Join(", ", zips.Take(6).Select(Rel))}{(zips.Count > 6 ? ", …" : "")}. Each is read as a folder, its files as they are: {Asked(Rel(zips[0]))} looks through it.");
         if (databases.Count > 0)
-            sb.AppendLine((drafted.Count > 0 ? $"Of the databases, the tables that hold rows and say when are in the draft ({string.Join(", ", drafted)}); the rest are in no table below. Databases" : "Databases, in no table below") + $" ({databases.Count:#,0}): {string.Join(", ", databases.Take(6).Select(f => $"{Rel(f)} ({Workbook.Database(f)})"))}{(databases.Count > 6 ? ", …" : "")}. Each table is a table of its own, `table NAME from \"{Rel(databases[0])}/TABLE\"`: {Asked(Rel(databases[0]))} says its tables.");
+            sb.AppendLine((drafted.Count > 0 ? $"Of the databases, the tables that hold rows and say when are in the draft ({string.Join("; ", drafted)}); the rest are in no table below. Databases" : "Databases, in no table below") + $" ({databases.Count:#,0}): {string.Join(", ", databases.Take(6).Select(f => $"{Rel(f)} ({Workbook.Database(f)})"))}{(databases.Count > 6 ? ", …" : "")}. Each table is a table of its own, `table NAME from \"{Rel(databases[0])}/TABLE\"`: {Asked(Rel(databases[0]))} says its tables.");
         if (others.Count > 0)
             sb.AppendLine($"Not looked at ({others.Count:#,0}), by their endings no data and no log: {string.Join(", ", others.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} ×{g.Count():#,0}"))}. {(byCommand ? "soro inspect" : "soro_inspectFile")} on one of them looks at it all the same.");
         if (apart.Count > 0)

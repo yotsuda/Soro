@@ -1615,7 +1615,8 @@ public sealed partial class Workbook
     // (not `12 月 13 日`, `13 日前後`; `3 日間` is said as a count). A heading said "6 日以上戻らなかった" over a sentence
     // that quoted the same length, and nothing said it. Soro-Lab r47, DESIGN.md §11.252. A gap between two (`5 日あいて`,
     // `2 日空いた`) and how often (`3 日おき`) are lengths too: r81 typed "5 日あいて" and nothing said it (§11.334).
-    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第月-])(?<!月\s)\d[\d,]*(?:\.\d+)?\s?日(?:以上|以内|以下|後|前(?!後)|ほど|近く|余り|あまり|ぶり|半|あ[いく]|空[いく]|おき|置き)")]
+    // After 約, およそ, ほぼ the days are a length too, whatever follows: "約 1 日黙っていた" (r84, §11.338).
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第月-])(?<!月\s)(?:(?<=(?:約|およそ|ほぼ)\s?)\d[\d,]*(?:\.\d+)?\s?日(?![目付曜])|\d[\d,]*(?:\.\d+)?\s?日(?:以上|以内|以下|後|前(?!後)|ほど|近く|余り|あまり|ぶり|半|あ[いく]|空[いく]|おき|置き))")]
     private static partial Regex DaysTyped();
 
     // How many things the lines under a sentence list, as the sentence says it: `次の 2 つ`, `3 点`, `the following 3`.

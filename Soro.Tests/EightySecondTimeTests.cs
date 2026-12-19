@@ -148,7 +148,7 @@ public class EightySecondTimeTests
             cmd.ExecuteNonQuery();
         }
         var said = Inspector.Describe(dir);
-        Assert.Contains("in the draft (cache.otc/events)", said);
+        Assert.Contains("in the draft (cache.otc/events: at, what)", said);
         Assert.Contains("table events from \"cache.otc/events\"", said);
     }
 }

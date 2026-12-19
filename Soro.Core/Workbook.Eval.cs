@@ -4710,6 +4710,8 @@ public sealed partial class Workbook
             return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
         // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
         if (SameRowsWrong(call, ctx.Formula) is { } again) return again;
+        // (`count(重さ = "Error")`: true and false are both values. §11.338.)
+        if (TruthCountedWrong(call, ctx.Formula, null) is { } truth) return truth;
         // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).
         TableData? counted = null;
         if (CountedTable(call, ctx) is { } named) (counted, call) = (named, call with { Arg = null });
@@ -5032,6 +5034,7 @@ public sealed partial class Workbook
     Value OverRows(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
         if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
+        if (call.Name == "count" && TruthCountedWrong(call, ctx.Formula, source) is { } truth) return truth;
         // Rows found by where a time or a value falls among the rows in order (KeptInTime, KeptByOrder): what a column of
         // them adds up to, and its least and most, are told from the rows in that order, with no cell of them read.
         // (Of a formula of the rows too, `sum(price * qty after 時刻)`: worked out for each row once, and told as a column is.)
@@ -5735,6 +5738,7 @@ public sealed partial class Workbook
     Value AggregateOver(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
         if (call.Name is "first" or "last" or "only") return OneOf(call, ctx, source, rows, direct);
+        if (call.Name == "count" && TruthCountedWrong(call, ctx.Formula, source) is { } truth) return truth;
         if (direct != null && rows is AllRows && ByChunks(call.Name, source, direct) is { } quick) return quick;
 
         var values = new List<Value>(rows.Count);

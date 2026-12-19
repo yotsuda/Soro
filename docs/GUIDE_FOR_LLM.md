@@ -470,8 +470,8 @@ number, a time or a length copied from a table.
   in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268)
   and a length of time (`21 秒`, `約 5 分`, `19s`: SR270; `{{ B.時刻 - A.時刻 }}` of two marks):
   quote them; and a number in a unit the book's data is in (`9.80 m/s²` where `g` is in m/s²: SR272),
-  `{{ g }}`. On how many days: `{{ countDistinct(表.時刻.date) }}`. A number that is none of the data
-  (`dilute it 20 倍`), written as a text quoted, `{{ "20 倍" }}`, stands as it is and is not said.
+  `{{ g }}`. On how many days: `{{ countDistinct(表.時刻.date) }}`. A number none of the data
+  (`dilute it 20 倍`), as a text, `{{ "20 倍" }}`, stands as is (no count of unread files).
 - A value of part of the files (a book checked on some of them) is marked `≈`.
 - What cannot be answered is said in its place (a `⚠`), and is a finding with its line (SR257):
   read the findings after writing a page.
@@ -738,7 +738,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     that of all); in what a question shows, the rows its `where` keeps (`取引 show count(), max(金額)
     where 科目 = "売上"`: one row, of those rows together); elsewhere, every row of this table;
   - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's;
-  - `count(where 版 = 対象)` counts rows.
+  - `count(where 版 = 対象)` counts rows, not `count(版 = 対象)`.
 - Order: `cumsum(x by 科目 sort 月)` is the running total up to this row, `prev(x)` the value on the
   row before (empty on the first), `next(x)` the row after (empty on the last). What lies between the two rows, `next(時刻) - 時刻`,
   `売上 / prev(売上) - 1`, is empty where there is no such row: no mistake, and not 0 (do not write `?? 時刻`:
