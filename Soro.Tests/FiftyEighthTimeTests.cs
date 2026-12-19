@@ -3,7 +3,7 @@ using System.Text;
 namespace Soro.Tests;
 
 /// <summary>
-/// The 58th trial (DESIGN.md §11.290): a pair whose rows last until the next begins (`end next`), the tags of a draft
+/// The 58th trial (DESIGN.md §11.290): a pair whose rows last until the next begins (`end 終了 = next`), the tags of a draft
 /// named by what they are where some lines leave one empty, and the times over the rows about several moments in a
 /// page as the book says its times.
 /// </summary>
@@ -19,7 +19,7 @@ public class FiftyEighthTimeTests
         + "2026-12-01 12:00:00 [App] version 1.1\n2026-12-01 12:00:01 [App] no license\n";
 
     const string StartsBook = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
-        + "pair 起動 from app\n  time 時刻\n  start 開始 = 内容 starts \"version\"\n  end next\n"
+        + "pair 起動 from app\n  time 時刻\n  start 開始 = 内容 starts \"version\"\n  end 終了 = next\n"
         + "  col 行数 = count(app during this)\n  col 無免許 = count(app where 内容 has \"no license\" during this)\n";
 
     static Workbook Calc(string log, string book)
@@ -49,9 +49,9 @@ public class FiftyEighthTimeTests
         Assert.Contains("開始", rows);
         Assert.DoesNotContain("_0", rows);
         Assert.DoesNotContain("_0", TextReport.Render(wb));
-        // Without what ends it, a pair is told both ways; `end next` goes with no `gap`.
-        var none = Calc(Starts, StartsBook.Replace("  end next\n", ""));
-        Assert.Contains("or `end next` where no row ends one", Assert.Single(none.Diagnostics, d => d.Code == "SR110").Message);
+        // Without what ends it, a pair is told both ways; `end 終了 = next` goes with no `gap`.
+        var none = Calc(Starts, StartsBook.Replace("  end 終了 = next\n", ""));
+        Assert.Contains("or `end 終了 = next` where no row ends one", Assert.Single(none.Diagnostics, d => d.Code == "SR110").Message);
         Assert.Contains(Calc(Starts, StartsBook + "  gap 前 to 後 over usual\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("not both"));
     }
 

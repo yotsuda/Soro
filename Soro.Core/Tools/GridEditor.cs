@@ -782,9 +782,7 @@ public static partial class GridEditor
     public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c)).Select(c => c.Name)];
 
     /// <summary>A key of a pivot's rows that the book gave no name (`rows 版, runs(時刻 gap usual)`): it parts the rows and is no column to see, to show or to name.</summary>
-    public static bool Unnamed(TableData t, Column c) => t.Decl.IsPivot && NoName(c.Name) && t.Decl.PivotRows.Contains(c.Name)
-        // (The end of a pair that says `end next`: no row ends one, and its column is always empty.)
-        || t.Decl.IsPair && c.Name == Syntax.TableDecl.NoEnd && t.Decl.PairEnd?.Name == c.Name;
+    public static bool Unnamed(TableData t, Column c) => t.Decl.IsPivot && NoName(c.Name) && t.Decl.PivotRows.Contains(c.Name);
 
     /// <summary>The name the book gives a key of a pivot's rows written without one: `_2`, the second of its keys.</summary>
     public static bool NoName(string name) => name.Length > 1 && name[0] == '_' && name.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;

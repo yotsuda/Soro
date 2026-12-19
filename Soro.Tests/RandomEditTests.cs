@@ -962,7 +962,7 @@ public class RandomEditTests
               by shop
               time at
               start opened = qty = 1
-              end next
+              end 終了 = next
               col held = count(items during this)
 
             table late from items

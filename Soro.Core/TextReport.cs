@@ -358,6 +358,15 @@ public static class TextReport
         return $"(calculated in {took.TotalSeconds:0.00} s" + (read > 0 ? $"; {read:#,0} rows read from files)" : ")") + before;
     }
 
+    /// <summary>
+    /// A key of a pivot's rows that is empty, as a list of its rows says it: `(empty)`, the rows of no value of it.
+    /// Null: any other cell. (Left blank, the row of the runs that read no package stood under the one above it as if
+    /// it went on that one, and what it was a row of could not be read. Soro-Lab r81, DESIGN.md §11.334.) A cell of the
+    /// preview's grid, of a file written and of Excel stays empty.
+    /// </summary>
+    public static string? KeyShown(Workbook wb, TableData t, int r, Column c) =>
+        t.Decl.IsPivot && t.Decl.PivotRows.Contains(c.Name) && wb.GetCell(t, r, c) is EmptyValue ? "(empty)" : null;
+
     public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null, bool places = false)
     {
         // (only: those of its columns, in that order; else all of them.)
@@ -368,7 +377,7 @@ public static class TextReport
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);
         foreach (int r in rows)
-            lines.Add([.. columns.Select(c => OneLine(wb.Shown(t, r, c), MostWidth(t, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
+            lines.Add([.. columns.Select(c => OneLine(KeyShown(wb, t, r, c) ?? wb.Shown(t, r, c), MostWidth(t, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;

@@ -1577,8 +1577,9 @@ public sealed partial class Workbook
 
     // So many days, where the words after say that it is a length and no day of a month: `6 日以上`, `3 日後`, `2 日ぶり`
     // (not `12 月 13 日`, `13 日前後`; `3 日間` is said as a count). A heading said "6 日以上戻らなかった" over a sentence
-    // that quoted the same length, and nothing said it. Soro-Lab r47, DESIGN.md §11.252.
-    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第月-])(?<!月\s)\d[\d,]*(?:\.\d+)?\s?日(?:以上|以内|以下|後|前(?!後)|ほど|近く|余り|あまり|ぶり|半)")]
+    // that quoted the same length, and nothing said it. Soro-Lab r47, DESIGN.md §11.252. A gap between two (`5 日あいて`,
+    // `2 日空いた`) and how often (`3 日おき`) are lengths too: r81 typed "5 日あいて" and nothing said it (§11.334).
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第月-])(?<!月\s)\d[\d,]*(?:\.\d+)?\s?日(?:以上|以内|以下|後|前(?!後)|ほど|近く|余り|あまり|ぶり|半|あ[いく]|空[いく]|おき|置き)")]
     private static partial Regex DaysTyped();
 
     // How many things the lines under a sentence list, as the sentence says it: `次の 2 つ`, `3 点`, `the following 3`.
@@ -2349,7 +2350,7 @@ public sealed partial class Workbook
             foreach (int r in rows.Take(most))
                 // (A cell of many lines as the grid shows it, its first line and how many more: a stack trace whole broke
                 // the table of a page. DESIGN.md §11.110.)
-                table.Append("| ").Append(marked == null ? "" : marked.Contains(r) ? "★ | " : " | ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(TextReport.OneLine(Shown(t, r, c) is var shown && shown != Masked && Saying(v) is { } said ? said : shown, TextReport.MostWidth(t, c))))).Append(" |\n");
+                table.Append("| ").Append(marked == null ? "" : marked.Contains(r) ? "★ | " : " | ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : TextReport.KeyShown(this, t, r, c) is { } none ? none : Plain(TextReport.OneLine(Shown(t, r, c) is var shown && shown != Masked && Saying(v) is { } said ? said : shown, TextReport.MostWidth(t, c))))).Append(" |\n");
             if (rows.Count > most) table.Append($"\n*… {rows.Count - most:N0} more rows of {rows.Count:N0}*\n");
         }
         // The rows about some moments, or about the marked rows: `{{ 全体 show 時刻, 内容 around 終わらないジョブ.開始 within

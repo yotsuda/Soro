@@ -595,7 +595,7 @@ pair ジョブ from 実行
 |---|---|
 | `start 開始 = CONDITION` | the rows that begin; the column holds their time |
 | `end 終了 = CONDITION` | the rows that end; the column holds the time of the one that ends the row, empty where none does |
-| `end next` | in place of `end NAME = …`: no row ends one, and each lasts until the next of its `by` begins. The runs of a writer that says when it starts (a line of its version), a row each: `start 開始 = 内容 starts "Designer version:"`, `end next` |
+| `end 終了 = next` | no row ends one: each lasts until the next of its `by` begins (that row not in it), and `終了` is the row that begins the next (its time, `終了.at`), empty of the last. The runs of a writer that says when it starts (a line of its version), a row each: `start 開始 = 内容 starts "Designer version:"`, `end 終了 = next` |
 | `by COLUMN, …` | what the two have alike (a job's id). Left out: the next row that ends |
 | `time COLUMN` | the column of times, where nothing names one: no `format` of the source (or of its sources) reads one as `{…:datetime}`, no column is typed `: datetime` (rows of JSON, a CSV file) |
 | `gap 前 to 後 over usual` | in place of `start` and `end`: the silences of each `by`, a row each. A row for each row after which its `by` wrote nothing for long: `前` holds its time, `後` the time of the next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and a minute at least, of a `by` of 20 rows or more (what `TABLE overview` lists as silences); `over 10min`: a length |

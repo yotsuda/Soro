@@ -20,6 +20,12 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **The end of a pair that lasts until the next begins has a name** (DESIGN §11.334): `end 終了 = next`, as
+  every end is named (`end next` is no longer read). `終了` is the row that begins the next of its `by` later than it:
+  its time (`終了 - 開始` is how long the run lasted), `終了.at`, `終了.COLUMN`; empty of the last. A pair of a run that
+  stopped early no longer needs writing again with an end of its own to say how long it lasted.
+- `[book]` A gap of days typed in a page (`5 日あいて`, `3 日おき`) is said as a typed length (SR270); a key of a
+  pivot that is empty is listed `(empty)` in an answer and a page (DESIGN §11.334).
 - `[extension]` **The extension carries the command line**: `soro new`, `soro check`, `soro export` work in VS Code's
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
@@ -84,7 +90,7 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   and the other has not, not every name of both.
 - `[export]` Written to Excel as values, a column of `first`, `last`, `largest` or `smallest` says so by that word, not
   "the name '…' is not known" (DESIGN §11.330).
-- `[book]` **`after` a row that has not ended is a mistake, not 0** (DESIGN §11.323): the last row of `end next` (or
+- `[book]` **`after` a row that has not ended is a mistake, not 0** (DESIGN §11.323): the last row of `end 終了 = next` (or
   any row of a pair no next of its began after) has no end, and nothing could be after it, so `count(… after
   last(起動))` was 0 and a check of it held whatever the log said. It is SR303 now, which says `during last(起動)`:
   what was written since it began. Also: a question that lists rows reads `A not has any (…)` (it failed, "unexpected
@@ -143,7 +149,7 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   (`and`, `or`, `in`, `is`, `has`, `after`…), in an aggregate (`where`, `by`, `sort`, `desc`, `within`, `to`, `last`), after
   `is` (`not empty`): the words are those the parser reads there, so they keep up with the grammar. Inside `count(T where `,
   the columns of T (the asking row is `this.`). After a row and a point (`first(…).`, `T["k"].`, a mark): its columns, `at`,
-  `time`. After the words of a line: `mark where`/`at`, `mask secrets`, `zone`, `weekend`, a pair's `end next` and
+  `time`. After the words of a line: `mark where`/`at`, `mask secrets`, `zone`, `weekend`, a pair's `end 終了 = next` and
   `gap … to … over usual`, `through origin`, `subject to`, `every` after `rows NAME = …`, the types of `{NAME:`, and the
   words of a question after `{{ TABLE `. A pair offers `mask` and `stripes`.
 - `[preview]` **A pivot's rows chosen in the preview are written into the book again** (DESIGN §11.305). Of a pivot with
@@ -277,10 +283,10 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
     completions.
 - `[books]` **What a code review of 2026-12-17 found** (DESIGN §11.292). Answers change where a book leaned on what
   was wrong:
-  - **The next of a pair's row is the next of its `by`**: a row of `end next`, a row that did not end, `during ROW to
+  - **The next of a pair's row is the next of its `by`**: a row of `end 終了 = next`, a row that did not end, `during ROW to
     next` and `after ROW to next` last until the same `by` begins again. Of two writers, A at 10:00, B at 10:01 and A
     at 11:00, the first of A was over at 10:01. Where its `by` begins nothing more, a row of a pair that says what
-    ends one (a job by its id) lasts until the next of the pair, as it did; a row of `end next` has no end.
+    ends one (a job by its id) lasts until the next of the pair, as it did; the last row of `end 終了 = next` has no end.
   - **A row whose time is a cell that failed says so** where `after`, `before`, `around`, `during` or `at` asks its
     time, and so does a row of a pivot with such a row among its own: it was a row with no time, and an error
     written on it was counted by nobody. An empty time is no time, as before.
@@ -321,7 +327,7 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   condition keeps are named (it was "unknown name", with the name itself among the values listed).
 - `[mcp]` `soro_proposeBook` with `show: "findings"` no longer says "lines were taken out" of a page of which no
   line changed (a table it quotes had).
-- `[books]` **A pair whose rows last until the next begins**: `end next` under a pair, in place of `end 終了 = …`.
+- `[books]` **A pair whose rows last until the next begins**: `end 終了 = next` under a pair, in place of a condition: `終了` is the row that begins the next.
   For a writer that says each start on a line of its log (`start 開始 = 内容 starts "Studio version:"`): a row for
   each start, lasting until the next, so that "each time it starts" can be counted (`count(T where … during this)`
   under it) and held (`check all(起動, …)`). The starts were told by silence alone (`runStart`), which counts a

@@ -449,12 +449,19 @@ public static partial class BookParser
         {
             if (pair.PairStart is not var (startName, starts, startAt) || pair.PairEnd is not var (endName, ends, endAt))
             {
-                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end next` where no row ends one and each lasts until the next begins; or, for the silences of each `by`, `gap 前 to 後 over usual`");
+                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end 終了 = next` where no row ends one and each lasts until the next begins; or, for the silences of each `by`, `gap 前 to 後 over usual`");
                 pair.IsPair = false;
                 pair.Where ??= ExprParser.Parse("false");
                 return;
             }
             if (startName == endName) { Say(endAt, "SR110", $"the two columns of a pair have two names: '{startName}' is its start"); return; }
+            // (`end 終了 = next`: what ends a row is what begins the next, of its `by`. Each row is then found ended by
+            // the next as any pair's is, and the row that ended it is not in it: LastingOf.)
+            if (pair.PairEndsAtNext)
+            {
+                ends = starts;
+                pair.PairEnd = (endName, starts, endAt);
+            }
             var source = Book.Tables.FirstOrDefault(t => t.Name == pair.SourceTable && !t.IsPivot);
             // The column of times of a table, as the book's lines tell it: the one it says (`time COLUMN`), the first its
             // `format` reads as a time, a column typed one; of a table made from another, that one's; and of a table of
@@ -517,6 +524,13 @@ public static partial class BookParser
                 (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt, null),
             ];
             var ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt, (string?)null));
+            // (`end 終了 = next`: the row that begins the next later, of its `by`, Workbook.BegunNext; read there.)
+            if (pair.PairEndsAtNext)
+            {
+                string named = Lexer.Literal(pair.Name);
+                made[1] = (Made(pair.Name, endName), $"if({starts.Text}, ended({time}, {named}), empty)", endAt, endName);
+                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, ended({e.Key}, {named}), empty)", endAt, (string?)null));
+            }
             // `gap 前 to 後 over …`: a row begins where the next of its `by` is long after it, and that next row ends it.
             // How long is long: a length written, or twenty times the usual time between the rows of that `by` (the
             // median), a minute at least, of a `by` of twenty rows or more: what `TABLE overview` calls a silence.
@@ -565,7 +579,7 @@ public static partial class BookParser
             // begins are there to calculate with, and to show (`show *`).
             if (pair.Show.Count == 0)
             {
-                pair.Show.AddRange(pair.PairBy.Append(startName).Concat(endName == TableDecl.NoEnd ? [] : [endName]).Concat(pair.Cols.Select(c => c.Name)).Distinct());
+                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Select(c => c.Name)).Distinct());
                 pair.ShowAt = startAt;
             }
         }
@@ -1293,7 +1307,7 @@ public static partial class BookParser
 
             if (table.IsPair)
             {
-                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends) or `end next` (none does: each lasts until the next begins), `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
+                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends) or `end 終了 = next` (none does: each lasts until the next begins, which is its end), `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
                 (string, Formula, Statement) Edge(string word)
                 {
                     int eq = rest.IndexOf('=');
@@ -1314,12 +1328,20 @@ public static partial class BookParser
                         return null;
                     case "end":
                         if (table.PairEnd != null) throw new SyntaxException("a pair has one `end`: rows that end in several ways are one condition, with `or`");
-                        // `end next`: no row ends one, and each lasts until the next of its `by` begins (what a pair's row
-                        // that did not end does: DESIGN.md §11.275). The runs of a writer that says when it starts, a
-                        // line of its version, a row each. The column of its end is one nobody names, and always empty.
+                        // `end 終了 = next`: no row ends one, and each lasts until the next of its `by` begins, that row
+                        // not in it. The runs of a writer that says when it starts, a line of its version, a row each.
                         // ("Each time Studio starts" was held to runs cut by silence, 29 of them where the log wrote
-                        // its start 14 times. Soro-Lab r58, DESIGN.md §11.290.)
-                        table.PairEnd = rest.Trim() == "next" ? (TableDecl.NoEnd, ExprParser.Parse("false"), s) : Edge("end");
+                        // its start 14 times. Soro-Lab r58, DESIGN.md §11.290.) Its end is named as any end is, and is
+                        // the row that begins the next (the time; `終了.at`), as a silence's `後` is the row after it:
+                        // written `end next`, its end had no name, and how long a run lasted was `next(開始) - 開始`
+                        // by hand, or the pair was written again with an end of its own. Soro-Lab r81, DESIGN.md §11.334.
+                        if (System.Text.RegularExpressions.Regex.Match(rest, @"^\s*(\S+?)\s*=\s*next\s*$") is { Success: true } atNext && Lexer.IsName(atNext.Groups[1].Value))
+                        {
+                            // (Its condition is filled in by Pair: what begins one, the next of which ends it.)
+                            table.PairEnd = (RequireColumn(atNext.Groups[1].Value), ExprParser.Parse("false"), s);
+                            table.PairEndsAtNext = true;
+                        }
+                        else table.PairEnd = Edge("end");
                         return null;
                     // `gap 前 to 後 over usual`: the silences of a writer, a row each (DESIGN.md §11.169).
                     case "gap":

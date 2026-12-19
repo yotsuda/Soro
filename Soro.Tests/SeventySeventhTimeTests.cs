@@ -28,7 +28,7 @@ public class SeventySeventhTimeTests
 
         pair 起動 from ログ
           start 開始 = 起動行
-          end next
+          end 終了 = next
           col ドライバ = first(ログ where ドライバ行 during this).ドライバ
 
         table 異常 from "errors.csv"

@@ -52,7 +52,7 @@ public class ReviewOf1217Tests
         var wb = Calc("2026-12-01 10:00:00 [A] start\n2026-12-01 10:00:30 [A] work\n2026-12-01 10:01:00 [B] start\n"
             + "2026-12-01 10:02:00 [A] work\n2026-12-01 11:00:00 [A] start\n2026-12-01 11:30:00 [B] work\n",
             Format + "  col 起動の行 = first(起動 where 発信 = this.発信 at this.時刻).at\n"
-            + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end next\n"
+            + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end 終了 = next\n"
             + "  col 自分 = count(app where 発信 = this.発信 during this)\n  col 全部 = count(app during this)\n"
             + "  col 次まで = count(app during this to next)\n  col 後 = count(app after this)\n");
         // (After a row that has no end, nothing can be said: a mistake, not 0. §11.323.)
@@ -73,7 +73,7 @@ public class ReviewOf1217Tests
         var wb = Calc("2026-12-01 10:00:00 [A] start\n2026-12-01 10:00:00 [A] start\n2026-12-01 10:00:30 [A] work\n2026-12-01 10:01:00 [B] start\n"
             + "2026-12-01 11:00:00 [A] start\n2026-12-01 11:30:00 [A] work\n2026-12-01 12:00:00 [B] start\n2026-12-01 12:00:00 [B] start\n2026-12-01 12:30:00 [B] work\n",
             Format + "  col 起動の数 = count(起動 where 発信 = this.発信 at this.時刻)\n"
-            + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end next\n"
+            + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end 終了 = next\n"
             + "  col 自分 = count(app where 発信 = this.発信 during this)\n  col 次まで = count(app where 発信 = this.発信 during this to next)\n"
             + "  col 後 = count(app where 発信 = this.発信 after this)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error && !d.Message.Contains("has not ended"));
@@ -350,7 +350,7 @@ public class ReviewOf1217Tests
         Assert.Equal(["#SR320", "#SR320"], Column(wb, "起動", "行数"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR233");
         var next = new Workbook("table t from t.csv\n  col 時刻 : datetime\n  col 数 : int\n"
-            + "pair 起動 from t\n  time 時刻\n  start 開始 = 内容 = \"start\" and 数 > 0\n  end next\n  col 行数 = count(t during this)\n", dir);
+            + "pair 起動 from t\n  time 時刻\n  start 開始 = 内容 = \"start\" and 数 > 0\n  end 終了 = next\n  col 行数 = count(t during this)\n", dir);
         Assert.Equal(["#SR320", "#SR320"], Column(next, "起動", "行数"));
     }
 }

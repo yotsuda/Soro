@@ -287,7 +287,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   begins, and where its `by` begins nothing more, a job by its id, the next of the pair).
   The other way round, which of them was running at a time: `first(ジョブ at 時刻)` (of a pivot's rows too,
   `first(稼働 at 途絶.前)`).
-  **What only begins is a row until the next**: `end next` in place of `end 終了 = …`, for a writer that says each
+  **What only begins is a row until the next**: `end 終了 = next` in place of a condition (`終了` is the row that begins the next), for a writer that says each
   start on a line (`start 開始 = 内容 starts "Designer version:"`): a row for each start, and every line after the
   first start is of one of them (with `by 発信`, each writer's starts apart: a row lasts until that writer starts again).
   **A silence is a row too**: `gap 前 to 後 over usual` under a pair, in place of `start` and `end`, is a row for

@@ -1080,6 +1080,7 @@ public sealed partial class Workbook
                 Array.Fill(of, -1);
                 var by = pair.Decl.PairBy.Select(source.Find).ToArray();
                 if (by.Any(c => c == null)) return new EndRows(of, [], null);
+                if (pair.Decl.PairEndsAtNext) return BegunNext(pair, source, by!, of);
                 var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
                 bool gap = pair.Decl.PairGap != null;
                 var open = new Dictionary<string, int>();
@@ -1120,6 +1121,43 @@ public sealed partial class Workbook
         var rows = (EndRows)known.Made!;
         wrong = rows.Wrong ?? rows.Untold.GetValueOrDefault(begun);
         return wrong == null && begun >= 0 && begun < rows.Of.Length ? rows.Of[begun] : -1;
+    }
+
+    // Of `end 終了 = next`: the row that ends each is the next of its `by` to begin later than it, by the time the pair
+    // holds of it (as LastingOf finds when it is over): two begun at one moment are neither the end of the other, and
+    // both end where the one after them begins. (Ended by the next row that begins, the first of two begun together was
+    // over as it began, and had nothing in it. DESIGN.md §11.334.)
+    EndRows BegunNext(TableData pair, TableData source, Column[] by, int[] of)
+    {
+        string startName = pair.Decl.PairStart!.Value.Name;
+        if (source.Columns.FirstOrDefault(c => c.Decl?.As == startName && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is not { } began)
+            return new EndRows(of, [], null);
+        var groups = new Dictionary<string, List<(DateTime At, int Row)>>();
+        var mine = new Value[by.Length];
+        for (int r = 0; r < source.RowCount; r++)
+        {
+            Alive();
+            var cell = GetCell(source, r, began);
+            for (int b = 0; b < by.Length && cell is not (ErrorValue or EmptyValue); b++)
+                if ((mine[b] = Read(source, r, by[b])) is ErrorValue) cell = mine[b];
+            if (cell is ErrorValue failed)
+                return new EndRows(of, [], Err(failed.Code, $"which row ends a row of the pair '{pair.Name}' is not known: whether one begins on row {Quote(RowLabel(source, r))} of '{source.Name}' could not be told ({failed.Message})"));
+            if (Moment(cell) is not { } at) continue;
+            string group = by.Length == 0 ? "" : GroupText(mine);
+            if (!groups.TryGetValue(group, out var rows)) groups[group] = rows = [];
+            rows.Add((at, r));
+        }
+        foreach (var rows in groups.Values)
+        {
+            rows.Sort((a, b) => a.At != b.At ? a.At.CompareTo(b.At) : a.Row.CompareTo(b.Row));
+            for (int i = 0, later = 0; i < rows.Count; i++)
+            {
+                if (later <= i) later = i + 1;
+                while (later < rows.Count && rows[later].At <= rows[i].At) later++;
+                if (later < rows.Count) of[rows[i].Row] = rows[later].Row;
+            }
+        }
+        return new EndRows(of, [], null);
     }
 
     sealed record EndRows(int[] Of, Dictionary<int, ErrorValue> Untold, ErrorValue? Wrong);
@@ -1894,8 +1932,8 @@ public sealed partial class Workbook
             {
                 if (Held(of, row.Row, out var none) is not var (began, over)) { atOnce = none ?? BoolValue.False; return null; }
                 // (`after` a row that has not ended, and no next of its pair began: there is no after, and every row
-                // was not after it, a count of 0 and a check that held whatever the log said. The last row of `end next`
-                // is always so: `count(ログ where スキャン失敗 after last(起動))` was 0, of the six written since it began
+                // was not after it, a count of 0 and a check that held whatever the log said. The last row of `end 終了 =
+                // next` is always so: `count(ログ where スキャン失敗 after last(起動))` was 0, of the six written since it began
                 // (Soro-Lab r74). What was written since it began is `during` it.)
                 if (c.Name == "after" && over == long.MaxValue)
                 {
@@ -3263,12 +3301,13 @@ public sealed partial class Workbook
         // its own writer could be claimed absent `during` it, and the two times were held against by hand, `時刻 >
         // 途絶.前 and 時刻 < 途絶.後`; and the row that ended it was not `after` it. Soro-Lab r52, DESIGN.md §11.275.)
         bool silence = pair.Decl.PairGap != null;
-        if (!toNext && Moment(ended) is { } end) return silence ? (start.AddTicks(1), end) : (start, end.AddTicks(1));
+        // (Of `end 終了 = next`, the row that ends one begins the next, and is in that one, not in both.)
+        if (!toNext && Moment(ended) is { } end) return silence ? (start.AddTicks(1), end) : pair.Decl.PairEndsAtNext ? (start, end) : (start, end.AddTicks(1));
         // (The next of its `by`: the row that left this one without an end is the next its `by` began, and a row of
-        // `end next` lasts until then. Of two writers, A at 10:00, B at 10:01 and A at 11:00, the first of A was over at
+        // `end 終了 = next` lasts until then. Of two writers, A at 10:00, B at 10:01 and A at 11:00, the first of A was over at
         // 10:01, when B began: every start of the pair was taken, whatever its `by`. Where its `by` begins nothing
         // more, a row of a pair that says what ends one (a job by its id, begun once) is until the next of the pair
-        // begins, and a row of `end next` has no end: its writer began nothing after it. Code review of 2026-12-17, A;
+        // begins, and the last row of `end 終了 = next` has no end: its writer began nothing after it. Code review of 2026-12-17, A;
         // DESIGN.md §11.292.)
         var starts = Starts(pair);
         if (starts.Wrong != null) { atOnce = starts.Wrong; return null; }
@@ -3289,7 +3328,7 @@ public sealed partial class Workbook
                 if (mine[b] is ErrorValue) { atOnce = mine[b]; return null; }
             }
             until = starts.Of.TryGetValue(GroupText(mine), out var ofMine) ? Next(ofMine) : null;
-            if (until == null && endName != TableDecl.NoEnd) until = Next(starts.All);
+            if (until == null && !pair.Decl.PairEndsAtNext) until = Next(starts.All);
         }
         return (silence ? start.AddTicks(1) : start, until);
     }
@@ -4175,7 +4214,16 @@ public sealed partial class Workbook
             // (Of a pair: what was found of the row that ends, or no row, where nothing was. DESIGN.md §11.135.)
             case "ended":
             {
-                // (Only the lines of a `pair` write it, with its one value: ExprParser.Inner.)
+                // (Only the lines of a `pair` write it, with its one value: ExprParser.Inner. Of `end 終了 = next`, with
+                // the pair's name after it: the value read on the row that begins the next later, BegunNext.)
+                if (c.Args is [var of, TextLit { Value: var named }] && ctx.Table is { } source && _tables.TryGetValue(named, out var atNext))
+                {
+                    int e = EndRow(atNext, source, ctx.Row, out var wrongly);
+                    if (wrongly != null) return wrongly;
+                    if (e < 0) return EmptyValue.NoRow;
+                    var there = Eval(of, ctx.Inner(source, e));
+                    return there is EmptyValue ? EmptyValue.NoRow : there;
+                }
                 var v = Eval(c.Args[0], ctx);
                 return v is EmptyValue ? EmptyValue.NoRow : v;
             }

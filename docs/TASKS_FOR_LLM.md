@@ -453,7 +453,9 @@ pair ジョブ from 実行
   were going on at a time (a row written then would be `during` them). The job each line of a log
   was written in, as a column of the log: `col ジョブ = first(ジョブ at this.時刻).jobId`, of its own writer
   `first(ジョブ where 発信 = this.発信 at this.時刻)`; the run a silence began in, `first(稼働 at 途絶.前)`; none
-  was running: empty, and `count(ジョブ at this.時刻) = 0`. A time, or a row (by its time). Not a column
+  was running: empty, and `count(ジョブ at this.時刻) = 0`. Where two can be going on at once (a pair
+  `by` a job's id), `first` is the one of them begun earliest and `last` the one begun latest: say
+  which you mean, by `where` (its own writer, as above) or by which of the two. A time, or a row (by its time). Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
   the row's number.
 - **The rows counted are placed by their time**: a row of a pair by when it began (its `開始`). So
@@ -474,7 +476,7 @@ pair ジョブ from 実行
   `after ROW`, of a row of a pair or a pivot, is after its *last* line (after it began: `after
   ROW.開始`), so "after the service stopped" is `count(agent where … after first(稼働 at 停止)) = 0`,
   the run the line 停止 is in, with no counting of how many lines the stopping wrote; one that did
-  not end lasts until the next of its `by` begins; with none after it (the last of `end next`), it has
+  not end lasts until the next of its `by` begins; with none after it (the last of `end 終了 = next`), it has
   no end, and `after` it is a mistake: what was written since it began is `during ROW`. An
   `or` beside them is written in brackets, `where (A or B) after 印`. `after ROW` of a line of a log
   leaves out the lines of its very second (they are `at ROW`, neither before nor after): "from it, for
@@ -514,6 +516,9 @@ pivot 日別 from 全体
   not "nothing happened".
 - A `col` of one log among several: `… of agent` at its end leaves it empty before that log's first
   day and after its last, as `across 元` does of its columns.
+- The columns of `across` are named by its values; a value of a long text (a whole message) names
+  them by a formula, as `rows` does: `across 種類 = if(旧, "旧ドライバ", "新ドライバ")`. The legend
+  of a chart of it says the same.
 
 ### 6. Leave a book that answers, not the rows
 
@@ -521,6 +526,9 @@ The table of every line is what the others are made from, not what the user read
 reply, write what you found into the book, in this order (tabs stand as written):
 
 ````
+md
+  The logs of the agent, read for the case of 2026-11-05.
+
 page 所見
   Logs to {{ text(max(全体.時刻), "yyyy-MM-dd HH:mm") }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 is not empty) }}
   requests on 2026-11-05; {{ count(全体 where 接続 = "PAT" and 状態 = 401) }} came back 401.

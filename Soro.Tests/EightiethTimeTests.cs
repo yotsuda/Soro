@@ -28,7 +28,7 @@ public class EightiethTimeTests
 
         pair 稼働 from ログ
           start 開始 = 内容 starts "nvtopps initialize"
-          end next
+          end 終了 = next
           col エラー = count(ログ where GPU during this)
           col 次 = next(開始)
 

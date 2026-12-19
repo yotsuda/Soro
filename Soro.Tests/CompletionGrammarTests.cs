@@ -90,7 +90,7 @@ public class CompletionGrammarTests
     [InlineData("weekend Sat, ", "Mon Tue Wed Thu Fri Sun")]
     [InlineData("table q from items\n  format \"[{t:", "datetime date time int number word hex text level")]
     [InlineData("pivot p from items\n  rows m = bought.yearMonth ", "every")]
-    [InlineData("pair j from items\n  time bought\n  end ", "next name = …")]
+    [InlineData("pair j from items\n  time bought\n  end ", "name = … name = next")]
     [InlineData("pair j from items\n  time bought\n  gap 前 ", "to")]
     [InlineData("pair j from items\n  time bought\n  gap 前 to 後 ", "over")]
     [InlineData("pair j from items\n  time bought\n  gap 前 to 後 over ", "usual")]

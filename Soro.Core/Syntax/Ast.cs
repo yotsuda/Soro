@@ -329,8 +329,12 @@ public sealed class TableDecl(string name, Statement at)
     public List<string> PairBy { get; } = [];
     public (string Name, Formula When, Statement At)? PairStart { get; set; }
     public (string Name, Formula When, Statement At)? PairEnd { get; set; }
-    /// <summary>The name of the end of a pair that says `end next`: a column nobody names (GridEditor.NoName), always empty.</summary>
-    public const string NoEnd = "_0";
+    /// <summary>
+    /// `end 終了 = next`: no row of the source ends one, and each lasts until the next of its <see cref="PairBy"/> begins,
+    /// that row not in it. Its end is that row (its time; `終了.at`), empty of the last. <see cref="PairEnd"/>'s condition
+    /// is then what begins one. DESIGN.md §11.334.
+    /// </summary>
+    public bool PairEndsAtNext { get; set; }
     /// <summary>`time 時刻`: the column of the source whose value the two columns of a pair hold. Null: the one its `format` reads as a time.</summary>
     public string? PairTime { get; set; }
     /// <summary>The column of the source that says, of a row that ends, that nothing was begun before it: such rows are in no row of the pair, and are counted (SR262).</summary>

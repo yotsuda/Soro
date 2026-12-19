@@ -22,7 +22,7 @@ public class SeventyFourthTimeTests
 
         pair 起動 from ログ
           start 開始 = 内容 starts "nvtopps initialize"
-          end next
+          end 終了 = next
 
         value 最後の後 = count(ログ where 失敗 after last(起動))
         value 最後の間 = count(ログ where 失敗 during last(起動))
@@ -40,7 +40,7 @@ public class SeventyFourthTimeTests
     static Value V(Workbook wb, string name) => wb.Values.First(v => v.Name == name).Value;
 
     // r74: `count(ログ where スキャン失敗 after last(起動))` was 0, of six written since the last start: the last row of
-    // `end next` never ends, and nothing was after it.
+    // `end 終了 = next` never ends, and nothing was after it.
     [Fact]
     public void After_a_row_that_has_not_ended_is_a_mistake_that_says_during()
     {
