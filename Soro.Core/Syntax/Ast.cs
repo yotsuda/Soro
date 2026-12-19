@@ -692,7 +692,7 @@ public sealed class BookDecl
     public string[]? Spans { get; set; }
     /// <summary>`holidays 祝日` at the margin: the table whose dates are no working days, for workday, workdays and isWorkday. Null: none (only the weekend). DESIGN.md §11.247.</summary>
     public string? Holidays { get; set; }
-    /// <summary>`weekend sat, sun` at the margin: the days of the week that are no working days, as written. Null: Saturday and Sunday. DESIGN.md §11.247.</summary>
+    /// <summary>`weekend Sat, Sun` at the margin: the days of the week that are no working days, as written. Null: Saturday and Sunday. DESIGN.md §11.247.</summary>
     public string? Weekend { get; set; }
     /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
     public bool ReadOnly { get; set; }

@@ -112,7 +112,7 @@ At the left edge:
 | `places NAME N`, `sig NAME N` | a value shown with N places after the point, or N significant figures (`sig g 4`: 9.794 m/s²). Under a table or a pivot, of its columns (`places T 3`: 0.900 s; `sig 濃度 3`: 52.1, 5.21, 0.0350). Shown so, calculated as it is; to Excel as its number format |
 | `solve NAME` | values to be found, by soro_solve: section 7 |
 | `scenario NAME`, `test WORDS` | the book with other values; what it must come to: section 8 |
-| `holidays TABLE`, `weekend sat, sun` | the days off that working days are counted by: section 4 |
+| `holidays TABLE`, `weekend Sat, Sun` | the days off that working days are counted by: section 4 |
 | `colors NAME`, `style NAME` | the look of the charts: section 6 |
 
 Under `table`:
@@ -573,7 +573,7 @@ Of a few marks or moments, the rows of each come under it.
 | `next(c)`, `prev(c)` | the row after this one, and before (`next(時刻 by スレッド)`: of the same thread; empty at the end) |
 | `timespan(t)`, `250ms` | a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time |
 
-- An empty cell gives an empty one. An empty cell of a column of texts `= ""`.
+- An empty cell gives an empty one; the text `""` is one too (`is empty`, never `= ""`).
 - A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00`.
 - **Empty cells**: a row whose cell is empty is not chosen by `where` or `mark` (no error); beside
   `or` and `and` the other side decides where it can (`状態 >= 400 or 内容 has "ERROR"` takes a row
@@ -699,7 +699,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
 - Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
   `80000円/人日`, `10%`. **No commas in numbers.**
 - `2027-01-31` is a date and `2027-01` a month, so **put spaces around `-`** when you subtract.
-- Text is `"…"`; a text with a quote in it stands between backquotes instead, as written, `` `Started "C:\x.dll"` `` (a backquote in it twice). One way each: never `""` inside quotes. Also `true`, `false`, `empty` (the value of no cell: `if(A > 0, A, empty)`). Whether a cell holds nothing is asked with `is`: `終了 is empty`, `終了 is not empty` (never `= empty`).
+- Text is `"…"`; a text with a quote in it stands between backquotes instead, as written, `` `Started "C:\x.dll"` `` (a backquote in it twice). One way each: never `""` inside quotes. Also `true`, `false`, `empty` (the value of no cell: `if(A > 0, A, empty)`). Whether a cell holds nothing is asked with `is`: `終了 is empty`, `終了 is not empty` (never `= empty` or `= ""`).
 - Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=` and `is empty`, `+ -`, `* /`.
 - Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
   expressions, so `予算表[月, 科目].予算` works too; a pivot's row alike, of its `rows`, a calculated one too:
@@ -721,7 +721,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     - .shosa, Shosa
   ```
 - Parts of a date, after a point: `日付.year` (2027), `日付.month` (1 to 12), `日付.day`; of a month, `月.year` and `月.month`. `日付.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `日付.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): group rows by it for weeks (`rows 週 = 時刻.week every week`). `日付.weekday` is the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun (`時刻.weekday = "Wed"`, `時刻.weekday >= "Sat"`, `by 時刻.weekday`; a pivot's `rows 曜日 = 時刻.weekday every day` has all seven, a day of no row 0); a text that is no day is refused. There is no `month(…)` or `year(…)`.
-- Working days: `workday(日付, 3)` (as WORKDAY), `workdays(開始, 終了)` (both counted), `isWorkday(時刻)`; off are `weekend sat, sun` (so when not said) and the dates of `holidays 祝日` at the margin, none guessed.
+- Working days: `workday(日付, 3)` (as WORKDAY), `workdays(開始, 終了)` (both counted), `isWorkday(時刻)`; off are `weekend Sat, Sun` (so when not said; the days as `.weekday` names them) and the dates of `holidays 祝日` at the margin, none guessed.
 - Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`, `.weekday`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `時刻.date = 2026-12-04`; several: `時刻.date in (2026-12-04, 2026-12-05)`; a span: `時刻 >= 2026-12-04 and 時刻 < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
 - A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), a number over a length is so many a second (`count(連打) / (last(連打).時刻 - first(連打).時刻)` → `142 1/s`; `in 1/min`), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(金額 where 月 <= this.月)` (a running total), `count(実行 where 時刻 < this.開始)`, `largest(価格表 where 下限 <= this.数量, 下限).単価`; in the time too (`after this.開始`), and the row itself, `during this`. A name alone those rows do not have is refused. Only `by` names a column of both (`by 月`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:

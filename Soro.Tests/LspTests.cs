@@ -128,7 +128,7 @@ public class LspTests
     [Fact]
     public async Task What_a_book_masks_is_not_shown_by_its_preview_or_its_editor()
     {
-        const string book = "mask secrets\nvalue head = first(items).note\ntable items from items.csv\n  key id\n  mask price\n  check note = \"\"\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
+        const string book = "mask secrets\nvalue head = first(items).note\ntable items from items.csv\n  key id\n  mask price\n  check note is empty\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "items.csv"), "id,price,note\na,secretprice,password=hunter2hunter2\nb,secretprice,plain\n");
         var uri = UriOf(Path.Combine(dir, "book.soro"));

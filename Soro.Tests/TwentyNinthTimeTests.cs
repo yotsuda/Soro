@@ -48,7 +48,7 @@ public class TwentyNinthTimeTests
         Assert.Equal("setupapi.dev.log:3, a row of 1,206 lines (to line 1208): the lines written `^!!!`, 2:\n  1205: !!!  dvs:      一つ目の誤り\n  1206: !!!  dvs: 二つ目の誤り",
             Asked(wb, Book, "節 at setupapi.dev.log:3 lines \"^!!!\""));
         Assert.Equal("setupapi.dev.log:3, a row of 1,206 lines (to line 1208): lines 1207 to 1500, 2:\n  1207: <<<  Section end 2026/09/11 10:25:41.826\n  1208: <<<  [Exit status: FAILURE(0x00000103)]",
-            Asked(wb, Book, "節 at setupapi.dev.log:3 lines 1207..1500"));
+            Asked(wb, Book, "節 at setupapi.dev.log:3 lines 1207 to 1500"));
         Assert.Contains("none of the lines written `^zzz`", Asked(wb, Book, "節 at setupapi.dev.log:3 lines \"^zzz\""));
     }
 

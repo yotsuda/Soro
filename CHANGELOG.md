@@ -30,6 +30,14 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   read, and it is not written. A row is named by its rowid (`urls:1234`). An empty collection is a table of no rows, its
   columns those the table types. `soro inspect` and `soro_inspectFile` say a database's tables and a start for each.
   *Books change*: a database was refused ("Soro does not read"); LiteDB 4 still is.
+- `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
+  (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
+  written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **One spelling each, three more** (DESIGN §11.320): whether a text is empty is `is empty` only (`A = ""` was
+  the same thing written as a spreadsheet writes it, and is refused with the `is` to write); a day of the week is
+  written as `.weekday` gives it, `weekend Sat, Sun` (`weekend sat, sun` is refused); a part of a row's lines in a
+  question is `lines 120 to 160`, as `during A to B` says from one to another (`120..160` is refused with `to`).
+  *Books change*: those written the other way.
 - `[book]` **A window within an aggregate goes along the rows the aggregate counts** (DESIGN §11.316):
   `median(next(robot.時刻) - robot.時刻 where 失敗)` is the time from one 失敗 to the next, as in a pivot and in a question.
   *Answers change*: it went along every row of the table (from each 失敗 to the next line of any kind). Along every row

@@ -143,7 +143,7 @@ public sealed partial class Server
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
         ("holidays", "holidays 祝日: the table whose dates are no working days (workday, workdays, isWorkday)"),
-        ("weekend", "weekend sat, sun: the days of the week that are no working days (Saturday and Sunday when not said)"),
+        ("weekend", "weekend Sat, Sun: the days of the week that are no working days (Saturday and Sunday when not said)"),
         ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ 印.時刻 }}); text(時刻, \"…\") says another for one quote"),
         ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
@@ -829,7 +829,7 @@ public sealed partial class Server
             if (!under && System.Text.RegularExpressions.Regex.Match(said, @"^weekend\s+(.*)$") is { Success: true } weekend && weekend.Groups[1].Value.Split(',')[^1].Trim().All(char.IsLetter))
             {
                 var days = weekend.Groups[1].Value.Split(',').SkipLast(1).Select(d => d.Trim()).ToHashSet();
-                var off = BookParser.Weekdays.Where(d => !days.Contains(d)).Select((d, i) => Item(d, 20, order: i)).ToList();
+                var off = Workbook.Weekdays.Where(d => !days.Contains(d)).Select((d, i) => Item(d, 20, order: i)).ToList();
                 if (days.Count == 0) off.Add(Item("none", 20, "no day of the week is off", order: 9));
                 return off;
             }

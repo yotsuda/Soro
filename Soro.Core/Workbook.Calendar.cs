@@ -6,14 +6,14 @@ public sealed partial class Workbook
 {
     // ---- working days (DESIGN.md §11.247) ----
     //
-    // One calendar a book: the days of the week that are off (`weekend sat, sun`, Saturday and Sunday when it is not said)
+    // One calendar a book: the days of the week that are off (`weekend Sat, Sun`, Saturday and Sunday when it is not said)
     // and the dates of a table (`holidays 祝日`). No holiday is guessed: without `holidays`, every day but the weekend works.
     // `workday(日付, 3)` is the third working day after the date (before it, of -3), the date itself not counted, as
     // Excel's WORKDAY; `workdays(開始, 終了)` how many working days there are from the one to the other, both counted, as
     // NETWORKDAYS (less than nought when the end is before the start); `isWorkday(時刻)` whether it is one.
 
     /// <summary>The calendar as the book says it: what a cell that reads it was worked out by (a fact, noted as one).</summary>
-    string CalendarSaid() => $"{Decl.Holidays}\u001f{Decl.Weekend ?? "sat, sun"}";
+    string CalendarSaid() => $"{Decl.Holidays}\u001f{Decl.Weekend ?? "Sat, Sun"}";
 
     // The days off, by day of the week, and the dates of the holidays that fall on a working day of the week, in order.
     sealed record Calendar(bool[] Off, DateOnly[] Holidays, int WorkingDays);
@@ -43,10 +43,10 @@ public sealed partial class Workbook
     object MakeCalendar()
     {
         var off = new bool[7];
-        string weekend = Decl.Weekend ?? "sat, sun";
+        string weekend = Decl.Weekend ?? "Sat, Sun";
         if (weekend != "none")
             foreach (var day in weekend.Split(", "))
-                off[(Array.IndexOf(BookParser.Weekdays, day) + 1) % 7] = true;   // (Monday first; DayOfWeek has Sunday 0)
+                off[(Array.IndexOf(Weekdays, day) + 1) % 7] = true;   // (Monday first; DayOfWeek has Sunday 0)
         var holidays = new SortedSet<DateOnly>();
         if (Decl.Holidays is { } name)
         {

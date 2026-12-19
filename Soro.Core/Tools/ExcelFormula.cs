@@ -552,9 +552,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     if (dates.Type?.Kind != TypeKind.Date) throw No($"the days off of '{name}' are not typed `: date`");
                     holidays = "," + Whole(table, dates.Name);
                 }
-                string weekend = wb.Decl.Weekend ?? "sat, sun";
-                string? mask = weekend == "sat, sun" ? null
-                    : "\"" + string.Concat(Syntax.BookParser.Weekdays.Select(d => weekend != "none" && weekend.Split(", ").Contains(d) ? '1' : '0')) + "\"";
+                string weekend = wb.Decl.Weekend ?? "Sat, Sun";
+                string? mask = weekend == "Sat, Sun" ? null
+                    : "\"" + string.Concat(Workbook.Weekdays.Select(d => weekend != "none" && weekend.Split(", ").Contains(d) ? '1' : '0')) + "\"";
                 string Days(string a, string b) => mask == null ? $"NETWORKDAYS({a},{b}{holidays})" : $"_xlfn.NETWORKDAYS.INTL({a},{b},{mask}{holidays})";
                 return work.Name switch
                 {

@@ -1036,7 +1036,7 @@ public static partial class BookParser
                     book.Spans = [said.Groups[1].Value, said.Groups[2].Value, said.Groups[3].Value, said.Groups[4].Value];
                     return null;
                 }
-                // `holidays 祝日`: the table whose dates are no working days; `weekend sat, sun`: the days of the week that are
+                // `holidays 祝日`: the table whose dates are no working days; `weekend Sat, Sun`: the days of the week that are
                 // none (Saturday and Sunday when it is not said). One calendar a book, for workday, workdays and isWorkday.
                 // No holiday is guessed: without `holidays`, every day but the weekend works. DESIGN.md §11.247.
                 case "holidays":
@@ -2053,18 +2053,16 @@ public static partial class BookParser
         return new MarkDecl(ExprParser.Parse(rest), [], s);
     }
 
-    /// <summary>The days of the week, as `weekend` writes them, Monday first.</summary>
-    public static readonly string[] Weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-
-    // `weekend sat, sun`, `weekend fri, sat`, `weekend sun`, `weekend none`: the days said, Monday first, as they are kept
-    // (two books that say the same days alike say the same thing).
+    // `weekend Sat, Sun`, `weekend Fri, Sat`, `weekend Sun`, `weekend none`: the days said, Monday first, as they are kept
+    // (two books that say the same days alike say the same thing). A day is written as `.weekday` gives it
+    // (`時刻.weekday = "Sat"`): one spelling of a day in the whole book. DESIGN.md §11.320.
     static string Weekend(string rest)
     {
-        const string how = "write the days of the week that are no working days: weekend sat, sun (mon, tue, wed, thu, fri, sat, sun; `weekend none` for none)";
+        const string how = "write the days of the week that are no working days, as .weekday names them: weekend Sat, Sun (Mon, Tue, Wed, Thu, Fri, Sat, Sun; `weekend none` for none)";
         if (rest.Trim() == "none") return "none";
         var days = rest.Split(',', StringSplitOptions.TrimEntries);
-        if (days.Any(d => !Weekdays.Contains(d.ToLowerInvariant()))) throw new SyntaxException(how);
-        var said = Weekdays.Where(w => days.Any(d => d.Equals(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (days.Any(d => !Workbook.Weekdays.Contains(d))) throw new SyntaxException(how);
+        var said = Workbook.Weekdays.Where(days.Contains).ToList();
         if (said.Count == 7) throw new SyntaxException("a week of no working days has no working day: " + how);
         return string.Join(", ", said);
     }

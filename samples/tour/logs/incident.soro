@@ -19,7 +19,7 @@ table all from app as app, web.jsonl as web, db.csv as db
   col level
     of app = level
     of web = if(status >= 500, "ERROR", "INFO")
-    of db = if(error = "", "INFO", "ERROR")
+    of db = if(error is empty, "INFO", "ERROR")
   col message
     of app = message
     of web = path + " " + text(status)

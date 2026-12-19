@@ -291,7 +291,8 @@ public sealed partial class Workbook
         return Length(m.Groups["before"]) is { } before && Length(m.Groups["after"]) is { } after ? (before, after) : null;
     }
     const string WindowHow = "a length of time: `within 30s` (or 5min, 2h), or `before 10s after 3min`";
-    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+?):(\d+)(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s*\.\.\s*(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
+    static readonly Regex DottedLines = new(@"^\S+\s+at\s+.+?:\d+\s+lines\s+(\d+)\s*\.\.\s*(\d+)$", RegexOptions.CultureInvariant);
+    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+?):(\d+)(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s+to\s+(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
 
     static string? MixedIn(string text)
     {
@@ -605,6 +606,10 @@ public sealed partial class Workbook
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
     string? WholeRow(string text)
     {
+        // (`lines 120..160`, a range as other languages write it: in Soro one line to another is `to`, as `during A to B`
+        // says it. DESIGN.md §11.320.)
+        if (DottedLines.Match(text.Trim()) is { Success: true } dotted)
+            return No($"from one line to another is written with `to`: … lines {dotted.Groups[1].Value} to {dotted.Groups[2].Value}");
         if (WholeRowAsked(text) is not { } asked || FindTable(asked.Groups[1].Value) is null) return null;
         string said = asked.Groups[2].Value.Trim().Trim('"');
         if (!int.TryParse(asked.Groups[3].Value, out int line)) return No($"no file has a line {asked.Groups[3].Value}");
@@ -627,7 +632,7 @@ public sealed partial class Workbook
         // (Of a section, to the line it ends with: what follows is of no section.)
         var ends = readBy?.Decl.Sections.FirstOrDefault(x => x.StartsWith("\tend\t", StringComparison.Ordinal)) is { } closing ? PatternRows.Reading(closing[5..]) : null;
         bool ended = false;
-        // `… lines "REGEX"`, `… lines 120..160`: of the row, the lines a pattern finds, or those of so many lines of the
+        // `… lines "REGEX"`, `… lines 120 to 160`: of the row, the lines a pattern finds, or those of so many lines of the
         // file, each with its line. A section of two thousand lines is not read to find the seven of its errors.
         Regex? only = null;
         if (asked.Groups["only"].Success)
@@ -714,7 +719,7 @@ public sealed partial class Workbook
         while (shown < lines.Count && (room -= lines[shown].TrimEnd().Length + 3) >= 0) shown++;
         shown = Math.Max(1, shown);
         string cut = shown < lines.Count || more
-            ? $"\n  … {(more ? "more than " : "")}{all - shown:#,0} more lines, to line {start + all - 1}{(more ? " and on" : "")}. Of a row so long: the lines written some way, `{row} lines \"^!!!\"` (a pattern; each with its line of the file), or a part of it, `{row} lines {start + shown}..{start + shown + 99}`"
+            ? $"\n  … {(more ? "more than " : "")}{all - shown:#,0} more lines, to line {start + all - 1}{(more ? " and on" : "")}. Of a row so long: the lines written some way, `{row} lines \"^!!!\"` (a pattern; each with its line of the file), or a part of it, `{row} lines {start + shown} to {start + shown + 99}`"
             : "";
         return $"{name}:{start}, the row whole ({all} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Take(shown).Select(l => "  " + l.TrimEnd())) + cut;
     }
@@ -2396,7 +2401,7 @@ public sealed partial class Workbook
     // A place stands for its row: `after Robot0.log:37245`.
     static string InTime(string text)
     {
-        if (WholeRowAsked(text) != null) return text;
+        if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim())) return text;
         int end = text.Length;
         foreach (var word in new[] { " around ", " marked ", " sort ", " top ", " having ", " overview " })
             if (TopLevel(text + " ", word) is >= 0 and var at && at < end) end = at;
@@ -2929,7 +2934,7 @@ public sealed partial class Workbook
             }
             return window.Length == 0 ? $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s" : TryWindow(window, "around");
         }
-        if (WholeRowAsked(text) != null || OverviewQuery.IsMatch(text.Trim())) return null;
+        if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim()) || OverviewQuery.IsMatch(text.Trim())) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
         if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having, _))
         {

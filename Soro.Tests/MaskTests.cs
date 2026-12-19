@@ -117,7 +117,7 @@ public class MaskTests
         Assert.Contains("=> 1", wb.Query($"count(log where text has \"{Secret}\")"));
         Assert.Equal(4, Assert.IsType<NumberValue>(wb.Evaluate("len(first(log).pin) - 8")).N);
         // A number made of a masked column is not it.
-        Assert.Contains("=> 2", wb.Query("count(log where pin != \"\")"));
+        Assert.Contains("=> 2", wb.Query("count(log where pin is not empty)"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Table == "log");
     }
 

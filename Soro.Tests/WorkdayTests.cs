@@ -40,7 +40,7 @@ public class WorkdayTests
         var plain = Book("");
         NoErrors(plain);
         Assert.Equal("=> 2027-01-01", Asked(plain, "workday(2026-12-30, 2)"));   // no holiday guessed
-        var gulf = Book("holidays 祝日\nweekend fri, sat");
+        var gulf = Book("holidays 祝日\nweekend Fri, Sat");
         NoErrors(gulf);
         Assert.Equal("=> true", Asked(gulf, "isWorkday(2027-01-10)"));          // a Sunday works
         Assert.Equal("=> false", Asked(gulf, "isWorkday(2027-01-08)"));
@@ -52,8 +52,8 @@ public class WorkdayTests
     public void What_cannot_be_a_calendar_is_said()
     {
         Assert.Contains("unknown table '休み' of `holidays`", Book("holidays 休み").Query("workday(2027-01-04, 1)"));
-        Assert.Contains("weekend sat, sun", Book("weekend saturday").Diagnostics.First().Message);
-        Assert.Contains("a week of no working days", Book("weekend mon, tue, wed, thu, fri, sat, sun").Diagnostics.First().Message);
+        Assert.Contains("weekend Sat, Sun", Book("weekend saturday").Diagnostics.First().Message);
+        Assert.Contains("a week of no working days", Book("weekend Mon, Tue, Wed, Thu, Fri, Sat, Sun").Diagnostics.First().Message);
         Assert.Contains("workday counts whole working days", Book("").Query("workday(2027-01-04, 1.5)"));
         Assert.Contains("needs a date", Book("").Query("isWorkday(\"x\")"));
     }
@@ -69,8 +69,8 @@ public class WorkdayTests
         var steps = new[]
         {
             Text("holidays 祝日", "  - 2027-01-01\n"),
-            Text("holidays 祝日\nweekend fri, sat", "  - 2027-01-01\n"),
-            Text("holidays 祝日\nweekend fri, sat", "  - 2027-01-01\n  - 2027-01-10\n"),
+            Text("holidays 祝日\nweekend Fri, Sat", "  - 2027-01-01\n"),
+            Text("holidays 祝日\nweekend Fri, Sat", "  - 2027-01-01\n  - 2027-01-10\n"),
             Text("", "  - 2027-01-01\n  - 2027-01-10\n"),
         };
         var before = new Workbook(steps[0], dir);

@@ -240,6 +240,9 @@ public sealed class ExprParser
         return new UnaryExpr("not", operand, start, operand.End);
     }
 
+    // `empty`, or the text "": what `is empty` asks of a cell, never held against one with `=`.
+    static bool Nothing(Expr e) => e is EmptyLit or TextLit { Value.Length: 0 };
+
     Expr Compare()
     {
         var left = Add();
@@ -281,11 +284,13 @@ public sealed class ExprParser
             var said = Cur;
             var op = Take().Text;
             var right = Add();
-            if (op is "=" or "!=" && (right is EmptyLit || left is EmptyLit))
+            // (`A = ""` too: the text "" and an empty cell are one and the same to `=` (Blank), so it was `A is empty`
+            // written a second way, as a spreadsheet writes it. DESIGN.md §11.320.)
+            if (op is "=" or "!=" && (Nothing(right) || Nothing(left)))
             {
-                var of = left is EmptyLit ? right : left;
-                string asked = of is EmptyLit || of.End > _text.Length || of.Start >= of.End ? "A" : _text[of.Start..of.End].Trim();
-                throw SyntaxException.At($"whether a cell holds nothing is asked with `is`: {asked} is {(op == "!=" ? "not " : "")}empty (`empty` is the value of no cell: if(A > 0, A, empty), A ?? 0)", said.Start, said.End);
+                var of = Nothing(left) ? right : left;
+                string asked = Nothing(of) || of.End > _text.Length || of.Start >= of.End ? "A" : _text[of.Start..of.End].Trim();
+                throw SyntaxException.At($"whether a cell holds nothing is asked with `is`: {asked} is {(op == "!=" ? "not " : "")}empty (`empty` is the value of no cell, and the text \"\" is the same: if(A > 0, A, empty), A ?? 0)", said.Start, said.End);
             }
             // `first(edge where アプリID = アプリID)`: meant as "the row of this row's id", it is the row looked at on both
             // sides, true of every row, and the first row is the answer for all that ask, with nothing said. (What is meant

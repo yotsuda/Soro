@@ -248,4 +248,37 @@ public class OneWayOfWritingTests
         Assert.Contains("what '時刻' is in 'a' is said once", Said("  col 時刻\n    of a = t\n    of a, b = at\n"));
         Assert.Contains("`of SOURCE = FORMULA`", Said("  col 時刻\n    of a\n"));
     }
+
+    // The text "" and an empty cell are one to `=`: `A = ""` was `A is empty` written a second way (DESIGN.md §11.320).
+    [Theory]
+    [InlineData("終了 = \"\"", "終了 is empty")]
+    [InlineData("終了 != \"\"", "終了 is not empty")]
+    [InlineData("\"\" = left(内容, 3)", "left(内容, 3) is empty")]
+    public void The_text_of_nothing_is_asked_with_is_empty(string formula, string instead)
+    {
+        Assert.Contains(instead, Refused(formula));
+        // As a value it stays: what a formula gives, and what a function is given.
+        ExprParser.Parse("if(終了 is empty, \"\", 内容)");
+        ExprParser.Parse("replace(内容, \"x\", \"\")");
+    }
+
+    // A day of the week has one spelling in a book, the one `.weekday` gives (DESIGN.md §11.320).
+    [Fact]
+    public void A_day_of_the_week_is_written_as_weekday_gives_it()
+    {
+        Assert.DoesNotContain(Calc("weekend Fri, Sat\n").Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains(Calc("weekend fri, sat\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("weekend Sat, Sun"));
+        var wb = Calc("weekend Fri, Sat\n");
+        Assert.EndsWith("=> false", wb.Query("isWorkday(2027-01-08)").Trim());      // a Friday
+        Assert.Contains("Fri", wb.Query("(2027-01-08).weekday"));
+    }
+
+    // A part of the lines of a file is from one line to another, `to`, as `during A to B` says it (DESIGN.md §11.320).
+    [Fact]
+    public void A_part_of_a_row_by_its_lines_is_from_one_to_another()
+    {
+        var wb = Calc();
+        Assert.Contains("lines 1 to 3", wb.Query("app at app.log:1 lines 1 to 3"));
+        Assert.Contains("is written with `to`: … lines 1 to 3", wb.Query("app at app.log:1 lines 1..3"));
+    }
 }

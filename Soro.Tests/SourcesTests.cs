@@ -642,10 +642,11 @@ public class SourcesTests
         Assert.Equal(["5", "1", "3", "3", "", ""], new[] { "m", "n", "md", "p", "none", "s" }.Select(v => some.Values.Single(x => x.Name == v).Value is ErrorValue ? "" : some.Format(some.Values.Single(x => x.Name == v).Value)));
         Assert.Contains(some.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("value 's'"));
         Assert.Contains(some.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("value 'av'"));
-        // An empty cell is the text "" (and no other value).
-        Assert.Contains("=> true", some.Query("count(t.b where a = \"\") = 0"));
-        Assert.Contains("t: 1 of 3 rows", some.Query("t where a = \"\""));
-        Assert.Contains("t: 2 of 3 rows", some.Query("t where a != \"\""));
+        // An empty cell is asked with `is empty`; `= ""` is that written a second way, and refused.
+        Assert.Contains("a is empty", some.Query("t where a = \"\""));
+        Assert.Contains("=> true", some.Query("count(t.b where a is empty) = 0"));
+        Assert.Contains("t: 1 of 3 rows", some.Query("t where a is empty"));
+        Assert.Contains("t: 2 of 3 rows", some.Query("t where a is not empty"));
         Assert.Contains("t: 0 of 3 rows", some.Query("t where b = 0"));
         // A column of a CSV file written in milliseconds is read as lengths of time.
         var dir = TestDirs.New();
