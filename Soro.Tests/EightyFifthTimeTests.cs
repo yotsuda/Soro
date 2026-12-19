@@ -35,16 +35,16 @@ public class EightyFifthTimeTests
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
-    // r85: `show n = count(), … sort count() desc` was refused with the names shown, and the one meant was not said.
+    // r85: `show n = count(), … sort count() desc` was refused with the names shown. Since §11.341 a sort takes a
+    // formula, and one shown is sorted by as its name is.
     [Fact]
-    public void A_sort_written_as_what_a_name_shows_says_the_name()
+    public void A_sort_written_as_what_a_name_shows_sorts_by_it()
     {
         var wb = new Workbook(Read, Folder());
-        var said = wb.Query("logs show n = count(), m = countDistinct(元) by 発信 sort count() desc");
-        Assert.Contains("`count()` is shown as `n`: sort n desc", said);
-        Assert.Contains("is shown as `m`: sort m", wb.Query("logs show n = count(), m = countDistinct(元) by 発信 sort countDistinct( 元 )"));
-        // What is shown by no name of it: the names, as before.
-        Assert.Contains("sort names what is shown (発信, n)", wb.Query("logs show n = count() by 発信 sort max(時刻)"));
+        static string Rows(string answer) => answer.Split("In the book")[0].Split('\n', 2)[1];
+        Assert.Equal(Rows(wb.Query("logs show n = count(), m = countDistinct(元) by 発信 sort n desc")),
+            Rows(wb.Query("logs show n = count(), m = countDistinct(元) by 発信 sort count() desc")));
+        Assert.DoesNotContain("cannot sort", wb.Query("logs show n = count() by 発信 sort max(時刻)"));
     }
 
     // r85: "each StandaloneUpdate run fails to copy" was claimed as two counts of files, which hold of as many files and

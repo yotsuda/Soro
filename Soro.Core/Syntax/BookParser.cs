@@ -1555,13 +1555,39 @@ public static partial class BookParser
                 case "sort":
                 {
                     var sort = new List<(string, bool)>();
-                    foreach (var part in rest.Split(',').Select(p => p.Trim()))
+                    foreach (var part in SortParts(rest))
                     {
-                        var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                        if (words.Length == 2 && words[1] == "asc") throw new SyntaxException(ExprParser.NoAsc) { Written = "asc" };
-                        if (words.Length is 0 or > 2 || words.Length == 2 && words[1] != "desc")
-                            throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)") { Written = part };
-                        sort.Add((RequireColumn(words[0]), words.Length == 2 && words[1] == "desc"));
+                        if (System.Text.RegularExpressions.Regex.IsMatch(part, @"\sasc$")) throw new SyntaxException(ExprParser.NoAsc) { Written = "asc" };
+                        bool desc = System.Text.RegularExpressions.Regex.IsMatch(part, @"\sdesc$");
+                        string by = desc ? part[..^5].Trim() : part;
+                        // (A name and a word after it, `sort amount down`: a way of saying the order that is not Soro's, not a
+                        // formula that cannot be read.)
+                        if (by.Length == 0 || System.Text.RegularExpressions.Regex.Match(by, @"^\S+\s+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } word && Lexer.IsName(by.Split(' ')[0]))
+                            throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column or a formula, with `desc` for the largest first)") { Written = part };
+                        if (by.Split('.') is var parts && (parts.Length == 1 && Lexer.IsName(by) || parts.Length == 2 && parts.All(Lexer.IsName)))
+                        {
+                            sort.Add((RequireColumn(by), desc));
+                            continue;
+                        }
+                        // (A formula, as `by` takes one: `sort count() desc`, `sort 最後 - 最初 desc`, `sort len(内容)`. It is a
+                        // column the table works out and does not show, by a name no formula can write; one the table has by
+                        // that very formula is that one. A name and a formula are one way to say it: a name is the formula of
+                        // its column. It was "not a column", and a formula had a column of its own written for it first.
+                        // DESIGN.md §11.341.)
+                        string said = System.Text.RegularExpressions.Regex.Replace(by, @"\s+", " ");
+                        if (table.Cols.FirstOrDefault(c => c.Formula is { } f && System.Text.RegularExpressions.Regex.Replace(f.Text, @"\s+", "") == said.Replace(" ", "")) is { } same)
+                        {
+                            sort.Add((same.Name, desc));
+                            continue;
+                        }
+                        string name = SortedBy + said;
+                        if (table.Cols.Any(c => c.Name == name)) { sort.Add((name, desc)); continue; }
+                        var made = new ColDecl(name, s) { Formula = s.Read("sort", () => ExprParser.Parse(by)), Hidden = true };
+                        var placed = Sourced(table, made);
+                        placed.Hidden = true;
+                        table.Cols.Add(placed);
+                        table.Hide.Add(name);
+                        sort.Add((name, desc));
                     }
                     table.Sort.AddRange(sort);
                     table.SortAt = s;
@@ -2490,6 +2516,31 @@ public static partial class BookParser
     static List<string> NamesOrPatterns(string text) => [.. text.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n))];
 
     // The name of a column: a name, or of a joined table's column whose name was taken, the table's name and its own (顧客.名前).
+    /// <summary>
+    /// What the name of a column a `sort` works out begins with: `sort count() desc` sorts by the column `sort: count()`.
+    /// No formula can write it (a name has no colon), and it is not shown.
+    /// </summary>
+    public const string SortedBy = "sort: ";
+
+    // The parts of a `sort` line, by the commas outside brackets (`sort percentile(ms, 90) desc, 発信`).
+    static List<string> SortParts(string text)
+    {
+        var parts = new List<string>();
+        int depth = 0, start = 0;
+        bool quoted = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (c is '(' or '[') depth++;
+            else if (c is ')' or ']') depth--;
+            else if (c == ',' && depth == 0) { parts.Add(text[start..i].Trim()); start = i + 1; }
+        }
+        parts.Add(text[start..].Trim());
+        return parts;
+    }
+
     static string RequireColumn(string name)
     {
         var parts = name.Split('.');

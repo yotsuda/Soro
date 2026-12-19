@@ -1078,12 +1078,25 @@ public sealed partial class Workbook
         if (sort != null)
         {
             var keys = new List<(Column Column, bool Descending)>();
-            foreach (var part in sort.Split(',').Select(p => p.Trim()))
+            foreach (var part in TopLevelParts(sort))
             {
-                var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (words.Length == 2 && words[1] == "asc") { said = ExprParser.NoAsc; return null; }
-                if (words.Length is 0 or > 2 || words.Length == 2 && words[1] != "desc") { said = $"write the columns to sort by: {t.Name} sort A, B desc"; return null; }
+                var sm = Regex.Match(part, @"^(.*?)(?:\s+(asc|desc))?$");
+                if (sm.Groups[2].Value == "asc") { said = ExprParser.NoAsc; return null; }
+                string[] words = sm.Groups[2].Value == "desc" ? [sm.Groups[1].Value.Trim(), "desc"] : [sm.Groups[1].Value.Trim()];
+                if (words[0].Length == 0) { said = $"write what to sort by: {t.Name} sort A, B desc, len(内容)"; return null; }
                 var column = t.Find(words[0]);
+                // (A formula, `sort len(内容) desc`: worked out for the rows kept, as one `show` gives, and sorted by. As the
+                // `sort` of a table of the book and of a question that groups take one. DESIGN.md §11.341.)
+                if (column == null && !Lexer.IsName(words[0]) && made.All(x => x.Column.Name != words[0]))
+                {
+                    Formula formula;
+                    try { formula = ExprParser.Parse(words[0]); }
+                    catch (SyntaxException ex) { said = $"cannot sort by '{words[0]}': {ex.Message}"; return null; }
+                    var sortedBy = new Column(BookParser.SortedBy + words[0], ColumnKind.Data) { Shows = formula };
+                    if (!Made(t, rows, [(sortedBy, formula)], rows.Count, among, out said)) return null;
+                    keys.Add((sortedBy, words.Length == 2));
+                    continue;
+                }
                 // (A name `show` gives a formula, `show 時刻, 所要 = timespan(match(内容, "…")) sort 所要 desc`: worked out for
                 // every row the condition keeps, to put them in order by; as the same written as a column, `T col 所要 = …`,
                 // was. It was refused as no column of the table. DESIGN.md §11.127.)
@@ -2940,6 +2953,7 @@ public sealed partial class Workbook
             group.Rows.Add(r);
         }
         var results = new List<(Value[] Keys, Value[] Values)>();
+        var rowsOf = new Dictionary<Value[], RowSet>(ReferenceEqualityComparer.Instance);
         foreach (var key in order)
         {
             var (values, rows) = groups[key];
@@ -2948,6 +2962,7 @@ public sealed partial class Workbook
             var group = new RowSet(table, InOrder(rows));
             var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(null, 0, null, c.Formula, null) { Group = group })).ToArray();
             results.Add((values, asking));
+            rowsOf[values] = group;
         }
         // In the order `sort` says, by the names of what is shown (a key or a thing asked; `desc`: the largest first), a
         // group without a value last; else the groups of the most rows first, when how many rows each has is shown
@@ -2985,25 +3000,49 @@ public sealed partial class Workbook
             }
             results = kept;
         }
+        // (What `sort` says that is none of what is shown, `sort count() desc`, `sort max(時刻)`, `sort 最後 - 最初`: worked
+        // out for each group, as `show` would, and sorted by; of the names shown alone, of what is shown of the group. As a
+        // formula of `by` is; a name is the formula of what it shows, one way. DESIGN.md §11.341.)
+        var sortedBy = new List<Dictionary<Value[], Value>>();
         var by = new List<(int At, bool Desc)>();
         bool inOrder = sort == null && top == null && keyed.Count > 0
             && (BookParser.HasWindow(keyed[0].Formula.Text) || results.Select(r => r.Keys[0]).FirstOrDefault(k => k is not (EmptyValue or ErrorValue)) is DateValue or DateTimeValue or MonthValue);
         if (sort != null)
             foreach (var part in TopLevelParts(sort).Where(p => p.Length > 0))
             {
-                var m = Regex.Match(part, @"^(\S+)(?:\s+(asc|desc))?$");
+                var m = Regex.Match(part, @"^(.*?)(?:\s+(asc|desc))?$");
                 if (m.Groups[2].Value == "asc") return No(ExprParser.NoAsc);
-                int at = m.Success ? names.IndexOf(m.Groups[1].Value) : -1;
+                string sorted = m.Groups[1].Value.Trim();
+                int at = names.IndexOf(sorted);
+                // (What a name shows, written as its formula: that column, worked out once.)
+                static string Bare(string s) => Regex.Replace(s, @"\s+", "");
+                if (at < 0) at = keyed.Select(k => k.Formula.Text).Concat(columns.Select(c => c.Formula.Text)).ToList().FindIndex(f => Bare(f) == Bare(sorted));
                 if (at < 0)
                 {
-                    // (What is sorted by, written as what a name shows: `show n = count() … sort count() desc`. The name is
-                    // said, with the sort as it would be written. Soro-Lab r85, DESIGN.md §11.339.)
-                    var (sorted, desc) = Regex.Match(part, @"^(.*?)(\s+desc)?$") is { Success: true } w ? (w.Groups[1].Value, w.Groups[2].Value) : (part, "");
-                    static string Bare(string s) => Regex.Replace(s, @"\s+", "");
-                    var formulas = keyed.Select(k => (k.Name, k.Formula.Text)).Concat(columns.Select(c => (c.Name, c.Formula.Text)));
-                    if (formulas.FirstOrDefault(f => Bare(f.Text) == Bare(sorted)) is { Name: { } shownAs })
-                        return No($"cannot sort by `{part}`: sort names what is shown, and `{sorted.Trim()}` is shown as `{shownAs}`: sort {shownAs}{desc}");
-                    return No($"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first");
+                    Formula f;
+                    try { f = ExprParser.Parse(sorted); }
+                    catch (SyntaxException e) { return No($"cannot sort by `{part}`: {e.Message} (sort takes what is shown, by its name or its formula, or a formula of each group, as `show` does: sort count() desc; with desc for the largest first)"); }
+                    var values = new Dictionary<Value[], Value>(ReferenceEqualityComparer.Instance);
+                    if (Aggregate(f.Root) == null && Names(f.Root).All(names.Contains))
+                    {
+                        // (Of the names shown alone, `sort 最後 - 最初 desc`: of what is shown of each group, as `having` reads it.)
+                        var shownOf = new TableData(new TableDecl(table.Name, table.Decl.At)) { RowCount = results.Count };
+                        for (int c = 0; c < names.Count; c++)
+                        {
+                            var cells = new CellStore(results.Count);
+                            for (int r = 0; r < results.Count; r++) cells.Set(r, c < keyed.Count ? results[r].Keys[c] : results[r].Values[c - keyed.Count]);
+                            shownOf.Columns.Add(new Column(names[c], ColumnKind.Data) { Cells = cells, Calc = table.Rows });
+                        }
+                        for (int r = 0; r < results.Count; r++) values[results[r].Keys] = Eval(f.Root, new Ctx(shownOf, r, null, f, null));
+                    }
+                    else foreach (var r in results) values[r.Keys] = Eval(f.Root, new Ctx(null, 0, null, f, null) { Group = rowsOf[r.Keys] });
+                    // (A column of the rows, `sort ms`: one in each row, none of the group.)
+                    if (Lexer.IsName(sorted) && table.Find(sorted) != null)
+                        return No($"cannot sort by `{part}`: '{sorted}' is a column of the rows, one in each, and the groups are sorted by what is shown ({string.Join(", ", names)}) or by a formula of each group: sort max({sorted}) desc");
+                    if (values.Values.FirstOrDefault(v => v is ErrorValue { Propagated: false }) is ErrorValue failed)
+                        return No($"cannot sort by `{part}`: error {failed.Code}: {failed.Message} (sort takes what is shown ({string.Join(", ", names)}), by its name or its formula, or a formula of each group, as `show` does)");
+                    sortedBy.Add(values);
+                    at = names.Count + sortedBy.Count - 1;
                 }
                 by.Add((at, m.Groups[2].Value == "desc"));
             }
@@ -3012,7 +3051,7 @@ public sealed partial class Workbook
         // nobody wants the days of a log so. With `top`, the largest are asked for. DESIGN.md §11.133.)
         else if (inOrder) by.Add((0, false));
         else by.Add((keyed.Count + largest, true));
-        Value Of((Value[] Keys, Value[] Values) r, int at) => at < keyed.Count ? r.Keys[at] : r.Values[at - keyed.Count];
+        Value Of((Value[] Keys, Value[] Values) r, int at) => at < keyed.Count ? r.Keys[at] : at < names.Count ? r.Values[at - keyed.Count] : sortedBy[at - names.Count][r.Keys];
         int Compare((Value[] Keys, Value[] Values) a, (Value[] Keys, Value[] Values) b)
         {
             foreach (var (at, desc) in by)

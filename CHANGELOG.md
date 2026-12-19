@@ -20,6 +20,10 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **`sort` takes a formula, as `by` does** (DESIGN §11.341): under a table `sort len(内容) desc`, under a pivot
+  `sort count() desc` or `sort 最後 - 最初 desc`, and in a question, of each group or each row. A name is the formula of
+  its column, so `sort n desc` is as it was; a formula a table has a column of is that column. Within an aggregate
+  (`first(… sort 列)`, `cumsum(x sort 月)`) the order is still of a column, and a formula there says to make it one.
 - `[book]` **An end of a pair held against a row is that row** (DESIGN §11.340): `first(沈黙 where 後 = 失敗)` is the
   silence a row ends (it was "cannot compare a date and time with a row", though `後.at` and `後.内容` were its row's).
   A name a row does not have, of a pair or a pivot made of its rows (`失敗.前`), says that table and how to reach it. A

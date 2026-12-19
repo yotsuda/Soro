@@ -389,7 +389,7 @@ table 全体 from app, db.csv as db
 | line | under | meaning |
 |---|---|---|
 | `where CONDITION` | `table B from A`, a table that reads a file, a pivot | only the rows the condition holds for |
-| `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows (a pivot: the order its rows are listed in, shown flat) |
+| `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows (a pivot: the order its rows are listed in, shown flat); a column or a formula (`sort count() desc`) |
 | `top N` | the same | only the first N rows, after `sort` |
 | `where … around MOMENTS within 30s` | the same, a pivot, `mark NAME = TABLE where …` | at the end of the `where` (or alone, `where around …`): of the rows it keeps, those about the moments, as a question asks them. The moments: a row, a time, a column of times (`終わらない.開始`), the rows of a mark by its name (`around 落ち within 2s`), several with commas; `before 10s after 3min` |
 | `join T on A` | `table NAME from TABLE` | each row beside the rows of T that go with it |
@@ -407,8 +407,7 @@ table 全体 from app, db.csv as db
 - Under a table that reads a file: of the file. Its columns are calculated over every row of the
   file, in its order, before; so `where` and `sort` there may use any of them, `next` and `cumsum` too.
 
-**`sort`**: by A's columns or the columns B calculates for each row (not one calculated over the
-rows, as `where`).
+**`sort`**: as `where`, by A's columns and B's, or a formula of them (not one over the rows).
 
 **`top`** of a pivot: what is listed and totaled; a formula over the pivot still has all its rows.
 
@@ -996,10 +995,10 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 **Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `is empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`).
 
 **The order of a question** (`soro_query`, and a quote in a text):
-- `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. `sort NAME desc` after it, by the names of what is shown, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
+- `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. `sort NAME desc` after it, by what is shown or a formula (`sort count() desc`), orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
 - Before `by`, `show` and `where` are either way round (`errors where status = 401 show count() by file`). A `where` after `by` is of the rows too (the answer says it was read so), unless it adds up rows or names what is shown (`where count() > 1`: said, with the `having` to write).
 - A condition of the groups is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`; in the book, the same is a pivot and a table from it with a `where`, as the answer writes them out).
-- A list of rows is put in order by a column or by a name `show` gives a formula (`errors show file, 長 = len(msg) sort 長 desc top 5`).
+- A list of rows is sorted by a column, a name `show` gives, or a formula (`sort len(msg) desc`).
 
 **A cell of a log** shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`内容 has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(内容)`, `shape(内容)`, `body(内容)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
 

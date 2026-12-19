@@ -805,6 +805,9 @@ public static partial class GridEditor
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Find(columnName) is not { } column || t.Shown.Contains(column)) return GridChange.Refuse("");
+        // (What a `sort` works out, `sort: count()`: no line of its own to show it by. DESIGN.md §11.341.)
+        if (columnName.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal))
+            return GridChange.Refuse($"'{columnName}' is what '{t.Name}' is sorted by, worked out for the `sort` line and not shown: to show it, write it as a column, `col NAME = {columnName[Syntax.BookParser.SortedBy.Length..]}`, and sort by that name.");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var shownAgain = new List<LineEdit>();
         // (A column of `hidden col`: the word taken off its line, and named in the `show` too where there is one.)

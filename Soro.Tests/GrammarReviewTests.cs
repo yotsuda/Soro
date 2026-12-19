@@ -297,7 +297,7 @@ public class GrammarReviewTests
         Assert.Matches(@"b\.log[\s\S]*a\.log[\s\S]*c\.log", wb.Query("e show n = count(), slowest = max(ms) by file sort slowest desc"));
         Assert.Matches(@"c\.log[\s\S]*b\.log", wb.Query("e show n = count(), slowest = max(ms) by file sort n, slowest top 2"));
         Assert.DoesNotContain("a.log", wb.Query("e show n = count(), slowest = max(ms) by file sort n, slowest top 2"));
-        Assert.Contains("cannot sort by `ms`: sort names what is shown (file, n, slowest)", wb.Query("e show n = count(), slowest = max(ms) by file sort ms"));
+        Assert.Contains("cannot sort by `ms`: 'ms' is a column of the rows, one in each, and the groups are sorted by what is shown (file, n, slowest) or by a formula of each group: sort max(ms) desc", wb.Query("e show n = count(), slowest = max(ms) by file sort ms"));
         // A count of some of a group's rows.
         Assert.Matches(@"a\.log\s+1\s+2", wb.Query("e show bad = count(where status = 401), n = count() by file sort file"));
     }

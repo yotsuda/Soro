@@ -715,6 +715,10 @@ public sealed class ExprParser
             {
                 _pos++;
                 sort = ExpectName();
+                // (A formula there, `first(t sort len(名前))`, was "expected ')' but found '('". Within an aggregate the
+                // order is of a column of the rows it goes over; a `sort` line and a question take a formula. §11.341.)
+                if (IsSym("(") || Cur.Kind == Tok.Sym && Cur.Text is "+" or "-" or "*" or "/" or "^")
+                    throw new SyntaxException($"within {name.Text}(…), `sort` is by a column of the rows it goes over ({name.Text}(… sort 金額)): a formula is made a column first (`col 長さ = len(名前)` under the table) and sorted by its name. (A `sort` line under a table or a pivot, and a question, take a formula: `sort len(名前) desc`.)");
                 if (IsWord("desc") || IsWord("asc"))
                 {
                     if (name.Text is "first" or "last") throw new SyntaxException(Cur.Text == "asc"
