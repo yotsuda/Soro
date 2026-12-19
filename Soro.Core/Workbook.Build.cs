@@ -2384,8 +2384,13 @@ public sealed partial class Workbook
                 {
                     var values = (k < groups.Sets.Length ? groups.Sets[k] : groups.Across!.Value).Values.Where(v => v is not (EmptyValue or ErrorValue)).ToList();
                     var first = values.Select(v => v is DateTimeValue t ? t.T.Ticks : v is SpanValue sp ? sp.S.Ticks : (long?)null).Where(t => t != null).DefaultIfEmpty().Min();
-                    if (values.FirstOrDefault(v => v is not (DateTimeValue or SpanValue) || ((v is DateTimeValue t ? t.T.Ticks : ((SpanValue)v).S.Ticks) - first!.Value) % by.Ticks != 0) is { } off)
-                        Error("SR241", off is DateTimeValue or SpanValue
+                    bool days = by >= TimeSpan.FromDays(1);
+                    if (values.FirstOrDefault(v => v is not (DateTimeValue or SpanValue) || days && v is DateTimeValue || ((v is DateTimeValue t ? t.T.Ticks : ((SpanValue)v).S.Ticks) - first!.Value) % by.Ticks != 0) is { } off)
+                        // (Days, weeks and months run by their word, as they are cut: `every day`, `every week`, `every
+                        // month`. A length after `every` is of times within a day and of lengths. §11.322.)
+                        Error("SR241", days && off is DateValue or MonthValue or DateTimeValue
+                            ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: days, weeks and months go by their word, `every day` (`{(k < keys.Length ? "rows" : "across")} 日 = 時刻.date every day`), `every week`, `every month`"
+                            : off is DateTimeValue or SpanValue
                             ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(時刻, {length}) every {length}`"
                             : $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(時刻, {length}) every {length}`{(off is NumberValue ? $"; of numbers, a step without a unit, `every 1`" : "")}", d.At, t.Name);
                 }

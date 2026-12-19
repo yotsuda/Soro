@@ -3990,8 +3990,13 @@ public sealed partial class Workbook
         {
             case DateTimeValue t:
                 if (step is not { } s) return Err("SR303", $"a time is {doing} by a length of time, but '{Text(1)}' is {Kind(by)}: {how}({Text(0)}, 5min)");
-                if (s <= TimeSpan.Zero || s > TimeSpan.FromDays(1) || TimeSpan.TicksPerDay % s.Ticks != 0)
-                    return Err("SR303", $"a time is {doing} by a length that a day is a whole number of ({Text(1)} is not): 1min, 5min, 15min, 1h, 6h, 1d. Longer: {Text(0)}.date, .week, .yearMonth");
+                // (A day and longer is a date, a week, a month: `時刻.date`, `.week`, `.yearMonth`. `floor(時刻, 1d)` was a
+                // second way to say `時刻.date`, a time at midnight where the other is a day, and `every 1d` beside
+                // `every day`. One way each: a time is cut by a step within its day. DESIGN.md §11.322.)
+                if (s >= TimeSpan.FromDays(1))
+                    return Err("SR303", $"a time is {doing} by a step shorter than a day ({Text(1)} is not): a day is {Text(0)}.date, a week {Text(0)}.week, a month {Text(0)}.yearMonth (`rows 日 = {Text(0)}.date every day`)");
+                if (s <= TimeSpan.Zero || TimeSpan.TicksPerDay % s.Ticks != 0)
+                    return Err("SR303", $"a time is {doing} by a length that a day is a whole number of ({Text(1)} is not): 1min, 5min, 15min, 1h, 6h, 12h. A day and longer: {Text(0)}.date, .week, .yearMonth");
                 var midnight = t.T.Date;
                 return new DateTimeValue(midnight.AddTicks((long)To((decimal)(t.T - midnight).Ticks / s.Ticks) * s.Ticks));
             case SpanValue length:

@@ -43,6 +43,11 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   were written. A question took it bare as well, and a formula beside it in the same page did not. Bare, it is told
   how to write it. `mark at Agent.log:120` and `from` stay as they are: lines that name files.
   *Questions change*: a place written bare.
+- `[book]` **A day, a week, a month is cut by its word** (DESIGN §11.322): a time is cut by `floor`, `ceil`, `round`
+  to a step shorter than a day (`floor(時刻, 5min)`, `12h`); a day is `時刻.date`, a week `.week`, a month
+  `.yearMonth`, and a pivot runs them `every day`, `every week`, `every month`. `floor(時刻, 1d) every 1d` was the same
+  rows written a second way, as times at midnight. *Books change*: a time cut by a step of a day or more, and `every 1d`
+  of times or days, are refused with the word to write. A length of time is cut by a day as before.
 - `[book]` **A window within an aggregate goes along the rows the aggregate counts** (DESIGN §11.316):
   `median(next(robot.時刻) - robot.時刻 where 失敗)` is the time from one 失敗 to the next, as in a pivot and in a question.
   *Answers change*: it went along every row of the table (from each 失敗 to the next line of any kind). Along every row

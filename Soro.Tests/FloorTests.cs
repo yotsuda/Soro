@@ -30,7 +30,30 @@ public class FloorTests
         Assert.Equal("=> 2026-12-01 10:05:00", Asked(wb, "floor(2026-12-01T10:07:42, 300s)"));
         // A length that a day is no whole number of has no slots that start at each midnight: said, with what to write.
         Assert.Contains("a length that a day is a whole number of", wb.Query("floor(2026-12-01T10:07:42, 7min)"));
-        Assert.Contains(".date, .week, .yearMonth", wb.Query("floor(2026-12-01T10:07:42, 2d)"));
+        Assert.Contains("a step shorter than a day", wb.Query("floor(2026-12-01T10:07:42, 2d)"));
+    }
+
+    // A day and longer is a date, a week, a month (`時刻.date every day`): `floor(時刻, 1d) every 1d` was the same rows
+    // written a second way, as times at midnight. DESIGN.md §11.322.
+    [Fact]
+    public void A_day_is_cut_by_its_date_not_by_a_step_of_a_day()
+    {
+        var wb = Log("");
+        foreach (var step in new[] { "1d", "24h", "1440min", "7d" })
+            Assert.Contains("2026-12-01T10:07:42.date", wb.Query($"floor(2026-12-01T10:07:42, {step})"));
+        Assert.Contains("a step shorter than a day", wb.Query("ceil(2026-12-01T10:07:42, 1d)"));
+        Assert.Equal("=> 2026-12-01 12:00:00", Asked(wb, "floor(2026-12-01T13:07:42, 12h)"));
+        // A length of a day is still a length: lengths are cut by it.
+        Assert.Equal("=> 2d 00:00:00", Asked(wb, "floor(2d + 5h, 1d)"));
+
+        // `every 1d` of days: said with the word, as `.date` cuts them.
+        var dates = Log("pivot 日別 from log\n  rows 日 = 時刻.date every 1d\n  col 件数 = count()\n");
+        var said = dates.Diagnostics.Single(d => d.Code == "SR241").Message;
+        Assert.Contains("every day", said);
+        Assert.DoesNotContain("floor", said);
+        // Of times, a step of a day or longer is no step: the same word.
+        Assert.Contains("every day", Log("pivot 日別 from log\n  rows 日 = 時刻 every 1d\n  col 件数 = count()\n").Diagnostics.Single(d => d.Code == "SR241").Message);
+        NoErrors(Log("pivot 日別 from log\n  rows 日 = 時刻.date every day\n  col 件数 = count()\n"));
     }
 
     [Fact]
