@@ -616,6 +616,8 @@
   - **e2e は回せなかった**: VS Code の更新が今日 11:53 に用意され（`Microsoft VS Code\5333c1dd67`）再起動を待っていて、`tools/Test-Extension.ps1` の VS Code が 30 秒で終了コード 1 で閉じ、ログも結果も残さない。拡張の変更は見張りのパターンの 1 語だけ。**VS Code を再起動して更新が入った後に、e2e を回す**。
   - **見ていないもの**: Security のログ（管理者でないと書き出せない）、数百 MB のログ（全部の事象をメモリに置いてから CSV にする）、macOS・Linux（CI で見える）、VS Code の画面、ランダム編集（増分の作りは触っていない）。実物のログはテストに入れない（機械名・SID）。
   - **コミットは `38a7f3d`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `.evtx` の読み方と手引きが見える。
+  - **その後（利用者が VS Code を閉じて更新が入った後）**: e2e（`-Build`）は全部通った（ALL PASSED）。
+  - **ランダム編集 403〜408 で前からの遅さを見つけた（直していない）**: `samples/tour/trends.soro` の `disk` の 405 番が、13 手目で終わらない（20 分待って止めた）。要る手順は 4 と 13 だけ（`SORO_FUZZ_ONLY=4,13`、`SORO_FUZZ_FROM=405`、フィルタ `FullyQualifiedName~RandomEditTests&DisplayName~trends&DisplayName~disk`）: `sales-2025-2026.csv` の見出しで `region`↔`qty`、`id`↔`product` を入れ替える。すると `pivot byProduct`（`rows product`・`across region`）が 4,604 行 × 530 列 = 240 万セルになり、チャンクごとの組み合わせが `MaxLocalGroups` を越えて小計（`PivotGroups.TotalsNow` が null）が作れず、全セルが `Aggregate` の `pivot.Rows` → `OverRows` → `AggregateOver` の道を 1 つずつ通る（`amount` は全行が誤り）。CLI でも同じ見出しの写しで 3 分を越えた。**`af06c0f`（今日の変更の前）でも同じ所で止まる**ことを確かめた（`git checkout af06c0f -- Soro.Core Soro.Tests` で回して戻した）。**次に見ること**: 空のセルの多い大きなピボットで、小計が作れないときに空のセルを 1 つずつ数えない道（行の側から、行のあるセルだけを数える）か、セルの数の上限（`MaxPivotColumns` は列だけ、セルの数は見ていない）。405 番を飛ばして 406〜411（81 件 × 6 回 × 24 手 = 486 回、Release、23 分）を回し、全部一致した。403・404 は全部の本で一致、405 は `trends` の `disk` 以外は止める前に一致したものだけ。**次は 412 から**。
 
 
 
