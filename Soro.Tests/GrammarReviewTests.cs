@@ -110,7 +110,7 @@ public class GrammarReviewTests
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,code,text\n2027-01-01,500,two\n");
         // In any order; a formula of the source's columns by their names; a source with no line: its column of that
         // name; `: TYPE` on the column's line; a note before or after the lines.
-        string book = "table all from a.csv as a, b.csv as b\n  col time : date\n    of b = at\n    of a = when\n  col level\n    note how bad\n    of a = upper(level)\n    of b = if(code >= 500, \"ERROR\", \"INFO\")\n  col said\n    of a = text + \"!\"\n    of b = text\n  sort time\n";
+        string book = "table all from a.csv as a, b.csv as b\n  col time : date\n    of b = at\n    of a = when\n  col level\n    note \"how bad\"\n    of a = upper(level)\n    of b = if(code >= 500, \"ERROR\", \"INFO\")\n  col said\n    of a = text + \"!\"\n    of b = text\n  sort time\n";
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("all")!;

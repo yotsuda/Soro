@@ -1286,7 +1286,7 @@ public static class Inspector
             string said = Folder(full, null, true, out var draft);
             if (draft == null) return (null, said);
             draft = draft.Replace($"\"{full.Replace('\\', '/')}\"", $"\"{Rel(full)}\"");
-            return ($"book {title}\n\n{draft}".ReplaceLineEndings("\n"), said);
+            return ($"book {Lexer.Literal(title)}\n\n{draft}".ReplaceLineEndings("\n"), said);
         }
         // (A zip, or a folder in one: a folder, as it is described. What a customer sends is one of these: `soro new
         // case.zip` said that nothing in it was read as a table, under the book `soro inspect` gives for it.)
@@ -1296,7 +1296,7 @@ public static class Inspector
             if (draft != null)
             {
                 string shown = Path.Combine([packed.Archive.FullName, .. packed.Inside]).Replace('\\', '/');
-                return ($"book {title}\n\n{draft.Replace($"\"{shown}\"", $"\"{Rel(shown)}\"")}".ReplaceLineEndings("\n"), said);
+                return ($"book {Lexer.Literal(title)}\n\n{draft.Replace($"\"{shown}\"", $"\"{Rel(shown)}\"")}".ReplaceLineEndings("\n"), said);
             }
             if (packed.Inside.Length == 0 || Packed.Files(packed.Archive, packed.Inside).Length != 1) return (null, said);
         }
@@ -1304,7 +1304,7 @@ public static class Inspector
         var lines = of.Split('\n');
         int at = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
         if (at < 0) return (null, of);
-        var text = new StringBuilder($"book {title}\n\n");
+        var text = new StringBuilder($"book {Lexer.Literal(title)}\n\n");
         // (A name of the words of the file's name, as a folder's tables have.)
         var words = Regex.Matches(Path.GetFileNameWithoutExtension(Path.GetFileName(path).Replace("*", " ")), @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value.ToLowerInvariant()).Where(w => w is not ("log" or "logs" or "txt")).Take(2).ToList();
         string name = words.Count > 0 ? string.Join("_", words) : "t";

@@ -41,8 +41,8 @@ does not add up, naming the row and the reason.
 
 ```
 // items.csv: 品目, 役割, 工数, 特価
-book 保守見積
-  note 2027 年度の保守契約
+book "保守見積"
+  note "2027 年度の保守契約"
 
 value 税率 = 10%
 value 予算 = 450万円
@@ -86,7 +86,7 @@ At the left edge:
 
 | line | meaning |
 |---|---|
-| `book TITLE` | the book's title (may be left out); `note TEXT` under it says what it is for |
+| `book "TITLE"` | the title (may be left out); `note "TEXT"` under it: what it is for |
 | `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
 | `table NAME from FILE.csv` | reads a file: 3.1 |
 | `table NAME from FILE.log` with `format "…"` | reads a log written as text: 3.2 |
@@ -136,7 +136,7 @@ Under `table`:
 | `mask COLUMN`, `mask secrets` | kept out of whatever is shown: 3.7 |
 | `stripes blue` | the shade of every other row in the preview (gray, blue, green, orange, violet, off). Under a view too, not a pivot |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
-| `note TEXT` | what the table is; indented under a `col`, what the column is |
+| `note "TEXT"` | what the table is; indented under a `col`, what the column is |
 
 - A column shown or hidden is still calculated with.
 

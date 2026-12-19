@@ -1,5 +1,5 @@
-book How the logs of our payment service are read
-  note Kept for every case: a case's book is `use "reading.soro"`, `folder logs "THE CASE'S LOGS"` and a page.
+book "How the logs of our payment service are read"
+  note `Kept for every case: a case's book is use "reading.soro", folder logs "THE CASE'S LOGS" and a page.`
 
 // The logs of a case are by a name: this book reads its own sample of them, a case's book names its own folder.
 folder logs "sample"

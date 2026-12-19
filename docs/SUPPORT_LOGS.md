@@ -50,7 +50,7 @@ unfamiliar log is first read.
 The book it wrote is short, and is yours to change:
 
 ```
-book case-12345
+book "case-12345"
 
 mask secrets
 // some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were

@@ -201,7 +201,7 @@ public class CompletionAuditTests
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
         var uri = UriOf(Path.Combine(Dir(), "book.soro"));
         // (The first says no kind: bars. DESIGN.md §11.96.)
-        string text = Head + "chart first from byKind\n  note what it is\n  y all\nchart second from byKind\n  kind line\n  y all\n  x kind\n";
+        string text = Head + "chart first from byKind\n  note \"what it is\"\n  y all\nchart second from byKind\n  kind line\n  y all\n  x kind\n";
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
         int at = Head.Split('\n').Length - 1;
         var turned = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "first", kind = "line" });
@@ -253,7 +253,7 @@ public class CompletionAuditTests
     [Fact]
     public async Task The_colors_and_the_style_of_charts_are_the_books_or_a_charts_own_and_are_written_where_they_are_said()
     {
-        string book = "book Looks\ncolors ocean\n\n" + Head + "chart first from byKind\n  kind bar\n  y all\nchart second from byKind\n  kind pie\n  y all\n  style soft\n";
+        string book = "book \"Looks\"\ncolors ocean\n\n" + Head + "chart first from byKind\n  kind bar\n  y all\nchart second from byKind\n  kind pie\n  y all\n  style soft\n";
         var dir = Dir();
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);

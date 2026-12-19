@@ -28,6 +28,13 @@ interface BookText { text: string; line: number; shown?: string | null; html?: s
 
 // The HTML of each text that was made, by the text: a book is sent again at every key, and its texts are mostly the same.
 // Only what the books shown now have is kept (forgetTexts): a text typed on leaves one behind at every key.
+// A text as the book writes it in quotes (`book "…"`, `note "…"`): in backquotes where it holds a quote, a backquote in
+// it written twice (as Lexer.Literal of the server). DESIGN.md §11.344.
+function quoted(text: string): string {
+    return text.includes('"') ? '`' + text.replace(/`/g, '``') + '`' : '"' + text + '"';
+}
+
+
 const textHtml = new Map<string, string>();
 
 /** Each text of a book (its own, its tables', its charts', its pages'), as it is shown: with what it quotes put in. */
@@ -686,7 +693,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                     const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
                     const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
                     const names = chosen.header ? '' : `  names ${chosen.widths.map((_, i) => 'c' + (i + 1)).join(', ')}\n`;
-                    const target = writeNew(bookNames(dir, base), `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`);
+                    const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`);
                     await placeBook(vscode.Uri.file(target), picked);
                     return { message: '', bad: false };
                 }
@@ -697,7 +704,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             // and what was said of the file.
             const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
             const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
-            const target = writeNew(bookNames(dir, base), `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`);
+            const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`);
             await placeBook(vscode.Uri.file(target), picked);
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;

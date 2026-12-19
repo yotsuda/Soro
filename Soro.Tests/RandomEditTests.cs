@@ -895,7 +895,7 @@ public class RandomEditTests
     static class ManyRows
     {
         public const string Book = """
-            book Many rows
+            book "Many rows"
 
             md
               **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all; the dearest {{ max(items.price) }}.

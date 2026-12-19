@@ -48,7 +48,7 @@ The longest silences (1 of 1):
 Soro が書いた本は短く、自由に書き換えられます。
 
 ```
-book case-12345
+book "case-12345"
 
 mask secrets
 // some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were

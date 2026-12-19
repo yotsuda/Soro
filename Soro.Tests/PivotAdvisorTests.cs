@@ -37,7 +37,7 @@ public class PivotAdvisorTests
         var (book, wb) = Advise(csv);
         var lines = book.Replace("\r\n", "\n").Split('\n');
         Assert.DoesNotContain(lines, l => l.StartsWith("//"));
-        Assert.Equal(["book sales", "", "md"], lines[..3]);
+        Assert.Equal(["book \"sales\"", "", "md"], lines[..3]);
         Assert.Contains("amount comes to **{{ sum(data.amount) }}** in {{ count(data.id) }} rows.", book);
         Assert.Contains("in 120 rows.", wb.Embed(TextOf(book)));
         // The pivot drawn; the months as a line; the rows by the column of fewest names left (kind).

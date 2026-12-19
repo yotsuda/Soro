@@ -14,16 +14,16 @@ public class ReviewOf20261218Tests
     {
         var dir = TestDirs.New();
         var path = Path.Combine(dir, "case.soro");
-        Assert.True(BookWriter.WriteNew(path, "book case\r\n\r\nvalue a = 1\r\n"));
-        Assert.Equal("book case\n\nvalue a = 1\n", File.ReadAllText(path));
+        Assert.True(BookWriter.WriteNew(path, "book \"case\"\r\n\r\nvalue a = 1\r\n"));
+        Assert.Equal("book \"case\"\n\nvalue a = 1\n", File.ReadAllText(path));
         // (What came to be there meanwhile, another program's, another window's: not written over, and nothing left beside it.)
         File.WriteAllText(path, "theirs");
-        Assert.False(BookWriter.WriteNew(path, "book mine\n"));
+        Assert.False(BookWriter.WriteNew(path, "book \"mine\"\n"));
         Assert.Equal("theirs", File.ReadAllText(path));
         Assert.Equal(["case.soro"], Directory.GetFiles(dir).Select(Path.GetFileName));
         // (A folder of the name is taken too.)
         Directory.CreateDirectory(Path.Combine(dir, "logs.soro"));
-        Assert.False(BookWriter.WriteNew(Path.Combine(dir, "logs.soro"), "book logs\n"));
+        Assert.False(BookWriter.WriteNew(Path.Combine(dir, "logs.soro"), "book \"logs\"\n"));
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 // The log of a robot (lines of JSON) read as a table: what went wrong, when, and how long it took.
-book Robot log
+book "Robot log"
 
 md
   # The run of 2026-11-07

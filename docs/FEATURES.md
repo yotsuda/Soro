@@ -70,8 +70,8 @@ A book sits beside CSV files. The CSV files stay plain data that any tool reads;
 what the data means and what must hold.
 
 ```
-book 保守見積
-  note 2027 年度の保守契約
+book "保守見積"
+  note "2027 年度の保守契約"
 
 value 税率 = 10%
 value 予算 = 450万円

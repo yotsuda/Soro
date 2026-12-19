@@ -15,7 +15,7 @@ public class TextTests
     }
 
     const string Book = """
-        book Costs
+        book "Costs"
 
         md
           # Costs of the month
@@ -75,7 +75,7 @@ public class TextTests
         Assert.Equal("One row a purchase.\n\n- `amount` is in 円\n  - with tax", model.Tables.Single(t => t.Name == "items").Texts!.Single().Text);
         Assert.Equal("As bars.", model.Charts.Single().Texts!.Single().Text);
         var report = TextReport.Render(wb).Replace("\r\n", "\n");
-        Assert.Contains("book Costs\n  | # Costs of the month\n  | What was *spent*. // not a comment here\n", report);
+        Assert.Contains("book \"Costs\"\n  | # Costs of the month\n  | What was *spent*. // not a comment here\n", report);
         Assert.Contains("\n  | One row a purchase.\n  |\n  | - `amount` is in 円\n  |   - with tax\n", report);
     }
 
@@ -86,7 +86,7 @@ public class TextTests
     [InlineData("value x = 1\n  md\n    text\n", "SR112", "the line above takes nothing under it")]
     // (One way: a text of the book is at the margin. Indented under `book` it was the book's too, and a `colors` line put
     // between them made it a text under nothing.)
-    [InlineData("book Sales\n  md\n    text\n", "SR112", "a text of the book is written at the margin, not under `book`")]
+    [InlineData("book \"Sales\"\n  md\n    text\n", "SR112", "a text of the book is written at the margin, not under `book`")]
     // (A text named is a page: one word for a tab of text, as for a tab of rows.)
     [InlineData("md 所見\n  text\n", "SR110", "a tab of text alone is a page: page 所見")]
     [InlineData("table t from data.csv\n  md 所見\n    text\n", "SR110", "a page is written at the margin, page NAME")]

@@ -210,12 +210,12 @@ public class GridEditorTests
     {
         var dir = TestDirs.New();
         string path = Path.Combine(dir, "book.soro"), csv = Path.Combine(dir, "prices.csv");
-        string book = "book b\n";
+        string book = "book \"b\"\n";
         // Its name: a line of the book, and an empty file beside it.
         var (made, create) = GridEditor.NewTable(new Workbook(book, dir), path, book, "prices");
         Assert.Equal(csv, create);
         book = Applied(book, Assert.Single(made.Edits));
-        Assert.Equal("book b\n\ntable prices from prices.csv\n", book);
+        Assert.Equal("book \"b\"\n\ntable prices from prices.csv\n", book);
         File.WriteAllText(csv, "");
         var wb = new Workbook(book, dir);
         // (An empty file is a table not begun: said, and no error.)
@@ -241,7 +241,7 @@ public class GridEditorTests
         // A calculated column: NAME = FORMULA, a line of the book.
         wb = new Workbook(book, dir);
         book = Applied(book, Assert.Single(GridEditor.AddColumn(wb, path, book, wb.FindTable("prices")!, "double = item").Edits));
-        Assert.Equal("book b\n\ntable prices from prices.csv\n  col double = item\n", book);
+        Assert.Equal("book \"b\"\n\ntable prices from prices.csv\n  col double = item\n", book);
 
         // What cannot be: a name that is taken, a name that is none, a file there already (it is read, not made).
         wb = new Workbook(book, dir);

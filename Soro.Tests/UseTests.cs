@@ -18,7 +18,7 @@ public class UseTests
         var @case = Directory.CreateDirectory(Path.Combine(dir, "cases", "c1")).FullName;
         File.WriteAllText(Path.Combine(common, "prices.csv"), "item,price\napple,100\npear,150\n");
         File.WriteAllText(Path.Combine(common, "shop.soro"), """
-            book Shop
+            book "Shop"
             folder orders "sample"
 
             table prices from prices.csv

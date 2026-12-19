@@ -51,7 +51,7 @@ public static class TextReport
         var sb = new StringBuilder();
         // (`brief`: the lines of the pages that are new, and the findings; the rest is worked out and not said.)
         var rest = brief ? new StringBuilder() : sb;
-        if (wb.Decl.Title != null) rest.AppendLine($"book {wb.Decl.Title}");
+        if (wb.Decl.Title != null) rest.AppendLine($"book {Soro.Syntax.Lexer.Literal(wb.Decl.Title)}");
         Texts(rest, wb, wb.Decl.Texts);
 
         var values = wb.Values.ToList();

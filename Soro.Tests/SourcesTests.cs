@@ -144,7 +144,7 @@ public class SourcesTests
         // A source added later needs no line; a line under it is for one that says it another way.
         Assert.Equal(["1|x|10", "3|y|20"], Of("  col 版?\n", "a.csv as a, c.csv as c"));
         Assert.Equal(["2|t", "1|x", "3|y"], Of("  col 版?\n    of b = 題\n"));
-        Assert.Equal(["2|", "1|x", "3|Y"], Of("  col 版?\n    note 版の番号\n    of c = upper(版)\n"));
+        Assert.Equal(["2|", "1|x", "3|Y"], Of("  col 版?\n    note \"版の番号\"\n    of c = upper(版)\n"));
         // With a type, and with a formula of the column: of the sources that have it.
         Assert.Equal(["2|", "1|10円", "3|20円"], Of("  col 額? : 円\n").Select(r => r.Replace(" ", "")));
         Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版)\n"));

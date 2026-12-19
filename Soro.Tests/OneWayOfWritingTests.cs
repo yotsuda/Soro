@@ -236,7 +236,7 @@ public class OneWayOfWritingTests
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,msg\n2026-12-01 10:00:05,y\n");
         File.WriteAllText(Path.Combine(dir, "note.csv"), "at,msg\n2026-12-01 10:00:09,z\n");
         const string head = "table all from a.csv as a, b.csv as b, note.csv as note\n";
-        var wb = new Workbook(head + "  col 時刻\n    of a = t\n    of b, note = at\n  col 内容\n    note what each said\n    of a = m\n    of b, note = msg\n  sort 時刻\n", dir);
+        var wb = new Workbook(head + "  col 時刻\n    of a = t\n    of b, note = at\n  col 内容\n    note \"what each said\"\n    of a = m\n    of b, note = msg\n  sort 時刻\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(3, wb.FindTable("all")!.RowCount);
         Assert.Equal("z", Assert.IsType<TextValue>(wb.Evaluate("last(all).内容")).S);

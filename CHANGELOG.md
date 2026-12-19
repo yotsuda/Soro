@@ -17,9 +17,23 @@ that took rows times rows made fast.
 refused with the one to write in its place: the row that asks an aggregate is `this`, a row by a name is a `mark`, a mark
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
 takes the zone written after it, a text with a quote in it stands between backquotes, a column of one source of several
-begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
+begins with `of`, whether a cell holds nothing is asked with `is empty`, and `note` and `book` take their words in quotes. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **A word that says something in words takes it in quotes** (DESIGN §11.344): `book "保守見積"`, `note "…"`
+  (under a table, a pivot, a pair, a compare, a view, a chart, a fit, a column and `book`), as `title "…"` did. A `note`
+  or `book` unquoted is no longer read: it is refused with the quoted line. A line of a text under `md` written not deep
+  enough that begins with `note` was read as the table's note, with nothing said; now no line of a text can be one.
+- `[book]` **`min(at)` and `max(at)` are refused** (DESIGN §11.343): a place is a text, and the least of them is the
+  first in the order of letters (`…log:1000` before `…log:991`, one file before another by its name), not the first row.
+  The place of the first and the last row in the order of the table is `first(at)`, `last(at)`.
+- `[book]` **`{{ check NAME label }}`** in a page (DESIGN §11.343): the check's label and its sign, where the sentence is
+  the claim itself (`StandaloneUpdate のどの実行も… ✓`).
+- `[finding]` **SR297** (DESIGN §11.343): the rows of a pivot named as another column of its source (`rows 日 =
+  時刻.date` where the table has `日` of its own): within an aggregate of the pivot the name is that column, out of one
+  the row's value.
+- `[tool]` **inspect** (DESIGN §11.343): a pattern of files whose marks of how grave a line is differ is one kind, as a
+  folder said; a draft writes the `filename` the names of its files say (`{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_…`).
 - `[book]` **`sort` takes a formula, as `by` does** (DESIGN §11.341): under a table `sort len(内容) desc`, under a pivot
   `sort count() desc` or `sort 最後 - 最初 desc`, and in a question, of each group or each row. A name is the formula of
   its column, so `sort n desc` is as it was; a formula a table has a column of is that column. Within an aggregate too

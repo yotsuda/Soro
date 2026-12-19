@@ -78,6 +78,19 @@ public static partial class BookParser
 
     // A piece of a line that is one text, `format "…"`, `folder "…"`: what it says; null where it is no text. One that
     // cannot be read (a quote written twice inside quotes) is said, with how it is written. DESIGN.md §11.301.
+    // What a word that says something in words takes: a text in quotes, `note "…"`, `book "…"`, `title "…"`. Unquoted,
+    // the rest of a line was taken as it stood, and a line of a text under `md` written not deep enough, `note これは…`,
+    // was read as the table's note, with nothing said: every word that takes words takes them quoted, and a line of a
+    // text can be none of them. DESIGN.md §11.344.
+    internal static string Said(string keyword, string rest)
+    {
+        string said = rest.Trim();
+        if (said.Trim('"', '`').Trim().Length == 0) throw new SyntaxException($"write: {keyword} \"WHAT IT SAYS\"");
+        if (said[0] is not ('"' or '`'))
+            throw new SyntaxException($"write what it says in quotes: {keyword} {Lexer.Literal(said)}");
+        return TextOf(said) ?? throw new SyntaxException($"write what it says in quotes: {keyword} {Lexer.Literal(said.Trim('"'))}");
+    }
+
     static string? TextOf(string piece)
     {
         var text = Lexer.WholeText(piece, out var wrong);
@@ -795,7 +808,7 @@ public static partial class BookParser
                 else if (_current is BookDecl)
                 {
                     if (keyword != "note") throw new SyntaxException($"unknown keyword '{keyword}' under book (only: note)");
-                    book.Note = rest;
+                    book.Note = Said(keyword, rest);
                 }
                 else if (_current is TableDecl table)
                 {
@@ -811,7 +824,7 @@ public static partial class BookParser
                             view.Across = RequireColumn(rest);
                             break;
                         case "show": view.Show.AddRange(Names(rest)); break;
-                        case "note": view.Note = rest; break;
+                        case "note": view.Note = Said(keyword, rest); break;
                         case "stripes":
                             if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
                             view.Stripes = rest.Trim();
@@ -839,7 +852,7 @@ public static partial class BookParser
                             chart.Kind = rest.Trim();
                             chart.KindAt = s;
                             break;
-                        case "note": chart.Note = rest; break;
+                        case "note": chart.Note = Said(keyword, rest); break;
                         // (Under a scatter: columns drawn as a line through the points. They are drawn, so they are of `y` too.)
                         case "line":
                             if (rest.Trim().Length == 0) throw new SyntaxException("write: line COLUMN, … (the columns a scatter draws as a line through its points; the kind of a chart of lines is `kind line`)");
@@ -854,9 +867,7 @@ public static partial class BookParser
                         // bare it was read too, the quotes of one way the text of the other. DESIGN.md §11.285.)
                         case "title" or "xlabel" or "ylabel":
                         {
-                            string said = rest.Trim();
-                            if (said.Trim('"', '`').Trim().Length == 0) throw new SyntaxException($"write: {keyword} \"WHAT IT SAYS\"");
-                            said = TextOf(said) ?? throw new SyntaxException($"write what it says in quotes: {keyword} {Lexer.Literal(said.Trim('"'))}");
+                            string said = Said(keyword, rest);
                             if (keyword == "title") chart.Title = said; else if (keyword == "xlabel") chart.XLabel = said; else chart.YLabel = said;
                             break;
                         }
@@ -943,7 +954,7 @@ public static partial class BookParser
                             fit.Origin = true;
                             break;
                         case "by": fit.By.AddRange(Names(rest)); break;
-                        case "note": fit.Note = rest; break;
+                        case "note": fit.Note = Said(keyword, rest); break;
                         default: throw new SyntaxException($"unknown keyword '{keyword}' under fit ({string.Join(", ", FitWords)})");
                     }
                 }
@@ -1053,7 +1064,8 @@ public static partial class BookParser
             switch (keyword)
             {
                 case "book":
-                    book.Title = rest;
+                    // (`book` alone, its note under it: no title.)
+                    book.Title = rest.Trim().Length == 0 ? rest : Said(keyword, rest);
                     return book;
 
                 // `use "共通/uipath.soro"`: the tables, values, checks… of another book, as if written here (read where the
@@ -1940,13 +1952,13 @@ public static partial class BookParser
                     {
                         var col = _lastCol;
                         string said = Words(col.At.Text).After;
-                        var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, rest));
+                        var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, Said(keyword, rest)));
                         // (Said in each source on lines of its own, before or after the note: those kept.)
                         var placed = _bySourceAt == col.At ? BySource(table, noted) : Sourced(table, noted);
                         table.Cols[table.Cols.FindLastIndex(c => c.At == col.At)] = placed;
                         return noted;
                     }
-                    table.Note = rest;
+                    table.Note = Said(keyword, rest);
                     return null;
 
                 case "-":

@@ -1,6 +1,6 @@
 // 表を結ぶ見本（join）。数字は架空。
-book 注文の明細
-  note 注文に、顧客と商品を結ぶ
+book "注文の明細"
+  note "注文に、顧客と商品を結ぶ"
 
 table 注文 from orders.csv
   key 番号

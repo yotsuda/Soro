@@ -26,7 +26,7 @@ public class EditsOfEachKindTests
         """;
 
     const string Book = """
-        book Items
+        book "Items"
 
         md
           **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all, the dearest {{ max(items.price) }}.
@@ -650,7 +650,7 @@ public class EditsOfEachKindTests
             .Book("  mask price\n", "  mask secrets\n")
             .File("items.csv", ",x\n", ",password=hunter2secret\n")
             .Book("  mask secrets\n", "")
-            .Book("book Items\n", "book Items\nmask secrets\n")
+            .Book("book \"Items\"\n", "book \"Items\"\nmask secrets\n")
             .Back();
 
     [Theory, MemberData(nameof(Hows))]
@@ -659,7 +659,7 @@ public class EditsOfEachKindTests
         var edited = Start(how);
         static string Drawn(Workbook wb) => string.Join("; ", wb.Charts.Select(c => $"{string.Join(",", c.Categories)} | {string.Join(" / ", c.Series.Select(s => $"{s.Name}={string.Join(",", s.Values)}"))}"));
         string numbers = Drawn(edited.Now);
-        foreach (var (was, now) in new[] { ("  kind line\n", "  kind bar\n"), ("  kind bar\n", "  kind bar\n  note what was sold\n"), ("  kind bar\n", "  kind area\n") })
+        foreach (var (was, now) in new[] { ("  kind line\n", "  kind bar\n"), ("  kind bar\n", "  kind bar\n  note \"what was sold\"\n"), ("  kind bar\n", "  kind area\n") })
         {
             edited.Book(was, now);
             Assert.Equal(numbers, Drawn(edited.Now));

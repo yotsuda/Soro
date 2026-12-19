@@ -51,7 +51,7 @@ public class SupportCaseTests
         Assert.Contains("    of application = level(レベル)\n", text);
         Assert.Contains("    of application = メッセージ\n", text);
         // (A token is in the agent's log: the book to start from hides it.)
-        Assert.StartsWith("book case-12345\n\nmask secrets\n", text);
+        Assert.StartsWith("book \"case-12345\"\n\nmask secrets\n", text);
 
         File.WriteAllText(book, text);
         var wb = Workbook.Load(book);

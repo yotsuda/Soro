@@ -57,7 +57,7 @@ public static class PivotAdvisor
             string data = Lexer.IsName(own) && !header.Contains(own) ? own : Say("data", "データ");
             for (int n = 2; header.Contains(data); n++) data = Say("data", "データ") + n;
             var plain = new StringBuilder();
-            plain.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
+            plain.AppendLine($"book {Lexer.Literal(System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' '))}");
             plain.AppendLine();
             plain.AppendLine("md");
             var text = new StringBuilder();
@@ -156,7 +156,7 @@ public static class PivotAdvisor
         string summed = measure == null ? "" : measure.Empty > 0 ? $"{measure.Name} ?? 0" : measure.Name;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
+        sb.AppendLine($"book {Lexer.Literal(System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' '))}");
         sb.AppendLine();
         // What the book holds, said where it is read (the preview shows the text first): what each part is, the figure the
         // file comes to, and how to change it. Short: it is read once, and then deleted or written over.

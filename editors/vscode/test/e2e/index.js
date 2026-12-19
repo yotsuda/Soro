@@ -876,7 +876,7 @@ async function run(clipboardWorks) {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-text-'));
         fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
         fs.writeFileSync(path.join(place, 'costs.soro'),
-            'book Costs\n\nmd\n  # Costs of the month\n  What was *spent*. <script>no</script>\n\ntable items from data.csv\n  md\n    One row a purchase: see [the rules](https://example.com/rules).\n  key id\n');
+            'book "Costs"\n\nmd\n  # Costs of the month\n  What was *spent*. <script>no</script>\n\ntable items from data.csv\n  md\n    One row a purchase: see [the rules](https://example.com/rules).\n  key id\n');
         const textDoc = await vscode.workspace.openTextDocument(path.join(place, 'costs.soro'));
         await vscode.window.showTextDocument(textDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
@@ -1337,7 +1337,7 @@ async function run(clipboardWorks) {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(scratch, 'soro-e2e-far-'));
         fs.writeFileSync(path.join(far, 'n.csv'), 'id,n\na,1\nb,2\n');
-        fs.writeFileSync(path.join(far, 'far.soro'), 'book far\n\ntable t from n.csv\n  key id\n  col n : int\n\ncheck sum(t.n) = 3\n');
+        fs.writeFileSync(path.join(far, 'far.soro'), 'book "far"\n\ntable t from n.csv\n  key id\n  col n : int\n\ncheck sum(t.n) = 3\n');
         const farDoc = await vscode.workspace.openTextDocument(path.join(far, 'far.soro'));
         await vscode.window.showTextDocument(farDoc, vscode.ViewColumn.One);
         const errors = () => vscode.languages.getDiagnostics(farDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error);
@@ -1369,14 +1369,14 @@ async function run(clipboardWorks) {
         fs.writeFileSync(logPath, '10:00:00.0000 Info {"message":"one"}\n10:00:01.0000 Info {"message":"two"}\n');
         const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
         assert.ok(plain && !plain.bad && /no pivot/.test(plain.message), JSON.stringify(plain));
-        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book newbook_Execution\n\nmd\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from newbook_Execution\.log\n$/);
+        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nmd\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from newbook_Execution\.log\n$/);
         // A text of columns at fixed places (no commas, no tabs): the reader says where the columns are (here it is handed
         // over, as the page that asks would say it), and the book says the widths and reads the file by them.
         const fixedPath = path.join(dir, 'stock.txt');
         fs.writeFileSync(fixedPath, '品番    品名            数量\n------  --------------  ----\nA-1001  ボールペン 黒   1200\nB-2001  コピー用紙 A4     85\n');
         const cut = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(fixedPath), { widths: [8, 16, 4], header: true });
         assert.ok(cut && !cut.bad);
-        assert.strictEqual(fs.readFileSync(path.join(dir, 'stock.soro'), 'utf8'), 'book stock\n\ntable stock from stock.txt\n  widths 8, 16, 4\n');
+        assert.strictEqual(fs.readFileSync(path.join(dir, 'stock.soro'), 'utf8'), 'book "stock"\n\ntable stock from stock.txt\n  widths 8, 16, 4\n');
         const stockUri = vscode.Uri.file(path.join(dir, 'stock.soro')).toString();
         const shown = await until('the preview of the book of the text', () => api.preview(stockUri));
         const rows = await until('the rows of the text', async () => { const answer = await shown.rows(0, 10, 'stock'); return answer && answer.rows.length === 2 ? answer.rows : null; });
@@ -1397,7 +1397,7 @@ async function run(clipboardWorks) {
         const made = path.join(place, 'case-1.soro');
         await until('the new book beside the folder', () => fs.existsSync(made));
         const text = fs.readFileSync(made, 'utf8');
-        assert.match(text, /^book case-1\n\nfolder "case-1"\n/);
+        assert.match(text, /^book "case-1"\n\nfolder "case-1"\n/);
         assert.match(text, /\ntable 全体 from app, db\n/);
         assert.deepStrictEqual(fs.readdirSync(logs).sort(), ['app.log', 'db.csv'], 'nothing is written in the folder');
         assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
@@ -1413,7 +1413,7 @@ async function run(clipboardWorks) {
         assert.ok(zipped && !zipped.bad, JSON.stringify(zipped));
         const ofZip = path.join(place, 'case-2.soro');
         await until('the new book beside the zip', () => fs.existsSync(ofZip));
-        assert.match(fs.readFileSync(ofZip, 'utf8'), /^book case-2\n\nfolder "case-2\.zip"\n/);
+        assert.match(fs.readFileSync(ofZip, 'utf8'), /^book "case-2"\n\nfolder "case-2\.zip"\n/);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
@@ -1479,7 +1479,7 @@ async function run(clipboardWorks) {
         fs.writeFileSync(path.join(shop, 'b.csv'), 'k,w\nx,3\n');
         fs.writeFileSync(path.join(shop, 'c-1.csv'), 'k,u\nx,5\n');
         fs.writeFileSync(path.join(shop, 'c-2.csv'), 'k,u\ny,6\n');
-        fs.writeFileSync(path.join(shop, 'two.soro'), 'book two\n\ntable a from a.csv\n\ntable b from b.csv\n\ntable c from c-*.csv\n');
+        fs.writeFileSync(path.join(shop, 'two.soro'), 'book "two"\n\ntable a from a.csv\n\ntable b from b.csv\n\ntable c from c-*.csv\n');
         const two = vscode.Uri.file(path.join(shop, 'two.soro')), a = vscode.Uri.file(path.join(shop, 'a.csv')), b = vscode.Uri.file(path.join(shop, 'b.csv'));
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });

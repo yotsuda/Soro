@@ -156,7 +156,7 @@ try
         {
             if (given.Count > 1) { Console.Error.WriteLine($"Not written: {target} is there, and a book is never written over. Name another."); return 1; }
             for (int n = 2; !BookWriter.NothingAt(target); n++) target = Path.Combine(stemDir, $"{stemOf}-{n}.soro");
-            text = $"book {Path.GetFileNameWithoutExtension(target)}" + text[text.IndexOf('\n')..];
+            text = $"book {Soro.Syntax.Lexer.Literal(Path.GetFileNameWithoutExtension(target))}" + text[text.IndexOf('\n')..];
         }
         var made = Workbook.Load(target);
         Console.WriteLine($"{target}: {made.Tables.Count} {(made.Tables.Count == 1 ? "table" : "tables")}. Change the names in it as you like; soro check \"{target}\" calculates it again.");

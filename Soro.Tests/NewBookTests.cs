@@ -26,7 +26,7 @@ public class NewBookTests
 
         var (text, said) = Inspector.NewBook(logs, book);
         Assert.NotNull(text);
-        Assert.StartsWith("book logs\n", text);
+        Assert.StartsWith("book \"logs\"\n", text);
         // (Named from the book, not from the machine it was made on: the book goes on reading the folder beside it.)
         Assert.Contains("folder \"logs\"\n", text);
         Assert.DoesNotContain(dir.Replace('\\', '/'), text);

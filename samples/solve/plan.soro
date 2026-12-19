@@ -1,7 +1,7 @@
 // 見積もりの工数の配分を、Soro に解かせる。`solve` のブロックは「何を、どんな条件で求めるか」の記録で、
 // 本を計算しても解かれない。解くのは操作（`soro solve`、MCP の soro_solve、エディタの CodeLens「Solve」）で、
 // 見つかった数が `value` の行に書き込まれる。
-book 工数の配分
+book "工数の配分"
 
 value 設計工数 = 10人日
 value 実装工数 = 20人日

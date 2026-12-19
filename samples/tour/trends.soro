@@ -1,4 +1,4 @@
-book Sales 2025–2026
+book "Sales 2025–2026"
 
 md
   Two years of orders in four regions: **{{ sum(orders.amount) }}** in all,

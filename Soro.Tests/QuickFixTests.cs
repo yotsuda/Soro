@@ -125,7 +125,7 @@ public class QuickFixTests
     }
 
     [Theory]
-    [InlineData("book Sales\n  md\n    text\n\n      code\n", "book Sales\nmd\n  text\n\n    code\n")]
+    [InlineData("book \"Sales\"\n  md\n    text\n\n      code\n", "book \"Sales\"\nmd\n  text\n\n    code\n")]
     [InlineData("value a = 1\n  md\n    text\n", "value a = 1\nmd\n  text\n")]
     public void A_text_indented_under_what_takes_it_not_is_offered_the_margin(string book, string moved)
     {

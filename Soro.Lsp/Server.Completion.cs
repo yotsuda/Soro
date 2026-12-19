@@ -309,6 +309,8 @@ public sealed partial class Server
         return null;
     }
 
+    // The words whose line says something in words, in quotes: `note "…"`, `book "…"`, `title "…"` (BookParser.Said).
+    static readonly HashSet<string> TakesWords = ["note", "book", "title", "xlabel", "ylabel"];
     static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y", "except", "same", "given"];
 
     /// <summary>
@@ -453,8 +455,10 @@ public sealed partial class Server
             // A word that takes columns: once it is in, the list of the columns is asked for.
             command = again ? new { title = "", command = "editor.action.triggerSuggest" } : null,
         };
+        // (A word that takes words, `note "…"`: the quotes put in with it, the cursor between them. §11.344.)
         IEnumerable<object> Words((string Word, string For)[] words) =>
-            words.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "stripes", i));
+            words.Select((w, i) => TakesWords.Contains(w.Word) ? Item(w.Word, 14, w.For, w.Word + " \"$1\"", order: i, pattern: true)
+                : Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "stripes", i));
         // The first value a column holds (of its first rows): what it is like, shown beside its name.
         Value? Sample(TableData? of, Column c)
         {

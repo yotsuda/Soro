@@ -1,4 +1,4 @@
-book Payments slowed down at 09:58
+book "Payments slowed down at 09:58"
 
 md
   Three logs of one minute, side by side by time: the application, the web server and the database.

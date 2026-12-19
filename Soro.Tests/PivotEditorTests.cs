@@ -19,7 +19,7 @@ public class PivotEditorTests
           col total = sum(amount)
           col share = total / sum(data.amount) : %
           total cell, total
-          note by region
+          note "by region"
 
         check sum(summary.total) = sum(data.amount)
         value n = count(data.day)
@@ -90,7 +90,7 @@ public class PivotEditorTests
     public void Other_columns_down_and_another_across_are_written_into_its_lines_and_the_rest_stays()
     {
         var (text, wb) = After(["owner", "region"], "month", null, null);
-        Assert.Equal("pivot summary from data\n  rows owner, region\n  across month\n  cell sum(amount)\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total cell, total\n  note by region", Pivot(text));
+        Assert.Equal("pivot summary from data\n  rows owner, region\n  across month\n  cell sum(amount)\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total cell, total\n  note \"by region\"", Pivot(text));
         Assert.Equal(4, wb.FindTable("summary")!.RowCount);
         // The lines around the pivot are as they were.
         Assert.StartsWith("// sales\ntable data from sales.csv\n  col month = day.yearMonth\n\npivot summary", text);
@@ -105,7 +105,7 @@ public class PivotEditorTests
     {
         // A sum of another column: `cost` has an empty cell, which the formula says counts as nothing.
         var (text, wb) = After(["region"], "month", "sum", "cost");
-        Assert.Equal("pivot summary from data\n  rows region\n  across month\n  cell sum(cost ?? 0)\n  col total = sum(cost ?? 0)\n  col share = total / sum(data.amount) : %\n  total cell, total\n  note by region", Pivot(text));
+        Assert.Equal("pivot summary from data\n  rows region\n  across month\n  cell sum(cost ?? 0)\n  col total = sum(cost ?? 0)\n  col share = total / sum(data.amount) : %\n  total cell, total\n  note \"by region\"", Pivot(text));
         Assert.Contains("\ncheck sum(summary.total) = sum(data.cost ?? 0)\n", text);
         Assert.EndsWith("=> 600", wb.Query("sum(summary.total)"));
 
@@ -123,7 +123,7 @@ public class PivotEditorTests
     public void Without_a_column_across_the_cell_goes_and_one_column_says_what_is_calculated()
     {
         var (text, wb) = After(["region"], null, null, null);
-        Assert.Equal("pivot summary from data\n  rows region\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total total\n  note by region", Pivot(text));
+        Assert.Equal("pivot summary from data\n  rows region\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total total\n  note \"by region\"", Pivot(text));
         Assert.Equal(3, wb.FindTable("summary")!.Columns.Count);
 
         // And back: a column across again, with the cell that says the same as the column did.

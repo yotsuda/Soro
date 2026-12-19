@@ -11,7 +11,7 @@ namespace Soro.Tests;
 public class BookTreeTests
 {
     const string Book = """
-        book Costs
+        book "Costs"
 
         md
           # Costs of the month
@@ -118,7 +118,7 @@ public class BookTreeTests
     [InlineData("a line in a text", "What was *spent*.", "What was *spent*.\nAnd more.\n")]
     [InlineData("a line in a table's text", "  One row a purchase.", "  One row a purchase.\n  Two lines now.")]
     [InlineData("a row marked", "mark at data.csv:2", "mark at data.csv:2, data.csv:3")]
-    [InlineData("a row marked at the top", "book Costs", "mark at data.csv:3\nbook Costs")]
+    [InlineData("a row marked at the top", "book \"Costs\"", "mark at data.csv:3\nbook \"Costs\"")]
     [InlineData("a check less", "  check amount > 0\n", "")]
     public void A_book_whose_text_changed_only_in_what_nothing_calculates_calculates_nothing_again(string what, string from, string to)
     {
