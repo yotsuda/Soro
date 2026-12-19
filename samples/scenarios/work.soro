@@ -4,14 +4,10 @@ book 作業の見積もり
 value 単価 = 5万円/人日
 
 table work from work.csv
-  ```md
-  days: {{ sum(work.days) }}
-  ```
   key task
   col days : 人日
   col cost = days * 単価
   total days, cost
-  stripes blue
 
 value 総額 = sum(work.cost)
 
@@ -19,11 +15,6 @@ value 総額 = sum(work.cost)
 scenario 小さな仕事
   given work show task, days
     - design, 2
-    - build, 3
-
-scenario 大きな仕事
-  given work show task, days
-    - design, 5
     - build, 3
 
 // 列の式（cost = days * 単価）と合計を、手で計算できる行で確かめる。
@@ -34,6 +25,3 @@ test 20 人日なら 100 万円
     - build, 10
     - test, 5
   expect 総額 = 100万円
-
-table ほえほえデータ from ほえほえデータ.csv
-  
