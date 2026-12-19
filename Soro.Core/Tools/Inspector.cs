@@ -1233,11 +1233,17 @@ public static class Inspector
                 // said, with the type that reads it as the times it is. (13 digits were "whole numbers, all different",
                 // and the book made them times with the hours of its machine written in. DESIGN.md §11.165.)
                 const decimal From = 946_684_800m, To = 4_102_444_800m;
-                unix = numbers.Count == 0 ? null : numbers.All(n => n is >= From and < To) ? "unix" : numbers.All(n => n is >= From * 1000 and < To * 1000) ? "unixms" : null;
-                if (unix != null)
+                // (In microseconds too, 16 figures: a driver's telemetry keeps its times so, and they were said to be
+                // numbers Excel rounds. Not of a column named as an id, `subsystemId`, `user_id`: a code of ten figures
+                // is no time because it falls in the years. Soro-Lab r73, DESIGN.md §11.318.)
+                bool named = Regex.IsMatch(header[c], @"(?:^|[a-z_\-\s])(?:id|ID|Id)s?$|^(?:id|ID|Id)s?$");
+                long? per = numbers.Count == 0 || named ? null : new[] { TimeSpan.TicksPerSecond, TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerMicrosecond }
+                    .Select(u => (long?)u).FirstOrDefault(u => numbers.All(n => n * u.Value >= From * TimeSpan.TicksPerSecond && n * u.Value < To * TimeSpan.TicksPerSecond));
+                unix = per is { } unit ? Workbook.Way(unit) : null;
+                if (per is { } by)
                 {
-                    DateTime At(decimal n) => new DateTime(1970, 1, 1).AddTicks((long)(n * (unix == "unix" ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMillisecond)));
-                    sb.AppendLine($"  they look like times counted from 1970-01-01 00:00 UTC, in {(unix == "unix" ? "seconds" : "milliseconds")} (Unix time): {Workbook.DateTimeText(At(numbers.Min()))} to {Workbook.DateTimeText(At(numbers.Max()))} UTC. `col {header[c]} : datetime {unix}` reads them as times");
+                    DateTime At(decimal n) => new DateTime(1970, 1, 1).AddTicks((long)(n * by));
+                    sb.AppendLine($"  they look like times counted from 1970-01-01 00:00 UTC, in {Workbook.Counted(by)} (Unix time): {Workbook.DateTimeText(At(numbers.Min()))} to {Workbook.DateTimeText(At(numbers.Max()))} UTC. `col {header[c]} : datetime {unix}` reads them as times");
                 }
             }
             else if (main is "date" or "yearMonth" or "datetime")
@@ -1285,7 +1291,7 @@ public static class Inspector
             // (An id of 16 digits or more is a number to the book, exact there, and rounded by Excel to 15. Said here, where
             // the book is not yet written: `: text` keeps it as it is everywhere. Not made text without being said: a
             // time in nanoseconds is as long, and is calculated with. DESIGN.md §11.194.)
-            if (main == "number" && filled.FirstOrDefault(x => Workbook.TryNumber(x.Text, out var v) && Workbook.PastExcelDigits(v)) is { Text: { Length: > 0 } pastExcel })
+            if (main == "number" && unix == null && filled.FirstOrDefault(x => Workbook.TryNumber(x.Text, out var v) && Workbook.PastExcelDigits(v)) is { Text: { Length: > 0 } pastExcel })
                 sb.AppendLine($"  numbers of more than 15 digits ({pastExcel}): Excel keeps 15, so a workbook shows them rounded; if they are ids, `col {header[c]} : text` keeps them as written");
 
             // What looks like a secret (a token, a password written out): said by kind and line, never shown.

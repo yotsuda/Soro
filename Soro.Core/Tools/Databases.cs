@@ -273,10 +273,20 @@ public static class Databases
         int n => n.ToString(CultureInfo.InvariantCulture),
         double d => Real(d),
         decimal m => m.ToString(CultureInfo.InvariantCulture),
-        string s => s,
+        string s => Text(s),
         byte[] bytes => Bytes(bytes),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
     };
+
+    // A text as a cell holds it: without the NULs a program in C wrote after it (the end of its string, kept with it), and
+    // any other control character but a tab and a break of a line as U+FFFD. Kept as they were, one cell of `whQE…AA==\0`
+    // made the whole table "a binary file", unread: nvtopps.db3's GPU errors (Soro-Lab r73, DESIGN.md §11.318).
+    static string Text(string s)
+    {
+        s = s.TrimEnd('\0');
+        static bool Odd(char c) => c < ' ' && c is not ('\t' or '\n' or '\r');
+        return !s.Any(Odd) ? s : string.Concat(s.Select(c => Odd(c) ? '�' : c));
+    }
 
     static string Real(double d)
     {

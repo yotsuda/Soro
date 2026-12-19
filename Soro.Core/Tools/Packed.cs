@@ -20,7 +20,7 @@ namespace Soro;
 public static class Packed
 {
     /// <summary>Of the folders: one more, whenever how a file is unpacked into them changes.</summary>
-    const int Version = 2;      // (2: the sheets of a workbook, with what is written beside each: §11.228)
+    const int Version = 3;      // (3: the NULs a text of a database ends with, §11.318. 2: the sheets of a workbook, with what is written beside each: §11.228)
 
     const string Prefix = "unpacked-";
 

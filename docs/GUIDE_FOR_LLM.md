@@ -514,7 +514,7 @@ A condition is said with `where`, as every condition of a table is: `mark where 
   holds where each is on a line of its own, which is another thing: a device named on one line and
   the failure of another device on the next.
 - `ROW.time`: the time of a row (a mark, `first(…)`), by the column its table goes by time with,
-  whatever it is named there. `time COLUMN` under a table says which.
+  whatever it is named there. `time COLUMN` under a table says which. A column named `time` is itself.
 
 **Read what happened about them** (`soro_query`, or `{{ }}` in a page):
 
@@ -551,7 +551,7 @@ Of a few marks or moments, the rows of each come under it.
 | function | gives |
 |---|---|
 | `text(v)`, `text(v, "FORMAT")` | a value as a text; a whole number in hex, `text(n, "X8")` (`C0000005`; `x` small): one below nothing as the 32 bits it is kept in, an exit code `-1073741819` is `C0000005` (a code read with `match` is a text: `number(…)` first) |
-| `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(left(内容, 19), "dd/MM/yyyy HH:mm:ss")` (a whole column of a file written so is typed instead, `col when : datetime "dd/MM/yyyy HH:mm:ss"`: section 4) |
+| `number(t)`, `int(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(left(内容, 19), "dd/MM/yyyy HH:mm:ss")` (a whole column of a file written so is typed instead, `col when : datetime "dd/MM/yyyy HH:mm:ss"`: section 4) |
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |

@@ -75,7 +75,7 @@ public sealed partial class Workbook
     static bool EndsText(string whole, string part) => whole.EndsWith(part, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "int", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -238,7 +238,15 @@ public sealed partial class Workbook
     // moment is told by the clock of the zone the table says (`zone +09:00`), else the book, else UTC. `zone local`:
     // this machine's, with its summer time as it was at each moment. (A column of 13 digits was made a time by
     // `1970-01-01 09:00:00 + timestamp * 1ms`, the nine hours of one machine written into the book. DESIGN.md §11.165.)
-    internal static long? UnixUnit(string how) => how switch { "unix" => TimeSpan.TicksPerSecond, "unixms" => TimeSpan.TicksPerMillisecond, _ => null };
+    // (`unixus` its microseconds, 16 figures: a driver's telemetry keeps its times so. Soro-Lab r73, DESIGN.md §11.318.)
+    internal static long? UnixUnit(string how) => how switch { "unix" => TimeSpan.TicksPerSecond, "unixms" => TimeSpan.TicksPerMillisecond, "unixus" => TimeSpan.TicksPerMicrosecond, _ => null };
+
+    // What a way of counting from 1970 counts, and its word.
+    internal static string Counted(long unit) => unit == TimeSpan.TicksPerSecond ? "seconds" : unit == TimeSpan.TicksPerMillisecond ? "milliseconds" : "microseconds";
+    internal static string Way(long unit) => unit == TimeSpan.TicksPerSecond ? "unix" : unit == TimeSpan.TicksPerMillisecond ? "unixms" : "unixus";
+
+    /// <summary>The ways of counting from 1970, for what is said of one.</summary>
+    internal const string UnixWays = "`datetime unix` (seconds), `datetime unixms` (milliseconds) or `datetime unixus` (microseconds)";
 
     // The zone the times of a table are told in: its own, else the book's; none said: UTC.
     // (The book's first: the clock every time of the book is told by. DESIGN.md §11.178.)
@@ -257,14 +265,17 @@ public sealed partial class Workbook
     internal static string? FromUnix(decimal n, UnixTime by, out DateTime at)
     {
         at = default;
-        bool ms = by.Unit == TimeSpan.TicksPerMillisecond;
-        if (ms && n is >= 100_000_000m and < 100_000_000_000m)
-            return $"{n:0.###} as milliseconds since 1970 is a day of {UnixStart.AddMilliseconds((double)n):yyyy-MM}: a count of seconds, which is `unix` ({UnixStart.AddSeconds((double)n):yyyy-MM-dd} so)";
+        // (Of 9 to 11 figures a count of seconds, 12 to 14 of milliseconds, 15 to 17 of microseconds: one read by another
+        // way is a day of 1970, or past the year 9999, and is said with the way that reads it.)
+        string? Rather(long unit) => unit == by.Unit ? null : $"a count of {Counted(unit)}, which is `{Way(unit)}` ({UnixStart.AddTicks((long)(n * unit)):yyyy-MM-dd} so)";
+        long? fits = n switch { >= 100_000_000m and < 100_000_000_000m => TimeSpan.TicksPerSecond, >= 100_000_000_000m and < 100_000_000_000_000m => TimeSpan.TicksPerMillisecond, >= 100_000_000_000_000m and < 100_000_000_000_000_000m => TimeSpan.TicksPerMicrosecond, _ => null };
+        if (fits is { } unit && Rather(unit) is { } rather)
+            return n * by.Unit > (DateTime.MaxValue - UnixStart).Ticks - TimeSpan.TicksPerDay
+                ? $"{n:0.###} as {Counted(by.Unit)} since 1970 is past the year 9999: {rather}"
+                : $"{n:0.###} as {Counted(by.Unit)} since 1970 is a day of {UnixStart.AddTicks((long)(n * by.Unit)):yyyy-MM}: {rather}";
         decimal ticks = n * by.Unit;
         if (ticks < 0 || ticks > (DateTime.MaxValue - UnixStart).Ticks - TimeSpan.TicksPerDay)
-            return !ms && n is >= 100_000_000_000m and < 100_000_000_000_000m
-                ? $"{n:0.###} as seconds since 1970 is past the year 9999: a count of milliseconds, which is `unixms` ({UnixStart.AddMilliseconds((double)n):yyyy-MM-dd} so)"
-                : $"{n:0.###} is no count of {(ms ? "milliseconds" : "seconds")} since 1970-01-01 00:00 UTC";
+            return $"{n:0.###} is no count of {Counted(by.Unit)} since 1970-01-01 00:00 UTC";
         var utc = UnixStart.AddTicks((long)ticks);
         at = DateTime.SpecifyKind(by.Local ? TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local) : utc + by.Offset, DateTimeKind.Unspecified);
         return null;
@@ -389,6 +400,24 @@ public sealed partial class Workbook
                 var plain = s.Trim().Replace(",", "");
                 return TryNumber(plain, out var n) ? new NumberValue(n, Unit.None) : Err("SR303", $"'{s}' is not a number");
             }
+            case "int":
+            {
+                // A whole number a text writes, named as its type is (`: int`, `{n:int}`), as number() is: `int(match(内容,
+                // "attempts: (\d+)"))`. A number with a part is not made whole: what way to make it so, round(), floor()
+                // or ceil(), is said. (Written by a session that had `{n:int}` in a format and `: int` of a column, and
+                // found no int(). Soro-Lab r73, DESIGN.md §11.318.)
+                if (count != 1) return Usage("int(TEXT): the whole number a text writes (int(\"42\") is 42)");
+                if (args[0] is EmptyValue) return args[0];
+                decimal whole;
+                if (args[0] is NumberValue counted) whole = counted.N;
+                else
+                {
+                    if (TextOf(0, out var s) is { } bad) return bad;
+                    if (!TryNumber(s.Trim().Replace(",", ""), out whole)) return Err("SR303", $"'{s}' is not a whole number");
+                }
+                return whole == decimal.Truncate(whole) ? new NumberValue(whole, args[0] is NumberValue { } kept ? kept.Unit : Unit.None)
+                    : Err("SR303", $"{whole} is not a whole number: round({Written(0)}), floor({Written(0)}) or ceil({Written(0)}) makes it one");
+            }
             case "hex":
             {
                 // The number a text writes in hex: 0x00000103, 0x103 and 103h are 259. A code of a log stays as it is
@@ -436,7 +465,7 @@ public sealed partial class Workbook
                     decimal n;
                     if (args[0] is NumberValue { } moment) n = moment.N;
                     else if (args[0] is TextValue { S: var digits } && TryNumber(digits.Trim(), out var read)) n = read;
-                    else return Err("SR303", $"{c.Name}(…, \"{counted}\") needs a number, the {(counted == "unix" ? "seconds" : "milliseconds")} since 1970-01-01 00:00 UTC, but '{Written(0)}' is {(args[0] is TextValue { S: var no } ? $"'{no}'" : Kind(args[0]))}");
+                    else return Err("SR303", $"{c.Name}(…, \"{counted}\") needs a number, the {Counted(unit)} since 1970-01-01 00:00 UTC, but '{Written(0)}' is {(args[0] is TextValue { S: var no } ? $"'{no}'" : Kind(args[0]))}");
                     if (FromUnix(n, new UnixTime(unit, ZoneOffset(ctx.Table?.Decl), ZoneIsLocal(ctx.Table?.Decl)), out var at) is { } why) return Err("SR303", why);
                     return day ? new DateValue(DateOnly.FromDateTime(at)) : new DateTimeValue(at);
                 }

@@ -62,7 +62,7 @@ public class ThirtySeventhTimeTests
         Assert.Contains("a count of seconds, which is `unix` (2023-11-14 so)", asMillis.Message);
 
         // What is no way a time is written, and the word alone.
-        Assert.Contains(new Workbook("table h from history.jsonl\n  col timestamp : datetime epoch\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("`datetime unix` (seconds) or `datetime unixms` (milliseconds)"));
+        Assert.Contains(new Workbook("table h from history.jsonl\n  col timestamp : datetime epoch\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("`datetime unix` (seconds), `datetime unixms` (milliseconds) or `datetime unixus` (microseconds)"));
         Assert.Contains(new Workbook("table h from history.jsonl\n  col timestamp : unixms\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("col timestamp : datetime unixms"));
     }
 

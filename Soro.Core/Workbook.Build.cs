@@ -740,10 +740,13 @@ public sealed partial class Workbook
         // the 22 columns of the log beside the three of the pair. §11.143). Of any table: what it hides stays hidden (the
         // rows of a mark, which has no line to say `hide` on, were listed with the five columns of conditions their
         // table hid. Soro-Lab r60, DESIGN.md §11.294).
-        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count + t.Decl.Hide.Count == 0 && t.Visible == null && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
+        // (With a `hide` of its own, too: what it hides is taken from that. `table 起動 from ログ` with `hide 再試行` listed
+        // the four conditions ログ hid. Soro-Lab r73, DESIGN.md §11.318.)
+        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count == 0 && (t.Decl.Hide.Count > 0 || t.Visible == null) && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
             if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs)
             {
-                var shown = theirs.Select(c => t.Find(c.Name)).OfType<Column>().Concat(t.Columns.Where(c => t.Decl.Cols.Any(d => ReferenceEquals(d, c.Decl)))).Distinct().ToList();
+                var own = t.Visible ?? t.Columns;
+                var shown = theirs.Select(c => t.Find(c.Name)).OfType<Column>().Concat(t.Columns.Where(c => t.Decl.Cols.Any(d => ReferenceEquals(d, c.Decl)))).Distinct().Where(own.Contains).ToList();
                 if (shown.Count > 0 && !shown.SequenceEqual(t.Columns))
                 {
                     t.Visible = shown;
@@ -2682,7 +2685,7 @@ public sealed partial class Workbook
             case var counted when Regex.Match(counted!, @"^(datetime|date)\s+(.+)$") is { Success: true } how:
                 if (how.Groups[1].Value == "date" || UnixUnit(how.Groups[2].Value) is not { } per)
                 {
-                    Error("SR218", $"'{d.TypeText}' is not a type: after `{how.Groups[1].Value}`, how the column is written stands in quotes, col {d.Name} : {how.Groups[1].Value} \"{how.Groups[2].Value.Trim('"')}\" (as text() and datetime() take it: \"dd/MM/yyyy HH:mm\"); a column of numbers counted from 1970-01-01 00:00 UTC is `datetime unix` (seconds) or `datetime unixms` (milliseconds)", d.At, t.Name, d.Name);
+                    Error("SR218", $"'{d.TypeText}' is not a type: after `{how.Groups[1].Value}`, how the column is written stands in quotes, col {d.Name} : {how.Groups[1].Value} \"{how.Groups[2].Value.Trim('"')}\" (as text() and datetime() take it: \"dd/MM/yyyy HH:mm\"); a column of numbers counted from 1970-01-01 00:00 UTC is {UnixWays}", d.At, t.Name, d.Name);
                     return ColType.Infer;
                 }
                 if (d.Formula != null)
@@ -2693,8 +2696,8 @@ public sealed partial class Workbook
                 if (!ZoneSaidFor(t.Decl))
                     Say(new Diagnostic("SR269", Severity.Info, $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and no zone is said: its times are told by the clock of UTC. By another clock: `zone +09:00` under the table or at the margin of the book (`zone local`: this machine's)", 0, t.Name, d.Name), d.At);
                 return new ColType(TypeKind.DateTime, Unix: new UnixTime(per, ZoneOffset(t.Decl), ZoneIsLocal(t.Decl)));
-            case "unix" or "unixms" or "unixtime" or "epoch":
-                Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText == "unixms" ? "unixms" : "unix")} (`unix`: seconds since 1970-01-01 00:00 UTC, `unixms`: milliseconds)", d.At, t.Name, d.Name);
+            case "unix" or "unixms" or "unixus" or "unixtime" or "epoch":
+                Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText is "unixms" or "unixus" ? d.TypeText : "unix")} ({UnixWays}, since 1970-01-01 00:00 UTC)", d.At, t.Name, d.Name);
                 return ColType.Infer;
             case "timespan": return new ColType(TypeKind.TimeSpan);
             // (`: s`, `: ms`, `: min`, `: h`, `: d` are units as any other: a number of seconds, shown as 16.74 s, squared
@@ -2909,7 +2912,7 @@ public sealed partial class Workbook
                 return TryDateTime(read, out var told) ? new DateTimeValue(told) : Bad($"a time written as \"{way.How}\"");
             }
             case TypeKind.DateTime when type.Unix is { } unix:
-                if (!TryNumber(raw, out var count)) return Bad($"a number counted from 1970-01-01 00:00 UTC ({(unix.Unit == TimeSpan.TicksPerSecond ? "its seconds: `datetime unix`" : "its milliseconds: `datetime unixms`")})");
+                if (!TryNumber(raw, out var count)) return Bad($"a number counted from 1970-01-01 00:00 UTC (its {Counted(unix.Unit)}: `datetime {Way(unix.Unit)}`)");
                 return FromUnix(count, unix, out var moment) is { } why ? new ErrorValue("SR320", $"{why} (column '{c.Name}')") : new DateTimeValue(moment);
             case TypeKind.DateTime:
                 // (A day alone is that day at its start.)

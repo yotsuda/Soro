@@ -1757,7 +1757,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number int timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum count avg", Labels(table));
         // (Last, `this`: the row that asks, where an aggregate reads other rows.)
         // (Then the words of the grammar a formula may begin with, `not`; last, `this`.)
         Assert.EndsWith("limit byNote not this", Labels(table));
@@ -1785,7 +1785,7 @@ public class LspTests
         Assert.StartsWith("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum", Labels(await At("check ")));
+        Assert.StartsWith("if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number int timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote not", Labels(await At("check ")));
         Assert.Equal(Labels(await At("check ")), Labels(await At("warn ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));

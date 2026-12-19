@@ -155,6 +155,8 @@ public static partial class BookParser
         static readonly object Unread = new();
         public readonly BookDecl Book = new();
         public readonly List<(Statement, int, Diagnostic)> Said = [];
+        // The page whose lines outside a text are being said, where in Said, and how many so far.
+        (PageDecl Page, int At, int Lines)? _unfenced;
         object? _current;
         ColDecl? _lastCol;
         // What a column of a table of several sources is in each of them, said on lines under it (`web = ts`): the column
@@ -692,8 +694,23 @@ public static partial class BookParser
                 }
                 else if (_current is PageDecl page)
                 {
-                    if (keyword != "note") throw new SyntaxException($"unknown keyword '{keyword}' under page: a page is text, written between a line ```md and a line ``` (and `note`)");
-                    page.Note = rest;
+                    if (keyword == "note") page.Note = rest;
+                    else
+                    {
+                        // (Lines of a page outside a text are said once, with how many: a page written without its ```md
+                        // was 18 findings, one a line, and the one mistake of the book that was no text stood among them.
+                        // Soro-Lab r73, DESIGN.md §11.318.)
+                        if (_unfenced?.Page != page)
+                        {
+                            _unfenced = (page, Said.Count, 0);
+                            Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "", 0)));
+                        }
+                        var (_, at, lines) = _unfenced.Value;
+                        _unfenced = (page, at, ++lines);
+                        var (first, _, _) = Said[at];
+                        Said[at] = (first, 0, new Diagnostic("SR112", Severity.Error,
+                            $"{(lines == 1 ? "this line of the page" : $"this line and the {lines - 1} under it in the page")} '{page.Name}' {(lines == 1 ? "is" : "are")} outside a text: a page is text, written between a line ```md and a line ``` (and `note`). Put a line ```md above {(lines == 1 ? "it" : "the first")} and a line ``` under {(lines == 1 ? "it" : "the last")}, indented as {(lines == 1 ? "it is" : "they are")}", 0));
+                    }
                 }
                 else if (_current is ViewDecl view)
                 {

@@ -240,7 +240,7 @@ public class TextTests
     }
 
     [Theory]
-    [InlineData("page report\n  col x = 1\n", "SR110", "unknown keyword 'col' under page")]
+    [InlineData("page report\n  col x = 1\n", "SR112", "this line of the page 'report' is outside a text")]
     [InlineData("page two words\n", "SR110", "is not a name")]
     [InlineData("table report from data.csv\npage report\n", "SR202", "'report' is defined twice")]
     [InlineData("page a\npage a\n", "SR202", "'a' is defined twice")]

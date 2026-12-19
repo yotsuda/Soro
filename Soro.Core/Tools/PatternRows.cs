@@ -247,6 +247,12 @@ public static partial class PatternRows
                 : @"\S+";
             if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
             rx.Append($"{group}{type})");
+            // (A level as logs write one: `INFO:`, `WARNING!` on the lines of one log. The mark is how the level is written,
+            // not of the text after it: one `:` or `!` is read with it, where what the format writes next is text that does
+            // not begin with that mark (`{重さ:level}: {内容}` says the colon itself). Not before another column, nor at the
+            // end: what follows is then read as it is. Soro-Lab r73, DESIGN.md §11.318.)
+            if (text == "level" && k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var next, ..] } && next is not (':' or '!'))
+                rx.Append("[:!]?");
         }
         rx.Append(parts.Count == last + 1 ? "$" : @"\s*$");
         // (Each column of a width, closed: or the line ends in it.)
@@ -989,7 +995,7 @@ public static partial class PatternRows
     // DESIGN.md §11.101), and a level in brackets after it (after `=>` too, or straight after the bracket of the time:
     // `[2026-11-11T16:35:40.591][Info]`).
     const string Offset = @"(?:Z|\s?[+-]\d{2}:?\d{2})";
-    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)\]?(?:[,;|]?\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
+    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)(?![ \t]+\d{4}[-/]\d{1,2}[-/]\d{1,2})\]?(?:[,;|]?\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
 
     const string LevelWords = "TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL";
 
@@ -1018,6 +1024,11 @@ public static partial class PatternRows
         (new(@"^\p{L}{3} \p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}"), _ => "ddd MMM d HH:mm:ss yyyy"),
         // (A syslog's: no year, the day of one figure after two blanks.)
         (new(@"^\p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2}"), _ => "MMM d HH:mm:ss"),
+        // (The time first, the day after it: `[09:29:25.348 2026/09/11]`. Taken for a time with no day, the day was left
+        // out, and the lines were told to take theirs from the name of the file. Soro-Lab r73, DESIGN.md §11.318.)
+        (new(@"^\[?\d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})? \d{4}[-/]\d{2}[-/]\d{2}"), found =>
+            Regex.Match(found[0], @"^\[?[\d:]+(?:([.,])(\d+))? \d{4}([-/])") is var m
+                ? "HH:mm:ss" + (m.Groups[1].Success ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "") + $" yyyy{m.Groups[3].Value}MM{m.Groups[3].Value}dd" : ""),
     ];
 
     // A line that begins with a time written another way than Soro reads one (`09/11/2026 09:16:23:842 …`, a syslog's
@@ -1070,8 +1081,15 @@ public static partial class PatternRows
             int tags = level ? 0 : tagged.Min(m => m.Groups[1].Captures.Count);
             bool apart = tags > 0 && tagged.Count(m => m.Groups[1].Captures[0].Length > 0) * 2 >= tagged.Count;
             string tagColumns = string.Concat(Enumerable.Range(2, tags).Select(n => (apart ? " " : "") + "[{タグ" + n + "}]"));
+            // (What the line writes straight after the bracket of its time, with no blank: `[09:29:25.348 2026/09/11]INFO: …`.)
+            string blank = bracketed && after.Count(l => l.Length > 0 && !char.IsWhiteSpace(l[0])) * 2 > after.Count ? "" : " ";
+            // (Who wrote the line, in brackets after its level, and a colon after it or not: `INFO: [nvtopps::InitImpl]: …`.)
+            var past = level && !levelBracket ? after.Select(l => Regex.Replace(l, @"^\s*(?:" + LevelWords + @")\b[:!]?", "", RegexOptions.IgnoreCase)).ToList() : [];
+            string writer = past.Count > 0 && past.Count(l => Regex.IsMatch(l, @"^\s+\[[^\]\s]+\]:?\s")) * 10 >= past.Count * 9
+                ? "[{発信}]" + (past.Count(l => Regex.IsMatch(l, @"^\s+\[[^\]\s]+\]:\s")) * 2 > past.Count ? ":" : "") + " " : "";
             foreach (var format in new[] { tags > 0 ? time + tagColumns + (after.Count(l => Regex.IsMatch(l, @"^(?:\s*\[[^\]]*\]){" + tags + @"}\s")) * 2 >= after.Count ? " " : "") + "{内容}" : "",
-                time + " " + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + " {内容}" }.Where(f => f.Length > 0))
+                writer.Length > 0 ? time + blank + "{重さ:level} " + writer + "{内容}" : "",
+                time + blank + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + blank + "{内容}" }.Where(f => f.Length > 0))
                 if (Reads(format) is { } read)
                 {
                     // (More in brackets after those the format reads, `[fn][0x0][{guid}][type:9]`, as many as the line
