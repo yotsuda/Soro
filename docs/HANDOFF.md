@@ -731,7 +731,9 @@
   - **入れたもの**: (1) **対の端と行を `=`・`!=` で比べると「同じ行か」**（`first(沈黙 where 後 = 失敗)` はその行が終わらせた沈黙。前は「cannot compare a date and time with a row」。`Workbook.RowOfEnd`・`ItsRow`、`Operate`）。Excel へは値で（前は時刻と場所を比べる式で 0 になった: `ExcelFormula.RowAgainstTime`）。(2) 無い列の断りが、その表から作る対・ピボットの名前を言う（`失敗.前` → 対 `沈黙` の端、`first(沈黙 where 後 = ROW)`。`Workbook.MadeOf`）。(3) **問いの `by` の無い `prev`・`next` が、複数のファイルの表でファイルを越える所を 1 行で言う**（`Workbook.AcrossFiles`。実物で 360 か所）。(4) SR268 が `5 回目` などの n 回目を拾う（`行目` は拾わない、`2 つ` は前の決めのまま）。(5) フォルダの inspect が、下書きに入れたデータベースの表の行の数を言う。手引き `tasks`: 同じファイルの直前の行、`count(… where changed(版))`、`before 印 within 1min`、「The silence a row ends」。
   - **しなかったもの**（訳は DESIGN）: 窓を複数ファイルの表で既定でファイルごとに（意味が `from` の形で黙って変わる、回したログで誤り）、本の所見にすること、`level` での取り出し（`find(内容, "! ({コード})")` で書ける）、`ending`・`starting`、`changes(…)`、`2 つ`、下書きから表を外すこと。
   - **答えが変わる本**: 無い（`後 = 行` は前は誤り）。SR268 は n 回目を書いたページに新しく出る（情報）。
-  - **確かめたこと**: `EightySixthTimeTests` 4 件、`ThirtyFifthTimeTests`・`EightySecondTimeTests` の期待値。全テスト 2,280 件が Release と Debug で通った（Debug は Excel の直しの前の版。その後の Release の結果は下）。r86 の本の写しと実物のログで CLI（問いの注、`count(沈黙 where 後 = 行)`、断り、Excel の注）。**見ていないもの**: ランダム編集（増分の作りは触っていない: 比べの頭で端を読み直すだけ。**次は 442 から**のまま）、e2e・VSIX（拡張に触っていない）、`Check-Xlsx`（Excel へは値に変えただけ）。
+  - **確かめたこと**: `EightySixthTimeTests` 4 件、`ThirtyFifthTimeTests`・`EightySecondTimeTests` の期待値。全テスト 2,280 件が Release（Excel の直しの後にもう一度）と Debug（その直しの前の版。直しの後は r86 と書き出しのテスト 30 件）で通った。
+  - **コミットは `41e4d4f`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に新しい比べ・断り・問いの注・手引きが見える。Lab の `trials/README.md` に r86 の行を足した（Lab の commit はしていない）。
+  - **次の候補**: 新しい試用（r87）で、`where 後 = 行` が手引きの沈黙の段から書かれるか、問いの注を見て `by 元` が足されるか。r86 の本の写しと実物のログで CLI（問いの注、`count(沈黙 where 後 = 行)`、断り、Excel の注）。**見ていないもの**: ランダム編集（増分の作りは触っていない: 比べの頭で端を読み直すだけ。**次は 442 から**のまま）、e2e・VSIX（拡張に触っていない）、`Check-Xlsx`（Excel へは値に変えただけ）。
 
 
 
