@@ -37,19 +37,19 @@ public class TwentyNinthTimeTests
         var wb = new Workbook(Book, dir);
         NoErrors(wb);
         // (In Shift_JIS: the row whole was shown as UTF-8, its Japanese broken, beside cells that were right.)
-        var whole = Asked(wb, Book, "節 at setupapi.app.log:1");
+        var whole = Asked(wb, Book, "節 at \"setupapi.app.log:1\"");
         Assert.Contains("ドライバー パッケージを確認しています、0 行目", whole);
         // A long one: as much as is read at once, how many more, and how to ask for them.
-        var long1 = Asked(wb, Book, "節 at setupapi.dev.log:3");
+        var long1 = Asked(wb, Book, "節 at \"setupapi.dev.log:3\"");
         Assert.StartsWith("setupapi.dev.log:3, the row whole (1206 lines):", long1);
         Assert.True(long1.Length < Workbook.MostWholeCharacters + 600);
-        Assert.Matches(@"… [\d,]+ more lines, to line 1208\. Of a row so long: the lines written some way, `節 at setupapi\.dev\.log:3 lines ""\^!!!""`", long1);
+        Assert.Matches(@"… [\d,]+ more lines, to line 1208\. Of a row so long: the lines written some way, `節 at ""setupapi\.dev\.log:3"" lines ""\^!!!""`", long1);
         // The lines a pattern finds, each with its line of the file; and a part, by the lines of the file.
         Assert.Equal("setupapi.dev.log:3, a row of 1,206 lines (to line 1208): the lines written `^!!!`, 2:\n  1205: !!!  dvs:      一つ目の誤り\n  1206: !!!  dvs: 二つ目の誤り",
-            Asked(wb, Book, "節 at setupapi.dev.log:3 lines \"^!!!\""));
+            Asked(wb, Book, "節 at \"setupapi.dev.log:3\" lines \"^!!!\""));
         Assert.Equal("setupapi.dev.log:3, a row of 1,206 lines (to line 1208): lines 1207 to 1500, 2:\n  1207: <<<  Section end 2026/09/11 10:25:41.826\n  1208: <<<  [Exit status: FAILURE(0x00000103)]",
-            Asked(wb, Book, "節 at setupapi.dev.log:3 lines 1207 to 1500"));
-        Assert.Contains("none of the lines written `^zzz`", Asked(wb, Book, "節 at setupapi.dev.log:3 lines \"^zzz\""));
+            Asked(wb, Book, "節 at \"setupapi.dev.log:3\" lines 1207 to 1500"));
+        Assert.Contains("none of the lines written `^zzz`", Asked(wb, Book, "節 at \"setupapi.dev.log:3\" lines \"^zzz\""));
     }
 
     [Fact]

@@ -47,7 +47,7 @@ and `write` 4 for conditions (`has`, `not has`, `is empty`, `this`).
    from 1 for each of the keys written before it, 発信 A its 1, 2, 3 and 発信 B its own). A silence the overview
    listed, to name the row before it and the row after: the `pair` of a `gap` it gives. What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
-6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
+6. Read about what you found: `全体 around TIME within 30s`, `全体 at "FILE:LINE"` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand. How
    they are said, once at the margin of the book: `times "yyyy-MM-dd HH:mm:ss"` for a time, `spans
@@ -151,7 +151,7 @@ How a `format` reads a line is in `write:logs` 3.2 (`{NAME:TYPE}`, a tag some li
 | Finding | What to do |
 |---|---|
 | SR256: the format reads no line | hold the line it gives against the format |
-| SR259: a line under a row begins with a time | most likely a row the format did not read (a tag more, no `=>`): `TABLE at FILE:LINE`, and widen the format |
+| SR259: a line under a row begins with a time | most likely a row the format did not read (a tag more, no `=>`): `TABLE at "FILE:LINE"`, and widen the format |
 | SR239: a column no line fills | a `[{x}]?` that is not in these lines: take it out |
 | SR236: a level `level` makes nothing of | a line read a column off: look at that line against the format |
 | SR223: a text log named straight in `from` | it is no rows of JSON: give it a `format` |
@@ -233,14 +233,14 @@ table 全体 from designer, agent, auth, 実行
 | one name of an id, in a sentence of a page | `{{ first(アプリ名 where アプリ = "3901910").実行ファイル }}`: quoted, not typed beside the id |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each, then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"` (`write` 4): the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (not an `if` within an `if`) |
-| the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around Agent0.log:37245 within 30s` |
-| the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after Agent0.log:37245 before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗`; so long after one, `agent after 再起動 within 2min` |
+| the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around "Agent0.log:37245" within 30s` |
+| the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗`; so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
-| a row whole | `全体 at Agent.log:69864`; of a long one, its lines written some way, `全体 at Agent.log:69864 lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines about one of them, `… at Agent.log:70050 context 25` (each with its line of the file) |
+| a row whole | `全体 at "Agent.log:69864"` (a place is in quotes, as in a formula); of a long one, its lines written some way, `全体 at "Agent.log:69864" lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines about one of them, `… at "Agent.log:70050" context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have | `only(失敗.機器)` (more than one: said, SR307) |
@@ -249,8 +249,8 @@ table 全体 from designer, agent, auth, 実行
   `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW`, `during ROW` and `at MOMENT` are conditions
   of the rows as `where` is, written as an aggregate writes them (`count(agent where … after 再起動
   before 起動失敗)`), beside `where` in any order and before `around`, `sort` and `top`: not times
-  copied from an answer into `時刻 > … and 時刻 < …`. In a formula a place goes in quotes:
-  `first(agent where … after "Agent0.log:37245")`. Without `sort`: groups by a time (a day, a month, an hour)
+  copied from an answer into `時刻 > … and 時刻 < …`. A place goes in quotes, here as in a formula:
+  `agent after "Agent0.log:37245"`, `first(agent where … after "Agent0.log:37245")`. Without `sort`: groups by a time (a day, a month, an hour)
   in its order, any others the most rows first; the answer says which. `by`
   takes a column, a formula of a row (`by 日 = 時刻.date`), or a name `show` gives one (`show 日 =
   時刻.date, n = count() by 日`). The answer ends with the same as a pivot, to copy into the book;
@@ -716,7 +716,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A space that was no space**: a log wrote a no-break space (U+00A0), which looks like a space
   wherever it is shown. A space written in the book finds any kind of space, and `soro_inspectFile`
   says which lines hold one. Before a tool is called wrong, hold the line itself against what was
-  written (`TABLE at FILE:LINE`).
+  written (`TABLE at "FILE:LINE"`).
 - **What a line stood under was found by eye**, twelve lines up (`context 12`), and the device typed:
   `col 機器 = above("Hardware Id\s*=\s*(\S+)")` gives it for every such line at once.
 - **A count was typed for want of the function**: "on 2 days" where `countDistinct(表.時刻.date)`

@@ -270,7 +270,7 @@ public sealed partial class Server
         ("marked", "the marked rows: marked, marked 5, marked within 30s"), ("around", "the rows about moments: around 印 within 30s"),
         ("overview", "who wrote, when, how often, its silences, its levels and the shapes of what it says"),
         ("sort", "the order of the rows"), ("top", "the first so many rows"), ("by", "counted by a column: by 元"),
-        ("at", "a row whole, by where it is written: at Agent.log:120"), ("after", "the rows after a row or a time"),
+        ("at", "a row whole, by where it is written: at \"Agent.log:120\""), ("after", "the rows after a row or a time"),
         ("before", "the rows before a row or a time"), ("during", "the rows while a row of a pair lasts"),
     ];
 

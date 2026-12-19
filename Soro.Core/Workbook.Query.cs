@@ -291,8 +291,8 @@ public sealed partial class Workbook
         return Length(m.Groups["before"]) is { } before && Length(m.Groups["after"]) is { } after ? (before, after) : null;
     }
     const string WindowHow = "a length of time: `within 30s` (or 5min, 2h), or `before 10s after 3min`";
-    static readonly Regex DottedLines = new(@"^\S+\s+at\s+.+?:\d+\s+lines\s+(\d+)\s*\.\.\s*(\d+)$", RegexOptions.CultureInvariant);
-    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+?):(\d+)(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s+to\s+(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
+    static readonly Regex DottedLines = new(@"^\S+\s+at\s+"".+?:\d+""\s+lines\s+(\d+)\s*\.\.\s*(\d+)$", RegexOptions.CultureInvariant);
+    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+""([^""]+?):(\d+)""(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s+to\s+(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
 
     static string? MixedIn(string text)
     {
@@ -456,7 +456,7 @@ public sealed partial class Workbook
                 moments.AddRange(its.Select(r => GetCell(other, r, column)).OfType<DateTimeValue>().Select(v => v.T));
                 continue;
             }
-            // (`全体 around Robot0.log:37245 within 30s`: the row written there, as an overview and the column `at` say
+            // (`全体 around "Robot0.log:37245" within 30s`: the row written there, as an overview and the column `at` say
             // it: its time. The place was given, and the time beside it copied by hand. DESIGN.md §11.170.)
             if (PlaceAsked(part) is { } written)
             {
@@ -485,7 +485,8 @@ public sealed partial class Workbook
             // (A row by its name, `around 再起動 within 30s` of a mark: its time, as `after 再起動` and an aggregate's
             // `around 再起動` take it. Here alone it was "no time". DESIGN.md §11.293.)
             if (Lexer.IsName(part) && Evaluate(part + ".time") is DateTimeValue { T: var ofRow }) { moments.Add(ofRow); continue; }
-            said = $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
+            said = PlaceAsked($"\"{part}\"") is { } bare ? $"a place is written in quotes, as a text: \"{bare}\" (where a row is written, as the column `at` gives it)"
+                : $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
             return null;
         }
         AllCellsOf(t, time);
@@ -602,7 +603,7 @@ public sealed partial class Workbook
         WholeRowQuery.Match(text.Trim()) is { Success: true } asked && asked.Groups[2].Value.Any(char.IsLetter)
             && !TryDateTime($"{asked.Groups[2].Value.Trim().Trim('"')}:{asked.Groups[3].Value}", out _) ? asked : null;
 
-    // `全体 at Robot.log:69864`: the row written at that line, whole, as the file has it: its line and the lines under it
+    // `全体 at "Robot.log:69864"`: the row written at that line, whole, as the file has it: its line and the lines under it
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
     string? WholeRow(string text)
     {
@@ -678,7 +679,7 @@ public sealed partial class Workbook
             return No($"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …");
         var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
         all = lines.Count;
-        string name = FileName(file), row = $"{asked.Groups[1].Value} at {name}:{start}";
+        string name = FileName(file), row = $"{asked.Groups[1].Value} at \"{name}:{start}\"";
         if (some)
         {
             // (Each with the line of the file it is written on: a mark names a row so, and the next question a part.)
@@ -2375,15 +2376,16 @@ public sealed partial class Workbook
         public int More;
     }
 
-    // A place as a question says it where a moment is asked, `Robot0.log:37245` or in quotes (with a folder, with spaces):
-    // a file and its line, as the column `at` and an overview give it. Null: none (a time of day, `10:56:00`, is none:
-    // no letter before its last colon).
+    // A place as a question says it where a moment is asked, in quotes as a formula says it, `"Robot0.log:37245"`: a file and
+    // its line, as the column `at` and an overview give it. Null: none (a time of day, `10:56:00`, is none: no letter
+    // before its last colon). It was taken bare as well: a place two ways, and bare in a question but not in a formula
+    // beside it in the same page. DESIGN.md §11.321.
     static string? PlaceAsked(string part)
     {
         part = part.Trim();
-        bool quoted = part.Length > 2 && part[0] == '"' && part.IndexOf('"', 1) == part.Length - 1;
-        string said = quoted ? part[1..^1] : part;
-        if (!Regex.IsMatch(said, quoted ? @"^[^:\s][^""]*:\d+$" : @"^[^:""\s(),][^""\s(),]*:\d+$")) return null;
+        if (!(part.Length > 2 && part[0] == '"' && part.IndexOf('"', 1) == part.Length - 1)) return null;
+        string said = part[1..^1];
+        if (!Regex.IsMatch(said, @"^[^:\s][^""]*:\d+$")) return null;
         return said[..said.LastIndexOf(':')].Any(char.IsLetter) && !TryDateTime(said, out _) ? said : null;
     }
 
@@ -2393,12 +2395,12 @@ public sealed partial class Workbook
     static readonly HashSet<string> AfterAName = new(StringComparer.Ordinal) { "and", "or", "has", "starts", "ends", "in", "not", "line", "where", "show", "by", "desc", "asc" };
 
     // `robot show 時刻, 内容 after 再起動 before 起動失敗`, `全体 where 重さ >= "Warn" during 途絶`, `robot after
-    // Robot0.log:37245 within 2min`: the rows after (before) a row or a time, or during a row of a pair, said of a
+    // "Robot0.log:37245" within 2min`: the rows after (before) a row or a time, or during a row of a pair, said of a
     // question's rows as an aggregate says them of its own (`count(robot where … after 再起動 before 起動失敗)`): each one
     // more condition, with `and`, in any order with `where`, before `around`, `sort`, `top` and `having`. Read as a
     // condition goes on with them (ExprParser.Parse): the question with them at the end of its `where`. (The rows between two rows were asked so, refused as "unexpected
     // 'after'", and the times copied from an answer into `時刻 > … and 時刻 < …`. DESIGN.md §11.170.)
-    // A place stands for its row: `after Robot0.log:37245`.
+    // A place stands for its row: `after "Robot0.log:37245"`.
     static string InTime(string text)
     {
         if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim())) return text;
@@ -2431,18 +2433,7 @@ public sealed partial class Workbook
             int from = Math.Min(at + word.Length, end);
             string body = text[from..Math.Max(from, i + 1 < hits.Count ? hits[i + 1].At : end)];
             if (word is " where " or " show " or " by ") { parts.Add((word, body)); continue; }
-            // (A place without quotes, as it was copied: in quotes, as a formula reads one.)
-            string name = word.Trim(), of = body.Trim(), more = "";
-            if (name is "during" or "after" && Regex.Match(of, @"\s+to\s+next$") is { Success: true } toNext) (of, more) = (of[..toNext.Index], " to next");
-            // (`全体 during Agent.log:120 to Agent.log:480`: from one row to another, each by its place as it was copied.)
-            else if (name == "during" && TopLevel(of, " to ") is >= 0 and var to)
-            {
-                string until = of[(to + 4)..].Trim();
-                (of, more) = (of[..to].Trim(), " to " + (PlaceAsked(until) is { } last ? $"\"{last}\"" : until));
-            }
-            else if (TopLevel(of, " within ") is >= 0 and var within) (of, more) = (of[..within].Trim(), " " + of[(within + 1)..].Trim());
-            if (PlaceAsked(of) is { } place) of = $"\"{place}\"";
-            said.Add($"{name} {of}{more}");
+            said.Add($"{word.Trim()} {body.Trim()}");
         }
         // (After the condition, as a formula goes on with them: `where 重さ >= "Warn" during 途絶`.)
         string conditions = string.Join(" ", said);

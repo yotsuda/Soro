@@ -11576,3 +11576,20 @@ r73 の提案 C（ページの ```` ```md ```` を要らなくする、7 回目�
 
 **読めなくなる本**: `= ""`・`!= ""` で空を尋ねた本（見本では `samples/tour/logs/incident.soro` の 1 か所を直した）、`weekend` を小文字で書いた本、`lines 120..160` の問い。黙って答えが変わる本は無い。
 
+
+### 11.321 場所は式でも問いでも引用符の中の文字（試用なしの回、2026-12-19）
+
+§11.320 の続き（利用者:「続けて」）。`TASKS_FOR_LLM.md` を読み、問いの場所の書き方を CLI で確かめた。
+
+**前**: 問いは場所を裸でも引用符つきでも読み（`app after app.log:1` と `app after "app.log:1"`、`around` も同じ）、式は引用符つきだけ（`count(app after app.log:1)` は「unexpected character ':'」）。手引きは「式では引用符、問いでは無しで」と 2 つの決まりを教えていた。同じページの `{{ }}` に問いと式が並ぶので、同じ場所が隣り合う 2 つの引用で別の書き方になった。`at` はさらに食い違い、問いの `app at app.log:1` は行の全体、`app at "app.log:1"` は「`at` takes a time … is text」の誤りだった。
+
+**決まり**: 式と問いの中の場所は、引用符の中の文字（`全体["Agent.log:120"]`・`where at = "…"` と同じ）。`after "Agent.log:120"`、`around "Agent.log:120" within 30s`、`during "a.log:120" to "a.log:480"`、行の全体 `全体 at "Agent.log:120"`（`lines`・`context` も）。本の行でファイルを名指すもの（`from`、`mark at`）は今までどおり裸（空白があれば引用符）: ファイルの名前と同じ扱い（§11.284・HANDOFF の「裸で書けるのはファイルの名前と場所」）。
+
+- 裸で書いた場所は、式でも問いでも同じ文で断る: 「a place is written in quotes, as a text: "app.log:1"」（`Lexer.PlaceBefore`: `:` の前がファイルの名前らしく後ろが数）。古い形に固有の断りではなく、式に裸の場所を書いたときに前から要った文（前は「unexpected character ':'」）。`around` の時刻の読み（`About`）も同じ文。
+- 問いの読み（`InTime`）が裸の場所に引用符を足していた所は消した（`PlaceAsked` は引用符つきだけ）。そのため `InTime` の `to next`・`during … to`・`within` を分けて組み直す枝は、どれも同じ文を作るだけになり、1 行にした。
+- 問いを書いて渡す答えと所見も引用符つきに: 行の全体の答えの続きの問い（`… lines "^!!!"`、`… lines N to M`）、overview の「What was written meanwhile, of the longest: `全体 after "…" before "…"`」と `around "…"`、SR259 の「The line: T at "…"」、切られたセルの注「(T at "…" gives it whole)」、`soro_query` の説明、補完の `at` の説明。文の中の場所（「the first at Agent.log:4」「from … at Agent.log:1536」）は文なので裸のまま。
+
+**読めなくなる問い**: 裸の場所を書いた問い・ページの引用。本の行（`mark at`・`from`）は変わらない。見本（`samples/`）に当たるものは無かった。
+
+**見て、変えなかったもの**: `mark at FILE:LINE` を引用符つきだけにすること。`from` のファイルの名前と同じ「本の行の名指し」で、式ではない。両方を変えると `from items.csv` まで引用符が要る。
+

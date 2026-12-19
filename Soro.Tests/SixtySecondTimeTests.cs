@@ -47,7 +47,7 @@ public class SixtySecondTimeTests
         // A mark that finds no row: no row, and no mistake.
         Assert.Contains("=> 0", Asked(wb, "count(app where 失敗 during 切断 to first(app where 内容 = \"never\"))"));
         // In a question, with the rows by their places as they are copied; and as each row asks it (the row it stands on).
-        Assert.StartsWith("app: 4 of 9 rows", Asked(wb, "app where 失敗 during app.log:2 to app.log:7"));
+        Assert.StartsWith("app: 4 of 9 rows", Asked(wb, "app where 失敗 during \"app.log:2\" to \"app.log:7\""));
         Assert.Contains("=> 4", Asked(wb, "max(行ごと.n where 時刻 = 2026-12-01 10:00:05)"));
         Assert.Contains("=> 1", Asked(wb, "min(行ごと.n where 時刻 = 2026-12-01 10:00:00)"));
         // What is neither a row nor a time; and `after … to` another than the next.

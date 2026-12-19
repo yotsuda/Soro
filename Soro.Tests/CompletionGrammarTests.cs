@@ -123,7 +123,7 @@ public class CompletionGrammarTests
         var asked = new Dictionary<string, string>
         {
             ["show"] = "logs show kind", ["where"] = "logs where kind = \"tool\"", ["marked"] = "logs marked", ["around"] = "logs around first(logs).t within 1d",
-            ["overview"] = "logs overview", ["sort"] = "logs sort price", ["top"] = "logs top 1", ["by"] = "logs by kind", ["at"] = "logs at items.csv:2",
+            ["overview"] = "logs overview", ["sort"] = "logs sort price", ["top"] = "logs top 1", ["by"] = "logs by kind", ["at"] = "logs at \"items.csv:2\"",
             ["after"] = "logs after first(logs).t", ["before"] = "logs before first(logs).t", ["during"] = "logs during first(logs) to last(logs)",
         };
         Assert.Equal(asked.Keys.Order(), Server.QuestionWords.Select(w => w.Word).Order());

@@ -38,6 +38,11 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   written as `.weekday` gives it, `weekend Sat, Sun` (`weekend sat, sun` is refused); a part of a row's lines in a
   question is `lines 120 to 160`, as `during A to B` says from one to another (`120..160` is refused with `to`).
   *Books change*: those written the other way.
+- `[query]` **A place is a text, in quotes, in a question as in a formula** (DESIGN §11.321): `全体 at "Agent.log:120"`,
+  `after "Agent.log:120"`, `around "Agent.log:120" within 30s`, as `全体["Agent.log:120"]` and `count(… after "…")`
+  were written. A question took it bare as well, and a formula beside it in the same page did not. Bare, it is told
+  how to write it. `mark at Agent.log:120` and `from` stay as they are: lines that name files.
+  *Questions change*: a place written bare.
 - `[book]` **A window within an aggregate goes along the rows the aggregate counts** (DESIGN §11.316):
   `median(next(robot.時刻) - robot.時刻 where 失敗)` is the time from one 失敗 to the next, as in a pivot and in a question.
   *Answers change*: it went along every row of the table (from each 失敗 to the next line of any kind). Along every row

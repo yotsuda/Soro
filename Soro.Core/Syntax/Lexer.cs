@@ -36,6 +36,18 @@ public static partial class Lexer
     public static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '_';
     public static bool IsName(string s) => s.Length > 0 && IsNameStart(s[0]) && s.All(IsNameChar);
 
+    // `Agent.log:120`, `internal/Agent0.log:37245` written bare where the colon at `colon` is: the place, or null. A file's
+    // name before it (a letter in it, a point, no blank or bracket) and a line's number after it.
+    static string? PlaceBefore(string s, int colon)
+    {
+        int from = colon;
+        while (from > 0 && !char.IsWhiteSpace(s[from - 1]) && s[from - 1] is not ('(' or '[' or ',' or '"' or '=')) from--;
+        int to = colon + 1;
+        while (to < s.Length && char.IsDigit(s[to])) to++;
+        string file = s[from..colon];
+        return to > colon + 1 && file.Contains('.') && file.Any(char.IsLetter) ? s[from..to] : null;
+    }
+
     [GeneratedRegex(@"\G([0-9]{4})-([0-9]{2})-([0-9]{2})(?![0-9])")]
     private static partial Regex DateRx();
 
@@ -227,6 +239,11 @@ public static partial class Lexer
             if (TwoChar.Contains(two)) { tokens.Add(new Token(Tok.Sym, two, i, i + 2)); i += 2; continue; }
             if (OneChar.Contains(c)) { tokens.Add(new Token(Tok.Sym, c.ToString(), i, i + 1)); i++; continue; }
 
+            // (`after Agent.log:120`: where a row is written, copied from the column `at`. In a formula and a question a place is
+            // a text, as `全体["Agent.log:120"]` is; a line of the book that names files, `mark at`, `from`, takes it bare.
+            // DESIGN.md §11.321.)
+            if (c == ':' && PlaceBefore(s, i) is { } place)
+                throw SyntaxException.At($"a place is written in quotes, as a text: \"{place}\" (where a row is written, as the column `at` gives it)", i, i + 1);
             // (`"(\"key\"[\s\S]*)"`: the text ended at the first `\"`, and the `\` of the second stands outside any.)
             throw SyntaxException.At($"unexpected character '{c}'" + (s.Contains("\\\"") ? ": " + NotBackslash : ""), i, i + 1);
         }

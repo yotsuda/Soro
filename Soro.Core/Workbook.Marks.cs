@@ -219,7 +219,7 @@ public sealed partial class Workbook
     }
     readonly System.Collections.Concurrent.ConcurrentDictionary<TableData, (int[] Lines, int[] Rows)> _placed = new();
 
-    // The row at a place, as a time is asked of it (`around Robot0.log:37245`, `after "Robot0.log:37245"`): of the table
+    // The row at a place, as a time is asked of it (`around "Robot0.log:37245"`, `after "Robot0.log:37245"`): of the table
     // looked in, or, when it reads no such row, of the first table of the book that does (the place an overview of one
     // table gave, asked about in another). Null with what is wrong, as the table looked in says it.
     RowValue? RowAtPlace(TableData t, string place, out string? wrong)

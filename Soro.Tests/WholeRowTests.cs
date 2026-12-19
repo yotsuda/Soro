@@ -52,7 +52,7 @@ public class WholeRowTests
         Assert.DoesNotContain("Not looked through", Asked(wb, "robot show count() by 型 = len(firstLine(内容))"));
         // The cell is shown as it is kept, and says so; a row whole is asked for by its place, as before.
         Assert.Contains("… cut at 500 characters", Asked(wb, "robot show 内容 top 1"));
-        Assert.Contains("needle", Asked(wb, "robot at Robot.log:1"));
+        Assert.Contains("needle", Asked(wb, "robot at \"Robot.log:1\""));
         // Nothing is said of it in the book either, but that cells are cut (SR255).
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR258");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR255");
@@ -70,7 +70,7 @@ public class WholeRowTests
     public void A_text_made_of_a_cell_as_it_is_kept_is_said_not_to_be_looked_through()
     {
         var wb = new Workbook(Book + "  col 小 = lower(内容)\n  col 型 = shape(内容)\ntable 後 from robot\n  where 小 has \"needle\"\n", Dir(Log));
-        const string note = "(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of robot (robot at Robot.log:1 gives the first whole): the text searched is made of the cell as it is kept. Searched itself, `内容 has …` or match(内容, …), a cell is read whole from its file.)\n";
+        const string note = "(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of robot (robot at \"Robot.log:1\" gives the first whole): the text searched is made of the cell as it is kept. Searched itself, `内容 has …` or match(内容, …), a cell is read whole from its file.)\n";
         // (`lower(内容)`, `shape(内容)`, `body(内容)` are texts of their own, made of the 500 characters: not the file's.)
         foreach (var asked in new[] { "count(robot where lower(内容) has \"needle\")", "count(robot where 小 has \"needle\")", "count(robot where 型 has \"needle\")", "count(robot where body(内容) has \"needle\")", "robot show count() by 小長 = len(小)" })
             Assert.StartsWith(note, Asked(wb, asked));

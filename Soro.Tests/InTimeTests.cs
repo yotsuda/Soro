@@ -48,7 +48,7 @@ public class InTimeTests
         // What looks through the table, and where each row is written.
         Assert.Contains("=> \"p1\"", Asked(wb, "first(app where 時刻 > 2026-12-01 10:02:00).内容"));
         Assert.Matches(@"p2\s+d_App\.Project\.log:2$", Asked(wb, "app show 内容, at where 重さ = \"ERROR\""));
-        Assert.Contains("under a3", Asked(wb, "app at d_App.log:3"));
+        Assert.Contains("under a3", Asked(wb, "app at \"d_App.log:3\""));
         // The columns stand where the book says them.
         Assert.Equal(["時刻", "重さ", "内容", "次", "差", "大", "次大"], wb.FindTable("app")!.Columns.Select(c => c.Name));
     }

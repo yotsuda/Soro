@@ -179,8 +179,8 @@ public class NineteenthTimeTests
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR259");
         Assert.Equal(Severity.Warning, said.Severity);
         Assert.Contains("1 line of the files of 'robot' begins with a day and a time, as a row does, and is not read by the format (or pattern) (at Robot.log:4)", said.Message);
-        Assert.Contains("robot at Robot.log:4", said.Message);
-        Assert.Contains("Robot.log:2, the row whole (3 lines; line 4 is within the row that begins at line 2)", Asked(wb, "robot at Robot.log:4"));
+        Assert.Contains("robot at \"Robot.log:4\"", said.Message);
+        Assert.Contains("Robot.log:2, the row whole (3 lines; line 4 is within the row that begins at line 2)", Asked(wb, "robot at \"Robot.log:4\""));
         // Counted of every line, as they are read: past what a row keeps of the lines under it, and in a file after the first.
         var far = Dir("2026-12-01 10:00:00 => [INFO] [Svc] [1.0] start\n");
         File.WriteAllText(Path.Combine(far, "Robot1.log"), "2026-12-02 10:00:10 => [ERROR] [Svc] [1.0] failed\n" + string.Concat(Enumerable.Repeat("   at " + new string('x', 90) + "\n", 8)) + "2026-12-02 10:00:20 [INFO] [Js] [1.0] other\n[2026-12-02 10:00:21] other still\n", new UTF8Encoding(false));

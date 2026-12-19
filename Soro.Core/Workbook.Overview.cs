@@ -251,7 +251,7 @@ public sealed partial class Workbook
                     // What anyone wrote meanwhile, as a question to send: the two places are there, and were passed over
                     // for the two times copied into a condition. Soro-Lab r54.
                     if (alone.MaxBy(s => s.Gap) is var longest && PlaceName(t, rows[longest.From]) is { } silentFrom && PlaceName(t, rows[longest.To]) is { } silentTo)
-                        sb.AppendLine($"What was written meanwhile, of the longest: `{t.Name} after {silentFrom} before {silentTo}`{(writing.Count > 0 ? " (by anyone; the rows about its end, `" + t.Name + " around " + silentTo + " within 30s`)" : "")}.");
+                        sb.AppendLine($"What was written meanwhile, of the longest: `{t.Name} after \"{silentFrom}\" before \"{silentTo}\"`{(writing.Count > 0 ? " (by anyone; the rows about its end, `" + t.Name + " around \"" + silentTo + "\" within 30s`)" : "")}.");
                 }
                 // What was written only while another was silent: a kind of row (a writer and the shape of what it
                 // says) not one of whose rows falls where a writer with silences was writing, though by how often the

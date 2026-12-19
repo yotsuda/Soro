@@ -24,7 +24,7 @@ public class MaskTests
         foreach (var q in new[]
                  {
                      "log", "log show id, text, pin", "log where id = 1", "first(log).text", "first(log).pin", "head", "code", "max(log.text)", "max(log.pin)",
-                     "log[1].text", "log[1].pin", "log by text", "log show max(text), max(pin) by at", "log at log.csv:2", "upper(first(log).text)", "upper(first(log).pin)", "copy", "log show n = text",
+                     "log[1].text", "log[1].pin", "log by text", "log show max(text), max(pin) by at", "log at \"log.csv:2\"", "upper(first(log).text)", "upper(first(log).pin)", "copy", "log show n = text",
                  }) yield return (q, wb.Query(q));
         foreach (var cell in new[] { "head", "code", "log[1].text", "log[1].pin", "log[1].both", "log[1].first", "copy[1].text", "copy[1].pin" }) yield return ("explain " + cell, wb.Explain(cell));
         foreach (var q in new[] { "head", "code", "log", "log show text, pin", "log[1].text", "copy", "log[1].text * 2", "first(log).pin" }) yield return ("quote " + q, wb.Embed("{{ " + q + " }} and `{{ " + q + " }}`"));
@@ -157,7 +157,7 @@ public class MaskTests
         var wb = new Workbook("table log from log.csv\n  key id" + Rest, Dir());
         Assert.Contains(Secret, TextReport.Render(wb));
         Assert.Contains(Secret, wb.Explain("head"));
-        Assert.Contains(Pin, wb.Query("log at log.csv:2"));
+        Assert.Contains(Pin, wb.Query("log at \"log.csv:2\""));
     }
 
     // Typed again with a mask, what a check saw is not taken from the version before it.

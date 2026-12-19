@@ -132,7 +132,7 @@ public class FiftySecondTimeTests
         // (Its runs by the measure the overview counts a silence by, `gap usual`: no length to round or to guess. r54.)
         Assert.Contains("  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual)\n", block);
         // (And what anyone wrote during the longest silence, as a question to send, by the two places.)
-        Assert.Contains("What was written meanwhile, of the longest: `app after app.log:40 before app.log:241`", said);
+        Assert.Contains("What was written meanwhile, of the longest: `app after \"app.log:40\" before \"app.log:241\"`", said);
         Assert.Contains("count(app where 発信 = \"Js\" and shape(firstLine(内容)) = \"System.TimeoutException: Connect timed out.\" during this)", block);
         Assert.DoesNotContain("…", block);
         var kept = new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n\n" + block + "\n", dir);

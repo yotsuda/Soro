@@ -34,9 +34,9 @@ public sealed partial class Workbook
                     // (Of sections: lines that begin as a section does, which the `start` does not read. `start ">>>  [{種類} -
                     // {対象}]"` read 4 sections of 130, and the 126 others were gone without a word. DESIGN.md §11.158.)
                     if (t.Own.Decl.Sections.Contains("\tstart"))
-                        Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} as a section does, and {(unread == 1 ? "is" : "are")} not read by its `start` ({(unread == 1 ? "" : "the first ")}at {place}): {(unread == 1 ? "that section is" : "those sections are")} no {(unread == 1 ? "row" : "rows")}, and {(unread == 1 ? "its" : "their")} lines stand under the section before. The `start` says more than every such line writes: read the whole of what they have alike into one column (`start \"… [{{題}}]\"`), and take it apart in columns of its own (`col 種類 = leftOf(題, \" - \")`). The line: {t.Name} at {place}", 0, t.Name), t.Decl.At);
+                        Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} as a section does, and {(unread == 1 ? "is" : "are")} not read by its `start` ({(unread == 1 ? "" : "the first ")}at {place}): {(unread == 1 ? "that section is" : "those sections are")} no {(unread == 1 ? "row" : "rows")}, and {(unread == 1 ? "its" : "their")} lines stand under the section before. The `start` says more than every such line writes: read the whole of what they have alike into one column (`start \"… [{{題}}]\"`), and take it apart in columns of its own (`col 種類 = leftOf(題, \" - \")`). The line: {t.Name} at \"{place}\"", 0, t.Name), t.Decl.At);
                     else
-                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} with {(clock ? "a time" : "a day and a time")}, as a row does, and {(unread == 1 ? "is" : "are")} not read by the format (or pattern) ({(unread == 1 ? "" : "the first ")}at {place}): such a line is no row, and stands under the row above it. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row it stands under, whole: {t.Name} at {place}", 0, t.Name), t.Decl.At);
+                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} with {(clock ? "a time" : "a day and a time")}, as a row does, and {(unread == 1 ? "is" : "are")} not read by the format (or pattern) ({(unread == 1 ? "" : "the first ")}at {place}): such a line is no row, and stands under the row above it. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row it stands under, whole: {t.Name} at \"{place}\"", 0, t.Name), t.Decl.At);
                 }
                 return null;
             });
@@ -271,7 +271,7 @@ public sealed partial class Workbook
         foreach (var t in through)
             if (CutOf(t) is ({ } column, var rows and > 0, var first))
             {
-                said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name}" + (said.Count == 0 ? $" ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)" : ""));
+                said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name}" + (said.Count == 0 ? $" ({t.Name} at \"{PlaceName(t, first)}\" gives {(rows == 1 ? "it" : "the first")} whole)" : ""));
                 itself ??= column.Name;
             }
         return said.Count == 0 ? null

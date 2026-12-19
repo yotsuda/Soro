@@ -88,12 +88,12 @@ public class ThirtyThirdTimeTests
         // `context 2`: the lines about the line asked, of the row it is in, each with its line.
         Assert.Equal("setupapi.dev.log:1, a row of 407 lines (to line 407); line 11 is within the row that begins at line 1: lines 9 to 13, 5:\n"
             + "  9:      inf:      {Configure 6}\n  10:      inf:      {Configure 7}\n  11: !!!  inf: DeviceData refused\n  12:      inf:      {Configure 8}\n  13:      inf:      {Configure 9}",
-            Asked(wb, Sections, "節 at setupapi.dev.log:11 context 2"));
+            Asked(wb, Sections, "節 at \"setupapi.dev.log:11\" context 2"));
         // A pattern of several ways that finds more than are shown: how many each way finds.
-        var many = Asked(wb, Sections, "節 at setupapi.dev.log:1 lines \"(DeviceData|inf:\\s+\\{|nothing)\"");
+        var many = Asked(wb, Sections, "節 at \"setupapi.dev.log:1\" lines \"(DeviceData|inf:\\s+\\{|nothing)\"");
         Assert.Contains("404, the first 300:", many);
         Assert.EndsWith("(of them, by the ways of the pattern: `DeviceData` 4, `inf:\\s+\\{` 400, `nothing` 0)", many);
         // Of few, or of one way, nothing more is said.
-        Assert.DoesNotContain("by the ways", Asked(wb, Sections, "節 at setupapi.dev.log:1 lines \"(DeviceData|nothing)\""));
+        Assert.DoesNotContain("by the ways", Asked(wb, Sections, "節 at \"setupapi.dev.log:1\" lines \"(DeviceData|nothing)\""));
     }
 }

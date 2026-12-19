@@ -57,7 +57,7 @@ public class FortyFirstTimeTests
         Assert.Contains("    where 発信 != \"Svc\" during 途絶\n", Asked(wb, "app show count() where 発信 != \"Svc\" during 途絶 by 発信"));
         // (Looked at before the book is read, as the MCP server does: a mark is no column that is missing.)
         Assert.Null(Workbook.UnknownNames(Book, "app where 発信 = \"Js\" after 最初のJs before 道具"));
-        Assert.Null(Workbook.UnknownNames(Book, "app where 発信 = \"Js\" after app.log:40"));
+        Assert.Null(Workbook.UnknownNames(Book, "app where 発信 = \"Js\" after \"app.log:40\""));
         Assert.Contains("no column '発進'", Workbook.UnknownNames(Book, "app where 発進 = \"Js\" after 最初のJs"));
         var kept = Calc("table 後 from app\n  where 発信 = \"Js\" after 最初のJs\ntable 間 from app\n  where after 最初のJs before 道具\n");
         Assert.Empty(kept.Diagnostics.Where(d => d.Severity != Severity.Info));
@@ -89,20 +89,21 @@ public class FortyFirstTimeTests
     }
 
     // The overview said a silence was "from … at app.log:40 to … at app.log:72", and `around app.log:40` was
-    // "unexpected character ':'": the time beside the place was copied by hand.
+    // "unexpected character ':'": the time beside the place was copied by hand. A place is a text, in quotes, in a
+    // question as in a formula (DESIGN.md §11.321); bare, it is told so.
     [Fact]
     public void A_place_is_taken_where_a_moment_is_asked()
     {
         var wb = Calc();
-        Assert.StartsWith("app: 1 rows within 30s of 1 moments", Asked(wb, "app around app.log:71 within 30s"));
+        Assert.Contains("a place is written in quotes, as a text: \"app.log:71\"", Asked(wb, "app around app.log:71 within 30s"));
         Assert.StartsWith("app: 1 rows within 30s of 1 moments", Asked(wb, "app around \"app.log:71\" within 30s"));
-        Assert.StartsWith("app: 2 rows within 20s of 2 moments", Asked(wb, "app around app.log:71, 2026-12-01 16:00:00 within 20s"));
-        Assert.StartsWith("app: 40 of 111 rows\n", Asked(wb, "app after app.log:71"));
-        Assert.StartsWith("app: 31 of 111 rows\n", Asked(wb, "app after app.log:40 before \"app.log:72\""));
+        Assert.StartsWith("app: 2 rows within 20s of 2 moments", Asked(wb, "app around \"app.log:71\", 2026-12-01 16:00:00 within 20s"));
+        Assert.StartsWith("app: 40 of 111 rows\n", Asked(wb, "app after \"app.log:71\""));
+        Assert.StartsWith("app: 31 of 111 rows\n", Asked(wb, "app after \"app.log:40\" before \"app.log:72\""));
         Assert.Contains("=> 30", Asked(wb, "count(app where 発信 = \"Js\" after \"app.log:40\")"));
         // A place of no row is said; a time of day is a time.
-        Assert.Contains("no row of 'app' is at app.log:999", Asked(wb, "app around app.log:999 within 30s"));
-        Assert.Contains("no row of 'app' is at app.log:999", Asked(wb, "app after app.log:999"));
+        Assert.Contains("no row of 'app' is at app.log:999", Asked(wb, "app around \"app.log:999\" within 30s"));
+        Assert.Contains("no row of 'app' is at app.log:999", Asked(wb, "app after \"app.log:999\""));
     }
 
     // `[{操作}]? [{要求ID}]?` named tags by their place, of tags that say what they are (`robot-request-id=…`); and a

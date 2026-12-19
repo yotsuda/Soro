@@ -176,7 +176,7 @@ public class TwentyFirstTimeTests
         var wb = Calc("table other from Other.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\ntable 全 from robot, other\n  sort 時刻\n", dir);
         // (Four lines before nine answers of thirteen: each table with where a row of it is read whole.)
         var said = Asked(wb, "count(全 where lower(内容) has \"needle\")").Split('\n')[0];
-        Assert.Equal("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 1 row of robot (robot at Robot.log:1 gives it whole), 1 row of other: the text searched is made of the cell as it is kept. Searched itself, `内容 has …` or match(内容, …), a cell is read whole from its file.)", said);
+        Assert.Equal("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 1 row of robot (robot at \"Robot.log:1\" gives it whole), 1 row of other: the text searched is made of the cell as it is kept. Searched itself, `内容 has …` or match(内容, …), a cell is read whole from its file.)", said);
         Assert.DoesNotContain("Not looked through", Asked(wb, "count(全 where firstLine(内容) has \"head\")"));
         // The column searched itself: read whole, found, and nothing to say (DESIGN.md §11.134).
         Assert.Equal("count(全 where 内容 has \"needle\")\n  => 2", Asked(wb, "count(全 where 内容 has \"needle\")"));

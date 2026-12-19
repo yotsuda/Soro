@@ -102,10 +102,10 @@ public class ThirtyFifthTimeTests
         Assert.Matches(@"\n  table\s+rows\s+days\s+usual\s+silences", over);
         Assert.Matches(@"\n  節\s+30\s+3\s+", over);
         // (172 lines came for a pattern of three ways, one of them a common word: under what is shown, and over a screen.)
-        var many = Asked(wb, Sections, "節 at setupapi.dev.log:146 lines \"(DeviceData|Driver Node|nothing)\"");
+        var many = Asked(wb, Sections, "節 at \"setupapi.dev.log:146\" lines \"(DeviceData|Driver Node|nothing)\"");
         Assert.Contains("60:\n", many);
         Assert.EndsWith("(of them, by the ways of the pattern: `DeviceData` 30, `Driver Node` 30, `nothing` 0)", many);
-        Assert.DoesNotContain("by the ways", Asked(wb, Sections, "節 at setupapi.dev.log:146 lines \"(DeviceData|nothing)\""));
+        Assert.DoesNotContain("by the ways", Asked(wb, Sections, "節 at \"setupapi.dev.log:146\" lines \"(DeviceData|nothing)\""));
     }
 
     [Fact]

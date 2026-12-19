@@ -615,12 +615,12 @@ public class LogReadingTests
     {
         var dir = Helm();
         var wb = new Workbook(HelmAndStudio, dir);
-        var whole = wb.Query("u at Helm.log:3").Replace("\r\n", "\n");
+        var whole = wb.Query("u at \"Helm.log:3\"").Replace("\r\n", "\n");
         Assert.Equal("Helm.log:3, the row whole (2 lines):\n  2026-12-02 15:08:49.915 +09:00 [Error] [UiPath.Studio.Helm] [Trace:UiPath.Studio.Helm] OpenProject failed\n   ---> System.IO.FileNotFoundException: Could not find file", whole);
-        Assert.Contains("the book reads no file 'Nope.log'", wb.Query("u at Nope.log:3"));
+        Assert.Contains("the book reads no file 'Nope.log'", wb.Query("u at \"Nope.log:3\""));
         // A line under the row's first: the row from its first line.
-        Assert.StartsWith("Helm.log:3, the row whole (2 lines; line 4 is within the row that begins at line 3):", wb.Query("u at Helm.log:4"));
-        Assert.Contains("has no line 99", wb.Query("u at Helm.log:99"));
+        Assert.StartsWith("Helm.log:3, the row whole (2 lines; line 4 is within the row that begins at line 3):", wb.Query("u at \"Helm.log:4\""));
+        Assert.Contains("has no line 99", wb.Query("u at \"Helm.log:99\""));
     }
 
     [Fact]
@@ -678,7 +678,7 @@ public class LogReadingTests
         var path = Path.Combine(dir, "logs.soro");
         File.WriteAllText(path, HelmAndStudio + "  mark where 重さ = \"Error\"\n");
         Assert.Contains("rows within 1s of 1 moments", Soro.Mcp.BookTools.Query(path, "u around 2026-12-02 15:08:49.5 within 1s"));
-        Assert.Contains("the row whole", Soro.Mcp.BookTools.Query(path, "u at Helm.log:3"));
+        Assert.Contains("the row whole", Soro.Mcp.BookTools.Query(path, "u at \"Helm.log:3\""));
         Assert.Contains("shown with the rows within 2s", Soro.Mcp.BookTools.Query(path, "u marked within 2s"));
         Assert.Contains("cannot read", Soro.Mcp.BookTools.Query(path, "u around 2026-12-02 15:08:49.5 within 1s +"));
         // (The window not alike on both sides passes the check too, DESIGN.md §11.108.)

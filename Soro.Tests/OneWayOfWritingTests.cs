@@ -278,7 +278,25 @@ public class OneWayOfWritingTests
     public void A_part_of_a_row_by_its_lines_is_from_one_to_another()
     {
         var wb = Calc();
-        Assert.Contains("lines 1 to 3", wb.Query("app at app.log:1 lines 1 to 3"));
-        Assert.Contains("is written with `to`: … lines 1 to 3", wb.Query("app at app.log:1 lines 1..3"));
+        Assert.Contains("lines 1 to 3", wb.Query("app at \"app.log:1\" lines 1 to 3"));
+        Assert.Contains("is written with `to`: … lines 1 to 3", wb.Query("app at \"app.log:1\" lines 1..3"));
+    }
+
+    // A place in a formula and in a question is a text, in quotes, one way in both (it was bare or quoted in a question,
+    // and quoted alone in a formula beside it). A line of the book that names files, `mark at`, takes it bare as `from`
+    // takes a file. DESIGN.md §11.321.
+    [Fact]
+    public void A_place_is_a_text_in_a_formula_and_a_question_alike()
+    {
+        var wb = Calc("mark at app.log:2\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.StartsWith("app.log:1, the row whole", wb.Query("app at \"app.log:1\""));
+        Assert.EndsWith("=> 5", wb.Query("count(app after \"app.log:1\")").Trim());
+        Assert.StartsWith("app: 5 of 6 rows", wb.Query("app after \"app.log:1\""));
+        const string bare = "a place is written in quotes, as a text: \"app.log:1\"";
+        Assert.Contains(bare, wb.Query("app at app.log:1"));
+        Assert.Contains(bare, wb.Query("app after app.log:1"));
+        Assert.Contains(bare, wb.Query("count(app after app.log:1)"));
+        Assert.Contains(bare, wb.Query("app during app.log:1 to \"app.log:3\""));
     }
 }

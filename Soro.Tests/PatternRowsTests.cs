@@ -159,8 +159,8 @@ public class PatternRowsTests
         Assert.Contains("=> 1", wb.Query("count(t where 内容 has \"far away\")"));
         Assert.Contains("=> 1", wb.Query("count(u where 始まり has \"far away\")"));
         // A text made of the cell as it is kept is of that much: said.
-        Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole): the text searched is made of the cell as it is kept.", wb.Query("count(t where upper(内容) has \"FAR AWAY\")"));
-        Assert.Contains("far away", wb.Query("t at a.log:2"));
+        Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at \"a.log:2\" gives the first whole): the text searched is made of the cell as it is kept.", wb.Query("count(t where upper(内容) has \"FAR AWAY\")"));
+        Assert.Contains("far away", wb.Query("t at \"a.log:2\""));
         // Not of a question that looks through another column, or through none; nor of a word in quotes.
         foreach (var asked in new[] { "count(t)", "count(t where 重さ has \"INFO\")", "t where 重さ = \"内容 has\"", "t show 時刻, 内容" })
             Assert.DoesNotContain("Not looked through", wb.Query(asked));

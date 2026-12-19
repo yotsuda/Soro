@@ -85,7 +85,7 @@ public class AtMomentTests
         Assert.DoesNotContain("2026-12-01 10:00:00", run);
         var job = Asked(wb, "ジョブ show 開始 where 終了 is empty at 2026-12-01 10:45:00");
         Assert.Contains("2026-12-01 10:40:00", job);
-        Assert.Contains("start a", Asked(wb, "app at app.log:4"));
+        Assert.Contains("start a", Asked(wb, "app at \"app.log:4\""));
         // (`at` alone is still where a row is written.)
         Assert.Contains("app.log:5", Asked(wb, "app show at where 失敗 top 1"));
         Assert.Contains("=> 1", Asked(wb, "count(app where at = \"app.log:5\")"));
