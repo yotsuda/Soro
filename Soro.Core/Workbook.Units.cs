@@ -1242,8 +1242,11 @@ public sealed partial class Workbook
     internal sealed record Cells(CellStore Values, int[] Failed, Calc Rows);
 
     // What the cells of a column are made from: its kind and declaration, its type, and where its cells come from.
+    // (Of the type, the zone a time counted from 1970 or written with its zone is told by, which the margin may say: its
+    // name alone, `datetime`, is the same when `zone` changes. A database's times stayed UTC after `zone local` was
+    // added at the margin. DESIGN.md §11.329.)
     static Green GreenOf(TableData t, Column c) => new(
-        c.Kind, c.Decl, c.Decl?.Formula, c.Type.Kind, c.Type.ToString(), c.CellIndex,
+        c.Kind, c.Decl, c.Decl?.Formula, c.Type.Kind, c.Type.ToString(), c.Type.Unix, c.Type.Written, c.CellIndex,
         c.Raw is FieldColumn field ? field.Field : -1, IsAside(t, c), c.Into?.ToString(),
         c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select((p, i) => (object?)$"{p.Table.Key}.{p.Column.Name}{(c.Shifts is { } s && s[i] != TimeSpan.Zero ? " " + s[i] : "")}")]));
 

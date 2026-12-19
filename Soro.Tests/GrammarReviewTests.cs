@@ -312,6 +312,9 @@ public class GrammarReviewTests
         Assert.Equal("Start:9-9-9T9:9:9.9+9:9 HeartbeatV2", Workbook.Shape("Start:2026-12-03T14:05:01.12+09:00 HeartbeatV2"));
         // A number in hex, a trace's id, and what a URL asks after `?` (DESIGN.md §11.102); a word of hex letters alone stays.
         Assert.Equal("HRESULT <hex> trace <hex> GET https://x/api/Jobs?… ok? added", Workbook.Shape("HRESULT 0x80004005 trace 37d7e0737a90cc84f079c03672a4884d GET https://x/api/Jobs?$filter=State%20eq%201&top=5 ok? added"));
+        // (An HRESULT or a status without its 0x, more of its digits than its letters: <hex>, not `9e`; a word of hex letters
+        // alone, one of more letters than digits, and a run of digits alone, as before. §11.329.)
+        Assert.Equal("failed to initialize!: <hex> <hex> deadbeef 9 abc9 abc9def", Workbook.Shape("failed to initialize!: 8007007e C0000005 deadbeef 20261219 abc1234 abc1234def"));
         var wb = new Workbook("table t\n  key k\n  col m : text\n  - a, \"retry 1 of 3\"\n  - b, \"retry 2 of 3\"\n  - c, done\n", TestDirs.New());
         Assert.Matches(@"retry 9 of 9\s+2", wb.Query("t show n = count() by s = shape(m)"));
         // An answer's status after the word keeps its digits, blanks and a colon between or not; and a long run of blanks

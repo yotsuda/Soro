@@ -331,8 +331,8 @@ that is not the order of time, SR261 says so, and what to write.
 
 What `shape(内容)` takes out (3.8): a path in quotes is `'<path>'` (not an address, `'https://…'`); each run of
 digits is made 9 (but a short one straight after a letter, part of a name: `Win32`, `x64`, `v1`; and a code,
-capitals then at most five digits: `NU1801`, `CS0246`; and the three digits of an answer of HTTP, after `status`, `response`, `HTTP` or `code`: `response 429`), each GUID `<guid>`, a number in hex (`0x80004005`, a
-trace's id) `<hex>`, what a URL asks after `?` `?…`. `shape(内容, "Status:\d+")` keeps what the pattern finds as it is.
+capitals then at most five digits: `NU1801`, `CS0246`; and the three digits of an answer of HTTP, after `status`, `response`, `HTTP` or `code`: `response 429`), each GUID `<guid>`, a number in hex (`0x80004005`,
+`8007007e`, a trace's id) `<hex>`, what a URL asks after `?` `?…`. `shape(内容, "Status:\d+")` keeps what the pattern finds as it is.
 
 | finding | what it says |
 |---|---|

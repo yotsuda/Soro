@@ -103,6 +103,18 @@ public sealed partial class Workbook
     // asks after its `?`, which differs at every request: DESIGN.md §11.102.)
     [GeneratedRegex(@"\b0[xX][0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}\b", RegexOptions.CultureInvariant)]
     private static partial Regex Hex();
+    // (And a run of eight to fifteen, more of its digits than its letters: an HRESULT or a status written without its 0x,
+    // `failed to initialize!: 8007007e`, `C0000005`, which came to `9e` and `C9`, and a table of kinds said neither that it
+    // was a code nor which. A word of more letters, `abc1234def`, is a part of a name as before. DESIGN.md §11.329.)
+    [GeneratedRegex(@"\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{8,15}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex ShortHex();
+
+    static string ShortHexes(string text) => ShortHex().Replace(text, m =>
+    {
+        int digits = 0;
+        foreach (char c in m.ValueSpan) if (c is >= '0' and <= '9') digits++;
+        return digits * 2 > m.Length ? "<hex>" : m.Value;
+    });
     [GeneratedRegex(@"(?<=\S)\?[\w.%$-]+=[^\s""'<>]*", RegexOptions.CultureInvariant)]
     private static partial Regex UrlAsks();
     // (A path in quotes, which differs from file to file of one message: `指定した依存関係 '…/msvcp140_1.dll' を読み込めません`
@@ -137,7 +149,7 @@ public sealed partial class Workbook
         if (!HasDigit(text)) return text;
         // (An id written in hex after a `_`, letters and digits both, `dev_7d67`, `VID_0BDA`: one thing, not `9d9`. Its
         // digits alone made 9 left half an id, which told no device and joined none. DESIGN.md §11.156.)
-        return DigitRun().Replace(MixedHex().Replace(Hex().Replace(text, "<hex>"), "<hex>"), "9");
+        return DigitRun().Replace(MixedHex().Replace(ShortHexes(Hex().Replace(text, "<hex>")), "<hex>"), "9");
 
         // (`\d`: any digit, as the regular expression reads one; most texts are ASCII, and asked so first.)
         static bool HasDigit(string text)

@@ -128,7 +128,9 @@ public static class TextReport
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)
             if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + SomeColumns(t.Shown) + (hidden.Count > 0 ? $" (not shown: {SomeNames(hidden)})" : "")); continue; }
-            if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {SomeNames(hidden)}");
+            // (Of a table whose `show` the book wrote, the first few: it chose what is shown, and the names of all the others,
+            // 48 columns of a database's table, came with every answer of a session that read it. DESIGN.md §11.329.)
+            if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {SomeNames(hidden, t.Decl.Show.Count > 0 ? MostLeftOut : MostColumnNames)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
             {
@@ -453,8 +455,11 @@ public static class TextReport
         return $"{string.Join(", ", named)}, … and {columns.Count - MostColumnNames:#,0} more of its files (soro_inspectFile names them)";
     }
 
-    static string SomeNames(IReadOnlyList<string> names) =>
-        names.Count <= MostColumnNames ? string.Join(", ", names) : $"{string.Join(", ", names.Take(MostColumnNames))}, … and {names.Count - MostColumnNames:#,0} more";
+    static string SomeNames(IReadOnlyList<string> names, int most = MostColumnNames) =>
+        names.Count <= most ? string.Join(", ", names) : $"{string.Join(", ", names.Take(most))}, … and {names.Count - most:#,0} more";
+
+    /// <summary>The most names of the columns a table's own `show` leaves out, on the line that lists them.</summary>
+    public const int MostLeftOut = 8;
 
     /// <summary>The most places a cell takes in a grid of text.</summary>
     public const int MostCellWidth = 120;

@@ -11774,3 +11774,26 @@ Soro-Lab の `trials/r77_20261219`（nvtopps のログと nvtopps.db3。以前�
 **読めなくなる本・答えが変わる本**: 無い。所見が増える（SR294）。SR283 が対の自前の列の条件に出なくなる。ページの ⚠ の文が短くなる（書き出したページも）。
 
 **確かめたこと**: `SeventySeventhTimeTests` 3 件（対の自前の列の条件と元の表の列の SR283、SR294 の 2 か所・列のある本・列で書いた本で同じ答えと check、1 か所なら言わない、ページの ⚠ と SR257）。r77 の本の写しで CLI（SR283 の勧めが消え、SR294 が出て、`col 起動時` で書き直すと `count(ASSERT where not 起動時)` = 2・check ✓、`ドライバ別[first(起動 at 最初のPMU失敗.時刻).ドライバ].最初` が入れ子の式と同じ）。
+
+### 11.329 余白の `zone` が 1970 年からの数の時刻を動かさなかった不具合、`show …, at during`、問いの順、窓の誤りの文、0x なしの HRESULT の `shape`、`show` を書いた表の見せない列（開発のセッションが自分で読んだ回、2026-12-19）
+
+利用者が決めた仕事（2026-12-19）: r73〜r77 と同じログ（`C:\ProgramData\NVIDIA Corporation\nvtopps` の `nvtopps.log` と `nvtopps.db3`）を、開発のセッション自身が MCP の `soro` で分析し、使い心地を確かめる。試用の回と同じ入口（以前の本を見ない、`tasks:logs`・`tasks:logs2`・`write:logs`、フォルダの inspect の下書きから）。記録は Soro-Lab の `trials/r78_20261219-self`（`feedback.md` と本）。ページの `{{ check }}` 4 つは ✓、所見 0。利用者の方針（一貫した使いやすい文法、実装コストと移行コストは数えない、提案は吟味してから）で 1 つずつ決めた。
+
+| 気づいたこと | 決めたこと |
+|---|---|
+| 1 既にある本の余白に `zone local` を足すと、SR228・SR269 は消えるのに、`unixms`・`unixus` の列の時刻は UTC のまま（ログと 9 時間ずれる） | **不具合、直した**（下）。新しく書いた本と、表の下の `zone` は正しかった。増分の計算だけ |
+| 2 `nvtopps show 時刻, …, at during "…:1" to "…:70"` が「unexpected 'nvtopps.log:1'」 | **不具合、直した**: 問いの `at` の後ろの `after`・`before`・`during`・`at` は名前と読む決まり（`BeforeAName`、`at 時刻` の後ろの名前のため）が、見せる列の `at` にも当たっていた。直前が `,` か `show` の `at` は列の名前として、後ろの句を時の条件に読む（`Workbook.InTime`） |
+| 3 `… where … top 1 by 発信` が「unexpected 'top'」だけ | **直した**: 条件が `top`・`sort`・`having`・`by`・`show`・`col` で止まったら、問いの部品の順（`TABLE col … show … where … by … having … sort … top N`）を添える（`Workbook.OutOfOrder`）。条件のほかの誤りには添えない |
+| 4 ページの `{{ next(稼働.開始 where 開始 = 中断.開始) }}` に「write next(TABLE.column)」（書いたとおりの形） | **直した**: 行の尋ねない所の窓（`next`・`prev`・`cumsum` ほか）は SR212 で「その表の列（`col NAME = next(…)`）で使う」と言い、`next` には `first(TABLE after ROW)`、`prev` には `last(TABLE before ROW)` を添える。欲しかった「中断の次の起動」は `first(稼働 after 中断.開始).開始` で書けた |
+| 5 `shape` が `failed to initialize!: 8007007e` を `9e` にした | **直した**（下） |
+| 6 `show` で 7 列を選んだデータベースの表で、答えのたびに見せない 48 列の名前（40 と「and 8 more」） | **直した**: 本が `show` を書いた表は、見せない列の名前を 8 つまでと「… and N more」。§11.328 で見送ったのは「道具が見せない列を選ぶ」こと（見ていない列に気づけない）で、これは本が選んだ列について、答えの 1 行を短くするだけ。`show` の無い表（`hide` で数列を隠す）は今までどおり全部の名前（40 まで） |
+| 7 データベースの数の列のコードや版（`errorCode` の `23,961,609`、VBIOS の `-1,744,608,256`）が桁区切りで出る | しない。列の名前から型を推すのは危ない（`errorCode` と同じ字の数量の列もある）。`: text` は書ける |
+| 8 フォルダの下書きに `zone` が無く、SR228・SR269 が 5 件 | しない。ログの時刻とデータベースの時刻の時計が同じかは、ファイルからは分からない（写したログは別の機械のもの）。所見が言い、1 行で消える |
+
+**1（余白の `zone` と 1970 年からの数）**: 列のセルを前の版から使い回すかは、セルの作り（`GreenOf`）が同じかで決まる。型はその中で `c.Type.ToString()` として比べていて、`ColType.ToString()` は `datetime` としか言わず、型が持つ zone（`UnixTime` の `Offset`・`Local`、書き方に `zzz` のある列の `WrittenTime`）が入っていなかった。余白の `zone` は型を作り直す（`ZoneOffset(t.Decl)`）が、作りが同じに見えるので、前の版のセル（UTC）がそのまま使われた。作りに `c.Type.Unix` と `c.Type.Written`（どちらも record で値で比べる）を足した。テスト `EditsOfEachKindTests.A_zone_at_the_margin_moves_the_times_counted_from_1970`（開く・増分・ディスクの 3 通り、`unixms` と `zzz` の列、余白の `zone` を足す・変える・消す）は、直す前の版で 3 通りとも落ちることを見た。ログの `format` が読む時刻は、前から別の道（`Workbook.Csv` の読み直し）で正しかった。
+
+**5（`shape` と 0x なしの HRESULT）**: 8〜15 文字の 16 進の字で、数字と文字の両方を含み、**数字が文字より多い**ものを `<hex>` にする（`ShortHex`）。`8007007e`・`C0000005` は `<hex>`。`abc1234def`（§11.104 で名前の一部として残した形）は文字のほうが多く、今までどおり `abc9def`。最初は「8 文字以上なら全部」にしたが、既存のテスト 2 件（`abc1234def`）が落ちて、名前の一部まで食うと分かった。16 文字以上は今までどおり（トレースの ID）。手引き `write:logs` の `shape` の段に `8007007e` を足した。
+
+**答えが変わる本**: 既にある本の余白の `zone` を、unix の列や `zzz` の列のある本で書き換えた後、計算し直さずに使っていたもの（MCP・言語サーバー）。0x なしの HRESULT を `shape` で数えていた本（`9e` の組が `<hex>` に）。
+
+**確かめたこと**: `SeventyEighthTimeTests` 4 件（2・3・4・6。直す前の版で 2・3・4 が落ちることを見た）、`EditsOfEachKindTests` の 1 件 × 3 通り、`GrammarReviewTests` の `shape` の 1 行。ログとデータベースの実物で mcp-sitter の `soro-dev`（1 の後の版）: `TelemetrySystemCfg` の 2 行目が 2026-12-14 02:47:19 になり、ログの起動と合った。

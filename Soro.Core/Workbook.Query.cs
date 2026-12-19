@@ -538,13 +538,19 @@ public sealed partial class Workbook
     // `… around … within 30s where 元 != "uia"`: the condition written after the window, for it to be said where it goes.
     static string? WhereAfter(string window) => Regex.Match(window, @"\swhere\s+(.+)$") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
 
+    // Of a condition that met a word of the question's order (`where … top 1 by 発信`: what follows `where` is read as the
+    // condition up to `by`), that order. ("unexpected 'top'" alone, and the parts were put in order by guess. DESIGN.md §11.329.)
+    static string OutOfOrder(SyntaxException e) =>
+        Regex.IsMatch(e.Message, @"^unexpected '(top|sort|having|by|show|col)'")
+            ? " (the parts of a question go in this order: `TABLE col … show … where … by … having … sort … top N`)" : "";
+
     // The rows of these that a condition holds of, in their order; null with what is wrong in `said`.
     List<int>? Kept(TableData t, string condition, IEnumerable<int> rows, out string? said)
     {
         said = null;
         Formula where;
         try { where = ExprParser.Parse(condition); }
-        catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
+        catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}{OutOfOrder(ex)}"; return null; }
         var kept = new List<int>();
         // (A name it reads that nothing is called by: said, of a table of no rows too. See WrongName.)
         if (WrongName(where.Root, RowCtx(t, 0, where, null)) is { } unknown) { said = OfQuestion(t, where, unknown); return null; }
@@ -2487,7 +2493,10 @@ public sealed partial class Workbook
                 string before = text[..at].TrimEnd(), after = text[(at + word.Length)..end].TrimStart();
                 if (before.Length == 0 || after.Length == 0) continue;
                 var last = Regex.Match(before, @"[\p{L}\p{Nd}_]+$");
-                if (!(before[^1] is ')' or ']' or '"' || last.Success && !BeforeAName.Contains(last.Value))) continue;
+                // (`at` among the columns shown is the column of places, a name: `show 時刻, at during A to B`. The clause
+                // after it was read as a name, and the question refused as "unexpected 'nvtopps.log:1'". DESIGN.md §11.329.)
+                bool atShown = last.Success && last.Value == "at" && Regex.IsMatch(before[..^2], @"(?:,|\bshow)\s*$");
+                if (!(before[^1] is ')' or ']' or '"' || last.Success && (!BeforeAName.Contains(last.Value) || atShown))) continue;
                 var next = Regex.Match(after, @"^[\p{L}\p{Nd}_]+");
                 if ("=!<>+*/,)-".Contains(after[0]) || next.Success && AfterAName.Contains(next.Value)) continue;
                 hits.Add((at, word));
@@ -2758,7 +2767,7 @@ public sealed partial class Workbook
         if (condition.Length > 0)
         {
             try { keep = ExprParser.Parse(condition); }
-            catch (SyntaxException e) { return No($"cannot group so: cannot read the condition: {e.Message}"); }
+            catch (SyntaxException e) { return No($"cannot group so: cannot read the condition: {e.Message}{OutOfOrder(e)}"); }
         }
 
         // The rows the condition keeps, each into the group of its keys; then what is asked, over each group's rows. (Of the

@@ -4658,6 +4658,17 @@ public sealed partial class Workbook
         // (A table's name a letter wrong, `count(ジョフ)` where no row asks: the name is what is wrong, and is said as
         // any name nothing is called by, with the one that was meant.)
         else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, _tables.Keys).Length > 0) return UnknownName(alone, ctx);
+        // (A window where no row asks, `{{ next(稼働.開始 where 開始 = 中断.開始) }}` in a page: it was told to write
+        // next(TABLE.column), which it had. A window goes along the rows of the table its column is of; the row after
+        // another, where no row asks, is `first(… after …)`. DESIGN.md §11.329.)
+        else if (window)
+            return Err("SR212", $"'{call.Name}' goes along the rows of the table it is a column of (`col NAME = {call.Name}(…)` under that table), and here no row asks"
+                + call.Name switch
+                {
+                    "next" => ": the row after another, by time, is first(TABLE after ROW) (after a row of a pair or a pivot began, first(TABLE after ROW.COLUMN))",
+                    "prev" => ": the row before another, by time, is last(TABLE before ROW)",
+                    _ => "",
+                });
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)

@@ -896,6 +896,25 @@ public class EditsOfEachKindTests
             .Book("  by job\n", "  by level\n")
             .Back();
 
+    // A time kept as a count from 1970 is told by the zone of the margin as well: a zone said there, changed and taken
+    // out moves the times of such a column (the type the column is read by holds the zone). Of the 2026-12-19 session
+    // that read a log and its database with Soro itself: the times of the database stayed UTC after `zone local`.
+    [Theory, MemberData(nameof(Hows))]
+    public void A_zone_at_the_margin_moves_the_times_counted_from_1970(string how) =>
+        new Edited(how, """
+            table events from events.csv
+              col ts : datetime unixms
+              col said : datetime "yyyy/MM/dd HH:mm zzz"
+              col day = ts.date
+            value first = min(events.ts)
+            value firstSaid = min(events.said)
+            """,
+            ("events.csv", "ts,said,what\n1797292800000,2026/12/15 09:00 +01:00,boot\n1797310800000,2026/12/15 14:00 +01:00,assert\n")).Clean()
+            .Book("table events", "zone +09:00\n\ntable events")
+            .Book("zone +09:00\n", "zone -05:00\n")
+            .Book("zone -05:00\n", "")
+            .Back();
+
     // ---- as the tools change a book and its files ----
 
     [Fact]
