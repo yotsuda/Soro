@@ -11943,3 +11943,30 @@ Soro-Lab の `trials/r82_20261219`（OneDrive の setup ログ: Install・Update
 
 **確かめたこと**: `EightySecondTimeTests`（BOM の無い UTF-16 のフォルダと 1 ファイル、`.odl` の拡張子ごとの行、`{発信}: ` とそれを出さない形、overview のファイルの間、`filename` の列・型・SR296・断り 3 つ、SR268 の助数詞、データベースだけのフォルダの下書き）。合成のフォルダで CLI。全テストは HANDOFF。
 
+
+### 11.337 行のログの `level`、集計の中の窓の表、`T.file()`、重なる `around` の窓、`has any` の同じ語、手で挟んだ時刻（83 回目の試用、2026-12-19）
+
+Soro-Lab の `trials/r83_20261219`（OneDrive の setup ログ 45 本、15,899 行、UTF-16。r82 と同じ製品で、今回はこの機械に実物がある。以前の本を見ない回、`tasks:logs`・`write:logs`・`tasks:logs2`）。利用者（33 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r83 は断り 0、下書きは一字も直さずに通り、`filename`（§11.336）を書いた。提案 5 と道具の指摘 2 を、r83 の本の写しと実物のログで試してから決めた。**足した語は無い**（`T.file()` は `T.列` と同じ形の、関数の側）。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1 行のログにも `level "!ERROR!" Error, "!WARNING!" Warn` | **前から書けた**（`format` の表の下でも `内容` の行を読む。§11.157 の作りが節に限っていなかった）。実物で `重さ` が Error 499・Warn 16 になり、overview の「How grave」の段も働いた。欠けていたのは手引き（「節の重さ」とだけ書いていた）と下書き: 下の 1 |
+| 2 `countRuns(T where C gap 1s)` | しない（語を足さない）。§11.316 で集計の中の窓は数える行に沿うので、`max(runs(logs.時刻 gap 1s) where BITS失敗)` が 1 つの書き方。**それが SR212（no table here）で断られていた**: 下の 2 |
+| 3 check の下に `value 窓 = 1s`、`{{ BITSの後.窓 }}` | しない。値に住む場所（check の名前の下）ができ、`名前.値` が check にも生まれ、余白の `value` と 2 通りになる。余白の行の順は自由なので、`value 近く = 1s` は使う check のすぐ上に置ける（ひとまとまりは並びで言える） |
+| 4 `around` の窓が重なると同じ行を 2 度 | **入れた**: 下の 3 |
+| 5 集計の中で行のファイルを（`files(T where C)`／`T.file`） | **入れた**: `countDistinct(logs.file() where 設定コピー失敗)`。下の 4 |
+| 道具: `has any ("Version", "version")` が 7 と 7 | **入れた**: 大小だけ違う語は 1 語として数え、「`has` takes no heed of capitals, and "Version" and "version" are one word」 |
+| 道具: 問いで時刻を手で挟んだら `during A to B` を | **入れた**: 問いに `列 >= 時 and 列 <= 時` があれば「is `during A to B`, both of it」、`>`・`<` なら「`after A before B`, neither of it」を答えの前に 1 行。本の式は言わない（書き方として誤りではない） |
+
+**1（下書きの `level`）**: inspect の下書きは、`format` が重さを読まず（`{重さ…}`・`:level` が無い）、行の中に大文字のレベルの語を同じ印で囲んだもの（`!ERROR!`・`*WARN*`・`#ERROR#`・`[ERROR]`・`<FATAL>`）があれば、`format` の行の下に `level "!ERROR!" Error, "!WARNING!" Warn`（重いものから、`Regex.Escape` した形）。2 行以上に出る印、と、それと同じ囲みの印（1 ファイルに `!ERROR!` が 1 行だけでも、`!WARNING!` が 2 行あれば入る: 入れないと、その 1 行が Info になる）。フォルダの下書きは、種類のすべてのファイルで数える（45 本のうち `!WARNING!` は 2 本だけ: 1 本を見たのでは落ちた）。種類をまとめる比べ（`Bare`）は `level` の行を見ない。作り: `Inspector.LevelMarks`、フォルダは種類が決まった後に `level` の行を差し替える。overview の重さの段は `level` の行を読む（`Of`）。手引き: `write` 3.2 の段を「How grave a row is」にして 1 文、`tasks` の表に 1 行。
+
+**2（集計の中の窓の表）**: 集計の表は、中の `表.列` から探す（`QualifiedTable`）。中の集計は数えないので、窓（`cumsum`・`prev`・`next`・`rank`・`last N`、`runs` はその読み替え）も「集計」として外していた: `max(next(logs.時刻) - logs.時刻 where …)` は外の `logs.時刻` で通り、`max(runs(logs.時刻 gap 1s) where …)`・`max(cumsum(logs.件数) where …)` は SR212。窓は数える行に沿う（§11.316）ので、その表は窓の中の列の表: 窓の引数を探す。実物で 8（r83 が文言で片方の行を選んで数えた数と同じ）。手引き `write` 3.11 の「2 行で書かれる 1 事象」を、表を作る形からこの形に。
+
+**3（重なる窓）**: `around 時刻 within W` の答えは時刻ごとに塊を出していた。時刻を順に見て、次の時刻の窓の始まりが前の塊の最後の時刻の窓の終わり以下なら同じ塊（「― 2026-10-24 02:40:19.290 to 02:40:21.275: 2 moments whose windows meet, 6 rows」、同じ日なら後ろは時刻だけ）。行は 1 度だけ。`marked within`、ページの引用（`RowsAbout`）も同じ。塊に分けて見せる上限（12）は塊の数で数える。作り: `Workbook.Query.Meeting`・`Met`。
+
+**4（`T.file()`）**: ピボットの列や群の問いでは `countDistinct(file())` が書け、余白では表を言えなかった（`countDistinct(file() where …)` は SR212、`logs.file()` は「fit の関数でない」と断られていた）。決まり「群の中の裸の名前 ↔ 余白の `表.名前`」を関数にも: `logs.file()`・`logs.line()`・`logs.series()` ほか、行の場所の関数（`PlaceFunctions`）すべて。集計が数える行の、その行の場所。集計の外（`logs.file()` だけ）は SR217 で「集計の中で、`col` なら `file()`、1 行なら `ROW.at`」。表でない名前は無い名前。`countDistinct(file() where …)` の SR212 は `TABLE.file()` を言う。作り: `CallExpr.OfTable`（パーサーが `名前.file(` を読む）、`QualifiedTable` がそれを表に、`Place` が数える行の表かを見る。補完: ファイルを読む表の `名前.` の後に `file()`・`line()`・`series()`。行の `.file()`（`first(…).file()`）は作らない: 1 行の場所は `.at` が言う。
+
+**答えが変わる本**: 無い（断られていた式が読める、問いの答えの文、下書き）。
+
+**確かめたこと**: `EightyThirdTimeTests` 5 件（行のログの `level` の数と overview の段、1 ファイルとフォルダの下書き、重さを読む format に出さないこと、窓の 2 形と本の値、`T.file()` と 2 つの断り、重なる窓の塊と重ならない窓、`has any` の同じ語、`during`・`after … before` の 1 行）。r83 の本の写しと実物のログで CLI（`level`・overview・`runs` の 8・`file()` の 15・around の 4 塊）。
+

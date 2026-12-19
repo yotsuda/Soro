@@ -81,11 +81,25 @@ public sealed partial class Workbook
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
         if (MixedIn(text) is { } read) answer = $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}";
+        // (A time held between two written by hand, `時刻 >= … and 時刻 <= …`: the words of time say it, and take a row or a
+        // mark in place of a time. Soro-Lab r83, DESIGN.md §11.337.)
+        if (Regex.Match(text, $@"\b(?<c>[\p{{L}}_][\p{{L}}\p{{Nd}}_]*)\s*(?<o1>>=|>)\s*(?<a>{TimeByHand})\s+and\s+\k<c>\s*(?<o2><=|<)\s*(?<b>{TimeByHand})") is { Success: true } between)
+        {
+            string a = between.Groups["a"].Value, b = between.Groups["b"].Value;
+            answer = (between.Groups["o1"].Value, between.Groups["o2"].Value) switch
+            {
+                (">=", "<=") => $"(`{between.Value}` is `during {a} to {b}`, both of it: so a row or a mark is said in place of a time)",
+                (">", "<") => $"(`{between.Value}` is `after {a} before {b}`, neither of it: so a row or a mark is said in place of a time)",
+                _ => null,
+            } is { } said ? $"{said}\n{answer}" : answer;
+        }
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
+
+    const string TimeByHand = @"\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?";
 
     /// <summary>
     /// `QUESTION in SCENARIO`, at the end of a question or a quote: the question, and the scenario of the book it is asked
@@ -354,15 +368,17 @@ public sealed partial class Workbook
         if (about.Count == 0) return told.ToString().TrimEnd();
         // (Of several moments, the rows of each under it, so many of each: of four moments, 185 rows, and the 60 shown were
         // of the first two alone. Of very many, the rows in order, and where they stop is said. DESIGN.md §11.109.)
-        if (moments.Count is > 1 and <= MostMomentsApart)
+        if (moments.Count > 1 && Meeting(moments, window).Count <= MostMomentsApart)
         {
             // (How many rows of each are given: `rows` is of them all, shared out. A question of four moments and 506
             // rows did not say whether its 80 were of each or of all. DESIGN.md §11.144.)
             // What a moment of few rows leaves of its share goes to those of more, the fewest first. (Of three moments
             // and `rows` 30, one had 1 row, and the other two, of 63 and 26, were cut at 10 each: 21 rows given of 30.
             // Soro-Lab r60, DESIGN.md §11.294.)
-            var ofEach = moments.Select(m => (Moment: m,
-                Its: about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList())).ToList();
+            // (Moments whose windows meet are one: their rows together under the two, once. Two logs that wrote one failure
+            // two seconds apart gave the same six rows twice, under two moments. Soro-Lab r83, DESIGN.md §11.337.)
+            var ofEach = Meeting(moments, window).Select(g => (Moment: g,
+                Its: about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= g.First - window.Before && at <= g.Last + window.After).ToList())).ToList();
             var share = new int[ofEach.Count];
             int left = Math.Max(maxRows, MinRowsAMoment * ofEach.Count), waiting = ofEach.Count;
             foreach (int i in Enumerable.Range(0, ofEach.Count).OrderBy(i => ofEach[i].Its.Count))
@@ -376,7 +392,7 @@ public sealed partial class Workbook
             {
                 var (m, its) = ofEach[k];
                 told.AppendLine();
-                told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
+                told.AppendLine(Met(m.First, m.Last, m.Count, its.Count));
                 if (its.Count == 0) continue;
                 // (More than are given: rows alike that stand one after another are given by their first, and how many
                 // each stands for is said. The twenty rows of a moment were one warning written twenty times, a DLL's
@@ -406,6 +422,20 @@ public sealed partial class Workbook
         return told.ToString().TrimEnd();
     }
     const int MostMomentsApart = 12, MinRowsAMoment = 10;
+
+    // The moments in order, those whose windows meet as one: the first and the last of each, and how many it is of.
+    static List<(DateTime First, DateTime Last, int Count)> Meeting(IEnumerable<DateTime> moments, (TimeSpan Before, TimeSpan After) window)
+    {
+        var met = new List<(DateTime First, DateTime Last, int Count)>();
+        foreach (var m in moments.Order())
+            if (met.Count > 0 && m - window.Before <= met[^1].Last + window.After) met[^1] = (met[^1].First, m, met[^1].Count + 1);
+            else met.Add((m, m, 1));
+        return met;
+    }
+
+    string Met(DateTime first, DateTime last, int count, int rows) => count == 1
+        ? $"― {Format(new DateTimeValue(first))}: {rows} rows"
+        : $"― {Format(new DateTimeValue(first))} to {(Format(new DateTimeValue(last)) is var to && first.Date == last.Date && Format(new DateValue(DateOnly.FromDateTime(last))) is var day && to.StartsWith(day + " ", StringComparison.Ordinal) ? to[(day.Length + 1)..] : Format(new DateTimeValue(last)))}: {count} moments whose windows meet, {rows} rows";
 
     // Rows in runs of rows alike: the same in every column shown but the time, a text by its shape (`shape()`: numbers,
     // ids, paths and names in quotes apart) of its first line. The first row of each run, and how many rows it is of.
@@ -846,14 +876,14 @@ public sealed partial class Workbook
             // (Of a few marked rows looked about by time, the rows of each under it, so many of each, as `around` shows
             // them: of five marks, the 60 rows shown were of the first two. DESIGN.md §11.112.)
             var moments = time == null ? [] : MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T).Distinct().Order().ToList();
-            if (moments.Count is > 1 and <= MostMomentsApart)
+            if (moments.Count > 1 && Meeting(moments, window) is { Count: <= MostMomentsApart } met)
             {
-                int each = Math.Max(MinRowsAMoment, maxRows / moments.Count);
-                foreach (var m in moments)
+                int each = Math.Max(MinRowsAMoment, maxRows / met.Count);
+                foreach (var m in met)
                 {
-                    var its = about.Where(r => GetCell(marking, r, time!) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();
+                    var its = about.Where(r => GetCell(marking, r, time!) is DateTimeValue { T: var at } && at >= m.First - window.Before && at <= m.Last + window.After).ToList();
                     told.AppendLine();
-                    told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
+                    told.AppendLine(Met(m.First, m.Last, m.Count, its.Count));
                     Signed([.. its.Take(each)], its.Count);
                 }
             }
@@ -880,12 +910,16 @@ public sealed partial class Workbook
             {
                 var words = Lexer.Texts().Matches(any.Groups[2].Value).Select(m => Lexer.WholeText(m.Value, out _)).OfType<string>().ToList();
                 var counts = new List<string>();
-                foreach (var word in words)
+                // (Words that are one but for their capitals are one word to `has`, counted once: "Version" 7 and "version"
+                // 7 read as two kinds of row. Soro-Lab r83, DESIGN.md §11.337.)
+                var same = words.GroupBy(w => w, StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var word in same)
                 {
-                    var one = ExprParser.Parse($"{any.Groups[1].Value} has {Lexer.Literal(word)}");
-                    counts.Add($"{Lexer.Literal(word)} {rows.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
+                    var one = ExprParser.Parse($"{any.Groups[1].Value} has {Lexer.Literal(word.Key)}");
+                    counts.Add($"{string.Join(" and ", word.Select(Lexer.Literal))} {rows.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
                 }
-                if (words.Count > 1) sb.AppendLine($"  (of them, each word of `has any`: {string.Join(", ", counts)})");
+                if (words.Count > 1) sb.AppendLine($"  (of them, each word of `has any`: {string.Join(", ", counts)}"
+                    + (same.Any(g => g.Count() > 1) ? $"; `has` takes no heed of capitals, and {string.Join(", ", same.Where(g => g.Count() > 1).Select(g => string.Join(" and ", g.Select(Lexer.Literal))))} are one word" : "") + ")");
             }
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
             if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null));
@@ -2414,11 +2448,13 @@ public sealed partial class Workbook
     {
         said = null;
         List<(string? Head, List<int> Rows)> Apart(TableData t, List<int> rows, Column? time, List<DateTime> moments, (TimeSpan Before, TimeSpan After) window) =>
-            time != null && moments.Count is > 1 and <= MostMomentsApart
+            time != null && moments.Count > 1 && Meeting(moments, window) is { Count: <= MostMomentsApart } met
                 // (The time over each as the book says its times, `times "…"`: the sentences and the tables of the page
                 // said theirs to the second, and these alone to the millisecond. Soro-Lab r58, DESIGN.md §11.290.)
-                ? [.. moments.Select(m => ((string?)(Saying(new DateTimeValue(m)) ?? Format(new DateTimeValue(m))), rows.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList()))]
+                // (Moments whose windows meet under one head, their rows once: §11.337.)
+                ? [.. met.Select(m => ((string?)(Said(m.First) + (m.Count > 1 ? $" to {Said(m.Last)} ({m.Count} moments)" : "")), rows.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m.First - window.Before && at <= m.Last + window.After).ToList()))]
                 : [(null, rows)];
+        string Said(DateTime m) => Saying(new DateTimeValue(m)) ?? Format(new DateTimeValue(m));
         if (AroundParts(text) is var (name, show, condition, momentsSaid, windowSaid) && FindTable(name) is { } t)
         {
             Note(t.Rows);

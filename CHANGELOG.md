@@ -20,6 +20,14 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[logs]` **How grave a line says it is, inside it** (DESIGN §11.337): `level "!ERROR!" Error, "!WARNING!" Warn`
+  under a table of a log of lines makes `重さ`, as of sections, and the draft writes it when the lines hold such marks.
+- `[book]` **Of the rows an aggregate counts, a window and where each row is** (DESIGN §11.337): `max(runs(logs.時刻 gap
+  1s) where 失敗)` (how many times it happened) and `max(cumsum(logs.件数) where …)` were "no table here";
+  `countDistinct(logs.file() where 失敗)` says in how many files, as `countDistinct(file())` does in a pivot.
+- `[query]` **Moments whose windows meet are one** (DESIGN §11.337): `around … within 2s` gave the same rows twice under
+  two moments two seconds apart; they are one, "2 moments whose windows meet". Words of `has any` alike but for their
+  capitals are counted as the one word they are, and a time held between two by hand is said as `during A to B`.
 - `[book]` **What a file's name says, a column each: `filename "…"`** (DESIGN §11.336): `filename
   "{種類}_{日:date}_{_}_{pid:int}-{tid:int}.log"` under a table of files reads each file's name as a `format` reads a
   line, a column on every row of the file. A file whose name is not written so leaves them empty, said once (SR296).

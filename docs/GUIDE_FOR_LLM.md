@@ -188,14 +188,14 @@ Under `table`:
   compare a text as it is written: a cell that is the text but for the kind of a space is an error
   that says so, and `replace(列, " ", " ")` makes its spaces plain. `soro_inspectFile` says which
   lines or cells of a file hold such a space.
-- **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `series()` (the
-  log it is one of, without the day, number or word of a log written in turn: `Agent` of `Agent0.log`,
-  `console_log` of `console_log.previous.txt`, `app.log.1`), `ext()`, `path()`,
-  `folder()` and `folderPath()` (`folder(2)`: one up), `line()`, `lineCount()` (its line and those
-  under it: `sum(lineCount())` of a group is how much of a log it takes), `source()` (in a table of
-  several sources).
-- **What a file's name says**: `filename "{種類}_{日:date}_{pid:int}.log"` under the table, as a format
-  reads a line: a column each on its rows.
+- **Which file a row is of**, in a `col`: `file()`, `stem()` (no ending), `series()` (the
+  log it is one of, less the day or number of a log written in turn: `Agent` of `Agent0.log`,
+  `console_log` of `console_log.previous.txt`), `ext()`, `path()`, `folder()`, `folderPath()`
+  (`folder(2)`: one up), `line()`, `lineCount()` (its line and those under it: `sum(lineCount())`
+  is how much of a log a group takes), `source()` (of several sources). In an aggregate:
+  `countDistinct(logs.file() where 失敗)`.
+- **What a file's name says**: `filename "{種類}_{日:date}_{pid:int}.log"` under the table: a column
+  each, as a format reads a line.
 - **How a cell of a sheet of Excel was made**: `formula(列)` is the formula of the row's cell in
   that column (`=B4*2+$B$2`; a formula filled down is as it stands in that cell), empty where the
   cell was typed. `col 手書き = formula(二倍) is empty` and `check not 手書き` under the table name
@@ -249,9 +249,10 @@ table 節 from "setupapi*.log"
   `matchAll(内容, "^!!!.*")`. They are read whole from the file where they are searched, however many.
 - How a section ended is one thing, what went wrong inside it another: one that ends `SUCCESS` may
   hold lines of `!!!`. Count them (`matchCount`), and ask of both.
-- **How grave a section is, by its lines**: `level "^!!!" Error, "^!\s" Warn` under the table makes
+- **How grave a row is, by its lines**: `level "^!!!" Error, "^!\s" Warn` under the table makes
   the column `重さ`: the first written that finds a line, else Info. `重さ = "Error"` then finds the
-  section that ends well with errors in it, as it finds the rows of any log.
+  section that ends well with errors in it, as it finds the rows of any log. So too of a log of lines
+  that says it inside the message: `level "!ERROR!" Error, "!WARNING!" Warn` under its `format`.
 - **The lines inside the sections, each a row**: `from` the table of sections, `lines` for which of
   its lines. It has every column of the section each line is in (its title, its time, who wrote
   it, how it ended), and its own by a `format` or `pattern` under it (without one, the line is `内容`).
@@ -686,8 +687,8 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
     prev(終了)` (empty for the first). `{{ 稼働 }}` in a page says when it wrote and how long it had not
     (which is "down" only of what writes all the while it runs). Whether a row falls in one of them:
     `any(稼働 at this.時刻)`.
-  - One thing a log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 =
-    runs(時刻 gap 1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
+  - One thing a log writes on two lines (a WARN and an ERROR of the same moment) is one run: how many
+    times it happened, `max(runs(T.時刻 gap 1s) where 失敗)` (the window goes along the rows counted).
 
 ## 4. Types and expressions
 

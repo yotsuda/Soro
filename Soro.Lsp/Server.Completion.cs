@@ -246,6 +246,21 @@ public sealed partial class Server
         ["usual"] = "the silence a writer is told by: gap usual", ["this"] = "the row that asks: this.月, during this", ["true"] = "true", ["false"] = "false",
     };
 
+    // Whether what is written ends inside the brackets of an aggregate (`countDistinct(logs.`): the bracket open last, not
+    // closed, stands after the name of one.
+    static bool InAggregate(string before)
+    {
+        int depth = 0;
+        for (int i = before.Length - 1; i >= 0; i--)
+        {
+            if (before[i] == ')') depth++;
+            else if (before[i] == '(' && depth-- == 0)
+                return System.Text.RegularExpressions.Regex.Match(before[..i], @"([\p{L}_][\p{L}\p{N}_]*)\s*$") is { Success: true } m
+                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countn" or "list";
+        }
+        return false;
+    }
+
     // The value written before a point at the end of `text` (`first(T where …)`, `T["k"]`, `途絶`, `途絶.前`): from the
     // point back to where it begins, its brackets as a whole. Null where none is.
     static string? Operand(string text)
@@ -659,7 +674,16 @@ public sealed partial class Server
             {
                 // (Of the table the line is in: not the column the line itself says.)
                 var self = starts == "col" && dotted.Groups[1].Value == name ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
-                return Columns(book?.FindTable(dotted.Groups[1].Value), [self]).ToList();
+                var dottedTable = book?.FindTable(dotted.Groups[1].Value);
+                var ofTable = Columns(dottedTable, [self]).ToList();
+                // (And where each row is, of a table that reads files: `countDistinct(logs.file() where …)`. §11.337.)
+                if (dottedTable?.Decl is { } decl && (decl.SourceFile != null || decl.Parts.Any(p => p.IsFile)) && InAggregate(text[..dotted.Index]))
+                {
+                    ofTable.Add(Item("file()", 3 /* function */, "the file each row is of, of the rows an aggregate counts: countDistinct(TABLE.file() where …)", order: 980));
+                    ofTable.Add(Item("line()", 3, "the line each row is at in its file", order: 981));
+                    ofTable.Add(Item("series()", 3, "the log each row's file is one of (Agent of Agent0.log)", order: 982));
+                }
+                return ofTable;
             }
             // After a column and `=` or `!=`: the values the column holds, to compare it with (texts in their quotes, months as they are).
             var compared = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\s*!?=\s*(?:(?<quote>"")(?<typed>[^""]*)|[\p{L}\p{N}_]*)$");

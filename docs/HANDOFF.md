@@ -701,7 +701,13 @@
   - **答えが変わる本**: 無い（overview の文と inspect の下書きだけ。`filename` は新しい行）。
   - **確かめたこと**: `EightySecondTimeTests` 9 件、`FortiethTimeTests` の pair の案は 1 文の位置を後ろへ（pair の塊はそのまま写せる）、`LspTests` の補完の順に `filename`。全テスト 2,263 件が Release と Debug で通った。e2e（`npm run build` の後 `-Build`）は ALL PASSED。合成のフォルダで CLI（inspect・overview・`filename`・SR296）。**見ていないもの**: 実物の OneDrive のログ（この機械に無い）、ランダム編集（増分の作りは触っていない: **次は 442 から**のまま）、VSIX の色付けを画面で、`Check-Xlsx`（`filename` の列は `match(file(), …)`: Excel へは値のはず、確かめていない）。
   - **コミットは `3078de7`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `filename` と新しい手引きが見える。Lab の `trials/README.md` に r82 の行を足した（Lab の commit はしていない）。
-  - **次の候補**: 新しい試用（r83）で `filename` が書かれるか（手引きの `tasks` の表の 1 行から）、実物のファイルごとの実行のログ（setup 系、インストーラー）で「Between files」の段が推測を誤らせないか。
+  - **次の候補**: 新しい試用（r83）で `filename` が書かれるか（手引きの `tasks` の表の 1 行から）、実物のファイルごとの実行のログ（setup 系、インストーラー）で「Between files」の段が推測を誤らせないか。 → r83 で書かれた（下）
+
+- **2026-12-19、その次のセッション: 83 回目の試用（Lab の `trials/r83_20261219`、OneDrive の setup ログの実物）。DESIGN §11.337。足した語は無い**。始めに見たこと: 作業ツリーはきれい、CI の最後の走りは macOS のランナーだけ（前と同じ）。利用者（33 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r83 は断り 0、下書きは一字も直さずに通り、`filename` を書いた。**今回はこの機械に実物のログがある**（`%LOCALAPPDATA%\Microsoft\OneDrive\setup\logs`、r83 の本は `~\SoroAnalyses\onedrive-setup-2026-12-19\`）。
+  - **入れたもの**: (1) 行のログの `level "!ERROR!" Error, "!WARNING!" Warn` は**前から書けた**（手引きが節だけと書いていた）: 手引き 2 か所と、inspect の下書きが行の中の `!ERROR!` の類を見つけてこの行を書く（フォルダは種類の全ファイルで）。(2) **集計の中の窓が SR212 で断られていた**: `max(runs(logs.時刻 gap 1s) where 失敗)`・`max(cumsum(logs.x) where …)`（`QualifiedTable` が窓の中を見ていなかった）。`countRuns` は作らない。(3) `logs.file()`・`logs.line()` ほか（`CallExpr.OfTable`）: 余白の集計で行の場所（ピボットの `countDistinct(file())` と同じ形）。補完も（集計の括弧の中だけ）。(4) `around` の重なる窓を 1 つの塊に（問い・`marked within`・ページの引用）。(5) `has any` の大小だけ違う語は 1 語。(6) 問いで時刻を手で挟んだら `during A to B` の 1 行。
+  - **しなかったもの**: check の下の `value`（値の置き場が 2 通りになる。余白の `value` を check のすぐ上に置けばよい）。
+  - **答えが変わる本**: 無い。
+  - **確かめたこと**: `EightyThirdTimeTests` 5 件、補完のテスト 2 件は集計の外で `file()` を出さないことで元のまま通る。手引き `write` は上限の際（3.1 の文を詰めて 64,000 字未満）。全テスト 2,268 件が Release と Debug で通った。r83 の本の写しで CLI（実物のログ）。**見ていないもの**: ランダム編集（増分の作りは触っていない: 集計の表を探す所と問いの文だけ。**次は 442 から**のまま）、e2e・VSIX（補完の候補が増えた）、`Check-Xlsx`（`logs.file()` の集計は Excel へは値のはず: 確かめていない）。
 
 
 

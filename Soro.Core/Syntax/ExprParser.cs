@@ -542,6 +542,17 @@ public sealed class ExprParser
                 // `検量線.at(濃度)`, `装置別["A"].xAt(吸光度)`: what a fit calculates of a number given it, the y of its
                 // line at an x and the x its line is at a y. Read as a call of what stands before the point and the
                 // number (DESIGN.md §11.188).
+                // `logs.file()`, `logs.line()`: where each row of a table is, in an aggregate of its rows, as `logs.時刻`
+                // is its column there (`countDistinct(logs.file() where 失敗)`). In a `col`, `file()` (§11.337).
+                if (IsSym("(") && segs.Count == 1 && Workbook.PlaceFunctions.Contains(name))
+                {
+                    _pos++;
+                    var given = new List<Expr>();
+                    if (!IsSym(")")) { given.Add(Coalesce()); while (IsSym(",")) { _pos++; given.Add(Coalesce()); } }
+                    int closed = Cur.End;
+                    Expect(")");
+                    return Members(new CallExpr(name, false, given, null, null, [], null, head.Start, closed) { OfTable = head.Text }, head.Start);
+                }
                 if (IsSym("("))
                 {
                     if (!FitDecl.Calls.Contains(name)) throw new SyntaxException($"'.{name}(…)' is not something a name calculates: of a fit, NAME.at(X) is the y of its line at an x, NAME.xAt(Y) the x where its line is at a y, NAME.xAtError(Y, M) that x's error, NAME.inRange(X) whether an x is among its points");

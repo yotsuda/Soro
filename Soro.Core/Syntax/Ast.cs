@@ -58,6 +58,12 @@ public sealed record CallExpr(
     /// </summary>
     public bool OfARun { get; init; }
 
+    /// <summary>
+    /// Written as `logs.file()`: a function of where a row is (`file()`, `line()`, …) of the rows of a table an aggregate
+    /// counts, `countDistinct(logs.file() where 失敗)`, as `logs.時刻` is of its column (DESIGN.md §11.337).
+    /// </summary>
+    public string? OfTable { get; init; }
+
     /// <summary>Whether it goes by the order of the rows, up to the row asking: cumsum, prev, next, rank, and any aggregate of `last N`.</summary>
     public bool IsWindow => IsAggregate && (Name is "cumsum" or "prev" or "next" or "rank" || Last != null);
 }

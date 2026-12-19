@@ -1620,7 +1620,14 @@ public sealed partial class Workbook
         // The row the formula is calculated for: the nearest table it stands in.
         var at = ctx;
         while (at != null && at.Table == null) at = at.Outer;
-        if (at?.Table == null) return Err("SR217", $"{c.Name}() is of a row of a table that reads a file: write it in a `col` of such a table");
+        if (c.OfTable is { } of)
+        {
+            if (!_tables.ContainsKey(of)) return UnknownName(of, ctx);
+            // (Of the rows of that table an aggregate counts: `countDistinct(logs.file() where 失敗)`. Elsewhere it names no row.)
+            if (at?.Table?.Name != of)
+                return Err("SR217", $"{of}.{c.Name}() is of each row of '{of}' an aggregate counts: countDistinct({of}.{c.Name}() where CONDITION); in a `col` of '{of}', {c.Name}(); of one row, ROW.at");
+        }
+        if (at?.Table == null) return Err("SR217", $"{c.Name}() is of a row of a table that reads a file: write it in a `col` of such a table, or of the rows of a table in an aggregate, countDistinct(TABLE.{c.Name}() where …)");
         int up = 1;
         if (c.Name is "folder" or "folderPath")
         {
@@ -4751,6 +4758,8 @@ public sealed partial class Workbook
                     "prev" => ": the row before another, by time, is last(TABLE before ROW)",
                     _ => "",
                 });
+        else if (call.Arg is CallExpr { OfTable: null } placeFn && PlaceFunctions.Contains(placeFn.Name))
+            return Err("SR212", $"'{call.Name}' has no table here: of the rows of a table, write {call.Name}(TABLE.{placeFn.Name}(){(call.Where != null ? " where …" : "")}) (tables: {TableNames()})");
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
@@ -6015,6 +6024,11 @@ public sealed partial class Workbook
                 // (Not what an aggregate within it names: that one goes over its own rows. `count(where 金額 >
                 // avg(取引.金額))` in a pivot counted every row of 取引 in each group, not the group's rows above the
                 // average of all: the table the inner one named was taken for the outer one's. DESIGN.md §11.293.)
+                // (A window is of the rows the aggregate counts, of the table its column is of: `max(runs(logs.時刻 gap
+                // 1s) where 失敗)`, `max(cumsum(logs.件数) where …)`. Its table was looked for outside it alone, and the
+                // aggregate had "no table here" unless the column was written again beside it. Soro-Lab r83, §11.337.)
+                case CallExpr { OfTable: { } of } when _tables.TryGetValue(of, out var placed) && !IsColumnHere(of, ctx): return placed;
+                case CallExpr c when c.IsWindow: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg);
                 case CallExpr c when c.IsAggregate || c.Where != null: return null;
                 case CallExpr c: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg) ?? Visit(c.Where);
                 default: return null;
