@@ -109,14 +109,14 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark: `col コード = find(内容, "! ({コード})")` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
 | written in columns, one of them blank on some lines (Windows' setup and servicing logs: `…, Info                  CBS    text`, `…, Info                         text`) | `format "{時刻:datetime}, {重さ:level 21} {発信:6} {内容}"`: a column of a width, empty where it is blanks |
 | parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}"`: a column runs to what is written after it |
 | brackets after brackets, as many as the line has (`[time][writer][pid:tid][function][0x0][{guid}][type:9]`, an updater's) | `format "[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{発信}][{スレッド}][{関数}]{内容}"` for those every line writes; the rest by their place in `内容`, `col 結果 = bracket(内容, 1)`, `col 種類 = bracket(内容, 3)` (empty where a line has fewer) |
-| a file a run, its name saying what ran, when and its process (`StandaloneUpdate_2026-12-19_055028_53912-45644.log`) | `filename "{種類}_{日:date}_{_}_{pid:int}-{tid:int}.log"`: a column each on every row of the file; `overview` says the time between files apart from the silences |
+| a file a run, its name saying what ran, when and its process (`StandaloneUpdate_2026-12-19_055028_53912-45644.log`) | `filename "{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_{pid:int}-{tid:int}.log"` (the draft writes it): a column each on every row of the file; `overview` says the time between files apart from the silences |
 | many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
 | sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `start ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")`; those lines as rows, `table 印行 from 節 lines "^!!!"` (its `時刻` and every column but `内容` are the section's: the line has no time of its own), and what each stands under, `col 機器 = above("Hardware Id\s*=\s*(\S+)")`: the nearest line above it in its section that the pattern finds, what its group holds (no group: what the pattern found) |
@@ -253,6 +253,8 @@ table 全体 from designer, agent, auth, 実行
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none); how many times it changed, `count(agent where changed(版))` (not `count(版別) - 1`) |
+| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once) | `max(runs(agent.時刻 gap usual) where 失敗)` (the runs go along the rows counted) |
+| where each group begins, in a pivot | `col 場所 = first(at)`, `col 最初 = min(時刻)` (`min(at)` is refused: a place is a text, `…:1000` before `…:991`) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
 | a row whole | `全体 at "Agent.log:69864"` (a place is in quotes, as in a formula); of a long one, its lines written some way, `全体 at "Agent.log:69864" lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines of the file about one of them, `… at "Agent.log:70050" context 25` (each with its line, those of its row with a *) |
@@ -625,7 +627,7 @@ table 全体 from "C:/Logs/**/*.log"
    ```
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
-   and in the page `{{ check 全部0x0 }}` (`{{ check 全部0x0 show "件" }}` → `0 件 ✓`). The name before
+   and in the page `{{ check 全部0x0 }}` (`{{ check 全部0x0 show "件" }}` → `0 件 ✓`; where the sentence is the claim itself, `{{ check 全部0x0 label }}` → `インストールはすべて 0x0 ✓`). The name before
    the label is what the page says; the label is what a reader is shown. (A check is said by its
    name alone: one a page says is given one.)
    A quote is a question, with all a question takes: rows that say one thing many times over are

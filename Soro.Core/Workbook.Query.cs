@@ -658,7 +658,10 @@ public sealed partial class Workbook
     // condition up to `by`), that order. ("unexpected 'top'" alone, and the parts were put in order by guess. DESIGN.md §11.329.)
     static string OutOfOrder(SyntaxException e) =>
         Regex.IsMatch(e.Message, @"^unexpected '(top|sort|having|by|show|col)'")
-            ? " (the parts of a question go in this order: `TABLE col … show … where … by … having … sort … top N`)" : "";
+            ? " (the parts of a question go in this order: `TABLE col … show … where … by … having … sort … top N`)"
+        // (`logs where … context 0 top 1` was only "unexpected 'context'". Soro-Lab r87, DESIGN.md §11.343.)
+        : Regex.IsMatch(e.Message, @"^unexpected '(context|lines)'")
+            ? " (`context N` and `lines …` are of one row whole, after its place: `TABLE at \"FILE:LINE\" context 5`; the place of a row is its `at`, `TABLE show at where …`. The rows about each row the table marks (`mark where …` under it): `TABLE marked 5`, or by time `TABLE marked within 30s`)" : "";
 
     // The rows of these that a condition holds of, in their order; null with what is wrong in `said`.
     List<int>? Kept(TableData t, string condition, IEnumerable<int> rows, out string? said)
@@ -1838,9 +1841,9 @@ public sealed partial class Workbook
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
                 string how = timed
-                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
+                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
                     : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}";
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{n}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)
@@ -2367,6 +2370,13 @@ public sealed partial class Workbook
             if (Regex.Match(claimed, "\\s+show\\s+\"([^\"]*)\"$") is { Success: true } withUnit) (unit, claimed) = (withUnit.Groups[1].Value, claimed[..withUnit.Index] + " show");
             bool showIt = Regex.IsMatch(claimed, @"\s+show$");
             if (showIt) claimed = claimed[..^4].TrimEnd();
+            // (`{{ check 名前 label }}`: the label of the check, and its sign after it, "StandaloneUpdate のどの回も… ✓". A
+            // ✓ alone after a sentence, "…されている。✓。", read as nothing, and the label was written again as the
+            // sentence: twice in a row. The label is the claim said to a reader; quoted, it is said once. Soro-Lab r87,
+            // r88, DESIGN.md §11.343.)
+            bool labelIt = Regex.IsMatch(claimed, @"\s+label$");
+            if (labelIt) claimed = claimed[..^5].TrimEnd();
+            if (labelIt && (showIt || unit != null)) return Failed("`label` says the label of the check and `show` what its left came to: one of the two, {{ check NAME label }} or {{ check NAME show }}");
             string? shownValue = null;
             bool holds;
             var tells = Telling.All;
@@ -2374,6 +2384,8 @@ public sealed partial class Workbook
             // (By its name, `{{ check omni無し }}` of `check omni無し "…" EXPRESSION`: §11.166. A name that is no check's
             // is an expression, as it was: a value that is true or false.)
             var byName = Lexer.IsName(claimed) ? Checks.Where(c => c.Decl.Name == claimed).ToList() : [];
+            if (labelIt && byName.Count == 0)
+                return Failed($"`label` is of a check of the book by its name, `check NAME \"LABEL\" EXPRESSION` and {{{{ check NAME label }}}}: '{claimed}' is no check's name{(Lexer.IsName(claimed) ? Meant(claimed, Checks.Select(c => c.Decl.Name)) : "")}");
             if (byName.Count > 0)
             {
                 var named = byName;
@@ -2432,6 +2444,13 @@ public sealed partial class Workbook
             if (unanswered[4] != null || unanswered[2] != null) tells = Telling.Nothing;
             else if (unanswered[3] != null && tells == Telling.All) tells = Telling.Less;
             string held = tells == Telling.Nothing ? NotTold : tells == Telling.Less ? Doubted : "✓";
+            if (labelIt)
+            {
+                var labels = byName.Select(c => c.Decl.Label).Distinct().ToList();
+                if (labels is not [{ Length: > 0 } label]) return Failed(labels.Count > 1 ? $"the checks named '{claimed}' have {labels.Count} labels: which one is said is not known" : $"the check '{claimed}' has no label: `check {claimed} \"LABEL\" EXPRESSION`");
+                string labelSaid = code ? label : Regex.Replace(label, @"[\\`*_\[\]<|]", @"\$0");
+                return $"{labelSaid} {(holds ? held : "✗" + fell)}";
+            }
             return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;
         }
         // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it

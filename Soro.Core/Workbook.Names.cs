@@ -251,6 +251,7 @@ public sealed partial class Workbook
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
         if (!row && SameRowsWrong(c, s.Formula) is { } again) return again;
         if (!row && arg != null && TruthCountedWrong(c, s.Formula, source) is { } truth) return truth;
+        if (!row && PlaceOrderedWrong(c, s.Formula, source) is { } placed) return placed;
 
         var inner = s.Inner(source, -1);
         if (NameWrong(arg, inner, ref untold) is { } inArg) return inArg;
@@ -293,6 +294,26 @@ public sealed partial class Workbook
     // where it holds are `count(where …)`: one way to say it, so the other is refused, not read as it. Said alike by
     // Eval's Aggregate and by AggregateWrong; the column, where the table the aggregate goes over is known (`source`).
     // Soro-Lab r84, DESIGN.md §11.338.
+    // `min(at)`, `max(at)`: the place of a row is its file and line as a text, and the least of them is the first in
+    // the order of letters (`…log:1000` before `…log:991`, one file before another by its name), not the first row.
+    // The first and the last rows the aggregate goes over, in the order of the table, are `first(at)` and `last(at)`:
+    // one way to say it, so the other is refused, not read as it. Soro-Lab r87, DESIGN.md §11.343.
+    ErrorValue? PlaceOrderedWrong(CallExpr c, Formula f, TableData? source)
+    {
+        if (c is not { Name: "min" or "max", IsWindow: false, Arg: PathExpr p } || source == null) return null;
+        bool place = p.Segs switch
+        {
+            [NameSeg { Name: "at" }] => true,
+            [NameSeg of, NameSeg { Name: "at" }] => of.Name == source.Name,
+            _ => false,
+        };
+        bool untold = false;
+        if (!place || Named(source, "at", ref untold) != null || untold) return null;
+        string said = f.Slice(p);
+        string other = c.Name == "min" ? "first" : "last";
+        return Err("SR216", $"{c.Name}({said}) is the {(c.Name == "min" ? "least" : "greatest")} of the places as texts, in the order of their letters (…log:1000 before …log:991, one file before another by its name), not the {other} row: the place of the {other} row it goes over, in the order of '{source.Name}', is {other}({said})");
+    }
+
     ErrorValue? TruthCountedWrong(CallExpr c, Formula f, TableData? source)
     {
         if (c is not { Name: "count", IsWindow: false, Arg: { } arg }) return null;

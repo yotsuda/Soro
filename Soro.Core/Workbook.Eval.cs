@@ -5080,6 +5080,7 @@ public sealed partial class Workbook
     {
         if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
         if (call.Name == "count" && TruthCountedWrong(call, ctx.Formula, source) is { } truth) return truth;
+        if (PlaceOrderedWrong(call, ctx.Formula, source) is { } placed) return placed;
         // Rows found by where a time or a value falls among the rows in order (KeptInTime, KeptByOrder): what a column of
         // them adds up to, and its least and most, are told from the rows in that order, with no cell of them read.
         // (Of a formula of the rows too, `sum(price * qty after 時刻)`: worked out for each row once, and told as a column is.)
@@ -5784,6 +5785,7 @@ public sealed partial class Workbook
     {
         if (call.Name is "first" or "last" or "only") return OneOf(call, ctx, source, rows, direct);
         if (call.Name == "count" && TruthCountedWrong(call, ctx.Formula, source) is { } truth) return truth;
+        if (PlaceOrderedWrong(call, ctx.Formula, source) is { } placed) return placed;
         if (direct != null && rows is AllRows && ByChunks(call.Name, source, direct) is { } quick) return quick;
 
         var values = new List<Value>(rows.Count);

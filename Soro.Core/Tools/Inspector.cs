@@ -568,7 +568,10 @@ public static class Inspector
         // keys of them all. Eight logs of Claude Code were said to be two kinds, by a column of numbers six of them had.
         // DESIGN.md §11.238.)
         static bool OnlyColumns(string start) => start.Split('\n').All(l => l.Trim().Length == 0 || l.TrimStart().StartsWith("col ", StringComparison.Ordinal) || l.TrimStart().StartsWith("hide ", StringComparison.Ordinal));
-        string KindOfFile((FileInfo File, string Said) d) => StartOf(d.Said, d.File.Name) is var start && JsonRows.Is(d.File.Name) && start != d.Said && OnlyColumns(start) ? "\0rows of JSON" : Alike(start);
+        // (Not by the marks of how grave a line is: a file of one `!ERROR!` line and none of `!WARNING!` was said to be
+        // of another kind than the rest, which a folder asked of said were one. The marks are of all the files of a kind,
+        // as of a folder. Soro-Lab r88, DESIGN.md §11.343.)
+        string KindOfFile((FileInfo File, string Said) d) => StartOf(d.Said, d.File.Name) is var start && JsonRows.Is(d.File.Name) && start != d.Said && OnlyColumns(start) ? "\0rows of JSON" : Alike(NoLevel(start));
         var kinds = compared.Select(f => (File: f, Said: Describe(f.FullName))).GroupBy(KindOfFile)
             .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(d => d.File.Length)).ToList();
         // (Of a kind, the file whose start says the most: the tags some of its lines write, which the others' lines do not.)
@@ -592,7 +595,7 @@ public static class Inspector
             var more = kinds[0].Key == "\0rows of JSON"
                 ? kinds[0].SelectMany(d => StartOf(d.Said, d.File.Name).Split('\n')).Where(l => ColumnTyped(l) is { } n && typed.Add(n)).ToList()
                 : [];
-            sb.Append(said.Replace($"table <name> from {largest.Name}", $"table <name> from \"{pattern}\"" + string.Concat(more.Select(l => "\n" + l))));
+            sb.Append(WithFileName(WithLevel(said, files.Select(f => f.FullName)), files.Select(f => f.Name)).Replace($"table <name> from {largest.Name}", $"table <name> from \"{pattern}\"" + string.Concat(more.Select(l => "\n" + l))));
             return sb.ToString().TrimEnd();
         }
         sb.AppendLine($"They are not read alike: {kinds.Count} kinds, each a table of its own (or one table of them as sources: table <name> from A, B). One file of each kind follows{(kinds.Count > 3 ? ", of the three kinds with the most files" : "")}.");
@@ -602,9 +605,80 @@ public static class Inspector
             var (largest, said) = Fullest(kind);
             sb.AppendLine();
             sb.AppendLine($"―― {largest.Name}{(kind.Count() > 1 ? $", and {kind.Count() - 1:#,0} read as it is" : "")} ――");
-            sb.AppendLine(said);
+            sb.AppendLine(WithLevel(said, kind.Select(d => d.File.FullName)));
         }
         return sb.ToString().TrimEnd();
+    }
+
+    // The `filename` of files whose names are all written one way, `Install_2026-10-09_143624_24036-40064.log`: what is
+    // the same in all of them as it is written, a day and a time, a day, a word and a number that differ as columns.
+    // Two sessions in a row wrote it by hand from the guide, and one threw the time of the name away (`{_}`) not knowing
+    // it reads as a day and a time. Null: fewer than two names, or not written alike. Soro-Lab r88, DESIGN.md §11.343.
+    internal static string? FileNameShape(IReadOnlyList<string> names)
+    {
+        if (names.Count < 2) return null;
+        string ext = Path.GetExtension(names[0]);
+        if (names.Any(n => !Path.GetExtension(n).Equals(ext, StringComparison.OrdinalIgnoreCase))) return null;
+        var token = new Regex(@"(?<dt>\d{4}-\d{2}-\d{2}(?<s>[_T ])\d{6})|(?<d>\d{4}-\d{2}-\d{2})|(?<n>\d+)|(?<w>\p{L}+)|(?<o>.)");
+        var split = names.Select(n => token.Matches(Path.GetFileNameWithoutExtension(n)).Select(m =>
+            m.Groups["dt"].Success ? ("dt", m.Value, m.Groups["s"].Value) : m.Groups["d"].Success ? ("d", m.Value, "") : m.Groups["n"].Success ? ("n", m.Value, "")
+            : m.Groups["w"].Success ? ("w", m.Value, "") : ("o", m.Value, "")).ToList()).ToList();
+        var first = split[0];
+        if (split.Any(s => s.Count != first.Count || s.Zip(first).Any(p => p.First.Item1 != p.Second.Item1 || p.First.Item1 == "o" && p.First.Item2 != p.Second.Item2 || p.First.Item1 == "dt" && p.First.Item3 != p.Second.Item3)))
+            return null;
+        var sb = new StringBuilder();
+        int words = 0, numbers = 0, said = 0;
+        bool day = false;
+        for (int i = 0; i < first.Count; i++)
+        {
+            var (kind, text, sep) = first[i];
+            bool same = split.All(s => s[i].Item2 == text);
+            if (kind == "o") sb.Append(text is "{" or "}" ? text + text : text);
+            else if (kind == "dt" && !day) { sb.Append($"{{開始:datetime yyyy-MM-dd{sep}HHmmss}}"); day = true; said++; }
+            else if (kind == "d" && !day) { sb.Append("{日:date}"); day = true; said++; }
+            else if (same) sb.Append(text);
+            else if (kind == "w") { sb.Append(++words == 1 ? "{種類}" : $"{{種類{words}}}"); said++; }
+            else if (kind == "n") { sb.Append(++numbers == 1 ? "{番号:int}" : $"{{番号{numbers}:int}}"); said++; }
+            else sb.Append("{_}");
+        }
+        // (Only a name that says when or a number: of words alone, `System.evtx`, `overlay_ui.txt`, it says no more than
+        // `stem()` does.)
+        return said == 0 || !day && numbers == 0 ? null : sb + ext;
+    }
+
+    // The `filename` line put under the `table` line of a start.
+    static string WithFileName(string said, IEnumerable<string> names)
+    {
+        if (FileNameShape([.. names]) is not { } shape) return said;
+        var lines = said.Split('\n').ToList();
+        int table = lines.FindIndex(l => l.StartsWith("table ", StringComparison.Ordinal));
+        // (A start of a folder's kind is the lines under its `table` line: at its head.)
+        if (lines.Any(l => l.StartsWith("  filename ", StringComparison.Ordinal))) return said;
+        lines.Insert(table + 1, $"  filename \"{shape}\"   // what the name of each file says: columns of its rows (check the names)");
+        return string.Join("\n", lines);
+    }
+
+    static string NoLevel(string start) => string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("level \"", StringComparison.Ordinal)));
+
+    // The `level` line of a start, of the marks of all the files given (as a folder's draft has it): one file looked at
+    // holds `!ERROR!` alone, another `!WARNING!` too. Not of sections, nor where the format reads how grave a row is.
+    static string WithLevel(string said, IEnumerable<string> paths)
+    {
+        if (!Regex.IsMatch(said, "^  format ", RegexOptions.Multiline) || Regex.IsMatch(said, "^  start \"", RegexOptions.Multiline)) return said;
+        var lines = said.Split('\n').ToList();
+        int had = lines.FindIndex(l => l.StartsWith("  level \"", StringComparison.Ordinal));
+        if (had < 0 && Regex.IsMatch(said, @"^  format .*(?::level\b|\{重さ[:}])", RegexOptions.Multiline)) return said;
+        if (LevelMarks(paths) is not { } marks) return said;
+        string line = $"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)";
+        if (had >= 0) lines[had] = line;
+        else
+        {
+            int format = lines.FindIndex(l => l.StartsWith("  format ", StringComparison.Ordinal));
+            int under = format + 1;
+            while (under < lines.Count && lines[under].StartsWith("  //", StringComparison.Ordinal)) under++;
+            lines.Insert(under, line);
+        }
+        return string.Join("\n", lines);
     }
 
     const int MostFolderFiles = 3000;
@@ -682,7 +756,9 @@ public static class Inspector
             int at = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
             if (at < 0) { apart.Add(g.Dir.Length > 0 ? $"{g.Dir}/{g.Name}" : g.Name); continue; }
             // (Without what is to be filled in, and what only says how it was read.)
-            string start = string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !Regex.IsMatch(l, @"<[^<>]+>") && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal) && !l.TrimStart().StartsWith("// no key", StringComparison.Ordinal)));
+            string start = string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !Regex.IsMatch(l, @"<[^<>]+>") && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal) && !l.TrimStart().StartsWith("// no key", StringComparison.Ordinal)
+                // (Not what the names of the files say: that is of the kinds as they come to be, below.)
+                && !l.StartsWith("  filename ", StringComparison.Ordinal)));
             // (A text no way to read was found for: no table of the book, which would be one that reads nothing. Named,
             // to be asked of and given a `pattern`. Logs of lines that begin with no time Soro knows were given as tables
             // of a first line alone, and the book as one to start from. DESIGN.md §11.147.)
@@ -748,6 +824,10 @@ public static class Inspector
             }
             kinds[i] = k with { Start = string.Join("\n", startLines) };
         }
+        // (What the names of the files of a kind say, where they are all written one way. §11.343.)
+        for (int i = 0; i < kinds.Count; i++)
+            if (kinds[i].Pattern.Contains('*') && WithFileName(kinds[i].Start, kinds[i].Files.Select(f => f.Name)) is var withName && withName != kinds[i].Start)
+                kinds[i] = kinds[i] with { Start = withName };
 
         // (Each kind read alone, as a proposed book is, on a few files: one that cannot be read so, or is cut at places
         // guessed where a log was meant, is named and no table of the book. A browser's log read as fields was a table of
