@@ -33,6 +33,12 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **What each row of a table is asked, written out twice, is told a column of the table** (SR294, DESIGN
+  §11.328): `any(log where start around this.time within 10s)` in a check of `errors` and in a page's count of a mark of
+  its rows is `col NAME = any(…)` under `errors`, read by both. Also: a condition of a pair's own column, of a name the
+  row that begins has too, is no longer told a copy of the source's (SR283 told the source's column, empty there); a
+  quote of a page that cannot be answered says what went wrong in its sentence without the list of the names there
+  are to choose from, which the finding of the line (SR257) gives.
 - `[book]` **A `match` that takes what stands between words written is told the `find` that says it** (SR293,
   DESIGN §11.327): `match(text, "FileRepository\\([^\\]+)\\")` is `find(text, "FileRepository\{name}\")`, no regular
   expression and nothing to escape. Also: a whole column of a table of one row is told `only(T.column)`; `5 種`, `3 種類`,

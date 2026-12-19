@@ -1914,7 +1914,7 @@ public sealed partial class Workbook
             (string Table, string Where)? into = null;
             if (columns.ContainsKey(key)) continue;
             for (var made = _tables[key.Table]; made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 }
-                && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
+                && !SaysOwn(made, key.Where) && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
             {
                 if (columns.ContainsKey((from, key.Where))) { into = null; break; }
                 if (written.ContainsKey((from, key.Where))) into = (from, key.Where);
@@ -1943,7 +1943,7 @@ public sealed partial class Workbook
             // here too: a made table is given no column of a name its source has, SR204.)
             var (column, whose) = (columns.GetValueOrDefault((table, where)), table);
             for (var made = _tables[table]; column == null && made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 }
-                && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
+                && !SaysOwn(made, where) && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
                 if (columns.GetValueOrDefault((from, where)) is { } theirs && _tables[table].Find(theirs.Name) != null) (column, whose) = (theirs, from);
             if (column != null)
             {
@@ -2013,6 +2013,17 @@ public sealed partial class Workbook
                     }
                 }
             }
+    }
+
+    // Whether a condition of a pair's rows names a column the pair calculates itself, of a name the row that begins has
+    // too (`起動 where ドライバ is not empty`, the pair's `col ドライバ = first(… during this).ドライバ`): the letters are
+    // the same as of the source's rows, the column is not, and it is no copy of them. (SR283 told it as one, and told
+    // `起動 where ドライバ行`, the empty column of the row that began: Soro-Lab r77, DESIGN.md §11.328.)
+    bool SaysOwn(TableData made, string where)
+    {
+        if (!made.Decl.IsPair) return false;
+        try { return Names(ExprParser.Parse(where).Root).Any(n => OwnOfPair(made, n)); }
+        catch (SyntaxException) { return false; }
     }
 
     // The same row of a table by its keys, the keys a formula (`大量行の日[在庫失敗の最初.時刻.date, "inventory"]`), written
@@ -2102,6 +2113,12 @@ public sealed partial class Workbook
         return new Answer(QuotedText(question, code, unanswered), unanswered[0], unanswered[1], unanswered[2], unanswered[3], unanswered[4]);
     }
 
+    // What went wrong in a quote of a page, as the page says it: what went wrong and how to write it, without the list
+    // of the names there are to choose from (`(values: …; tables: …)`, `(columns: …)`), which the finding of the line,
+    // SR257, gives.
+    static readonly Regex NamesListed = new(@" \((?:values|columns|tables|names|marks|checks|pivots|charts):[^()]*\)", RegexOptions.CultureInvariant);
+    internal static string Short(string why) => NamesListed.Replace(why, " (the finding of the line lists the names)");
+
     string QuotedText(string question, bool code, string?[] unanswered)
     {
         string written = question.Trim();
@@ -2114,7 +2131,11 @@ public sealed partial class Workbook
             why = Hidden(why);
             unanswered[0] = why;
             if (_making is { } making) making.Loose = true;
-            return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
+            // (In the sentence, what went wrong and no more: the whole of it, the names there are to choose from, is the
+            // finding of the line, SR257. A list of every value and table inside a sentence of a page made it a paragraph
+            // of hundreds of letters: Soro-Lab r77, DESIGN.md §11.328.)
+            string said = Short(why);
+            return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(said)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(said)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
         // `{{ g ± gの誤差 }}`: a number with its uncertainty, each to the digits the uncertainty tells (DESIGN.md §11.202).

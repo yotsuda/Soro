@@ -207,7 +207,8 @@ public class TextTests
         var wb = Calc("table items from data.csv\n  col amount : 円\n  col double = amount * 2\n");
         Assert.Equal("| amount | id |\n|---:|---|\n| 300 円 | a |\n| 1,200 円 | b |", wb.Embed("{{ items show amount, id }}"));
         Assert.Equal("| double | kind |\n|---:|---|\n| 2,400 円 | server |", wb.Embed("{{ items show double,kind where amount > 1000円 }}"));
-        Assert.Contains("'items' has no column 'price' (columns: id, kind, amount, double)", wb.Embed("{{ items show id, price }}"));
+        // (The names there are to choose from are the finding's, SR257: in a sentence they made it a paragraph. Soro-Lab r77.)
+        Assert.Contains("'items' has no column 'price' (the finding of the line lists the names)", wb.Embed("{{ items show id, price }}"));
         Assert.Contains("a column is missing after `items show`", wb.Embed("{{ items show id, }}").Replace("\\", ""));
         Assert.Contains("unknown table 'nobody'", wb.Embed("{{ nobody show id }}"));
         // (DESIGN.md §11.113: `show` and `where` either way round; §11.89: the colon it was written with once is not read so.)
