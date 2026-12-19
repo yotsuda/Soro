@@ -362,14 +362,24 @@ public sealed partial class Workbook
         if (Decl.Folder != null)
             return Path.IsPathRooted(Decl.Folder) && Portable(Decl.Folder) is var portable && portable != Decl.Folder.Replace('\\', '/')
                 ? $"the folder is in your own: write `folder \"{portable}\"`, and the book reads the same files on another's PC" : null;
-        var whole = Decl.Tables.Where(d => d.Home == null).Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.Where(d => d.Home == null).SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
-            .Where(f => f.Item1 is { } p && Path.IsPathRooted(p)).Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
+        var files = Decl.Tables.Where(d => d.Home == null).Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.Where(d => d.Home == null).SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
+            .Where(f => f.Item1 != null).ToList();
+        // (A path under a named folder, `from nv "nvtopps.log"`, is written once already: it was counted, and the book
+        // that named its folder to read a file beside it too was told to write the folder once. Soro-Lab r74.)
+        var named = Decl.Folders.Values.Select(f => f.Replace('\\', '/').TrimEnd('/') + "/").ToList();
+        var whole = files.Where(f => Path.IsPathRooted(f.Item1!) && !named.Any(n => f.Item1!.Replace('\\', '/').StartsWith(n, StringComparison.OrdinalIgnoreCase)))
+            .Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
         if (whole.Count < 3) return null;
         int common = 0;
         while (whole.All(w => common < w.Parts.Length - 1 && string.Equals(w.Parts[common], whole[0].Parts[common], StringComparison.OrdinalIgnoreCase))) common++;
         if (common < 3) return null;
         var folder = Portable(string.Join("/", whole[0].Parts.Take(common)));
-        return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
+        var rest = string.Join("/", whole[0].Parts.Skip(common));
+        // (A file the book reads from beside it, `from "restarts.csv"`, would be read from that folder after a `folder`
+        // with no name: the folder is named, and the files of it say its name.)
+        if (files.Any(f => !Path.IsPathRooted(f.Item1!)))
+            return $"{whole.Count} paths begin with \"{folder}\": name it once at the margin, `folder logs \"{folder}\"`, and read each from there (`from logs \"{rest}\"`; the files beside the book stay as they are)";
+        return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{rest}\"`)";
     }
 
     // A book this one uses (`use "…"`): its path from the folder of the book that names it (this one's own, not the folder

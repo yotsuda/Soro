@@ -834,7 +834,10 @@ public sealed partial class Workbook
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
             // (Of `has any (…)`, how many of the rows each word holds for: 281 rows of six words, and which word found them
             // could not be seen, nearly all of them a path that held one. Soro-Lab r63, DESIGN.md §11.297.)
-            if (rows.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*(?:""[^""]*""|`(?:[^`]|``)*`)\s*,?)+)\)") is { Success: true } any)
+            // (Not under a `not`: `発信 not has any (…)` and `not (発信 has any (…))` keep the rows that hold none of them, each
+            // word 0 of them. The `not` was read as the column's name, `not has "jpac"` asked, and the question failed. Soro-Lab r74.)
+            if (rows.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*(?:""[^""]*""|`(?:[^`]|``)*`)\s*,?)+)\)") is { Success: true } any
+                && any.Groups[1].Value != "not" && !UnderNot(text, any.Index))
             {
                 var words = Lexer.Texts().Matches(any.Groups[2].Value).Select(m => Lexer.WholeText(m.Value, out _)).OfType<string>().ToList();
                 var counts = new List<string>();
@@ -2387,6 +2390,25 @@ public sealed partial class Workbook
         string said = part[1..^1];
         if (!Regex.IsMatch(said, @"^[^:\s][^""]*:\d+$")) return null;
         return said[..said.LastIndexOf(':')].Any(char.IsLetter) && !TryDateTime(said, out _) ? said : null;
+    }
+
+    /// <summary>Whether the place <paramref name="at"/> of a question is said under a `not`: in the brackets after one
+    /// (`not (A has any (…))`), or after one before the next `and`/`or` of its brackets (`not A has any (…)`).</summary>
+    static bool UnderNot(string text, int at)
+    {
+        var outside = new Stack<(bool Under, bool Pending)>();   // of each open bracket, what stood outside it
+        bool under = false, pending = false;   // under: this bracket is under a `not`; pending: a `not` said, until its `and`/`or`
+        foreach (Match m in Regex.Matches(text[..at], @"""(?:[^""]|"""")*""|`(?:[^`]|``)*`|[\p{L}_][\p{L}\p{Nd}_]*|[()]"))
+        {
+            switch (m.Value)
+            {
+                case "(": outside.Push((under, pending)); (under, pending) = (under ^ pending, false); break;
+                case ")": if (outside.Count > 0) (under, pending) = outside.Pop(); break;
+                case "not": pending = !pending; break;
+                case "and" or "or" or "where": pending = false; break;
+            }
+        }
+        return under ^ pending;
     }
 
     // The words that go on to what they are said of: one of `after`, `before`, `during` after them is a name (a column

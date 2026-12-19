@@ -107,7 +107,8 @@ if (args[0] == "check") return Check(given, said);
 string file = given[0];
 if (!File.Exists(file) && !(args[0] is "inspect" or "new" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file) || Packed.Into(Path.GetFullPath(file)) != null)))
 {
-    Console.Error.WriteLine($"no such file: {file}");
+    // (Of `inspect`, what the folder nearest to it holds, as soro_inspectFile says it.)
+    Console.Error.WriteLine(args[0] == "inspect" ? Inspector.Describe(file, true) : $"no such file: {file}");
     return 2;
 }
 

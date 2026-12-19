@@ -11615,3 +11615,29 @@ r73 の提案 C（ページの ```` ```md ```` を要らなくする、7 回目�
 - 表の下の `mark at "設計"`（手書きの表の行を鍵で）と余白の `mark at Agent.log:120`（ファイルの行を場所で）: 鍵は式の中と同じ文字（`明細["設計"]`）、場所は `from` と同じファイルの名指し。裸の鍵は断られ、引用符を言う。
 - 演算子の強さ: `has`・`starts`・`ends`・`in (…)`・`is empty` は比較と同じ段、単位の `in` は `+ -` と比較の間（手引きの 4 章に書いてある）。
 
+
+### 11.323 終わっていない行の `after` を誤りに、行を並べる問いの `not has any`、無いパスの近くの名前（74 回目の試用、2026-12-19）
+
+Soro-Lab の `trials/r74_20261219`（NVIDIA の nvtopps のログと SQLite、Windows の再起動の CSV）。利用者（27 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r74 は §11.319（`md`・`page` の字下げ）と §11.317（データベース）の後の最初の回で、`md` も `page` も手引きどおり、断りは 2 つ（`hide` だけ、`md "…"`）、ページの check 8 つは ✓。r74 の本の写しで 1 つずつ試してから決めた。
+
+| 指摘 | 決めたこと |
+|---|---|
+| 1 行を並べる問いで `発信 not has any (…)` が SyntaxException（CLI は処理されない例外で落ちた） | **不具合、直した**。`has any` の語ごとの数を数える所が、問いの字を正規表現で拾い、`not` を列の名前と取り違えて `not has "jpac"` を読ませていた。`not` の下（`A not has any (…)`・`not (A has any (…))`・`not A has any (…)`）では語ごとの数を言わない（`Workbook.Query.cs` の `UnderNot`） |
+| 2 `not (… has any …)` の「each word: 0」 | 1 と同じ直しで出なくなる。外した行の語ごとの数は、ほかの条件と組むと何を数えたかが決まらないので出さない |
+| 3 inspect の「No file at」に近い名前を | **入れた**。あるいちばん近いフォルダの中身を、無い名前に近い順に 12 まで（`Inspector.Nearby`、編集距離）。CLI の `soro inspect` も同じ文（前は「no such file」だけ） |
+| 4 「One folder」の助言が、名前つきの `folder` の下のパスを数え、本の横のファイルを見ていない | **直した**。名前つきのフォルダの下のパスは数えない（もう 1 度書いてある）。本の横のファイル（相対のパス）も読む本には、名前つきの形 `folder logs "…"`・`from logs "…"` を勧める（名前なしの `folder` は横のファイルの読み先を変える） |
+| 5 `.evtx` を直接読む | 今回は作らない。利用者に案として出す（下） |
+| 6 `every` のピボットをページに引くと長い表 | しない。ページは大きい 11 行と「… so many are left out」を言っていて、黙って切ってはいない。書き手もそれを見て図に替えた |
+| 7a SR268 が「1 行だけ」を言う | しない。「周期処理の 1 行だけ」はデータの数の主張（本当に 1 行か）で、言い回しと語で見分けられない |
+| 7b SR270 が「前後 10 分」を言わない | §11.279 のとおり: ページの式が書いた長さ（`within 10min`）と同じ長さは言わない。言うと、窓を言うページすべてに出る |
+| A `flag 名前 = 条件` | しない（11 回目。§11.294 の訳のまま）。**本当のつまずきは、名前なしの `hide` の断りが「'' is not a name」だったこと**: 「`hide 周期処理失敗`, the column above it, on the line under it」と上の列の名前を言う。名前なしの `hide` を「上の列」と読むのは、`hide 名前` との 2 つ目の書き方なのでしない |
+| B `md "…"` の 1 行書き | しない。§11.319 で文章は `md` の行と字下げの 1 つの書き方にした。断りの文は書き方を言っている |
+| C `since ROW` | **語は足さない。黙った 0 を誤りにした**。`end next` の最後の行のように終わっていない行は、終わりの後が無いので `after` が全部の行で偽になり、`count(… after last(起動))` が 0、check が成り立っていた。いまは SR303「'last(起動)' has not ended (no next of its pair began after it): nothing is after it. What was written from when it began on is `during last(起動)`」。「始まりから」は `during` が前から言える（終わっていない行は終わりなく続く: r74 の本の写しで 6 件、`after last(起動).開始` と同じ）。`since` は `during` との 2 つ目の書き方になる。SR289 の同じ秒の心配も、`during` は始まりの時刻を含む |
+| D `from nv "file"` の語順 | しない。`from 名前 "…"` は `from 名前 lines "…"` と同じ並び（§11.285）。書き手も困らなかった |
+| E `{{ check … within 10min show window }}` | しない。値 `value 窓 = 10min` と `{{ 窓 }}` で書ける（§11.279・§11.312）。check の中を文に出す 2 つ目の道になる |
+
+**答えが変わる本**: 終わっていない行の `after` を書いていた本は、0 から誤り（SR303）に。見本・手引きに当たるものは無かった（テストは全部通った）。行を並べる問いの `not has any` は答えが出るようになる。
+
+**.evtx（指摘 5）の案**: Windows のイベントログは、サポートの案件（再起動の理由、アプリの落ち方）でよく要る。読むなら xlsx・zip・データベースと同じ「入れ物」で `from "System.evtx"` を行の表（時刻・Id・Level・Provider・Message）に。作り方は 2 つ: Windows の `EventLogReader`（Windows だけ、Message は機械のメッセージ DLL で組み立てる）か、EVTX の形式を自前で読む（どの OS でも、Message は挿入の文字だけ）。製品の向きに関わるので、利用者に聞く。
+
+**確かめたこと**: `SeventyFourthTimeTests` 5 件、`EighteenthTimeTests` の inspect の文 2 か所、`ReviewOf1217Tests` の 2 件（pair の列 `count(app after this)` の終わっていない行が 0 から `#SR303` に: 期待値を直した）。全テスト 2,210 件が Release と Debug（名前の見張りつき）で通った（利用者の未コミットの `samples/scenarios/work.soro` の 1 件を除く）。r74 の本の写しで CLI（問い 5 つ、`hide`、inspect の無いパス）。見本と Lab の試用の本（`soro check`）に「has not ended」に当たるものは無かった。手引き: `write` の `during` の行、`tasks` の `after ROW` の段に 1 文ずつ。**見ていないもの**: ランダム編集（増分の作りは触っていない: 評価の 1 つの枝が偽の代わりに誤りを返すだけ）、e2e・`Check-Xlsx`（拡張にも書き出しの式にも触っていない）。

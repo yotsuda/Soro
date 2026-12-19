@@ -1757,6 +1757,9 @@ public static partial class BookParser
 
                 case "hide":
                 {
+                    // (`hide` alone under a column, read as "this one": it is told the name, not "'' is not a name". Soro-Lab r74.)
+                    if (rest.Trim().Length == 0)
+                        throw new SyntaxException($"`hide` names the columns it hides: `hide {(table.Cols.LastOrDefault()?.Name is { } over ? over : "NAME")}`{(table.Cols.Count > 0 ? ", the column above it," : "")} on the line under it");
                     List<string> hidden = [.. NamesOrPatterns(rest)];
                     table.Hide.AddRange(hidden);
                     table.HideLines.Add((s, hidden));

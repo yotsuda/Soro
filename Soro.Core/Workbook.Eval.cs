@@ -1887,7 +1887,16 @@ public sealed partial class Workbook
             if (c.Name != "around" && (of.Groups != null || PairOf(of) != null))
             {
                 if (Held(of, row.Row, out var none) is not var (began, over)) { atOnce = none ?? BoolValue.False; return null; }
-                if (c.Name == "after" && over == long.MaxValue) { atOnce = BoolValue.False; return null; }
+                // (`after` a row that has not ended, and no next of its pair began: there is no after, and every row
+                // was not after it, a count of 0 and a check that held whatever the log said. The last row of `end next`
+                // is always so: `count(ログ where スキャン失敗 after last(起動))` was 0, of the six written since it began
+                // (Soro-Lab r74). What was written since it began is `during` it.)
+                if (c.Name == "after" && over == long.MaxValue)
+                {
+                    var said = outer.Formula.Slice(c.Args[0]);
+                    atOnce = Err("SR303", $"'{said}' has not ended (no next of its pair began after it): nothing is after it. What was written from when it began on is `during {said}`");
+                    return null;
+                }
                 // (`after` a moment is later than it: from when the row is over on, that moment among them.)
                 moment = new DateTime(c.Name == "after" ? over - 1 : began);
             }

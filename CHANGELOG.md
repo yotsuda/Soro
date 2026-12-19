@@ -33,6 +33,13 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **`after` a row that has not ended is a mistake, not 0** (DESIGN §11.323): the last row of `end next` (or
+  any row of a pair no next of its began after) has no end, and nothing could be after it, so `count(… after
+  last(起動))` was 0 and a check of it held whatever the log said. It is SR303 now, which says `during last(起動)`:
+  what was written since it began. Also: a question that lists rows reads `A not has any (…)` (it failed, "unexpected
+  'has'"); `soro inspect` and `soro_inspectFile` answer a path not found with what the nearest folder holds, nearest
+  names first. *Answers change*: such an `after` (a column of a pair, `count(app after this)`, is a mistake on the rows
+  that have not ended).
 - `[book]` **One spelling each, three more** (DESIGN §11.320): whether a text is empty is `is empty` only (`A = ""` was
   the same thing written as a spreadsheet writes it, and is refused with the `is` to write); a day of the week is
   written as `.weekday` gives it, `weekend Sat, Sun` (`weekend sat, sun` is refused); a part of a row's lines in a

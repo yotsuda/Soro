@@ -988,7 +988,44 @@ public static class Inspector
     // drive named again inside the path. Said, with the two. DESIGN.md §11.165.
     static string TwoPaths(string path) =>
         Regex.Match(path, @"(?<=^[A-Za-z]:[\\/].*?)[A-Za-z]:[\\/]") is { Success: true } second
-            ? $" It names a drive twice: two paths written as one? Ask of each: {path[..second.Index]} and {path[second.Index..]}" : "";
+            ? $" It names a drive twice: two paths written as one? Ask of each: {path[..second.Index]} and {path[second.Index..]}" : Nearby(path);
+
+    // (What is there, of the nearest folder that is: a path mistyped by one name, `…\nvtopps\ps`, was answered "No file
+    // at" alone, and what its folder held was looked for outside Soro. The names nearest to the one not found first.
+    // Soro-Lab r74.)
+    static string Nearby(string path)
+    {
+        string? full;
+        try { full = Path.GetFullPath(path); } catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return ""; }
+        string missing = Path.GetFileName(full.TrimEnd('\\', '/'));
+        string? folder = Path.GetDirectoryName(full.TrimEnd('\\', '/'));
+        while (folder != null && !Directory.Exists(folder)) { missing = Path.GetFileName(folder); folder = Path.GetDirectoryName(folder); }
+        if (folder == null) return "";
+        string[] there;
+        try { there = [.. Directory.EnumerateFileSystemEntries(folder).Select(e => Path.GetFileName(e) + (Directory.Exists(e) ? "/" : "")).Take(1000)]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+        if (there.Length == 0) return $" {folder} is there, and holds nothing.";
+        var near = there.OrderBy(n => Apart(n.TrimEnd('/'), missing)).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).Take(12).ToList();
+        return $" {folder} is there, and holds {there.Length:#,0}{(there.Length == 1000 ? "+" : "")} (the nearest to '{missing}' first): {string.Join(", ", near)}{(there.Length > near.Count ? ", …" : "")}";
+    }
+
+    // How far apart two names are: the edits from one to the other, case aside.
+    static int Apart(string a, string b)
+    {
+        a = a.ToLowerInvariant(); b = b.ToLowerInvariant();
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int diagonal = row[0]; row[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int above = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
+                diagonal = above;
+            }
+        }
+        return row[b.Length];
+    }
 
     /// <summary>Whether a path is read as a folder: one, or a zip, or a folder in a zip.</summary>
     public static bool AsFolder(string path) => Directory.Exists(path)

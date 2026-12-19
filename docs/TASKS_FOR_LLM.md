@@ -463,7 +463,8 @@ pair ジョブ from 実行
   `after ROW`, of a row of a pair or a pivot, is after its *last* line (after it began: `after
   ROW.開始`), so "after the service stopped" is `count(agent where … after first(稼働 at 停止)) = 0`,
   the run the line 停止 is in, with no counting of how many lines the stopping wrote; one that did
-  not end lasts until the next of its `by` begins, and with none after it nothing is `after` it. An
+  not end lasts until the next of its `by` begins; with none after it (the last of `end next`), it has
+  no end, and `after` it is a mistake: what was written since it began is `during ROW`. An
   `or` beside them is written in brackets, `where (A or B) after 印`. `after ROW` of a line of a log
   leaves out the lines of its very second (they are `at ROW`, neither before nor after): "from it, for
   30 minutes" is `around ROW before 0s after 30min`; SR289 says how many were left out.

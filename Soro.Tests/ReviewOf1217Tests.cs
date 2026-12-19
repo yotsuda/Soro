@@ -55,12 +55,13 @@ public class ReviewOf1217Tests
             + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end next\n"
             + "  col 自分 = count(app where 発信 = this.発信 during this)\n  col 全部 = count(app during this)\n"
             + "  col 次まで = count(app during this to next)\n  col 後 = count(app after this)\n");
-        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (After a row that has no end, nothing can be said: a mistake, not 0. §11.323.)
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error && !d.Message.Contains("has not ended"));
         // (Every line of a writer is of one of its starts, and of one alone. The last of each has no end.)
         Assert.Equal(["3", "2", "1"], Column(wb, "起動", "自分"));
         Assert.Equal(["4", "4", "2"], Column(wb, "起動", "全部"));
         Assert.Equal(["4", "4", "2"], Column(wb, "起動", "次まで"));
-        Assert.Equal(["2", "0", "0"], Column(wb, "起動", "後"));
+        Assert.Equal(["2", "#SR303", "#SR303"], Column(wb, "起動", "後"));
         Assert.Equal(["app.log:1", "app.log:1", "app.log:3", "app.log:1", "app.log:5", "app.log:3"], Column(wb, "app", "起動の行"));
     }
 
@@ -75,12 +76,12 @@ public class ReviewOf1217Tests
             + "pair 起動 from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end next\n"
             + "  col 自分 = count(app where 発信 = this.発信 during this)\n  col 次まで = count(app where 発信 = this.発信 during this to next)\n"
             + "  col 後 = count(app where 発信 = this.発信 after this)\n");
-        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error && !d.Message.Contains("has not ended"));
         // (The rows of the pair: A, A, B, A, B, B. Of A's two at 10:00, each has both starts and the work; of B's two
         // at 12:00, each both starts and the work, with nothing after.)
         Assert.Equal(["3", "3", "1", "2", "3", "3"], Column(wb, "起動", "自分"));
         Assert.Equal(Column(wb, "起動", "自分"), Column(wb, "起動", "次まで"));
-        Assert.Equal(["2", "2", "3", "0", "0", "0"], Column(wb, "起動", "後"));
+        Assert.Equal(["2", "2", "3", "#SR303", "#SR303", "#SR303"], Column(wb, "起動", "後"));
         Assert.Equal(["2", "2", "2", "1", "1", "1", "2", "2", "2"], Column(wb, "app", "起動の数"));
     }
 

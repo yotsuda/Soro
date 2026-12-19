@@ -344,7 +344,8 @@ public class EighteenthTimeTests
         Assert.Contains(", and 1 read as it is ――", mixed);
         // One file, none.
         Assert.StartsWith("a.csv: 2 rows, 2 columns", Inspector.Describe(Path.Combine(dir, "a*.csv")));
-        Assert.Equal($"No file matches {Path.Combine(dir, "*.txt")}.", Inspector.Describe(Path.Combine(dir, "*.txt")));
-        Assert.Equal($"No file at {Path.Combine(dir, "none.txt")}.", Inspector.Describe(Path.Combine(dir, "none.txt")));
+        // (With what the folder holds: §11.323.)
+        Assert.StartsWith($"No file matches {Path.Combine(dir, "*.txt")}. {dir} is there, and holds ", Inspector.Describe(Path.Combine(dir, "*.txt")));
+        Assert.StartsWith($"No file at {Path.Combine(dir, "none.txt")}. {dir} is there, and holds ", Inspector.Describe(Path.Combine(dir, "none.txt")));
     }
 }
