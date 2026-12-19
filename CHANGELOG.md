@@ -20,6 +20,12 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **An end of a pair held against a row is that row** (DESIGN §11.340): `first(沈黙 where 後 = 失敗)` is the
+  silence a row ends (it was "cannot compare a date and time with a row", though `後.at` and `後.内容` were its row's).
+  A name a row does not have, of a pair or a pivot made of its rows (`失敗.前`), says that table and how to reach it. A
+  question's `prev(…)` or `next(…)` without `by`, over a table of many files, says where the row before or after is of
+  another file, with `by` for the same file. A page's "5 回目" is a count typed (SR268), and the draft of a folder says
+  how many rows each table of a database it puts in has.
 - `[book]` **Two counts of as many things are no claim that they are the same ones** (DESIGN §11.339):
   `countDistinct(logs.元 where 失敗) = countDistinct(logs.元 where 種類 = "StandaloneUpdate")` held 15 = 15 and got its
   ✓, though a failure in a file of another kind and a StandaloneUpdate file without one hold it too. Said (SR282, `✓?`),

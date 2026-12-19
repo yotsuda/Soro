@@ -74,8 +74,9 @@ public class ThirtyFifthTimeTests
         var wb = new Workbook(Edge + page, Dir());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
         Assert.Equal(Severity.Info, said.Severity);
-        // (What is quoted, a number of a date, the n-th, what stands between backticks, a version, a code, a name: none of them.)
-        Assert.StartsWith($"5 counts are typed in the page '所見' (lines {said.Line}, {said.Line + 2}, {said.Line + 3}: `2 回`, `5 回`, `93%`, `3 times`, …): typed, a number does not follow the data.", said.Message);
+        // (What is quoted, a number of a date, what stands between backticks, a version, a code, a name: none of them. The
+        // n-th is, DESIGN.md §11.340.)
+        Assert.StartsWith($"6 counts are typed in the page '所見' (lines {said.Line}, {said.Line + 2}, {said.Line + 3}: `2 回`, `5 回`, `93%`, `3 回目`, …): typed, a number does not follow the data.", said.Message);
         Assert.Contains("{{ countDistinct(TABLE.時刻.date) }}", said.Message);
         // A page whose numbers are all quoted: nothing.
         Assert.DoesNotContain(new Workbook(Edge + "page 所見\n  {{ count(edge) }} 行、{{ countDistinct(edge.時刻.date) }} 日。第 2 章。\n", Dir()).Diagnostics, d => d.Code == "SR268");

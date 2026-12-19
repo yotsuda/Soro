@@ -93,6 +93,7 @@ public sealed partial class Workbook
                 _ => null,
             } is { } said ? $"{said}\n{answer}" : answer;
         }
+        if (AcrossFiles(text) is { } across) answer = $"({across})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
@@ -100,6 +101,59 @@ public sealed partial class Workbook
     }
 
     const string TimeByHand = @"\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?";
+
+    // `prev(内容)` or `next(…)` without `by`, asked of a table of many files: it goes along all their rows in the table's
+    // order, and the row before a file's first is another file's, written by another run. "Is the row before Chk the one
+    // that says BITS" came to 9 rows that were not, and 8 of them were the first of their file, the row before them the
+    // last of another; nothing said so. The window is the table's order, as `cumsum`, `runs` and `changed` are, and a
+    // log turned over goes on in the next file: what the row before is stays as it is, and is said where it crosses a
+    // file. In a question only: a book that means it would be told so for ever, with no other way to say it. Null: no
+    // such window, or it crosses none. Soro-Lab r86, DESIGN.md §11.340.
+    string? AcrossFiles(string text)
+    {
+        foreach (Match m in Regex.Matches(text, @"\b(?:prev|next)\("))
+        {
+            int open = m.Index + m.Length - 1, depth = 0, close = -1;
+            for (int i = open; i < text.Length && close < 0; i++)
+                if (text[i] == '(') depth++;
+                else if (text[i] == ')' && --depth == 0) close = i;
+            if (close < 0) continue;
+            string said = text[m.Index..(close + 1)];
+            CallExpr call;
+            try { if (ExprParser.Parse(said).Root is not CallExpr { Name: "prev" or "next", By.Count: 0 } c) continue; call = c; }
+            catch (SyntaxException) { continue; }
+            // (Of which table: one named in it, `prev(logs.内容)`; else of the aggregate it stands in, `count(logs where …)`,
+            // the nearest outward; else the table a question of rows asks of.)
+            TableData? t = call.Arg is PathExpr { Segs: [NameSeg named, _, ..] } ? FindTable(named.Name) : null;
+            for (int i = m.Index - 1, d = 0; t == null && i >= 0; i--)
+            {
+                if (text[i] == ')') d++;
+                else if (text[i] == '(' && d-- == 0 && Regex.Match(text[(i + 1)..], @"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\b") is { Success: true } head) { t = FindTable(head.Groups[1].Value); d = 0; }
+            }
+            if (t == null && RowParts(text) is var (asked, _, _)) t = FindTable(asked);
+            if (t == null) continue;
+            int crossed = 0;
+            string? before = null;
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int r = 0; r < t.RowCount; r++)
+            {
+                if (RowPlace(t, r) is not var (file, _)) continue;
+                if (before != null && !string.Equals(file, before, StringComparison.OrdinalIgnoreCase)) crossed++;
+                files.Add(file);
+                before = file;
+            }
+            if (crossed == 0) continue;
+            // (Each file but one begins after another's row, and ends before one: the rest are rows of files written at once.)
+            int amid = crossed - (files.Count - 1);
+            string by = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name is { } ofFile
+                ? $"{call.Name}({said[(said.IndexOf('(') + 1)..^1].Trim()} by {ofFile})"
+                : $"{call.Name}({said[(said.IndexOf('(') + 1)..^1].Trim()} by 元), with `col 元 = file()` under '{t.Name}'";
+            string where = call.Name == "prev" ? "before" : "after";
+            return $"`{said}` goes along the rows of '{t.Name}' in its order, its {files.Count:#,0} files together: the row {where} is of another file at {crossed:#,0} {(crossed == 1 ? "place" : "places")} "
+                + $"({(call.Name == "prev" ? "the first row of each file but the first" : "the last row of each file but the last")}{(amid > 0 ? $", and {amid:#,0} where files were written at the same time" : "")}). The row {where} in the same file: {by}";
+        }
+        return null;
+    }
 
     /// <summary>
     /// `QUESTION in SCENARIO`, at the end of a question or a quote: the question, and the scenario of the book it is asked
@@ -1568,7 +1622,7 @@ public sealed partial class Workbook
     // once and typed, it does not follow the data, and nothing said so: a session wrote "on 2 days" for want of
     // `countDistinct`, and "updated 5 times" beside counts it quoted, and found them only by reading the page again
     // (DESIGN.md §11.163). Only a number with a word that counts after it: not a day of a date, not a code, a version or
-    // a name with figures in it, not the n-th (`3 回目`), nor `2 つ` (a sentence that goes on to name the two). Nor
+    // a name with figures in it, nor `2 つ` (a sentence that goes on to name the two). Nor
     // "not one", `1 行もない`, `1 件も見つからない`: a way of saying none, which the claim beside it holds (§11.169).
     // (Before it, no letter of a name with figures in it, `Robot0`, `v2`: a letter of Latin script. `開いた21秒後` and `更新は5回`
     // are written with no space, and were passed over while any letter was held to be a name's. DESIGN.md §11.170.)
@@ -1577,7 +1631,9 @@ public sealed partial class Workbook
     // (How many kinds, `5 種`, `3 種類`, `4 通り`: a count of distinct values, countDistinct's, typed. Soro-Lab r76.)
     // (And the counters of files, people, sheets, letters and times, `45 本`, `3 人`, `2 度`: `15 本を超えると` of a log's
     // files was passed over. Soro-Lab r82.)
-    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個|本|人|度)も)(?!1\s?(?:回|件|行|個|台|か所|箇所|本|人|名|枚|通)\s?(?:につき|ごと|毎|あたり|当たり))\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台|種類|種|通り|本|人|名|枚|通(?!り)|度)(?!目)|[%％]|(?:times|rows|lines|files|percent|kinds)\b)")]
+    // (And the n-th of what happened, `5 回目に`, `2 度目`, `3 番目に多い`: how many came before it, counted by eye. The
+    // n-th of a line, `120 行目`, is a place, and `2 つ` still is not said. Soro-Lab r86, DESIGN.md §11.340.)
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個|本|人|度)も)(?!1\s?(?:回|件|行|個|台|か所|箇所|本|人|名|枚|通)\s?(?:につき|ごと|毎|あたり|当たり))\d[\d,]*(?:\.\d+)?\s?(?:(?:回|度|番|件|個|本|人|枚|通)目|(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台|種類|種|通り|本|人|名|枚|通(?!り)|度)(?!目)|[%％]|(?:times|rows|lines|files|percent|kinds)\b)")]
     private static partial Regex CountTyped();
 
     // How long, written by hand in a page: `21 秒`, `約 5 分`, `6 時間`, `19s`, `5min`, `2 hours`. A page said "21 秒後" of
@@ -1739,7 +1795,7 @@ public sealed partial class Workbook
                 string how = timed
                     ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
                     : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}";
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said. (Said of a number before a word that counts: 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)

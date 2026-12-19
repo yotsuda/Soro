@@ -666,7 +666,29 @@ public sealed partial class Workbook
     }
 
     /// <summary>Said after a name a table does not have: its sources that have it (with how to read it here), else the other tables that do.</summary>
-    string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : InOthers(here, name);
+    string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : MadeOf(here, name) ?? InOthers(here, name);
+
+    // Said after a name a table does not have, where a pair or a pivot made of its rows has it: of a row of `logs`,
+    // `最初の失敗.前` was "'logs' has no column '前'", the columns of logs, and nothing of the pair of silences whose end
+    // `前` is; the session took another way. By what the book writes (the names of the pair's ends and the columns
+    // written under it), not by what is worked out. Null: none. Soro-Lab r86, DESIGN.md §11.340.
+    string? MadeOf(TableData here, string name)
+    {
+        foreach (var d in Decl.Tables)
+        {
+            if (d.SourceTable != here.Name) continue;
+            if (d is { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) })
+            {
+                if (name == start || name == end)
+                    return $"; '{name}' is an end of the rows of the pair '{d.Name}', made of the rows of '{here.Name}': a row of '{here.Name}' has no end. The row of '{d.Name}' that a row ends, first({d.Name} where {end} = ROW); that it begins, first({d.Name} where {start} = ROW); those its time is in, {d.Name} at ROW";
+                if (d.Cols.Any(c => c.Name == name))
+                    return $"; '{name}' is a column of the pair '{d.Name}', made of the rows of '{here.Name}': of the row of it that a row ends, first({d.Name} where {end} = ROW).{name}; of those its time is in, {d.Name} at ROW";
+            }
+            else if (d.IsPivot && (d.Cols.Any(c => c.Name == name) || d.PivotRows.Contains(name)))
+                return $"; '{name}' is a column of the pivot '{d.Name}', made of the rows of '{here.Name}', not of a row of '{here.Name}'";
+        }
+        return null;
+    }
 
     /// <summary>Said after a name a table does not have: the other tables that have a column of that name.</summary>
     // The tables made first, before any formula is worked out (of a file, or written in the book), by their names: which

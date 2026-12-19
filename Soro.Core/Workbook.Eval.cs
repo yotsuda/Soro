@@ -977,6 +977,7 @@ public sealed partial class Workbook
         // (Whether the column is an end of a pair is asked first: of any other it is two looks, at every `時刻.date` read.)
         if (came is { } cell && v is DateTimeValue or DateValue && EndNamed(cell.Column) is var (pair, ends) && !DateParts.Contains(name))
         {
+            if (name == ItsRow) return RowOfEnd(pair, cell, ends);
             if (ends) return OfEndRow(pair, cell, name);
             // (`開始.終了コード`: of the row that begins it, in the source, as the end's is of the row that ends it: a pair
             // may have a column of its own by a name that row has, `col 終了コード = 終了.終了コード`, and the row that
@@ -1035,6 +1036,34 @@ public sealed partial class Workbook
         if (c.Decl is not { For: { } maker, As: { } shown } || !_tables.TryGetValue(maker, out var pair)
             || pair.Decl is not { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) }) return null;
         return shown == end ? (pair, true) : shown == start ? (pair, false) : null;
+    }
+
+    // What a point says of an end of a pair to be its row, not a column of it: no name can be written so. Asked where an end
+    // is held against a row (`沈黙 where 後 = 最初の失敗`, Operate).
+    internal const string ItsRow = "\u0001row";
+
+    // The row of the source an end of a pair is (`前`, `開始`: the row that begins it; `後`, `終了`: the row that ends
+    // it), read from the cell of its time. Empty where none ended it. An end is its row wherever a point follows it
+    // (`後.at`, `後.内容`), and so where it is held against a row: `後 = 最初の失敗` was "cannot compare a date and
+    // time with a row", and the silence that a row ends had to be found by its time and its writer, of which the time
+    // alone was another writer's silence as well. Soro-Lab r86, DESIGN.md §11.340.
+    Value RowOfEnd(TableData pair, ReadAt at, bool ends)
+    {
+        if (pair.Source is not { } source) return Err("SR209", $"the rows '{pair.Name}' is made from cannot be read");
+        var (t, row) = (at.Table, at.Row);
+        if (!ends)
+        {
+            var c = at.Column;
+            while (c.LinkedTo is { } down && t.Source is { } under) (t, row, c) = (under, t.SourceRow(row), down);
+            return new RowValue(t.Name, row);
+        }
+        for (int depth = 0; !ReferenceEquals(t, source); depth++)
+        {
+            if (t.Source is not { } under || depth >= 32) return Err("SR209", $"the end of a row of '{pair.Name}' is read on a row of the pair, and '{at.Table.Name}' is not made of its rows");
+            (t, row) = (under, t.SourceRow(row));
+        }
+        int ended = EndRow(pair, source, row, out var wrong);
+        return wrong ?? (ended >= 0 ? new RowValue(source.Name, ended) : (Value)EmptyValue.NoRow);
     }
 
     // `終了.message`, `途絶.後.at`: a column of the row that ends a row of a pair, read from the cell of its time. One the
@@ -1294,6 +1323,22 @@ public sealed partial class Workbook
                 var (cell, held) = b.Right is TextLit ? (b.Left, lt) : (b.Right, rt);
                 int at = AnySpace.First(held);
                 return Err("SR303", $"'{ctx.Formula.Slice(cell)}' holds {AnySpace.Name(held[at])} where \"{(b.Right is TextLit ? rt : lt)}\" writes a space (`{LogShapes.SpaceShown(held, at)}`), and as texts the two are never equal: compare them with the spaces made one, replace({ctx.Formula.Slice(cell)}, \" \", \" \") {b.Op} …, or look for the text with `has`, which takes any kind of space for a space");
+            }
+            // (An end of a pair held against a row, `後 = 最初の失敗`: the row it is, as after a point. See RowOfEnd.)
+            if (l is DateTimeValue or DateValue && r is RowValue || r is DateTimeValue or DateValue && l is RowValue)
+            {
+                var end = l is RowValue ? b.Right : b.Left;
+                // (As a path, which knows the cell it read: `後` of the row looked at, `this.後`, `first(沈黙).後`.)
+                Expr asRow = end switch
+                {
+                    PathExpr p => new PathExpr([.. p.Segs, new NameSeg(ItsRow)], end.Start, end.End),
+                    MemberExpr m => m with { Names = [.. m.Names, ItsRow] },
+                    _ => new MemberExpr(end, [ItsRow], end.Start, end.End),
+                };
+                if (Eval(asRow, ctx) is RowValue its)
+                {
+                    if (l is RowValue) r = its; else l = its;
+                }
             }
             var eq = Equal(l, r);
             if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{UnitHint(l, r, b, ctx)}");

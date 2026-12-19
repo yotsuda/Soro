@@ -364,6 +364,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             _ => throw No($"'{fit.Name}.{part}' has no Excel formula here"),
         };
     }
+    // A value of the book that is a row (a mark), and a time across from it.
+    bool RowAgainstTime(Expr row, Expr time, Scope s) =>
+        row is PathExpr { Segs: [NameSeg named] } && (s.Table?.Find(named.Name) == null) && wb.Values.FirstOrDefault(v => v.Name == named.Name).Value is RowValue
+        && TimeOf(time, s).Kind == Time.Moment;
+
     string Ref(Scope s, Column c) => s.Array ? Whole(s.Table!, c.Name) : $"{tableName(s.Table!)}[[#This Row],[{Name(Col(s.Table!, c.Name))}]]";
 
     /// <summary>A value of the book as Excel writes it in a formula; a month is the text 2027-01, as its cells are.</summary>
@@ -459,6 +464,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     while (parts.Count > 255) parts = [.. parts.Chunk(255).Select(c => c.Length == 1 ? c[0] : $"{fn}({string.Join(",", c)})")];
                     return $"{fn}({string.Join(",", parts)})";
                 }
+                // (An end of a pair held against a row, `後 = 最初の失敗`, is that row (DESIGN.md §11.340): Excel has the end's
+                // time and the row's place, and `沈黙[後]=最初の失敗` was 0 of a silence the row ended. Written as values.)
+                if (b.Op is "=" or "!=" && (RowAgainstTime(b.Left, b.Right, s) || RowAgainstTime(b.Right, b.Left, s)))
+                    throw No("an end of a pair held against a row is that row, which a formula of Excel does not tell (it has the time of the one and where the other is written)");
                 var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
                 (l, r) = Timed(b, l, r, s);
                 // (Days of the week in the order of the week, `時刻.weekday >= "Sat"`: Excel compares their letters, and Mon came

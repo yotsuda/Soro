@@ -234,9 +234,10 @@ table 全体 from designer, agent, auth, 実行
 | the busiest second (minute) of some rows, how many at most in one | `全体 show n = count() where 在庫失敗 by 秒 = floor(時刻, 1s) sort n desc top 1` (`floor(時刻, 1min)`); in the book, that pivot and `max(PIVOT.n)` |
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
-| what came before | `last(全体 where … before 印)`; of another table than the mark's, by the times of the two: `last(designer before 再開)` (not `where 時刻 <= 再開.時刻`) |
+| what came before | `last(全体 where … before 印)`; so long before it, `first(全体 where … before 印 within 1min)`; of another table than the mark's, by the times of the two: `last(designer before 再開)` (not `where 時刻 <= 再開.時刻`) |
 | the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
 | a value written on some lines, kept for the lines after it (the version a run was of, written once at its start) | `col 実行の版 = 版 ?? last(版 before this.時刻 by 元)` under the log: its own, else the last one written before it in its file (`last` of a column passes over its empty cells); then `by 実行の版` |
+| the row before or after, in the same file | `prev(内容 by 元)`, `next(時刻 by 元) - 時刻` (`col 元 = file()`): without `by`, the rows of all the files go on in time, and the row before the first of a file is another file's (a question says so) |
 | what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files: of one writer only |
 | that every file (id) of a kind has some line | of a kind every line of the file is of, `countDistinct(全体.元 where 種類 = "Setup" and 拒否) = countDistinct(全体.元 where 種類 = "Setup")`: both conditions on one side; of a line some files have, `pivot 各 from 全体` with `rows 元`, `col あり = count(where 版 is not empty)`, `col 拒否数 = count(where 拒否)` and `check all(各 where あり > 0, 拒否数 > 0)`. Not `countDistinct(全体.元 where 拒否) = countDistinct(全体.元 where 種類 = "Setup")`: as many, not the same (SR282) |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
@@ -251,7 +252,7 @@ table 全体 from designer, agent, auth, 実行
 | the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗` (to a row of a pair, until it was over; until it began, `to last(稼働).開始`); so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
-| the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none) |
+| the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none); how many times it changed, `count(agent where changed(版))` (not `count(版別) - 1`) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
 | a row whole | `全体 at "Agent.log:69864"` (a place is in quotes, as in a formula); of a long one, its lines written some way, `全体 at "Agent.log:69864" lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines of the file about one of them, `… at "Agent.log:70050" context 25` (each with its line, those of its row with a *) |
@@ -415,6 +416,10 @@ mark 途絶 = largest(沈黙 where 発信 = "Acme.Service.Host", 長さ)
   the silence is between them), `全体 around 途絶.後 within 30s`. `before 途絶` is up to the line
   before it, that line too; **`after 途絶` is after the silence was over**, from the line that ended
   it on. What came after it fell silent, the silence itself among it, is by the time: `after 途絶.前`.
+- **The silence a row ends** (how long its writer had been quiet before it): `first(沈黙 where 後 = 失敗)`,
+  an end held against a row as that row (empty: its writer wrote just before it); one a row begins,
+  `where 前 = …`; whoever was silent over it, `沈黙 at 失敗`. `largest(沈黙 …)` is the longest of all,
+  of any time: not the one before a row.
 - **Do not name such a row by a version or a time typed** (`last(agent where 版 = "25.10.19.0")`):
   when the log has grown and another version came, that is another row.
 

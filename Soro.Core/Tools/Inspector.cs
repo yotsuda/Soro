@@ -967,7 +967,10 @@ public static class Inspector
                 // of a file's name, the table not looked at. Soro-Lab r84.)
                 var columns = lines.Skip(1).TakeWhile(l => !l.StartsWith("table <name> from ", StringComparison.Ordinal))
                     .Select(l => Regex.Match(l, @"^([^\s:][^:]*): ")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
-                drafted.Add($"{Rel(db)}/{table}" + (columns.Count == 0 ? "" : $": {string.Join(", ", columns.Take(10))}{(columns.Count > 10 ? ", …" : "")}"));
+                // (And how many rows: a table of 2, of ids and bytes beside a time, was read into the book and asked of by
+                // none. Soro-Lab r86.)
+                string rows = Regex.Match(lines[0], @": ([\d,]+ rows?)\b") is { Success: true } count ? count.Groups[1].Value + "; " : "";
+                drafted.Add($"{Rel(db)}/{table}" + (columns.Count == 0 && rows.Length == 0 ? "" : $": {rows}{string.Join(", ", columns.Take(10))}{(columns.Count > 10 ? ", …" : "")}"));
                 if (++added >= 4) break;
             }
         }
