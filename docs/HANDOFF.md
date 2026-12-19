@@ -650,6 +650,8 @@
   - ほかに直したもの: `show …, at during …` が断られた（見せる列の `at` の後ろを名前と読んでいた）、問いの部品の順を誤りの文に、行の尋ねない所の `next`・`prev` の誤りの文、`shape` が 0x なしの HRESULT（`8007007e`・`C0000005`）を `<hex>` に（数字が文字より多い 8〜15 字だけ: `abc1234def` は今までどおり）、`show` を書いた表の見せない列は 8 つの名前まで。しなかったもの: db の数の列の桁区切り、下書きの `zone`（訳は DESIGN）。
   - **確かめたこと**: `SeventyEighthTimeTests` 4 件（直す前の版で 3 件が落ちることを見た）、`EditsOfEachKindTests.A_zone_at_the_margin_moves_the_times_counted_from_1970`（直す前は 3 通りとも落ちた）、`GrammarReviewTests` の `shape`。全テスト 2,248 件が Release と Debug で通った（どちらも利用者の未コミットの `work.soro` の 1 件を除く）。**見ていないもの**: ランダム編集（**次は 424 から**のまま。増分の判定を 1 つ足したので、次の深い回で見る）、e2e・`Check-Xlsx`（拡張と書き出しの式は触っていない）、`shape` の速さ（正規表現を 1 つ足した: 熱い道。静かな窓で `Soro.Bench` を）。
   - **使ってみての感想**（利用者の問い「使いたい道具になったか」への材料）: 下書き → overview → `pair` と `during this` の列 → `{{ check }}` の流れは、手引きどおりで迷わなかった。断りや所見の文は、ほとんどが 1 往復で直る。欠けていたのは「既にある本を書き換えたときに、新しく書いた本と同じ答えになるか」で、ランダム編集は余白の `zone` と unix の列の組み合わせを作っていない（`RandomEditTests` に足すかは次の候補）。
+  - **コミットは `ef5df73`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**（`tools/Deploy-Mcp.ps1`）: `/mcp` でつなぎ直すと AI に直した版が見える。Lab の `trials/r78_20261219-self/` と `trials/README.md` の行を足した（Lab の commit はしていない）。
+  - **次の候補**: `RandomEditTests` に余白の `zone`（と unix・`zzz` の列）の編集を足して深い回（424 から）、静かな窓で `shape` の速さ、新しい試用（r79）。
 
 
 
