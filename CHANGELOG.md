@@ -33,6 +33,15 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **A log of Windows events (`.evtx`) is read as the table of its events** (DESIGN §11.324): `from
+  System.evtx`, `from "logs/*.evtx"`, `from "case.zip/logs/System.evtx"`, as Event Viewer or `wevtutil epl` saves one,
+  on any machine (Soro reads its bytes; Windows is not asked). An event a row, named by its number
+  (`System.evtx:26240`); the columns Get-WinEvent names (`TimeCreated`, `Id`, `Level` as `level()` writes it,
+  `ProviderName`, …), then what each event holds by its name (`param1`, `TargetUserName`, `Data1`). The message Event
+  Viewer shows is not there: it is put together of the programs installed where the log is read, and its values are
+  the columns. `soro inspect` and `soro_inspectFile` say the kinds of event (provider and id) and the columns each
+  fills; records that could not be read (a log copied while it was written) are said (SR291). Also: `TABLE at
+  "System.evtx:26240"` (and of a table of a database, or of a sheet) says the row's values, where it said "no line".
 - `[book]` **`after` a row that has not ended is a mistake, not 0** (DESIGN §11.323): the last row of `end next` (or
   any row of a pair no next of its began after) has no end, and nothing could be after it, so `count(… after
   last(起動))` was 0 and a check of it held whatever the log said. It is SR303 now, which says `during last(起動)`:

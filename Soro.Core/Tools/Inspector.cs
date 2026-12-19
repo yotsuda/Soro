@@ -374,10 +374,17 @@ public static class Inspector
         {
             if (Sheets.Is(archive.Name)) return OfWorkbook(archive, inside);
             if (Databases.Is(archive)) return OfDatabase(archive, inside);
+            if (Evtx.Is(archive.Name) && inside.Length == 0) return OfEventLog(archive);
             if (Packed.IsGz(archive.Name))
             {
                 var held = Packed.Gz(archive);
                 return Said(Describe(held.FullName), held.FullName, archive.FullName).Replace(held.Name, archive.Name);
+            }
+            // (A log of Windows events in a zip: as one beside it, read from the zip.)
+            if (inside.Length > 0 && Evtx.Is(inside[^1]) && Packed.Files(archive, inside) is [_])
+            {
+                var copy = new FileInfo(Path.Combine([Packed.Unpacked(archive), .. inside]));
+                return OfEventLog(copy).Replace($" from {copy.Name}", $" from \"{string.Join('/', [archive.Name, .. inside])}\"");
             }
             // (Its start reads it from the zip: `from "case.zip/logs/app.log"`, a book beside the zip.)
             if (inside.Length > 0 && Packed.Files(archive, inside) is [var one])
@@ -398,6 +405,45 @@ public static class Inspector
 
         static string Said(string text, string copy, string shown) =>
             text.Replace(copy, shown).Replace(copy.Replace('\\', '/'), shown.Replace('\\', '/'));
+    }
+
+    // A log of Windows events (DESIGN.md §11.324): when, how many of each level, and its commonest kinds of event (a
+    // provider and an id) each with the columns its events fill, of the hundreds the log's table has; then a start. Said
+    // as a CSV is, it was 383 columns one after another, and a start that typed twenty of them.
+    static string OfEventLog(FileInfo evtx)
+    {
+        Evtx.Table(evtx);
+        List<Dictionary<string, string>> events;
+        int skipped;
+        using (var file = new FileStream(evtx.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+            (events, skipped) = Evtx.Read(file, evtx.Name);
+        var sb = new StringBuilder();
+        var times = events.Select(e => e.GetValueOrDefault("TimeCreated")).OfType<string>().Order(StringComparer.Ordinal).ToList();
+        sb.Append($"{evtx.Name}: a log of Windows events, {events.Count:#,0} events");
+        if (times.Count > 0) sb.Append($", from {times[0]} to {times[^1]}");
+        sb.AppendLine(skipped > 0 ? $". {skipped:#,0} records could not be read (a log copied while it was written ends so): left out." : ".");
+        sb.AppendLine("Read as a table of its events, a row each, in the order of their numbers (a row's place: " + $"{evtx.Name}:{events.LastOrDefault()?.GetValueOrDefault("RecordId") ?? "1"}" + "). Its columns: those Get-WinEvent names (TimeCreated, Id, Level, ProviderName, LogName, MachineName, RecordId, ProcessId, ThreadId, UserId, Task, Opcode, Keywords, …), then what each event holds, by its name (EventData's `<Data Name=\"…\">`; one without a name Data1, Data2, …). The message Event Viewer shows is not: it is put together of the programs installed where it is read, and the values it is made of are the columns.");
+        if (events.Count == 0) { sb.AppendLine().AppendLine("A start for the book:").AppendLine($"table <name> from {evtx.Name}"); return sb.ToString().TrimEnd(); }
+        sb.AppendLine();
+        sb.AppendLine("Levels: " + string.Join(", ", events.GroupBy(e => e.GetValueOrDefault("Level") ?? "(none)").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count():#,0}")));
+        string[] system = ["TimeCreated", "Id", "Level", "ProviderName", "LogName", "MachineName", "RecordId", "ProcessId", "ThreadId", "UserId", "Task", "Opcode", "Keywords", "Version", "Qualifiers", "ActivityId", "RelatedActivityId"];
+        var kinds = events.GroupBy(e => (Provider: e.GetValueOrDefault("ProviderName") ?? "", Id: e.GetValueOrDefault("Id") ?? "")).OrderByDescending(g => g.Count()).ToList();
+        const int most = 25;
+        sb.AppendLine();
+        sb.AppendLine($"{kinds.Count:#,0} kinds of event (ProviderName, Id), the commonest first, with their levels and the columns of what they hold (`where ProviderName = \"…\" and Id = …`):");
+        foreach (var kind in kinds.Take(most))
+        {
+            var levels = string.Join("/", kind.GroupBy(e => e.GetValueOrDefault("Level") ?? "").Select(g => g.Key).Where(l => l.Length > 0));
+            var own = kind.SelectMany(e => e.Keys).Where(k => !system.Contains(k, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            string columns = own.Count == 0 ? "nothing more" : string.Join(", ", own.Take(8)) + (own.Count > 8 ? $", … ({own.Count} columns)" : "");
+            sb.AppendLine($"  {kind.Key.Provider} {kind.Key.Id} ×{kind.Count():#,0} ({levels}): {columns}");
+        }
+        if (kinds.Count > most) sb.AppendLine($"  … {kinds.Count - most:#,0} more kinds, {kinds.Skip(most).Sum(k => k.Count()):#,0} events");
+        sb.AppendLine();
+        sb.AppendLine("A start for the book (`Level` as every log's level is written: Critical is Fatal, Warning Warn, Information Info, Verbose Trace; `where Level >= \"Warn\"`):");
+        sb.AppendLine($"table <name> from {evtx.Name}");
+        sb.AppendLine("  col TimeCreated : datetime");
+        return sb.ToString().TrimEnd();
     }
 
     // A workbook of Excel: its sheets, each as the table a book reads of it (DESIGN.md §11.228). Of each, what is read: the
@@ -572,12 +618,12 @@ public static class Inspector
         var databases = all.Where(f => Workbook.Database(f) is "SQLite" or "LiteDB").ToList();
         all = [.. all.Except(workbooks).Except(zips).Except(databases)];
         static string Inner(FileInfo f) => Packed.IsGz(f.Name) ? f.Name[..^3] : f.Name;
-        // What is no text is named and left out.
-        var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || !Packed.IsGz(f.Name) && Binary(f.FullName)).ToList();
+        // What is no text is named and left out. (A log of Windows events is read as the table it holds: §11.324.)
+        var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || !Packed.IsGz(f.Name) && !Evtx.Is(f.Name) && Binary(f.FullName)).ToList();
         // (And what is named as no data and no log: the settings and sources beside them, `.inf`, `.xml`, `.ini`. A
         // folder of 1,598 files, eight of them logs, was 736 kinds of table. By the ending: a table's, a log's
         // (`.log`, and what is written after it, `.log.1`, `.log.bak`; `.out`, `.err`, `.trace`), or none.)
-        static bool Looked(FileInfo f) => Path.GetExtension(Inner(f)).ToLowerInvariant() is "" or ".csv" or ".tsv" or ".tab" or ".txt" or ".dat" or ".prn" or ".log" or ".out" or ".err" or ".trace" or ".json" or ".jsonl" or ".ndjson"
+        static bool Looked(FileInfo f) => Path.GetExtension(Inner(f)).ToLowerInvariant() is "" or ".evtx" or ".csv" or ".tsv" or ".tab" or ".txt" or ".dat" or ".prn" or ".log" or ".out" or ".err" or ".trace" or ".json" or ".jsonl" or ".ndjson"
             || Inner(f).Contains(".log.", StringComparison.OrdinalIgnoreCase) || Inner(f).Contains(".log-", StringComparison.OrdinalIgnoreCase);
         var others = all.Except(unread).Where(f => !Looked(f)).ToList();
         var files = all.Except(unread).Except(others).ToList();

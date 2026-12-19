@@ -369,7 +369,7 @@ public sealed partial class Workbook
             // (Not what Excel writes beside a workbook it has open, `~$成績.xlsx`: no workbook.)
             if (Sheets.Is(f.Name)) { if (!Sheets.IsOwner(f.Name)) found.AddRange(Packed.Files(f, [])); }
             else if (Databases.Is(f)) found.AddRange(Packed.Files(f, []));
-            else found.Add(Packed.IsGz(f.Name) ? Packed.Gz(f) : f);
+            else found.Add(Packed.IsGz(f.Name) ? Packed.Gz(f) : Evtx.Is(f.Name) ? Evtx.Table(f) : f);
         }
         Walk(new DirectoryInfo(root), first);
         return [.. found.DistinctBy(f => f.FullName, PathComparer)];
@@ -923,6 +923,16 @@ public sealed partial class Workbook
                 if (zones.Count > 1)
                     Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => ZoneSaid(z, t.Decl)))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. Say the zone to tell them in, zone +09:00 under the table (or at the margin, for the book): those written without one are of it, and those written with another are moved to it", 0, t.Name, c.Name), t.Decl.At);
             }
+        }
+        // A log of Windows events of which records could not be read (one copied while it was written ends so): its events
+        // are the rows, those not read are not, and so many is said. DESIGN.md §11.324.
+        foreach (var file in t.Files)
+        {
+            if (!Evtx.Is(Packed.Shown(file)) || !File.Exists(file + Evtx.Skipped)) continue;
+            string count;
+            try { count = File.ReadAllText(file + Evtx.Skipped).Trim(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            Say(new Diagnostic("SR291", Severity.Warning, $"{count} {(count == "1" ? "record" : "records")} of {Path.GetFileName(Packed.Shown(file))} could not be read, and are no rows of '{t.Name}' (a log copied while it was written ends so: saved again by Event Viewer, or by `wevtutil epl`, it is whole)", 0, t.Name), t.Decl.At);
         }
         // A format that reads no line of the file: every line is then a row of its own, whole in the last column, and each
         // column before it is empty on every row. Said once, as what it is, with a line to hold against the format, and

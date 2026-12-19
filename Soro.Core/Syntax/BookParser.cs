@@ -1913,7 +1913,7 @@ public static partial class BookParser
         // (A workbook of Excel, .xlsx or .xlsm, and a sheet of one, `成績.xlsx/課題1`: see Sheets. A database by an ending
         // SQLite's are written with (Databases.Endings), and a table of one, `app.db/events`: see Databases. One of another
         // name, Chrome's `History`, is a file in quotes, `"History/urls"`.)
-        string[] endings = [".csv", ".tsv", ".tab", ".txt", ".dat", ".prn", ".xlsx", ".xlsm", .. Databases.Endings, .. JsonRows.Endings];
+        string[] endings = [".csv", ".tsv", ".tab", ".txt", ".dat", ".prn", ".xlsx", ".xlsm", ".evtx", .. Databases.Endings, .. JsonRows.Endings];
         bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase))
             || ((string[])[".xlsx", ".xlsm", .. Databases.Endings]).Any(into => name.Contains(into + "/", StringComparison.OrdinalIgnoreCase));
         // Several sources of different shapes, each with a name (`from web.log as web, db.csv as db`): put one

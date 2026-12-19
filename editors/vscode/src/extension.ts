@@ -239,7 +239,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // The files a book may read, by their endings, watched to calculate it again when they change: data, logs, books,
     // archives, workbooks, and databases with their logs (`-wal`), by the endings Databases.Endings has (DESIGN.md §11.317).
     const databases = ['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3', 'sqlitedb', 'vscdb'];
-    const dataFiles = `*.{${['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log', 'txt', 'dat', 'prn', 'soro', 'xlsx', 'zip', 'gz', ...databases, ...databases.map(d => d + '-wal')].join(',')}}`;
+    const dataFiles = `*.{${['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log', 'txt', 'dat', 'prn', 'soro', 'xlsx', 'zip', 'gz', 'evtx', ...databases, ...databases.map(d => d + '-wal')].join(',')}}`;
 
     // The CSV files a book reads that are not in a folder open here (`from ..\data\x.csv`, or a book opened
     // by itself) are not seen by the watcher of the folders: their own folders are watched, for as long as

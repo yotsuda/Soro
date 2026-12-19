@@ -62,7 +62,7 @@ and `write` 4 for conditions (`has`, `not has`, `is empty`, `this`).
   (several pages: in the order written, before every table). Added to a book that has its tables:
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`.
-- A `.db` beside the logs is a database (SQLite, LiteDB), not a text: `soro_inspectFile` on it says which, and how to export its tables.
+- A `.db` beside the logs is a database (SQLite, LiteDB), not a text: a folder of its tables (`from "state.db/jobs"`); `soro_inspectFile` on it lists them.
 - The levels lie: look at the whole first (step 3), then narrow down.
 - `lines` leaves lines out before they are read: never the lines under a row of a log that writes its
   message there.
@@ -119,7 +119,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
 | sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `start ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")`; those lines as rows, `table 印行 from 節 lines "^!!!"` (its `時刻` and every column but `内容` are the section's: the line has no time of its own), and what each stands under, `col 機器 = above("Hardware Id\s*=\s*(\S+)")`: the nearest line above it in its section that the pattern finds, what its group holds (no group: what the pattern found) |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
-| the Windows event log | written out as CSV first (below) |
+| the Windows event log (`.evtx`) | `from "System.evtx"`: a table of its events (below) |
 | a line no format says | `pattern "REGEX"`, its named groups the columns |
 
 ```
@@ -168,13 +168,18 @@ moves as the file is written on.
 - Columns of one name but for a number (`pastedContents__1_id` … `__20_content`, the items of a
   list): the start hides them, `hide pastedContents__*`. A formula reads them all the same.
 
-**The Windows event log** is no file of text. Write it out as CSV first (PowerShell): `Get-WinEvent
--LogName Application -MaxEvents 5000 | Select-Object TimeCreated, LevelDisplayName, ProviderName,
-Id, Message | Export-Csv app.csv -Encoding utf8BOM`. Then it is a table as any CSV is: `TimeCreated`
-is a time, `level(LevelDisplayName)` its level, `Message` holds several lines. (A CSV whose times
-are written another way, as Event Viewer saves one, `12/17/2026 9:05:00 AM`: the column says how
-after its type, `col 時刻 from "Date and Time" : datetime "M/d/yyyy h:mm:ss tt"`; `soro_inspectFile`
-writes the line.)
+**The Windows event log** is read as it is saved (`.evtx`: Event Viewer's *Save All Events As*, or
+`wevtutil epl System System.evtx`; the files of `C:\Windows\System32\winevt\Logs` are held by Windows):
+`table sys from System.evtx`, an event a row, named by its number (`System.evtx:26240`), on any machine.
+Its columns are those Get-WinEvent names (`TimeCreated`, `Id`, `Level` as `level()` writes it,
+`ProviderName`, `MachineName`, `ProcessId`, …), then what each event holds by its name: `param1`, … of
+the classic ones, the names of `<Data Name="…">` (`TargetUserName`), `Data1`, `Data2`, … of those
+without. The message Event Viewer shows is not there (it is put together of the programs installed where
+it is read): its values are, `where Id = 1074` and `param1`, `param3`. `soro_inspectFile` on the log
+lists the kinds of event (ProviderName, Id) with the columns each fills; `TABLE at "System.evtx:26240"`
+is one event, every value it holds. (A CSV that Event Viewer or Export-Csv wrote is read as any CSV:
+times written as `12/17/2026 9:05:00 AM` say how, `col 時刻 from "Date and Time" : datetime "M/d/yyyy
+h:mm:ss tt"`; `soro_inspectFile` writes the line.)
 
 ### 2. One table of them all, by time
 

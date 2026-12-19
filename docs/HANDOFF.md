@@ -608,7 +608,13 @@
   - **答えが変わる本**: 終わっていない行の `after` を書いていた本（0 → 誤り）。見本と Lab の試用の本には無かった。
   - **確かめたこと**: 全テスト 2,210 件が Release と Debug で通った（`work.soro` の 1 件を除く）。**見ていないもの**: ランダム編集（**次は 403 から**のまま）、e2e・`Check-Xlsx`。
   - **コミットは `c4da27a`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと、AI に新しい断りの文と手引きが見える。Lab の `trials/README.md` に r74 の行を足した（Lab の commit はしていない）。
-  - **次の候補**: `.evtx` の向き（利用者の答え次第）、新しい試用（r75）、ランダム編集の深い回（403 から、Release）。
+  - **次の候補**: ~~`.evtx` の向き~~（下で作った）、新しい試用（r75）、ランダム編集の深い回（403 から、Release）。
+
+- **2026-12-19、同じセッションの続き: Windows のイベントログ（`.evtx`）を、その事象の表として読む（DESIGN §11.324）**。利用者:「作る方がユーザーは便利だろう。どちらで作る方が良い？」→ 自前で読む形を勧め（Windows の読み手は読む機械のプログラムでメッセージを組み立て、機械で答えが変わる。Windows だけ）、「自前で読む形で進めて」。
+  - **入れたもの**: `Tools/Evtx.cs`（EVTX のチャンクとバイナリ XML を自前で読む。依存なし）。`.gz` と同じ「中身が 1 つの表であるファイル」として `Packed` に（`from System.evtx`、パターン、zip の中）。CSV と行の場所（事象の番号、`System.evtx:26240`）を `Packed.Unpacked` に書く。列は Get-WinEvent の名前、`Level` は `level()` の名前（Info・Warn・Error・Fatal・Trace）、事象の値は名前で。inspect は種類（ProviderName と Id）ごとに埋める列を言う。読めないレコードは SR291。問いの `TABLE at "FILE:N"` が、シート・データベース・イベントログの行の値を言う（前は「has no line」: データベースでも同じだった）。`Packed.Version` 4。手引き `write` の 3.1 の 1 行（データベースの行とまとめた。上限の際: 64,000 字ぎりぎりに縮めた）、`tasks` のイベントログの段（CSV に書き出す手順を置き換えた）、`.db` の古い 1 文。拡張の見張りに `evtx`。
+  - **確かめたこと**: この機械の実物のログ 5 つ（`wevtutil epl` で書き出した System・Application・Setup・Windows PowerShell・Kernel-PnP）を `Get-WinEvent -Path` の `ToXml()` と、全部の事象の全部の列で突き合わせて一致（スクラッチの `evtx\Compare.ps1`）。`EvtxTests` 6 件（バイトから組み立てたログ）。全テスト 2,216 件が Release と Debug で通った（`work.soro` の 1 件を除く）。`npm run build` は通った。
+  - **e2e は回せなかった**: VS Code の更新が今日 11:53 に用意され（`Microsoft VS Code\5333c1dd67`）再起動を待っていて、`tools/Test-Extension.ps1` の VS Code が 30 秒で終了コード 1 で閉じ、ログも結果も残さない。拡張の変更は見張りのパターンの 1 語だけ。**VS Code を再起動して更新が入った後に、e2e を回す**。
+  - **見ていないもの**: Security のログ（管理者でないと書き出せない）、数百 MB のログ（全部の事象をメモリに置いてから CSV にする）、macOS・Linux（CI で見える）、VS Code の画面、ランダム編集（増分の作りは触っていない）。実物のログはテストに入れない（機械名・SID）。
 
 
 

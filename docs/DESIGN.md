@@ -11641,3 +11641,27 @@ Soro-Lab の `trials/r74_20261219`（NVIDIA の nvtopps のログと SQLite、Wi
 **.evtx（指摘 5）の案**: Windows のイベントログは、サポートの案件（再起動の理由、アプリの落ち方）でよく要る。読むなら xlsx・zip・データベースと同じ「入れ物」で `from "System.evtx"` を行の表（時刻・Id・Level・Provider・Message）に。作り方は 2 つ: Windows の `EventLogReader`（Windows だけ、Message は機械のメッセージ DLL で組み立てる）か、EVTX の形式を自前で読む（どの OS でも、Message は挿入の文字だけ）。製品の向きに関わるので、利用者に聞く。
 
 **確かめたこと**: `SeventyFourthTimeTests` 5 件、`EighteenthTimeTests` の inspect の文 2 か所、`ReviewOf1217Tests` の 2 件（pair の列 `count(app after this)` の終わっていない行が 0 から `#SR303` に: 期待値を直した）。全テスト 2,210 件が Release と Debug（名前の見張りつき）で通った（利用者の未コミットの `samples/scenarios/work.soro` の 1 件を除く）。r74 の本の写しで CLI（問い 5 つ、`hide`、inspect の無いパス）。見本と Lab の試用の本（`soro check`）に「has not ended」に当たるものは無かった。手引き: `write` の `during` の行、`tasks` の `after ROW` の段に 1 文ずつ。**見ていないもの**: ランダム編集（増分の作りは触っていない: 評価の 1 つの枝が偽の代わりに誤りを返すだけ）、e2e・`Check-Xlsx`（拡張にも書き出しの式にも触っていない）。
+
+### 11.324 Windows のイベントログ（`.evtx`）を、その事象の表として読む（2026-12-19）
+
+§11.323 の終わりの案（r74 の指摘 5）を、利用者が「作るほうが便利。自前で読む形で進めて」と決めた。サポートの案件で、再起動の理由（1074・41・6008）やアプリの落ち方を見るのに要り、r74 は PowerShell で CSV に書き出してから読んだ（Soro の外の手間で、データが本と一緒に古くなる）。
+
+**読み方を Windows の読み手（EventLogReader）でなく自前にした訳**: Windows の読み手は Windows でしか動かず、事象のメッセージを**読む機械に入っているプログラムの部品**から組み立てる。テクサポのエンジニアが客先の `.evtx` を自分の機械で読むと、客先にしか入っていない製品の事象は文が空になるか別の版の文になり、同じ本でも機械によって答えが変わる。自前で読めば、どの OS でも同じ答えで、事象が持つ値は名前つきの列になる（r74 の本の `理由 = rightOfLast(find(Message, …))` が要らない: 1074 の `param1`）。失うのは組み立てたメッセージの文だけ。
+
+**決まり**:
+
+- `.evtx` は `.gz` と同じく「中身が 1 つの表であるファイル」: `from System.evtx`（引用符なしで書ける）、`from "logs/*.evtx"`、`from "case.zip/logs/System.evtx"`。読むときに一度だけ `Packed.Unpacked` のフォルダへ CSV で書き、隣にデータベースの表と同じ並べ方（`Sheets.Laid`）で行の場所を書く。読み手はふつうの CSV として読む（熱い道は触っていない）。
+- 行は事象、事象の番号（`EventRecordID`）の順。行の場所はその番号（`System.evtx:26240`）。2 つのチャンクにある同じ番号は 1 つ。
+- 列: Get-WinEvent の名前（TimeCreated、Id、Level、ProviderName、LogName、MachineName、RecordId、ProcessId、ThreadId、UserId、Task、Opcode、Keywords、Version、Qualifiers、ActivityId、RelatedActivityId）。その後に、事象が持つ値を名前で: EventData の `<Data Name="…">` はその名前、名前のないものは `Data1`、`Data2`、…、`Binary` は 16 進、UserData はいちばん内側の要素の名前。Get-WinEvent の名前と大文字・小文字を除いて同じ名前は `Data_ProcessID`。1 つの事象に同じ名前が 2 つあれば `名前_2`。列の名前は大文字・小文字を区別せずに 1 つ（`ProcessId` と `ProcessID` は Excel でも 1 つの名前に見える）。
+- `Level` は `level()` が書くレベルの名前（Critical は Fatal、Warning は Warn、Information と 0 は Info、Verbose は Trace）。どのログでも `where Level >= "Warn"` が同じに書ける。Event Viewer の名前（Information）は使わない: Soro の中で 2 通りのレベルの名前になる。
+- 値の文字は Windows の XML と同じに: 文字は最初の NUL まで（後ろはバッファの残り）、FILETIME は ISO 8601 の `Z`（0 は 1601-01-01）、GUID は `{…}` の大文字、SID は `S-1-5-…`、HexInt は頭の 0 なしの `0x…`。値が配列の要素は、Windows と同じに項目ごとの要素に分ける（EventLog の `<Data>` の文字の配列が `Data1`、`Data2` に）。
+- 読めないチャンクとレコード（動いている機械から写したログの終わり）は読み飛ばし、数を言う: inspect の 1 行目と、本の所見 **SR291**（警告）。`.evtx` でないファイルは「no log of Windows events」で断る。事象の無いログは、Get-WinEvent の列だけの 0 行の表。
+- 問いの `TABLE at "System.evtx:26240"` は、シート・データベース・イベントログの行（場所がファイルの行でないもの）では、その行の値のあるセルを列ごとに言う（前は「has no line 26240」: データベースの表でも同じだった）。
+- `soro_inspectFile` は、期間、レベルごとの数、多い種類（ProviderName と Id）25 個とそれぞれが埋める列、本の書き出し（`col TimeCreated : datetime`）を言う。一般の CSV の言い方では 383 列を並べ、型の行を 20 書いた。フォルダの inspect では `.evtx` を「no text」とせず、種類の表の 1 つに。
+
+**確かめたこと**: 実物のログ 5 つ（この機械の System 2.3 万件・Application 2.7 万件・Setup・Windows PowerShell・Kernel-PnP を `wevtutil epl` で書き出したもの）を、Windows の読み手（`Get-WinEvent -Path` の `ToXml()`）と、**全部の事象の全部の列**で突き合わせ、すべて一致した（突き合わせで見つけて直したもの: 頭の 0 の Keywords、文字の配列、NUL の後ろの残り、FILETIME の 0、大文字・小文字だけ違う列の名前、空白だけの値。突き合わせのスクリプトはスクラッチの `evtx\Compare.ps1`）。読む速さは System（14 MB）の inspect が 1.1 秒。テストは `EvtxTests` 6 件（バイトから組み立てたログ: 前のレコードのテンプレートを使うレコード、名前の後に書かれた名前、省ける値、配列、UserData のバイナリ XML、壊れたレコード、空のログ、パターン、zip、inspect、`at`）。実物のログは公開の repo に入れない（機械名・利用者の SID を含む）。
+
+**見ていないもの**: Security のログ（管理者でないと書き出せない: 形式は同じ）、数百 MB のログ（全部の事象を一度メモリに置いてから CSV にする: 列の和を先に知るため）、Windows XP より前の `.evt`（別の形式: 断る）、VS Code の画面（見張りに `evtx` を足した）、macOS・Linux（CI のテストで見える）。
+
+**読めなくなる本・答えが変わる本**: 無い（`.evtx` は前は「binary」で断っていた）。`MadeFiles` の写しのフォルダの版 `Packed.Version` を 4 に（前の写しは使わない）。
+

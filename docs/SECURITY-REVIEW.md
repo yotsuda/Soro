@@ -78,6 +78,8 @@ and updates the extension) and the AI client are programs of their own, with the
   into Soro's cache with its log (`-wal`, `-log`), the copy opened, the tables the book names written
   out of it as CSV or rows of JSON (below), and the copy deleted. A program that has the database
   open goes on as it was; the database and its log are not written.
+- **Logs of Windows events** (`.evtx`): read by Soro itself, of their bytes (no Windows API, no message
+  files of the machine), and written out as CSV into Soro's cache (below). The log is not written.
 - **The CSV files opened in the grid**, and the files `soro inspect` / `soro_inspectFile` is pointed at.
 
 ## Files Soro writes

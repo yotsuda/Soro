@@ -618,6 +618,21 @@ public sealed partial class Workbook
         if (files.Count == 0) return No($"the book reads no file '{said}'");
         if (files.Count > 1) return No($"'{said}' names {files.Count} files the book reads ({string.Join(", ", files.Take(3).Select(FileName))}): name one by its folder too, {FileName(files[0])}:{line}");
         var file = files[0];
+        // (A row of what was written out as a table, of a sheet, a database or a log of Windows events: its place is no
+        // line of the file (an event's number, a rowid), and the row is its cells, each that holds something by its
+        // column: an event of 383 columns, nearly all empty. It was "has no line 26240". DESIGN.md §11.324.)
+        if (Sheets.Laid(file) != null)
+        {
+            if (RowAtPlace(FindTable(asked.Groups[1].Value)!, $"{FileName(file)}:{line}", out var wrong) is not { } placed) return No(wrong ?? $"{FileName(file)} has no row {line}");
+            var of = _tables[placed.Table];
+            var whole = new StringBuilder($"{FileName(file)}:{line}, a row of '{of.Name}':\n");
+            var (secrets, masked) = MaskOf(of);
+            foreach (var column in of.Columns)
+                if (GetCell(of, placed.Row, column) is var v && v is not EmptyValue)
+                    whole.Append("  ").Append(column.Name).Append(": ")
+                        .Append((masked.Contains(column.Name) ? Masked : secrets ? WithoutSecrets(Format(v)) : Format(v)).Replace("\n", "\n    ")).Append('\n');
+            return whole.ToString().TrimEnd();
+        }
         // (A row begins at a line the table reading the file reads as one; a file read so by none: its rows are a line each.)
         var readBy = _keyed.Values.Concat(Tables).FirstOrDefault(t => t.Decl.Pattern != null && t.Files.Contains(file, StringComparer.OrdinalIgnoreCase));
         // (Every line up to the one asked is matched: the compiled pattern the file was read with.)

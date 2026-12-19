@@ -20,7 +20,7 @@ namespace Soro;
 public static class Packed
 {
     /// <summary>Of the folders: one more, whenever how a file is unpacked into them changes.</summary>
-    const int Version = 3;      // (3: the NULs a text of a database ends with, §11.318. 2: the sheets of a workbook, with what is written beside each: §11.228)
+    const int Version = 4;      // (4: a log of Windows events, §11.324. 3: the NULs a text of a database ends with, §11.318. 2: the sheets of a workbook, with what is written beside each: §11.228)
 
     const string Prefix = "unpacked-";
 
@@ -59,7 +59,8 @@ public static class Packed
         if (Sheets.Is(archive)) return Path.Combine(archive, Sheets.Unescape(rest[(cut + 1)..]));
         // (A table of a database: by the table's name, `History/urls`. DESIGN.md §11.317.)
         if (Databases.Is(new FileInfo(archive))) return Path.Combine(archive, Databases.Unescape(rest[(cut + 1)..]));
-        return IsGz(archive) ? archive : Path.Combine(archive, rest[(cut + 1)..]);
+        // (A log of Windows events: by the log, `System.evtx:12345`. DESIGN.md §11.324.)
+        return IsGz(archive) || Evtx.Is(archive) ? archive : Path.Combine(archive, rest[(cut + 1)..]);
     }
 
     /// <summary>Whether a file is one unpacked here: read, never written.</summary>
@@ -69,8 +70,8 @@ public static class Packed
     public static string NotWritten(string path)
     {
         var shown = Shown(path);
-        return Databases.Holds(path)
-            ? $"{shown} is a table of a database, which Soro reads and does not write to."
+        return Databases.Holds(path) ? $"{shown} is a table of a database, which Soro reads and does not write to."
+            : Evtx.Is(shown) ? $"{shown} is a log of Windows events, which Soro reads and does not write to."
             : $"{shown} is read out of an archive, which is not written into. Unpack it, and read the file from there.";
     }
 
@@ -98,7 +99,7 @@ public static class Packed
         {
             // (A workbook of Excel is a folder of its sheets; named alone, it is its one sheet. A database, which its first
             // bytes say and not its name (Chrome's `History`), is a folder of its tables. DESIGN.md §11.317.)
-            bool named = IsZip(parts[i - 1]) || Sheets.Is(parts[i - 1]) || i == parts.Length && IsGz(parts[i - 1]);
+            bool named = IsZip(parts[i - 1]) || Sheets.Is(parts[i - 1]) || i == parts.Length && (IsGz(parts[i - 1]) || Evtx.Is(parts[i - 1]));
             var path = string.Join(Path.DirectorySeparatorChar, parts[..i]);
             if (path.EndsWith(':') || path.Length == 0) continue;
             // (No `*` in the archive's own name: a pattern lists the zips, and goes into each.)
@@ -117,6 +118,7 @@ public static class Packed
     public static FileInfo[] Files(FileInfo archive, string[] rest)
     {
         if (IsGz(archive.Name)) return rest.Length == 0 ? [Gz(archive)] : [];
+        if (Evtx.Is(archive.Name)) return rest.Length == 0 ? [Evtx.Table(archive)] : [];
         if (Sheets.Is(archive.Name)) return Sheets.Files(archive, rest, Unpacked(archive));
         if (Databases.Is(archive)) return Databases.Files(archive, rest, Unpacked(archive, Databases.Logs(archive)));
         if (rest.Length == 0) return [];
@@ -135,7 +137,7 @@ public static class Packed
                 var target = Path.Combine([folder, .. names]);
                 Unpack(target, entry.Length, temp => entry.ExtractToFile(temp, overwrite: true));
                 var info = new FileInfo(target);
-                found.Add(IsGz(info.Name) ? Gz(info) : info);
+                found.Add(IsGz(info.Name) ? Gz(info) : Evtx.Is(info.Name) ? Evtx.Table(info) : info);
             }
         }
         catch (InvalidDataException e) { throw new InvalidDataException($"{archive.Name} cannot be read as a zip: {e.Message}", e); }
