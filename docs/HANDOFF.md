@@ -658,7 +658,13 @@
   - **回したもの**: `Check-Xlsx` 見本 21 冊（全部一致・修復なし）、e2e（`-Build`、ALL PASSED）。どちらも §11.312 からとばしていた。
   - **直したもの**: Excel への書き出しで `largest(価格表 where 下限 <= this.数量, 下限).単価` の列が値になる訳を「the name '下限' is not known」と言っていた（§11.257 の気づき）→「'largest(…)' picks one row, which has no plain Excel formula here」。`after(x)` の気づき（§11.260）は、かっこでくくった式で、書き方が 2 通りなのではないので、変えなかった。
   - **確かめたこと**: 全テスト 2,249 件が Release と Debug で `work.soro` の 1 件を除いて通った。MCP サーバー（`soro`）を配置し直した。ランダム編集は回していない（増分の作りは触っていない。**次は 430 から**のまま）。
-  - **見つけたこと（利用者に聞く）**: 利用者の `samples/scenarios/work.soro` の変更（` ```md ` のブロック、`stripes blue`、scenario `大きな仕事`、`ほえほえデータ` の表）が、HANDOFF のコミット `5fa9b3f`（2026-12-19、前のセッション）に**誤って一緒に入っていた**。利用者の了承を得て、`ed6e9c8` でリポジトリの中身だけを `5fa9b3f` の前に戻した（`git update-index --cacheinfo` で、作業ツリーのファイルは触らずに。手元のファイルは前と同じ未コミットの変更のまま）。戻した形は `soro check` で test 1 件が通る。**コミットには `git add` でファイルを名指す**（`-a` や `.` を使わない）。
+  - **見つけたこと（利用者に聞く）**: 利用者の `samples/scenarios/work.soro` の変更（` ```md ` のブロック、`stripes blue`、scenario `大きな仕事`、`ほえほえデータ` の表）が、HANDOFF のコミット `5fa9b3f`（2026-12-19、前のセッション）に**誤って一緒に入っていた**。利用者の了承を得て、`ed6e9c8` でリポジトリの中身だけを `5fa9b3f` の前に戻した（`git update-index --cacheinfo` で、作業ツリーのファイルは触らずに。手元のファイルは前と同じ未コミットの変更のまま）。戻した形は `soro check` で test 1 件が通る。**コミットには `git add` でファイルを名指す**（`-a` や `.` を使わない）。その後、利用者の指示で手元の `work.soro` も戻し、未追跡の `samples/fixed/stock-2.soro`・`samples/scenarios/ほえほえデータ.csv` を消した。**これで全テストは Release・Debug とも 0 件の失敗**（「`work.soro` の 1 件を除く」はもう要らない）。
+
+- **同じセッションの続き（利用者:「続けて」）: Windows のイベントログの自己試用（Lab の `trials/r79_20261219-self-evtx`、DESIGN §11.331）**。§11.324 の後、イベントログで試した回が無かったので、この機械の System・Application（`wevtutil epl`、5 万件）を MCP で読んだ。
+  - **直したもの**: (1) **不具合**: フォルダの inspect が `.evtx` を除いた・列の違うログを `from "*.evtx"` で読むと SR221 → 一緒に読むログは列の和で書き直す（`Evtx.Together`、JSON の `together` と同じ形）。(2) SR221 が列を 400 個並べた → 違う列だけ（`ColumnsApart`）。(3) **overview が 473 列・5 万行で 72 秒** → 行ごとに 1 度なめる（3 秒、答えは同じ。列の多い表すべて）。(4) イベントログの overview: 書き手は `LogName`・`MachineName`、種類は `ProviderName, Id`、Warn 以上の種類も。(5) 下書きに「`TimeCreated` は UTC、`zone +09:00`」の 1 行。(6) イベント ID ほかを桁区切りなしに（`Column.Codes`、`Evtx.IsCode`）。
+  - **確かめたこと**: `EvtxTests` に 3 件。全テスト 2,252 件が Release・Debug で通った（`work.soro` を戻した後に該当の組も）。CLI と `soro-dev` で実物のログ。**見ていないもの**: ランダム編集（増分の作りは触っていない。**次は 430 から**のまま）、e2e・`Check-Xlsx`（この続きの後は回していない。Excel では `Codes` の列に書式 `0` が付くはず: 確かめていない）、`ScalingProbeTests`（overview は測りの組に無い）。
+  - Lab の `trials/r79_…/` と `trials/README.md` の行は置いた（Lab の commit はしていない）。
+  - **次の候補**: 静かな窓で `shape` の速さ（§11.329 から）、新しい試用（r80）。イベントログで、`EventLog` 6013 の文から書いた機械のゾーンを勧めるか（§11.331 の 5 で見送り: 訳は DESIGN）。
 
 
 
@@ -709,7 +715,7 @@
 - グリッドの「見出しなし」（形だけ決めて作っていない）。
 - 試用の種類: ログでないデータでの試用は、r37（JSON の行）と r44・r45（計測データ）。syslog、Web サーバーのアクセスログ、log4j は合成のテストだけ。
 - `VSCE_PAT` と npm のトークンの期限は確かめていない。
-- 手元に未追跡のサンプル（`samples/budget/actual*.soro`、`samples/fixed/stock-2.soro`、`samples/scenarios/ほえほえデータ.csv`）と `samples/scenarios/work.soro` の変更がある。利用者のもので、触っていない。`RandomEditTests` はサンプルのフォルダを全部拾うので、手元ではその分多く走る。
+- ~~手元の未追跡のサンプルと `work.soro` の変更~~ 利用者の指示で戻し・消した（2026-12-19:「work.soro は元に戻して。repo で管理されていないファイルなら削除して良い」）。いまは `samples` に repo の外のファイルは無く、全テストは 0 件の失敗。
 
 ### 道具（2026-12-14 に足したもの）
 

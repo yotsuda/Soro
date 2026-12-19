@@ -443,6 +443,9 @@ public static class Inspector
         sb.AppendLine("A start for the book (`Level` as every log's level is written: Critical is Fatal, Warning Warn, Information Info, Verbose Trace; `where Level >= \"Warn\"`):");
         sb.AppendLine($"table <name> from {evtx.Name}");
         sb.AppendLine("  col TimeCreated : datetime");
+        // (In UTC, as the log keeps them, and nothing said of it: the nights a machine slept were read as its afternoons.
+        // The clock it was written by is not in the log. DESIGN.md §11.331.)
+        sb.AppendLine("  // TimeCreated is in UTC, as the log keeps it: `zone +09:00` at the margin of the book tells it by the clock of the machine that wrote it (`zone local`: of this one)");
         return sb.ToString().TrimEnd();
     }
 

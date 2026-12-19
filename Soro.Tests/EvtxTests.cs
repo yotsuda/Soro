@@ -119,13 +119,14 @@ public class EvtxTests
     }
 
     // A log of three events: the first writes the template, the others use it; written in the chunk out of order.
-    static string Log(string dir, string name = "System.evtx")
+    // (`restart`: with the event whose UserData holds `Reason`; without it, a log of other columns.)
+    static string Log(string dir, string name = "System.evtx", bool restart = true)
     {
         var c = new Bytes();
         c.B.AddRange(Encoding.ASCII.GetBytes("ElfChnk\0"));
         c.B.AddRange(new byte[0x200 - 8]);
         int defined = Record(c, 12, "Service Control Manager", 7036, 4, "PC1", "Windows Update", ["running", "stopped"], null, null);
-        Record(c, 10, "User32", 1074, 4, null, "C:\\Windows\\system32\\shutdown.exe", ["one"], "restart", defined);
+        if (restart) Record(c, 10, "User32", 1074, 4, null, "C:\\Windows\\system32\\shutdown.exe", ["one"], "restart", defined);
         Record(c, 11, "Microsoft-Windows-Kernel-Power", 41, 1, "PC1", "", [], null, defined);
         c.Set32(0x30, c.At);
         var chunk = new byte[0x10000];
@@ -210,6 +211,61 @@ public class EvtxTests
         Assert.Equal(3, t.RowCount);
         Assert.EndsWith("System.evtx:10", wb.PlaceName(t, 0));
         Assert.Contains("from \"case.zip/logs/System.evtx\"", Inspector.Describe(Path.Combine(zipped, "case.zip", "logs", "System.evtx")));
+    }
+
+    [Fact]
+    public void Logs_of_other_columns_are_one_table_of_the_columns_of_them_all()
+    {
+        // (System and Application read by one pattern were refused, SR221: each log's table had its own columns.)
+        var dir = TestDirs.New();
+        Log(dir);
+        Log(dir, "Application.evtx", restart: false);
+        var wb = new Workbook("table t from \"*.evtx\"\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        Assert.Equal(5, t.RowCount);
+        var places = Enumerable.Range(0, 5).Select(r => wb.PlaceName(t, r)).ToList();
+        // (A pattern's files put together by time.)
+        Assert.Equal(["System.evtx:10", "Application.evtx:11", "System.evtx:11", "Application.evtx:12", "System.evtx:12"], places);
+        int restart = places.IndexOf("System.evtx:10"), other = places.IndexOf("Application.evtx:12");
+        Assert.Equal("restart", wb.Shown(t, restart, t.Find("Reason")!));
+        Assert.Equal("", wb.Shown(t, other, t.Find("Reason")!));
+        Assert.Equal("running", wb.Shown(t, other, t.Find("Data1")!));
+        Assert.Contains("Reason: restart", wb.Query("t at \"System.evtx:10\""));
+        // An event's number is a code: 7036, as Event Viewer shows it, in a cell and grouped by in a question.
+        Assert.Equal("7036", wb.Shown(t, other, t.Find("Id")!));
+        Assert.Contains("  7036", wb.Query("t show n = count() by Id"));
+        Assert.DoesNotContain("7,036", wb.Query("t show n = count() by Id"));
+
+        // In a folder: one table of them, read by the pattern, with how its times are kept.
+        var folder = Inspector.Describe(dir).Replace("\r\n", "\n");
+        Assert.Contains(" from \"*.evtx\"\n  col TimeCreated : datetime\n  // TimeCreated is in UTC", folder);
+        Assert.DoesNotContain("no time Soro knows", folder);
+    }
+
+    [Fact]
+    public void An_overview_of_events_is_by_the_log_and_the_kinds_of_event()
+    {
+        var dir = TestDirs.New();
+        Log(dir);
+        Log(dir, "Application.evtx", restart: false);
+        var said = new Workbook("table t from \"*.evtx\"\n", dir).Query("t overview").Replace("\r\n", "\n");
+        Assert.Contains("## The commonest kinds of event (by ProviderName and Id", said);
+        Assert.Matches(@"Service Control Manager +7036 ", said);
+        Assert.Contains("## The commonest kinds of event at Warn and above", said);
+        Assert.DoesNotContain("UserId", said);
+        Assert.DoesNotContain("shape(firstLine", said);
+        Assert.Contains("`t where ProviderName = \"…\" and Id = …`", said);
+    }
+
+    [Fact]
+    public void Files_of_other_columns_are_said_by_what_differs()
+    {
+        // (Of a few, both whole; of many, what one has that the other has not.)
+        Assert.Equal("'b.csv' has the columns (a, c), but the files before it have (a, b)", Workbook.ColumnsApart("b.csv", ["a", "c"], ["a", "b"]));
+        string[] before = [.. Enumerable.Range(1, 30).Select(i => $"c{i}")];
+        string[] head = [.. before.Take(28), "x", "y"];
+        Assert.Equal("'b.csv' has 30 columns, the files before it 30: it has 2 that they have not (x, y), and not 2 of theirs (c29, c30)", Workbook.ColumnsApart("b.csv", head, before));
     }
 
     [Fact]

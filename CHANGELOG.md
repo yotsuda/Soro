@@ -65,6 +65,17 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
   the columns. `soro inspect` and `soro_inspectFile` say the kinds of event (provider and id) and the columns each
   fills; records that could not be read (a log copied while it was written) are said (SR291). Also: `TABLE at
   "System.evtx:26240"` (and of a table of a database, or of a sheet) says the row's values, where it said "no line".
+  Logs of other events read by one pattern, System and Application, are one table of the columns of them all, and a
+  folder of them is one table in the book to start from, with a line that says `TimeCreated` is UTC and how `zone`
+  tells it by the machine's clock (DESIGN §11.331). `TABLE overview` of such a table is by the log and the machine,
+  its kinds by provider and id, and those at Warn and above. An event's number, a record's and a process's are shown
+  as Event Viewer shows them, `6006`, not `6,006`.
+- `[tools]` **`TABLE overview` of a table of many columns is fast** (DESIGN §11.331): it looked at each column through
+  all the rows, reading the file again for each; two logs of events, 473 columns, took 72 seconds, now 3.
+- `[book]` **SR221 says what differs** (DESIGN §11.331): of files of many columns, how many each has and those one has
+  and the other has not, not every name of both.
+- `[export]` Written to Excel as values, a column of `first`, `last`, `largest` or `smallest` says so by that word, not
+  "the name '…' is not known" (DESIGN §11.330).
 - `[book]` **`after` a row that has not ended is a mistake, not 0** (DESIGN §11.323): the last row of `end next` (or
   any row of a pair no next of its began after) has no end, and nothing could be after it, so `count(… after
   last(起動))` was 0 and a check of it held whatever the log said. It is SR303 now, which says `during last(起動)`:

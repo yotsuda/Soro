@@ -18,6 +18,23 @@ public sealed partial class Workbook
     /// <summary>The fewest rows of a writer for it to have a usual time between them (here, and for `gap … over usual` of a pair).</summary>
     internal const int FewestRowsOfARhythm = 20;
 
+    // Whether a table's rows are events of logs of Windows events (`from "*.evtx"`, or a table made of one).
+    static bool EventsOf(TableData t)
+    {
+        for (var of = t; of != null; of = of.Source)
+            if (of.Files.Count > 0) return of.Files.All(f => Evtx.Is(Packed.Shown(f)));
+        return false;
+    }
+
+    // What the overview has seen of a column's cells.
+    sealed class ColumnSeen
+    {
+        public readonly HashSet<string> Seen = [];
+        public long Length;
+        public int Texts, Holds;
+        public bool AllText = true, Done;
+    }
+
     string? Overview(string text, int maxRows)
     {
         if (OverviewQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
@@ -31,29 +48,43 @@ public sealed partial class Workbook
         // they are levels, and how long their texts are.
         AllCellsOf(t, time);
         var columns = t.Shown.Where(c => !ReferenceEquals(c, time) && !masked.Contains(c.Name)).ToList();
+        // A log of Windows events says by its columns what each is (DESIGN.md §11.331): who wrote is the log and the
+        // machine, what kind of row by its provider and its number, how grave by Level. Not who ran it (UserId, a SID
+        // each, was a writer of its own), nor what an event holds (`Json`, a column of ten rows of 23,280, was "what
+        // each row says").
+        var provider = EventsOf(t) ? t.Find("ProviderName") : null;
+        var eventId = provider != null ? t.Find("Id") : null;
+        if (eventId != null) columns = [.. columns.Where(c => c.Name is "LogName" or "MachineName" or "Level")];
         var values = new Dictionary<Column, HashSet<string>>();
         var lengths = new Dictionary<Column, double>();
         var filled = new Dictionary<Column, int>();
-        foreach (var c in columns)
+        // (Row by row, each row's cells together: a file is read a window of rows at a time, and column by column the
+        // windows were read again for each column. Of two logs of Windows events, 473 columns, it took 72 seconds.)
+        var looked = columns.Select(_ => new ColumnSeen()).ToArray();
+        foreach (int r in rows)
         {
-            var seen = new HashSet<string>();
-            long length = 0;
-            int texts = 0;
-            bool allText = true;
-            int holds = 0;
-            foreach (int r in rows)
+            for (int i = 0; i < columns.Count; i++)
             {
-                var v = GetCell(t, r, c);
+                var l = looked[i];
+                if (l.Done) continue;
+                var v = GetCell(t, r, columns[i]);
                 if (v is EmptyValue) continue;
-                holds++;
-                if (v is not TextValue { S: var s }) { allText = false; break; }
-                if (texts < 500) { length += s.Length; texts++; }
-                if (seen.Count <= MostWriters) seen.Add(s);
+                l.Holds++;
+                if (v is not TextValue { S: var s }) { l.AllText = false; l.Done = true; continue; }
+                if (l.Texts < 500) { l.Length += s.Length; l.Texts++; }
+                if (l.Seen.Count <= MostWriters) l.Seen.Add(s);
+                // (Of too many values to be writers or levels, and its length known: what more it holds says no more.
+                // How many rows it fills is asked of a writer alone.)
+                else if (l.Texts >= 500) l.Done = true;
             }
-            if (!allText || texts == 0) continue;
-            values[c] = seen;
-            lengths[c] = (double)length / texts;
-            filled[c] = holds;
+        }
+        for (int i = 0; i < columns.Count; i++)
+        {
+            var l = looked[i];
+            if (!l.AllText || l.Texts == 0) continue;
+            values[columns[i]] = l.Seen;
+            lengths[columns[i]] = (double)l.Length / l.Texts;
+            filled[columns[i]] = l.Holds;
         }
         // (A column of levels: most of what it holds are levels, though a writer has one of its own, `VERBOSE1`.)
         var level = columns.FirstOrDefault(c => values.TryGetValue(c, out var of) && of.Count is > 0 and <= MostWriters && of.Count(IsLevel) * 2 >= of.Count && of.Any(IsLevel));
@@ -89,7 +120,7 @@ public sealed partial class Workbook
         // back at the next was silent between them, which two writers of a version each do not show.)
         var writing = keys.Where(k => !values[k].All(v => Regex.IsMatch(v, @"^v?\d+(\.\d+)+$"))).ToList();
         // What each row says: the column of many values whose texts are the longest.
-        var message = title ?? columns.Where(c => values.TryGetValue(c, out var of) && of.Count > 1 && !ReferenceEquals(c, level) && !keys.Contains(c)).OrderByDescending(c => lengths[c]).FirstOrDefault();
+        var message = eventId != null ? null : title ?? columns.Where(c => values.TryGetValue(c, out var of) && of.Count > 1 && !ReferenceEquals(c, level) && !keys.Contains(c)).OrderByDescending(c => lengths[c]).FirstOrDefault();
 
         var times = new long[rows.Count];
         long first = long.MaxValue, last = long.MinValue;
@@ -358,7 +389,20 @@ public sealed partial class Workbook
             }
             sb.AppendLine(Part($"{t.Name} show count(){(some ? $" where {level.Name} is not empty" : "")} by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}"));
         }
-        if (message != null)
+        if (eventId != null)
+        {
+            string of = keys.Count > 0 ? keys[0].Name + ", " : "";
+            sb.AppendLine();
+            sb.AppendLine($"## The commonest kinds of event (by {provider!.Name} and {eventId.Name}; what an event holds is in the columns it fills: `{t.Name} at \"FILE:N\"`)");
+            sb.AppendLine(Part($"{t.Name} show count() by {of}{provider.Name}, {eventId.Name} top 15"));
+            if (level != null)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"## The commonest kinds of event at Warn and above");
+                sb.AppendLine(Part($"{t.Name} show count() where {level.Name} >= \"Warn\" by {of}{level.Name}, {provider.Name}, {eventId.Name} top 15"));
+            }
+        }
+        else if (message != null)
         {
             sb.AppendLine();
             // (Of sections: by what the title names before its ` - `, the kind of thing done; what follows is what it was done to.)
@@ -374,7 +418,7 @@ public sealed partial class Workbook
             }
         }
         sb.AppendLine();
-        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}runs({time.Name} gap usual)` (its runs, cut at such silences) with `col 最初 = min({time.Name})` and `col 最後 = max({time.Name})`.");
+        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, {(eventId != null ? $"`{t.Name} where {provider!.Name} = \"…\" and {eventId.Name} = …`" : $"`{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`")}; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}runs({time.Name} gap usual)` (its runs, cut at such silences) with `col 最初 = min({time.Name})` and `col 最後 = max({time.Name})`.");
         return sb.ToString();
     }
 

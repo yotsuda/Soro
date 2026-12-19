@@ -60,6 +60,13 @@ public sealed class Column(string name, ColumnKind kind)
 
     public ColDecl? Decl { get; set; }
 
+    /// <summary>
+    /// Of a column of a file whose numbers are codes, not amounts: shown without separating their thousands (an event's
+    /// number of a log of Windows events is 6006, as Event Viewer shows it, not 6,006). Told by the one who made the file
+    /// of what it read (<see cref="Evtx"/>), not guessed of a column's name. DESIGN.md §11.331.
+    /// </summary>
+    public bool Codes { get; set; }
+
     /// <summary>How many of its cells are being worked out now (on any thread): DESIGN.md §11.50.</summary>
     internal int Working;
 

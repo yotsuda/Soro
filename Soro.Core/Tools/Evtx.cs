@@ -34,14 +34,41 @@ public static class Evtx
     // (By their names, case aside: `ProcessID` of an event's data is the column `ProcessId` would be, and a table's two
     // columns of one name but for its case are one name to a person, and to Excel.)
     static bool IsNamed(string name) => Named.Contains(name, StringComparer.OrdinalIgnoreCase);
-    static readonly string[] Named = ["TimeCreated", "Id", "Level", "ProviderName", "LogName", "MachineName", "RecordId", "ProcessId", "ThreadId", "UserId", "Task", "Opcode", "Keywords", "Version", "Qualifiers", "ActivityId", "RelatedActivityId"];
+    /// <summary>Whether a column of the table a log is read as holds numbers that are codes, not amounts (an event's number, its record's, a process's).</summary>
+    internal static bool IsCode(string column) => column is "Id" or "RecordId" or "ProcessId" or "ThreadId" or "Task" or "Opcode" or "Version" or "Qualifiers";
+
+    static readonly string[] Named =["TimeCreated", "Id", "Level", "ProviderName", "LogName", "MachineName", "RecordId", "ProcessId", "ThreadId", "UserId", "Task", "Opcode", "Keywords", "Version", "Qualifiers", "ActivityId", "RelatedActivityId"];
 
     /// <summary>The table a log holds, written once. InvalidDataException: it is no log of Windows events.</summary>
     public static FileInfo Table(FileInfo evtx)
     {
         var target = Path.Combine(Packed.Unpacked(evtx), Path.GetFileNameWithoutExtension(evtx.Name) + ".csv");
-        Packed.Unpack(target, -1, temp => Write(evtx, temp, target));
+        Packed.Unpack(target, -1, temp => Write(evtx, temp, target, null));
         return new FileInfo(target);
+    }
+
+    /// <summary>
+    /// Of a log read with others as one table (`from "*.evtx"`), the table it holds with the columns of them all, in one
+    /// order: as rows of JSON are (<see cref="JsonRows.Csv"/>). Logs of other events have other columns: System and
+    /// Application, read together, were refused as files of other columns (SR221). Null: it has those columns already,
+    /// or <paramref name="csv"/> is no table of a log of events.
+    /// </summary>
+    /// <param name="csv">The table one log was written into (<see cref="Table"/>).</param>
+    /// <param name="files">Those of the table it is read with.</param>
+    internal static string? Together(string csv, IReadOnlyList<string> files)
+    {
+        if (files.Count < 2 || !Is(Packed.Shown(csv))) return null;
+        var heads = files.Where(f => Is(Packed.Shown(f))).Select(f => Sheets.Laid(f)?.Names ?? []).ToList();
+        if (heads.Count < 2) return null;
+        // (As one log's are: those every event has first, in their order, then the others as they are first met, log after log.)
+        var names = new List<string>(Named.Where(n => heads.Any(h => h.Contains(n, StringComparer.OrdinalIgnoreCase))));
+        var seen = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        foreach (var head in heads)
+            foreach (var name in head)
+                if (!IsNamed(name) && seen.Add(name)) names.Add(name);
+        if ((Sheets.Laid(csv)?.Names ?? []).SequenceEqual(names, StringComparer.OrdinalIgnoreCase)) return null;
+        var evtx = new FileInfo(Packed.Shown(csv));
+        return MadeFiles.Of(evtx, "evtx", "together\n" + string.Join("\n", names), ".csv", made => Write(evtx, made, null, names));
     }
 
     // ---- reading ----
@@ -163,7 +190,9 @@ public static class Evtx
 
     // ---- writing ----
 
-    static void Write(FileInfo evtx, string csv, string target)
+    // `target`: where it will stand, to write beside it how many records could not be read (null: that is the log's own
+    // table's to say). `columns`: those of the logs it is read with (null: its own).
+    static void Write(FileInfo evtx, string csv, string? target, IReadOnlyList<string>? columns)
     {
         List<Dictionary<string, string>> events;
         int skipped;
@@ -171,11 +200,12 @@ public static class Evtx
             (events, skipped) = Read(file, evtx.Name);
         // The columns: those of every event first, then the others in the order they are first met.
         // (A log of no events: a table of no rows, its columns those every event has.)
-        var names = new List<string>(events.Count == 0 ? Named : Named.Where(n => events.Any(e => e.ContainsKey(n))));
+        var names = new List<string>(columns ?? (events.Count == 0 ? Named : Named.Where(n => events.Any(e => e.ContainsKey(n)))));
         var seen = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
-        foreach (var e in events)
-            foreach (var key in e.Keys)
-                if (!IsNamed(key) && seen.Add(key)) names.Add(key);
+        if (columns == null)
+            foreach (var e in events)
+                foreach (var key in e.Keys)
+                    if (!IsNamed(key) && seen.Add(key)) names.Add(key);
         var places = new List<int>();
         bool placed = true, broken = false;
         var starts = new List<int> { 0 };
@@ -217,6 +247,7 @@ public static class Evtx
         beside.Append(placed ? string.Join(",", places) : "").Append('\n');
         File.WriteAllText(csv + MadeFiles.Beside, beside.ToString());
                 // (Beside the file where it will stand, not the one written now: that is moved there, and this is read beside it.)
+        if (target == null) return;
         if (skipped > 0) File.WriteAllText(target + Skipped, skipped.ToString(CultureInfo.InvariantCulture));
         else File.Delete(target + Skipped);
     }

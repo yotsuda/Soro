@@ -2905,9 +2905,9 @@ public sealed partial class Workbook
             case TypeKind.Text:
                 return new TextValue(raw);
             case TypeKind.Int:
-                return TryNumber(raw, out var i) && i == decimal.Truncate(i) ? new NumberValue(i, Unit.None) : Bad("a whole number");
+                return TryNumber(raw, out var i) && i == decimal.Truncate(i) ? new NumberValue(i, Unit.None, Plain: c.Codes) : Bad("a whole number");
             case TypeKind.Number:
-                return TryNumber(raw, out var n) ? new NumberValue(n, Unit.None) : Bad("a number");
+                return TryNumber(raw, out var n) ? new NumberValue(n, Unit.None, Plain: c.Codes) : Bad("a number");
             case TypeKind.Unit:
                 return TryNumber(raw, out var u) ? new NumberValue(u, type.Unit!) : Bad("a number");
             case TypeKind.Percent:

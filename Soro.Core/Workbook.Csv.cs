@@ -233,6 +233,21 @@ public sealed partial class Workbook
         return made;
     }
 
+    // SR221: what a file's columns are against those of the files before it. Of a few, both whole; of many, what one has
+    // and the other has not (two logs of events, 473 columns, were a finding of 9,000 letters). DESIGN.md §11.331.
+    internal static string ColumnsApart(string name, string[] head, string[] before)
+    {
+        if (head.Length + before.Length <= 24) return $"'{name}' has the columns ({string.Join(", ", head)}), but the files before it have ({string.Join(", ", before)})";
+        static string Some(List<string> names) => string.Join(", ", names.Take(8)) + (names.Count > 8 ? $", … and {names.Count - 8} more" : "");
+        var more = head.Except(before).ToList();
+        var fewer = before.Except(head).ToList();
+        var said = new List<string>();
+        if (more.Count > 0) said.Add($"{more.Count} that they have not ({Some(more)})");
+        if (fewer.Count > 0) said.Add($"not {fewer.Count} of theirs ({Some(fewer)})");
+        if (said.Count == 0) said.Add("the same ones in another order");
+        return $"'{name}' has {head.Length} columns, the files before it {before.Length}: it has {string.Join(", and ", said)}";
+    }
+
     // The file made of a file of a table, noted with the table: what was read of its lines is kept beside it.
     static string? MadeOf(TableData t, string file, string? made)
     {
@@ -255,7 +270,8 @@ public sealed partial class Workbook
         : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections])
         // (`each`: a row of each item of an array of the rows of JSON. DESIGN.md §11.240.)
         : t.Decl.Each is { } each ? (JsonRows.Is(file.FullName) ? JsonRows.Csv(file.FullName, t.Files, each) : throw new InvalidDataException($"`each {each}` makes a row of each item of an array in rows of JSON: {file.Name} holds none (CSV, a text, a sheet)"))
-        : null;
+        // (Logs of Windows events read together: each with the columns of them all. DESIGN.md §11.331.)
+        : Evtx.Together(file.FullName, t.Files);
 
     // A file of a database (SQLite, LiteDB: its first bytes say so, "SQLite", "LiteDB" or "LiteDB 4"; null: none), read as
     // a folder of its tables (DESIGN.md §11.317. Read as CSV, it came out a table of binary: §11.105). Asked of a file once
@@ -621,11 +637,12 @@ public sealed partial class Workbook
             else if (rows.Header.Contains(c.Name) && c.Name != c.Written && !named.Any(o => o.Written == c.Name))
                 Error("SR223", $"'{c.Name}' is a column of the file already: \"{c.Written}\" needs another name", c.At, t.Name, c.Name);
         }
+        bool events = t.Files.Count > 0 && t.Files.All(f => Evtx.Is(Packed.Shown(f)));
         for (int k = 0; k < rows.Header.Length; k++)
         {
             string name = named.FirstOrDefault(c => c.Written == rows.Header[k])?.Name ?? rows.Header[k];
             if (t.Columns.Any(c => c.Name == name)) name = rows.Header[k];
-            t.Columns.Add(new Column(name, ColumnKind.Data) { Raw = new FieldColumn(t, k) });
+            t.Columns.Add(new Column(name, ColumnKind.Data) { Raw = new FieldColumn(t, k), Codes = events && Evtx.IsCode(rows.Header[k]) });
             // A column of a large file that the book does not speak of is left aside: not read whole, not checked
             // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
             // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
@@ -738,7 +755,7 @@ public sealed partial class Workbook
             }
             else if (!header.SequenceEqual(head))
             {
-                Error("SR221", $"'{name}' has the columns ({string.Join(", ", head)}), but the files before it have ({string.Join(", ", header)})", t.Decl.At, t.Name);
+                Error("SR221", ColumnsApart(name, head, header), t.Decl.At, t.Name);
                 continue;
             }
 

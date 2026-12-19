@@ -170,7 +170,10 @@ moves as the file is written on.
 
 **The Windows event log** is read as it is saved (`.evtx`: Event Viewer's *Save All Events As*, or
 `wevtutil epl System System.evtx`; the files of `C:\Windows\System32\winevt\Logs` are held by Windows):
-`table sys from System.evtx`, an event a row, named by its number (`System.evtx:26240`), on any machine.
+`table sys from System.evtx`, an event a row, named by its number (`System.evtx:26240`), on any machine;
+several logs, System and Application, one table of the columns of them all, `table ev from "*.evtx"`.
+`TimeCreated` is UTC, as the log keeps it: `zone +09:00` at the margin tells it by the clock of the machine
+that wrote it (the nights it slept are not its afternoons).
 Its columns are those Get-WinEvent names (`TimeCreated`, `Id`, `Level` as `level()` writes it,
 `ProviderName`, `MachineName`, `ProcessId`, …), then what each event holds by its name: `param1`, … of
 the classic ones, the names of `<Data Name="…">` (`TargetUserName`), `Data1`, `Data2`, … of those
