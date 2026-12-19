@@ -239,6 +239,22 @@ public class ExportTests
     }
 
     [Fact]
+    public void A_row_picked_of_another_table_is_said_by_its_word_when_written_as_values()
+    {
+        // (Its `where` is of the other table's rows: it was read as the asking table's, and said "the name '下限' is not known".)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "price.csv"), "下限,単価\n1,100\n10,90\n100,80\n");
+        File.WriteAllText(Path.Combine(dir, "order.csv"), "品,数量\na,5\nb,50\n");
+        const string book = "table 価格表 from price.csv\ntable 注文 from order.csv\n"
+            + "  col 単価 = largest(価格表 where 下限 <= this.数量, 下限).単価\n"
+            + "  col 最初 = first(価格表 where 下限 <= this.数量).単価\n";
+        var result = XlsxExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.xlsx"));
+        Assert.Contains(result.Notes, n => n.Contains("'注文.単価' is written as values") && n.Contains("'largest(…)' picks one row"));
+        Assert.Contains(result.Notes, n => n.Contains("'注文.最初' is written as values") && n.Contains("'first(…)' picks one row"));
+        Assert.DoesNotContain(result.Notes, n => n.Contains("is not known"));
+    }
+
+    [Fact]
     public void The_middle_value_of_matching_rows_is_an_array_formula_in_its_own_cell()
     {
         var (_, parts) = Export("bench/bench.soro");

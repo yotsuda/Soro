@@ -11799,3 +11799,11 @@ Soro-Lab の `trials/r77_20261219`（nvtopps のログと nvtopps.db3。以前�
 **確かめたこと**: `SeventyEighthTimeTests` 4 件（2・3・4・6。直す前の版で 2・3・4 が落ちることを見た）、`EditsOfEachKindTests` の 1 件 × 3 通り、`GrammarReviewTests` の `shape` の 1 行。ログとデータベースの実物で mcp-sitter の `soro-dev`（1 の後の版）: `TelemetrySystemCfg` の 2 行目が 2026-12-14 02:47:19 になり、ログの起動と合った。
 
 **ランダム編集に余白の `zone` を足した（同じ日の続き）**: 試用の回は毎回本を新しく書くので 1 は出ず、ランダム編集は `zone` も 1970 年からの数の列も作っていなかった。合成の本 `ManyRows` の `items.csv` に `stamp`（`datetime unixms`）と `said`（`datetime "yyyy-MM-dd HH:mm zzz"`、`+00:00` と `+01:00` が混ざる）と、それを読む列 `stampDay`・`saidHour` を足し、本の編集の手に「余白の `zone` を足す・変える・消す」（`+09:00`・`-05:00`・`Z`・`local`、6%）を足した。最初は 2% で、3 回 × 24 手に 1 度も選ばれなかったので上げた。**1 の修正を外した版で、424〜429 の `many rows` が 3 通りとも 14 手目（`zone -05:00` を足す）で食い違うことを見た**。直した版で 424〜429（81 件 × 6 回 × 24 手、Release、20 分）は全部一致。次は 430 から。
+
+### 11.330 Excel への書き出しで、行を 1 つ選ぶ `first`・`last`・`largest`・`smallest` の訳をその語で言う（2026-12-19）
+
+§11.257 の「気づき（直していない）」。`col 単価 = largest(価格表 where 下限 <= this.数量, 下限).単価` を Excel へ書き出すと、列は値で書かれ、注は「the name '下限' is not known」と言った。`first`・`last`（`largest`・`smallest` はその読み替え）には Excel の式が無いのに、`ExcelFormula.Aggregate` は集計として読み進め、`where` が別の表の行について言うことを、尋ねる側の表（`注文`）の行として読もうとして名前を引けなかった。いまは `Aggregate` の入口で「'largest(…)' picks one row, which has no plain Excel formula here」と言う（`Extreme` なら書かれた語）。書かれるもの（値）は変わらない。テスト `ExportTests.A_row_picked_of_another_table_is_said_by_its_word_when_written_as_values`。
+
+見て変えなかったもの: `count(ev after(区切り))` が `after 区切り` と同じに読まれる（§11.260 の気づき）。これは `after` の後ろの式をかっこでくくっただけ（`after (区切り)`）で、関数の形の別の書き方ではない。かっこはどの式にも書ける。
+
+同じ日に、§11.312 からとばしていた `Check-Xlsx`（見本 21 冊、`trends` の 13,976 個ほか、全部一致・修復なし）と e2e（`-Build`、ALL PASSED）を回した。
