@@ -664,7 +664,8 @@
   - **直したもの**: (1) **不具合**: フォルダの inspect が `.evtx` を除いた・列の違うログを `from "*.evtx"` で読むと SR221 → 一緒に読むログは列の和で書き直す（`Evtx.Together`、JSON の `together` と同じ形）。(2) SR221 が列を 400 個並べた → 違う列だけ（`ColumnsApart`）。(3) **overview が 473 列・5 万行で 72 秒** → 行ごとに 1 度なめる（3 秒、答えは同じ。列の多い表すべて）。(4) イベントログの overview: 書き手は `LogName`・`MachineName`、種類は `ProviderName, Id`、Warn 以上の種類も。(5) 下書きに「`TimeCreated` は UTC、`zone +09:00`」の 1 行。(6) イベント ID ほかを桁区切りなしに（`Column.Codes`、`Evtx.IsCode`）。
   - **確かめたこと**: `EvtxTests` に 3 件。全テスト 2,252 件が Release・Debug で通った（`work.soro` を戻した後に該当の組も）。CLI と `soro-dev` で実物のログ。**見ていないもの**: ランダム編集（増分の作りは触っていない。**次は 430 から**のまま）、e2e・`Check-Xlsx`（この続きの後は回していない。Excel では `Codes` の列に書式 `0` が付くはず: 確かめていない）、`ScalingProbeTests`（overview は測りの組に無い）。
   - Lab の `trials/r79_…/` と `trials/README.md` の行は置いた（Lab の commit はしていない）。
-  - **次の候補**: 静かな窓で `shape` の速さ（§11.329 から）、新しい試用（r80）。イベントログで、`EventLog` 6013 の文から書いた機械のゾーンを勧めるか（§11.331 の 5 で見送り: 訳は DESIGN）。
+  - **静かな窓で測った（利用者:「今静かだ」）**: `shape` の `ShortHexes` の費用は見えない（`Soro.Bench` 100 万行、外した版と交互に）。`ScalingProbeTests` の全体を 6.4 万・25.6 万行で: 打ち切り 0、比は 6.3 倍以下（行 × 行は無い）。数字は DESIGN §11.331 の終わり。**`Soro.Bench` の組み立ての名前は `soro-bench.dll`**（`-o` で別のフォルダに組み立て、版ごとに比べた）。
+  - **次の候補**: 新しい試用（r80）。イベントログで、`EventLog` 6013 の文から書いた機械のゾーンを勧めるか（§11.331 の 5 で見送り: 訳は DESIGN）。
 
 
 
