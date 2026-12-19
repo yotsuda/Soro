@@ -615,6 +615,7 @@
   - **確かめたこと**: この機械の実物のログ 5 つ（`wevtutil epl` で書き出した System・Application・Setup・Windows PowerShell・Kernel-PnP）を `Get-WinEvent -Path` の `ToXml()` と、全部の事象の全部の列で突き合わせて一致（スクラッチの `evtx\Compare.ps1`）。`EvtxTests` 6 件（バイトから組み立てたログ）。全テスト 2,216 件が Release と Debug で通った（`work.soro` の 1 件を除く）。`npm run build` は通った。
   - **e2e は回せなかった**: VS Code の更新が今日 11:53 に用意され（`Microsoft VS Code\5333c1dd67`）再起動を待っていて、`tools/Test-Extension.ps1` の VS Code が 30 秒で終了コード 1 で閉じ、ログも結果も残さない。拡張の変更は見張りのパターンの 1 語だけ。**VS Code を再起動して更新が入った後に、e2e を回す**。
   - **見ていないもの**: Security のログ（管理者でないと書き出せない）、数百 MB のログ（全部の事象をメモリに置いてから CSV にする）、macOS・Linux（CI で見える）、VS Code の画面、ランダム編集（増分の作りは触っていない）。実物のログはテストに入れない（機械名・SID）。
+  - **コミットは `38a7f3d`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `.evtx` の読み方と手引きが見える。
 
 
 
