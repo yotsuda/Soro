@@ -92,6 +92,8 @@ public class CompletionAuditTests
     [InlineData("md\n  Some {{ items.", "id kind price bought twice")]
     [InlineData("md\n  Done {{ limit }} and ", "")]
     [InlineData("md\n  words ", "")]
+    [InlineData("check 安い \"安い\" limit < 300円\nmd\n  So {{ check 安い ", "label show")]       // of a check by its name: its label, or what its left came to (§11.343)
+    [InlineData("check 安い \"安い\" limit < 300円\nmd\n  So {{ check limit ", "!label")]
     public async Task What_the_audit_found_is_put_right(string place, string offered)
     {
         var labels = await Offered(place);

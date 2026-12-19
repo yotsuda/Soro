@@ -366,6 +366,11 @@ public sealed partial class Server
             // `{{ TABLE `: what a question asks of a table (as soro_query asks it).
             if (System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+\p{L}*$") is { Success: true } asking && book?.FindTable(asking.Groups[1].Value) != null)
                 return QuestionWords.Select((w, i) => (object)new { label = w.Word, kind = 14, detail = w.For, sortText = $"{i:D4}", insertText = w.Word + " " }).ToList();
+            // (`{{ check NAME `, of a check of the book: what is said of it, its label or what its left came to. §11.343.)
+            if (System.Text.RegularExpressions.Regex.Match(asked, @"^check\s+([\p{L}_][\p{L}\p{N}_]*)\s+\p{L}*$") is { Success: true } checkNamed
+                && book?.Checks.Any(c => c.Decl.Name == checkNamed.Groups[1].Value) == true)
+                return new[] { ("label", "its label and its sign: the label is the sentence"), ("show", "what its left came to and the sign: 0 ✓") }
+                    .Select((w, i) => (object)new { label = w.Item1, kind = 14, detail = w.Item2, sortText = $"{i:D4}", insertText = w.Item1 }).ToList();
             // (`{{ check CONDITION }}`: a claim, its condition a formula.)
             if (asked.StartsWith("check ", StringComparison.Ordinal)) asked = asked[6..];
             // (The rest is read as a formula written at the margin.)
