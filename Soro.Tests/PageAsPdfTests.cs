@@ -17,7 +17,6 @@ public class PageAsPdfTests
         chart 推移 from t
 
         page 報告
-          ```md
           # 報告
 
           合計は {{ sum(t.n) }}。<script>alert(1)</script>
@@ -25,7 +24,6 @@ public class PageAsPdfTests
           {{ 推移 }}
 
           {{ t }}
-          ```
         """;
 
     [Fact]

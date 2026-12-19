@@ -95,7 +95,7 @@ public class FortiethTimeTests
     [Fact]
     public void Not_one_is_no_count_typed()
     {
-        static List<Diagnostic> Typed(string line) => [.. Calc(book: Book + $"page 所見\n  ```md\n  {line}\n  ```\n").Diagnostics.Where(d => d.Code == "SR268")];
+        static List<Diagnostic> Typed(string line) => [.. Calc(book: Book + $"page 所見\n  {line}\n").Diagnostics.Where(d => d.Code == "SR268")];
         Assert.Empty(Typed("Tool の行は、Svc が動いていた間には 1 行もない: {{ check count(app where 発信 = \"Tool\" and 時刻 < 2026-12-01 10:19) = 0 }}。1件も、1 回も。"));
         // A count is one still: of one, and of many with も after them.
         Assert.Contains("`1 行`", Assert.Single(Typed("Tool の行は 1 行だった。")).Message);

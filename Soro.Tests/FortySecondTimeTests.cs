@@ -110,10 +110,10 @@ public class FortySecondTimeTests
     public void What_a_check_holds_something_to_is_a_value_quoted_in_the_page()
     {
         var wb = Calc("value 窓 = 1min\ncheck 近い \"警告は始まりの近く\" all(app where 重さ = \"WARN\", 時刻 - last(app where 内容 ends \"start\" before this.時刻).時刻 <= 窓)\n"
-            + "page 所見\n  ```md\n  警告は始まりから {{ 窓 }} 以内 {{ check 近い }}\n  ```\n");
+            + "page 所見\n  警告は始まりから {{ 窓 }} 以内 {{ check 近い }}\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR270");
         Assert.Equal("警告は始まりから 1min 以内 ✓", Q(wb, "警告は始まりから {{ 窓 }} 以内 {{ check 近い }}"));
-        var typed = Calc("page 所見\n  ```md\n  警告は始まりから 1 分以内\n  ```\n");
+        var typed = Calc("page 所見\n  警告は始まりから 1 分以内\n");
         Assert.Contains("a value of the book (`value 許容差 = 0.5s`", Assert.Single(typed.Diagnostics, d => d.Code == "SR270").Message);
     }
 }

@@ -510,7 +510,6 @@ reply, write what you found into the book, in this order (tabs stand as written)
 
 ````
 page 所見
-  ```md
   Logs to {{ text(max(全体.時刻), "yyyy-MM-dd HH:mm") }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 is not empty) }}
   requests on 2026-11-05; {{ count(全体 where 接続 = "PAT" and 状態 = 401) }} came back 401.
 
@@ -519,7 +518,6 @@ page 所見
   Errors by day (nearly all on one):
 
   {{ 日別のエラー }}
-  ```
 
 pivot 日別の上位 from 全体
   where (状態 ?? 0) >= 400
@@ -849,7 +847,6 @@ are and where to look.
    `{{ 失敗の内訳["setupapi.dev", "0x00000103"].件数 }}`, not counted again), and the rows that show it:
    ````
    page Findings
-     ```md
      ## What happened
 
      At 09:58:09 a payment waited **{{ max(all.took where source = "db") }}** for a lock
@@ -861,7 +858,6 @@ are and where to look.
      ## What to do
 
      - Find what held the lock on `payments` at 09:58:03–09:58:14.
-     ```
    ````
    `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. **No number by hand**, a
    share least of all: `A / B in %`, nor a time or a place of one row: `first(全体 where …).時刻`, `.at`, and two such
@@ -873,7 +869,7 @@ are and where to look.
    one row. A row of a pivot by what it is, not by a number counted: `first(稼働区間 where 発信 =
    "Acme.Service.Host" and 前の区間から > 1h).開始` (when the service came back). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
-   what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
+   what must hold from now on, and an `md` text at the margin saying in a line what it is.
    **Before the reply, read the page once more**:
    - a number, a share, a time or a place written by hand: quote it (a time, a count and a length of time typed are
      findings, SR260, SR268 and SR270; "on 2 days" is `{{ countDistinct(表.時刻.date) }}`);

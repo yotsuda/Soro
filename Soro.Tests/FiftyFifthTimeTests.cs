@@ -83,14 +83,14 @@ public class FiftyFifthTimeTests
         Assert.Contains("`any(app where 発信 = \"Svc\" after this.開始 within 1min)` holds wherever those rows of 'app' were being written at all: they come 30s apart as a rule, closer than the 1min it looks within", said.Message);
         Assert.Contains("`and runStart(時刻 gap usual)`", said.Message);
         // In a page, of the claim there.
-        var page = Calc(Beats(), BeatsBook + $"page 所見\n  ```md\n  Studio の起動のあと 1 分以内にサービスが上がる {{{{ check {weak} }}}}。\n  ```\n");
+        var page = Calc(Beats(), BeatsBook + $"page 所見\n  Studio の起動のあと 1 分以内にサービスが上がる {{{{ check {weak} }}}}。\n");
         // (Its sign is not the ✓ of a claim borne out, while that is said: beside a ✓ the finding was passed over. r57.)
         Assert.Equal(Telling.Less, wb.Checks[0].Tells);
         Assert.Contains("サービスが上がる ✓?。", page.Embed($"サービスが上がる {{{{ check {weak} }}}}。"));
         Assert.DoesNotContain("✓", CsvExport.Page(page, page.Decl.Pages[0]));
         Assert.StartsWith("a text's claim may say less than its sentence: `any(app where", Assert.Single(page.QuoteFindings(), d => d.Code == "SR282").Message);
         // By its name, the sign of the book's check.
-        var named = Calc(Beats(), BeatsBook + $"check 起動 \"起動の直後\" {weak}\npage 所見\n  ```md\n  上がる {{{{ check 起動 }}}}。\n  ```\n");
+        var named = Calc(Beats(), BeatsBook + $"check 起動 \"起動の直後\" {weak}\npage 所見\n  上がる {{{{ check 起動 }}}}。\n");
         Assert.Contains("上がる ✓?。", named.Embed("上がる {{ check 起動 }}。"));
         // (For a reader, no sign at all, as of one that holds.)
         Assert.Contains("上がる。", named.EmbedForReaders("上がる {{ check 起動 }}。"));
@@ -132,16 +132,16 @@ public class FiftyFifthTimeTests
     [Fact]
     public void The_same_rows_asked_for_again_by_a_condition_written_out_are_told()
     {
-        var wb = Calc(Beats(), BeatsBook + "page 所見\n  ```md\n  ライセンスの行は {{ count(app where 内容 has all (\"no\", \"license\")) }} 行、"
-            + "{{ countDistinct((app where 内容 has all (\"no\", \"license\")).時刻.date) }} 日。\n\n  最初は {{ first(app where 内容 has all (\"no\", \"license\") after first(起動)).at }}。\n  ```\n");
+        var wb = Calc(Beats(), BeatsBook + "page 所見\n  ライセンスの行は {{ count(app where 内容 has all (\"no\", \"license\")) }} 行、"
+            + "{{ countDistinct((app where 内容 has all (\"no\", \"license\")).時刻.date) }} 日。\n\n  最初は {{ first(app where 内容 has all (\"no\", \"license\") after first(起動)).at }}。\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("`app where 内容 has all (\"no\", \"license\")` is written out 3 times (lines 10, 12)", said.Message);
+        Assert.Contains("`app where 内容 has all (\"no\", \"license\")` is written out 3 times (lines 9, 11)", said.Message);
         Assert.Contains("`col NAME = 内容 has all (\"no\", \"license\")` and `hide NAME` on the line under it (not shown, still read), and say `app where NAME`", said.Message);
         // Named, it is written once; a pivot's rows are asked for as they are.
         var named = Calc(Beats(), "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
             + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n"
-            + "page 所見\n  ```md\n  {{ count(app where 無免許) }} 行、{{ countDistinct((app where 無免許).時刻.date) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n  ```\n");
+            + "page 所見\n  {{ count(app where 無免許) }} 行、{{ countDistinct((app where 無免許).時刻.date) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
     }
 }

@@ -104,13 +104,12 @@ public static partial class BookParser
         {
             string written;
             int first = i;
-            // A text: the lines from one that starts with ```md to one that starts with as many backticks, or more. A
-            // line that starts with fewer is of the text: a fence in the Markdown itself (```lily# … ``` in a text
-            // opened with ````md). Nothing between them is read as the book (a `//` there is two slashes).
-            if (IsFence(lines[i]))
+            // A text: a line `md` (or `md NAME`, a page), and the lines indented under it, the blank ones among them; it
+            // ends at the first line indented no further than it, as every block of the book does. Nothing in it is read
+            // as the book (a `//` there is two slashes). DESIGN.md §11.319.
+            if (IsText(lines[i]))
             {
-                int close = Close(lines, i);
-                int last = Math.Min(close, lines.Length - 1);
+                int last = TextEnd(lines, i);
                 written = string.Join("\n", lines[i..(last + 1)]);
                 i = last;
             }
@@ -129,25 +128,41 @@ public static partial class BookParser
         return (statements, at);
     }
 
-    static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);
-
-    // The line that closes the text a line opens (lines.Length: none does).
-    static int Close(string[] lines, int open)
+    /// <summary>
+    /// Whether a line opens a text: `md` (of the book, or of the table it is under), or `page NAME` at the margin (a tab
+    /// that is text alone: what is under it is Markdown, as what is under `md`). Nothing more but a comment.
+    /// </summary>
+    public static bool IsText(string line)
     {
-        int ticks = Ticks(lines[open]), close = open + 1;
-        while (close < lines.Length && Ticks(lines[close]) < ticks) close++;
-        return close;
+        int end = line.IndexOf('\n');
+        var head = StripComment(end < 0 ? line : line[..end]).TrimEnd();
+        return head.Trim() == "md" || head.StartsWith("page ", StringComparison.Ordinal);
+    }
+
+    static int IndentOf(string line) => line.Length - line.TrimStart(' ').Length;
+
+    /// <summary>The last line of the text a line opens: the last one indented further than it, before one that is not.</summary>
+    public static int TextEnd(string[] lines, int open)
+    {
+        int indent = IndentOf(lines[open]), last = open;
+        for (int j = open + 1; j < lines.Length; j++)
+        {
+            if (lines[j].Trim().Length == 0) continue;
+            if (IndentOf(lines[j]) <= indent) break;
+            last = j;
+        }
+        return last;
     }
 
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "start", "find", "end", "level"];
-    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "md"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "start", "find", "end", "level", "md"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
 
-    internal static readonly string[] CompareWords = ["except", "same", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note"];
-    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
+    internal static readonly string[] CompareWords = ["except", "same", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "md"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -155,8 +170,9 @@ public static partial class BookParser
         static readonly object Unread = new();
         public readonly BookDecl Book = new();
         public readonly List<(Statement, int, Diagnostic)> Said = [];
-        // The page whose lines outside a text are being said, where in Said, and how many so far.
-        (PageDecl Page, int At, int Lines)? _unfenced;
+        // An indented text, while the line read last is it: a line after it that cannot be read may be one of the text
+        // written two spaces short.
+        Statement? _afterText;
         object? _current;
         ColDecl? _lastCol;
         // What a column of a table of several sources is in each of them, said on lines under it (`web = ts`): the column
@@ -618,33 +634,43 @@ public static partial class BookParser
         void Read(Statement s)
         {
             var book = Book;
-            if (IsFence(s.Text))
+            if (IsText(s.Text))
             {
-                // At the margin it is the book's; indented, the block's it is under.
-                int fence = s.Text.Length - s.Text.TrimStart().Length;
-                // (A text of the margin of a book used is its own, of what it is: not this book's.)
+                // At the margin it is the book's (or a page); indented, the block's it is under.
+                int fence = IndentOf(s.Text);
+                _afterText = fence > 0 ? s : null;
+                // (A text of the margin of a book used is its own, of what it is: not this book's; and its pages.)
                 if (fence == 0 && _home != null) { _current = null; _lastCol = null; return; }
                 try
                 {
-                    var written = s.Read("text", () => Fence(s));
-                    if (fence == 0) { book.Texts.Add(written); _current = null; _lastCol = null; }
+                    var written = s.Read("text", () => Text(s));
+                    if (TextName(s.Text) is { } name)
+                    {
+                        var page = new PageDecl(name, s);
+                        page.Texts.Add(written);
+                        book.Pages.Add(page);
+                        _current = null; _lastCol = null;
+                    }
+                    else if (fence == 0) { book.Texts.Add(written); _current = null; _lastCol = null; }
                     else if (_current is TableDecl under) under.Texts.Add(written);
                     else if (_current is ViewDecl viewUnder) viewUnder.Texts.Add(written);
                     else if (_current is ChartDecl chartUnder) chartUnder.Texts.Add(written);
-                    else if (_current is PageDecl pageUnder) pageUnder.Texts.Add(written);
                     // (A text of the book is written at the margin, one way: indented under `book` it was the book's too, and a
                     // line put between them, `colors ocean`, made it a text under nothing.)
                     // (Each with its fix: its lines moved to the margin. DESIGN.md §3.44.)
                     else if (_current is BookDecl) Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "a text of the book is written at the margin, not under `book`: take away the two spaces before its lines", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
-                    else if (_current != Unread) Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view, a chart or a page", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
+                    else if (_current != Unread) Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view or a chart", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
                 }
                 catch (SyntaxException ex)
                 {
-                    Say(s, ex, "SR112");
+                    // (A page's name that is none is said of the line's words, as of any block's name.)
+                    Say(s, ex, ex.Written != null ? null : "SR112");
                 }
                 return;
             }
 
+            var after = _afterText;
+            _afterText = null;
             var raw = s.Text;
             int indent = 0;
             while (indent < raw.Length && raw[indent] == ' ') indent++;
@@ -670,6 +696,13 @@ public static partial class BookParser
 
             try
             {
+                // (`md` is a line of its own: a text named is a page, at the margin.)
+                if (keyword == "md")
+                {
+                    // (The lines under it belong to nothing, as under any line at the margin that cannot be read.)
+                    if (indent == 0) { _current = Unread; _lastCol = null; }
+                    throw new SyntaxException(indent == 0 ? $"`md` opens a text on a line of its own, the text indented under it; a tab of text alone is a page: page {rest}" : "`md` opens a text on a line of its own, the text indented under it; a page is written at the margin, page NAME");
+                }
                 if (indent == 0)
                 {
                     // If this line cannot be read, the lines under it belong to nothing: they are
@@ -692,26 +725,6 @@ public static partial class BookParser
                     _lastCol = Child(table, s, keyword, rest, indent);
                     if (Shapes(keyword, _lastCol)) table.Shape.Add(s);
                 }
-                else if (_current is PageDecl page)
-                {
-                    if (keyword == "note") page.Note = rest;
-                    else
-                    {
-                        // (Lines of a page outside a text are said once, with how many: a page written without its ```md
-                        // was 18 findings, one a line, and the one mistake of the book that was no text stood among them.
-                        // Soro-Lab r73, DESIGN.md §11.318.)
-                        if (_unfenced?.Page != page)
-                        {
-                            _unfenced = (page, Said.Count, 0);
-                            Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "", 0)));
-                        }
-                        var (_, at, lines) = _unfenced.Value;
-                        _unfenced = (page, at, ++lines);
-                        var (first, _, _) = Said[at];
-                        Said[at] = (first, 0, new Diagnostic("SR112", Severity.Error,
-                            $"{(lines == 1 ? "this line of the page" : $"this line and the {lines - 1} under it in the page")} '{page.Name}' {(lines == 1 ? "is" : "are")} outside a text: a page is text, written between a line ```md and a line ``` (and `note`). Put a line ```md above {(lines == 1 ? "it" : "the first")} and a line ``` under {(lines == 1 ? "it" : "the last")}, indented as {(lines == 1 ? "it is" : "they are")}", 0));
-                    }
-                }
                 else if (_current is ViewDecl view)
                 {
                     switch (keyword)
@@ -726,7 +739,7 @@ public static partial class BookParser
                             if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
                             view.Stripes = rest.Trim();
                             break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, stripes, note)");
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, stripes, note, md)");
                     }
                 }
                 else if (_current is ChartDecl chart)
@@ -820,7 +833,7 @@ public static partial class BookParser
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, title, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, title, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note, md)");
                     }
                 }
                 else if (_current is FitDecl fit)
@@ -922,8 +935,12 @@ public static partial class BookParser
             }
             catch (SyntaxException ex)
             {
+                // (A line under a text, indented as its `md` line is, that cannot be read: written two spaces short, it
+                // ended the text, and is said as what it is. DESIGN.md §11.319.)
+                if (after != null && indent > 0 && indent == IndentOf(after.Text) && ex.Formula == null)
+                    ex = ex.Again(ex.Message + ". If it is a line of the text above, indent it two spaces further than its `md`, as the text's lines are");
                 // (A keyword no one knows is said at the keyword: what each block takes is the list in the message.)
-                Say(s, ex, keyword: ex.Formula == null && ex.Message.StartsWith($"unknown keyword '{keyword}'", StringComparison.Ordinal) ? (indent, indent + keyword.Length) : null);
+                Say(s, ex, keyword:ex.Formula == null && ex.Message.StartsWith($"unknown keyword '{keyword}'", StringComparison.Ordinal) ? (indent, indent + keyword.Length) : null);
                 // (A `format` or a `pattern` that cannot be read: its file is not read as fields instead.)
                 if (indent > 0 && _current is TableDecl unread && keyword is "format" or "pattern") unread.Unread = true;
             }
@@ -1176,12 +1193,7 @@ public static partial class BookParser
                 }
 
                 case "page":
-                {
-                    // page NAME: a tab of text alone.
-                    var page = new PageDecl(RequireName(rest), s);
-                    book.Pages.Add(page);
-                    return page;
-                }
+                    throw new SyntaxException("a page has a name: page NAME, and under it, indented, the page in Markdown");
 
                 case "view":
                 {
@@ -2339,54 +2351,55 @@ public static partial class BookParser
     }
 
     /// <summary>
-    /// The texts (```md fences) of a book's lines as <see cref="Parse"/> finds them: the line that opens each and the
-    /// one that closes it (from 0; <c>lines.Length</c>: it is never closed).
+    /// The texts (`md` blocks) of a book's lines as <see cref="Parse"/> finds them: the line that opens each and the
+    /// last of its lines (from 0).
     /// </summary>
-    public static List<(int Open, int Close)> Fences(string[] lines)
+    public static List<(int Open, int Last)> Texts(string[] lines)
     {
         var found = new List<(int, int)>();
         for (int i = 0; i < lines.Length; i++)
         {
-            if (!IsFence(lines[i])) continue;
-            int close = Close(lines, i);
-            found.Add((i, close));
-            i = Math.Min(close, lines.Length - 1);
+            if (!IsText(lines[i])) continue;
+            int last = TextEnd(lines, i);
+            found.Add((i, last));
+            i = last;
         }
         return found;
     }
 
-    /// <summary>How many backticks a line starts with (after its indent): three or more open or close a text.</summary>
-    public static int Ticks(string line)
+    /// <summary>Of each line of a book, whether it is of a text (its `md` line, or one under it).</summary>
+    public static bool[] InText(string[] lines)
     {
-        var trimmed = line.TrimStart();
-        int n = 0;
-        while (n < trimmed.Length && trimmed[n] == '`') n++;
-        return n;
+        var inText = new bool[lines.Length];
+        foreach (var (open, last) in Texts(lines))
+            for (int i = open; i <= last; i++) inText[i] = true;
+        return inText;
     }
 
-    // The text between the line that opens a fence and the line that closes it. The lines of a fence that is indented
-    // are indented as it is.
-    static TextDecl Fence(Statement s)
+    /// <summary>The name a line `page NAME` gives its page; null of `md`.</summary>
+    public static string? TextName(string line)
     {
-        const string how = "write ```md, the text in Markdown on the lines after it, and ``` on a line of its own";
-        const string inside = "For a fence inside the text (```lily#, ```sql), open the text with four backticks (````md) and close it with four, or write the inner fence with ~~~";
+        var head = StripComment(line.Split('\n')[0]).Trim();
+        return head.StartsWith("page ", StringComparison.Ordinal) ? head[5..].Trim() : null;
+    }
+
+    // The text under a line `md` or `page NAME`: its lines, indented two spaces further than it, without those two spaces
+    // and its indent. A line of Markdown indented further keeps what is more (a list in a list, a block of code).
+    static TextDecl Text(Statement s)
+    {
         var lines = s.Text.Split('\n');
-        int indent = lines[0].Length - lines[0].TrimStart().Length;
-        int close = Close(lines, 0);
-        if (lines[0].Trim().TrimStart('`') is not ("md" or "markdown")) throw new SyntaxException($"'{lines[0].Trim()}' does not open a text: {how}");
-        if (close >= lines.Length) throw new SyntaxException($"this text is not closed: {how}");
-        if (lines[close].Trim().TrimStart('`').Length > 0) throw new SyntaxException($"this line closes the text with more than backticks: {how}. {inside}", close);
+        int indent = IndentOf(lines[0]) + 2;
+        string word = TextName(lines[0]) is { } name ? $"page {RequireName(name)}" : "md";
+        if (lines.Length == 1) throw new SyntaxException($"`{word}` says nothing: write {(word == "md" ? "the text" : "the page")} in Markdown on the lines under it, indented two spaces further");
         var text = new List<string>();
-        for (int i = 1; i < close; i++)
+        for (int i = 1; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
             if (line.Trim().Length == 0) { text.Add(""); continue; }
-            int own = line.Length - line.TrimStart(' ').Length;
-            // (So that a line of the text is never taken for a line of the book by what reads the book line by line.)
-            if (own < indent) throw new SyntaxException($"this line of the text starts left of its fence: indent the text as far as the ```md line ({indent} spaces)", i);
+            if (IndentOf(line) < indent) throw new SyntaxException($"this line of the text is indented {IndentOf(line)} spaces: a text is indented two spaces further than its `{word.Split(' ')[0]}` line ({indent} spaces)", i);
             text.Add(line[indent..]);
         }
-        return new TextDecl(string.Join("\n", text), s);
+        return new TextDecl(string.Join("\n", text).Trim('\n'), s);
     }
 
     // `zone +09:00`, `zone Z`: the zone of the times written without one, as a time writes it.

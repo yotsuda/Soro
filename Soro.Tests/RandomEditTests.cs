@@ -840,8 +840,8 @@ public class RandomEditTests
                     4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
                     5 => $"check count({t.Name}.{c}) >= {rng.Next(4)}",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
-                    7 => $"```md\nOf {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n{{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}\n```",
-                    8 => $"page {Name("g")}\n  ```md\n  {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n  {{{{ check count({t.Name}.{c}) > 0 }}}}\n  ```",
+                    7 => $"md\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
+                    8 => $"page {Name("g")}\n  md\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
                     10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} by {c})\n  col running = cumsum({c2})",
                     _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at {place}" : $"check count({t.Name}.{c}) > 0",
@@ -874,11 +874,10 @@ public class RandomEditTests
         public const string Book = """
             book Many rows
 
-            ```md
-            **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all; the dearest {{ max(items.price) }}.
+            md
+              **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all; the dearest {{ max(items.price) }}.
 
-            {{ late show id, day, amount where amount > 5000 }}
-            ```
+              {{ late show id, day, amount where amount > 5000 }}
 
             value rate = 10%
             value floor = 150

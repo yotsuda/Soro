@@ -628,7 +628,7 @@ public class LogReadingTests
     {
         var dir = Helm();
         var path = Path.Combine(dir, "logs.soro");
-        Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  ```md\n  {{ count(u) }} rows\n  ```\n", null).Written);
+        Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  {{ count(u) }} rows\n", null).Written);
         var (written, message) = BookWriter.Propose(path, null, [new TextEdit("  {{ count(u) }} rows", "  {{ count(u) }} lines")]);
         Assert.True(written);
         Assert.Contains("No table changed: they are named, not given again", message);
@@ -1079,11 +1079,11 @@ public class LogReadingTests
     {
         var dir = Helm();
         var path = Path.Combine(dir, "b.soro");
-        Assert.True(BookWriter.Propose(path, HelmBook + "\npage 所見\n  ```md\n  An old line with \"quotes\" and \\ in it.\n  ```\n\ntable e from h\n  where 重さ = \"Error\"\n", null).Written);
-        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "page 所見\n  ```md\n  新しい所見: {{ count(e) }} 件\n  ```", Block: "page 所見")]);
+        Assert.True(BookWriter.Propose(path, HelmBook + "\npage 所見\n  An old line with \"quotes\" and \\ in it.\n\ntable e from h\n  where 重さ = \"Error\"\n", null).Written);
+        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "page 所見\n  新しい所見: {{ count(e) }} 件", Block: "page 所見")]);
         Assert.True(written, message);
         var text = File.ReadAllText(path);
-        Assert.Contains("page 所見\n  ```md\n  新しい所見: {{ count(e) }} 件\n  ```\n\ntable e from h\n", text);
+        Assert.Contains("page 所見\n  新しい所見: {{ count(e) }} 件\n\ntable e from h\n", text);
         Assert.DoesNotContain("An old line", text);
         // (Taken out; a block that is not there, said.)
         Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "", Block: "page 所見")]).Written);
@@ -1474,7 +1474,7 @@ public class LogReadingTests
     {
         var dir = Helm();
         var path = Path.Combine(dir, "logs.soro");
-        Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  ```md\n  {{ count(u) }} rows\n  ```\n\npage 次\n  ```md\n  to do\n  ```\n", null).Written);
+        Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  {{ count(u) }} rows\n\npage 次\n  to do\n", null).Written);
         var (written, message) = BookWriter.Propose(path, null, [new TextEdit("  to do", "  to do soon")]);
         Assert.True(written);
         Assert.Contains("page 所見: as it was (soro_readBook gives it)", message);

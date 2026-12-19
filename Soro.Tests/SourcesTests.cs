@@ -336,7 +336,7 @@ public class SourcesTests
         Assert.Contains("has a '全体' already", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "全体").Message);
         // A row that has a name: renamed, and where the book says the name too (a formula, a text's `{{ }}`), not in a
         // comment nor in quotes (DESIGN.md §3.48). Its own name again: nothing.
-        string quoting = named + "\nvalue 始時 = 始まり.at // 始まり: the first\nvalue 句 = \"始まり\"\n\n```md\n始まり: {{ 始まり.at }}\n```\n";
+        string quoting = named + "\nvalue 始時 = 始まり.at // 始まり: the first\nvalue 句 = \"始まり\"\n\nmd\n  始まり: {{ 始まり.at }}\n";
         var qb = new Workbook(quoting, dir);
         Assert.Empty(qb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var change = GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "開始");
@@ -344,7 +344,7 @@ public class SourcesTests
         string renamedAgain = Applied(quoting, change);
         Assert.Contains("\nmark 開始 = 全体[\"web.log:1\"]\n", renamedAgain);
         Assert.Contains("\nvalue 始時 = 開始.at // 始まり: the first\nvalue 句 = \"始まり\"\n", renamedAgain);
-        Assert.Contains("\n始まり: {{ 開始.at }}\n", renamedAgain);
+        Assert.Contains("\n  始まり: {{ 開始.at }}\n", renamedAgain);
         Assert.Empty(new Workbook(renamedAgain, dir).Diagnostics.Where(d => d.Severity == Severity.Error));
         Assert.False(GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "始まり").Ok);
         // Its bookmark taken away: the line goes, and the name with it. (It was named again by a `mark at`, and stayed
@@ -1002,7 +1002,7 @@ public class SourcesTests
         const string text = "table log from Logs/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\ntable more from More/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n";
         var first = new Workbook(text, dir);
         // (A page of the book written again: its tables taken as they were, with what they read.)
-        var next = new Workbook(text + "page p\n  ```md\n  x\n  ```\n", dir, first.Sources, previous: first);
+        var next = new Workbook(text + "page p\n  x\n", dir, first.Sources, previous: first);
         Assert.Same(first.WhatWasRead.Tables.First(), next.WhatWasRead.Tables.First());
         var inputs = BookInputs.Of(next);
         Assert.True(inputs.Unchanged());

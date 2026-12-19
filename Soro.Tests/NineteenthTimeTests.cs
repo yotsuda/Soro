@@ -82,12 +82,12 @@ public class NineteenthTimeTests
     public void What_a_text_asks_and_is_not_answered_is_a_finding_with_its_line()
     {
         var dir = Dir();
-        string page = "page 所見\n  ```md\n  All {{ count(robot) }} rows.\n\n  The last: {{ max(robot.無い) }} and `{{ first(robot).版x }}`.\n  ```\n";
+        string page = "page 所見\n  All {{ count(robot) }} rows.\n\n  The last: {{ max(robot.無い) }} and `{{ first(robot).版x }}`.\n";
         var wb = Calc(page, dir);
         // (It stood as a ⚠ among the lines of the page, the book was `Written`, and the findings were none.)
         var report = TextReport.Render(wb).Replace("\r\n", "\n");
-        Assert.Contains("warning SR257 line 7: a text asks what is not answered: {{ max(robot.無い) }}: error SR201: 'robot' has no column '無い'", report);
-        Assert.Contains("warning SR257 line 7: a text asks what is not answered: {{ first(robot).版x }}: error SR201", report);
+        Assert.Contains("warning SR257 line 6: a text asks what is not answered: {{ max(robot.無い) }}: error SR201: 'robot' has no column '無い'", report);
+        Assert.Contains("warning SR257 line 6: a text asks what is not answered: {{ first(robot).版x }}: error SR201", report);
         Assert.Equal(2, wb.QuoteFindings().Count);
         // Among the findings wherever they are asked for, once the texts are put together (an editor's, a preview's).
         Assert.Equal(2, Variants.All(wb).Count(d => d.Code == "SR257"));
@@ -95,9 +95,9 @@ public class NineteenthTimeTests
         // Written all the same, as a book whose data is wrong is; and said where the findings are.
         var written = BookWriter.Propose(Path.Combine(dir, "book.soro"), Book + page, null);
         Assert.True(written.Written, written.Message);
-        Assert.Contains("warning SR257 line 7", written.Message);
+        Assert.Contains("warning SR257 line 6", written.Message);
         // Answered: none.
-        var right = Calc("page 所見\n  ```md\n  All {{ count(robot) }} rows, written \\{{ so }}.\n  ```\n", dir);
+        var right = Calc("page 所見\n  All {{ count(robot) }} rows, written \\{{ so }}.\n", dir);
         TextReport.Render(right);
         Assert.Empty(right.QuoteFindings());
         Assert.DoesNotContain("SR257", TextReport.Render(right));
@@ -109,7 +109,7 @@ public class NineteenthTimeTests
         var dir = Dir();
         string path = Path.Combine(dir, "book.soro");
         string book = Book + "table 後 from robot\n  where 発信 = \"Js\"\nmark 印 = first(後)\n"
-            + "page 甲\n  ```md\n  a {{ count(robot) }}\n  ```\npage 乙\n  ```md\n  b {{ count(robot) }}\n  ```\npage 丙\n  ```md\n  c {{ count(後) }}\n  ```\npage 丁\n  ```md\n  d {{ 印.時刻 }}\n  ```\n";
+            + "page 甲\n  a {{ count(robot) }}\npage 乙\n  b {{ count(robot) }}\npage 丙\n  c {{ count(後) }}\npage 丁\n  d {{ 印.時刻 }}\n";
         Assert.True(BookWriter.Propose(path, book, null).Written);
         // (An edit of one table and one page gave every page again, whole.)
         var edited = BookWriter.Propose(path, null, [new TextEdit("where 発信 = \"Js\"", "where 発信 = \"Svc\""), new TextEdit("a {{ count(robot) }}", "a2 {{ count(robot) }}")]);
@@ -142,12 +142,12 @@ public class NineteenthTimeTests
     [Fact]
     public void A_text_that_quotes_a_search_of_a_text_that_is_cut_is_said_with_its_line()
     {
-        var wb = Calc("page 所見\n  ```md\n  Rows: {{ count(robot) }}.\n  Found: {{ count(robot where lower(内容) has \"needle\") }} times, {{ count(robot where 内容 has \"needle\") }} in the file.\n  ```\n", Cut());
+        var wb = Calc("page 所見\n  Rows: {{ count(robot) }}.\n  Found: {{ count(robot where lower(内容) has \"needle\") }} times, {{ count(robot where 内容 has \"needle\") }} in the file.\n", Cut());
         // (The page said 0, of a text the file holds past the cut: a question said so before its answer, a page nothing.)
         TextReport.Render(wb);
         var said = Assert.Single(wb.QuoteFindings());
-        Assert.Equal(("SR258", Severity.Info, 6), (said.Code, said.Severity, said.Line));
-        Assert.StartsWith("A text quotes a search of a text that is cut, and what it comes to may miss rows: line 6. Not looked through: what stands past the 500 characters", said.Message);
+        Assert.Equal(("SR258", Severity.Info, 5), (said.Code, said.Severity, said.Line));
+        Assert.StartsWith("A text quotes a search of a text that is cut, and what it comes to may miss rows: line 5. Not looked through: what stands past the 500 characters", said.Message);
         Assert.Contains("| Found: 0 times, 1 in the file.", TextReport.Render(wb));
     }
 

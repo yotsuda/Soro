@@ -130,7 +130,7 @@ public sealed partial class Server
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("compare", "compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other, each beside the one row of the other that holds the same in COLUMN; its columns state (same, differs, only in TABLE) and differs (which columns). A check of the book: that they all agree"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
         ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
-        ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
+        ("page", "page NAME: a tab of text alone, written in Markdown on the lines under it, indented"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
         ("scenario", "scenario NAME: the book as it would be with other values (`given VALUE = NUMBER` under it, a line each); the scenarios are laid out side by side"),
         ("test", "test WORDS: what the book must come to with given values (`given VALUE = NUMBER` and `expect CONDITION` under it, a line each)"),
@@ -330,7 +330,7 @@ public sealed partial class Server
         if (at >= lines.Length) return null;
         var before = lines[at][..Math.Min(character, lines[at].Length)];
         var book = doc.Book;
-        // In a text (between ```md and ```), nothing is the book: nothing is offered. But for what a text quotes of the book
+        // In a text (under `md` or `page NAME`), nothing is the book: nothing is offered. But for what a text quotes of the book
         // (`{{ … }}`): there a value, a table and what a formula calls are written, as after `value NAME =`.
         bool quoting = false;
         if (InText(lines, at))
@@ -773,36 +773,19 @@ public sealed partial class Server
             return types.Concat(examples).ToList();
         }
 
-        // A text in Markdown: the fence that opens it, the place for the text, and the fence that closes it.
-        object Text() => Item("```md", 15 /* a block to fill in */, "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)", Fence(), place: '~', pattern: true);
-        // (Begun as a page's is: a heading to write over (under a block, its name), an empty line as Markdown wants one
-        // after a heading, and a line that quotes the book: under a table, a column of that table. The editor puts every
-        // line as far in as the first, so none is indented here.)
-        string Fence()
+        // A text in Markdown: `md`, and under it, two spaces further in, the place for the text.
+        object Text() => Item("md", 15 /* a block to fill in */, "a text in Markdown, indented under it: what the book, or the table, is about (shown over the tables, or over the table)", TextBlock(), place: '~', pattern: true);
+        // (Begun as a page's is: a heading to write over (at the margin), an empty line as Markdown wants one after a
+        // heading, and a line that quotes the book: under a table, a column of that table. The editor puts every line as
+        // far in as the first, so the text is indented by two spaces only.)
+        string TextBlock()
         {
             bool under = before.Length > 0 && char.IsWhiteSpace(before[0]);
-            string title = under && Lexer.IsName(name) ? name : "Title";
             // (Not under a table: its name stands over its text in the preview already.)
-            return "```md\n" + (under && kind != "page" ? "" : "# ${1:" + title + "}\n\n") + Quote(under ? table : null) + "$0\n```";
-        }
-        // A backtick typed at the start of a line (one, two or three): the fence is offered at once, and taken, it stands in
-        // place of what was typed (and of the backticks the editor may have put after the cursor to close them).
-        if (before.Trim().Length > 0 && before.Trim().All(c => c == '`'))
-        {
-            int first = before.Length - before.TrimStart().Length, last = character;
-            while (last < lines[at].Length && lines[at][last] == '`') last++;
-            return new List<object>
-            {
-                new
-                {
-                    label = "```md", kind = 15, detail = "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)",
-                    filterText = "```md", sortText = "0000", insertTextFormat = 2, preselect = true,
-                    textEdit = new { range = new { start = new { line = at, character = first }, end = new { line = at, character = last } }, newText = Fence() },
-                },
-            };
+            return "md\n" + (under ? "" : "  # ${1:Title}\n\n") + "  " + Quote(under ? table : null) + "$0";
         }
         // At the margin (a word begun there, or nothing yet): the words a block starts with. `page` comes whole: its name
-        // to type, and under it the fence its text is written in (a page is nothing else).
+        // to type, and under it the Markdown it is (a page is nothing else).
         // (Its text comes with a line that quotes the book, so that a reader sees a text can: the sum of the first column
         // of numbers the book has, else its first value, else a sum of two numbers. The formula is chosen, to write over.)
         string Quote(TableData? first = null)
@@ -898,7 +881,7 @@ public sealed partial class Server
             string? drawn = before.All(Lexer.IsNameChar) ? Drawn() : null;
             return before.All(Lexer.IsNameChar)
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
-                    ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
+                    ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  # ${1:name}\n\n  " + quote + "$0", order: i, pattern: true)
                     // (No table to draw yet: the word, and the kinds to choose from after its stroke.)
                     : TopWords[i].Word == "scenario" ? Item("scenario", 15, TopWords[i].For, "scenario ${1:name}\n  given ${2:value} = $0", order: i, pattern: true)
                     : TopWords[i].Word == "test" ? Item("test", 15, TopWords[i].For, "test ${1:what it tests}\n  given ${2:value} = ${3:number}\n  expect ${4:value} = $0", order: i, pattern: true)
@@ -913,8 +896,8 @@ public sealed partial class Server
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "compare" => Words(CompareWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "scenario" => Words(ScenarioWords), "test" => Words(TestWords), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
-                .Concat(kind is "table" or "pivot" or "pair" or "compare" or "view" or "chart" or "page" ? [Text()] : []).ToList();
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "compare" => Words(CompareWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "scenario" => Words(ScenarioWords), "test" => Words(TestWords), _ => (IEnumerable<object>)[] })
+                .Concat(kind is "table" or "pivot" or "pair" or "compare" or "view" or "chart" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.
         if (kind is "table" or "view" or "pair" or "compare" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
@@ -991,18 +974,14 @@ public sealed partial class Server
         }).ToList();
     }
 
-    // Whether a line is in a text: after a line that opens a fence (```md) and not after the one that closes it.
+    // Whether a line is in a text: under a line `md` (or `page NAME`), further in than it. The line being written is taken
+    // as far in as the cursor stands (an empty line, two spaces under a text's first line, is of the text).
     static bool InText(string[] lines, int at)
     {
-        // (Opened by three backticks or more, closed by a line of as many or more: a line with fewer is of the text.)
-        int open = 0;
-        for (int i = 0; i < at && i < lines.Length; i++)
-        {
-            int ticks = BookParser.Ticks(lines[i]);
-            if (open == 0) { if (ticks >= 3) open = ticks; }
-            else if (ticks >= open) open = 0;
-        }
-        return open > 0;
+        if (at >= lines.Length) return false;
+        var asWritten = (string[])lines.Clone();
+        if (asWritten[at].Trim().Length == 0) asWritten[at] += "x";
+        return BookParser.InText(asWritten)[at] && !BookParser.IsText(asWritten[at]);
     }
 
     /// <summary>Inside the brackets of what a formula calls: what it is given, the one being written marked.</summary>

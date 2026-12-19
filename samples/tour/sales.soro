@@ -1,9 +1,8 @@
 book Sales, first half of 2027
 
-```md
-Orders of the first half, by region and month, against each region's target.
-Sales so far: **{{ sum(orders.amount) }}**.
-```
+md
+  Orders of the first half, by region and month, against each region's target.
+  Sales so far: **{{ sum(orders.amount) }}**.
 
 table orders from orders.csv
   key id

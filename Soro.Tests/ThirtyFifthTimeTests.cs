@@ -70,7 +70,7 @@ public class ThirtyFifthTimeTests
     [Fact]
     public void A_count_typed_in_a_page_is_said()
     {
-        const string page = "page 所見\n  ```md\n  # 12 月 13 日の所見\n  Canon は {{ count(edge) }} 行、2 回（2026-10-15 と 2026-11-17）。\n\n  updater は 5 回更新され、失敗は 93% だった。3 回目は `7 回` 待つ。版 1.3.315.17、0x00000005、MF644C、2 つの部品。\n  It was retried 3 times over 1,200 lines.\n  ```\n";
+        const string page = "page 所見\n  # 12 月 13 日の所見\n  Canon は {{ count(edge) }} 行、2 回（2026-10-15 と 2026-11-17）。\n\n  updater は 5 回更新され、失敗は 93% だった。3 回目は `7 回` 待つ。版 1.3.315.17、0x00000005、MF644C、2 つの部品。\n  It was retried 3 times over 1,200 lines.\n";
         var wb = new Workbook(Edge + page, Dir());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
         Assert.Equal(Severity.Info, said.Severity);
@@ -78,7 +78,7 @@ public class ThirtyFifthTimeTests
         Assert.StartsWith($"5 counts are typed in the page '所見' (lines {said.Line}, {said.Line + 2}, {said.Line + 3}: `2 回`, `5 回`, `93%`, `3 times`, …): typed, a number does not follow the data.", said.Message);
         Assert.Contains("{{ countDistinct(TABLE.時刻.date) }}", said.Message);
         // A page whose numbers are all quoted: nothing.
-        Assert.DoesNotContain(new Workbook(Edge + "page 所見\n  ```md\n  {{ count(edge) }} 行、{{ countDistinct(edge.時刻.date) }} 日。第 2 章。\n  ```\n", Dir()).Diagnostics, d => d.Code == "SR268");
+        Assert.DoesNotContain(new Workbook(Edge + "page 所見\n  {{ count(edge) }} 行、{{ countDistinct(edge.時刻.date) }} 日。第 2 章。\n", Dir()).Diagnostics, d => d.Code == "SR268");
     }
 
     const string Sections =

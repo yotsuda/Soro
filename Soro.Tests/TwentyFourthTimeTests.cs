@@ -159,10 +159,10 @@ public class TwentyFourthTimeTests
         Assert.Contains("a claim comes to true or false", wb.Embed("{{ check count(app) }}"));
         Assert.Contains("or the name of a check of the book, {{ check NAME }}", wb.Embed("{{ check \"無い\" }}"));
         // A claim that does not hold is a finding of the book, with its line; one that holds is none.
-        var page = Calc("page 所見\n  ```md\n  Ended: {{ check count(ジョブ where 終了 is empty) = 0 }}\n  Rows: {{ check count(app) > 0 }}\n  ```\n");
+        var page = Calc("page 所見\n  Ended: {{ check count(ジョブ where 終了 is empty) = 0 }}\n  Rows: {{ check count(app) > 0 }}\n");
         var report = TextReport.Render(page).Replace("\r\n", "\n");
         Assert.Matches(@"\| Ended: ✗ \(count\(ジョブ where 終了 is empty\) is \d+\)\n  \| Rows: ✓", report);
-        Assert.Contains("warning SR264 line 11: a text claims what does not hold: {{ check count(ジョブ where 終了 is empty) = 0 }}", report);
+        Assert.Contains("warning SR264 line 10: a text claims what does not hold: {{ check count(ジョブ where 終了 is empty) = 0 }}", report);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(report, "SR264"));
         Assert.DoesNotContain("SR257", report);
     }

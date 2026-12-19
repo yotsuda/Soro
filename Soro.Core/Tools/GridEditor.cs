@@ -544,12 +544,12 @@ public static partial class GridEditor
         // a formula of that source, DESIGN.md §11.97.)
         var tableAt = d.Tables.GroupBy(x => wb.LineOf(x.At)).ToDictionary(g => g.Key, g => g.First());
         TableDecl? block = null;
-        bool own = false, fence = false;
+        bool own = false;
+        var inText = Syntax.BookParser.InText(lines);
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i];
-            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { fence = !fence; continue; }
-            if (fence || line.Trim().Length == 0) continue;
+            if (inText[i] || line.Trim().Length == 0) continue;
             bool margin = !char.IsWhiteSpace(line[0]);
             if (margin) { own = heads.Contains(i + 1); block = tableAt.GetValueOrDefault(i + 1); }
             // `    studio = 日時`: what stands after `=` is the source's (mine when the source is this table or made from
@@ -962,11 +962,12 @@ public static partial class GridEditor
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var edits = new List<LineEdit>();
-        bool fenced = false;
+        var inText = Syntax.BookParser.InText(lines);
         for (int i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { fenced = !fenced; continue; }
+            // (A line of a text: its `md` line, or `page NAME`, is read as a line of the book.)
+            bool fenced = inText[i] && !Syntax.BookParser.IsText(line);
             // (The parts of the line that can say the name: in a text, what is between `{{` and `}}`; else the line up to
             // its comment, outside quotes.)
             var parts = new List<(int From, int To)>();

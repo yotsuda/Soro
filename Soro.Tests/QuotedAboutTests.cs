@@ -54,10 +54,10 @@ public class QuotedAboutTests
         // A table that marks none: said.
         Assert.Contains("'始まり' marks no rows", wb.Embed("{{ 始まり marked }}"));
         // In a page, with no finding where it is answered, and one where it is not.
-        var page = Calc("page 所見\n  ```md\n  {{ app show 内容 marked 1 }}\n  {{ app around 始まり.時刻 }}\n  ```\n");
+        var page = Calc("page 所見\n  {{ app show 内容 marked 1 }}\n  {{ app around 始まり.時刻 }}\n");
         var report = TextReport.Render(page).Replace("\r\n", "\n");
         Assert.Contains("| ★ | failed", report);
-        Assert.Contains("warning SR257 line 9: a text asks what is not answered: {{ app around 始まり.時刻 }}", report);
+        Assert.Contains("warning SR257 line 8: a text asks what is not answered: {{ app around 始まり.時刻 }}", report);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(report, "SR257"));
     }
 }

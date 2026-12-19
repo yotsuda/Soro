@@ -210,7 +210,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     client.onNotification('soro/preview', (message: BookMessage) => {
         latest.set(message.uri, message);
         const show = (): void => { for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() }); };
-        // The texts of the book (```md) are Markdown: VS Code's own Markdown makes HTML of them. What was made before is
+        // The texts of the book (md) are Markdown: VS Code's own Markdown makes HTML of them. What was made before is
         // put in at once. A text that is new (one typed on) is waited for, a moment at most (Markdown makes it in a few
         // milliseconds): shown as it is written and then again as HTML, it changed twice at every key, and the text
         // flickered all over. Only a text slower to make than that is shown as written meanwhile.

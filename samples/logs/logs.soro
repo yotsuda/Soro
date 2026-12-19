@@ -1,13 +1,12 @@
 // The log of a robot (lines of JSON) read as a table: what went wrong, when, and how long it took.
 book Robot log
 
-```md
-# The run of 2026-11-07
+md
+  # The run of 2026-11-07
 
-The robot wrote **{{ count(logs.level) }}** lines in **{{ took }}**, and **{{ count(errors.level) }}** of them are errors:
+  The robot wrote **{{ count(logs.level) }}** lines in **{{ took }}**, and **{{ count(errors.level) }}** of them are errors:
 
-{{ errors show timeStamp, fileName, message, waited }}
-```
+  {{ errors show timeStamp, fileName, message, waited }}
 
 table logs from 2026-11-07_Execution.log
   col day = timeStamp.date

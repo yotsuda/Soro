@@ -38,9 +38,7 @@ public class PageEvidenceTests
           mark where 時間 > 8
 
         page 報告
-          ```md
           ジョブは {{ count(ジョブ) }} 件。
-          ```
         """;
 
     static (Workbook Book, string Dir) Make(string book = Book, string log = Log)
@@ -94,9 +92,7 @@ public class PageEvidenceTests
               mark where 内容 has "login"
 
             page 報告
-              ```md
               {{ count(app) }}
-              ```
             """, """
             2026-12-15 10:00:00 [INFO] login password=hunter2
             2026-12-15 10:00:01 [INFO] working
@@ -113,9 +109,7 @@ public class PageEvidenceTests
               mark where 重さ = "ERROR"
 
             page 報告
-              ```md
               {{ count(app) }}
-              ```
             """);
         page = CsvExport.Page(wb, wb.Decl.Pages[0], evidence: true);
         Assert.Contains("**app.log:5**", page);
@@ -133,9 +127,7 @@ public class PageEvidenceTests
               mark where 重さ = "ERROR"
 
             page 報告
-              ```md
               {{ count(app) }}
-              ```
             """, lines);
         var page = CsvExport.Page(wb, wb.Decl.Pages[0], evidence: true);
         Assert.Equal(Workbook.MostEvidenceRows, page.Split('\n').Count(l => l.StartsWith("**app.log:")));
@@ -146,9 +138,7 @@ public class PageEvidenceTests
               format "{時刻:datetime} [{重さ}] {内容}"
 
             page 報告
-              ```md
               {{ count(app) }}
-              ```
             """);
         Assert.Contains("No row is marked, and every check that is of rows holds.", CsvExport.Page(wb, wb.Decl.Pages[0], evidence: true));
     }

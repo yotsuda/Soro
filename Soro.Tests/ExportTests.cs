@@ -272,13 +272,11 @@ public class ExportTests
         File.WriteAllText(Path.Combine(dir, "db.csv"), "日時,エラー内容,code\n2027-01-05 10:00:03,connection lost,57\n");
         const string book = """
             page まとめ
-              ```md
               # まとめ
 
               行は {{ count(全体) }} 件。
 
               {{ 全体 show 内容, 長さ }}
-              ```
 
             table 全体 from app/web.log as web, db.csv as db
               col 時刻
@@ -329,7 +327,6 @@ public class ExportTests
         var dir = TestDirs.New();
         const string book = """
             page 所見
-              ```md
               ## 何が起きたか
 
               **太字** と *斜体* と `コード` と [リンク](https://example.com) と \*そのまま\*。
@@ -338,7 +335,6 @@ public class ExportTests
                 - 中の **項目**
               1. 番号
               > 引用
-              ```
             """;
         var target = Path.Combine(dir, "book.xlsx");
         XlsxExport.Write(new Workbook(book, dir), target);

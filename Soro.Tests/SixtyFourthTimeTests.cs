@@ -59,7 +59,7 @@ public class SixtyFourthTimeTests
     {
         var dir = Dir(("app.log", Log));
         var wb = new Workbook(Table + "value 割合 = count(全体 where 内容 = \"fail\") / count(全体) in %\n"
-            + "page p\n  ```md\n  {{ count(全体 where 内容 = \"fail\") / count(全体) in % }}\n  ```\n", dir);
+            + "page p\n  {{ count(全体 where 内容 = \"fail\") / count(全体) in % }}\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("50%", wb.Embed("{{ 割合 }}"));
         Assert.Contains("50%", wb.Embed("{{ count(全体 where 内容 = \"fail\") / count(全体) in % }}"));
@@ -73,8 +73,8 @@ public class SixtyFourthTimeTests
         var dir = Dir(("app.log", Log));
         string book = Table + "mark 最初 = first(全体 where 内容 = \"fail\")\n"
             + "pivot 日別 from 全体\n  rows 日 = 時刻.date, 内容\n  col 件数 = count()\n  col 最後 = max(時刻)\n"
-            + "page p\n  ```md\n  {{ 日別[最初.時刻.date, \"fail\"].件数 }} 行\n\n  最後は {{ 日別[最初.時刻.date, \"fail\"].最後 }}、{{ 日別[最初.時刻.date, \"fail\"].件数 }}\n"
-            + "  {{ 日別[2026-11-18, \"ok\"].件数 }} {{ 日別[2026-11-18, \"ok\"].件数 }} {{ 日別[2026-11-18, \"ok\"].件数 }}\n  ```\n";
+            + "page p\n  {{ 日別[最初.時刻.date, \"fail\"].件数 }} 行\n\n  最後は {{ 日別[最初.時刻.date, \"fail\"].最後 }}、{{ 日別[最初.時刻.date, \"fail\"].件数 }}\n"
+            + "  {{ 日別[2026-11-18, \"ok\"].件数 }} {{ 日別[2026-11-18, \"ok\"].件数 }} {{ 日別[2026-11-18, \"ok\"].件数 }}\n";
         var wb = new Workbook(book, dir);
         var told = Assert.Single(wb.Diagnostics, d => d.Code == "SR287");
         Assert.Contains("`日別[最初.時刻.date, \"fail\"]` is written out 3 times", told.Message);
@@ -84,7 +84,7 @@ public class SixtyFourthTimeTests
         Assert.Contains("'失敗の日' is that row", Assert.Single(named.Diagnostics, d => d.Code == "SR287").Message);
         // (Two on one line, a sentence's from and to: not told.)
         var once = new Workbook(Table + "pivot 日別 from 全体\n  rows 日 = 時刻.date\n  col 最初 = min(時刻)\n  col 最後 = max(時刻)\n"
-            + "mark m = first(全体)\npage p\n  ```md\n  {{ 日別[m.時刻.date].最初 }} から {{ 日別[m.時刻.date].最後 }}\n  ```\n", dir);
+            + "mark m = first(全体)\npage p\n  {{ 日別[m.時刻.date].最初 }} から {{ 日別[m.時刻.date].最後 }}\n", dir);
         Assert.DoesNotContain(once.Diagnostics, d => d.Code == "SR287");
     }
 

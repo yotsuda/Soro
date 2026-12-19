@@ -65,7 +65,7 @@ public class SixtiethTimeTests
     [Fact]
     public void The_rows_of_a_mark_show_what_their_table_shows_and_a_page_that_lists_them_again_is_told()
     {
-        const string page = "page 所見\n  ```md\n  {{ app show 時刻, 内容 where 内容 has \"response 429\" and 重さ = \"Warn\" }}\n  ```\n";
+        const string page = "page 所見\n  {{ app show 時刻, 内容 where 内容 has \"response 429\" and 重さ = \"Warn\" }}\n";
         var wb = Calc(Log(), page + App + "mark 過多 = app where 内容 has \"response 429\" and 重さ = \"Warn\"\ntable 遅い from app\n  where 過多か\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string listed = wb.Embed("{{ 過多 }}");
@@ -77,10 +77,10 @@ public class SixtiethTimeTests
         Assert.Equal("3", wb.Embed("{{ count(過多 where 過多か) }}").Trim());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("`app where 内容 has \"response 429\" and 重さ = \"Warn\"` is written out 2 times", said.Message);
-        Assert.Contains("'過多' (line 11) is those rows", said.Message);
+        Assert.Contains("'過多' (line 9) is those rows", said.Message);
         Assert.Contains("in a page `{{ 過多 show A, B }}`", said.Message);
         // Listed by the mark's name: nothing to tell.
-        var named = Calc(Log(), "page 所見\n  ```md\n  {{ 過多 show 時刻, 内容 }}\n  ```\n" + App + "mark 過多 = app where 内容 has \"response 429\" and 重さ = \"Warn\"\n");
+        var named = Calc(Log(), "page 所見\n  {{ 過多 show 時刻, 内容 }}\n" + App + "mark 過多 = app where 内容 has \"response 429\" and 重さ = \"Warn\"\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
     }
 

@@ -1124,7 +1124,7 @@
             item.addEventListener('click', () => reveal(s.line));
             list.append(item);
         }
-        // The book's own texts (```md at the margin): what it is about, over every table.
+        // The book's own texts (md at the margin): what it is about, over every table.
         // (Given only what changed of it, the text standing where it is: see same.)
         // (A line with nothing on it is not drawn: a book of no title, no checks, no data file and no value had an empty line
         // over its text.)
@@ -1141,7 +1141,7 @@
         slideHead(headGone);
     }
 
-    // ---- the texts of a book (```md): Markdown, made into HTML by the extension ----
+    // ---- the texts of a book (md): Markdown, made into HTML by the extension ----
 
     // What a text may be made of. The HTML comes from VS Code's own Markdown, but the text is anyone's: what is not a
     // part of plain Markdown (a script, a frame, a form, a picture from elsewhere, a handler on an element) is taken out.
@@ -1239,7 +1239,7 @@
     // clicked, to the line of the book it is written on; a link in it is opened by VS Code (outside this page).
     // VS Code's Markdown marks each block by its line in what it was given (data-line, from 0): the text with what it
     // quotes put in, when it quotes something, whose lines the server tells the text's lines of (shownLines; -1: the
-    // warning over a book calculated on part of its files, of no line). The text's first line is under its fence.
+    // warning over a book calculated on part of its files, of no line). The text's first line is under its md line.
     function textsOf(texts) {
         const box = el('div', 'texts');
         for (const text of texts) {
@@ -1540,7 +1540,7 @@
                 const p = one.page;
                 const tab = el('button', 'tab page' + (p.name === table ? ' on' : ''));
                 tab.append(markOf(TAB_MARKS.page), el('span', 'name', p.name));
-                tab.title = ['page', p.note].filter(Boolean).join(' · ');
+                tab.title = 'page';
                 tab.dataset.name = p.name;
                 tab.addEventListener('click', () => { if (p.name !== table) usePage(p); });
                 tab.addEventListener('dblclick', () => reveal(p.line));

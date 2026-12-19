@@ -74,8 +74,8 @@ public class WhatCannotBeReadTests
     [Fact]
     public void A_text_is_SR112()
     {
-        Assert.Equal("SR112", Error("```md\nopen\n").Code);
-        Assert.Equal("SR112", Error("book b\n  ```md\n  words\n  ```\n").Code);
+        Assert.Equal("SR112", Error("md\n").Code);
+        Assert.Equal("SR112", Error("book b\n  md\n    words\n").Code);
     }
 
     [Fact]

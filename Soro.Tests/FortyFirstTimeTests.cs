@@ -138,7 +138,7 @@ public class FortyFirstTimeTests
     [Fact]
     public void A_length_of_time_typed_in_a_page_is_said()
     {
-        static List<Diagnostic> Typed(string line, string code = "SR270") => [.. Calc($"page 所見\n  ```md\n  {line}\n  ```\n").Diagnostics.Where(d => d.Code == code)];
+        static List<Diagnostic> Typed(string line, string code = "SR270") => [.. Calc($"page 所見\n  {line}\n").Diagnostics.Where(d => d.Code == code)];
         var said = Assert.Single(Typed("Studio を開いた 21 秒後に起動し、約 5 分止まり、約40秒ごとに書く。19s 後、2 hours。"));
         Assert.Equal(Severity.Info, said.Severity);
         Assert.StartsWith("5 lengths of time are typed in the page '所見'", said.Message);

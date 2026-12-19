@@ -65,7 +65,7 @@ public static partial class BookWriter
             if (Depth(lines[i]) == 0 || !lines[i].TrimStart().StartsWith(heading, StringComparison.Ordinal)) continue;
             if (found != null) return null;
             int depth = Depth(lines[i]), end = at + lines[i].Length + 1;
-            for (int j = i + 1, to = end; j < lines.Length && !(Depth(lines[j]) is > 0 and var next && next <= depth) && !lines[j].TrimStart().StartsWith("```", StringComparison.Ordinal); to += lines[j].Length + 1, j++)
+            for (int j = i + 1, to = end; j < lines.Length && !(Depth(lines[j]) is > 0 and var next && next <= depth); to += lines[j].Length + 1, j++)
                 if (lines[j].Trim().Length > 0) end = to + lines[j].Length + 1;
             found = (at, Math.Min(end, page.At + page.Length) - at);
         }

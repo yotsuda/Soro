@@ -36,7 +36,7 @@ public class FortyNinthTimeTests
             + "check \"前も空\" not any(app where 失敗 and 重さ = \"WARN\" before 最初)\n"
             + "check \"中身あり\" count(app where 発信 = \"js\" after 停止後) = 0\n"
             + "warn \"別の印\" count(app where 発信 = \"svc\" after 再開) = 0\n"
-            + "page p\n  ```md\n  ない {{ check count(app where 発信 = \"svc\" after 停止後) = 0 }}\n  ```\n");
+            + "page p\n  ない {{ check count(app where 発信 = \"svc\" after 停止後) = 0 }}\n");
         var said = wb.Diagnostics.Where(d => d.Code == "SR275").Select(d => d.Message).ToList();
         Assert.Equal(2, said.Count);
         Assert.Contains("check \"空\"", said[0]);
@@ -53,10 +53,10 @@ public class FortyNinthTimeTests
     [Fact]
     public void How_many_a_sentence_says_it_lists_is_held_against_the_list_under_it()
     {
-        var wb = Calc("page p\n  ```md\n  続いているのは次の 2 つ。\n\n  - a\n  - b\n    - その下\n  - c\n\n  次の 2 点:\n\n  1. x\n  2. y\n\n  どちらも 2 つとも同じ。\n  ```\n");
+        var wb = Calc("page p\n  続いているのは次の 2 つ。\n\n  - a\n  - b\n    - その下\n  - c\n\n  次の 2 点:\n\n  1. x\n  2. y\n\n  どちらも 2 つとも同じ。\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR276");
         Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("says `2 つ` (line 6) over a list of 3", said.Message);
+        Assert.Contains("says `2 つ` (line 5) over a list of 3", said.Message);
     }
 
     [Fact]

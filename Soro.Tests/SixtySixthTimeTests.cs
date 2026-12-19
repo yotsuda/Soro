@@ -29,7 +29,7 @@ public class SixtySixthTimeTests
         var wb = new Workbook(Table + "mark 最初 = first(t where 内容 has \"fail\")\n"
             + "value 後 = count(t where 内容 has \"fail\" after 最初 within 30min)\n"
             + "value 前 = count(t where 内容 = \"ok\" before 最初)\n"
-            + "page p\n  ```md\n  {{ check count(t where 内容 has \"fail\" after 最初 within 30min) = 2 }}\n  ```\n", dir);
+            + "page p\n  {{ check count(t where 内容 has \"fail\" after 最初 within 30min) = 2 }}\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (The two lines of 08:15:58 besides the mark itself: neither before it nor after it.)
         var told = wb.Diagnostics.Where(d => d.Code == "SR289").ToList();

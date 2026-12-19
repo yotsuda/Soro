@@ -32,9 +32,7 @@ public class DigitsTests
         sig g 4
 
         page p
-          ```md
           g = {{ g }}、g = {{ g ± gの誤差 }}、比 = {{ 0.5 ± 0.0123 }}、零 = {{ 2.50 ± 0 }}
-          ```
         """;
 
     static Workbook Wb() => new(Book, TestDirs.New());
@@ -88,7 +86,7 @@ public class DigitsTests
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR274" && d.Message.Contains("the book has no value 'h'"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("how 'T' is shown is said once"));
         Assert.Contains(new Workbook("value a = 1\nsig a 0\n", TestDirs.New()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("N from 1 to 15"));
-        var units = new Workbook("value a = 1m\nvalue b = 1s\n\npage p\n  ```md\n  {{ a ± b }}\n  ```\n", TestDirs.New());
+        var units = new Workbook("value a = 1m\nvalue b = 1s\n\npage p\n  {{ a ± b }}\n", TestDirs.New());
         Assert.Contains("⚠", units.Embed(units.Decl.Pages[0].Texts[0].Text));
     }
 }

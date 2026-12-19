@@ -84,7 +84,7 @@ public class FiftiethTimeTests
     [Fact]
     public void A_sentence_that_says_none_and_then_quotes_the_nought_is_told()
     {
-        var wb = Calc("page 所見\n  ```md\n  エラーの後には 1 回も出ていない {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n\n  致命的な行は {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n  ```\n");
+        var wb = Calc("page 所見\n  エラーの後には 1 回も出ていない {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n\n  致命的な行は {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR277");
         Assert.Contains("says `いない` and then the number of a claim that it is 0", said.Message);
         Assert.Equal(Severity.Info, said.Severity);
@@ -96,14 +96,14 @@ public class FiftiethTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), Log, new UTF8Encoding(false));
         var path = Path.Combine(dir, "b.soro");
-        const string page = "page 所見\n  ```md\n  # 分析\n\n  ## 1. 版（「全角」と \"quotes\"）\n\n  古い文。\n\n  ### 細目\n\n  細かいこと。\n\n  ## 2. 例外\n\n  {{ count(app) }} 行。\n  ```\n\n";
+        const string page = "page 所見\n  # 分析\n\n  ## 1. 版（「全角」と \"quotes\"）\n\n  古い文。\n\n  ### 細目\n\n  細かいこと。\n\n  ## 2. 例外\n\n  {{ count(app) }} 行。\n\n";
         Assert.True(BookWriter.Propose(path, page + Book, null).Written);
         var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "## 1. 版\n\n新しい文: {{ count(app where changed(版 by 発信)) }} 回。", Block: "page 所見 ## 1.")]);
         Assert.True(written, message);
         Assert.Equal(page.Replace("  ## 1. 版（「全角」と \"quotes\"）\n\n  古い文。\n\n  ### 細目\n\n  細かいこと。\n", "  ## 1. 版\n\n  新しい文: {{ count(app where changed(版 by 発信)) }} 回。\n") + Book, File.ReadAllText(path).Replace("\r\n", "\n"));
         // (The last section ends where the page's text does. A heading that is not there, or is there twice, is said.)
         Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "## 2. 例外\n\nなし。", Block: "page 所見 ## 2.")]).Written);
-        Assert.Contains("  ## 2. 例外\n\n  なし。\n  ```\n", File.ReadAllText(path).Replace("\r\n", "\n"));
+        Assert.Contains("  ## 2. 例外\n\n  なし。\n\n", File.ReadAllText(path).Replace("\r\n", "\n"));
         Assert.Contains("a section of a page, `page 所見 ## 2.`", BookWriter.Propose(path, null, [new TextEdit("", "x", Block: "page 所見 ## 9.")]).Message);
         Assert.Contains("or more than one does", BookWriter.Propose(path, null, [new TextEdit("", "x", Block: "page 所見 ##")]).Message);
     }

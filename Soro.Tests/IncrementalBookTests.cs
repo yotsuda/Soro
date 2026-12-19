@@ -1171,7 +1171,7 @@ public class IncrementalBookTests
         Assert.Contains(before.Units.Keys.OfType<ChunkKey>(), k => k.What is ("where", "taxed > 3300円"));
 
         // The book's text changed elsewhere (a page): the marked rows are those of the version before.
-        string paged = book + "\n\npage notes\n  ```md\n  a word\n  ```\n";
+        string paged = book + "\n\npage notes\n  a word\n";
         var same = desk.Calculate(paged);
         Assert.Same(marked, same.MarkedRows(same.FindTable("items")!));
         Assert.True(same.IsMarked(same.FindTable("items")!, 2901));
@@ -1209,7 +1209,7 @@ public class IncrementalBookTests
         Assert.Contains(before.Units.Keys, k => k is LeafKey { Kind: "looked" });
 
         // A page written: the rows of the look are those of the version before.
-        string paged = Book + "\n\npage notes\n  ```md\n  a word\n  ```\n";
+        string paged = Book + "\n\npage notes\n  a word\n";
         var same = desk.Calculate(paged);
         Assert.Same(looked.RowMap, Look(same).RowMap);
         // Another look of the same table is one of its own.
@@ -1395,7 +1395,7 @@ public class IncrementalBookTests
         Assert.Equal(7, chart.Series.Count);
         Assert.Contains(before.Units.Keys, k => k is LeafKey { Kind: "chart" });
 
-        string paged = book + "\n\npage notes\n  ```md\n  a word\n  ```\n";
+        string paged = book + "\n\npage notes\n  a word\n";
         var same = desk.Calculate(paged);
         Assert.Same(chart, same.Charts.Single(c => c.Name == "byQty"));
         Assert.Same(before.Views.Single(), same.Views.Single());

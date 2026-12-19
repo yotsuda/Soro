@@ -72,7 +72,6 @@ public class ToolTests
               y price
 
             page 所見
-              ```md
               ## 値段
 
               合わせて **{{ sum(items.price) }}**、{{ check count(items) = 2 show "件" }}。
@@ -82,7 +81,6 @@ public class ToolTests
               {{ 値段 }}
 
               {{ sum(items.nothing) }}
-              ```
             """), ("items.csv", ItemsCsv));
         string book = Path.Combine(dir, "book.soro");
         string said = BookTools.ExportTab(book, "所見", null, false);

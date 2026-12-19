@@ -28,15 +28,14 @@ public class EditsOfEachKindTests
     const string Book = """
         book Items
 
-        ```md
-        **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all, the dearest {{ max(items.price) }}.
+        md
+          **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all, the dearest {{ max(items.price) }}.
 
-        {{ picked show id, price }}
+          {{ picked show id, price }}
 
-        {{ items }}
+          {{ items }}
 
-        {{ check sum(byMonth.total) = sum(items.amount) }} and {{ check prices }}
-        ```
+          {{ check sum(byMonth.total) = sum(items.amount) }} and {{ check prices }}
 
         value rate = 10%
         value floor = 100
@@ -417,8 +416,8 @@ public class EditsOfEachKindTests
             .Book("table picked from items", "table chosen from items").Says("SR212")   // a quote and a check still name `picked`
             .Book("table chosen from items", "table picked from items").Clean()
             .Book("chart trend from byMonth\n  kind line\n  y total\n", "")
-            .Book("check count(picked.id)", "page More\n  ```md\n  {{ byKind }}\n\n  {{ trend }}\n  ```\n\ncheck count(picked.id)")
-            .Book("check sum(byMonth.total)", "chart trend from byMonth\n  kind bar\n  y total\n\ncheck sum(byMonth.total)")
+            .Book("check count(picked.id)", "page More\n  {{ byKind }}\n\n  {{ trend }}\n\ncheck count(picked.id)")
+            .Book("\ncheck sum(byMonth.total)", "\nchart trend from byMonth\n  kind bar\n  y total\n\ncheck sum(byMonth.total)")
             .Book("table kinds\n", "table sorts\n").Book("table sorts\n", "table kinds\n").Clean()
             .Back();
 
@@ -451,8 +450,8 @@ public class EditsOfEachKindTests
             .Book("col amount = price * (", "col amount = price * qty").Clean()
             .Book("table picked from items", "tabel picked from items")
             .Book("tabel picked from items", "table picked from items").Clean()
-            .Book("value rate = 10%", "```md\nvalue rate = 10%")                         // a text not closed takes all that follows
-            .Book("```md\nvalue rate = 10%", "value rate = 10%").Clean()
+            .Book("value rate = 10%", "md\n  value rate = 10%")                          // a line taken into a text: the value is gone
+            .Book("md\n  value rate = 10%", "value rate = 10%").Clean()
             .Book("  rows month\n", "")                                                  // a pivot of no rows
             .Back();
 
@@ -599,11 +598,10 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_table_of_no_rows_that_has_rows_again(string how) =>
         new Edited(how, """
-            ```md
-            {{ kept show kind, count() by kind }}
+            md
+              {{ kept show kind, count() by kind }}
 
-            {{ kept show id, price around 2027-01-02 10:00:00 within 1d }}
-            ```
+              {{ kept show id, price around 2027-01-02 10:00:00 within 1d }}
 
             table kept from few.csv
               key id
@@ -748,11 +746,10 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Rows_of_JSON_and_a_log_that_grow_and_are_written_anew(string how) =>
         new Edited(how, """
-            ```md
-            {{ count(web.status) }} requests, {{ count(app.level where level = "ERROR") }} errors; the slowest {{ max(web.ms) }}.
+            md
+              {{ count(web.status) }} requests, {{ count(app.level where level = "ERROR") }} errors; the slowest {{ max(web.ms) }}.
 
-            {{ app where level = "ERROR" }}
-            ```
+              {{ app where level = "ERROR" }}
 
             table web from web.jsonl
               col slow = ms > 100
@@ -866,13 +863,12 @@ public class EditsOfEachKindTests
         new Edited(how, """
             times "MM-dd HH:mm"
 
-            ```md
-            From {{ min(app.time) }}, for {{ max(app.time) - min(app.time) }}; the longest job took {{ max(jobs.took) }}.
+            md
+              From {{ min(app.time) }}, for {{ max(app.time) - min(app.time) }}; the longest job took {{ max(jobs.took) }}.
 
-            {{ app show time, message where level = "ERROR" }}
+              {{ app show time, message where level = "ERROR" }}
 
-            {{ jobs }}
-            ```
+              {{ jobs }}
 
             table app from app.log
               format "{time:datetime} [{level}] {job} {message}"

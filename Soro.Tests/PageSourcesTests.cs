@@ -22,7 +22,6 @@ public class PageSourcesTests
         check 全部ある "受注がある" count(受注) > 0
 
         page 報告
-          ```md
           税込の合計は {{ 合計 }}、1 件あたり {{ 平均 }}。合計は前と同じ {{ 合計 }}。
           受注はある{{ check 全部ある }}。
 
@@ -33,7 +32,6 @@ public class PageSourcesTests
           {{ 無い名前 }}
 
           `{{ 合計 }}` は書き方の例。
-          ```
         """;
 
     static (Workbook Book, string Dir) Make()
@@ -92,11 +90,9 @@ public class PageSourcesTests
               fit 検量線
 
             page 報告
-              ```md
               直線は {{ 検量線 }}。
 
               {{ 図 }}
-              ```
             """, dir);
         var page = CsvExport.Page(wb, wb.Decl.Pages[0], sources: true);
         var lines = page.Split('\n');

@@ -47,7 +47,7 @@ public class FiftyNinthTimeTests
         Assert.Contains("`any(app where 発信 = \"Svc\" after this.開始 within 1min)` (the column '直後' of '起動') holds wherever those rows of 'app' were being written at all: they come 30s apart as a rule", said.Message);
         Assert.Equal(Telling.Less, wb.Checks[0].Tells);
         // In a page, of the claim there; and of a check under the table, of each of its rows.
-        var page = Calc(Beats(), App + Starts + weak + "page 所見\n  ```md\n  上がる {{ check all(起動, 直後) }}。\n  ```\n");
+        var page = Calc(Beats(), App + Starts + weak + "page 所見\n  上がる {{ check all(起動, 直後) }}。\n");
         Assert.Contains("上がる ✓?。", page.Embed("上がる {{ check all(起動, 直後) }}。"));
         Assert.Single(Calc(Beats(), App + Starts + weak + "  check 直後\n").Diagnostics, d => d.Code == "SR282");
         // A column of a column of it.
@@ -80,8 +80,8 @@ public class FiftyNinthTimeTests
         Assert.DoesNotContain(Calc(Beats(), App + "  col 免許なし = 内容 has \"no license\"\npivot 日別 from app\n  rows 日 = 時刻.date\n  col 無免許 = count(where 免許なし)\n").Diagnostics, d => d.Code == "SR283");
         // What finds a mark's row, and a page: `this` inside an aggregate of the condition is the row looked at.
         const string found = "内容 has \"license\" and count(app where 発信 = \"Svc\" at this.時刻) = 0";
-        var page = Calc(Beats(), App + $"mark 最初 = first(app where {found})\npage 所見\n  ```md\n  {{{{ count(app where {found}) }}}} 回。\n  ```\n");
-        Assert.Contains("is written out 2 times (lines 4, 7)", Assert.Single(page.Diagnostics, d => d.Code == "SR283").Message);
+        var page = Calc(Beats(), App + $"mark 最初 = first(app where {found})\npage 所見\n  {{{{ count(app where {found}) }}}} 回。\n");
+        Assert.Contains("is written out 2 times (lines 4, 6)", Assert.Single(page.Diagnostics, d => d.Code == "SR283").Message);
         // Not of the columns of one pivot over the same rows, which are read and changed together; nor of a
         // condition that reads the row that asks, other rows for each.
         Assert.DoesNotContain(Calc(Beats(), App + "pivot 日別 from app\n  rows 日 = 時刻.date\n  col 数 = count(where 発信 = \"Svc\")\n  col 最後 = max(時刻 where 発信 = \"Svc\")\n").Diagnostics, d => d.Code == "SR283");
@@ -152,7 +152,7 @@ public class FiftyNinthTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), Beats(), new UTF8Encoding(false));
         string path = Path.Combine(dir, "book.soro");
-        Assert.True(BookWriter.Propose(path, "page 所見\n  ```md\n  起動: {{ 起動 }}\n\n  終わり。\n  ```\n" + App + Starts, null).Written);
+        Assert.True(BookWriter.Propose(path, "page 所見\n  起動: {{ 起動 }}\n\n  終わり。\n" + App + Starts, null).Written);
         var (written, message) = BookWriter.Propose(path, null, [new TextEdit("  col 開始 = min(時刻)", "  col 開始 = min(時刻)\n  col 終了 = max(時刻)")], brief: true);
         Assert.True(written, message);
         Assert.DoesNotContain("lines were taken out", message);

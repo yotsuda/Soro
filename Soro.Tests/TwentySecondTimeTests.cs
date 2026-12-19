@@ -188,7 +188,7 @@ public class TwentySecondTimeTests
         string wide = string.Join(",", Enumerable.Range(1, 14).Select(i => $"c{i}")) + "\n" + string.Join(",", Enumerable.Range(1, 14)) + "\n";
         var dir = Dir(("Robot.log", Robot), ("wide.csv", wide));
         string path = Path.Combine(dir, "book.soro");
-        var first = BookWriter.Propose(path, "table robot from Robot.log\n" + Format + "table w from wide.csv\npivot p from robot\n  rows 発信\n  col n = count()\npage 所見\n  ```md\n  {{ count(robot) }} rows\n  ```\n", null);
+        var first = BookWriter.Propose(path, "table robot from Robot.log\n" + Format + "table w from wide.csv\npivot p from robot\n  rows 発信\n  col n = count()\npage 所見\n  {{ count(robot) }} rows\n", null);
         Assert.True(first.Written, first.Message);
         // (Three rows of twenty-three columns side by side are read by nobody.)
         Assert.Contains("table w: 1 rows from wide.csv\n  columns: c1, c2,", first.Message.Replace("\r\n", "\n"));

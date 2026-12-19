@@ -329,15 +329,15 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   A column in a list says what it holds (`円, e.g. 1,200 円`); after a column and `=`, the values
   it holds are offered (`where kind = ` → `"tool"`, `"server"`); where a new name is typed, a line
   to fill in (`name = sum(amount)`); inside the brackets of a function, what it is given.
-- **Texts in Markdown**: between a line ```` ```md ```` and a line ```` ``` ````, at the margin for the book or indented
+- **Texts in Markdown**: a line `md` and the Markdown indented under it, at the margin for the book or indented
   under a table, a pivot, a view or a chart for that one. The preview shows the book's over every table, and a
   table's over it (headings, lists, tables, code, links; no pictures). A click on a text leads to where it is written.
 - **A text quotes the book**: `{{ sum(orders.amount) }}` in a text is the value, `{{ orders where amount > 1000USD }}` (or, of its columns, `{{ orders show id, amount where amount > 1000USD }}`)
   those rows as a table (twenty at most, and how many more there are). The numbers in the words follow the data.
-- **A page** (`page NAME`) is a tab of text alone: with what it quotes, a report of the book. The tabs of a preview
+- **A page** (`page NAME`, the Markdown indented under it) is a tab of text alone: with what it quotes, a report of the book. The tabs of a preview
   stand in the order they are written in the book.
-- **A fence in a text**: a text opened with four backticks (```` ````md ````) holds fences of three: a block of code,
-  and, where Lily# is installed, a score (```` ```lily# ````), drawn by Lily# as it draws one in any Markdown.
+- **A fence in a text**: a text holds Markdown's own fences: a block of code, and, where Lily# is installed, a
+  score (```` ```lily# ````), drawn by Lily# as it draws one in any Markdown.
 - **A click in the preview leads to the book**: on a cell or a column's name, the text goes to the
   line that says the column; on the total row, to its `total` line. A double click goes to where
   the cell itself is written (its field of the CSV file, or its formula).

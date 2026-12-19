@@ -95,7 +95,7 @@ public class TwentyThirdTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), Log, new UTF8Encoding(false));
         var path = Path.Combine(dir, "b.soro");
-        const string page = "page 所見\n  ```md\n  Jobs: {{ count(ジョブ) }}.\n\n  Old line.\n  ```\npage 別\n  ```md\n  Untouched.\n  ```\n";
+        const string page = "page 所見\n  Jobs: {{ count(ジョブ) }}.\n\n  Old line.\npage 別\n  Untouched.\n";
         var first = BookWriter.Propose(path, Book + page, null);
         Assert.True(first.Written, first.Message);
         Assert.Contains("pair ジョブ", first.Message);

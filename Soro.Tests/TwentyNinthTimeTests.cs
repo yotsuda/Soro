@@ -117,7 +117,7 @@ public class TwentyNinthTimeTests
         var dir = Logs(new UTF8Encoding(false));
         string path = Path.Combine(dir, "b.soro");
         Assert.True(BookWriter.Propose(path, "mark 初 = first(節)\n\n" + Book, null).Written);
-        Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "page 所見\n  ```md\n  {{ count(節) }} sections.\n  ```")]).Written);
+        Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "page 所見\n  {{ count(節) }} sections.")]).Written);
         var text = File.ReadAllText(path).Replace("\r\n", "\n");
         Assert.True(text.IndexOf("page 所見", StringComparison.Ordinal) < text.IndexOf("table 節", StringComparison.Ordinal));
         Assert.True(text.IndexOf("mark 初", StringComparison.Ordinal) < text.IndexOf("page 所見", StringComparison.Ordinal));

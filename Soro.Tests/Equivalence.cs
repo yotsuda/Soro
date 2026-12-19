@@ -79,14 +79,14 @@ static class Equivalence
 
         yield return ("a comment at the end", text + "\n// probe\n");
         yield return ("a comment at the top", "// probe\n" + text);
-        int second = Array.FindIndex(lines, 1, l => l.Length > 0 && !char.IsWhiteSpace(l[0]) && !l.StartsWith("//") && !l.StartsWith("```"));
+        int second = Array.FindIndex(lines, 1, l => l.Length > 0 && !char.IsWhiteSpace(l[0]) && !l.StartsWith("//"));
         if (second > 0) yield return ("an empty line before the second block", With(l => { l.Insert(second, ""); return l; }));
 
-        var fences = BookParser.Fences(lines);
-        if (fences.Count > 0 && fences[0].Close < lines.Length && fences[0].Close > fences[0].Open + 1)
+        var texts = BookParser.Texts(lines);
+        if (texts.Count > 0 && texts[0].Last > texts[0].Open)
         {
-            var (open, _) = fences[0];
-            string indent = lines[open][..(lines[open].Length - lines[open].TrimStart().Length)];
+            var (open, _) = texts[0];
+            string indent = lines[open][..(lines[open].Length - lines[open].TrimStart().Length)] + "  ";
             yield return ("a word in a text", With(l => { l[open + 1] += " probe"; return l; }));
             yield return ("a line in a text", With(l => { l.Insert(open + 1, indent + "a new line"); return l; }));
         }

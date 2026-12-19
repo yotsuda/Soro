@@ -228,17 +228,17 @@ public class LspTests
     public async Task What_a_text_of_a_book_asks_and_is_not_answered_is_told_on_its_line_once_the_preview_is_made()
     {
         // (What a text quotes is worked out when the preview puts the text together: after the findings of the book.)
-        var (rpc, client, uri, _) = await Open(Book + "\npage p\n  ```md\n  {{ sum(items.nothing) }}\n  ```\n");
+        var (rpc, client, uri, _) = await Open(Book + "\npage p\n  {{ sum(items.nothing) }}\n");
         Assert.Equal(["SR401"], Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()));
         var page = Take(client.Previews).GetProperty("book");
         Assert.Contains(page.GetProperty("findings").EnumerateArray(), f => f.GetProperty("code").GetString() == "SR257");
         var again = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().ToList();
         Assert.Equal(["SR401", "SR257"], again.Select(d => d.GetProperty("code").GetString()));
-        Assert.Equal(8, again[1].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(7, again[1].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
         Assert.Equal(2, again[1].GetProperty("severity").GetInt32());
         Assert.Contains("{{ sum(items.nothing) }}: error SR201", again[1].GetProperty("message").GetString());
         // A text that is answered: the findings are told once.
-        var (_, plain, _, _) = await Open(Book + "\npage p\n  ```md\n  {{ sum(items.price) }}\n  ```\n");
+        var (_, plain, _, _) = await Open(Book + "\npage p\n  {{ sum(items.price) }}\n");
         Take(plain.Diagnostics);
         Take(plain.Previews);
         Assert.False(plain.Diagnostics.TryTake(out _, TimeSpan.FromMilliseconds(300)));
@@ -1487,9 +1487,9 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "format", "pattern", "widths", "each", "names", "range", "note", "```md"], words);
+        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "format", "pattern", "widths", "each", "names", "range", "note", "md"], words);
         // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
-        static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Append("```md").Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
+        static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
         AsTheFindingSays(BookParser.TableWords, words);
         AsTheFindingSays(BookParser.PivotWords, (await At("  ro")).Labels);
         AsTheFindingSays(BookParser.MarginWords, (await At("ta")).Labels);
@@ -1507,7 +1507,7 @@ public class LspTests
         Assert.StartsWith("円", string.Join(" ", (await At("  col price : 円")).Labels));
 
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
-        Assert.Equal(["rows", "across", "cell", "col", "total", "where", "sort", "top", "mask", "places", "sig", "check", "warn", "show", "hide", "note", "```md"], (await At("  ro")).Labels);
+        Assert.Equal(["rows", "across", "cell", "col", "total", "where", "sort", "top", "mask", "places", "sig", "check", "warn", "show", "hide", "note", "md"], (await At("  ro")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
         Assert.Equal(["name = sum(price)", "name = sum(twice)", "name = count()"], (await At("  col ", 1)).Labels);
         // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)
@@ -1515,18 +1515,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "```md"], (await At("ta")).Labels);
-        // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
-        // of what was typed. (The backtick itself asks for the list: the reader need not.)
-        foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })
-        {
-            var (other, _, otherUri, _) = await Open("table items from items.csv\n  col price : 円\n" + typed);
-            var fence = (await other.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri = otherUri }, position = new { line = 2, character = typed.Length } })).EnumerateArray().Single();
-            other.Dispose();
-            Assert.Equal("```md", fence.GetProperty("label").GetString());
-            Assert.StartsWith("```md\n", fence.GetProperty("textEdit").GetProperty("newText").GetString());   // (its text begun: a heading, and a line that quotes the book)
-            Assert.Equal((start, typed.Length), (fence.GetProperty("textEdit").GetProperty("range").GetProperty("start").GetProperty("character").GetInt32(), fence.GetProperty("textEdit").GetProperty("range").GetProperty("end").GetProperty("character").GetInt32()));
-        }
+        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "md"], (await At("ta")).Labels);
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);
@@ -1645,7 +1634,7 @@ public class LspTests
     [Fact]
     public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
     {
-        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n\nchart 値段 from items\n  y price\n\npage 絵\n  ```md\n  {{ 値段 }}\n  ```\n");
+        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  上限は {{ limit }}。\n\nchart 値段 from items\n  y price\n\npage 絵\n  {{ 値段 }}\n");
         async Task<JsonElement> Export(string? tab) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab });
         // The tabs to choose from: the tables, then the pages.
         Assert.Equal(["items", "報告", "絵"], (await Export(null)).GetProperty("tabs").EnumerateArray().Select(t => t.GetString()));

@@ -297,7 +297,7 @@ public class FitTests
     [Fact]
     public void A_fit_is_told_as_its_line_where_the_book_is_read_and_quoted()
     {
-        var wb = Book(Points + "page 結果\n  ```md\n  線は {{ 線 }}、傾きは {{ 線.slope }}。\n  {{ check 線.r > 0.9 }}\n  ```\n");
+        var wb = Book(Points + "page 結果\n  線は {{ 線 }}、傾きは {{ 線.slope }}。\n  {{ check 線.r > 0.9 }}\n");
         Assert.Empty(wb.Diagnostics);
         string read = TextReport.Render(wb);
         Assert.Contains("fit 線 from 点: y = 1.9 s/m × x + 0 s (r = 0.9812, n = 4)", read);

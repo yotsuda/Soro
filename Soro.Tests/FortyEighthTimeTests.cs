@@ -111,7 +111,7 @@ public class FortyEighthTimeTests
     [Fact]
     public void A_claim_of_a_page_that_does_not_hold_says_where_the_first_row_is()
     {
-        var wb = Calc("page p\n  ```md\n  失敗はない {{ check count(app where 失敗) = 0 }}\n  ```\n");
+        var wb = Calc("page p\n  失敗はない {{ check count(app where 失敗) = 0 }}\n");
         Assert.Contains("✗", CsvExport.Page(wb, wb.Decl.Pages[0]));
         Assert.EndsWith("{{ check count(app where 失敗) = 0 }}: the first at app.log:5 (Connect timed out)", Assert.Single(wb.QuoteFindings(), d => d.Code == "SR264").Message);
     }

@@ -32,9 +32,7 @@ public class UseTests
             check total <= limit
 
             page about
-              ```md
               The common book.
-              ```
             """);
         Directory.CreateDirectory(Path.Combine(common, "sample"));
         File.WriteAllText(Path.Combine(common, "sample", "orders.csv"), "item,qty\napple,1\n");

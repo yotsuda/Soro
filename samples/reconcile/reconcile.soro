@@ -1,7 +1,6 @@
 book 請求と入金の突き合わせ（2026 年 11 月の請求）
 
 page 所見
-  ```md
   ## 請求 {{ count(請求) }} 件、{{ sum(請求.金額) }} に対する入金
 
   入金は {{ count(入金) }} 件、手数料を足して {{ sum(入金.受取) }}。
@@ -11,7 +10,6 @@ page 所見
 
   - 入金のない請求: {{ count(照合 where state = "only in 請求") }} 件、{{ sum(照合.金額 where state = "only in 請求") }}
   - 金額の合わない請求の差の合計: {{ sum(照合.差 where state = "differs" and differs has "金額") }}
-  ```
 
 table 請求 from "invoices.csv"
   key 請求番号

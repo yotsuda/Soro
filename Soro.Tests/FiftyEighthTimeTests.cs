@@ -79,7 +79,7 @@ public class FiftyEighthTimeTests
     {
         var wb = Calc(Starts.Replace(":00 [App] version", ":00.531 [App] version"),
             "times \"yyyy-MM-dd HH:mm:ss\"\ntable app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
-            + "page 所見\n  ```md\n  {{ app show 内容 around (app where 内容 starts \"version\").時刻 within 1s }}\n  ```\n");
+            + "page 所見\n  {{ app show 内容 around (app where 内容 starts \"version\").時刻 within 1s }}\n");
         string page = CsvExport.Page(wb, wb.Decl.Pages[0]);
         Assert.Contains("**2026-12-01 10:00:00**", page);
         Assert.DoesNotContain(".531", page);

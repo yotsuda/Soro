@@ -101,7 +101,7 @@ public class SixtyThirdTimeTests
         string head = "table logs from app.log\n" + Format + "  col 失敗 = 内容 = \"fail\"\n"
             + "mark 切断 = first(logs where 内容 = \"dropped\")\nmark 再接続 = first(logs where 内容 = \"back\")\n";
         var wb = new Workbook(head + "mark 連打 = logs where 失敗 during 切断 to 再接続\n\nvalue a = 1\n\nvalue 最初 = first(logs where 失敗 during 切断 to 再接続).時刻\n\n"
-            + "page p\n  ```md\n  {{ count(logs where 失敗 during 切断 to 再接続) }}\n  ```\n", dir);
+            + "page p\n  {{ count(logs where 失敗 during 切断 to 再接続) }}\n", dir);
         var told = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("'連打'", told.Message);
         // Of the row that asks, `after 時刻`, other rows for each row: the condition is what stands before it, a column.

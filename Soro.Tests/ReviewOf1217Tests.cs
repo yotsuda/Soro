@@ -124,7 +124,7 @@ public class ReviewOf1217Tests
             + "check \"列ごし\" all(稼働, アプリ失敗 = 0)\n"
             + "check \"ある\" count(svc where 重さ = \"Fatal\") = 0\n"
             + "check \"全部\" count(全体 where 内容 has \"x\") = 0\n"
-            + "page 所見\n  ```md\n  {{ check count(svc where 重さ = \"Fatal\") + count(app where 失敗) = 0 }} {{ check count(全体 where 元 = \"app\") = 0 }} {{ check count(svc where 重さ = \"Fatal\") = 0 }}\n  ```\n";
+            + "page 所見\n  {{ check count(svc where 重さ = \"Fatal\") + count(app where 失敗) = 0 }} {{ check count(全体 where 元 = \"app\") = 0 }} {{ check count(svc where 重さ = \"Fatal\") = 0 }}\n";
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity is Severity.Error or Severity.Warning);
         Telling Of(string label) => wb.Checks.Single(c => c.Decl.Label == label && c.Passed).Tells;

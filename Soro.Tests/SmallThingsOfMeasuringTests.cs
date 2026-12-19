@@ -31,11 +31,9 @@ public class SmallThingsOfMeasuringTests
         chart 二つ目 from t
 
         page 報告
-          ```md
           {{ 一つ目 }}
 
           {{ 二つ目 }}
-          ```
         """;
 
     [Fact]
@@ -165,7 +163,7 @@ public class SmallThingsOfMeasuringTests
     [Fact]
     public void A_claim_that_holds_is_written_out_without_its_mark()
     {
-        var wb = new Workbook("value a = 3\n\npage 報告\n  ```md\n  a is small {{ check a < 5 }} and it is {{ check a = 3 show }}; not {{ check a > 5 }}.\n  ```\n", TestDirs.New());
+        var wb = new Workbook("value a = 3\n\npage 報告\n  a is small {{ check a < 5 }} and it is {{ check a = 3 show }}; not {{ check a > 5 }}.\n", TestDirs.New());
         var page = wb.Decl.Pages[0];
         // (The preview keeps them.)
         Assert.Contains("✓", wb.Embed(page.Texts[0].Text));
@@ -180,7 +178,7 @@ public class SmallThingsOfMeasuringTests
     [Fact]
     public void The_claims_of_a_page_are_counted_when_no_page_was_asked_for()
     {
-        var wb = new Workbook("value a = 3\n\npage 報告\n  ```md\n  {{ check a < 5 }} {{ check a > 5 }}\n  ```\n", TestDirs.New());
+        var wb = new Workbook("value a = 3\n\npage 報告\n  {{ check a < 5 }} {{ check a > 5 }}\n", TestDirs.New());
         Assert.Equal((1, 2, 0, 0), wb.Claims());
     }
 
@@ -214,7 +212,7 @@ public class SmallThingsOfMeasuringTests
     [Fact]
     public void Numbers_typed_in_a_page_of_measurements_are_said_as_such_a_book_would_quote_them()
     {
-        var wb = new Workbook("value g = 9.7936m/s2\nvalue L = 0.5m\n\npage p\n  ```md\n  g は 9.80 m/s² で、糸は 0.5 m、{{ \"20 倍\" }} と 20 倍、差は 0.3 s。\n  ```\n", TestDirs.New());
+        var wb = new Workbook("value g = 9.7936m/s2\nvalue L = 0.5m\n\npage p\n  g は 9.80 m/s² で、糸は 0.5 m、{{ \"20 倍\" }} と 20 倍、差は 0.3 s。\n", TestDirs.New());
         var count = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
         var length = Assert.Single(wb.Diagnostics, d => d.Code == "SR270");
         var measure = Assert.Single(wb.Diagnostics, d => d.Code == "SR272");
@@ -224,19 +222,19 @@ public class SmallThingsOfMeasuringTests
         // (What it is said of, and how a number that is none of the data is left alone, in the sentence's letters.)
         Assert.Contains("Said of a number before a word that counts", count.Message);
         Assert.Contains("{{ \"20 倍\" }}", count.Message);
-        Assert.Contains("(line 6: `20 倍`)", count.Message);
+        Assert.Contains("(line 5: `20 倍`)", count.Message);
         Assert.Contains("`9.80 m/s²`, `0.5 m`", measure.Message);
         // (Quoted as a text, nothing is said of it, and it stands as written.)
         Assert.Contains("20 倍 と 20 倍", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
         // (A row named by its key, `70 cm の 2 回目`: not said. Another number in cm is.)
-        var keyed = new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n  ```md\n  70 cm の 2 回目は除いた。\n  ```\n", TestDirs.New());
+        var keyed = new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n  70 cm の 2 回目は除いた。\n", TestDirs.New());
         Assert.DoesNotContain(keyed.Diagnostics, d => d.Code == "SR272");
-        Assert.Contains(new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n\npage p\n  ```md\n  75 cm\n  ```\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
+        Assert.Contains(new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n\npage p\n  75 cm\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
         // (A book of no units: no SR272.)
-        Assert.DoesNotContain(new Workbook("value a = 3\n\npage p\n  ```md\n  0.5 m\n  ```\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
+        Assert.DoesNotContain(new Workbook("value a = 3\n\npage p\n  0.5 m\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
     }
 
-    const string Scenario = "value 除く = 1\nvalue g = if(除く = 1, 9.79, 9.87)\ncheck \"g は 9.8 に近い\" abs(g - 9.8) < 0.05\n\nscenario 外れ値も入れた場合\n  given 除く = 0\n\npage p\n  ```md\n  除かないと g = {{ g in 外れ値も入れた場合 }}、除くと {{ g }}。\n  ```\n";
+    const string Scenario = "value 除く = 1\nvalue g = if(除く = 1, 9.79, 9.87)\ncheck \"g は 9.8 に近い\" abs(g - 9.8) < 0.05\n\nscenario 外れ値も入れた場合\n  given 除く = 0\n\npage p\n  除かないと g = {{ g in 外れ値も入れた場合 }}、除くと {{ g }}。\n";
 
     [Fact]
     public void A_check_that_does_not_hold_in_a_scenario_is_said_as_that()
@@ -260,7 +258,7 @@ public class SmallThingsOfMeasuringTests
         var wb = new Workbook(Scenario, TestDirs.New());
         Assert.Equal("除かないと g = 9.87、除くと 9.79。", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
         // (`in` of a unit is as it was: no scenario of that name.)
-        var units = new Workbook("value 長さ = 150cm\n\npage p\n  ```md\n  {{ 長さ in m }}\n  ```\n", TestDirs.New());
+        var units = new Workbook("value 長さ = 150cm\n\npage p\n  {{ 長さ in m }}\n", TestDirs.New());
         Assert.Equal("1.5 m", units.Embed(units.Decl.Pages[0].Texts[0].Text));
         // A quote is a question: the same words asked of the book are answered of the scenario too (they were read as a
         // unit there, "Soro does not know how many 外れ値も入れた場合 that is". §11.293).
@@ -274,7 +272,7 @@ public class SmallThingsOfMeasuringTests
     [Fact]
     public void The_text_over_a_chart_and_a_view_is_read_back_and_what_it_cannot_answer_is_said()
     {
-        var wb = new Workbook("table t\n  key 月, 科目\n  col 額 : 円\n  - 2027-01, a, 10\n  - 2027-02, a, 20\n\nview 横 from t\n  across 月\n  show 額\n  ```md\n  月ごとに {{ count(t) }} 行\n  ```\n\nchart 図 from t\n  kind bar\n  y 額\n  ```md\n  合計 {{ sum(t.額) }}、{{ nosuch }}\n  ```\n", TestDirs.New());
+        var wb = new Workbook("table t\n  key 月, 科目\n  col 額 : 円\n  - 2027-01, a, 10\n  - 2027-02, a, 20\n\nview 横 from t\n  across 月\n  show 額\n  md\n    月ごとに {{ count(t) }} 行\n\nchart 図 from t\n  kind bar\n  y 額\n  md\n    合計 {{ sum(t.額) }}、{{ nosuch }}\n", TestDirs.New());
         var said = TextReport.Render(wb, 5).Replace("\r\n", "\n");
         Assert.Contains("  | 月ごとに 2 行", said);
         Assert.Contains("  | 合計 30 円", said);
@@ -322,7 +320,7 @@ public class SmallThingsOfMeasuringTests
     [Fact]
     public void A_table_a_page_quotes_has_headings_of_any_words_in_quotes()
     {
-        var wb = new Workbook("table t\n  key L\n  col L : m\n  col T2\n  - 0.2, 0.81\n  - 0.3, 1.21\n\npage p\n  ```md\n  {{ t show \"糸の長さ L / m\" = text(L, \"0.00\"), \"T² / s²\" = T2, L }}\n\n  {{ t show \"n\" = count() by L }}\n  ```\n", TestDirs.New());
+        var wb = new Workbook("table t\n  key L\n  col L : m\n  col T2\n  - 0.2, 0.81\n  - 0.3, 1.21\n\npage p\n  {{ t show \"糸の長さ L / m\" = text(L, \"0.00\"), \"T² / s²\" = T2, L }}\n\n  {{ t show \"n\" = count() by L }}\n", TestDirs.New());
         string page = CsvExport.Page(wb, wb.Decl.Pages[0]);
         Assert.Contains("| 糸の長さ L / m | T² / s² | L |", page);
         Assert.Contains("| 0.20 | 0.81 | 0.2 m |", page);

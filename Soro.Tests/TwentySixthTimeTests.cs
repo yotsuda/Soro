@@ -104,7 +104,7 @@ public class TwentySixthTimeTests
         // (A book of tables alone left what was found in a conversation that ends.)
         var dir = Dir(("game.txt", Game));
         const string table = "table gp from \"game.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n";
-        const string page = "page 所見\n  ```md\n  Rows: {{ count(gp) }}\n  ```\n";
+        const string page = "page 所見\n  Rows: {{ count(gp) }}\n";
         var none = BookWriter.Propose(Path.Combine(dir, "a.soro"), table, null);
         Assert.Contains("No page yet. Before you reply with what you found, write it as a `page` of the book (the first tab of its preview, wherever in the book it is written)", none.Message);
         // (A page is among the first tabs wherever it is written: one written after its tables is told nothing. §11.288.)

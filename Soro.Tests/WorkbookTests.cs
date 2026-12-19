@@ -34,7 +34,7 @@ public class WorkbookTests
         // (Random edits, run 372: `at` no time, so the column of times is looked for among the formulas; that worked out row
         // 0 of `nextDear` while items was being made (sorted by its own column), and "read before it is made" (SR215) was
         // kept on that row alone, where the other rows say there is no column of times. DESIGN.md §11.302.)
-        var wb = Book("```md\n```\n\ntable items from items.csv\n  col nextDear = first(items where dear after this.at).id\n  col soonSum = sum(qty after this.at within 2h)\n  sort soonSum desc\n",
+        var wb = Book("md\n\ntable items from items.csv\n  col nextDear = first(items where dear after this.at).id\n  col soonSum = sum(qty after this.at within 2h)\n  sort soonSum desc\n",
             ("items.csv", "id,at,qty,dear\n1,2027-01-01 10:00,1,true\n2,abc,2,false\n3,2027-01-01 11:00,3,true\n"));
         var t = wb.FindTable("items")!;
         Assert.All(Enumerable.Range(0, t.RowCount), r => Assert.Equal("SR216", Assert.IsType<ErrorValue>(wb.GetCell(t, r, t.Find("nextDear")!)).Code));
@@ -46,7 +46,7 @@ public class WorkbookTests
         // (Random edits, run 363: `key spans_ended_alone`, a name the pair gives what it has items calculate, was taken; a
         // table made from items does not carry that column, and its key came to a column of none, which the findings of a
         // page read: the book threw. DESIGN.md §11.302.)
-        var wb = Book("table items from items.csv\n  key spans_ended_alone\n\npair spans from items\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n\ntable late from items\n  where qty > 0\n\npage p\n  ```md\n  It took 3 cm.\n  ```\n",
+        var wb = Book("table items from items.csv\n  key spans_ended_alone\n\npair spans from items\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n\ntable late from items\n  where qty > 0\n\npage p\n  It took 3 cm.\n",
             ("items.csv", "id,at,qty\n1,2027-01-01 10:00,0\n2,2027-01-01 10:01,5\n3,2027-01-01 10:02,5\n"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("'spans_ended_alone' to be its key"));
         Assert.Empty(wb.FindTable("items")!.Keys);

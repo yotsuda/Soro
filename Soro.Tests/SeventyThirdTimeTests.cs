@@ -6,7 +6,7 @@ namespace Soro.Tests;
 /// The 73rd trial (DESIGN.md §11.318), of a driver's service log and its SQLite database: a level of a format takes the
 /// `:` or `!` a log writes after it; the time written before its day is read; `int()` as `: int` and `{n:int}`; what a
 /// table hides stays hidden in a table made of it that hides more; times in microseconds since 1970 (`unixus`); a text
-/// of a database that a program in C ended with NULs; a page's lines outside a text said once.
+/// of a database that a program in C ended with NULs.
 /// </summary>
 public class SeventyThirdTimeTests
 {
@@ -149,9 +149,7 @@ public class SeventyThirdTimeTests
               format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
 
             page 所見
-              ```md
               Error は 5 か所で出た。
-              ```
 
             """, Dir());
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR268" && d.Message.Contains("`5 か所`") && d.Message.Contains("value 境"));

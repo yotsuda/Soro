@@ -22,7 +22,6 @@ public class PageAsDocxTests
         chart 推移 from t
 
         page 報告
-          ```md
           # 報告
 
           合計は **{{ sum(t.n) }}** で、*斜体*、~~消した~~、`code & <tag>`、H~2~O、x^2^、
@@ -64,7 +63,6 @@ public class PageAsDocxTests
           脚注のある文[^1]。
 
           [^1]: 脚注の中身。
-          ```
         """;
 
     static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

@@ -70,7 +70,7 @@ public class AbsentFilesTests
     [Fact]
     public void A_claim_of_a_log_that_is_not_there_is_not_borne_out()
     {
-        const string page = "page 所見\n  ```md\n  失敗は無い {{ check count(app where 失敗) = 0 }}。日別も {{ check sum(日別.失敗数) = 0 show }}。svc は {{ check count(svc where 重さ = \"Fatal\") = 0 }}。\n  ```\n";
+        const string page = "page 所見\n  失敗は無い {{ check count(app where 失敗) = 0 }}。日別も {{ check sum(日別.失敗数) = 0 show }}。svc は {{ check count(svc where 重さ = \"Fatal\") = 0 }}。\n";
         var wb = new Workbook(string.Format(Reading, "?") + page, Folder());
         // The check of the book: a note (the table said its files may not be there).
         var noted = Assert.Single(wb.Diagnostics);
@@ -101,7 +101,7 @@ public class AbsentFilesTests
     public void The_preview_has_the_tables_of_no_file_with_their_columns()
     {
         var wb = new Workbook(string.Format(Reading, "?") + "chart 日別の失敗 from 日別\n  kind bar\n  y 失敗数\n"
-            + "page 所見\n  ```md\n  失敗は無い {{ check count(app where 失敗) = 0 }}。\n\n  {{ 日別の失敗 }}\n\n  {{ app }}\n  ```\n", Folder());
+            + "page 所見\n  失敗は無い {{ check count(app where 失敗) = 0 }}。\n\n  {{ 日別の失敗 }}\n\n  {{ app }}\n", Folder());
         var model = BookModel.Build(wb);
         var json = System.Text.Json.JsonSerializer.Serialize(model, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         // (Names not in ASCII are written as escapes there: asked of the model.)

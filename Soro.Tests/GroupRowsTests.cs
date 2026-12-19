@@ -178,17 +178,17 @@ public class GroupRowsTests
         var path = Path.Combine(dir, "a.soro");
         const string book = "table t from a.csv\npivot p from t\n  rows 発信\n  col n = count()\n";
         // The first: every table with its rows.
-        var first = BookWriter.Propose(path, book + "page 所見\n  ```md\n  {{ count(t) }} 行\n  ```\n", null);
+        var first = BookWriter.Propose(path, book + "page 所見\n  {{ count(t) }} 行\n", null);
         Assert.True(first.Written);
         Assert.Contains("2026-12-01 00:00:10", first.Message);
         // (A second version that added a finding to the page gave the rows of every table again.)
-        var page = BookWriter.Propose(path, book + "page 所見\n  ```md\n  {{ count(t) }} 行、A は {{ count(t where 発信 = \"A\") }} 行\n  ```\n", null);
+        var page = BookWriter.Propose(path, book + "page 所見\n  {{ count(t) }} 行、A は {{ count(t where 発信 = \"A\") }} 行\n", null);
         Assert.True(page.Written);
         Assert.Contains("No table changed from the book as it was", page.Message);
         Assert.DoesNotContain("2026-12-01 00:00:10", page.Message);
         Assert.Contains("5 行、A は 2 行", page.Message);
         // One that changes a table gives that one, and those made from it, with their rows.
-        var table = BookWriter.Propose(path, book.Replace("col n = count()", "col n = count()\n  col 最後 = max(時刻)") + "page 所見\n  ```md\n  x\n  ```\n", null);
+        var table = BookWriter.Propose(path, book.Replace("col n = count()", "col n = count()\n  col 最後 = max(時刻)") + "page 所見\n  x\n", null);
         Assert.Contains("The tables this text changed, and those made from them, are given with their rows (p)", table.Message);
         Assert.Contains("2026-12-01 01:00:10", table.Message);
     }

@@ -323,9 +323,8 @@ public class GridEditorTests
             - a, 3
           expect most = 3
 
-        ```md
-        qty is not renamed in a text.
-        ```
+        md
+          qty is not renamed in a text.
         """;
 
     [Fact]

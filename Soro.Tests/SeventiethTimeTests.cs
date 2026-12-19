@@ -33,7 +33,7 @@ public class SeventiethTimeTests
     const string Book = "value 窓 = 1min\nvalue 復帰の窓 = 5min\n"
         + "check 起動 \"窓 の内に起動\" count(app where 内容 has \"beat\") = 1\n"
         + "mark 失敗 = first(app where 内容 has \"fail\")\n\n"
-        + "page 所見\n  ```md\n  {{ 窓 }} と {{ 復帰の窓 }} {{ check 起動 }} 窓 {{ 失敗.at }}\n  ```\n\n"
+        + "page 所見\n  {{ 窓 }} と {{ 復帰の窓 }} {{ check 起動 }} 窓 {{ 失敗.at }}\n\n"
         + "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col 近い = 時刻 - first(app).時刻 <= 窓 // 窓\n";
 
     [Fact]

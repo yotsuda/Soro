@@ -94,7 +94,7 @@ public class FiftySecondTimeTests
     public void Two_times_of_one_row_held_against_are_said_where_during_says_the_same()
     {
         var wb = Calc("check count(app where 内容 has \"beat\" and 時刻 > 途絶.前 and 時刻 < 途絶.後) = 0\n"
-            + "page 所見\n  ```md\n  心拍は {{ check count(app where 発信 = \"Svc\" and 時刻 > 途絶.前 and 時刻 < 途絶.後) = 0 }}\n  ```\n");
+            + "page 所見\n  心拍は {{ check count(app where 発信 = \"Svc\" and 時刻 > 途絶.前 and 時刻 < 途絶.後) = 0 }}\n");
         var said = wb.Diagnostics.Concat(wb.QuoteFindings()).Where(d => d.Code == "SR280").Select(d => d.Message).ToList();
         Assert.Equal(2, said.Count);
         Assert.All(said, s => Assert.Contains("`時刻 > 途絶.前 and 時刻 < 途絶.後` is `during 途絶`", s));

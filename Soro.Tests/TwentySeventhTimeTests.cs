@@ -116,7 +116,7 @@ public class TwentySeventhTimeTests
     public void What_a_page_claims_is_counted_with_the_checks()
     {
         var dir = Dir(("setupact.log", Setup));
-        var wb = new Workbook("page 所見\n  ```md\n  Errors: {{ count(act where 重さ = \"Error\") }} {{ check count(act where 重さ = \"Error\") = 1 }} and {{ check count(act) = 0 }}\n  ```\n\n"
+        var wb = new Workbook("page 所見\n  Errors: {{ count(act where 重さ = \"Error\") }} {{ check count(act where 重さ = \"Error\") = 1 }} and {{ check count(act) = 0 }}\n\n"
             + "table act from setupact.log\n  format \"{時刻:datetime}, {重さ:level 21} {発信:6} {内容}\"\n", dir);
         var said = TextReport.Render(wb).Replace("\r\n", "\n");
         Assert.Contains("checks: 0 of 0 hold; claims of the texts ({{ check … }}): 1 of 2 hold", said);

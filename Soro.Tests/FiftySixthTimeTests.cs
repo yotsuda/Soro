@@ -49,7 +49,7 @@ public class FiftySixthTimeTests
     public void A_name_nothing_is_called_by_is_told_the_name_that_was_meant()
     {
         var wb = Calc("value 窓の長さ = 1min\ncheck 終わる \"始まったものは終わる\" count(ジョブ where 終了 is empty) = 1\n"
-            + "page 所見\n  ```md\n  {{ check 終わろ }} {{ 窓の長き }} {{ count(ジョブ where 終丁 is empty) }} {{ first(ジョブ).開姶 }} {{ count(ジョフ) }}\n  ```\n");
+            + "page 所見\n  {{ check 終わろ }} {{ 窓の長き }} {{ count(ジョブ where 終丁 is empty) }} {{ first(ジョブ).開姶 }} {{ count(ジョフ) }}\n");
         CsvExport.Page(wb, wb.Decl.Pages[0]);
         string said = string.Join("\n", wb.QuoteFindings().Select(d => d.Message));
         Assert.Contains("the book has no check named '終わろ': did you mean '終わる'?", said);
@@ -71,7 +71,7 @@ public class FiftySixthTimeTests
     [Fact]
     public void A_page_is_told_nothing_of_where_it_is_written()
     {
-        var wb = Calc("mark 未完 = ジョブ where 終了 is empty\npage 所見\n  ```md\n  {{ count(未完) }}\n  ```\n");
+        var wb = Calc("mark 未完 = ジョブ where 終了 is empty\npage 所見\n  {{ count(未完) }}\n");
         Assert.Null(wb.PageAdvice());
         Assert.Contains("No page yet", Calc("")!.PageAdvice());
     }

@@ -49,7 +49,7 @@ public class FortySeventhTimeTests
     {
         // (A heading said "6 日以上戻らなかった" over a sentence that quoted the same length. A heading takes a quote as
         // a sentence does.)
-        var wb = Calc("page 所見\n  ```md\n  ## 6 日以上戻らなかった\n\n  12 月 13 日と 13 日前後のこと。\n\n  ## {{ 停止.内容 }} の後\n  ```\n");
+        var wb = Calc("page 所見\n  ## 6 日以上戻らなかった\n\n  12 月 13 日と 13 日前後のこと。\n\n  ## {{ 停止.内容 }} の後\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR270").Message;
         Assert.Contains("A length of time is typed in the page '所見'", said);
         Assert.Contains("`6 日以上`", said);

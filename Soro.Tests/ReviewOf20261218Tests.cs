@@ -42,7 +42,7 @@ public class ReviewOf20261218Tests
     public void A_list_of_numbers_in_an_item_begins_where_it_says_in_Word()
     {
         var dir = TestDirs.New();
-        const string book = "page p\n  ```md\n  - an item\n\n    5. five\n    6. six\n\n  7. seven\n  ```\n";
+        const string book = "page p\n  - an item\n\n    5. five\n    6. six\n\n  7. seven\n";
         var written = TabExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.soro"), "p", Path.Combine(dir, "p.docx"));
         Assert.Null(written.Error);
         using var zip = ZipFile.OpenRead(written.Path!);

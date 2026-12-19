@@ -103,7 +103,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         }
         var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineShown(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style, Places = c.Places, Time = c.Time, Edges = c.Edges, EdgeNames = c.EdgeNames, Errors = c.Errors, XLog = c.XLog, YLog = c.YLog, Lined = c.Lined, Straight = c.Straight, Title = c.Title, XLabel = c.XLabel, YLabel = c.YLabel, XMin = c.XMin, YMin = c.YMin }).ToList();
         var texts = TextsOf(wb, wb.Decl.Texts);
-        List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineShown(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))];
+        List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineShown(p.At), TextsOf(wb, p.Texts) ?? []))];
         // (The findings last: what the texts quote is worked out as they are put together, and what is to be said of it,
         // a quote not answered, is among them.)
         var findings = Variants.All(wb).Select(d => new FindingModel(
@@ -184,7 +184,7 @@ public sealed record ChartModel(string Name, int Line, string Source, string? No
 public sealed record TextModel(string Text, int Line, string? Shown = null, string? Html = null, int[]? ShownLines = null);
 
 /// <summary>A page: a tab of the preview that is text alone.</summary>
-public sealed record PageModel(string Name, int Line, string? Note, List<TextModel> Texts);
+public sealed record PageModel(string Name, int Line, List<TextModel> Texts);
 
 /// <summary><paramref name="Kind"/>: data, key (a pivot's rows), computed, or cell (a pivot's spread column). <paramref name="Right"/>: numbers, to line up on the right.</summary>
 public sealed record ColumnModel(string Name, string Kind, string? Type, int Line, bool Right, string? Formula, string? Note);

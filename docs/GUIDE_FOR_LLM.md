@@ -100,7 +100,7 @@ At the left edge:
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
-| ```` ```md ```` … ```` ``` ```` | a text in Markdown, with `{{ … }}` that quotes the book: 3.5 |
+| `md`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown (a name: no day, count or length read off the data, which the sentence quoting it says; SR290); `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
@@ -424,17 +424,15 @@ rows, as `where`).
 
 ### 3.5 Texts, pages, and what they quote
 
-**A text** is every line from the one that is ```` ```md ```` to the one that is ```` ``` ````.
-- At the margin it is the book's (shown over every table; not indented under `book`). Indented
-  under a table, a pivot, a view or a chart, that one's (shown over it); its lines are indented as
-  far as the fence.
-- Nothing in it is read as the book (`//` is two slashes). Several may be written; no other word
-  stands after `md`.
-- A fence inside the text (a block of code): open and close the text with four backticks
-  (```` ````md ````), or write the inner fence with `~~~`.
+**A text** is a line `md` and the Markdown under it, two spaces further in; the first line
+indented no further ends it, as any block ends.
+- At the margin it is the book's (shown over every table; not under `book`). Indented under a
+  table, a pivot, a view or a chart, that one's (shown over it).
+- Nothing in it is read as the book (`//` is two slashes). Several may be written. A block of code
+  in it is Markdown's own ```` ``` ````.
 
-**`page NAME`**: a tab of the preview that is text alone; under it only ```` ```md ```` fences (and
-`note`). The tabs stand in the order they are written in the book, the first written first shown.
+**`page NAME`**: a tab of the preview that is text alone, written as a text is: the Markdown under
+it, two spaces in. The tabs stand in the order they are written, the first written first shown.
 
 **`{{ … }}` in a text quotes the book.** The numbers of a text then follow the data: never a
 number, a time or a length copied from a table.
