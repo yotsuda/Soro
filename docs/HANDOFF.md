@@ -620,6 +620,14 @@
   - **ランダム編集 403〜408 で前からの遅さを見つけた（同じセッションで直した: DESIGN §11.325。下の記録は直す前のもの）**: `samples/tour/trends.soro` の `disk` の 405 番が、13 手目で終わらない（20 分待って止めた）。要る手順は 4 と 13 だけ（`SORO_FUZZ_ONLY=4,13`、`SORO_FUZZ_FROM=405`、フィルタ `FullyQualifiedName~RandomEditTests&DisplayName~trends&DisplayName~disk`）: `sales-2025-2026.csv` の見出しで `region`↔`qty`、`id`↔`product` を入れ替える。すると `pivot byProduct`（`rows product`・`across region`）が 4,604 行 × 530 列 = 240 万セルになり、チャンクごとの組み合わせが `MaxLocalGroups` を越えて小計（`PivotGroups.TotalsNow` が null）が作れず、全セルが `Aggregate` の `pivot.Rows` → `OverRows` → `AggregateOver` の道を 1 つずつ通る（`amount` は全行が誤り）。CLI でも同じ見出しの写しで 3 分を越えた。**`af06c0f`（今日の変更の前）でも同じ所で止まる**ことを確かめた（`git checkout af06c0f -- Soro.Core Soro.Tests` で回して戻した）。**次に見ること**: 空のセルの多い大きなピボットで、小計が作れないときに空のセルを 1 つずつ数えない道（行の側から、行のあるセルだけを数える）か、セルの数の上限（`MaxPivotColumns` は列だけ、セルの数は見ていない）。405 番を飛ばして 406〜411（81 件 × 6 回 × 24 手 = 486 回、Release、23 分）を回し、全部一致した。403・404 は全部の本で一致、405 は `trends` の `disk` 以外は止める前に一致したものだけ。
   - **直した（DESIGN §11.325）**: 訳はピボットの作りではなく、0 行の和（空のセル）の単位を探す所だった。「列の最初の数の単位」を空のセルごとに列の頭から探し、数のない列では毎回最後まで読んでいた（240 万セル × 4,604 行）。列ごとに 1 度だけ探して覚える（`Workbook.FirstUnit`）。CLI の `check`: 元の写しで 3 分以上 → 6 秒。ランダム編集 405 は 3 通りとも一致（13 手目 6〜9 秒）、深い回 412〜417（486 回、24 分）は全部一致。**次は 418 から**。テスト `SeventyFourthTimeTests.A_pivot_of_many_empty_cells_…`（直す前 55 秒で落ちることを見た）。全テスト 2,217 件が Release と Debug で通った。**道具の注意**: 直す前の版を `git stash push Soro.Core/Workbook.Eval.cs` で試したあと、`dotnet test --no-build` は古い組み立てのまま走る（この回 1 度、古いコードで 10 分回した）。戻したら組み立て直す。
 
+- **2026-12-19、その次のセッション: 75 回目の試用（Lab の `trials/r75_20261219`、nvtopps のログと SQLite）。DESIGN §11.326。足した語・消した語は無い**。始めに見たこと: CI の最後の走りは macOS のランナーだけ（前と同じ）、未 push は `b9b0a45` まで、作業ツリーは利用者のものだけ（`samples/scenarios/work.soro` ほか: 触っていない）。利用者（28 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r75 は断り 1、問いの失敗 2。
+  - **入れたもの**: (1) **不具合: 問いの `稼働 where 停止 is empty` が断られた**（`Workbook.UnknownNames` が対の端の名前を知らず、隠れた列を並べた）。(2) **SR292**（ページの `count(T …) / count(対かピボット)`: ならした数で、どの行もそうとは言っていない。列と `only` の書き方を言う。r75 の本で、その書き方だと 5 行が 33 回・0 行と 10 行が 1 回ずつ）。(3) **SR261 を `time` の数の列にも**（db の `unixms`。`Workbook.TimesOutOfOrder`、ファイルが 1 つなら「files are read」を言わない）。(4) overview の同じ沈黙の書き手を 1 行に（45 行 → 12 行）。(5) SR268 が「1 回につき」「1 件ごと」を数えない。(6) `md "…"` の断りがページを言わず、文字の置き場所を言う。手引き `tasks`: 列＋表の下の `mark where 列` で名前 1 つ、`during A to last(稼働).開始`。
+  - **しなかったもの**（訳は DESIGN）: `flag`（12 回目）、印の名前を元の表の行の条件に（G3: 名前が場所で 2 つの意味になる。作りは調べた）、`per`、「毎回」の語の所見、推測の印 `- ?`、使わない chart の所見、`time` で並べること。
+  - **確かめたこと**: `SeventyFifthTimeTests` 5 件。全テスト 2,223 件が Release と Debug（名前の見張りつき）で通った（どちらも利用者の未コミットの `work.soro` の 1 件を除く）。r75 の本の写しで MCP の `soro-dev` と CLI。
+  - ランダム編集 418〜423（81 件 × 6 回 × 24 手 = 486 回、Release、20 分）は全部一致。**次は 424 から**。
+  - **見ていないもの**: e2e（拡張には触っていない）、`Check-Xlsx`（書き出しの式は触っていない）。
+
+
 
 
 

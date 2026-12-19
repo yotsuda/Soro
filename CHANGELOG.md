@@ -33,6 +33,13 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **A count over the count of the rows of a pair, quoted in a page, is told it is so many on the whole** (SR292,
+  DESIGN §11.326): `{{ round(count(log where … ) / count(starts)) }}` is not "so many each time"; the count each row
+  has is a column of the pair, `col n = count(log where … during this)`, and `{{ only(starts.n) }}` says the one number
+  they all have, or that they differ. Also: a table whose `time` column holds no letters of a time (the times of a
+  database) is told when its rows are not in order (SR261); a question of a pair reads its two ends by their names
+  (`starts where 停止 is empty` was refused); `1 回につき` is no count typed (SR268); writers silent alike are one line
+  of an overview.
 - `[book]` **A pivot of many empty cells is made at once** (DESIGN §11.325): an empty cell of a sum is 0 in the unit
   of the column's first number, which each empty cell looked for from the column's first row; over a column of no
   number (each cell a mistake) a pivot of 4,604 rows across 530 columns did not end. It is looked for once a column

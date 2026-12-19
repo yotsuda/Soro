@@ -1479,7 +1479,9 @@ public sealed partial class Workbook
     // "not one", `1 行もない`, `1 件も見つからない`: a way of saying none, which the claim beside it holds (§11.169).
     // (Before it, no letter of a name with figures in it, `Robot0`, `v2`: a letter of Latin script. `開いた21秒後` and `更新は5回`
     // are written with no space, and were passed over while any letter was held to be a name's. DESIGN.md §11.170.)
-    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個)も)\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
+    // (Nor "for each one", `1 回につき`, `1 件ごと`, `1 行あたり`: the unit a rate is said per, no number of the data.
+    // Soro-Lab r75.)
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個)も)(?!1\s?(?:回|件|行|個|台|か所|箇所)\s?(?:につき|ごと|毎|あたり|当たり))\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
     private static partial Regex CountTyped();
 
     // How long, written by hand in a page: `21 秒`, `約 5 分`, `6 時間`, `19s`, `5min`, `2 hours`. A page said "21 秒後" of
@@ -1590,6 +1592,11 @@ public sealed partial class Workbook
                         foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
                             foreach (var between in BetweenEnds(quote.Groups[1].Value))
                                 lock (_said) _said.Add((text.At, 1 + i, new Diagnostic("SR280", Severity.Info, $"The page '{page.Name}' (line {LineOf(text.At) + 1 + i}): {between}", 0)));
+                    // (A count over the count of the rows of a pair or a pivot: so many for each on the whole. SR292.)
+                    if (lines[i].Contains('/'))
+                        foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                            if (PerRowOnTheWhole(quote.Groups[1].Value) is { } onTheWhole)
+                                lock (_said) _said.Add((text.At, 1 + i, new Diagnostic("SR292", Severity.Info, $"The page '{page.Name}' (line {LineOf(text.At) + 1 + i}): {onTheWhole}", 0)));
                     // ("The next 2" over a list of 3: how many things a sentence goes on to name is not said as a count
                     // typed (`2 つ` names the two), but the list under it can be counted. Soro-Lab r49, DESIGN.md §11.256.)
                     if (SoManyListed().Match(plain) is { Success: true } so && int.TryParse(so.Groups["n"].Value, out int saidSo))
@@ -3014,7 +3021,13 @@ public sealed partial class Workbook
             if (t.SourceFile != null) names = t.Pattern != null ? [.. PatternRows.Names(t.Pattern, t.Rest)] : null;
             else if (t.SourceTable != null && decl.Tables.FirstOrDefault(s => s.Name == t.SourceTable) is { } source) names = Known(source, depth + 1);
             else return null;
-            names?.UnionWith(t.Cols.Select(c => c.Name));
+            // (Not what a pair or a pivot has a table calculate for it, by names nobody writes (`稼働_停止`); of a pair
+            // itself, its two ends by the names it gives them (`開始`, `停止`), as the book reads them in a condition of
+            // the pair. The question was refused for `稼働 where 停止 is empty`, which the book wrote, and listed the
+            // hidden columns of every pair and pivot of the source. Soro-Lab r75.)
+            names?.UnionWith(t.Cols.Where(c => c.For == null).Select(c => c.Name));
+            if (names != null && t.IsPair)
+                names.UnionWith(decl.Tables.SelectMany(s => s.Cols).Where(c => c.For == t.Name && c.As != null).Select(c => c.As!));
             return names;
         }
         if (Known(table, 0) is not { } columns) return null;

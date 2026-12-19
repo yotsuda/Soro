@@ -239,7 +239,7 @@ table 全体 from designer, agent, auth, 実行
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each, then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"` (`write` 4): the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (not an `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around "Agent0.log:37245" within 30s` |
-| the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗`; so long after one, `agent after 再起動 within 2min` |
+| the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗` (to a row of a pair, until it was over; until it began, `to last(稼働).開始`); so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none) |
@@ -269,7 +269,9 @@ table 全体 from designer, agent, auth, 実行
   is read the same, `col 失敗数 = count(where 失敗)`. Such columns say true or false on every row
   listed: `hide 失敗` on the line under `col 失敗 = …` (a `hide` under each, so the two go together) keeps it out of what it
   shows, and out of what a table or a mark made of its rows shows; a formula reads them all the
-  same. That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"`, none of
+  same. Its rows starred in the preview too: `mark where 失敗` under the table, so one name says
+  the condition, the stars and the counts (a mark of rows by a name of its own, `mark 失敗行 = 行 where 失敗`,
+  is a second name for the same rows). That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"`, none of
   several `内容 not has any ("Heartbeat", "timed out")` (not `… = false`). A condition written out twice, wherever in the
   book (a page, a mark, a check, a column of a pivot), is told (SR283), and where the table has a
   column that is that condition, by the column's name: a copy changed alone is two numbers of

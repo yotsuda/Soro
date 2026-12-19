@@ -172,11 +172,26 @@ public sealed partial class Workbook
             // (Of sections, on how many days each wrote: they are written many at once, when something is installed, and
             // the usual time between them, 16ms, said nothing of a log written on 40 days of 980. DESIGN.md §11.163.)
             if (sectioned != null) sb.AppendLine("(Sections are written many at once: `days` is on how many days it wrote any, and says more of it than `usual`.)");
-            var lines = rhythm.OrderByDescending(r => r.Rows).Take(MostWriterRows).Select(r => (string[])
-            [
-                r.Who, r.Rows.ToString("#,0"), .. sectioned != null ? [r.Days.ToString("#,0")] : Array.Empty<string>(), Usual(r.Usual), r.Silent.ToString("#,0"),
-                r.Longest == 0 ? "" : SpanSaid(new TimeSpan(r.Longest)), last - r.Last >= Math.Max(r.Usual * 20, TimeSpan.TicksPerMinute) ? $"{At(r.Last)} ({SpanSaid(new TimeSpan(last - r.Last))} before the end)" : "to the end",
-            ]).ToList();
+            string Ended(long at, long usual) => last - at >= Math.Max(usual * 20, TimeSpan.TicksPerMinute) ? $"{At(at)} ({SpanSaid(new TimeSpan(last - at))} before the end)" : "to the end";
+            // (Writers silent alike, as many silences, as long the longest, the last row in the same second, are one line:
+            // those a program writes once each time it starts. Forty-three such were a line each, all "10, 27d, 5d 2h
+            // before the end", and what told them apart was further down. Soro-Lab r75.)
+            var lines = rhythm.OrderByDescending(r => r.Rows)
+                .GroupBy(r => (r.Silent, Longest: r.Longest == 0 ? "" : SpanSaid(new TimeSpan(r.Longest)), Second: r.Last / TimeSpan.TicksPerSecond, End: Ended(r.Last, r.Usual) == "to the end"))
+                .SelectMany(g => g.Count() < 3
+                    ? g.Select(r => (string[])
+                    [
+                        r.Who, r.Rows.ToString("#,0"), .. sectioned != null ? [r.Days.ToString("#,0")] : Array.Empty<string>(), Usual(r.Usual), r.Silent.ToString("#,0"),
+                        g.Key.Longest, Ended(r.Last, r.Usual),
+                    ])
+                    : [(string[])
+                    [
+                        $"{g.First().Who} and {g.Count() - 1} more", Range(g.Select(r => r.Rows), n => n.ToString("#,0")), .. sectioned != null ? [Range(g.Select(r => r.Days), n => n.ToString("#,0"))] : Array.Empty<string>(),
+                        Range(g.Select(r => r.Usual), Usual), g.Key.Silent.ToString("#,0"), g.Key.Longest, Ended(g.Max(r => r.Last), g.Min(r => r.Usual)),
+                    ]])
+                .Take(MostWriterRows).ToList();
+            static string Range<T>(IEnumerable<T> of, Func<T, string> said) where T : IComparable<T> =>
+                of.Min()! is var low && of.Max()! is var high && low.CompareTo(high) == 0 ? said(low) : $"{said(low)}…{said(high)}";
             string[] names = [writing.Count == 0 ? "table" : string.Join(", ", writing.Select(k => k.Name)), "rows", .. sectioned != null ? ["days"] : Array.Empty<string>(), "usual", "silences", "longest", "last row"];
             var widths = names.Select((h, c) => Math.Max(TextReport.Width(h), lines.Max(l => TextReport.Width(l[c])))).ToArray();
             string Line(string[] cells) => "  " + string.Join("  ", cells.Select((cell, c) => cell + new string(' ', widths[c] - TextReport.Width(cell)))).TrimEnd();

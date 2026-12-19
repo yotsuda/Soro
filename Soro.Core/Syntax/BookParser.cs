@@ -701,6 +701,10 @@ public static partial class BookParser
                 {
                     // (The lines under it belong to nothing, as under any line at the margin that cannot be read.)
                     if (indent == 0) { _current = Unread; _lastCol = null; }
+                    // (`md "…"`, a text in quotes on the line, as a check's words are written: told of a page first, which
+                    // is a tab and was not meant. The text is said where it goes. Soro-Lab r74, r75.)
+                    if (rest.StartsWith('"') || !Lexer.IsName(rest))
+                        throw new SyntaxException($"`md` opens a text on a line of its own: `md` alone here, and the text on the line under it, indented two spaces further ({(rest.Length > 2 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : rest)}), without quotes");
                     throw new SyntaxException(indent == 0 ? $"`md` opens a text on a line of its own, the text indented under it; a tab of text alone is a page: page {rest}" : "`md` opens a text on a line of its own, the text indented under it; a page is written at the margin, page NAME");
                 }
                 if (indent == 0)

@@ -597,6 +597,23 @@ public sealed partial class Workbook
         return files ? (time, earlier, firstAt) : null;
     }
 
+    // Of a table that says its column of times (`time 列`) and whose cells of it are no letters of a time a file wrote:
+    // how many rows are earlier than the latest before them, by the times worked out. Null where it is in order, or none
+    // is said, or the table is sorted.
+    (Column Time, int Earlier, int FirstAt)? TimesOutOfOrder(TableData t, TableData own)
+    {
+        if (t.Decl.PairTime is not { } said || own.Find(said) is not { } time || own.RowCount < 2) return null;
+        long latest = long.MinValue;
+        int earlier = 0, firstAt = -1;
+        for (int r = 0; r < own.RowCount; r++)
+        {
+            if (Moment(Read(own, r, time)) is not { } at) continue;
+            if (at.Ticks < latest) { if (earlier++ == 0) firstAt = r; }
+            else latest = at.Ticks;
+        }
+        return earlier > 0 ? (time, earlier, firstAt) : null;
+    }
+
     void SayOutOfOrder()
     {
         foreach (var t in Tables)
@@ -606,9 +623,13 @@ public sealed partial class Workbook
             // reads files are calculated in the order of the files, DESIGN.md §11.47: a `next` there is of the row
             // after it in its file, beside rows shown in another order, and nothing said so.)
             var windows = t.Decl.Sort.Count > 0 ? t.Decl.Cols.Where(c => c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).Select(c => c.Name).ToList() : [];
-            if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || own.Segments.Count == 0 || own.RowCount < 2 || own.Segments.Any(s => s.Outlined != null)) continue;
-            if (_inTime.Contains(t) || OutOfOrder(own) is not var (time, earlier, firstAt)) continue;
-            const bool files = true;
+            if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || t.Decl.IsPair || _inTime.Contains(t)) continue;
+            // (Told of the letters of a file's time; of a column `time` names whose cells are no such letters (a time of
+            // a database, `col timeStamp : datetime unixms`), of the times worked out. A table of GPU errors said `time
+            // timeStamp` and listed them by their id, 02:30:48 before 02:30:46, without a word. Soro-Lab r75.)
+            bool lettered = own.Segments.Count > 0 && own.RowCount >= 2 && !own.Segments.Any(s => s.Outlined != null);
+            if (((lettered ? OutOfOrder(own) : null) ?? TimesOutOfOrder(t, own)) is not var (time, earlier, firstAt)) continue;
+            bool files = own.Files.Count > 1;
             Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. {(windows.Count > 0
                 ? $"The table is sorted, but {(windows.Count == 1 ? $"its column '{windows[0]}' is" : $"its columns {string.Join(", ", windows.Select(w => $"'{w}'"))} are")} calculated in the order of the files, as every column of a table that reads files is (`prev`, `next`, `cumsum`, `runs` go by the row before and after in the file, not by the rows as they are shown): write {(windows.Count == 1 ? "it" : "them")} in a table made from this one, `table NAME from {t.Name}`, where they go by its order"
                 : $"`first`, `last`, `after`, `before`, `prev` and `next` go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time, and columns of `prev`, `next`, `cumsum` in a table made from it (`table NAME from {t.Name}`: those of a table that reads files are calculated in the order of the files)")}", 0, t.Name), t.Decl.At);

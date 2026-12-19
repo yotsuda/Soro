@@ -589,6 +589,25 @@ public sealed partial class Workbook
         return said;
     }
 
+    // A count of a table's rows over the count of the rows of a pair or a pivot, quoted in a page, `{{ round(count(nvtopps
+    // where 内容 = "…") / count(稼働)) }}`: how many there are for each of its rows on the whole. A sentence that says "each
+    // time five" or "the same every time" says more than it holds: every row may have its own. The count each row has is
+    // a column of it, and `only` says the one number they all have, or that they differ (SR307). Soro-Lab r75: "five for
+    // each start, the same every time" was written of a rounded mean, and no check said whether it was so.
+    string? PerRowOnTheWhole(string text)
+    {
+        Formula quoted;
+        try { quoted = ExprParser.Parse(text); } catch (SyntaxException) { return null; }
+        var e = quoted.Root;
+        if (e is CallExpr { Name: "round" or "floor" or "ceil", Args: [var inner, ..] }) e = inner;
+        if (e is not BinaryExpr { Op: "/", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } left, Right: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg per] }, Where: null } }) return null;
+        if (counted.Name == per.Name || !_tables.TryGetValue(per.Name, out var rows) || !_tables.ContainsKey(counted.Name) || rows.Groups == null && PairOf(rows) == null) return null;
+        string condition = left.Where is { } w ? $" where {quoted.Slice(w)}" : "";
+        return $"`{text.Trim()}` is how many rows of '{counted.Name}' there are for each row of '{per.Name}' on the whole, not that each has so many: "
+            + $"the count each has is a column of it, `col 件数 = count({counted.Name}{condition} during this)` under {per.Name}, and {{{{ only({per.Name}.件数) }}}} gives the one number they all have (or says they differ), "
+            + $"{{{{ min({per.Name}.件数) }}}} and {{{{ max({per.Name}.件数) }}}} how far apart they are";
+    }
+
     void SayBetweenEnds()
     {
         void Look(Formula? f, Statement at) { if (f != null && f.Text.Contains(" and ", StringComparison.Ordinal)) foreach (var said in BetweenEnds(f.Text)) Say(new Diagnostic("SR280", Severity.Info, said, 0), at); }
