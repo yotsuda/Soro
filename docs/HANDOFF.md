@@ -700,7 +700,8 @@
   - **しなかったもの**（訳は DESIGN）: `all(T … by K, 条件)`・`after 印` の `by`（`by` が 2 つの意味になる）、`spans` の丸め（規則は 1 つ。`text()` は書式どおり）、mark と列が同じ条件の所見。
   - **答えが変わる本**: 無い（overview の文と inspect の下書きだけ。`filename` は新しい行）。
   - **確かめたこと**: `EightySecondTimeTests` 9 件、`FortiethTimeTests` の pair の案は 1 文の位置を後ろへ（pair の塊はそのまま写せる）、`LspTests` の補完の順に `filename`。全テスト 2,263 件が Release と Debug で通った。e2e（`npm run build` の後 `-Build`）は ALL PASSED。合成のフォルダで CLI（inspect・overview・`filename`・SR296）。**見ていないもの**: 実物の OneDrive のログ（この機械に無い）、ランダム編集（増分の作りは触っていない: **次は 442 から**のまま）、VSIX の色付けを画面で、`Check-Xlsx`（`filename` の列は `match(file(), …)`: Excel へは値のはず、確かめていない）。
-  - Lab の `trials/README.md` に r82 の行を足した（Lab の commit はしていない）。
+  - **コミットは `3078de7`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `filename` と新しい手引きが見える。Lab の `trials/README.md` に r82 の行を足した（Lab の commit はしていない）。
+  - **次の候補**: 新しい試用（r83）で `filename` が書かれるか（手引きの `tasks` の表の 1 行から）、実物のファイルごとの実行のログ（setup 系、インストーラー）で「Between files」の段が推測を誤らせないか。
 
 
 
