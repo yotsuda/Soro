@@ -707,6 +707,8 @@
   - **入れたもの**: (1) 行のログの `level "!ERROR!" Error, "!WARNING!" Warn` は**前から書けた**（手引きが節だけと書いていた）: 手引き 2 か所と、inspect の下書きが行の中の `!ERROR!` の類を見つけてこの行を書く（フォルダは種類の全ファイルで）。(2) **集計の中の窓が SR212 で断られていた**: `max(runs(logs.時刻 gap 1s) where 失敗)`・`max(cumsum(logs.x) where …)`（`QualifiedTable` が窓の中を見ていなかった）。`countRuns` は作らない。(3) `logs.file()`・`logs.line()` ほか（`CallExpr.OfTable`）: 余白の集計で行の場所（ピボットの `countDistinct(file())` と同じ形）。補完も（集計の括弧の中だけ）。(4) `around` の重なる窓を 1 つの塊に（問い・`marked within`・ページの引用）。(5) `has any` の大小だけ違う語は 1 語。(6) 問いで時刻を手で挟んだら `during A to B` の 1 行。
   - **しなかったもの**: check の下の `value`（値の置き場が 2 通りになる。余白の `value` を check のすぐ上に置けばよい）。
   - **答えが変わる本**: 無い。
+  - **コミットは `a86eb74`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に新しい下書き・手引き・`logs.file()` が見える。Lab の `trials/README.md` に r83 の行を足した（Lab の commit はしていない）。
+  - **次の候補**: 新しい試用（r84）で、下書きの `level` の行がそのまま使われるか、`max(runs(…) where …)`・`logs.file()` が手引きから書かれるか。e2e（補完の候補が増えた）。
   - **確かめたこと**: `EightyThirdTimeTests` 5 件、補完のテスト 2 件は集計の外で `file()` を出さないことで元のまま通る。手引き `write` は上限の際（3.1 の文を詰めて 64,000 字未満）。全テスト 2,268 件が Release と Debug で通った。r83 の本の写しで CLI（実物のログ）。**見ていないもの**: ランダム編集（増分の作りは触っていない: 集計の表を探す所と問いの文だけ。**次は 442 から**のまま）、e2e・VSIX（補完の候補が増えた）、`Check-Xlsx`（`logs.file()` の集計は Excel へは値のはず: 確かめていない）。
 
 
