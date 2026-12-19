@@ -715,6 +715,8 @@
   - **入れたもの**: (1) **`count(条件)` と `count(真偽の列)` を SR216 で断り、`count(where …)` を言う**（`Workbook.Names.cs` の `TruthCountedWrong`・`Truth`。見回りの `AggregateWrong` と評価器の `Aggregate`・`OverRows`・`AggregateOver` が呼ぶ）。(2) SR270 が「約・およそ・ほぼ ＋ N 日」を拾う。(3) フォルダの inspect が、下書きに入れたデータベースの表の列名を言う。手引き: `write` に `count(版 = 対象)` でない 1 句と、SR268 の文字の数に「読まなかったファイルの数でない」、`tasks` の表に 2 行（行に引き継ぐ値 `版 ?? last(版 before this.時刻 by 元)`、ファイルごとの「次」のピボット）。
   - **しなかったもの**（訳は DESIGN）: `files(…)`（2 回目）、`held(…)`（今の文法で書ける）、印と `by` の所見、`sort count()`、SR283 を 3 回目から、`=` 2 つ。
   - **答えが変わる本**: `count(条件)`・`count(真偽の列)` を書いた本（SR216）。
+  - **コミットは `0487dde`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**（`tools/Deploy-Mcp.ps1`）: `/mcp` でつなぎ直すと AI に新しい断り・下書き・手引きが見える。Lab の `trials/README.md` に r84 の行を足した（Lab の commit はしていない）。
+  - **次の候補**: 新しい試用（r85）で、`count(where …)` が手引きどおりに書かれるか、`tasks` の 2 行（引き継ぐ値、ファイルごとの「次」）が使われるか。e2e。
   - **確かめたこと**: `EightyFourthTimeTests` 3 件、`EightySecondTimeTests` の下書きの文。全テスト（Release）2,271 件は 2 件を除き通り、その 2 件（手引き `write` の上限 64,000 字: 縮めて通した、`SeventyFourthTimeTests` の時間: 全体の負荷の下で 20 秒、単独で通る。前の回にも出た）は単独で通った。Debug（名前の見張りつき）は全 2,271 件が通った。`soro check "samples/**/*.soro"` に SR216 は無い（外れる 2 冊は前からの見せるための check）。r84 の本の写しと実物のログで CLI。**CLI の注意**: `Soro.Cli\bin\Release\net10.0\soro.exe` は古い単一ファイルの版のことがある（21:39 のまま、`dotnet build` で作り直されない）: 確かめるときは `dotnet Soro.Cli\bin\Release\net10.0\soro.dll`。**見ていないもの**: ランダム編集（増分の作りは触っていない: 断りを返すだけ。**次は 442 から**のまま）、e2e・VSIX、`Check-Xlsx`（書き出しの式は触っていない）。
 
 
