@@ -617,6 +617,15 @@ public sealed partial class Workbook
             // (A file read as one line, its header alone, may be one whose lines end in CR alone: said, not read so without a
             // word. Only such a file is looked at again.)
             else if (trees[i] is { RecordCount: <= 1 } && CsvFile.EndsLinesWithCrAlone(files[i])) Error("SR223", CsvFile.CrAlone(files[i]), t.Decl.At, t.Name);
+        // A file whose name is not written as `filename` says: the columns of its name are empty on its rows, which is said
+        // (once, with how many and the first), not left to be found as empty cells. DESIGN.md §11.336.
+        if (t.Decl.FileName is { } nameSays && files.Length > 0)
+        {
+            var whole = new System.Text.RegularExpressions.Regex(PatternRows.FileNamed(nameSays)[0].Pattern, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+            var apart = files.Select(f => Path.GetFileName(Packed.Shown(f))).Where(n => !whole.IsMatch(n)).ToList();
+            if (apart.Count > 0)
+                Say(new Diagnostic("SR296", Severity.Warning, $"{(apart.Count == 1 ? $"the name of {apart[0]} is" : $"the names of {apart.Count:#,0} of its {files.Length:#,0} files ({apart[0]}, …) are")} not written as `filename \"{nameSays}\"` says: the columns of the name are empty on {(apart.Count == 1 ? "its" : "their")} rows", 0, t.Name, null), t.Decl.FileNameAt ?? t.Decl.At);
+        }
 
         // The rows: those of the version before, when the table says the same of them and its files are the same trees.
         var green = new Green([.. t.Decl.Shape, .. files, .. trees]);

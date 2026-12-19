@@ -1046,7 +1046,13 @@ public static class Inspector
         foreach (var (copy, of) in copies)
             sb.AppendLine($"{copy} holds lines of {of} over again (every line looked at, its first and its last, is in {of} too): it is left out of the book, where its rows would be counted twice.");
         if (unread.Count > 0)
-            sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", unread.Take(6).Select(f => $"{Rel(f)} ({(f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text")})"))}{(unread.Count > 6 ? ", …" : "")}.");
+        {
+            // (By their endings, as many of each and why, and a file of each named: the first six of 66 were all of one
+            // ending, and 45 logs among the rest were not seen to be unread. Soro-Lab r82.)
+            static string Why(FileInfo f) => f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text";
+            var endings = unread.GroupBy(f => (Ending: f.Extension.ToLowerInvariant(), Why: Why(f))).OrderByDescending(g => g.Count()).ToList();
+            sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", endings.Take(8).Select(g => g.Count() == 1 ? $"{Rel(g.First())} ({g.Key.Why})" : $"{(g.Key.Ending.Length > 0 ? g.Key.Ending : "no ending")} ×{g.Count():#,0} ({g.Key.Why}, as {Rel(g.First())})"))}{(endings.Count > 8 ? ", …" : "")}.");
+        }
         if (workbooks.Count > 0)
             sb.AppendLine($"Workbooks of Excel, in no table below ({workbooks.Count:#,0}): {string.Join(", ", workbooks.Take(6).Select(Rel))}{(workbooks.Count > 6 ? ", …" : "")}. Each sheet is a table of its own, `table NAME from \"{Rel(workbooks[0])}/SHEET\"`: {Asked(Rel(workbooks[0]))} says its sheets.");
         if (zips.Count > 0)
@@ -1059,7 +1065,9 @@ public static class Inspector
             sb.AppendLine($"Files of one name read in more ways than one, or in none this tells: ask of each ({string.Join(", ", apart.Take(6))}).");
         if (unknown.Count > 0)
             sb.AppendLine($"Texts whose lines begin with no time Soro knows, left out of the book ({unknown.Count:#,0}): {string.Join(", ", unknown.Take(8))}{(unknown.Count > 8 ? ", …" : "")}. {(byCommand ? "soro inspect" : "soro_inspectFile")} on one shows its lines: a `pattern` reads them (a regular expression, its named groups the columns).");
-        if (kinds.Count == 0) return sb.ToString().TrimEnd();
+        // (A folder whose only tables are of a database has a book too: the answer said the tables were "in the draft",
+        // and gave none. Soro-Lab r82.)
+        if (kinds.Count == 0 && drafted.Count == 0) return sb.ToString().TrimEnd();
         draftOut = draft;
         string firstTable = timed.Count > 1 ? "全体" : names.Count > 0 ? names[0] : "TABLE";
         sb.AppendLine();
@@ -1594,7 +1602,16 @@ public static class Inspector
         int n;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) n = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
         if (n >= 2 && (head[0] == 0xFF && head[1] == 0xFE || head[0] == 0xFE && head[1] == 0xFF)) return false;
-        return head.AsSpan(0, n).IndexOf((byte)0) >= 0;
+        if (head.AsSpan(0, n).IndexOf((byte)0) < 0) return false;
+        // (UTF-16 with no mark before it, as the file is read: its zeros every other byte. Of a product's setup logs, 45
+        // of them so, all were "no text (a binary file)" with what truly was, "leave it out", and were left out. Taken for
+        // text only where nearly all of what it reads as is letters, blanks and ends of lines, not the control characters
+        // a file of bytes reads as. Soro-Lab r82.)
+        var (encoding, _) = CsvFile.EncodingAndMark(head.AsSpan(0, n));
+        if (encoding is not UnicodeEncoding) return true;
+        string text = encoding.GetString(head, 0, n & ~1);
+        int control = text.Count(c => c < ' ' && c is not ('\t' or '\r' or '\n') || c == '�');
+        return control * 50 > text.Length;
     }
 
     internal static string KindOf(string text) =>

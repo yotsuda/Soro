@@ -35,6 +35,7 @@ public sealed partial class Server
         ("time", "the column the table's rows are in time by (time timeStamp): what `around`, `after` and `.time` of a row go by"),
         ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
         ("day", "of a table from a text file read by a format: the day of its times of a day ({時刻:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
+        ("filename", "of a table from files: what the name of each file says, a column each on every row of it, as a format reads a line (filename \"{種類}_{日:date}_{_}_{pid:int}.log\"; empty where a name is not written so)"),
         ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),

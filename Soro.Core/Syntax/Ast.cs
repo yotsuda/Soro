@@ -402,6 +402,12 @@ public sealed class TableDecl(string name, Statement at)
     /// </summary>
     public string? Day { get; set; }
     public Statement? DayAt { get; set; }
+    /// <summary>
+    /// `filename "{種類}_{日:date}_{_}_{pid:int}.log"`: what the name of each file says, read as a `format` reads a line,
+    /// a column each, the same on every row of the file (empty where the name is not written so). DESIGN.md §11.336.
+    /// </summary>
+    public string? FileName { get; set; }
+    public Statement? FileNameAt { get; set; }
     public string[] Clocks { get; set; } = [];
     public string[] Levels { get; set; } = [];        // the columns a `format` reads as levels, `{重さ:level}`
     public string[] Times { get; set; } = [];         // those it reads as a day and a time, `{時刻:datetime}`

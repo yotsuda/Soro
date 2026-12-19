@@ -158,7 +158,7 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "md"];
-    internal static readonly string[] TableWords = ["key", "col", "hidden col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "start", "find", "end", "level", "md"];
+    internal static readonly string[] TableWords = ["key", "col", "hidden col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "md"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
 
     internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
@@ -1675,6 +1675,34 @@ public static partial class BookParser
                         // (A way to write a time that .NET does not read is said where it is written.)
                         try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
                         catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, {{時刻:datetime MM/dd/yyyy HH:mm:ss}}"); }
+                    }
+                    return null;
+                }
+
+                case "filename":
+                {
+                    // `filename "{種類}_{日:date}_{_}_{pid:int}.log"`: what the name of each file says, a column each, as a
+                    // `format` reads a line (DESIGN.md §11.336).
+                    if (table.SourceFile == null) throw new SyntaxException("`filename` reads what the name of each file says: it stands under `table NAME from FILES`");
+                    if (table.FileName != null) throw new SyntaxException("`filename` is said once for a table");
+                    var text = TextOf(rest) ?? throw new SyntaxException("write how the names are written in quotes: filename \"{種類}_{日:date}_{_}.log\"");
+                    var found = s.Read("filename", () => PatternRows.FileNamed(text));
+                    table.FileName = text;
+                    table.FileNameAt = s;
+                    foreach (var (name, pattern, type) in found)
+                    {
+                        string of = $"match(file(), {Lexer.Literal(pattern)})";
+                        string formula = type switch
+                        {
+                            "level" => $"level({of})",
+                            "int" or "number" => $"number({of})",
+                            "date" => $"date({of})",
+                            "datetime" => $"datetime({of})",
+                            _ when type.StartsWith("datetime ", StringComparison.Ordinal) => $"datetime({of}, {Lexer.Literal(type["datetime ".Length..].Trim())})",
+                            _ => of,
+                        };
+                        if (table.Cols.Any(c => c.Name == name)) throw new SyntaxException($"'{name}' is a column of '{table.Name}' already: a `filename` names columns of its own");
+                        table.Cols.Add(s.Read($"filename {name} = {formula}", () => new ColDecl(name, s) { Formula = ExprParser.Parse(formula) }));
                     }
                     return null;
                 }

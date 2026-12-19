@@ -289,6 +289,26 @@ public static partial class PatternRows
     }
 
     /// <summary>
+    /// What a `filename` takes from the name of each file: of each column it names, the pattern that finds it in the
+    /// whole name (its one group) and its type as the format says it. `filename "{種類}_{日:date}_{_}_{pid:int}.log"`.
+    /// DESIGN.md §11.336.
+    /// </summary>
+    public static List<(string Name, string Pattern, string Type)> FileNamed(string format)
+    {
+        var columns = Regex.Matches(format.Replace("{{", "\u0001\u0001").Replace("}}", "\u0002\u0002"), @"\{\s*([^{}:]+?)\s*(?::\s*([^{}]*?)\s*)?\}")
+            .Select(m => (Name: m.Groups[1].Value, Type: m.Groups[2].Value)).Where(c => c.Name != Unkept).ToList();
+        if (columns.Count == 0) throw new Syntax.SyntaxException("a `filename` names what the name of a file says, a column in braces: filename \"{種類}_{日:date}_{_}.log\"");
+        if (columns.FirstOrDefault(c => c.Type == "time" || WidthOf(c.Type) != null) is { Name: not null } odd)
+            throw new Syntax.SyntaxException(odd.Type == "time"
+                ? $"{{{odd.Name}:time}} is a time of a day, of no day: a name that says its day and its time is one column, {{{odd.Name}:datetime yyyy-MM-dd_HHmmss}}"
+                : $"{{{odd.Name}:{odd.Type}}}: a name of a file is read by what it writes, not by places");
+        // (The whole name: where the name is not written so, no column is said of it.)
+        string whole = FromFormat(format);
+        if (!whole.EndsWith('$')) whole += "$";
+        return [.. columns.Select(c => (c.Name, Regex.Replace(whole, @"\(\?<([^<>!=]+)>", m => m.Groups[1].Value == c.Name ? "(" : "(?:"), c.Type))];
+    }
+
+    /// <summary>
     /// The pattern of a line that begins as a format says, after any blanks, whatever follows: the line a section ends
     /// with, `end "&lt;&lt;&lt;  [Exit status"`. (`keep`: with its columns as the groups they are.)
     /// </summary>
@@ -1031,6 +1051,34 @@ public static partial class PatternRows
                 ? "HH:mm:ss" + (m.Groups[1].Success ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "") + $" yyyy{m.Groups[3].Value}MM{m.Groups[3].Value}dd" : ""),
     ];
 
+    // The format with who wrote the line before what it says, `{発信}: {内容}`, when every line it reads writes a name and a
+    // colon there (`WebClient: …`, `UpdateDownloader: …`), of a few names; else null. (The kinds of lines said so, `9/9/9
+    // 9:9:9.9 WebClient:`, and the format read it into 内容: the column was added by hand. Soro-Lab r82.) Not a level
+    // (`Error: …`), nor what a sentence begins with: as few names as half the lines at most, eighty at most.
+    static string? Colon(string format, IEnumerable<string> lines)
+    {
+        Regex rx;
+        try { rx = new Regex(FromFormat(format), RegexOptions.None, Patience); }
+        catch (Exception e) when (e is Syntax.SyntaxException or ArgumentException) { return null; }
+        var said = new List<string>();
+        try
+        {
+            foreach (var l in lines)
+                if (rx.Match(l) is { Success: true } m && m.Groups["内容"] is { Success: true } g) said.Add(g.Value);
+        }
+        catch (RegexMatchTimeoutException) { return null; }
+        if (said.Count < 5) return null;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var s in said)
+        {
+            if (WriterColon().Match(s) is not { Success: true } w || Regex.IsMatch(w.Groups[1].Value, "^(?:" + LevelWords + ")$", RegexOptions.IgnoreCase)) return null;
+            names.Add(w.Groups[1].Value);
+        }
+        return names.Count <= 80 && names.Count * 2 <= said.Count ? format.Replace("{内容}", "{発信}: {内容}", StringComparison.Ordinal) : null;
+    }
+    [GeneratedRegex(@"^([A-Za-z_][\w.\-]*(?:::[\w.\-]+)*):[ \t]")]
+    private static partial Regex WriterColon();
+
     // A line that begins with a time written another way than Soro reads one (`09/11/2026 09:16:23:842 …`, a syslog's
     // `Dec 13 10:00:00 …`): a format that reads it by how it is written, `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`. Or
     // with no time, a level first, after a number or not (`3 info using npm`, `ERROR: …`, `[WARN] …`): the level and
@@ -1089,6 +1137,7 @@ public static partial class PatternRows
                 ? "[{発信}]" + (past.Count(l => Regex.IsMatch(l, @"^\s+\[[^\]\s]+\]:\s")) * 2 > past.Count ? ":" : "") + " " : "";
             foreach (var format in new[] { tags > 0 ? time + tagColumns + (after.Count(l => Regex.IsMatch(l, @"^(?:\s*\[[^\]]*\]){" + tags + @"}\s")) * 2 >= after.Count ? " " : "") + "{内容}" : "",
                 writer.Length > 0 ? time + blank + "{重さ:level} " + writer + "{内容}" : "",
+                tags == 0 && writer.Length == 0 ? Colon(time + blank + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", found) ?? "" : "",
                 time + blank + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + blank + "{内容}" }.Where(f => f.Length > 0))
                 if (Reads(format) is { } read)
                 {
@@ -1352,7 +1401,7 @@ public static partial class PatternRows
             }
             catch (Exception e) when (e is Syntax.SyntaxException or RegexMatchTimeoutException) { }
         }
-        foreach (var format in new[] { head + tags + someTags + "{内容}", head + tags + "{内容}", head + "{内容}" }.Distinct())
+        foreach (var format in new[] { tags.Length == 0 ? Colon(head + "{内容}", read) ?? "" : "", head + tags + someTags + "{内容}", head + tags + "{内容}", head + "{内容}" }.Where(f => f.Length > 0).Distinct())
         {
             try
             {

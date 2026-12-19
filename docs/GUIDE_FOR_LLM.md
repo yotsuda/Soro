@@ -189,18 +189,19 @@ Under `table`:
   that says so, and `replace(列, " ", " ")` makes its spaces plain. `soro_inspectFile` says which
   lines or cells of a file hold such a space.
 - **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `series()` (the
-  log it is one of: without the day, number or word of a log written in turn, `setupapi.dev` of
-  `setupapi.dev.20260911_102534.log`, `Agent` of `Agent0.log`, `console_log` of `console_log.previous.txt`
-  and of `.old`, `.bak`, `app.log.1`: one writer), `ext()`, `path()`,
+  log it is one of, without the day, number or word of a log written in turn: `Agent` of `Agent0.log`,
+  `console_log` of `console_log.previous.txt`, `app.log.1`), `ext()`, `path()`,
   `folder()` and `folderPath()` (`folder(2)`: one up), `line()`, `lineCount()` (its line and those
   under it: `sum(lineCount())` of a group is how much of a log it takes), `source()` (in a table of
   several sources).
+- **What a file's name says**: `filename "{種類}_{日:date}_{pid:int}.log"` under the table, as a format
+  reads a line: a column each on its rows.
 - **How a cell of a sheet of Excel was made**: `formula(列)` is the formula of the row's cell in
   that column (`=B4*2+$B$2`; a formula filled down is as it stands in that cell), empty where the
   cell was typed. `col 手書き = formula(二倍) is empty` and `check not 手書き` under the table name
-  the rows where a number was typed over a column of formulas. Written to Excel as values.
+  the rows where a number was typed over a column of formulas.
 - **The day a file is of**: `fileDate()` is the day its name says (`2025-11-30_Server1.log`,
-  `20251130.log`, or a folder's name); `datetime(fileDate(), 時刻)` a time of day on that day.
+  or a folder's name); `datetime(fileDate(), 時刻)` a time of day on that day.
   `asof()`: when the files the book reads were last written (`{{ asof() }}` on a page).
 - Read only: `soro_editRows` does not write to such a file.
 

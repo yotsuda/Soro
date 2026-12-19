@@ -20,6 +20,17 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **What a file's name says, a column each: `filename "…"`** (DESIGN §11.336): `filename
+  "{種類}_{日:date}_{_}_{pid:int}-{tid:int}.log"` under a table of files reads each file's name as a `format` reads a
+  line, a column on every row of the file. A file whose name is not written so leaves them empty, said once (SR296).
+- `[logs]` **Logs in UTF-16 with no mark before them are read** (DESIGN §11.336): they were "no text (a binary file)"
+  to `soro_inspectFile`, which said to leave them out. What a folder does not read is said by its endings, as many of
+  each. The draft reads who wrote a line before its colon (`{発信}: {内容}`) when every line writes one. A folder whose
+  only tables are of a database gives its draft.
+- `[logs]` **The overview says the time between files apart** (DESIGN §11.336): of a log written a file a run, the
+  times nobody wrote from the last row of one file to the first of the next are no silence of the writers; said in a
+  line, how many and how long they usually are.
+- `[book]` A count typed in a page with `本`, `人`, `名`, `枚`, `通` or `度` after it is said (SR268), as `回` and `件` are.
 - `[book]` **A column not shown says so on its own line: `hidden col`** (DESIGN §11.335): `hidden col 失敗 = 状態 =
   "FAILURE"` in place of `col 失敗 = …` and `hide 失敗`, the name written once. It takes all `col` takes (a type, `?`,
   `from`, the lines under it), under a table, a pivot, a pair or a compare. `hide` names the columns with no line of

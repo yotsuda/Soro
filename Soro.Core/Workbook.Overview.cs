@@ -171,7 +171,60 @@ public sealed partial class Workbook
             }
             its.Add(i);
         }
+        // The file each row is of, and when each file's first and last rows are. A log written a file a run (a task that
+        // runs twice a day and writes a file each time, its process in the name) is silent between its files, and those
+        // silences, the time it was not running, were the most and the longest said: 275 of one writer, "nobody wrote"
+        // 306 times, and a session took the twelve hours before a failure for a sleep, which was the usual time between
+        // two runs. A time nobody wrote that begins at the last row of a file and ends at the first of another is the time
+        // between files, said apart; a writer's silence that it holds is no silence of the writer. Soro-Lab r82,
+        // DESIGN.md §11.336.
+        var fileOf = new int[rows.Count];
+        var fileIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        var fileFirst = new List<long>();
+        var fileLast = new List<long>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            fileOf[i] = -1;
+            if (times[i] == long.MinValue || Under(t, rows[i]) is not ({ } under, var at, _) || RowPlace(under, at) is not var (file, _)) continue;
+            if (!fileIds.TryGetValue(file, out int id)) { fileIds[file] = id = fileFirst.Count; fileFirst.Add(times[i]); fileLast.Add(times[i]); }
+            fileOf[i] = id;
+            fileFirst[id] = Math.Min(fileFirst[id], times[i]);
+            fileLast[id] = Math.Max(fileLast[id], times[i]);
+        }
+        // The times nobody wrote, a minute at least, in their order; each between files or not.
+        var quiet = new List<(long From, long To, int FromAt, int ToAt, bool Between)>();
+        {
+            var order = Enumerable.Range(0, rows.Count).Where(i => times[i] != long.MinValue).OrderBy(i => times[i]).ThenBy(i => i).ToList();
+            for (int k = 1; k < order.Count; k++)
+            {
+                int a = order[k - 1], b = order[k];
+                if (times[b] - times[a] < TimeSpan.TicksPerMinute) continue;
+                bool between = fileIds.Count > 1 && fileOf[a] >= 0 && fileOf[b] >= 0 && fileOf[a] != fileOf[b] && times[a] == fileLast[fileOf[a]] && times[b] == fileFirst[fileOf[b]];
+                quiet.Add((times[a], times[b], a, b, between));
+            }
+        }
+        var quietStarts = quiet.Select(q => q.From).ToArray();
+        bool runs = quiet.Any(q => q.Between);
+        // How much of the time from one moment to another nobody wrote (of the times between files alone, or of all), and
+        // the longest of those times in it.
+        (long Covered, int Widest) Quiet(long from, long to, bool between)
+        {
+            long covered = 0;
+            int widest = -1;
+            int q = Array.BinarySearch(quietStarts, from);
+            if (q < 0) q = Math.Max(0, ~q - 1);
+            for (; q < quiet.Count && quiet[q].From < to; q++)
+            {
+                if (between && !quiet[q].Between) continue;
+                long over = Math.Min(to, quiet[q].To) - Math.Max(from, quiet[q].From);
+                if (over <= 0) continue;
+                covered += over;
+                if (widest < 0 || over > Math.Min(to, quiet[widest].To) - Math.Max(from, quiet[widest].From)) widest = q;
+            }
+            return (covered, widest);
+        }
         var silences = new List<(string Who, long Gap, int From, int To, long Usual)>();
+        int ofRuns = 0;   // the writers' silences that were the time between files
         var rhythm = new List<(string Who, int Rows, long Usual, int Silent, long Longest, long Last, int Days)>();
         foreach (var (who, its) in ofWriter)
         {
@@ -188,6 +241,7 @@ public sealed partial class Workbook
             long longest = 0;
             for (int k = 0; k < gaps.Length; k++)
             {
+                if (gaps[k] >= threshold && runs && gaps[k] - Quiet(times[its[k]], times[its[k + 1]], between: true).Covered < threshold) { ofRuns++; continue; }
                 longest = Math.Max(longest, gaps[k]);
                 if (gaps[k] < threshold) continue;
                 silent++;
@@ -228,6 +282,18 @@ public sealed partial class Workbook
             string Line(string[] cells) => "  " + string.Join("  ", cells.Select((cell, c) => cell + new string(' ', widths[c] - TextReport.Width(cell)))).TrimEnd();
             sb.AppendLine(Line(names));
             foreach (var l in lines) sb.AppendLine(Line(l));
+            if (ofRuns > 0)
+            {
+                // (How long the times between files are, as a few lengths: of a task run twice a day, `12h` and `9h 41m` again
+                // and again, which a session read as a sleep before a failure.)
+                var apart = quiet.Where(q => q.Between).ToList();
+                var between = apart.Select(q => q.To - q.From).Order().ToList();
+                long median = between.Count % 2 == 1 ? between[between.Count / 2] : (between[between.Count / 2 - 1] + between[between.Count / 2]) / 2;
+                var widest = apart.MaxBy(q => q.To - q.From);
+                sb.AppendLine();
+                sb.AppendLine($"Between files ({apart.Count:#,0} times; {fileIds.Count:#,0} files): every file before had ended and the next had not begun. Each file may be one run of what wrote it, and these the time it was not running: no silence above ({ofRuns:#,0} of the writers' are of these). "
+                    + $"The usual time between files {SpanSaid(new TimeSpan(median))}, from {SpanSaid(new TimeSpan(between[0]))} to {SpanSaid(new TimeSpan(between[^1]))}; the longest from {At(widest.From)} at {Place(rows[widest.FromAt])} to {At(widest.To)} at {Place(rows[widest.ToAt])}.");
+            }
             if (silences.Count > 0)
             {
                 // A silence of every writer at once is the log's, not one writer's: the machine off, the program not
@@ -240,26 +306,11 @@ public sealed partial class Workbook
                 var alone = silences;
                 if (ofWriter.Count > 1)
                 {
-                    var order = Enumerable.Range(0, rows.Count).Where(i => times[i] != long.MinValue).OrderBy(i => times[i]).ThenBy(i => i).ToList();
-                    var quiet = new List<(long From, long To, int FromAt, int ToAt)>();
-                    for (int k = 1; k < order.Count; k++)
-                        if (times[order[k]] - times[order[k - 1]] >= TimeSpan.TicksPerMinute) quiet.Add((times[order[k - 1]], times[order[k]], order[k - 1], order[k]));
-                    var starts = quiet.Select(q => q.From).ToArray();
                     var writersIn = new int[quiet.Count];
                     alone = [];
                     foreach (var s in silences)
                     {
-                        long from = times[s.From], to = times[s.To], covered = 0;
-                        int q = Array.BinarySearch(starts, from);
-                        if (q < 0) q = Math.Max(0, ~q - 1);
-                        int widest = -1;
-                        for (; q < quiet.Count && quiet[q].From < to; q++)
-                        {
-                            long over = Math.Min(to, quiet[q].To) - Math.Max(from, quiet[q].From);
-                            if (over <= 0) continue;
-                            covered += over;
-                            if (widest < 0 || over > Math.Min(to, quiet[widest].To) - Math.Max(from, quiet[widest].From)) widest = q;
-                        }
+                        var (covered, widest) = Quiet(times[s.From], times[s.To], between: false);
                         if (widest >= 0 && s.Gap - covered < Math.Max(s.Usual * 20, TimeSpan.TicksPerMinute)) writersIn[widest]++;
                         else alone.Add(s);
                     }
@@ -363,6 +414,12 @@ public sealed partial class Workbook
                     // column added under the pair, to have its place on a page. Soro-Lab r54, r57.)
                     bool placed = t.Find("at") == null;
                     sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`{(placed ? ", where that row is written `途絶.前.at`, and where it wrote again `途絶.後.at`" : "")}; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                    // (Of the times nobody wrote: the same without `by`, which was found by trying. And of a log of a file a
+                    // run, the times between files are rows of it too, unless `by` says the file. Soro-Lab r82.)
+                    if (writing.Count > 0 && ofWriter.Count > 1)
+                        sb.AppendLine("Without `by`, its rows are the times nobody wrote (twenty times the usual time between any two rows of the table, a minute at least).");
+                    if (ofRuns > 0)
+                        sb.AppendLine("The time between files is a row of it too: to leave it out, a column of the file (`col 実行 = file()`) in its `by`.");
                 }
             }
         }
