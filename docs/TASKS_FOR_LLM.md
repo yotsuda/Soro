@@ -238,6 +238,7 @@ table 全体 from designer, agent, auth, 実行
 | the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
 | a value written on some lines, kept for the lines after it (the version a run was of, written once at its start) | `col 実行の版 = 版 ?? last(版 before this.時刻 by 元)` under the log: its own, else the last one written before it in its file (`last` of a column passes over its empty cells); then `by 実行の版` |
 | what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files: of one writer only |
+| that every file (id) of a kind has some line | of a kind every line of the file is of, `countDistinct(全体.元 where 種類 = "Setup" and 拒否) = countDistinct(全体.元 where 種類 = "Setup")`: both conditions on one side; of a line some files have, `pivot 各 from 全体` with `rows 元`, `col あり = count(where 版 is not empty)`, `col 拒否数 = count(where 拒否)` and `check all(各 where あり > 0, 拒否数 > 0)`. Not `countDistinct(全体.元 where 拒否) = countDistinct(全体.元 where 種類 = "Setup")`: as many, not the same (SR282) |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(agent where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around this.時刻 within 100ms)` (`this.時刻` is this row's; not `after … or … before …` written twice) |
@@ -313,8 +314,9 @@ table 全体 from designer, agent, auth, 実行
 - The order of the rows of a table is the order its `sort` says: `last(節 where …)` of a table with
   `sort 時刻` is the latest, and no `sort 時刻` is written in it again.
 
-**Empty cells** (`write` 3.8): a row whose cell is empty is not chosen by `where` or `mark`
-(`ms >= 1000` skips lines with no `ms`), and beside `or` and `and` the other side decides where it can.
+**Empty cells** (`write` 3.8): an order skips a row whose cell is empty (`ms >= 1000`, lines with no `ms`),
+but `!=`, `not has`, `not in` take it: `hr != "0x0"` of a column `match` fills on a few lines is nearly every line
+(`hr is not empty and hr != "0x0"`). Beside `or` and `and` the other side decides where it can.
 `and` and `or` side by side: write the parentheses; without them, how it was read is said (SR237).
 
 ### 4. Marks, and the rows about them

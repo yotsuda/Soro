@@ -20,6 +20,14 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **Two counts of as many things are no claim that they are the same ones** (DESIGN §11.339):
+  `countDistinct(logs.元 where 失敗) = countDistinct(logs.元 where 種類 = "StandaloneUpdate")` held 15 = 15 and got its
+  ✓, though a failure in a file of another kind and a StandaloneUpdate file without one hold it too. Said (SR282, `✓?`),
+  with what says "each of them": both conditions on one side where the kind is of the whole file, else a pivot of the
+  files. A sort written as a formula `show` names says the name (`sort n desc`); `: hex` says `hex(コード)`; the
+  overview says how far apart the bursts of a writer that writes in bursts are. The guide said a row with an empty cell
+  is never chosen: `!=`, `not has` and `not in` choose it, and now it says so.
+
 - `[book]` **`count(重さ = "Error")` is refused** (DESIGN §11.338): true and false are both values, so it counted every
   row (769 where 45 were meant) and said nothing. The rows where it holds are `count(where 重さ = "Error")`; a column of
   true and false counted alone, `count(エラー)`, is refused the same way. A page's "約 1 日" is a length (SR270), and the

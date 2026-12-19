@@ -578,9 +578,8 @@ Of a few marks or moments, the rows of each come under it.
 
 - An empty cell gives an empty one; the text `""` is one too (`is empty`, never `= ""`).
 - A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00`.
-- **Empty cells**: a row whose cell is empty is not chosen by `where` or `mark` (no error); beside
-  `or` and `and` the other side decides where it can (`状態 >= 400 or 内容 has "ERROR"` takes a row
-  with no 状態 that says ERROR). `max`, `min`, `median` and `percentile` pick among the cells that
+- **Empty cells**: `where` and `mark` skip a row an order (`ms >= 1000`) says nothing of; `!=`, `not has`,
+  `not in` take it (`A is not empty and A != "x"`). Beside `or`, `and` the other side decides where it can. `max`, `min`, `median` and `percentile` pick among the cells that
   hold a value; `sum`, `avg` and a `check` still say an empty cell.
 
 ### 3.9 `pair`

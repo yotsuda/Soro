@@ -2317,7 +2317,7 @@ public sealed partial class Workbook
                 // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
                 // read, and another question asked to see one of the 22. Soro-Lab r48.)
                 if (!so) unanswered[1] = FirstOfCounted(holding);
-                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null);
+                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
@@ -2938,7 +2938,17 @@ public sealed partial class Workbook
                 var m = Regex.Match(part, @"^(\S+)(?:\s+(asc|desc))?$");
                 if (m.Groups[2].Value == "asc") return No(ExprParser.NoAsc);
                 int at = m.Success ? names.IndexOf(m.Groups[1].Value) : -1;
-                if (at < 0) return No($"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first");
+                if (at < 0)
+                {
+                    // (What is sorted by, written as what a name shows: `show n = count() … sort count() desc`. The name is
+                    // said, with the sort as it would be written. Soro-Lab r85, DESIGN.md §11.339.)
+                    var (sorted, desc) = Regex.Match(part, @"^(.*?)(\s+desc)?$") is { Success: true } w ? (w.Groups[1].Value, w.Groups[2].Value) : (part, "");
+                    static string Bare(string s) => Regex.Replace(s, @"\s+", "");
+                    var formulas = keyed.Select(k => (k.Name, k.Formula.Text)).Concat(columns.Select(c => (c.Name, c.Formula.Text)));
+                    if (formulas.FirstOrDefault(f => Bare(f.Text) == Bare(sorted)) is { Name: { } shownAs })
+                        return No($"cannot sort by `{part}`: sort names what is shown, and `{sorted.Trim()}` is shown as `{shownAs}`: sort {shownAs}{desc}");
+                    return No($"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first");
+                }
                 by.Add((at, m.Groups[2].Value == "desc"));
             }
         // (Groups by a day, a time, a month or a run of rows, without a `sort` or a `top`: in the order of those, as a pivot

@@ -642,7 +642,7 @@ public sealed partial class Workbook
         }
         // (One that holds of any row where a beginning or an end may be meant: said, for the ✓ is of the weaker claim.
         // Its sign is `✓?` while that is said: a ✓ beside the finding was taken for the claim borne out. Soro-Lab r57.)
-        else if (noLog == null && failed == 0 && error == null && notEvaluated == 0 && (PartlyOfNoLog(check.Formula, t) ?? AnyRowDoes(check.Formula, t)) is { } weak)
+        else if (noLog == null && failed == 0 && error == null && notEvaluated == 0 && (PartlyOfNoLog(check.Formula, t) ?? AnyRowDoes(check.Formula, t) ?? (t == null ? AsManyNotTheSame(check.Formula) : null)) is { } weak)
         {
             Say(new Diagnostic("SR282", Severity.Info, $"check {text} may say less than it is meant to: {weak}", 0, t?.Name), check.At);
             if (tells == Telling.All) tells = Telling.Less;
@@ -653,6 +653,54 @@ public sealed partial class Workbook
             Say(new Diagnostic("SR403", Severity.Warning, $"check {text} could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", 0, t?.Name), check.At);
 
         return new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows) { Tells = tells };
+    }
+
+    // A claim that two kinds of rows are of as many things, `countDistinct(logs.元 where 失敗) = countDistinct(logs.元
+    // where 種類 = "StandaloneUpdate")`, written for "each StandaloneUpdate file has a failure": the numbers are the same,
+    // the things need not be (a file of another kind with a failure, and one StandaloneUpdate file without, hold it).
+    // That each of the one has the other is said with the conditions of both on one side; written so, nothing is said
+    // here (one side's conditions are all among the other's). Null of anything else. (Soro-Lab r85, DESIGN.md §11.339.)
+    string? AsManyNotTheSame(Formula f)
+    {
+        static IEnumerable<Expr> Each(Expr? e) => e switch
+        {
+            null => [],
+            BinaryExpr { Op: "and" } both => Each(both.Left).Concat(Each(both.Right)),
+            _ => [e],
+        };
+        static string Bare(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\s+", "");
+        if (f.Root is not BinaryExpr { Op: "=", Left: CallExpr { Name: "countDistinct", Arg: { } la, By.Count: 0 } left, Right: CallExpr { Name: "countDistinct", Arg: { } ra, By.Count: 0 } right }
+            || Bare(f.Slice(la)) != Bare(f.Slice(ra)) || left.Where == null && right.Where == null) return null;
+        // (A part that is an `or` keeps its brackets where it is put beside another with `and`.)
+        (string Text, string Bare) Part(Expr c) => (c is BinaryExpr { Op: "or" } && !f.Slice(c).TrimStart().StartsWith('(') ? $"({f.Slice(c).Trim()})" : f.Slice(c).Trim(), Bare(f.Slice(c)).Trim('(', ')'));
+        var l = Each(left.Where).Select(Part).ToList();
+        var r = Each(right.Where).Select(Part).ToList();
+        if (l.All(c => r.Any(o => o.Bare == c.Bare)) || r.All(c => l.Any(o => o.Bare == c.Bare))) return null;
+        string what = f.Slice(la).Trim(), all = string.Join(" and ", r.Select(c => c.Text));
+        string only = string.Join(" and ", l.Where(c => !r.Any(o => o.Bare == c.Bare)).Select(c => c.Text));
+        string said = $"the two sides count as many of {what}, not the same ones (one where `{string.Join(" and ", l.Select(c => c.Text))}` need not be one where `{all}`)";
+        // (Both conditions on one side say it where `all` is of the thing itself, as a kind of file is of every row of
+        // the file: no value of it is of rows where it holds and of rows where it does not. Where it is of some rows
+        // only (the line that says the version, and another that is the error), no row is of both, and the count
+        // is 0: then a pivot of the things says it.)
+        if (Of(what, all))
+            return $"{said}: that every one where `{all}` is one where `{only}` too is countDistinct({what} where {all} and {only}) = countDistinct({what} where {all})";
+        string table = la is PathExpr { Segs: [NameSeg t, NameSeg c] } ? t.Name : "TABLE", column = la is PathExpr { Segs: [_, NameSeg col] } ? col.Name : what;
+        return $"{said}: that every one with a row where `{all}` has a row where `{only}` too is said of a pivot of them, `pivot 各 from {table}` with `rows {column}`, `col あり = count(where {all})` and `col 該当 = count(where {only})`, and `check all(各 where あり > 0, 該当 > 0)`";
+    }
+
+    // Whether a condition is of the thing a value of a column names: of every row of it or of none (`種類 =
+    // "StandaloneUpdate"` of a file, with `logs.元` its stem).
+    bool Of(string what, string condition)
+    {
+        try
+        {
+            Value Asked(string formula) => ExprParser.Parse(formula) is var asked ? Eval(asked.Root, new Ctx(null, 0, null, asked, null)) : EmptyValue.Instance;
+            Value Count(string where) => Asked($"countDistinct({what} where {where})");
+            Value all = Asked($"countDistinct({what})");
+            return (Count(condition), Count($"not ({condition})"), all) is (NumberValue yes, NumberValue no, NumberValue every) && yes.N + no.N == every.N;
+        }
+        catch (Soro.Syntax.SyntaxException) { return false; }
     }
 
     // What a failed check saw: both sides of the comparison, then every name in it with its value.

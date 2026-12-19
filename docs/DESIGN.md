@@ -11999,3 +11999,39 @@ Soro-Lab の `trials/r84_20261219`（OneDrive の setup ログ 45 本、15,899 �
 
 **確かめたこと**: `EightyFourthTimeTests` 3 件、`EightySecondTimeTests` の下書きの文の期待値。r84 の本の写しと実物のログで CLI（`count(重さ = "Error")` と `count(エラー)` が SR216、`count(where エラー)` は 376・78・45 のまま、`countDistinct(logs.エラー)` は 2、本の check 5 つは ✓、`実行の版` の 25 群、`pivot 回復` の 2 行、SR270 の `1 日`）。
 
+
+### 11.339 数の比べが全称でないことを言う、`sort` の式に名前を、`hex` は型でない、`!=` と空のセル、束で書く書き手（85 回目の試用、2026-12-19）
+
+Soro-Lab の `trials/r85_20261219`（OneDrive の setup ログ 45 本、15,899 行、UTF-16。r84 と同じ実物。以前の本を見ない回、`tasks:logs`・`write:logs`・`tasks:logs2`）。利用者（35 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r85 は断り 0、問いの断り 2。提案 6 と道具の指摘 3 を、r85 の本の写しと実物のログで試してから決めた。**足した語・消した語は無い**。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1 `show n = count() … sort count() desc` を、show の同じ式と読む | しない（§11.338 の 6a のまま: 並べるのは見せる名前で、式でも並べると書き方が 2 つ）。名前の無い `show count()` の見出しは `count` で、`sort count desc` と書ける。足りなかったのは断りの文: sort の式が show の式と同じなら、その名前と直した 1 行を言う（「`count()` is shown as `n`: sort n desc」。空白は比べない） |
+| 2 「ある種類のどのファイルにもこの行がある」 `all(logs by 元 where …, any(this where …))` | 語は足さない（§11.336 の 4.2 のまま: 集計の中の `by` が 2 つの意味になる）。**r85 の後半の案（所見）を入れた**: 下の 1 |
+| 3 `by 元 of 最後の失敗` | しない（`元 = 最後の失敗.元` と同じことの 2 つ目の書き方。§11.336 の 4.3）。ファイルごとの回復は手引き `tasks` の表のピボット（§11.338 の 4） |
+| 4 `!=` の片側が空のとき | **手引きが誤っていた**: 下の 2 |
+| 5 列の行に `mark` を | しない（§11.336 の 5 のまま: 行の集まりの mark は ★ と `{{ 名前 }}` と `first(名前)` を持つ別の役。r85 も `first(失敗した試行)` に使った） |
+| 6a `match(内容, "result hr=(\w+)")` に SR293 が言わない | 正しい（`\w+` は `find` の `{hr}` と同じではない: §11.328 のとおり SR293 は `\` の無い形だけ） |
+| 6b `col コード : hex = match(…)` | 型は足さない（`hex` は format が行の一部を読む書き方で、値は書かれたとおりの文字。数としては `hex(コード) = 0x8020006F`、手引き `write` の関数の表にある）。**断りの文を直した**: 下の 3 |
+| 道具: 束で書く書き手の沈黙が多すぎる | **入れた**（沈黙の決まりは変えない）: 下の 4 |
+| 道具: 打ち間違いの候補、SR237 | 良かったこと（変えない） |
+
+**1（SR282: 数は同じ、ものは同じでない）**: 余白の check とページの `{{ check … }}` が `countDistinct(X where L) = countDistinct(X where R)`（同じ X、両側に条件、どちらの条件もう一方の `and` の部分に含まれない）で成り立つとき、SR282（情報、印は `✓?`）。数が同じでも、L の X と R の X は同じでない（r85 の実物では 15 = 15。別の種類のファイルに 1 本あり、R のファイルに 1 本なくても ✓）。案は、R が X のものごとに決まるか（X のどの値も、R の行と R でない行の両方を持たない: `countDistinct(X where R) + countDistinct(X where not (R)) = countDistinct(X)`）で出し分ける。決まるなら（`種類 = "StandaloneUpdate"` はファイルの名前から）`countDistinct(X where R and L) = countDistinct(X where R)`。決まらないなら（版の行とエラーの行が別）、その形はどの行にも当たらず 0 になるので、ピボット（`pivot 各 from T`・`rows X`・`col あり = count(where R)`・`col 該当 = count(where L)`・`check all(各 where あり > 0, 該当 > 0)`）。**初めの案は片側の形だけを言い、テストの合成のログでそれが成り立たないことで出し分けに気づいた**。`count(T where A) = count(T where B)` は言わない（始まりと終わりの数が合う、は数の主張として普通）。作り: `Workbook.AsManyNotTheSame`・`Of`（`Workbook.Check.cs`）、`Check` の SR282 の連なりと、ページの主張の `unanswered[3]`。`or` の部分は括弧つきで言う。手引き `tasks` の表に 1 行。
+
+**2（`!=` と空のセル）**: 手引き（`write` 3.8、`tasks` の Empty cells）は「空のセルの行は `where` に選ばれない」と書いていたが、それは大小（`ms >= 1000`）のこと。`=`・`has`・`in` は空のセルについて偽（§11.264: `=` は空と空を等しく読む）で、`!=`・`not has`・`not in` は空の行を選ぶ。r85 の実物で `試行結果 != "0x00000000"` は 15,194 行（`試行結果` のある行は 713）: 保険の `is not empty` は要った。手引きを直した: 大小は空について何も言わない、`!=` は `=` でない行すべて（`A is not empty and A != "x"` で値のある行だけ）、`match` が少しの行にだけ値を入れる列で `!=` はほぼ全行。
+- 意味は変えない。大小と同じ「言えない」に `=`・`!=` もそろえる案（SQL と同じ）を考えて採らなかった: `A != x` が `not (A = x)` と同じで、`count(=) + count(!=) = 全行` が成り立つ今の形のほうが、黙った食い違いが少ない（SQL の NULL の落とし穴）。`=` が空と空を等しく読むこと（§11.264 の索引、`is empty`）とも一つの決まり（空は空とだけ等しい、何も含まない、順は無い）。
+- r85 の案の所見（「`is not empty` は要らない」）は、要ったので出さない。逆の「`!=` だけで書いた」所見も出さない: 空の行も入れる意図の書き方を黙らせる形が無い（`A is empty or A != x` を書かせることになる）。
+
+**3（`hex` を型に）**: `col コード : hex = …`・`: word`・`: level` は SR218 で「'hex' is how a format reads a part of a line ({コード:hex}), not a type: a code in hex is the text it is written as, and hex(コード) is its number (`hex(コード) = 0x8020006F`)」。前は型の一覧だけで、`hex = match(…)` 全体を型の名前として言っていた。
+
+**4（束で書く書き手）**: 12 時間おきに起きて数秒で書き終える書き手は、行の間の中央値が「at once」で、沈黙の境は 1 分になり、起きる間のすべてが沈黙になる（r85: WebClient 263、FSManagerImpl 135）。r85 は「FSManagerImpl が 1 日黙った」を出来事と読みかけた（その書き手は 1 日に 1 度書く）。
+- 決まり: 行の間の中央値の 20 倍が 1 分に満たず、1 分以上の待ちが 5 度以上ある書き手は「束で書く」。その待ちの中央値を、overview の `usual` の列（`at once, bursts 1d apart`）と「The longest silences」の行（`(usual at once, its bursts 1d apart)`）に添え、段の頭に 1 行（「Each wait is a silence against `at once`: one about as long is its rhythm, not a stop」）。
+- **沈黙の数え方は変えない**: 束の間の中央値の何倍かを境にする案（r85 の案）を実物で試してやめた。束の間の待ちは書き手ごとに 1 分 10 秒〜1 日で、二山のもの（StandaloneUpdate の WebClient: 中の再試行 1 分と、日ごとの起動）は中央値が境にならない。境にすると、pair の `gap … over usual` と `runs(… gap usual)`（overview が勧める形）も同じに変えることになり、決まりがあいまいなまま本の答えが黙って変わる。添えるだけなら、読む側が沈黙の長さと束の間を比べられる。
+- 「3 つ分以下なら束の間」と判定を言う形も試してやめた: 束のあいだの 3 分の待ち（再試行）にも付き、紛らわしい。
+- 作り: `Workbook.Overview.cs` の `bursts`（書き手ごとの待ちの中央値）。
+
+**答えが変わる本**: 無い（所見・断りの文・overview の文・手引き）。
+
+**確かめたこと**: `EightyFifthTimeTests` 5 件（sort の名前、SR282 の 2 つの案と、ピボットの案をそのまま書くと成り立つこと、言わない 3 つの形、`or` の括弧、ページの `✓?`、`hex` の断りと `hex(コード) = 0x80070005`、`!=`・`not in` が空の行を選び大小が選ばないこと、overview の束）。r85 の本の写しと実物のログで CLI（SR282 は片側の形を言う、`sort count() desc` の断り、`hex` の断り、overview の束の間 5h 27min〜1d）。全テストは HANDOFF。
+
+

@@ -226,6 +226,12 @@ public sealed partial class Workbook
         var silences = new List<(string Who, long Gap, int From, int To, long Usual)>();
         int ofRuns = 0;   // the writers' silences that were the time between files
         var rhythm = new List<(string Who, int Rows, long Usual, int Silent, long Longest, long Last, int Days)>();
+        // A writer in bursts: its usual time between rows is a moment, and it waits a minute or more between them, five
+        // times at least (a task woken every twelve hours that writes for a few seconds). Every wait is a silence
+        // against the moment; the usual wait is said beside it, the median of those of a minute or more, for a silence to
+        // be held against. ("FSManagerImpl was silent for a day" was taken for something
+        // that happened: it wrote a burst a day. Soro-Lab r85, DESIGN.md §11.339.)
+        var bursts = new Dictionary<string, long>();
         foreach (var (who, its) in ofWriter)
         {
             if (its.Count < FewestRowsOfARhythm) continue;
@@ -248,12 +254,15 @@ public sealed partial class Workbook
                 silences.Add((who, gaps[k], its[k], its[k + 1], usual));
             }
             rhythm.Add((who, its.Count, usual, silent, longest, times[its[^1]], its.Select(i => times[i] / TimeSpan.TicksPerDay).Distinct().Count()));
+            if (usual * 20 < TimeSpan.TicksPerMinute && gaps.Where(g => g >= TimeSpan.TicksPerMinute).Order().ToList() is { Count: >= 5 } waits)
+                bursts[who] = waits.Count % 2 == 1 ? waits[waits.Count / 2] : (waits[waits.Count / 2 - 1] + waits[waits.Count / 2]) / 2;
         }
         if (rhythm.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine("## How often each writes, and its silences");
             sb.AppendLine("(usual: the median time between its rows. A silence: twenty times that, and a minute at least. A writer that writes only when something is wrong is silent while all is well: read the rows about a silence before calling it an outage.)");
+            if (bursts.Count > 0) sb.AppendLine("(bursts … apart: it writes many rows at once and then waits a minute or more, and this is the median of those waits. Each wait is a silence against `at once`: one about as long is its rhythm, not a stop.)");
             // (Of sections, on how many days each wrote: they are written many at once, when something is installed, and
             // the usual time between them, 16ms, said nothing of a log written on 40 days of 980. DESIGN.md §11.163.)
             if (sectioned != null) sb.AppendLine("(Sections are written many at once: `days` is on how many days it wrote any, and says more of it than `usual`.)");
@@ -266,7 +275,7 @@ public sealed partial class Workbook
                 .SelectMany(g => g.Count() < 3
                     ? g.Select(r => (string[])
                     [
-                        r.Who, r.Rows.ToString("#,0"), .. sectioned != null ? [r.Days.ToString("#,0")] : Array.Empty<string>(), Usual(r.Usual), r.Silent.ToString("#,0"),
+                        r.Who, r.Rows.ToString("#,0"), .. sectioned != null ? [r.Days.ToString("#,0")] : Array.Empty<string>(), Usual(r.Usual) + (bursts.TryGetValue(r.Who, out var apart) ? $", bursts {SpanSaid(new TimeSpan(apart))} apart" : ""), r.Silent.ToString("#,0"),
                         g.Key.Longest, Ended(r.Last, r.Usual),
                     ])
                     : [(string[])
@@ -343,7 +352,8 @@ public sealed partial class Workbook
                     {
                         var s = l[0];
                         string who = l.Count == 1 ? s.Who : $"{string.Join(", ", l.Take(3).Select(x => x.Who))}{(l.Count > 3 ? $" and {l.Count - 3} more" : "")} ({l.Count} writers, together)";
-                        sb.AppendLine($"  {who}: {SpanSaid(new TimeSpan(s.Gap))}{(l.Count == 1 ? $" (usual {Usual(s.Usual)})" : "")}, from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
+                        string usualOf = bursts.TryGetValue(s.Who, out var wait) ? $" (usual {Usual(s.Usual)}, its bursts {SpanSaid(new TimeSpan(wait))} apart)" : $" (usual {Usual(s.Usual)})";
+                        sb.AppendLine($"  {who}: {SpanSaid(new TimeSpan(s.Gap))}{(l.Count == 1 ? usualOf : "")}, from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
                     }
                     // What anyone wrote meanwhile, as a question to send: the two places are there, and were passed over
                     // for the two times copied into a condition. Soro-Lab r54.

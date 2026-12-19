@@ -2738,6 +2738,19 @@ public sealed partial class Workbook
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
         if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
+        // (`col コード : hex = match(…)`: what a format reads a cell as, taken for a type. A code in hex stays the text it
+        // is written as; its number is hex(…). Soro-Lab r85, DESIGN.md §11.339.)
+        if (Regex.Match(d.TypeText, @"^(hex|word|level)\b") is { Success: true } read)
+        {
+            string what = read.Value switch
+            {
+                "hex" => $"a code in hex is the text it is written as, and hex({d.Name}) is its number (`hex({d.Name}) = 0x8020006F`)",
+                "level" => $"level({d.Name}) reads a level",
+                _ => "a word is a text",
+            };
+            Error("SR218", $"'{read.Value}' is how a format reads a part of a line ({{{d.Name}:{read.Value}}}), not a type: {what}; the types are int, number, text, date, datetime, timespan, yearMonth, bool, %, a unit or a table", d.At, t.Name, d.Name);
+            return ColType.Infer;
+        }
         Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, yearMonth, bool, %, a unit like 円 or 円/人日, or the name of a table", d.At, t.Name, d.Name);
         return ColType.Infer;
     }
