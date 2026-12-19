@@ -1237,8 +1237,9 @@ public static class Inspector
                 // numbers Excel rounds. Not of a column named as an id, `subsystemId`, `user_id`: a code of ten figures
                 // is no time because it falls in the years. Soro-Lab r73, DESIGN.md §11.318.)
                 bool named = Regex.IsMatch(header[c], @"(?:^|[a-z_\-\s])(?:id|ID|Id)s?$|^(?:id|ID|Id)s?$");
-                long? per = numbers.Count == 0 || named ? null : new[] { TimeSpan.TicksPerSecond, TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerMicrosecond }
-                    .Select(u => (long?)u).FirstOrDefault(u => numbers.All(n => n * u.Value >= From * TimeSpan.TicksPerSecond && n * u.Value < To * TimeSpan.TicksPerSecond));
+                long found = numbers.Count == 0 || named ? 0 : new[] { TimeSpan.TicksPerSecond, TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerMicrosecond }
+                    .FirstOrDefault(u => numbers.All(n => n * u >= From * TimeSpan.TicksPerSecond && n * u < To * TimeSpan.TicksPerSecond));
+                long? per = found == 0 ? null : found;
                 unix = per is { } unit ? Workbook.Way(unit) : null;
                 if (per is { } by)
                 {
