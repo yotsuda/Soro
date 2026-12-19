@@ -17,8 +17,7 @@ public class SeventyFourthTimeTests
     const string Book = """
         table ログ from log.csv
           col 時刻 : datetime
-          col 失敗 = 内容 has "failed"
-          hide 失敗
+          hidden col 失敗 = 内容 has "failed"
 
         pair 起動 from ログ
           start 開始 = 内容 starts "nvtopps initialize"
@@ -73,10 +72,10 @@ public class SeventyFourthTimeTests
     }
 
     [Fact]
-    public void Hide_alone_is_told_the_name_of_the_column_above_it()
+    public void Hide_alone_is_told_how_the_column_above_it_is_not_shown()
     {
         var wb = new Workbook("table t from log.csv\n  col 失敗 = 内容 has \"failed\"\n  hide\n", Dir());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`hide 失敗`, the column above it"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("the column above it is not shown written `hidden col 失敗 …`"));
     }
 
     // r74: `…\nvtopps\ps` was answered "No file at" alone; what the folder held was looked for outside Soro.

@@ -54,8 +54,8 @@
       }
     },
     {
-      "comment": "col NAME",
-      "match": "^\\s+(col)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "comment": "col NAME, hidden col NAME",
+      "match": "^\\s+((?:hidden\\s+)?col)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
       "captures": {
         "1": { "name": "keyword.control.soro" },
         "2": { "name": "variable.other.member.soro" }

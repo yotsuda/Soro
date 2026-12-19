@@ -40,7 +40,7 @@ public static partial class PivotEditor
     [GeneratedRegex(@"^(sum|count|avg|max|min|product|countn|stdevp|stdev|varp|var)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+|\s+where\s+\2\s+is\s+not\s+empty)?)?\s*\)$")]
     private static partial Regex Simple();
 
-    [GeneratedRegex(@"^(\s*col\s+[\p{L}_][\p{L}\p{N}_]*\s*=\s*)(.*?)(\s*(?::\s*\S+)?\s*)$")]
+    [GeneratedRegex(@"^(\s*(?:hidden\s+)?col\s+[\p{L}_][\p{L}\p{N}_]*\s*=\s*)(.*?)(\s*(?::\s*\S+)?\s*)$")]
     private static partial Regex ColLine();
 
     static TableData? PivotOf(Workbook wb, string table) => wb.FindTable(table) is { Decl.IsPivot: true } t ? t : null;

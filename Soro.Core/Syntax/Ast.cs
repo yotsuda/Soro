@@ -157,6 +157,12 @@ public sealed class ColDecl(string name, Statement at)
     public string? Beside { get; init; }
     /// <summary>`col 版?` in a table of several sources: empty in those that have no column of that name (DESIGN.md §11.122).</summary>
     public bool Maybe { get; init; }
+    /// <summary>
+    /// `hidden col 失敗 = 状態 = "FAILURE"`: a column the table does not show (it is read all the same). How a column the
+    /// book makes is shown is said on its own line, by its word; `hide A, B` is for those it does not make (of a file, of a
+    /// pair or a pivot). DESIGN.md §11.335.
+    /// </summary>
+    public bool Hidden { get; set; }
     /// <summary>For each source (as <see cref="ByPart"/>), whether no line under the column says what it is there: it is the source's column of its name.</summary>
     public bool[]? OfItself { get; init; }
 
@@ -469,8 +475,8 @@ public sealed class TableDecl(string name, Statement at)
     public static readonly IReadOnlyList<string> Shades = ["gray", "blue", "green", "orange", "violet", "off"];
 
     /// <summary>
-    /// `hide A, B`: columns that are not shown. They are still there to calculate with. As many `hide` lines as there
-    /// are columns, each under the column it hides (`col 失敗 = …` then `hide 失敗`), or one for several.
+    /// `hide A, B`: columns the book does not make (of the file, of a pair or a pivot) that are not shown. They are still
+    /// there to calculate with. Those of `hidden col` are named here too (<see cref="ColDecl.Hidden"/>), with no line.
     /// </summary>
     public List<string> Hide { get; } = [];
     /// <summary>The `hide` lines, each with the names it says.</summary>

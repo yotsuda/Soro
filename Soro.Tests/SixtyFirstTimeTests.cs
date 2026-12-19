@@ -28,7 +28,7 @@ public class SixtyFirstTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col サービス = 発信 = \"Svc\"\n  hide サービス\n";
+    const string App = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  hidden col サービス = 発信 = \"Svc\"\n";
     const string Silence = "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n";
 
     // `mark 途絶 = largest(沈黙 where 発信 = "Svc", 長さ)` under a book whose table of the lines has `col サービス = 発信
@@ -40,7 +40,7 @@ public class SixtyFirstTimeTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("`沈黙 where 発信 = \"Svc\"` is written out (line 10), and 'app', whose rows those of '沈黙' are, has a column that is that very condition, 'サービス' (line 3): say it by that name, `沈黙 where サービス`", said.Message);
+        Assert.Contains("`沈黙 where 発信 = \"Svc\"` is written out (line 9), and 'app', whose rows those of '沈黙' are, has a column that is that very condition, 'サービス' (line 3): say it by that name, `沈黙 where サービス`", said.Message);
         // Written so, it is the same row, and nothing is said.
         var named = Calc(Beats(), App + Silence + "mark 途絶 = largest(沈黙 where サービス, 長さ)\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283" || d.Severity == Severity.Error);

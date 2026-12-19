@@ -423,7 +423,7 @@ public static partial class GridEditor
         return said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? wb.LineOf(t.Decl.Rows[0].At) - 2 : Under(wb, lines, t);
     }
 
-    static readonly Regex ColLine = new(@"^(?<head>\s*col\s+[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*(?<type>[^=]*?))?\s*(?<note>//.*)?$");
+    static readonly Regex ColLine = new(@"^(?<head>\s*(?:hidden\s+)?col\s+[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*(?<type>[^=]*?))?\s*(?<note>//.*)?$");
 
     /// <summary>
     /// The type of a column of the data, said from the preview: the column's `col` line is written anew (`col 単価 : 円`),
@@ -465,6 +465,12 @@ public static partial class GridEditor
             var left = t.Decl.Show.Where(n => n != column.Name).ToList();
             if (left.Count == 0) return GridChange.Refuse($"'{column.Name}' is the only column '{t.Name}' shows.");
             return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, at, line.Length, " " + string.Join(", ", left))]);
+        }
+        // (A column the book makes: `hidden` before its `col`. DESIGN.md §11.335.)
+        if (OwnLine(wb, lines, t, column) is { } own)
+        {
+            int at = lines[own].IndexOf("col", StringComparison.Ordinal);
+            return new GridChange(true, "", [new LineEdit(bookPath, own, at, at, "hidden ")]);
         }
         if (wb.LineOf(t.Decl.HideAt) > 0)
         {
@@ -787,17 +793,29 @@ public static partial class GridEditor
     /// <summary>The name the book gives a key of a pivot's rows written without one: `_2`, the second of its keys.</summary>
     public static bool NoName(string name) => name.Length > 1 && name[0] == '_' && name.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 
+    // The line of the book that makes a column of this table (`col` or `hidden col` under it), by its index; null of a
+    // column the book does not make there (of a file, of a pair, a pivot, the table it is made from).
+    static int? OwnLine(Workbook wb, string[] lines, TableData t, Column column) =>
+        column.Decl is { } decl && t.Decl.Cols.Contains(decl) && wb.LineOf(decl.At) > wb.LineOf(t.Decl.At) && wb.LineOf(decl.At) - 1 < lines.Length
+            && Regex.IsMatch(lines[wb.LineOf(decl.At) - 1], @"^\s*(?:hidden\s+)?col\s")
+            ? wb.LineOf(decl.At) - 1 : null;
+
     /// <summary>A hidden column shown again, from the preview: taken out of the table's `hide` line (added to its `show` line, when it has one).</summary>
     public static GridChange Unhide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Find(columnName) is not { } column || t.Shown.Contains(column)) return GridChange.Refuse("");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        var shownAgain = new List<LineEdit>();
+        // (A column of `hidden col`: the word taken off its line, and named in the `show` too where there is one.)
+        if (column.Decl is { Hidden: true } && OwnLine(wb, lines, t, column) is { } own && Regex.Match(lines[own], @"hidden\s+") is { Success: true } word)
+            shownAgain.Add(new LineEdit(bookPath, own, word.Index, word.Index + word.Length, ""));
         if (t.Decl.Show.Count > 0 && wb.LineOf(t.Decl.ShowAt) > 0)
         {
             string line = lines[wb.LineOf(t.Decl.ShowAt) - 1];
-            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
+            shownAgain.Add(new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, line.TrimEnd().Length, line.Length, ", " + column.Name));
         }
+        if (shownAgain.Count > 0) return new GridChange(true, "", shownAgain);
         // (Out of every `hide` line that says it: one under each column, or one for several.)
         var hides = t.Decl.HideLines.Where(h => h.Names.Contains(column.Name) && wb.LineOf(h.At) > 0).ToList();
         if (hides.Count > 0)

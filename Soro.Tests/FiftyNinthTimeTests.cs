@@ -72,7 +72,7 @@ public class FiftyNinthTimeTests
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("`app where 内容 has \"no license\"` is written out 2 times (lines 6, 7): a copy changed alone asks for other rows. '無免許行' (line 7) is those rows", said.Message);
-        Assert.Contains("`col NAME = 内容 has \"no license\"` and `hide NAME` on the line under it (not shown, still read), and say `app where NAME`; in a pivot of 'app', `where NAME` under it, `count(where NAME)`", said.Message);
+        Assert.Contains("`hidden col NAME = 内容 has \"no license\"` (read, not shown), and say `app where NAME`; in a pivot of 'app', `where NAME` under it, `count(where NAME)`", said.Message);
         // The table has a column that is the condition: its name is said, of one copy too.
         var named = Calc(Beats(), App + "  col 免許なし = 内容 has \"no license\"\n" + daily);
         said = Assert.Single(named.Diagnostics, d => d.Code == "SR283");
@@ -100,7 +100,7 @@ public class FiftyNinthTimeTests
         Assert.Contains("the mark '心拍行' stars 80 of the 83 rows of 'app'", said.Message);
         Assert.Contains("'心拍' is one, and `count(app where 心拍)`, `first(app where 心拍)` say these rows with no mark", said.Message);
         // Of a condition written out, the column to write.
-        Assert.Contains("`col NAME = 発信 = \"Svc\"` under 'app'", Assert.Single(Calc(Beats(), App + "mark 心拍行 = app where 発信 = \"Svc\"\n").Diagnostics, d => d.Code == "SR285").Message);
+        Assert.Contains("`hidden col NAME = 発信 = \"Svc\"` under 'app'", Assert.Single(Calc(Beats(), App + "mark 心拍行 = app where 発信 = \"Svc\"\n").Diagnostics, d => d.Code == "SR285").Message);
         // A few rows to look at: what a mark is for.
         Assert.DoesNotContain(Calc(Beats(), App + "mark 起動行 = app where 発信 = \"Studio\"\n").Diagnostics, d => d.Code == "SR285");
     }

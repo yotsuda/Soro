@@ -553,7 +553,7 @@ public sealed partial class Workbook
     {
         foreach (var d in Decl.Tables)
             foreach (var twice in d.Cols.Where(c => c.Formula != null && c.For == null).Select(c => (Col: c, Row: RowAsked(c.Formula!.Text))).Where(c => c.Row != null).GroupBy(c => c.Row!).Where(g => g.Count() > 1))
-                Say(new Diagnostic("SR278", Severity.Info, $"{string.Join(", ", twice.Select(c => $"'{c.Col.Name}'"))} of '{d.Name}' each ask for the same row, `{twice.Key}`: ask once, `col 行 = {twice.Key}`, and read its columns by that name (`行.COLUMN`); `hide 行` where the row itself is not to be shown", 0), twice.First().Col.At);
+                Say(new Diagnostic("SR278", Severity.Info, $"{string.Join(", ", twice.Select(c => $"'{c.Col.Name}'"))} of '{d.Name}' each ask for the same row, `{twice.Key}`: ask once, `col 行 = {twice.Key}`, and read its columns by that name (`行.COLUMN`); `hidden col 行 = …` where the row itself is not to be shown", 0), twice.First().Col.At);
     }
 
     // `時刻 > 途絶.前 and 時刻 < 途絶.後`, written where `during 途絶` says the same: a time held between two times of
@@ -653,7 +653,7 @@ public sealed partial class Workbook
                     + $"(what is listed of marked rows, `{of} marked …`, is all of these). For a name alone, the name of a condition is a column of '{of}': "
                     + (whole.Find(condition) != null
                         ? $"'{condition}' is one, and `count({of} where {condition})`, `first({of} where {condition})` say these rows with no mark"
-                        : $"`col NAME = {condition}` under '{of}', then `count({of} where NAME)`, `first({of} where NAME)`"), 0), t.Decl.At);
+                        : $"`hidden col NAME = {condition}` under '{of}', then `count({of} where NAME)`, `first({of} where NAME)`"), 0), t.Decl.At);
             }
         // A place that names more than one file the book reads (Robot.log in two folders): every one of them is marked,
         // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.

@@ -34,7 +34,7 @@ public class SixtiethTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] {内容}\"\n  col 心拍 = 内容 has \"beat\"\n  col 過多か = 内容 has \"response 429\"\n  hide 心拍, 過多か\n  sort 時刻\n";
+    const string App = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] {内容}\"\n  hidden col 心拍 = 内容 has \"beat\"\n  hidden col 過多か = 内容 has \"response 429\"\n  sort 時刻\n";
 
     // `内容 has "timeout" = false` was "unexpected '='": the place, and no way on. What was meant is said as Soro
     // writes it, in the words that were written.
@@ -77,7 +77,7 @@ public class SixtiethTimeTests
         Assert.Equal("3", wb.Embed("{{ count(過多 where 過多か) }}").Trim());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("`app where 内容 has \"response 429\" and 重さ = \"Warn\"` is written out 2 times", said.Message);
-        Assert.Contains("'過多' (line 9) is those rows", said.Message);
+        Assert.Contains("'過多' (line 8) is those rows", said.Message);
         Assert.Contains("in a page `{{ 過多 show A, B }}`", said.Message);
         // Listed by the mark's name: nothing to tell.
         var named = Calc(Log(), "page 所見\n  {{ 過多 show 時刻, 内容 }}\n" + App + "mark 過多 = app where 内容 has \"response 429\" and 重さ = \"Warn\"\n");

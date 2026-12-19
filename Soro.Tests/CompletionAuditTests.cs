@@ -78,7 +78,7 @@ public class CompletionAuditTests
     [InlineData("compare c from items with ", "kinds items byKind")]
     [InlineData("compare c from items with kinds ", "on as")]
     [InlineData("compare c from items with kinds on ", "kind id price bought twice")]               // what both have first
-    [InlineData("compare c from items with kinds on kind\n  ", "except same col where sort top show hide total check warn mark places sig mask stripes note md")]
+    [InlineData("compare c from items with kinds on kind\n  ", "except same col hidden col where sort top show hide total check warn mark places sig mask stripes note md")]
     [InlineData("compare c from items with kinds on kind\n  except ", "kind")]                     // a column both have
     [InlineData("compare c from items with kinds on kind\n  same ", "id kind price bought twice")] // a column of the first
     [InlineData("compare c from items with kinds on kind\n  sort ", "id kind price bought twice label differs state")]   // its own columns: both tables', and the two it makes

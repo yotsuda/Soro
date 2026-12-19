@@ -372,11 +372,17 @@ public class GridEditorTests
         Assert.StartsWith("id,qty,price,when,weight", GridEditor.Apply(wb, [.. added.Edits.Where(e => e.File == csv)])[csv]);
         Assert.Contains("  col amount = qty * price\n  col weight : kg\n", Lines(added with { Edits = [.. added.Edits.Where(e => e.File == path)] }));
 
-        // Hidden: a `hide` line, the next one on the same line; out of a `show` line when the table has one.
+        // Hidden: a column with no line of its own, in a `hide` line; one with a line, `hidden` before its `col`
+        // (DESIGN.md §11.335); out of a `show` line when the table has one.
         string hidden = Lines(GridEditor.Hide(wb, path, Shaped, items, "when"));
         Assert.Contains("  col amount = qty * price\n  hide when\n", hidden);
         var (again, _, againPath) = OpenTyped(hidden);
-        Assert.Contains("  hide when, price\n", AppliedAll(hidden, GridEditor.Hide(again, againPath, hidden, again.FindTable("items")!, "price").Edits).Replace("\r\n", "\n"));
+        string both = AppliedAll(hidden, GridEditor.Hide(again, againPath, hidden, again.FindTable("items")!, "price").Edits).Replace("\r\n", "\n");
+        Assert.Contains("  hidden col price : 円   // each\n", both);
+        Assert.Contains("  hide when\n", both);
+        var (twice, _, _) = OpenTyped(both);
+        Assert.DoesNotContain(twice.Diagnostics, d => d.Code is "SR110" or "SR205");
+        Assert.Equal(["id", "qty", "amount"], twice.FindTable("items")!.Shown.Select(c => c.Name));
         string shows = Shaped.Replace("  total amount", "  show id, qty, amount\n  total amount");
         var (shown, _, shownPath) = OpenTyped(shows);
         Assert.Contains("  show id, amount\n", AppliedAll(shows, GridEditor.Hide(shown, shownPath, shows, shown.FindTable("items")!, "qty").Edits).Replace("\r\n", "\n"));
@@ -464,24 +470,24 @@ public class GridEditorTests
         Assert.Contains("  show price, id, qty, when, amount\n", AppliedAll(moved, GridEditor.Move(again, againPath, moved, again.FindTable("items")!, "id", 1).Edits).Replace("\r\n", "\n"));
         Assert.Empty(GridEditor.Move(wb, path, Shaped, items, "id", -1).Edits);
 
-        // Hidden columns are told to the preview, and each is shown again: out of the `hide` line (the line, with the last).
-        string hides = Shaped.Replace("  total amount", "  hide when, price\n  total amount");
+        // Hidden columns are told to the preview, and each is shown again: out of the `hide` line (the line, with the
+        // last); a column of `hidden col`, the word taken off its line (DESIGN.md §11.335).
+        string hides = Shaped.Replace("  col price : 円", "  hidden col price : 円").Replace("  total amount", "  hide when\n  total amount");
         var (hidden, _, hiddenPath) = OpenTyped(hides);
         Assert.Equal(["price", "when"], BookModel.Build(hidden).Tables.Single(t => t.Name == "items").Hidden);
-        string one = AppliedAll(hides, GridEditor.Unhide(hidden, hiddenPath, hides, hidden.FindTable("items")!, "when").Edits).Replace("\r\n", "\n");
-        Assert.Contains("  hide price\n", one);
+        var shownWhen = GridEditor.Unhide(hidden, hiddenPath, hides, hidden.FindTable("items")!, "when");
+        Assert.Empty(shownWhen.Edits);
+        string one = Cut(hides, shownWhen.Cuts);
+        Assert.DoesNotContain("hide when", one);
         var (last, _, lastPath) = OpenTyped(one);
-        Assert.Equal(Shaped.Replace("\r\n", "\n"), Cut(one, GridEditor.Unhide(last, lastPath, one, last.FindTable("items")!, "price").Cuts));
+        Assert.Equal(Shaped.Replace("\r\n", "\n"), AppliedAll(one, GridEditor.Unhide(last, lastPath, one, last.FindTable("items")!, "price").Edits).Replace("\r\n", "\n"));
         Assert.Null(BookModel.Build(wb).Tables.Single(t => t.Name == "items").Hidden);
 
-        // A `hide` under each column (DESIGN.md §11.316): shown again, the line that says it goes, the other stays.
-        string apart = hides.Replace("  hide when, price\n", "  hide when\n  hide price\n");
+        // Two `hide` lines: shown again, the line that says it goes, the other stays.
+        string apart = Shaped.Replace("  total amount", "  hide when\n  hide qty\n  total amount").Replace("  col qty : int\n", "");
         var (two, _, twoPath) = OpenTyped(apart);
-        Assert.Equal(["price", "when"], BookModel.Build(two).Tables.Single(t => t.Name == "items").Hidden);
-        var shownWhen = GridEditor.Unhide(two, twoPath, apart, two.FindTable("items")!, "when");
-        Assert.Empty(shownWhen.Edits);
-        Assert.Equal(hides.Replace("  hide when, price\n", "  hide price\n").Replace("\r\n", "\n"), Cut(apart, shownWhen.Cuts));
-        Assert.Equal(hides.Replace("  hide when, price\n", "  hide when\n").Replace("\r\n", "\n"), Cut(apart, GridEditor.Unhide(two, twoPath, apart, two.FindTable("items")!, "price").Cuts));
+        Assert.Equal(["qty", "when"], BookModel.Build(two).Tables.Single(t => t.Name == "items").Hidden);
+        Assert.Equal(apart.Replace("  hide when\n", "").Replace("\r\n", "\n"), Cut(apart, GridEditor.Unhide(two, twoPath, apart, two.FindTable("items")!, "when").Cuts));
     }
 
     [Fact]

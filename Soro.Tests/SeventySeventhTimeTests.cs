@@ -21,10 +21,8 @@ public class SeventySeventhTimeTests
         table ログ from "nvtopps.log"
           format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
           col ドライバ = find(内容, "loaded nvdd.inf_amd64_{ドライバ}")
-          col ドライバ行 = ドライバ is not empty
-          hide ドライバ行
-          col 起動行 = 内容 starts "nvtopps initialize"
-          hide 起動行
+          hidden col ドライバ行 = ドライバ is not empty
+          hidden col 起動行 = 内容 starts "nvtopps initialize"
 
         pair 起動 from ログ
           start 開始 = 起動行

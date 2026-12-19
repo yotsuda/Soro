@@ -1441,7 +1441,8 @@ public class LspTests
         }
         // (`note` is hidden by the line above; `id`, on this line, as before. A line put out of the book by // says nothing.)
         Assert.Equal(["price", "twice"], await At("  show id, "));
-        Assert.Equal(["price", "twice"], await At("  hide "));
+        // (`hide` names the columns with no line of their own: price and twice have one, `hidden col`; id is shown, note hidden.)
+        Assert.Equal([], await At("  hide "));
         // The view is another block: the table's lines do not count there.
         Assert.Equal(["id", "price", "note", "twice"], await At("  show "));
     }
@@ -1487,7 +1488,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "format", "pattern", "widths", "each", "names", "range", "note", "md"], words);
+        Assert.Equal(["col", "hidden col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "format", "pattern", "widths", "each", "names", "range", "note", "md"], words);
         // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
         static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
         AsTheFindingSays(BookParser.TableWords, words);
@@ -1507,7 +1508,7 @@ public class LspTests
         Assert.StartsWith("円", string.Join(" ", (await At("  col price : 円")).Labels));
 
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
-        Assert.Equal(["rows", "across", "cell", "col", "total", "where", "sort", "top", "mask", "places", "sig", "check", "warn", "show", "hide", "note", "md"], (await At("  ro")).Labels);
+        Assert.Equal(["rows", "across", "cell", "col", "hidden col", "total", "where", "sort", "top", "mask", "places", "sig", "check", "warn", "show", "hide", "note", "md"], (await At("  ro")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
         Assert.Equal(["name = sum(price)", "name = sum(twice)", "name = count()"], (await At("  col ", 1)).Labels);
         // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)

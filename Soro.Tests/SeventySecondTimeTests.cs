@@ -2,8 +2,8 @@ namespace Soro.Tests;
 
 /// <summary>
 /// The 72nd trial (DESIGN.md §11.316): a window in what an aggregate works on (`median(next(t.時刻) - t.時刻 where 失敗)`)
-/// goes along the rows the aggregate counts, as it does in a pivot and in a question; and a `hide` line may stand under
-/// each column it hides, the preview changing the one that says it.
+/// goes along the rows the aggregate counts, as it does in a pivot and in a question; and a column of `hidden col` is not
+/// shown, a `hide` of a name no column has said at its line.
 /// </summary>
 public class SeventySecondTimeTests
 {
@@ -13,8 +13,7 @@ public class SeventySecondTimeTests
     const string Book = """
         table t from t.csv
           col 時刻 : datetime
-          col a = 種類 = "a"
-          hide a
+          hidden col a = 種類 = "a"
           col 次の同じ種類まで = max(next(時刻) - 時刻 by 種類)
 
         value 間のa = max(next(t.時刻) - t.時刻 where a)
@@ -66,14 +65,14 @@ public class SeventySecondTimeTests
     }
 
     [Fact]
-    public void A_hide_under_each_column_hides_it_and_is_said_at_its_own_line()
+    public void A_column_of_hidden_col_is_not_shown_and_a_hide_of_no_column_is_said_at_its_line()
     {
-        string book = "table t from t.csv\n  col a = 種類 = \"a\"\n  hide a\n  col b = 種類 = \"b\"\n  hide b\n";
+        string book = "table t from t.csv\n  hidden col a = 種類 = \"a\"\n  hidden col b = 種類 = \"b\"\n";
         var wb = new Workbook(book, Dir());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity != Severity.Info);
         Assert.Equal(["時刻", "種類"], wb.FindTable("t")!.Shown.Select(c => c.Name));
         // A name no column has: said at the line that says it.
-        var wrong = new Workbook(book.Replace("  hide a\n", "  hide x\n"), Dir());
+        var wrong = new Workbook(book.Replace("  hidden col b = 種類 = \"b\"\n", "  hide x\n"), Dir());
         var said = Assert.Single(wrong.Diagnostics, d => d.Code == "SR205");
         Assert.Equal(3, said.Line);
     }

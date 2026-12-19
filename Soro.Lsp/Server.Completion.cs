@@ -11,9 +11,9 @@ public sealed partial class Server
     // The words a line under each kind of block starts with, each with what it is for (shown beside it in the list).
     static readonly (string Word, string For)[] TableWords =
     [
-        ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("key", "the columns that name a row"),
+        ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("hidden col", "a column the table reads and does not show (hidden col 失敗 = 状態 = \"FAILURE\")"), ("key", "the columns that name a row"),
         ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("total", "columns to add up in a row at the bottom"),
-        ("show", "the columns shown, in this order"), ("hide", "columns not shown"),
+        ("show", "the columns shown, in this order"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
         ("join", "of a table made from another: each row beside the rows of TABLE that go with it (join 顧客 on 顧客ID); a row that has none is left out"),
         ("left join", "as join, and a row that has none is kept, with the joined columns empty"),
@@ -50,9 +50,9 @@ public sealed partial class Server
         ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does, and NAME.COLUMN is a column of that row (終了.message, 終了.at), anywhere in the book. `end 終了 = next`: no row ends one, and each lasts until the next begins, which is its end"),
         ("gap", "gap NAME to NAME over usual (or over 10min), in place of start and end: a row for each silence of a `by`, from its last row before to its next"),
         ("time", "the column of times of the source, where its format does not name it"),
-        ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"),
+        ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"), ("hidden col", "a column calculated and not shown"),
         ("where", "only the rows this holds for"), ("sort", "the order of the rows"), ("top", "the first so many rows"),
-        ("show", "the columns shown (show *: all of the row that begins)"), ("hide", "columns not shown"),
+        ("show", "the columns shown (show *: all of the row that begins)"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("total", "columns to add up in a row at the bottom"), ("check", "what must hold for every row"), ("warn", "what should hold"),
         ("mark", "rows to mark"),
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
@@ -62,10 +62,10 @@ public sealed partial class Server
     [
         ("except", "except COLUMN, …: columns both tables have by one name that are not held against each other (a note, the time a row was written)"),
         ("same", "same COLUMN = COLUMN_OF_THE_OTHER: two columns of different names, held against each other; same COLUMN within 1円: how far apart the two may be (a number of the column's unit, or a length of time, within 3d)"),
-        ("col", "a column calculated for each row (col 差 = 入金額 - 金額: empty in a row of one table alone)"),
+        ("col", "a column calculated for each row (col 差 = 入金額 - 金額: empty in a row of one table alone)"), ("hidden col", "a column calculated and not shown"),
         ("where", "only the rows this holds for are listed (where state != \"same\"); every row is still held against its other"),
         ("sort", "the order of the rows"), ("top", "the first so many rows"),
-        ("show", "the columns shown, in this order (state, differs and the rest when not said)"), ("hide", "columns not shown"),
+        ("show", "the columns shown, in this order (state, differs and the rest when not said)"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("total", "columns to add up in a row at the bottom"), ("check", "what must hold for every row"), ("warn", "what should hold"),
         ("mark", "rows to mark"),
         ("places", "how many places after the point a column is shown with"), ("sig", "how many significant figures a column is shown with"),
@@ -75,12 +75,12 @@ public sealed partial class Server
     static readonly (string Word, string For)[] PivotWords =
     [
         ("rows", "the columns whose values make the rows"), ("across", "the column whose values become columns"),
-        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"),
+        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"), ("hidden col", "a column calculated and not shown"),
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
         ("places", "how many places after the point a column is shown with: places 平均 2"), ("sig", "how many significant figures a column is shown with: sig 平均 3"),
-        ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
+        ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"), ("note", "what the pivot is"),
     ];
     static readonly (string Word, string For)[] FitWords =
     [
@@ -562,7 +562,8 @@ public sealed partial class Server
 
         // ---- in a formula, and around it ----
 
-        var line = before.TrimStart();
+        // (`hidden col NAME …` is a column's line as `col NAME …` is: what follows its words is offered alike.)
+        var line = System.Text.RegularExpressions.Regex.Replace(before.TrimStart(), @"^hidden\s+(?=col\s)", "");
         bool indented = before.Length > 0 && char.IsWhiteSpace(before[0]);
         // `col NAME ` with nothing after: what comes next is `=` (a formula) or `:` (a type). A column the file has gets a
         // type first; a new name can only be a formula. Chosen, it is put in with a blank, and the list after it opens.
@@ -940,6 +941,8 @@ public sealed partial class Server
             // A column of a table that has no line of its own yet: `col` gives it a type. (A new one, with a formula, is typed.)
             // And a new one, calculated: its name is typed, then its formula.
             // (Of a table of several sources, what only some of them have: `版?`, empty in the others, DESIGN.md §11.122.)
+            // (`hide` names the columns with no line of their own: one with a line is not shown by it, `hidden col`.)
+            ("table" or "pivot" or "pair" or "compare", "hide") => Columns(table, listed, c => c.Decl is not { } own || table?.Decl.Cols.Contains(own) != true),
             ("table", "col") => Columns(table, table?.Decl.Cols.Select(c => c.Name) ?? [], c => c.Kind != ColumnKind.Computed)
                 .Concat((table == null ? [] : book!.InSomeSources(table)).Select((c, i) => Item(c.Name + "?", 5 /* field */, $"a column of {c.Having}, empty in the other sources", order: 500 + i)))
                 .Concat(rest.Length == 0 ? [Item("name = …", 15 /* a line to fill in */, "a new column, calculated for each row", "${1:name} = $0", place: '~', pattern: true)] : []),

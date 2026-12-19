@@ -89,14 +89,12 @@ public class SeventyThirdTimeTests
         var wb = new Workbook("""
             table ログ from nvtopps.log
               format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
-              col 失敗 = 重さ = "Error"
-              hide 失敗
+              hidden col 失敗 = 重さ = "Error"
 
             table 起動 from ログ
               where 内容 starts "NvapiAdapter initialized"
               col 試行 = int(match(内容, "attempts: (\d+)"))
-              col 再試行 = 試行 > 1
-              hide 再試行
+              hidden col 再試行 = 試行 > 1
 
             """, Dir());
         Assert.Equal("", Errors(wb));

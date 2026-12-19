@@ -20,6 +20,12 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, and whether a cell holds nothing is asked with `is empty`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **A column not shown says so on its own line: `hidden col`** (DESIGN §11.335): `hidden col 失敗 = 状態 =
+  "FAILURE"` in place of `col 失敗 = …` and `hide 失敗`, the name written once. It takes all `col` takes (a type, `?`,
+  `from`, the lines under it), under a table, a pivot, a pair or a compare. `hide` names the columns with no line of
+  their own (of the file, of a pair or a pivot); a `hide` of a column that has one, and a `show` of one of `hidden col`,
+  are refused and say how to write it. Findings that ask for a column of a condition say `hidden col NAME = …`; the
+  preview hides and shows such a column by the word on its line.
 - `[book]` **The end of a pair that lasts until the next begins has a name** (DESIGN §11.334): `end 終了 = next`, as
   every end is named (`end next` is no longer read). `終了` is the row that begins the next of its `by` later than it:
   its time (`終了 - 開始` is how long the run lasted), `終了.at`, `終了.COLUMN`; empty of the last. A pair of a run that

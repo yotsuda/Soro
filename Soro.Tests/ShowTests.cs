@@ -146,9 +146,9 @@ public class ShowTests
     [InlineData("show 科目, *", "科目, 月, 予算, 実績, 差")]                // * alone: all the others
     [InlineData("show *, 月", "科目, 予算, 実績, 差, 月")]                  // a column named by its name keeps the place of its name
     [InlineData("show 差, *, 科目", "差, 月, 予算, 実績, 科目")]
-    [InlineData("hide 予算", "月, 科目, 実績, 差")]                         // the others, as the table has them
+    [InlineData("hide 予*", "月, 科目, 実績, 差")]                           // the others, as the table has them
     [InlineData("hide 予*, *績", "月, 科目, 差")]
-    [InlineData("show 差, *\n  hide 月, 予算", "差, 科目, 実績")]            // both: what is hidden is taken from what would be shown
+    [InlineData("show 差, *\n  hide 月*, 予*", "差, 科目, 実績")]            // both: what is hidden is taken from what would be shown
     public void A_table_shows_the_columns_named_and_those_like_a_pattern(string line, string shown)
     {
         var wb = new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  " + line + "\n"), ".");
@@ -156,6 +156,23 @@ public class ShowTests
         Assert.Equal(shown, string.Join(", ", wb.FindTable("月次")!.Shown.Select(c => c.Name)));
         // Every column is still there to calculate with.
         Assert.Equal(5, wb.FindTable("月次")!.Columns.Count);
+    }
+
+    // A column with a line of its own is not shown by that line, `hidden col`; `hide` by its name is refused, as is
+    // `show` of one that line hides (DESIGN.md §11.335).
+    [Fact]
+    public void A_column_of_the_book_is_not_shown_by_its_own_line()
+    {
+        var wb = new Workbook(Lines.Replace("  col 予算 : 円\n", "  hidden col 予算 : 円\n"), ".");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code is "SR205" or "SR110");
+        Assert.Equal("月, 科目, 実績, 差", string.Join(", ", wb.FindTable("月次")!.Shown.Select(c => c.Name)));
+        Assert.Equal(5, wb.FindTable("月次")!.Columns.Count);
+        var named = new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide 予算\n"), ".");
+        Assert.Contains(named.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`hidden col 予算 …` in place of `col 予算 …`"));
+        var shown = new Workbook(Lines.Replace("  col 予算 : 円\n", "  hidden col 予算 : 円\n").Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  show 月, 予算\n"), ".");
+        Assert.Contains(shown.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("is named in `show`"));
+        Assert.Contains(new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide 差 = 1\n"), ".").Diagnostics,
+            d => d.Code == "SR110" && d.Message.Contains("`hidden col 差 = 1`"));
     }
 
     [Fact]

@@ -724,6 +724,16 @@ public sealed partial class Workbook
                 return some;
             }
 
+            // (How a column the book makes is shown is said on its own line: `col` or `hidden col`. A `hide` of it was a
+            // second way, the name written twice, and the two lines apart. `hide` is of the columns it does not make; a
+            // `show` names the columns shown, and one of `hidden col` is not. DESIGN.md §11.335.)
+            foreach (var (at, names) in t.Decl.HideLines)
+                foreach (var name in names)
+                    if (t.Decl.Cols.FirstOrDefault(c => c.Name == name) is { Hidden: false } made)
+                        Error("SR110", $"'{name}' has a line of its own (line {LineOf(made.At)}): it is not shown by that line, `hidden col {name} …` in place of `col {name} …`; `hide` names the columns that have none (of the file, of a pair or a pivot)", at, t.Name);
+            foreach (var name in t.Decl.Show)
+                if (t.Decl.Cols.FirstOrDefault(c => c.Name == name) is { Hidden: true } kept)
+                    Error("SR110", $"'{name}' is not shown (`hidden col`, line {LineOf(kept.At)}) and is named in `show`: write it `col {name} …` to show it", t.Decl.ShowAt, t.Name);
             var shown = new List<Column>();
             // A column named by its own name keeps the place its name has in the line: a pattern before it does not take it.
             var named = t.Decl.Show.Where(n => !n.Contains('*')).Select(t.Find).OfType<Column>().ToHashSet();

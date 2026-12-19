@@ -158,11 +158,11 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "md"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "start", "find", "end", "level", "md"];
-    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
+    internal static readonly string[] TableWords = ["key", "col", "hidden col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "start", "find", "end", "level", "md"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
 
-    internal static readonly string[] CompareWords = ["except", "same", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
-    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "md"];
+    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "md"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -741,7 +741,7 @@ public static partial class BookParser
                 else if (_current is TableDecl table)
                 {
                     _lastCol = Child(table, s, keyword, rest, indent);
-                    if (Shapes(keyword, _lastCol)) table.Shape.Add(s);
+                    if (Shapes(keyword == "hidden" ? "col" : keyword, _lastCol)) table.Shape.Add(s);
                 }
                 else if (_current is ViewDecl view)
                 {
@@ -1250,6 +1250,14 @@ public static partial class BookParser
 
         ColDecl? Child(TableDecl table, Statement s, string keyword, string rest, int indent)
         {
+            // `hidden col NAME …`: a column as `col` makes it, not shown (DESIGN.md §11.335).
+            bool hidden = keyword == "hidden";
+            if (hidden)
+            {
+                if (System.Text.RegularExpressions.Regex.Match(rest, @"^col\s+(\S.*)$") is not { Success: true } said)
+                    throw new SyntaxException("`hidden` goes before `col`: `hidden col NAME = FORMULA`, a column the table reads and does not show");
+                (keyword, rest) = ("col", said.Groups[1].Value);
+            }
             string pivotWords = string.Join(", ", PivotWords);
             string tableWords = string.Join(", ", TableWords) + ", or a row starting with '- '";
             // The words of the block the line is in, said with a word that belongs under another. (Under a pair or a compare,
@@ -1509,6 +1517,11 @@ public static partial class BookParser
                         throw;
                     }
                     table.Cols.Add(placed);
+                    if (hidden)
+                    {
+                        (col.Hidden, placed.Hidden) = (true, true);
+                        table.Hide.Add(col.Name);
+                    }
                     return col;
                 }
 
@@ -1783,12 +1796,15 @@ public static partial class BookParser
 
                 case "hide":
                 {
-                    // (`hide` alone under a column, read as "this one": it is told the name, not "'' is not a name". Soro-Lab r74.)
+                    // (`hide` alone under a column, read as "this one": it is told how that column is not shown, not "'' is
+                    // not a name". Soro-Lab r74. A column the book makes says so on its own line: DESIGN.md §11.335.)
+                    const string own = "a column with a line of its own is not shown by that line, `hidden col NAME …`; `hide` names those that have none (of the file, of a pair or a pivot)";
                     if (rest.Trim().Length == 0)
-                        throw new SyntaxException($"`hide` names the columns it hides: `hide {(table.Cols.LastOrDefault()?.Name is { } over ? over : "NAME")}`{(table.Cols.Count > 0 ? ", the column above it," : "")} on the line under it");
-                    List<string> hidden = [.. NamesOrPatterns(rest)];
-                    table.Hide.AddRange(hidden);
-                    table.HideLines.Add((s, hidden));
+                        throw new SyntaxException(table.Cols.LastOrDefault()?.Name is { } over ? $"`hide` alone hides nothing: the column above it is not shown written `hidden col {over} …` ({own})" : $"`hide` names the columns it hides: `hide NAME` ({own})");
+                    if (rest.Contains('=') || rest.Contains(':')) throw new SyntaxException($"{char.ToUpperInvariant(own[0])}{own[1..]}: `hidden col {rest.Trim()}`");
+                    List<string> names = [.. NamesOrPatterns(rest)];
+                    table.Hide.AddRange(names);
+                    table.HideLines.Add((s, names));
                 }
                     return null;
 

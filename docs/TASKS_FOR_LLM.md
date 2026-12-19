@@ -271,7 +271,7 @@ table 全体 from designer, agent, auth, 実行
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
   (A table of its rows, when the rows themselves are looked at.) In a pivot of the table the column
   is read the same, `col 失敗数 = count(where 失敗)`. Such columns say true or false on every row
-  listed: `hide 失敗` on the line under `col 失敗 = …` (a `hide` under each, so the two go together) keeps it out of what it
+  listed: `hidden col 失敗 = …` keeps it out of what it
   shows, and out of what a table or a mark made of its rows shows; a formula reads them all the
   same. Its rows starred in the preview too: `mark where 失敗` under the table, so one name says
   the condition, the stars and the counts (a mark of rows by a name of its own, `mark 失敗行 = 行 where 失敗`,

@@ -687,6 +687,14 @@
   - **コミットは `e3cf931`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `end 終了 = next` と新しい手引きが見える。Lab の `trials/README.md` に r81 の行を足した（Lab の commit はしていない）。
   - **次の候補**: 新しい試用（r82）で、本の頭の `md` が字下げで書かれるか（手引きの例を足した後の最初の回）、`end 終了 = next` の `終了` が使われるか。e2e。
 
+- **同じセッションの続き: 見せない列は自分の行で `hidden col`（DESIGN §11.335）**。利用者:「これまでに繰り返し提案されて却下してきた提案は？」→ 一覧（`flag` 15 回がいちばん多い）→「flag の件を、一貫した文法になる形で導入する方法を考えて」→ 案（初めは宣言の語に `hide`）→「hide というキーワードは適切なの？」→ `hidden col` に直して「hidden col で実装して」。
+  - **決まり**: 自分の行を持つ列は `col` か `hidden col` で見せ方が決まる。`hide A, B` は自分の行を持たない列（ファイル・対・ピボットの列）だけ。自分の行を持つ列を名前で `hide` すると SR110、表の `show` に `hidden col` の列を並べても SR110。パターンの `hide 予*` は断らない（訳は DESIGN）。
+  - **変えた所**: `ColDecl.Hidden`、`BookParser.Child`（`hidden col` を `col` として読み `TableDecl.Hide` に名前を足す）、`Workbook.Build` の show/hide の輪の頭の 2 つの断り、`GridEditor.Hide`・`Unhide`・`OwnLine`、`PivotEditor` の正規表現、所見 SR283・SR294・SR285・SR278 の勧め、補完（語の一覧、`hidden col NAME ` の後、`hide ` の後は自分の行を持たない列だけ）、色付け、手引き（`write` の表の表・`tasks` の「条件は列」）、FEATURES、CHANGELOG。
+  - **手引き `write` は上限の際**（64,234 字で落ち、表の表の 5 行を縮めて 64,000 字に収めた）。
+  - **確かめたこと**: 全テスト（Release）2,254 件が通った（直す前に 15 件が落ち、`col` ＋ `hide` の組のテストと文面・行番号の期待値を直した。`SeventyFourthTimeTests.A_pivot_of_many_empty_cells…` は全体の負荷の下で 1 度 20.4 秒で落ち、単独で 1 秒、次の全体では通った）。r81 の本の写しを `hidden col` に書き直して CLI で同じ答え（check 5 つ ✓）、古い本は SR110 が書き方を言う。Debug（名前の見張りつき）も全 2,254 件が通った。e2e（`npm run build` の後 `-Build`）は ALL PASSED。ランダム編集 436〜441（Release、78 件 × 6 回 × 24 手。合成の本の編集の `hide {c}` は自分の行を持つ列に当たると SR110）は全部一致。**次は 442 から**。**見ていないもの**: VS Code の画面での色付けと補完（VSIX の作り直しが要る）、プレビューで列を隠す・見せる操作を画面で（単体テストで見た）。
+  - **この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `hidden col` と新しい手引きが見える。
+  - **次の候補**: 新しい試用（r82）で `hidden col` が手引きどおりに書かれるか（SR283 の勧めの 1 行がそのまま写されるか）、古い組を書いたときの SR110 が 1 往復で直るか。
+
 
 
 

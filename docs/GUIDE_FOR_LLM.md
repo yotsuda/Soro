@@ -121,19 +121,20 @@ Under `table`:
 |---|---|
 | `key COLUMN, …` | the column(s) that name a row; a repeated key is an error |
 | `col NAME : TYPE` | the type of a column of the data |
-| `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result |
+| `col NAME = EXPRESSION` | a calculated column; `: TYPE` after it checks the result |
+| `hidden col NAME …` | as `col`, not shown |
 | `total COLUMN, …` | columns shown in the total row |
 | `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
 | `mark where CONDITION` | the rows it holds for are bookmarked: 3.6 |
-| `exclude COLUMN, … where CONDITION "WHY"` | those cells of the file left out of every calculation (read as empty; an aggregate leaves them out, not SR306), shown struck through, said with why (SR273). The condition reads columns of the file of its own row. `exclude none` under a `scenario`: all used again. The file is not changed |
+| `exclude COLUMN, … where CONDITION "WHY"` | those cells of the file left out of every calculation (read as empty; an aggregate leaves them out, not SR306), shown struck through, said with why (SR273). The condition reads its own row. `exclude none` under a `scenario`: all used again |
 | `show A, B*, *` | the columns shown, in this order (`*`: any letters; alone, all the others). Under a pivot too |
-| `hide A, B*` | columns not shown (with `show`: taken from what it gives). Under a pivot too. A table or a mark made of its rows, with no `show` or `hide` of its own, shows the same |
+| `hide A, B*` | columns with no `col` line, not shown (with `show`: taken from what it gives). Under a pivot too. A table or a mark of its rows, with no `show` or `hide` of its own, shows the same |
 | `where`, `sort`, `top`, `join` | which rows, in what order, beside which: 3.4 |
 | `names`, `widths`, `range`, `each` | how a file is read: 3.1 |
 | `format`, `pattern`, `lines`, `rest`, `day`, `level`, `start`, `find`, `end` | how a log written as text is read: 3.2 |
-| `zone +09:00`, `time COLUMN` | the zone of its times (3.3); the column it goes by time with, where it is not the first of times (3.6) |
+| `zone +09:00`, `time COLUMN` | the zone of its times (3.3); the column it goes by time with, where not the first of times (3.6) |
 | `mask COLUMN`, `mask secrets` | kept out of whatever is shown: 3.7 |
-| `stripes blue` | the shade of every other row in the preview: gray, blue, green, orange, violet or off. Under a view too, not a pivot |
+| `stripes blue` | the shade of every other row in the preview (gray, blue, green, orange, violet, off). Under a view too, not a pivot |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
 | `note TEXT` | what the table is; indented under a `col`, what the column is |
 
