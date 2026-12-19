@@ -4504,7 +4504,7 @@ public sealed partial class Workbook
     // written two ways, and the one with `sort` could not be turned around. `first(COLUMN sort OTHER)`, the value of
     // a group by another column's order, is not a row and stays.)
     ErrorValue? RowBySort(CallExpr c, TableData t) => c.Sort == null || c.Extreme ? null
-        : Err("SR216", $"the row of '{t.Name}' whose {c.Sort} is the {(c.Name == "first" ? "smallest" : "largest")} is {(c.Name == "first" ? "smallest" : "largest")}({t.Name} where …, {c.Sort}) (the other end: {(c.Name == "first" ? "largest" : "smallest")}(…)): {c.Name}(TABLE …) is the {c.Name} row in the table's own order, and takes no `sort`");
+        : Err("SR216", $"the row of '{t.Name}' whose {SortSaid(c.Sort)} is the {(c.Name == "first" ? "smallest" : "largest")} is {(c.Name == "first" ? "smallest" : "largest")}({t.Name} where …, {SortSaid(c.Sort)}) (the other end: {(c.Name == "first" ? "largest" : "smallest")}(…)): {c.Name}(TABLE …) is the {c.Name} row in the table's own order, and takes no `sort`");
 
     Value RowOf(CallExpr c, Ctx ctx)
     {
@@ -4678,7 +4678,7 @@ public sealed partial class Workbook
         // named by what it is: by a day written by hand it was another row when the data grew. DESIGN.md §11.157.
         if (c.Sort != null)
         {
-            if (t.Find(c.Sort) is not { } by) return Err("SR213", $"'{t.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(t)})");
+            if (t.Find(c.Sort) is not { } by) return Err("SR213", $"'{t.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(t)})");
             int best = -1;
             Value? least = null;
             for (int i = 0; i < rows.Count; i++)
@@ -4694,7 +4694,7 @@ public sealed partial class Workbook
                 var v = Read(t, r, by);
                 if (v is EmptyValue) continue;
                 if (v is ErrorValue) return v;
-                if (least != null && Order(v, least) is not { } o) return Err("SR303", $"cannot sort by '{c.Sort}': its cells must all be numbers, dates, months, lengths of time or text");
+                if (least != null && Order(v, least) is not { } o) return Err("SR303", $"cannot sort by '{SortSaid(c.Sort)}': its cells must all be numbers, dates, months, lengths of time or text");
                 if (least == null || (c.Name == "first" ? Order(v, least) < 0 : Order(v, least) > 0)) (best, least) = (r, v);
             }
             return best < 0 ? EmptyValue.NoRow : new RowValue(t.Name, best);
@@ -5343,7 +5343,7 @@ public sealed partial class Workbook
     Value Rank(CallExpr call, Ctx ctx, TableData source, Value[] here, string group, RowSet? among)
     {
         var col = source.Find(call.Sort!);
-        if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to rank by (columns: {ColumnNames(source)})");
+        if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to rank by (columns: {ColumnNames(source)})");
         Calc? known;
         if (among != null) known = among.Kept<Calc>(call, group, 'r');
         else lock (_ranks) _ranks.TryGetValue((call, source, group), out known);
@@ -5398,7 +5398,7 @@ public sealed partial class Workbook
     }
 
     ErrorValue Unranked(CallExpr call, Value a, Value b) =>
-        Err("SR303", $"cannot rank by '{call.Sort}': its values must be of one kind to be put in order (numbers of one unit, dates and times, months, lengths of time or texts), and it holds {Kind(a)} and {Kind(b)}");
+        Err("SR303", $"cannot rank by '{SortSaid(call.Sort)}': its values must be of one kind to be put in order (numbers of one unit, dates and times, months, lengths of time or texts), and it holds {Kind(a)} and {Kind(b)}");
 
     // What a whole column comes to, worked out once for whatever row asks.
     // (What failed is said on every row that asks, as it is where it is worked out on each row: of what was read from
@@ -5460,7 +5460,7 @@ public sealed partial class Workbook
         if (call.Sort != null)
         {
             var col = source.Find(call.Sort);
-            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
+            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
             bool bad = false;
             var keys = order.ToDictionary(r => r, r => Read(source, r, col));
             order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
@@ -5469,7 +5469,7 @@ public sealed partial class Workbook
                 if (o == null) bad = true;
                 return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
             })).Select(x => x.r)];
-            if (bad) return Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
+            if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
         }
         bool plain = call.Sort == null && rows is AllRows;
         var places = plain ? null : new Dictionary<int, int>(order.Length);
@@ -5761,7 +5761,7 @@ public sealed partial class Workbook
         if (call.Sort != null)
         {
             var col = source.Find(call.Sort);
-            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
+            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
             bool bad = false;
             var keys = order.ToDictionary(r => r, r => Read(source, r, col));
             order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
@@ -5770,7 +5770,7 @@ public sealed partial class Workbook
                 if (o == null) bad = true;
                 return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
             })).Select(x => x.r)];
-            if (bad) return Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
+            if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
         }
         for (int i = 0; i < order.Count; i++)
         {

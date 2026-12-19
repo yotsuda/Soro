@@ -266,7 +266,7 @@ public sealed partial class Workbook
         if (c.IsWindow)
         {
             if (c.Sort != null && Named(source, c.Sort, ref untold) == null && !untold)
-                return Err("SR213", $"'{source.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(source)})");
+                return Err("SR213", $"'{source.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(source)})");
             return null;
         }
         // (`by`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
@@ -276,7 +276,7 @@ public sealed partial class Workbook
             if (PathWrong(new PathExpr([new NameSeg(by)], 0, 0), s, ref untold) is { } here) return here;
         }
         if (row && c.Sort != null && Named(source, c.Sort, ref untold) == null && !untold)
-            return Err("SR213", $"'{source.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(source)})");
+            return Err("SR213", $"'{source.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(source)})");
         return null;
     }
 

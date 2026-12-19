@@ -278,10 +278,69 @@ public static partial class BookParser
             return File.Exists(Path.Combine(dir, Workbook.Expanded(path))) || !path.Contains(',') ? One(path) : string.Join(", ", path.Split(',').Select(One));
         }
 
+        // The columns the aggregates of the book are put in order by, where that is a formula (`cumsum(金額 sort 時刻.date)`,
+        // `largest(沈黙, 後 - 前)`: ExprParser.SortedBy names it `sort: 時刻.date`): made under the table each goes over, a
+        // column it works out and does not show, as a `sort` line makes one. Which table is told by what is written: one
+        // named in the aggregate (`first(T …)`, `largest(T …)`), else the table the formula stands under (of a pivot, the
+        // rows it is made of). Those of a question asked of the book, `Also`. DESIGN.md §11.342.
+        void SortColumns()
+        {
+            var tables = new Dictionary<string, TableDecl>();
+            foreach (var t in Book.Tables) tables.TryAdd(t.Name, t);
+            void Need(TableDecl t, string sort, Statement at)
+            {
+                if (t.Cols.Any(c => c.Name == sort || c.As == sort)) return;
+                string said = sort[SortedBy.Length..];
+                // (One the table has by that very formula: sorted by it, as a `sort` line is. The name is the aggregate's, so
+                // the column is made all the same, of the same formula.)
+                ColDecl made;
+                try { made = new ColDecl(sort, at) { Formula = ExprParser.Parse(said), Hidden = true }; }
+                catch (SyntaxException) { return; }
+                var placed = Sourced(t, made);
+                placed.Hidden = true;
+                t.Cols.Add(placed);
+                t.Hide.Add(sort);
+            }
+            void Of(Formula? f, TableDecl? over, Statement at, TableDecl? along = null)
+            {
+                if (f != null && Sorting(f.Text))
+                    SortsOf(f.Root, over?.Name, (along ?? over)?.Name, tables.ContainsKey, (table, sort) => Need(tables[table], sort, at));
+            }
+            TableDecl? Rows(TableDecl t) => t.IsPivot && t.SourceTable != null ? tables.GetValueOrDefault(t.SourceTable) : t;
+            foreach (var v in Book.Values) Of(v.Formula, null, v.At);
+            foreach (var c in Book.Checks) Of(c.Formula, null, c.At);
+            foreach (var t in Book.Tables.ToList())
+            {
+                foreach (var c in t.Cols.ToList()) Of(c.Formula, Rows(t), c.At, t);
+                Of(t.Where, t, t.WhereAt ?? t.At);
+                foreach (var c in t.Checks) Of(c.Formula, t, c.At);
+                foreach (var m in t.Marks) Of(m.Condition, t, m.At);
+                foreach (var x in t.Excludes) Of(x.Condition, t, x.At);
+                if (t.SourceTable != null && tables.GetValueOrDefault(t.SourceTable) is { } source)
+                {
+                    if (t.PairStart is var (_, starts, startAt)) Of(starts, source, startAt);
+                    if (t.PairEnd is var (_, ends, endAt)) Of(ends, source, endAt);
+                }
+            }
+            foreach (var fit in Book.Fits)
+            {
+                var source = tables.GetValueOrDefault(fit.Source);
+                Of(fit.Y, source, fit.At); Of(fit.X, source, fit.At); Of(fit.Where, source, fit.At); Of(fit.Weight, source, fit.At);
+            }
+            // (The aggregates a text quotes, `{{ largest(沈黙, 後 - 前).後 }}`, `{{ T show … sort … }}`: of the table a
+            // question of rows asks of, or as an expression.)
+            var texts = Book.Texts.Concat(Book.Tables.SelectMany(t => t.Texts)).Concat(Book.Views.SelectMany(v => v.Texts)).Concat(Book.Charts.SelectMany(c => c.Texts)).Concat(Book.Pages.SelectMany(p => p.Texts));
+            foreach (var text in texts)
+                foreach (System.Text.RegularExpressions.Match quote in System.Text.RegularExpressions.Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
+                    foreach (var (table, sort) in SortsAsked(quote.Groups[1].Value, Book)) if (tables.GetValueOrDefault(table) is { } t) Need(t, sort, text.At);
+            foreach (var (table, sort) in Also.Value ?? []) if (tables.GetValueOrDefault(table) is { } t) Need(t, sort, t.At);
+        }
+
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
         public void Finish()
         {
             TakeDefaults();
+            SortColumns();
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
             // A compare shows how its rows agree first, and is a check of the book: that they all do (DESIGN.md §11.248).
             foreach (var compare in Book.Tables.Where(t => t.IsCompare).ToList())
@@ -2516,6 +2575,71 @@ public static partial class BookParser
     static List<string> NamesOrPatterns(string text) => [.. text.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n))];
 
     // The name of a column: a name, or of a joined table's column whose name was taken, the table's name and its own (顧客.名前).
+    /// <summary>
+    /// The columns a question's aggregates are put in order by, as formulas (`sort: 時刻.date` of the table each goes
+    /// over), which the book is to make when it is read for that question: see SortColumns. Null: none.
+    /// </summary>
+    public static readonly AsyncLocal<IReadOnlyList<(string Table, string Sort)>?> Also = new();
+
+    static bool Sorting(string text) => text.Contains("sort", StringComparison.Ordinal) || text.Contains("largest", StringComparison.Ordinal) || text.Contains("smallest", StringComparison.Ordinal);
+
+    // Of the aggregates in a formula that put their rows in order by a formula (`sort: …`), the table each goes over:
+    // one named in it (`first(T …)`), else the one the formula is of: `over` of an aggregate, `along` of a window (of a
+    // pivot's column, the rows it is made of and its own rows).
+    static void SortsOf(Expr? e, string? over, string? along, Func<string, bool> isTable, Action<string, string> need)
+    {
+        switch (e)
+        {
+            case CallExpr c:
+            {
+                var rows = c.IsWindow ? along : over;
+                if (c.IsAggregate && c.Arg is PathExpr { Segs: [NameSeg named, ..] } && isTable(named.Name)) rows = named.Name;
+                if (c.Sort is { } sort && sort.StartsWith(SortedBy, StringComparison.Ordinal) && rows != null) need(rows, sort);
+                var inside = c.IsAggregate ? rows : over;
+                SortsOf(c.Arg, inside, c.IsAggregate ? rows : along, isTable, need);
+                SortsOf(c.Where, inside, c.IsAggregate ? rows : along, isTable, need);
+                SortsOf(c.Last, over, along, isTable, need);
+                foreach (var a in c.Args) SortsOf(a, over, along, isTable, need);
+                break;
+            }
+            case UnaryExpr u: SortsOf(u.Operand, over, along, isTable, need); break;
+            case BinaryExpr b: SortsOf(b.Left, over, along, isTable, need); SortsOf(b.Right, over, along, isTable, need); break;
+            case MemberExpr m: SortsOf(m.Of, over, along, isTable, need); break;
+        }
+    }
+
+    /// <summary>
+    /// Of a question (or a text's quote), the aggregates in it put in order by a formula, and the table each goes over: a
+    /// question of rows, `T where … sort …`, is of T. Each aggregate is read on its own, its brackets whole.
+    /// </summary>
+    public static List<(string Table, string Sort)> SortsAsked(string question, BookDecl book)
+    {
+        var found = new List<(string, string)>();
+        if (!Sorting(question)) return found;
+        bool IsTable(string n) => book.Tables.Any(t => t.Name == n);
+        string? asked = System.Text.RegularExpressions.Regex.Match(question.Trim(), @"^([\p{L}_][\p{L}\p{Nd}_]*)\s") is { Success: true } head && IsTable(head.Groups[1].Value) ? head.Groups[1].Value : null;
+        string? over = asked != null && book.Tables.First(t => t.Name == asked) is { IsPivot: true, SourceTable: { } under } ? under : asked;
+        int covered = -1;
+        foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(question, @"(?<![\p{L}\p{Nd}_.])[\p{L}_][\p{L}\p{Nd}_]*\("))
+        {
+            // (The outermost alone: one inside it is read with it, of the table it goes over.)
+            if (call.Index <= covered) continue;
+            int depth = 0, close = -1;
+            for (int i = call.Index + call.Length - 1; i < question.Length && close < 0; i++)
+                if (question[i] == '(') depth++;
+                else if (question[i] == ')' && --depth == 0) close = i;
+            if (close < 0) continue;
+            covered = close;
+            string said = question[call.Index..(close + 1)];
+            if (!Sorting(said)) continue;
+            Formula f;
+            try { f = ExprParser.Parse(said); }
+            catch (SyntaxException) { continue; }
+            SortsOf(f.Root, over, asked, IsTable, (t, s) => { if (!found.Contains((t, s))) found.Add((t, s)); });
+        }
+        return found;
+    }
+
     /// <summary>
     /// What the name of a column a `sort` works out begins with: `sort count() desc` sorts by the column `sort: count()`.
     /// No formula can write it (a name has no colon), and it is not shown.

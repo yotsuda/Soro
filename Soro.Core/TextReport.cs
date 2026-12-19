@@ -123,7 +123,7 @@ public static class TextReport
             // name of this table reads them (§11.255). Said here, `時 (for pivot 時間別), 時 (for pivot 曜日別)`, two
             // columns of one name seemed to stand in the table. Soro-Lab r67, DESIGN.md §11.301.)
             // (Nor the runs a pivot's `rows` gave no name, `rows 版, runs(時刻 gap usual)`: `_2` was no name to read.)
-            var hidden = Folded([.. t.Columns.Except(t.Shown).Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)) && !GridEditor.Unnamed(t, c)).Select(c => c.Name)]);
+            var hidden = Folded([.. t.Columns.Except(t.Shown).Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)) && !GridEditor.Unnamed(t, c) && !GridEditor.Sorting(c)).Select(c => c.Name)]);
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)

@@ -741,13 +741,12 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   row before (empty on the first), `next(x)` the row after (empty on the last). What lies between the two rows, `next(時刻) - 時刻`,
   `売上 / prev(売上) - 1`, is empty where there is no such row: no mistake, and not 0 (do not write `?? 時刻`:
   it adds a silence of 0 s). A sum says where it begins: `col 残高 = (prev(残高) ?? 0円) + 金額`.
+  `sort` takes a column or a formula of the row (`sort 時刻.date`), not `this`.
   With `where`, the rows that count, the row asking need not be one: `next(時刻 where 種別 = "RES" by
-  スレッド)` is the time of the first answer after this line on its thread (a request and its answer
-  on two lines with no id to join them); `prev(x where …)` the last before; `cumsum(1 where …)` how
+  スレッド)` is the time of the first answer after this line on its thread; `prev(x where …)` the last before; `cumsum(1 where …)` how
   many up to here. The clauses go `where`, `by`, `sort`, `last`; what else an aggregate takes comes last, after a
-  comma (`percentile(x where … by …, 95%)`, `all(T where … by …, CONDITION)`, `largest(T where … by …, COLUMN)`). `rank(by 部門 sort 金額 desc)`: where the
-  row stands, 1 the largest (no `desc`: the smallest), the same value the same place (1, 1, 3), an empty value
-  none. `avg(売上 by 科目 sort 月 last 3)`: of this row and the two before it (a moving average), empty on the first two.
+  comma (`percentile(x where … by …, 95%)`, `all(T where … by …, CONDITION)`, `largest(T where …, 後 - 前)`). `rank(by 部門 sort 金額 desc)`: where the
+  row stands, 1 the largest (no `desc`: the smallest), the same place for the same value (1, 1, 3), none for empty. `avg(売上 by 科目 sort 月 last 3)`: of this row and the two before it (a moving average), empty on the first two.
   Within an aggregate of a pivot, or of a question grouped by `by`, a window is of the rows of the
   group, as in a table of those rows alone: `col 最長 = max(next(時刻) - 時刻)` under `rows 発信` is
   each writer's longest silence (the lines of the other writers between its own are not there). In

@@ -781,10 +781,16 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 27) switch
+                    string line = rng.Next(pivot ? 6 : 29) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
-                        1 => $"  sort {c}{(rng.Next(2) == 0 ? " desc" : "")}",
+                        // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
+                        1 => rng.Next(3) switch
+                        {
+                            0 when pivot => "  sort count() desc",
+                            0 => $"  sort len(text({c})) desc",
+                            _ => $"  sort {c}{(rng.Next(2) == 0 ? " desc" : "")}",
+                        },
                         2 => $"  top {1 + rng.Next(5)}",
                         3 => $"  check {c} is not empty",
                         4 => $"  total {c}",
@@ -810,6 +816,9 @@ public class RandomEditTests
                         24 => $"  col {Name("f")} = first({u.Name} where {d} is not empty after this.{c}).{d}",
                         25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= this.{c} and {Col(u)} = this.{c2})",
                         26 => $"  col {Name("f")} = count(where {c} > avg({c}))",
+                        // (An aggregate in the order of a formula of its rows, DESIGN.md §11.342.)
+                        27 => $"  col {Name("f")} = cumsum(1 sort text({c}))",
+                        28 => $"  col {Name("f")} = largest({u.Name}, len(text({d}))).{d}",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";

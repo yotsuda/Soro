@@ -774,12 +774,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     {
         if (s.Array) throw No("rank asked for all rows at once");
         var table = s.Table ?? throw No("'rank' has no table here");
-        var by = table.Find(c.Sort!) ?? throw No($"'{table.Name}' has no column '{c.Sort}' to rank by");
+        var by = table.Find(c.Sort!) ?? throw No($"'{table.Name}' has no column '{Workbook.SortSaid(c.Sort)}' to rank by");
         // (A column typed so; or of a formula, whose type is what its cells came to: each a number, a date, a time or a length.)
         bool ordered = by.Type?.Kind is TypeKind.Int or TypeKind.Number or TypeKind.Percent or TypeKind.Unit or TypeKind.Date or TypeKind.DateTime or TypeKind.TimeSpan
             || by.Type?.Kind is null or TypeKind.Infer && Enumerable.Range(0, table.RowCount).All(r => wb.GetCell(table, r, by) is NumberValue or DateValue or DateTimeValue or SpanValue or EmptyValue);
         if (!ordered)
-            throw No($"rank by '{c.Sort}', which is not of numbers, dates, times or lengths of time: Excel puts texts in an order of its own");
+            throw No($"rank by '{Workbook.SortSaid(c.Sort)}', which is not of numbers, dates, times or lengths of time: Excel puts texts in an order of its own");
         string range = Whole(table, by.Name), mine = Path(new PathExpr([new NameSeg(by.Name)], 0, 0), s);
         var conditions = new List<string>();
         foreach (var name in c.By)

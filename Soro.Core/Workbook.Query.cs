@@ -65,6 +65,7 @@ public sealed partial class Workbook
         // condition or a `sort` they were "unexpected 'desc'", "write the columns to sort by". DESIGN.md §11.293.)
         if (AsSqlOrders(text) is { } sql) return No(sql);
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
+        if (SortedAsked(text) is { } sorting) return sorting.Query(text, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
         var (before, counted) = (_notWhole.Value, new long[1]);
@@ -300,6 +301,37 @@ public sealed partial class Workbook
     }
 
     (string Key, Workbook Book)? _withColumns;
+
+    // The book as it reads for a question whose aggregates put their rows in order by a formula the book sorts nothing by
+    // (`cumsum(t.金額 sort len(名前))`, `largest(t, 金額 * 2)`): the version after this one, the same text, with those
+    // columns made (BookParser.Also), as a book that wrote them would make them. Null: the book has them, or none is asked.
+    // DESIGN.md §11.342.
+    Workbook? SortedAsked(string text)
+    {
+        var wanted = BookParser.SortsAsked(text, Decl).Where(s => FindTable(s.Table) is { } t && t.Find(s.Sort) == null).ToList();
+        if (wanted.Count == 0 || Sampled.Count > 0) return null;
+        var all = (BookParser.Also.Value ?? []).Concat(wanted).Distinct().ToList();
+        string key = string.Join("\n", all.Select(s => s.Table + "\u001f" + s.Sort));
+        lock (_widening)
+        {
+            if (_sortedFor is var (asked, known) && asked == key) return known;
+            var before = BookParser.Also.Value;
+            BookParser.Also.Value = all;
+            try
+            {
+                var with = new Workbook(Text, BaseDir, _sources, default, this, null, _spoken);
+                _sortedFor = (key, with);
+                return with;
+            }
+            finally { BookParser.Also.Value = before; }
+        }
+    }
+
+    (string Key, Workbook Book)? _sortedFor;
+
+    /// <summary>What an aggregate is put in order by, as it is written: a column's name, or the formula (`sort: len(名前)` is `len(名前)`).</summary>
+    internal static string? SortSaid(string? sort) =>
+        sort is { } s && s.StartsWith(BookParser.SortedBy, StringComparison.Ordinal) ? s[BookParser.SortedBy.Length..] : sort;
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
     Column? TimeColumn(TableData t)

@@ -785,7 +785,10 @@ public static partial class GridEditor
     }
 
     /// <summary>The columns of a table that it does not show: each can be shown again from the preview.</summary>
-    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c)).Select(c => c.Name)];
+    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c) && !Sorting(c)).Select(c => c.Name)];
+
+    /// <summary>A column a `sort` works out, `sort: len(名前)`: what the rows are put in order by, no column the book names (DESIGN.md §11.341).</summary>
+    public static bool Sorting(Column c) => c.Name.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal);
 
     /// <summary>A key of a pivot's rows that the book gave no name (`rows 版, runs(時刻 gap usual)`): it parts the rows and is no column to see, to show or to name.</summary>
     public static bool Unnamed(TableData t, Column c) => t.Decl.IsPivot && NoName(c.Name) && t.Decl.PivotRows.Contains(c.Name);

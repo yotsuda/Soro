@@ -84,12 +84,77 @@ public class SortByFormulaTests
         Assert.Contains("cannot sort by `未知`", wb.Query("t show n = count() by 名前 sort 未知"));
     }
 
-    // Within an aggregate the order is of a column of its rows: a formula there is said so (it was "expected ')'").
+    // Within an aggregate too, DESIGN.md §11.342: a formula of each row it goes over (it was "expected ')'").
+    const string Aggregates = """
+        table u
+          col 名前
+          col 金額 : number
+          col 組
+          col c = cumsum(金額 sort len(名前))
+          col r = rank(by 組 sort len(名前) desc)
+          - あ, 30, x
+          - いいい, 10, x
+          - いい, 20, y
+          - う, 5, y
+
+        pivot p from u
+          rows 組
+          col 最長 = last(名前 sort len(名前))
+
+        value 最長 = largest(u, len(名前)).名前
+        value 最安 = smallest(u where 組 = "y", 金額 * 2).名前
+        """;
+
     [Fact]
-    public void A_formula_in_the_sort_of_an_aggregate_says_to_make_it_a_column()
+    public void An_aggregate_sorts_by_a_formula_of_its_rows()
     {
-        var wb = new Workbook(Book, TestDirs.New());
-        Assert.Contains("a formula is made a column first", wb.Query("last(t sort len(名前)).名前"));
-        Assert.Contains("a formula is made a column first", wb.Query("cumsum(t.金額 sort len(名前))"));
+        var wb = new Workbook(Aggregates, TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["30", "65", "55", "35"], Column(wb, "u", "c"));
+        Assert.Equal(["2", "1", "1", "2"], Column(wb, "u", "r"));
+        Assert.Equal(["いいい", "いい"], Column(wb, "p", "最長"));
+        Assert.Equal("いいい", wb.Query("最長").Split("=> ")[^1].Trim().Trim('"'));
+        Assert.Equal("う", wb.Query("最安").Split("=> ")[^1].Trim().Trim('"'));
+        // (Not shown, nor listed as a column left out.)
+        Assert.DoesNotContain(GridEditor.Hidden(wb.FindTable("u")!), n => n.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal));
+        // (A question the book has no such column for: the book with it.)
+        Assert.Equal("いい", wb.Query("largest(u where 組 = \"y\", len(名前) * 10).名前").Split("=> ")[^1].Trim().Trim('"'));
+        Assert.Contains("65", wb.Query("u show 名前, k = cumsum(金額 sort len(名前) + 0)"));
+        // (Said as it is written.)
+        Assert.Contains("whose len(名前) is the largest is largest(u where …, len(名前))", wb.Query("last(u sort len(名前))"));
+    }
+
+    // A formula written under one table that sorts another (`largest(u, …)` in a column of v) makes a column of u: the
+    // book changed so is what it is opened anew, each way, written and taken away.
+    [Fact]
+    public void A_book_changed_to_sort_another_table_by_a_formula_is_what_it_is_opened_anew()
+    {
+        var dir = TestDirs.New();
+        string path = Path.Combine(dir, "book.soro");
+        const string v = "\ntable v\n  col k : number\n  - 1\n  - 2\n";
+        string[] versions =
+        [
+            Aggregates + v,
+            Aggregates + v + "  col 長い = largest(u, len(名前) * 2).名前\n",
+            Aggregates + v + "  col 長い = largest(u, len(名前) * 2).名前\n  col 累計 = cumsum(k sort k * -1)\n",
+            Aggregates.Replace("sort len(名前))", "sort 金額)") + v + "  col 長い = smallest(u, len(名前)).名前\n",
+            Aggregates + v,
+        ];
+        static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
+        foreach (var text in versions)
+        {
+            File.WriteAllText(path, text);
+            var anew = new Workbook(text, dir);
+            Assert.DoesNotContain(anew.Diagnostics, d => d.Severity == Severity.Error);
+            Assert.Equal(Equivalence.Seen(anew), Seen(path));
+        }
+    }
+
+    [Fact]
+    public void What_the_rows_of_an_aggregate_are_put_in_order_by_is_the_same_for_every_row()
+    {
+        var wb = new Workbook(Aggregates, TestDirs.New());
+        Assert.Contains("`this.` is not read there", wb.Query("largest(u, this.金額 - 金額)"));
+        Assert.Contains("not by an aggregate of them all", wb.Query("u show k = cumsum(金額 sort sum(金額))"));
     }
 }

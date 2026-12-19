@@ -198,6 +198,33 @@ public sealed class ExprParser
         _pos++;
     }
 
+    // What an aggregate puts its rows in order by, after `sort` (or of `largest`, after the comma): a column's name, or a
+    // formula of the row, `cumsum(金額 sort 時刻.date)`, `largest(沈黙, 後 - 前)`. A formula is sorted by the column the book
+    // makes of it under the table the aggregate goes over, `sort: 時刻.date` (BookParser.SortColumns), and so goes the way
+    // a column does, kept and worked out again as one. It was "expected ')'": a `sort` line takes a formula, and within an
+    // aggregate the same word took a name alone. DESIGN.md §11.342.
+    string SortedBy(string of)
+    {
+        if (Cur.Kind != Tok.Name && !IsSym("(") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to sort by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
+        if (Cur.Kind == Tok.Name && Reserved.Contains(Cur.Text)) throw Here($"expected what to sort by, a column or a formula, but found '{Cur.Text}'");
+        // (A value to put in order by: of numbers, times and texts, not a condition, so `and`, `or` and a comparison end
+        // it, as they do the rest of the aggregate.)
+        var e = Deeper(Add);
+        if (e is PathExpr { Segs: [NameSeg one] }) return one.Name;
+        static bool SaysThis(Expr? x) => x switch
+        {
+            PathExpr { Segs: [NameSeg { Name: "this" }, ..] } => true,
+            MemberExpr m => SaysThis(m.Of),
+            UnaryExpr u => SaysThis(u.Operand),
+            BinaryExpr b => SaysThis(b.Left) || SaysThis(b.Right),
+            CallExpr c => SaysThis(c.Arg) || SaysThis(c.Where) || c.Args.Any(SaysThis),
+            _ => false,
+        };
+        if (SaysThis(e)) throw SyntaxException.At($"within {of}(…), what its rows are put in order by is the same for every row that asks: `this.` is not read there", e.Start, e.End);
+        if (e is CallExpr { IsAggregate: true }) throw SyntaxException.At($"within {of}(…), the rows are put in order by a formula of each of them, not by an aggregate of them all", e.Start, e.End);
+        return BookParser.SortedBy + System.Text.RegularExpressions.Regex.Replace(_text[e.Start..e.End], @"\s+", " ").Trim();
+    }
+
     string ExpectName()
     {
         if (Cur.Kind != Tok.Name || Reserved.Contains(Cur.Text)) throw Here($"expected a name but found '{Cur.Text}'");
@@ -705,8 +732,9 @@ public sealed class ExprParser
                 string how = $"write {name.Text}(TABLE where …, COLUMN): the row of those whose COLUMN is the {name.Text} ({name.Text}(沈黙 where 発信 = \"x\", 長さ)); `where` may be left out";
                 if (arg is not PathExpr { Segs: [NameSeg] } || !IsSym(",")) throw new SyntaxException(how);
                 _pos++;
-                if (Cur.Kind != Tok.Name || !(_pos + 1 < _tokens.Count && _tokens[_pos + 1] is { Kind: Tok.Sym, Text: ")" })) throw new SyntaxException(how + "; by what is calculated, a column of the table that calculates it");
-                sort = ExpectName();
+                // (By a column, or by a formula of the row, `largest(沈黙, 後 - 前)`, as `sort` takes one. §11.342.)
+                sort = SortedBy(name.Text);
+                if (!IsSym(")")) throw new SyntaxException(how);
             }
             // (`first(節 … sort 所要)`, `last(節 … sort 所要)`: the first and the last by a column, as it goes. Turned around,
             // `first(… sort 所要 desc)`, was a second way to say `last(… sort 所要)`, and is not written: the row of the
@@ -714,18 +742,15 @@ public sealed class ExprParser
             if (IsWord("sort"))
             {
                 _pos++;
-                sort = ExpectName();
-                // (A formula there, `first(t sort len(名前))`, was "expected ')' but found '('". Within an aggregate the
-                // order is of a column of the rows it goes over; a `sort` line and a question take a formula. §11.341.)
-                if (IsSym("(") || Cur.Kind == Tok.Sym && Cur.Text is "+" or "-" or "*" or "/" or "^")
-                    throw new SyntaxException($"within {name.Text}(…), `sort` is by a column of the rows it goes over ({name.Text}(… sort 金額)): a formula is made a column first (`col 長さ = len(名前)` under the table) and sorted by its name. (A `sort` line under a table or a pivot, and a question, take a formula: `sort len(名前) desc`.)");
+                sort = SortedBy(name.Text);
+                string said = sort.StartsWith(BookParser.SortedBy, StringComparison.Ordinal) ? sort[BookParser.SortedBy.Length..] : sort;
                 if (IsWord("desc") || IsWord("asc"))
                 {
                     if (name.Text is "first" or "last") throw new SyntaxException(Cur.Text == "asc"
-                        ? $"{name.Text}(… sort {sort}) goes by {sort} as it is: no `asc`"
-                        : $"the row whose {sort} is the largest is largest(TABLE where …, {sort}), the smallest smallest(TABLE where …, {sort}): {name.Text}(… sort {sort}) goes by {sort} as it is, and is not turned around. (Of a table that is in that order as it stands, a log by its times or a pair by when each row began, the latest row is last(TABLE where …) and the earliest first(TABLE where …): no `sort`)");
-                    if (name.Text != "rank") throw new SyntaxException($"`{Cur.Text}` is said of rank(…): 1 the largest ({name.Text}(… sort {sort}) goes by {sort} as it is)");
-                    if (IsWord("asc")) throw new SyntaxException($"rank(… sort {sort}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)");
+                        ? $"{name.Text}(… sort {said}) goes by {said} as it is: no `asc`"
+                        : $"the row whose {said} is the largest is largest(TABLE where …, {said}), the smallest smallest(TABLE where …, {said}): {name.Text}(… sort {said}) goes by {said} as it is, and is not turned around. (Of a table that is in that order as it stands, a log by its times or a pair by when each row began, the latest row is last(TABLE where …) and the earliest first(TABLE where …): no `sort`)");
+                    if (name.Text != "rank") throw new SyntaxException($"`{Cur.Text}` is said of rank(…): 1 the largest ({name.Text}(… sort {said}) goes by {said} as it is)");
+                    if (IsWord("asc")) throw new SyntaxException($"rank(… sort {said}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)");
                     turnedAround = Take().Text == "desc";
                 }
             }
