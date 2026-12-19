@@ -33,6 +33,10 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **A pivot of many empty cells is made at once** (DESIGN §11.325): an empty cell of a sum is 0 in the unit
+  of the column's first number, which each empty cell looked for from the column's first row; over a column of no
+  number (each cell a mistake) a pivot of 4,604 rows across 530 columns did not end. It is looked for once a column
+  (6 seconds). Answers are the same.
 - `[book]` **A log of Windows events (`.evtx`) is read as the table of its events** (DESIGN §11.324): `from
   System.evtx`, `from "logs/*.evtx"`, `from "case.zip/logs/System.evtx"`, as Event Viewer or `wevtutil epl` saves one,
   on any machine (Soro reads its bytes; Windows is not asked). An event a row, named by its number

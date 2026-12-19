@@ -91,6 +91,39 @@ public class SeventyFourthTimeTests
         Assert.Contains("nct/", said);
     }
 
+    // Random edits, number 405: two names of columns of a file swapped about made a pivot of 4,604 rows across 530 columns
+    // over a column each of whose cells was a mistake, and it did not end. A sum of no rows is zero in the unit of the
+    // column's first number, which each empty cell looked for from the column's first row: with none there, the whole
+    // column, cell after cell. It is looked for once a column.
+    [Fact]
+    public void A_pivot_of_many_empty_cells_over_a_column_of_no_number_is_made_at_once()
+    {
+        var dir = TestDirs.New();
+        // (As the file was after the swaps: `product` the order's number, `qty` a region, `region` a quantity.)
+        string[] regions = ["East", "West", "North", "South"], items = ["Chair", "Desk", "Lamp", "Notebook", "Pen"];
+        var csv = new System.Text.StringBuilder("product,date,qty,rep,id,region,price\n");
+        for (int i = 0; i < 3000; i++) csv.Append($"{10001 + i},2025-{i % 12 + 1:00}-01,{regions[i % 4]},R,{items[i % 5]},{i * 7 % 400 + 1},{(i % 5 + 1) * 10}\n");
+        File.WriteAllText(Path.Combine(dir, "sales.csv"), csv.ToString());
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook("table orders from sales.csv\n  col price : USD\n  col amount = qty * price\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\n", dir);
+        var p = wb.FindTable("byProduct")!;
+        Assert.Equal(3000, p.RowCount);
+        // (Every cell worked out: an empty one is 0 USD, the one of its row the mistake of its amount.)
+        int empty = 0, wrong = 0;
+        for (int r = 0; r < p.RowCount; r++)
+            foreach (var c in p.Columns.Skip(1))
+                switch (wb.GetCell(p, r, c))
+                {
+                    case NumberValue { N: 0 }: empty++; break;
+                    case ErrorValue: wrong++; break;
+                }
+        clock.Stop();
+        Assert.Equal(3000, wrong);
+        Assert.Equal(3000 * 399, empty);
+        // (Before: some 50 seconds, of a pivot of 1.2 million cells. Now: a second or two.)
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed}");
+    }
+
     // r74 named its folder (`folder nv "…"`) to read a file beside the book too, and was told to write `folder "…"`.
     [Fact]
     public void Paths_under_a_named_folder_are_not_told_to_be_written_under_one()

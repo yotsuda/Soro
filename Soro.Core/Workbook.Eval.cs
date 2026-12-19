@@ -5676,11 +5676,35 @@ public sealed partial class Workbook
         if (result is NumberValue { Unit.IsAny: true } zero && call.Arg is PathExpr { Segs: [.., NameSeg last] } && source.Find(last.Name) is { } added)
         {
             if (added.Type is { Kind: TypeKind.Unit, Unit: { } unit }) return zero with { Unit = unit };
-            for (int r = 0; r < source.RowCount; r++)
-                if (Read(source, r, added) is NumberValue { Unit.IsAny: false } first) return zero with { Unit = first.Unit };
+            if (FirstUnit(source, added) is { } first) return zero with { Unit = first };
         }
         return result;
     }
+
+    // The unit of the first number of a column, looked for once a column: what a sum of no rows is zero in. It was looked
+    // for on each such sum, from the column's first row: in a pivot of many empty cells over a column with no number (each
+    // a mistake), every empty cell read the whole column, and a pivot of 4,604 rows across 530 columns did not end
+    // (random edits, number 405: two names of columns of the file swapped about). Null: the column holds no number.
+    Unit? FirstUnit(TableData source, Column column)
+    {
+        var at = (source, column);
+        Calc? known;
+        lock (_firstUnits) _firstUnits.TryGetValue(at, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                for (int r = 0; r < source.RowCount; r++)
+                    if (Read(source, r, column) is NumberValue { Unit.IsAny: false } first) return first.Unit;
+                return null;
+            });
+            lock (_firstUnits) _firstUnits[at] = known;
+        }
+        else Recall(known);
+        return (Unit?)known.Made;
+    }
+
+    readonly Dictionary<(TableData Table, Column Column), Calc> _firstUnits = new();
 
     // The rows of a file's table a condition keeps, said where no row asks (a `value`, a check, a text): chunk by chunk,
     // each the unit of its chunk that a table's `where` of the same text reads too (DESIGN.md §11.12), so that after an
