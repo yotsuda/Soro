@@ -869,6 +869,47 @@ public static class Inspector
             }
             book.AppendLine();
         }
+        // The tables of a database beside the logs that hold rows and say when: in the draft too, typed as the database's
+        // own inspection types them, to be read beside the logs from the first book. (The draft left them out, and the
+        // database was asked of again, an answer of 24 tables, for the two that held errors by time. Soro-Lab r76.)
+        var drafted = new List<string>();
+        foreach (var db in databases.Take(2))
+        {
+            HashSet<string> holding;
+            List<FileInfo> tableFiles;
+            try
+            {
+                var rowsOf = Databases.Tables(db).Where(t => t.Rows > 0).ToDictionary(t => t.Name, t => t.Rows, StringComparer.Ordinal);
+                holding = [.. rowsOf.Keys];
+                // (Those of the most rows first: the errors by time, not the settings written once.)
+                tableFiles = [.. Packed.Files(db, ["*"]).Take(MostCompared).OrderByDescending(f => rowsOf.GetValueOrDefault(Databases.Unescape(f.Name)))];
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { continue; }
+            int added = 0;
+            foreach (var file in tableFiles)
+            {
+                string table = Databases.Unescape(file.Name);
+                if (!holding.Contains(table) || file.Length == 0) continue;
+                string said;
+                try { said = Describe(file.FullName); }
+                catch (Exception e) when (e is IOException or InvalidDataException) { continue; }
+                var lines = said.Replace("\r\n", "\n").Split('\n');
+                int head = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
+                if (head < 0) continue;
+                string start = string.Join("\n", lines.Skip(head + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !l.Contains(": <", StringComparison.Ordinal)));
+                if (Of(said, start).Time == null) continue;
+                string name = Regex.Replace(table, @"[^\p{L}\p{Nd}_]", "_");
+                if (!Regex.IsMatch(name, @"^[\p{L}_]") || BookParser.MarginWords.Contains(name)) name = "t_" + name;
+                string one = name;
+                for (int n = 2; names.Contains(one); n++) one = name + n;
+                names.Add(one);
+                book.AppendLine($"table {one} from \"{Rel(db)}/{table}\"");
+                if (start.Length > 0) book.AppendLine(start);
+                book.AppendLine();
+                drafted.Add($"{Rel(db)}/{table}");
+                if (++added >= 4) break;
+            }
+        }
         if (timed.Count > 1)
         {
             book.AppendLine($"table 全体 from {string.Join(", ", timed.Select(t => t.Name))}");
@@ -1008,7 +1049,7 @@ public static class Inspector
         if (zips.Count > 0)
             sb.AppendLine($"Zip archives, in no table below ({zips.Count:#,0}): {string.Join(", ", zips.Take(6).Select(Rel))}{(zips.Count > 6 ? ", …" : "")}. Each is read as a folder, its files as they are: {Asked(Rel(zips[0]))} looks through it.");
         if (databases.Count > 0)
-            sb.AppendLine($"Databases, in no table below ({databases.Count:#,0}): {string.Join(", ", databases.Take(6).Select(f => $"{Rel(f)} ({Workbook.Database(f)})"))}{(databases.Count > 6 ? ", …" : "")}. Each table is a table of its own, `table NAME from \"{Rel(databases[0])}/TABLE\"`: {Asked(Rel(databases[0]))} says its tables.");
+            sb.AppendLine((drafted.Count > 0 ? $"Of the databases, the tables that hold rows and say when are in the draft ({string.Join(", ", drafted)}); the rest are in no table below. Databases" : "Databases, in no table below") + $" ({databases.Count:#,0}): {string.Join(", ", databases.Take(6).Select(f => $"{Rel(f)} ({Workbook.Database(f)})"))}{(databases.Count > 6 ? ", …" : "")}. Each table is a table of its own, `table NAME from \"{Rel(databases[0])}/TABLE\"`: {Asked(Rel(databases[0]))} says its tables.");
         if (others.Count > 0)
             sb.AppendLine($"Not looked at ({others.Count:#,0}), by their endings no data and no log: {string.Join(", ", others.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} ×{g.Count():#,0}"))}. {(byCommand ? "soro inspect" : "soro_inspectFile")} on one of them looks at it all the same.");
         if (apart.Count > 0)

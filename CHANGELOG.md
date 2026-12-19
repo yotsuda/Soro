@@ -33,6 +33,12 @@ begins with `of`, and whether a cell holds nothing is asked with `is empty`. Som
 - `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
+- `[book]` **A `match` that takes what stands between words written is told the `find` that says it** (SR293,
+  DESIGN §11.327): `match(text, "FileRepository\\([^\\]+)\\")` is `find(text, "FileRepository\{name}\")`, no regular
+  expression and nothing to escape. Also: a whole column of a table of one row is told `only(T.column)`; `5 種`, `3 種類`,
+  `4 通り` typed in a page are counts typed (SR268); the draft of a folder reads the tables of a database beside the logs
+  that hold rows and say when; a question about one moment cut by `rows` says so; `soro_readBook` with `rows: 0` no
+  longer throws on a chart.
 - `[book]` **A count over the count of the rows of a pair, quoted in a page, is told it is so many on the whole** (SR292,
   DESIGN §11.326): `{{ round(count(log where … ) / count(starts)) }}` is not "so many each time"; the count each row
   has is a column of the pair, `col n = count(log where … during this)`, and `{{ only(starts.n) }}` says the one number

@@ -586,7 +586,10 @@ table 全体 from "C:/Logs/**/*.log"
    where 内容 has "shutting down" during first(稼働 at 途絶.前)) = 0`, not `途絶.内容 has
    "Heartbeat"`, which says what the last row was. The run is said by what it is (`first(稼働 at
    途絶.前)`, the one the time the silence began is in), not by its number, `稼働[1]`, which is counted
-   by eye and is another run when the log grows.
+   by eye and is another run when the log grows. "All but those of the setup day" claims of the
+   others and of the exceptions too: `all(稼働 where PTAC失敗 != 1, 開始.date = セットアップ日)` (each row
+   apart from the rule is one of those), not `all(稼働 where 開始 > …, PTAC失敗 = 1)`, which says
+   nothing of where the exceptions are.
    **Rows asked for more than once** have a name, and the condition is written once. A few rows the
    reader is to look at: a mark of them, `mark 切断 = agent where 内容 has "connection was
    terminated"` at the margin, then `{{ count(切断) }}`, `{{ first(切断).at }}`,

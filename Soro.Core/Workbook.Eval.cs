@@ -849,7 +849,13 @@ public sealed partial class Workbook
     ErrorValue WholeColumn(string head, string name, TableData table, Column col)
     {
         // (Of times, what was meant is from when to when: `{{ setupapi.時刻 }}` at the head of a page, told to add them up.)
+        Note(table.Rows);  // (what is said turns on how many rows there are)
         bool times = table.RowCount > 0 && Read(table, 0, col) is DateTimeValue or DateValue;
+        // (Of a table of one row, a setting or a record found once: its value is `only`, which says so while there is one
+        // and is an error, not the first of them, once there are rows that differ. Told `first(BSOD).time`, one wrote
+        // it, and meant the one. Soro-Lab r76.)
+        if (table.RowCount == 1)
+            return Err("SR207", $"'{head}.{name}' is a whole column, of one row: its one value is only({head}.{name}) (an error if rows come that differ, where first({head}).{name} would read the first of them)");
         return Err("SR207", times
             ? $"'{head}.{name}' is a whole column: from when to when is its ends, min({head}.{name}) and max({head}.{name}) (their days: min({head}.{name}).date); or name one row with {(table.Keys.Count > 0 ? $"{head}[key].{name}" : $"first({head} where …).{name}")}"
             : $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");

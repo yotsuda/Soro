@@ -214,6 +214,9 @@ public static class TextReport
             rest.AppendLine();
             rest.AppendLine($"chart {c.Name}: {c.Kind}, {c.Series.Count} series over {c.Categories.Count} {c.X} from {c.Source}{(c.Unit.Length > 0 ? $" ({c.Unit})" : "")}");
             if (wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name) is { } chartDecl) Texts(rest, wb, chartDecl.Texts);
+            // (No rows: the chart is named and not given in numbers, as a table is by its columns. `rows: 0` threw here
+            // on asking for at least one of none. Soro-Lab r76.)
+            if (maxRows == 0) continue;
             var names = new List<string> { c.X };
             names.AddRange(c.Series.Select(s => s.Name));
             var (rows, said) = Workbook.ChartLines(c, maxRows, n => n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture));

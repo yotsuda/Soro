@@ -398,8 +398,11 @@ public sealed partial class Workbook
             return told.ToString().TrimEnd();
         }
         TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, only, places: true);
+        // (What cut them is `rows` alone, and how many it gave is said: of one moment, "ask fewer moments" said nothing of
+        // how to see the rest, and 94 rows cut at 50 read as cut for some other reason. Soro-Lab r76.)
         if (about.Count > maxRows && GetCell(t, about[maxRows - 1], time) is DateTimeValue { T: var last })
-            told.AppendLine($"(the rows shown reach {Format(new DateTimeValue(last))}: those of the moments after it are not shown; ask fewer moments, or narrow with `where`)");
+            told.AppendLine($"(`rows` gives {maxRows} of the {about.Count} rows, up to {Format(new DateTimeValue(last))}: for the rest, ask with more `rows`, "
+                + (moments.Count > 1 ? "ask fewer moments, " : "") + "or narrow with `where`)");
         return told.ToString().TrimEnd();
     }
     const int MostMomentsApart = 12, MinRowsAMoment = 10;
@@ -1481,7 +1484,8 @@ public sealed partial class Workbook
     // are written with no space, and were passed over while any letter was held to be a name's. DESIGN.md §11.170.)
     // (Nor "for each one", `1 回につき`, `1 件ごと`, `1 行あたり`: the unit a rate is said per, no number of the data.
     // Soro-Lab r75.)
-    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個)も)(?!1\s?(?:回|件|行|個|台|か所|箇所)\s?(?:につき|ごと|毎|あたり|当たり))\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
+    // (How many kinds, `5 種`, `3 種類`, `4 通り`: a count of distinct values, countDistinct's, typed. Soro-Lab r76.)
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個)も)(?!1\s?(?:回|件|行|個|台|か所|箇所)\s?(?:につき|ごと|毎|あたり|当たり))\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台|種類|種|通り)(?!目)|[%％]|(?:times|rows|lines|files|percent|kinds)\b)")]
     private static partial Regex CountTyped();
 
     // How long, written by hand in a page: `21 秒`, `約 5 分`, `6 時間`, `19s`, `5min`, `2 hours`. A page said "21 秒後" of
@@ -1639,9 +1643,9 @@ public sealed partial class Workbook
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
                 string how = timed
-                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
-                    : "how many, {{ count(TABLE where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}";
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said. (Said of a number before a word that counts: 回, 件, 行, 個, 日間, 割, 倍, か所, 台, %, times, rows, lines, files.)", 0);
+                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
+                    : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}";
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said. (Said of a number before a word that counts: 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)

@@ -776,6 +776,7 @@ public sealed partial class Workbook
         SayTypedTimes();
         SayTypedInLabels();
         SayConditionsAgain();
+        SayMatchesAsFinds();
         SayRowsAgain();
         SaySameMoments();
         SayRowsAskedTwice();

@@ -11711,3 +11711,33 @@ Soro-Lab の `trials/r75_20261219`（NVIDIA の nvtopps のログと nvtopps.db3
 
 **確かめたこと**: `SeventyFifthTimeTests` 5 件（対の端で問う・隠れた列を並べない、`md "…"` の文、「1 回につき」と SR292、`time` の数の列の SR261 と `sort` の後、同じ沈黙の書き手）。r75 の本の写しで MCP の `soro-dev` と CLI（問い、SR292 の 3 件、勧めた列で 5・0・10、SR261、overview、`mark where GetPstate失敗` の ★、`during … to last(稼働).開始`）。数字は HANDOFF。
 
+
+
+### 11.327 `match` を `find` で言う所見 SR293、1 行の表の列全体は `only`、数える語「種・通り」、フォルダの下書きにデータベースの表（76 回目の試用、2026-12-19）
+
+Soro-Lab の `trials/r76_20261219`（nvtopps のログと nvtopps.db3。以前の本を見ない回、`tasks:logs`・`tasks:logs2`・`write:logs`）。利用者（29 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r76 は断り 1（`md "…"`）、ページの `{{ check }}` 4 つは ✓、所見 0。r76 の本の写しで 1 つずつ試してから決めた。
+
+| 指摘 | 決めたこと |
+|---|---|
+| 1 `md "…"` の 1 行（優先度: 高） | しない（4 回目。§11.323・§11.326 のまま）。文章は `md` の行と字下げの 1 つの書き方。r76 も断りの文（§11.326）で 1 往復で直した |
+| 2 1 行の表の `BSOD.time` に SR207 が `first(BSOD).time` を勧めた（気持ちは `only`） | **案 A を入れた**。表が 1 行なら SR207 は「its one value is only(BSOD.time)」と、行が増えて違えば誤りになること、`first` は黙って最初を読むことを言う（`Note(table.Rows)` で行の数を読んだと記録: 行が増えれば文が変わる）。案 B の `table X single` はしない: `only(X.列)` と同じことの 2 つ目の書き方 |
+| 3 `match(内容, "FileRepository\\([^\\]+)\\")` のバックスラッシュの 2 重 | **所見 SR293（情報）を入れた**（下） |
+| 4 `X.hour = Y.hour and X.date = Y.date` に info | しない。式は正しく、同じ時の行は `at`（ふつうの表ではその時刻の行: write の 3.11）か `around … within`。時刻の部分を組で比べる形だけを拾う所見は狭く、`floor` も 1 日より短い刻みの道具（§11.322）で、勧め先が 1 つに決まらない |
+| 5 条件の列ごとに `hide` が 1 行ずつ | しない（13 回目。§11.294 の訳のまま: 2 つ目の書き方、真偽の列を黙って隠すと「列が消えた」になる）。`col … hidden` の行末も、`hide 名前` との 2 つ目の書き方になる |
+| 6 「例外はこの行たちだけ」の check | **語は足さない。書ける**: 主張を裏返し、外れた行の方について言う `all(稼働 where PTAC失敗 != 1, 開始.date = セットアップ日)`（r76 の本の写しで true、外れは 2 行）。`except` は `all(T where not (…), …)` と同じことの 2 つ目の書き方。手引き `tasks` の「A check claims what its sentence claims」に 1 文 |
+| 7 式の中の手で決めた窓（`時刻 >= X - 1min`）に info | しない。式の中の長さは意図したもの（`within 30min`）と当て推量を形で見分けられない。r76 も正しい書き方（対の列）を自分で見つけた |
+| 8 ピボットの列名と中身の食い違い | しない（名前の意味は読めない） |
+| 9 SR268 が「種」「通り」を数えない | **入れた**: `種類`・`種`・`通り`（`(?!目)` は今までどおり）と英語の `kinds`。文の勧めに `countDistinct((TABLE where …).COLUMN)`。「つ」は §11.163 のまま数えない |
+| 道具: フォルダの inspect が db の表を下書きに入れない | **入れた**（下） |
+| 道具: 54 列の表で 0 だけの列を `hide` に | しない。どの列を見せるかは書き手が決め、r76 も `show` の 1 行で済ませた（`show` は 1 つの書き方）。下書きが列を勝手に隠すと、見ていない列に気づけない |
+| 道具: `around` の答えが「the rows shown reach …」で切れた | **直した**。`rows` が切ったことと数を言う:「(`rows` gives 50 of the 94 rows, up to …: for the rest, ask with more `rows`, or narrow with `where`)」。時が 2 つ以上なら「ask fewer moments」も |
+| 道具: `soro_readBook` の `rows: 0` が例外 | **不具合、直した**。図の数の表が「少なくとも 1 行」を `Math.Clamp(…, 1, 0)` で求めて投げた。`rows: 0` では図は頭の 1 行だけ（表が列の名前だけになるのと同じ） |
+
+**SR293（情報）**: `match` の正規表現が「書いた文字、取り出す 1 か所、書いた文字」だけなら、`find` の書き方を言う。`find` は `format` と同じ書き方で、正規表現もエスケープも無い（§11.166）。`match` と `find` が同じものを取る形にだけ出す: 取り出す所が `([^X]+)`・`([^X]*)` で直後に X を書いたもの、または `(.+?)`・`(.*?)` の後に文字があるもの。前に文字が要る。ほかの正規表現（文字の組 `\d`、数 `{2}`、錨 `^`、2 つ目の組、`{`・`}`）があれば言わない。列の式がその `match` だけなら `{列の名前}`、式の一部なら `{NAME}`。本で 6 つまで。作り: `Workbook.MatchAsFind.cs`（`AsFind` が変換、`SayMatchesAsFinds` が値・check・表の列を見る）。r76 の本の写しで、勧めた `find` は `match` と同じ 34 行・同じ値。
+
+**フォルダの下書きにデータベースの表**: フォルダの inspect は「Databases, in no table below」と言うだけで、r76 は db3 をもう 1 度 inspect し、24 表の長い答えから GPU エラーの表を探した。いまはフォルダのデータベース（2 つまで）の表のうち、行があり時刻の列があるもの（そのデータベースの inspect が `: datetime` か `: datetime unix…` と型を書く表）を、行の多い順に 4 つまで下書きに書く（型の行もその inspect のもの。`<unit, or int / number>` のような書き手が選ぶ行は書かない）。文は「Of the databases, the tables that hold rows and say when are in the draft (…)」。nvtopps のフォルダで `nctGpuErrorEvents`（`col timeStamp : datetime unixms`）ほか 3 表が入り、下書きは誤りなく読めた。全体の表（`全体`）には入れない（列が違う）。
+
+**読めなくなる本・答えが変わる本**: 無い。所見が増える（SR293、SR268 の 3 語）。SR207・`around` の文が変わる。フォルダの下書きに表が増える。
+
+**確かめたこと**: `SeventySixthTimeTests`（1 行の表の `only`、SR293 と勧めた `find` が同じ値、`AsFind` の 10 通り、「種・通り」、図の本を `rows: 0` で、1 つの時の `rows` の文）。r76 の本の写しで MCP の `soro-dev`（`rows: 0`、SR207・SR268・SR293、`find` と `match` の 34 行、`only(BSOD.time)`、`around` の文、`all(稼働 where PTAC失敗 != 1, …)`）、実物のフォルダの inspect。**見ていないもの**: 合成の SQLite でのフォルダの下書きのテスト（実物のフォルダだけで見た）、ランダム編集（増分の作りは SR207 の行の数の記録だけ）、e2e・`Check-Xlsx`（拡張にも書き出しの式にも触っていない）。
+
