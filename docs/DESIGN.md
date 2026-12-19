@@ -11797,3 +11797,5 @@ Soro-Lab の `trials/r77_20261219`（nvtopps のログと nvtopps.db3。以前�
 **答えが変わる本**: 既にある本の余白の `zone` を、unix の列や `zzz` の列のある本で書き換えた後、計算し直さずに使っていたもの（MCP・言語サーバー）。0x なしの HRESULT を `shape` で数えていた本（`9e` の組が `<hex>` に）。
 
 **確かめたこと**: `SeventyEighthTimeTests` 4 件（2・3・4・6。直す前の版で 2・3・4 が落ちることを見た）、`EditsOfEachKindTests` の 1 件 × 3 通り、`GrammarReviewTests` の `shape` の 1 行。ログとデータベースの実物で mcp-sitter の `soro-dev`（1 の後の版）: `TelemetrySystemCfg` の 2 行目が 2026-12-14 02:47:19 になり、ログの起動と合った。
+
+**ランダム編集に余白の `zone` を足した（同じ日の続き）**: 試用の回は毎回本を新しく書くので 1 は出ず、ランダム編集は `zone` も 1970 年からの数の列も作っていなかった。合成の本 `ManyRows` の `items.csv` に `stamp`（`datetime unixms`）と `said`（`datetime "yyyy-MM-dd HH:mm zzz"`、`+00:00` と `+01:00` が混ざる）と、それを読む列 `stampDay`・`saidHour` を足し、本の編集の手に「余白の `zone` を足す・変える・消す」（`+09:00`・`-05:00`・`Z`・`local`、6%）を足した。最初は 2% で、3 回 × 24 手に 1 度も選ばれなかったので上げた。**1 の修正を外した版で、424〜429 の `many rows` が 3 通りとも 14 手目（`zone -05:00` を足す）で食い違うことを見た**。直した版で 424〜429（81 件 × 6 回 × 24 手、Release、20 分）は全部一致。次は 430 から。

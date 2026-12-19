@@ -736,6 +736,20 @@ public class RandomEditTests
                     lines[line] = lines[line][..at] + (char)('0' + (lines[line][at] - '0' + 1 + rng.Next(8)) % 10) + lines[line][(at + 1)..];
                     return Joined();
                 }
+                // The zone of the margin said, changed or taken out: what reads a time is told by it (a time counted from
+                // 1970 kept UTC after `zone local` was added. DESIGN.md §11.329).
+                if (kind < 26)
+                {
+                    int said = lines.FindIndex(l => l.StartsWith("zone ", StringComparison.Ordinal));
+                    string zone = new[] { "zone +09:00", "zone -05:00", "zone Z", "zone local" }[rng.Next(4)];
+                    if (said >= 0 && rng.Next(3) == 0) { what = $"line {said + 1} taken out: {lines[said]}"; lines.RemoveAt(said); return Joined(); }
+                    if (said >= 0) { what = $"line {said + 1}: {lines[said]} now {zone}"; lines[said] = zone; return Joined(); }
+                    int first = Math.Max(0, lines.FindIndex(l => Regex.IsMatch(l, @"^(table|pivot|pair|compare|value|check|md|page|mark|chart) ")));
+                    what = $"{zone} at line {first + 1}";
+                    lines.Insert(first, zone);
+                    lines.Insert(first + 1, "");
+                    return Joined();
+                }
                 if (kind < 30 && wb != null && wb.Text == Book)
                 {
                     var edits = Equivalence.Edits(wb).ToList();
@@ -900,6 +914,10 @@ public class RandomEditTests
               col shop : shops
               col price : int
               col qty : int
+              col stamp : datetime unixms
+              col said : datetime "yyyy-MM-dd HH:mm zzz"
+              col stampDay = stamp.date
+              col saidHour = said.hour
               col amount = price * qty
               col taxed = amount * (1 + rate)
               col month = day.yearMonth
@@ -1004,11 +1022,15 @@ public class RandomEditTests
 
         public static IEnumerable<(string Name, string Text)> Files()
         {
-            var items = new StringBuilder("id,day,kind,shop,price,qty,at\n");
+            // (`stamp` a time counted from 1970, `said` one written with its zone: both told by the zone of the margin, which
+            // an edit says, changes and takes out. DESIGN.md §11.329.)
+            var items = new StringBuilder("id,day,kind,shop,price,qty,at,stamp,said\n");
             for (int i = 0; i < 5000; i++)
                 items.Append('r').Append(i).Append(",2027-").Append((1 + i % 12).ToString("00")).Append('-').Append((1 + i * 7 % 28).ToString("00")).Append(',')
                      .Append("abcd"[i * 13 % 4]).Append(",s").Append(i * 31 % 9).Append(',').Append(100 + i).Append(',').Append(i % 8)
-                     .Append(',').Append(new DateTime(2027, 1, 1).AddMinutes(i * 37 % 5000 * 3).ToString("yyyy-MM-dd HH:mm:ss")).Append('\n');
+                     .Append(',').Append(new DateTime(2027, 1, 1).AddMinutes(i * 37 % 5000 * 3).ToString("yyyy-MM-dd HH:mm:ss"))
+                     .Append(',').Append(1798761600000L + i * 3_600_000L)
+                     .Append(',').Append(new DateTime(2027, 1, 1).AddHours(i * 5 % 48).ToString("yyyy-MM-dd HH:mm")).Append(i % 3 == 0 ? " +01:00" : " +00:00").Append('\n');
             yield return ("items.csv", items.ToString());
             var shops = new StringBuilder("shop,town,size\n");
             for (int i = 0; i < 9; i++) shops.Append('s').Append(i).Append(',').Append(new[] { "Kyoto", "Osaka", "Nara" }[i % 3]).Append(',').Append(1 + i % 4).Append('\n');
