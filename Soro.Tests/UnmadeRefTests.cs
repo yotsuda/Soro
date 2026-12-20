@@ -65,6 +65,27 @@ public class UnmadeRefTests
         Assert.Contains("'役割別' is read while the tables are made, before it is made", said);
     }
 
+    // (A table a ring of tables made from each other keeps from being made, as a type: said so, not as a table without a
+    // key; and as it was once the ring is undone.)
+    [Fact]
+    public void A_type_of_a_table_in_a_ring_says_the_ring()
+    {
+        var work = Work();
+        const string ring = "table 甲 from 乙\n  key 役割\n\ntable 乙 from 甲\n  key 役割\n\ntable 明細 from items.csv\n  key 品目\n  col 役割 : 甲\n";
+        string undone = ring.Replace("table 甲 from 乙\n  key 役割\n", "table 甲\n  key 役割\n  - 設計\n  - 実装\n");
+        var said = Said(new Workbook(ring, work));
+        Assert.DoesNotContain("SR211", said);
+        Assert.Contains("'甲' is not made: it is made from a table that is made from it", said);
+        Assert.DoesNotContain("is not made", Said(new Workbook(undone, work)));
+        string path = Path.Combine(work, "book.soro");
+        static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
+        foreach (var text in new[] { ring, undone, ring })
+        {
+            File.WriteAllText(path, text);
+            Assert.Equal(Equivalence.Seen(new Workbook(text, work)), Seen(path));
+        }
+    }
+
     [Fact]
     public void The_book_edited_from_two_keys_is_the_book_opened_anew()
     {

@@ -368,6 +368,9 @@ public sealed class TableData(TableDecl decl)
 
     internal bool Built;
 
+    // Not made, as it stands in a ring of tables made from each other (SR215 at its line): Built with no rows.
+    internal bool InRing;
+
     /// <summary>
     /// What the units of the calculation know the table by: its name, or, for a table the book makes of its own (a source
     /// of a table of several, the rows a pivot's `where` keeps, a table between), a name of its own. Null: a table made to

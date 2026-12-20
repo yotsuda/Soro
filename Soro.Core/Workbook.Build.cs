@@ -704,7 +704,7 @@ public sealed partial class Workbook
             // nothing and so had not changed: a pivot stayed of no rows and without its `rows` columns until the book was
             // opened anew. Random edits, number 73.)
             t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape, "in a ring"]), []);
-            t.Built = true;
+            t.Built = t.InRing = true;
         }
 
         // `show A, B`: which columns a table shows, and in what order; `hide A, B`: columns it does not show.
@@ -2972,11 +2972,14 @@ public sealed partial class Workbook
             case TypeKind.Ref:
             {
                 var target = type.Table!;
-                // (A table being made has no keys yet: read so, it is a table read before it is made, as anywhere else,
-                // not one without a key. `col 役割 : 単価表` read while the `where` of 単価表 chose its rows, by a column of
-                // 単価表 that reads a pivot of this table, said SR211 of the rows read then and nothing of the others;
-                // random edits, number 520.)
+                // (A table not made yet has no keys yet: read so, it is a table read before it is made, as anywhere else,
+                // not one without a key. A table made from this one waits for it (ReadWhileMade counts the type); read so
+                // still in a ring that is, a pivot by `役割` written before a 単価表 whose `where` reads the pivot. It said
+                // SR211 of the rows read then and nothing of the others. Random edits, number 520; DESIGN.md §11.351.)
                 if (!target.Built) return Unmade(target);
+                // (A table a ring kept from being made has no keys either: said as what it is, not as a table without a key.
+                // Its keys are noted first, which change when the ring is undone.)
+                if (KeysOf(target).Count != 1 && target.InRing) return new ErrorValue("SR215", $"'{target.Name}' is not made: it is made from a table that is made from it (said at its line)");
                 if (KeysOf(target).Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
                 int row = FindRow(target, raw);
                 return row >= 0 ? new RowValue(target.Name, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
