@@ -12390,3 +12390,27 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **確かめたこと**: `AroundMomentsTests` に 1 件（1 度だけ数えた列と、尋ねる行を読ませて行ごとに数えた列が同じ数、尋ねる行を読む `around` の並び、subset の条件を変えて開き直した本と同じ）。全テストとランダム編集は HANDOFF。
 
+### 11.353 subset の表自身の行でも、集計の頭の subset の名前は行の集まり。`has any` の語の数は `top` の前の全部、「VS Code で開いた」は `code` の終わり方を言う（92 回目の試用、2026-12-20）
+
+Soro-Lab の `trials/r92_20261220`（OneDrive の setup ログ 45 本、16,058 行。以前の本を見ない回。§11.349 の `subset` の後の MCP サーバーで、`subset` を手引きから 5 つ書いた）。利用者（41 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r92 は断り 2（同じ道に以前の本、SR216）、問い 14、ページの check 1 つ ✓。**`flag` の提案は止んだ**（§11.349 の見立てどおり）。**足した語・消した語は無い**。提案を r92 の本の写しと実物のログで試してから決めた。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1 `any(設定コピー失敗 by 元)` の subset の名前が SR216「true or false on every row, and count(X) counts them all」で断られた | **不具合だった**: 下の 1。`any`・`all`・`first`・`last`・`count` の頭の subset の名前は、どこでも行の集まり（§11.349 の決まりのまま） |
+| 2 ファイル（キー）を単位にした全称 `all(T by 元, …)`・`each 元 of T` | しない（5 回目。§11.347 の形 `all(T where A, any(T where B by 元))` で書け、r92 もそれで通した）。集計の中の `by` は「尋ねる行と同じ値の行」で、余白の `all(… by)` に「群ごと」の意味を与えると `by` が 2 つの意味になる。外れたときの最初の行の場所（`StandaloneUpdate_….log:22`）がそのファイルを言う |
+| 3 `by 接続 of 最初の取得失敗` | しない（§11.346・§11.347 のまま: `and 接続 = 印.接続` が書き方で、尋ねる行の無い所の `by` は SR212 がそれを言う） |
+| 4 判定だけの真偽の列 `col BITSの直後 = prev(…) has "…"` が全部の表に並ぶ | 文法は今のまま: **その列は条件なので `subset`**（`subset BITSの直後 where prev(内容 by 元) has "using BITS"`、`count(Chk失敗 where BITSの直後)`。r92 の本で同じ 96.3%）。手引き `tasks` の subset の項に 1 文。見せる真偽の列（`col 合格 = 点 >= 60`）は正しい書き方なので所見は出さない（出すぎる） |
+| 5 問いの答えの「each word of `has any`」が `top 8` の後の 8 行の数だった | **入れた**: 下の 2 |
+| 6 overview の「Nobody wrote within a file (294 times)」が束で書くログでは読み飛ばすだけ | しない。束の間隔と同じくらいの沈黙を外す形を試した（沈黙の長さの中央値の 2 倍を越えるものだけを並べる）が、このログは 1 日 2 回の Install と数時間ごとの Update の律動が混ざり、中央値 4h 53min に対して 12h の律動がそのまま「長い」側に残った。書き手ごとの束の間隔（WebClient の 5h 30min は数分から 12h の待ちの中央値）も物差しにならない。1 つの閾値では律動と途絶を分けられず、本当の途絶を隠しうるので戻した。r92 は書き手の欄の「bursts … apart」で読み違えなかった |
+| 7 道具: 「Opened in VS Code」と言ったのに開いていなかった | **入れた**: 下の 3 |
+
+**1（subset の表自身の行の上の subset の名前）**: 名前の前読み（`Workbook.Names.cs` の `AggregateWrong`・`QualifiedHere`）は、集計の頭の名前が表で、尋ねる行の表に同じ名前の列が無いときだけ表と読んでいた。subset は元の表に見せない列（条件）を持つので、元の表の行の上（`all(logs where 単独更新, any(設定コピー失敗 by 元))`、logs の `col n = count(失敗 by 元)`）では列と読み、真偽の列を数えたとして SR216 で断った。評価（`Workbook.Eval.cs` の `IsColumnHere`・`AsksRow`）は前から `Valued`（subset の列は値の列と数えない）で表と読むので、ほかの表の行の上（`all(単独更新, …)`）では通り、同じ式が尋ねる表で通ったり断られたりした。前読みも `Valued` で見る（`first`・`last` の行、`count(表)`、ほかの集計の表、`表.列`）。群の中の `count(失敗)` の SR216（§11.349）は前のまま。
+
+**2（`has any` の語の数）**: 行の問いの答えの「(of them, each word of `has any`: …)」（§11.297）は、`top` で切った後の行を数えていた。頭の行も「logs: 8 of 16058 rows」で、条件が残した数（58）を言わなかった。r92 は「0x80070005」0 を `has` の読み落としと思い、`count(…)` を 3 回投げて確かめた。いまは `top` の前の全部を数え、切ったときは頭が「logs: 8 of 58 rows the question keeps (`top 8`), of 16,058」、語の数は「(of all 58 of them, not only those shown, each word of `has any`: …)」。作り: `RowsOf` の `out beforeTop`。
+
+**3（VS Code で開く）**: `BookTools.Open` は `code --reuse-window 本` を起こせた時点で「Opened in VS Code: do not open it yourself.」と返し、終わり方を見ていなかった。r92 はそれを利用者に「開いてあります」と伝え、開いていなかった（なぜ開かなかったかは確かめられていない）。道具が言い切ると、使う側は確かめずに伝える。いまは `code` の終わりを 5 秒まで待ち、終わり方を言う: 0 で標準エラーが空なら「Handed to VS Code to open (`code` ended without an error)」（窓が出たかはここからは見えない）、0 で標準エラーがあれば「Handed to VS Code to open, and `code` said: …. If the user does not see it, `code "…"`」、0 でなければ・起こせなければ「VS Code did not open it (`code` ended with 3: …): to open it, `code "…"`」、5 秒で終わらなければ「Asked VS Code to open it (… whether it did is not known)」。手引き `GUIDE_FOR_LLM` の 1 文も「handed to VS Code to open … the answer says how that went」に。テストのために `Open(path, command)` が命令を引数で取る（共有の `OpenInCode` に触らない）。
+
+**答えが変わる本**: 無い（1 は前は断られた式が通る）。
+
+**確かめたこと**: `NinetySecondTimeTests` 3 件（1 は直す前の版で落ちることを見た）。r92 の本の写しと実物のログで CLI（`all(logs where 単独更新, any(設定コピー失敗 by 元))` ほか 4 つの形、`subset BITSの直後` で 96.3%、`has any … top 3` の数）。全テストは HANDOFF。
+

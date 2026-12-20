@@ -40,7 +40,7 @@ public class GrammarReviewTests
     {
         var wb = Errors();
         var slowest = wb.Query("e show file, ms where status != 200 sort ms desc top 2");
-        Assert.StartsWith("e: 2 of 4 rows", slowest);
+        Assert.StartsWith("e: 2 of 3 rows the question keeps (`top 2`), of 4", slowest);
         Assert.Matches(@"a\.log\s+120[\s\S]*c\.log\s+90", slowest);
         Assert.DoesNotContain("50", slowest);
         Assert.Contains("has no column 'x' to sort by", wb.Query("e sort x"));

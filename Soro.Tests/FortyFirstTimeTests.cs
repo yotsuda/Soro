@@ -45,7 +45,7 @@ public class FortyFirstTimeTests
         Assert.StartsWith("app: 29 of 111 rows\n", Asked(wb, "app after 最初のJs before 道具"));
         Assert.StartsWith("app: 29 of 111 rows\n", Asked(wb, "app before 道具 where 発信 = \"Js\" after 最初のJs show 時刻"));
         Assert.StartsWith("app: 1 of 111 rows\n", Asked(wb, "app where 発信 = \"Js\" after 最初のJs within 1min"));
-        Assert.StartsWith("app: 2 of 111 rows\n", Asked(wb, "app after 道具 sort 時刻 top 2"));
+        Assert.StartsWith("app: 2 of 40 rows the question keeps (`top 2`), of 111\n", Asked(wb, "app after 道具 sort 時刻 top 2"));
         // The same rows as the aggregate's.
         Assert.Contains("=> 29", Asked(wb, "count(app after 最初のJs before 道具)"));
         // Of a question that groups, and of the rows about a moment.

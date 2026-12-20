@@ -12,7 +12,7 @@ does not add up, naming the row and the reason.
    read (a line that does not parse, a name that is not there). Otherwise it is written and you get
    every table's first rows, the totals, the checks and the findings. A finding Soro knows the
    change for has `fix:` lines under it (`fix: Change 'prise' to 'price'`): one way each to right it.
-   A book it makes is **opened in VS Code** by itself (the answer says so: do not open it again), so
+   A book it makes is **sent to VS Code** to open (do not open it again unless the answer says it failed), so
    the user sees the book and its preview as you work on it; VS Code shows what later edits change.
    After a small edit of a book you have read, `show: "findings"` gives the lines of the pages that
    are new and the findings alone.

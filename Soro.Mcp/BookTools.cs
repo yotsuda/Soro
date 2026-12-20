@@ -320,10 +320,15 @@ public static class BookTools
     public static string? OpenInCode { get; set; }
 
     // A book opened in VS Code, in the window open there. What the command says is kept off this server's output,
-    // which is the protocol. False: no command, or it could not be started. (As Kakiwari opens a deck it made.)
-    static bool Open(string path)
+    // which is the protocol. What is told of it, said as far as it is known: `code` hands the file to VS Code and ends,
+    // and whether a window showed it is not seen here. "Opened in VS Code" was said as soon as `code` started, was passed
+    // on to the user as so, and no window had opened (Soro-Lab r92): it waits for `code` to end, a few seconds at most,
+    // and says how it ended. Null: no command (a test). (As Kakiwari opens a deck it made.)
+    public static string? Open(string path, string? command = null)
     {
-        if (OpenInCode is not { } code) return false;
+        if ((command ?? OpenInCode) is not { } code) return null;
+        string file = Path.GetFullPath(path);
+        string Yourself(string why) => $" VS Code did not open it ({why}): to open it, `code \"{file}\"`.";
         try
         {
             // (`code` is a .cmd on Windows: through cmd.exe, as a shell runs it; the whole line in one more pair of quotes.)
@@ -332,17 +337,22 @@ public static class BookTools
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            string file = Path.GetFullPath(path);
             if (windows) start.Arguments = $"/d /s /c \"\"{code}\" --reuse-window \"{file}\"\"";
             else { start.ArgumentList.Add("--reuse-window"); start.ArgumentList.Add(file); }
             using var process = System.Diagnostics.Process.Start(start);
-            if (process is null) return false;
+            if (process is null) return Yourself("`code` could not be started");
             process.StandardInput.Close();
             _ = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            return true;
+            var said = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(TimeSpan.FromSeconds(5)))
+                return " Asked VS Code to open it (`code` had not ended after 5 s, so whether it did is not known): do not open it yourself unless the user does not see it.";
+            string error = said.Wait(TimeSpan.FromSeconds(1)) ? said.Result.Trim() : "";
+            string first = error.Split('\n', 2)[0].Trim();
+            if (process.ExitCode != 0) return Yourself($"`code` ended with {process.ExitCode}{(first.Length > 0 ? ": " + first : "")}");
+            if (first.Length > 0) return $" Handed to VS Code to open, and `code` said: {first}. If the user does not see it, `code \"{file}\"`.";
+            return " Handed to VS Code to open (`code` ended without an error): do not open it yourself.";
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return false; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return Yourself($"`code` could not be started: {e.Message}"); }
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
@@ -379,7 +389,7 @@ public static class BookTools
         var (written, message) = BookWriter.Propose(path, text, edits == null ? null : made, Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
         if (!written) return Failed(message);
-        if (created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
+        if (created && Open(path) is { } opened) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), opened, message.AsSpan(at)) : message + opened;
         return message;
     });
 

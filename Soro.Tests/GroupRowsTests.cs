@@ -102,7 +102,7 @@ public class GroupRowsTests
         Assert.EndsWith("5", Asked(wb, "t show count()"));
         // Beside a column of the row, the rows are listed, and what adds up is of the rows kept all the same.
         var listed = Asked(wb, "t show 時刻, 数 = count(), 次 = next(時刻) - 時刻, 割 = 時 / max(時 + 1) where 発信 = \"B\" sort 時刻 desc top 2");
-        Assert.StartsWith("t: 2 of 5 rows", listed);
+        Assert.StartsWith("t: 2 of 3 rows the question keeps (`top 2`), of 5", listed);
         Assert.Matches(@"2026-12-01 00:00:20\s+3\s+0:59:50\s+0\s", listed);
         Assert.Matches(@"2026-12-01 01:00:10\s+3\s+0.5\s", listed);
         // In a text of the book: a table of one row.

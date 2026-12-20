@@ -948,7 +948,7 @@ public sealed partial class Workbook
             else Signed([.. about.Take(maxRows)], about.Count);
             return told.ToString().TrimEnd();
         }
-        if (RowsOf(text, maxRows, out var said, out var windows, out var shadowed) is var (t, rows, only, once))
+        if (RowsOf(text, maxRows, out var said, out var windows, out var shadowed, out var beforeTop) is var (t, rows, only, once))
         {
             var sb = new StringBuilder();
             // (What adds up the rows, alone: said once, of the rows the condition keeps. DESIGN.md §11.124.)
@@ -958,12 +958,18 @@ public sealed partial class Workbook
                 Together(sb, t, once.Value.Made, once.Value.Values);
                 return sb.ToString().TrimEnd();
             }
-            sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
+            // (Of `top N`, how many the question kept before it: "8 of 16,058 rows" said nothing of the 58 the condition
+            // kept, and the counts under it were read as of all of them. Soro-Lab r92.)
+            var all = beforeTop ?? rows;
+            sb.AppendLine(all.Count > rows.Count
+                ? $"{t.Name}: {rows.Count} of {all.Count:#,0} rows the question keeps (`top {rows.Count}`), of {Listed(t).Count:#,0}"
+                : $"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
+            // (Of all the rows kept, before `top`: of the eight shown, "0x80070005" 0 was read as a word `has` had missed. r92.)
             // (Of `has any (…)`, how many of the rows each word holds for: 281 rows of six words, and which word found them
             // could not be seen, nearly all of them a path that held one. Soro-Lab r63, DESIGN.md §11.297.)
             // (Not under a `not`: `発信 not has any (…)` and `not (発信 has any (…))` keep the rows that hold none of them, each
             // word 0 of them. The `not` was read as the column's name, `not has "jpac"` asked, and the question failed. Soro-Lab r74.)
-            if (rows.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*(?:""[^""]*""|`(?:[^`]|``)*`)\s*,?)+)\)") is { Success: true } any
+            if (all.Count > 0 && Regex.Match(text, @"([\p{L}_][\p{L}\p{Nd}_]*)\s+has\s+any\s*\(((?:\s*(?:""[^""]*""|`(?:[^`]|``)*`)\s*,?)+)\)") is { Success: true } any
                 && any.Groups[1].Value != "not" && !UnderNot(text, any.Index))
             {
                 var words = Lexer.Texts().Matches(any.Groups[2].Value).Select(m => Lexer.WholeText(m.Value, out _)).OfType<string>().ToList();
@@ -974,9 +980,9 @@ public sealed partial class Workbook
                 foreach (var word in same)
                 {
                     var one = ExprParser.Parse($"{any.Groups[1].Value} has {Lexer.Literal(word.Key)}");
-                    counts.Add($"{string.Join(" and ", word.Select(Lexer.Literal))} {rows.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
+                    counts.Add($"{string.Join(" and ", word.Select(Lexer.Literal))} {all.Count(r => Eval(one.Root, new Ctx(t, r, null, one, null)) is BoolValue { B: true }):#,0}");
                 }
-                if (words.Count > 1) sb.AppendLine($"  (of them, each word of `has any`: {string.Join(", ", counts)}"
+                if (words.Count > 1) sb.AppendLine($"  (of {(all.Count > rows.Count ? $"all {all.Count:#,0} of them, not only those shown" : "them")}, each word of `has any`: {string.Join(", ", counts)}"
                     + (same.Any(g => g.Count() > 1) ? $"; `has` takes no heed of capitals, and {string.Join(", ", same.Where(g => g.Count() > 1).Select(g => string.Join(" and ", g.Select(Lexer.Literal))))} are one word" : "") + ")");
             }
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
@@ -1051,11 +1057,12 @@ public sealed partial class Workbook
     // `showing`: how many of the rows will be shown, the first: a formula `show` says is calculated for those.
     // `Once`: what the question shows is of its rows together (`T show count(), max(ms) where …`): each thing asked and
     // what it came to, said once; Rows are then those it is of.
-    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? windows, out string? shadowed)
+    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? windows, out string? shadowed, out List<int>? beforeTop)
     {
         said = null;
         windows = null;
         shadowed = null;
+        beforeTop = null;
         string whole = text;
         (text, var sort, var top) = SortTop(text);
         if (RowParts(text) is not var (name, show, condition)) return null;
@@ -1121,6 +1128,7 @@ public sealed partial class Workbook
             }
             rows = [.. Sorted(t, rows, keys)];
         }
+        beforeTop = rows;
         if (top is { } n && rows.Count > n) rows = rows[..n];
         if (!Made(t, rows, made, showing, among, out said)) return null;
         windows = EmptyWindows(t, rows.Take(showing).ToList(), made, among, condition);
@@ -1592,7 +1600,7 @@ public sealed partial class Workbook
             else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (Rows quoted whose `next`/`prev` came to nothing on each, of the rows the condition keeps: SR295.)
-            if (answer.Unanswered == null && !code && Regex.IsMatch(question, @"\b(next|prev)\s*\(|\b(before|after|during|around|at|by)\b|\bthis\.") && RowsOf(question.Trim(), MaxQuotedRows, out _, out var windows, out _) != null && windows != null)
+            if (answer.Unanswered == null && !code && Regex.IsMatch(question, @"\b(next|prev)\s*\(|\b(before|after|during|around|at|by)\b|\bthis\.") && RowsOf(question.Trim(), MaxQuotedRows, out _, out var windows, out _, out _) != null && windows != null)
                 failed.Add((of, "SR295", Severity.Info, $"{windows}: {{{{ {question.Trim()} }}}}"));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
             string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && new[] { Doubted, "✓", NotTold }.FirstOrDefault(answer.Text.EndsWith) is { } sign
@@ -2621,7 +2629,7 @@ public sealed partial class Workbook
             return table.ToString();
         }
         if (aboutSaid != null) return Failed(aboutSaid);
-        if (RowsOf(question, MaxQuotedRows, out var said, out _, out _) is var (t, rows, only, once))
+        if (RowsOf(question, MaxQuotedRows, out var said, out _, out _, out _) is var (t, rows, only, once))
         {
             if (code && once is not (_, { Length: 1 })) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (once is var (asked, values)) return Once(t, asked, values);

@@ -283,7 +283,8 @@ table 全体 from designer, agent, auth, 実行
   several `内容 not has any ("Heartbeat", "timed out")` (not `… = false`). A condition written out twice, wherever in the
   book (a page, a mark, a check, a column of a pivot), is told (SR283), and where the table has a
   column that is that condition, by the column's name: a copy changed alone is two numbers of
-  different rows.
+  different rows. A column of true and false kept only to count or keep rows by is a subset too, not a
+  `col` shown on every table: `subset BITS後 where prev(内容 by 元) has "using BITS"`, `count(Chk失敗 where BITS後)`.
 - Between the brackets of `first(TABLE where …)`, `count(TABLE where …)` and any aggregate, a name
   alone is a column of the row looked at, and **the asking row is `this`** (`write` 4): in a column
   of 稼働, `count(実行 where timeStamp < this.開始)`, `count(agent where 接続失敗 during this)`; in a

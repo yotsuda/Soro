@@ -219,9 +219,12 @@ public sealed partial class Workbook
         TableData? source;
         bool row = false;
         var arg = c.Arg;
+        // (A name that is a table, and here a column too, is the column; but a subset's hidden column is no value, and its
+        // name is the subset's rows at the head of an aggregate, as Eval reads it (`Valued`). On a row of the very table the
+        // subset is of, `any(失敗 by 元)` was read here as that column, a count of true and false, and refused. Soro-Lab r92.)
         if (c.Name is "first" or "last" && (c.Arg == null
-            || c.Arg is PathExpr { Segs: [NameSeg rowOf] } && _tables.ContainsKey(rowOf.Name) && (s.Table == null || Named(s.Table, rowOf.Name, ref untold) == null)
-                && (s.Table?.Source is not { } under || Named(under, rowOf.Name, ref untold) == null) && (s.Group?.Source is not { } grouped || Named(grouped, rowOf.Name, ref untold) == null)))
+            || c.Arg is PathExpr { Segs: [NameSeg rowOf] } && _tables.ContainsKey(rowOf.Name) && (s.Table == null || !Valued(Named(s.Table, rowOf.Name, ref untold)))
+                && (s.Table?.Source is not { } under || !Valued(Named(under, rowOf.Name, ref untold))) && (s.Group?.Source is not { } grouped || !Valued(Named(grouped, rowOf.Name, ref untold)))))
         {
             // (RowOf.)
             if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out source)) return null;
@@ -242,9 +245,9 @@ public sealed partial class Workbook
                     return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{s.Formula.Slice(c.Last)}'");
                 source = s.Table;
             }
-            else if (c is { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } && _tables.TryGetValue(counted.Name, out var whole) && (s.Table == null || Named(s.Table, counted.Name, ref untold) == null))
+            else if (c is { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } && _tables.TryGetValue(counted.Name, out var whole) && (s.Table == null || !Valued(Named(s.Table, counted.Name, ref untold))))
                 (source, arg) = (whole, null);
-            else if (c.Name is not ("first" or "last") && c.Arg is PathExpr { Segs: [NameSeg tabled] } && _tables.TryGetValue(tabled.Name, out _) && (s.Table == null || Named(s.Table, tabled.Name, ref untold) == null))
+            else if (c.Name is not ("first" or "last") && c.Arg is PathExpr { Segs: [NameSeg tabled] } && _tables.TryGetValue(tabled.Name, out _) && (s.Table == null || !Valued(Named(s.Table, tabled.Name, ref untold))))
                 return null;
             else if (QualifiedHere(c, s, ref untold) is { } qualified) source = qualified;
             else if (s.Pivot != null) source = s.Table!.Source;
@@ -400,7 +403,7 @@ public sealed partial class Workbook
         {
             switch (e)
             {
-                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && (s.Table == null || Named(s.Table, head.Name, ref untold) == null) && !IsPartHere(head.Name, s):
+                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && (s.Table == null || !Valued(Named(s.Table, head.Name, ref untold))) && !IsPartHere(head.Name, s):
                     return t;
                 case UnaryExpr u: return Visit(u.Operand, ref untold);
                 case MemberExpr m: return Visit(m.Of, ref untold);
