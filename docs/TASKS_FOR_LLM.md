@@ -736,8 +736,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **The errors of several sources were summed up together.** 195 of Designer's hid an Auth
   `SignIn timed out` and a Tray error that a session before had found.
 - **Only the timeout beside the unfinished job was looked at.** A job that ended had its end not
-  come through either, on another day: found by asking every `JobCompleted timed out`, lost
-  by the session that asked only about the job that did not end.
+  come through either, on another day: asking every `JobCompleted timed out` found it.
 - **Two weeks of `Connect timed out` were taken for one outage.** A day of the next version,
   running fine, stood between: seen only by version and writer over time.
 - **"The first error after" was an hour later**, and the sentence beside it said "just after":
@@ -751,10 +750,9 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A section that ended well held the errors**: `状態 = "FAILURE"` alone missed a device that did not
   start, four times. `level "^!!!" Error, …` for the section, and the lines themselves as a table
   (`table 印行 from 節 lines "^!!!"`), counted by `shape`; what each stands under, `above("…")`.
-- **A space that was no space**: a log wrote a no-break space (U+00A0), which looks like a space
-  wherever it is shown. A space written in the book finds any kind of space, and `soro_inspectFile`
-  says which lines hold one. Before a tool is called wrong, hold the line itself against what was
-  written (`TABLE at "FILE:LINE"`).
+- **A space that was no space**: a no-break space (U+00A0) looks like one. A space in the book finds
+  any kind, and `soro_inspectFile` says which lines hold one. Before a tool is called wrong, hold the
+  line against what was written (`TABLE at "FILE:LINE"`).
 - **What a line stood under was found by eye**, twelve lines up (`context 12`), and the device typed:
   `col 機器 = above("Hardware Id\s*=\s*(\S+)")` gives it for every such line at once.
 - **A count was typed for want of the function**: "on 2 days" where `countDistinct(表.時刻.date)`
@@ -770,6 +768,8 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A 0 of a day before the log's first line** was read as "nothing happened": it was "no row left".
 - **A gap between a writer's runs was named "stopped for"**, of a writer that writes only when it
   cannot connect: for a day and nine hours it had been connected, and had nothing to say.
+- **Updates were counted by the line announcing one**, and said 8: the version changed 9 times, the
+  first one's line in a removed log. By the state: `count(logs where changed(版))`.
 
 
 ## Measurements: a line through them, and what it gives

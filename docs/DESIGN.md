@@ -12253,3 +12253,36 @@ Soro-Lab の `trials/r90_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **確かめたこと**: `NinetiethTimeTests` に 2 件（`find` の行と関数、尋ねる行の無い `by` と全称）、`ThirtyEighthTimeTests`・`SixtySeventhTimeTests`・`SeventySixthTimeTests`・`SeventySeventhTimeTests`・`EightySeventhTimeTests`・`EightyFifthTimeTests` を新しい形に。r90 の本の写しを新しい形に書き換えて実物のログで CLI（check 4 つ ✓、パッチの URL の 2 列、`all(…, any(設定コピー失敗 by 元))` が true）。全テストは HANDOFF。
 
+
+### 11.348 尋ねる行を言う集計も狭めた行の上と答えが言う、問いの名前が表の列を覆う、`find` の終わりの `?`、行の問いはカンマで並べない（91 回目の試用、2026-12-20）
+
+Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 行。以前の本を見ない回。§11.347 の後の MCP サーバー: 関数の `find` を `{}` で書いた）。利用者（40 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r91 は断り 1、問いの失敗 2（SR303 と `unexpected 'show'`）、ページの check 3 つ ✓。提案を r91 の本の写しと実物のログで試してから決めた。**足した語・消した語は無い**。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1 `flag 名前 = 条件`（`hidden col X = A = B` の `=` 2 つが重い） | しない（19 回目）。§11.327 で利用者と決めた `hidden col` が答え（1 つの列の見せ方の書き方は 1 つ、条件のための文は作らない）。`=` の 2 つは §11.328 のまま（行の言葉の後の最初の `=` だけが名前の `=`） |
+| 2 `level "!ERROR! ({コード:hex})" Error` | しない（4 回目。§11.340 の B のまま）。§11.347 から `find 内容 "! ({コード:hex})"` の 1 行で書け、手引き `tasks` の `level` の行にある（r91 は読み落として `match` を書いた）。変えない |
+| 3a 問いの `where` の下の `prev`・`last(… before this.時刻)` を表全体に | **意味は変えない**（§11.346 の 1 のまま: `where` が残した行がその表） |
+| 3b `last(… before this…)` にも `prev` と同じ注を | **入れた**: 下の 1 |
+| 4 `find(内容, "ODSP_Sync_Client/{}?")` の `?` を文字に | **入れた**（`find` の書式の終わりの `?` だけ）: 下の 2。`{版:to "?"}` は作らない |
+| 5 問いの `by 種類 = …` が表の列 `種類` を黙って覆う | **答えが言う**: 下の 3 |
+| 6a check の数をラベルの `{{ }}` で | しない（§11.343 の 3 のまま: ラベルは字のまま。数は余白の `value`） |
+| 6b `col 前 = prev(…) hidden`（後ろに） | しない（§11.327 の形。式の後ろの語は式の続きと紛れ、`hidden` を列の名前にも使えなくなる） |
+| 道具: 下書きに `zone local` | しない。Soro の第一の使い手はほかの機械のログを読む（テクサポ）。ゾーンの無いログの時刻を下書きがこの機械のゾーンと決めると、黙って違う時刻になる。SR269 が言うのは、ゾーンの違う 2 つの元が並んだときだけで、それを読んでから書き手が決める |
+| 道具: `.otc` の 2 行の表を下書きから外す | しない（3 回目。§11.340・§11.345 のまま） |
+| 道具: `soro_query` で `count(…), logs show …` が「unexpected 'show'」 | **入れた**: 下の 4 |
+| 道具: `around` の既定の列 | しない（§11.169・§11.345 のまま） |
+| 自分の誤り: 更新の回数を「更新を見つけた」行で数え 8 回（本当は 9 回） | 手引き `tasks` の「what went wrong for others」に 1 項（出来事は状態の変わり目 `changed(版)` で数える。告げる行はログが消えれば消える）。道具が見分ける形は無い |
+
+**1（尋ねる行を言う集計）**: 問いの行の式の集計で、表を名指さず（`last(版 …)`、`count(by 元)`）、尋ねる行について言い（`before`・`after`・`during`・`around`・`at`、`by`、`this.`）、自分の条件を持たないものは、`where` が残した行の上を数える（§11.124。`prev` と同じ）。r91 の `前版 = last(版 before this.時刻) where changed(版)` は最初の行が空になり、何も言われなかった。いまは `prev` と同じく 1 文:「`last(版 before this.時刻)` goes over the 9 rows the condition keeps, not all of 'logs': over all of them, `last(logs.版 before this.時刻)`; to say it goes over the rows kept, `last(版 where changed(版) before this.時刻)`」。**表全体は表の名前を書く形**（`logs.版`、`count(logs by 元)`: 前から書け、表全体を数えた）で、窓のように列を作らなくてよい。自分の条件を書けば黙る（意図が式にある）。尋ねる行を言わない集計（`count()`、`median(next(時刻) - 時刻)`）は残した行のまとめで、言わない。群の問いの鍵、ページの引用（SR295）も同じ判定。作り: `Workbook.Query.cs` の `RowAsking`・`AsksOfItsRow`・`AggregateOver`・`AggregateOfAll`、`WindowsKept` の集計の枝。
+
+**2（`find` の終わりの `?`）**: 書式の `{x}?` は、括弧の無い「書かない行もある列」の書き方と読み違えた形として断る（§11.153: `{発信}? {内容}` が 1 行も読まなかった）。しかし `find` の書式は行の一部で、その後ろは行の残り（`… {_}` と読む）。終わりの `?` を「無いこともある列」と読む意味は無く（無ければ空になるのは `find` の決まり）、URL の `?` は文字としてごく普通に出る。**`find`（関数・表の下の行・節の表の `find "…"`）の書式の終わりの `?` は文字**。`?` の後ろに字が続けば前から文字だった（`{}?ClientVersion`）。行を読む `format` は今までどおり断る。作り: `PatternRows.FromFormat` の `part`（`LineBegins` が渡す）。実物で `find(内容, "ODSP_Sync_Client/{}?")` は版を取った。
+
+**3（問いの名前が表の列を覆う）**: 問いの `show`・`by` の `名前 = 式` が表にある列の名前で、式がその列でも、その列を読むもの（`by 内容 = firstLine(内容)`）でもないとき、答えに 1 文:「'種類' is a column of 'logs' too: here it is `match(内容, …)`, and the condition reads the column; another name tells them apart, `種類2 = …`」（条件の無い問いでは後半なし）。本の `col`（SR202）、ピボットの `rows`（SR297）と同じことを問いでも言う。断らない訳: 問いは捨てる 1 回きりの式で、答えは式のもの、`where` は表の列と決まっていて、食い違いは読んだ人が知れば足りる。**合わせて直した前からのこと**: 群の問いの「`種類` is empty on every row asked of here」が、問いの式でなく表の列の式（`match(file(), …)`）を「It is …」と言っていた。作り: `NamedAsColumn`、`RowsOf` の `out shadowed`。
+
+**4（行の問いはカンマで並べない）**: `soro_query` のカンマは式を並べる（F0038）。その 1 つが行の問い（`logs show …`）なら「'logs show 時刻 where …' is a question of the rows of 'logs', which is asked alone: commas put formulas together」。
+
+**答えが変わる本**: 無い（`find` の終わりの `?` は前は誤り。答えの注とページの所見 SR295 が増えうる）。
+
+**確かめたこと**: `NinetyFirstTimeTests` 4 件。r91 の本の写しと実物のログで CLI（`last(版 before this.時刻)` の注、`last(logs.版 …)` が最初の行にも版を返す、`by 種類 = match(…)` の注、`find` の `?`、カンマの断り）。全テストは HANDOFF。
+

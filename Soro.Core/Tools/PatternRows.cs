@@ -102,7 +102,12 @@ public static partial class PatternRows
     /// <summary>The types a field of a format is read as: `{時刻:datetime}`, `{n:int}`.</summary>
     public static readonly string[] Types = ["datetime", "date", "time", "int", "number", "word", "hex", "text", "level"];
 
-    public static string FromFormat(string format)
+    public static string FromFormat(string format) => FromFormat(format, part: false);
+
+    // (`part`: the format is how a part of a line begins, a `find`'s, read as `… {_}`: a `?` that ends what was written
+    // after a column, `find(内容, "ODSP_Sync_Client/{}?")`, is a letter there, the `?` of a URL. What stands after it is
+    // the rest of the line, so it says no column some lines leave out: nothing would be told apart by one. Soro-Lab r91.)
+    static string FromFormat(string format, bool part)
     {
         static string Of(string type) => type switch
         {
@@ -188,7 +193,8 @@ public static partial class PatternRows
         // (`{発信}? {内容}`: a `?` after a column that no bracket holds was a letter no line writes there, and the format
         // read no line at all, which was all that was said. DESIGN.md §11.153.)
         for (int k = 0; k + 1 < parts.Count; k++)
-            if (parts[k].Name is { } maybe && optional[k] == null && parts[k + 1] is { Name: null, Text: ['?', ..] } then && (then.Text.Length == 1 || char.IsWhiteSpace(then.Text[1])))
+            if (parts[k].Name is { } maybe && optional[k] == null && parts[k + 1] is { Name: null, Text: ['?', ..] } then && (then.Text.Length == 1 || char.IsWhiteSpace(then.Text[1]))
+                && !(part && k + 2 == parts.Count - 1 && parts[k + 2].Name == Unkept && then.Text.Trim() == "?"))
                 throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?` or `({{{maybe}}})?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
         var rx = new StringBuilder("^");
         // A column of a width, `{発信:6}`, `{重さ:level 21}`: so many characters of the line, whatever they are, without
@@ -380,7 +386,7 @@ public static partial class PatternRows
         string rx;
         if (!format.Replace("{{", "").Contains('{'))
             rx = "^" + string.Concat(Regex.Split(format.Replace("{{", "{").Replace("}}", "}").Trim(), @"(\s+)").Where(r => r.Length > 0).Select(r => char.IsWhiteSpace(r[0]) ? @"\s+" : Regex.Escape(r))) + ".*$";
-        else rx = FromFormat(format.TrimEnd() + " {" + Unkept + "}") is var read && read.EndsWith(@"\s+(?:.*)$", StringComparison.Ordinal) ? read[..^@"\s+(?:.*)$".Length] + ".*$" : read;
+        else rx = FromFormat(format.TrimEnd() + " {" + Unkept + "}", part: true) is var read && read.EndsWith(@"\s+(?:.*)$", StringComparison.Ordinal) ? read[..^@"\s+(?:.*)$".Length] + ".*$" : read;
         rx = @"^[ \t]*" + rx[1..];
         return keep ? rx : Regex.Replace(rx, @"\(\?<([^<>!=]+)>", "(?:");
     }
