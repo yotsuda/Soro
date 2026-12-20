@@ -2967,6 +2967,11 @@ public sealed partial class Workbook
             case TypeKind.Ref:
             {
                 var target = type.Table!;
+                // (A table being made has no keys yet: read so, it is a table read before it is made, as anywhere else,
+                // not one without a key. `col 役割 : 単価表` read while the `where` of 単価表 chose its rows, by a column of
+                // 単価表 that reads a pivot of this table, said SR211 of the rows read then and nothing of the others;
+                // random edits, number 520.)
+                if (!target.Built) return Unmade(target);
                 if (KeysOf(target).Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
                 int row = FindRow(target, raw);
                 return row >= 0 ? new RowValue(target.Name, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
