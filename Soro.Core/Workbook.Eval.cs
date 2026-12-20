@@ -2099,7 +2099,13 @@ public sealed partial class Workbook
                         if (holds is ErrorValue failed) return new MomentTicks([], Err(failed.Code, $"`where {f.Slice(kept)}` of the moments cannot be told for the row {Quote(RowLabel(rows, r))} of '{rows.Name}': {failed.Message}"));
                         if (holds is not BoolValue { B: true }) continue;
                     }
-                    if (Moment(GetCell(rows, r, time)) is { } at) ticks.Add(at.Ticks);
+                    // (A row whose time is a cell that failed is no row with no time: when it was written is not known,
+                    // and which rows are about it neither. Said, as of a row asked of whose own time failed
+                    // (AfterOrBefore, DESIGN.md §11.292); it was passed over with nothing said. An empty cell: no moment.)
+                    var cell = GetCell(rows, r, time);
+                    if (cell is ErrorValue untold)
+                        return new MomentTicks([], Err(untold.Code, $"the time of the row {Quote(RowLabel(rows, r))} of '{rows.Name}', a moment of `around`, cannot be told: {untold.Message}"));
+                    if (Moment(cell) is { } at) ticks.Add(at.Ticks);
                 }
                 ticks.Sort();
                 return new MomentTicks([.. ticks], null);

@@ -28,4 +28,22 @@ public class JoinedNamesTests
             Assert.Equal(Equivalence.Seen(new Workbook(text, work)), Seen(path));
         }
     }
+
+    // (A name the table does not have, said with the pivot made of its rows that has it: the pivot's line taken away,
+    // the word of it stayed in the message, where the book opened anew said nothing. Random edits 510.)
+    [Fact]
+    public void What_a_pivot_made_of_the_rows_has_is_looked_at_again_when_its_lines_change()
+    {
+        var work = TestDirs.New();
+        string path = Path.Combine(work, "book.soro");
+        const string has = "table 明細\n  col 品目 : text\n  col 金額 = 工数 * 2\n  - \"a\"\n\npivot 別 from 明細\n  rows 品目\n  col 工数 = count()\n";
+        string hasNot = has.Replace("col 工数 = count()", "col 件数 = count()");
+        static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
+        Assert.Contains("is a column of the pivot '別'", Equivalence.Seen(new Workbook(has, work)));
+        foreach (var text in new[] { has, hasNot, has })
+        {
+            File.WriteAllText(path, text);
+            Assert.Equal(Equivalence.Seen(new Workbook(text, work)), Seen(path));
+        }
+    }
 }

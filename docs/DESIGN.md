@@ -12353,3 +12353,9 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 - **書き方の誤りの案内はパーサーの中**（`InTime`: `around` の時点の後に `where` が来たら）: subset でも本を読むときに言う。
 - **`About` は式を受け取る**（窓も `WindowOf`）。`WindowOf` の断りは、読めない方の長さを、その誤り（「unknown name 'soon'」）か種類で言い、窓の書き方を添える（前は「'soon' or '' is none」）。括弧の中の条件が読めなければ「the condition of the rows of 'ジョブ' whose times are the moments cannot be read: …」（前は「unexpected ')'」）。
 - テスト 3 件の期待を直した（SR233 → SR111、文面 2 つ）。`AroundMomentsTests` に subset の括弧の案内、表の `where` の並べた時点、窓の断りを足した。
+
+**続き: 残り 3 つ（同じ日、利用者:「残りをやって」）**。
+- **時刻の分からない時点を言う**: 時点の表で時刻のセルが誤りの行は、黙って飛ばしていた（表の `where` の頃から）。§11.292 の「時刻の分からない行は、時刻の無い行ではない」に揃え、`TimesAsMoments` が「the time of the row … of '…', a moment of `around`, cannot be told: …」と言う（どの行がその前後かも分からない）。空のセルは今までどおり時点にならない。
+- **実物のログで**: OneDrive の setup ログ（15,960 行）と r91 の本を subset にした写しで、同じ時点を subset・表の `where`・集計の条件・問いの 4 通りで書き、どれも同じ数（`around 一時失敗 within 1min` で 24、`around (logs where 版替わり).時刻, 最初の一時失敗 before 0s after 2min` で 9）。本の計算は 2.2 秒。
+- **ランダム編集の手**: 合成の本に `around` の集まりの塊を足した（15 番、`rng.Next(17)`）: 表の `where` の並べた時点と条件つきの列、その表の行を時点にする subset、集計の条件の並べた時点。時刻の列の無い表では check を 1 つ足す。ふだんの回では引かれにくかったので、一時的に 15 番に固定して全見本を 2 回ずつ回し（78 件、全部一致）、元に戻した。
+- **ランダム編集で見つけて直した前からの食い違い（510〜515 の 510 番、`samples/estimate`、3 通りとも）**: 列が無いと言う文の添え書き「'工数' is a column of the pivot '役割別', made of the rows of '明細'」（`MadeOf`、§11.340）は、その表から作るピボット・対の宣言を読むが、読んだと記録していなかった: ピボットの `col 工数` の行が動いた後も、増分の本は古い添え書きを言い続けた。その表の列の並び（`FactKey.Columns`）を記録する。今日の変更の前（`c8d8547`）でも同じ手順で同じに食い違うことを別の作業ツリーで確かめた。`JoinedNamesTests` に小さな本で足した（直す前の版で落ちることを見た）。

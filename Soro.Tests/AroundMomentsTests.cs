@@ -65,6 +65,9 @@ public class AroundMomentsTests
         Assert.Contains(new Workbook(Table + "table 周り from 全体\n  where around 落ち within soon\n", Dir()).Diagnostics, d => d.Message.Contains("unknown name 'soon'") && d.Message.Contains("how far is a length of time: `within 30s`, or `before 10s after 3min`"));
         var pivot = new Workbook(Table + "pivot 日別 from 全体\n  rows 日 = 時刻.date\n  col n = count()\nvalue x = count(全体 around 日別 within 1s)\n", Dir());
         Assert.Contains(pivot.Diagnostics, d => d.Message.Contains("the rows of the pivot '日別' stand for times from one to another"));
+        // (A moment whose time cannot be told is said, not passed over: which rows are about it is not known either.)
+        var failed = new Workbook(Table + "table 落ちt from 全体\n  where 落ち\n  col 時 = 時刻 + 未知\nvalue x = count(全体 around 落ちt.時 within 1s)\n", Dir());
+        Assert.Contains(failed.Diagnostics, d => d.Message.Contains("a moment of `around`, cannot be told"));
         var noTime = new Workbook(Table + "table 名前\n  col 名 : text\n  - \"a\"\nvalue x = count(全体 around 名前 within 1s)\n", Dir());
         Assert.Contains(noTime.Diagnostics, d => d.Message.Contains("'名前' has no column of times to be moments of"));
     }

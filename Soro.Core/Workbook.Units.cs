@@ -677,6 +677,10 @@ public sealed partial class Workbook
         foreach (var d in Decl.Tables)
         {
             if (d.SourceTable != here.Name) continue;
+            // (What a pair or a pivot made of these rows says it has is read too: its columns as they are made of what
+            // the book writes. A line of the pivot moved away left the word of it in a message not made again, where the
+            // book opened anew said nothing. Random edits 510, DESIGN.md §11.350.)
+            if (_tables.Quietly(d.Name) is { } made) Listed(FactKey.Columns, made);
             if (d is { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) })
             {
                 if (name == start || name == end)
