@@ -119,8 +119,9 @@ public class SeventyFourthTimeTests
         clock.Stop();
         Assert.Equal(3000, wrong);
         Assert.Equal(3000 * 399, empty);
-        // (Before: some 50 seconds, of a pivot of 1.2 million cells. Now: a second or two.)
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed}");
+        // (Before: some 50 seconds, of a pivot of 1.2 million cells. Now: a second or two alone, and some 21 seconds among
+        // all the tests of a Release run beside it, over 20 twice on 2026-12-20: so 40, under what it was before.)
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(40), $"{clock.Elapsed}");
     }
 
     // r74 named its folder (`folder nv "…"`) to read a file beside the book too, and was told to write `folder "…"`.

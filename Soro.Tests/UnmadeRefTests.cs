@@ -1,10 +1,10 @@
 namespace Soro.Tests;
 
 /// <summary>
-/// A column typed as a table (`col 役割 : 単価表`) read while that table is being made: 単価表's `where` chooses its rows,
-/// a column of 単価表 reads a pivot of 明細, and 明細's 単価 reads `役割.単価`. The table has no keys yet then; it is a
-/// table read before it is made (SR215), as anywhere else, not one without a key (SR211, said of the rows read then and
-/// of none read after: the book opened anew said 3 rows, the one edited from two keys said 4). Random edits 520.
+/// A column typed as a table (`col 役割 : 単価表`): a cell of it is a row of that table, so a table made by reading it (a
+/// pivot by it) waits for that table to be made. 単価表 waited for the pivot (a column of it reads the pivot); the pivot
+/// did not wait for 単価表, was made first, and said of the rows it grouped that 単価表 had no key (SR211): of 3 rows in
+/// the book opened anew, of 4 in the one edited from two keys. Random edits 520; DESIGN.md §11.351.
 /// </summary>
 public class UnmadeRefTests
 {
@@ -39,13 +39,30 @@ public class UnmadeRefTests
         return work;
     }
 
+    static string Said(Workbook wb) => string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} {d.Message}"));
+
     [Fact]
-    public void A_table_typed_column_read_while_its_table_is_made_says_so()
+    public void A_pivot_by_a_column_typed_as_a_table_waits_for_that_table()
     {
         var wb = new Workbook(Book.Replace("\r\n", "\n"), Work());
-        var said = string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} {d.Message}"));
+        var said = Said(wb);
         Assert.DoesNotContain("SR211", said);
-        Assert.Contains("SR215", said);
+        Assert.DoesNotContain("SR215", said);
+        // ('設計' is not among the rows the `where` of 単価表 keeps: that, and only that row.)
+        Assert.Contains("'設計' is not in '単価表'", said);
+        Assert.Equal("70,000 円/人日", wb.Query("明細[\"実装\"].単価").Split("=> ")[^1].Trim());
+        Assert.Equal(2, wb.FindTable("役割別")!.RowCount);
+    }
+
+    // (A ring there is: the `where` of 単価表 reads the pivot, which reads 単価表 by the type. 単価表, first in the book,
+    // is made first; what its `where` read of the pivot is said so, not as a table without a key.)
+    [Fact]
+    public void A_table_typed_column_read_in_a_ring_says_so()
+    {
+        var ring = Book.Replace("\r\n", "\n").Replace("where 役割 = \"実装\"", "where count(役割別) > 0");
+        var said = Said(new Workbook(ring, Work()));
+        Assert.DoesNotContain("SR211", said);
+        Assert.Contains("'役割別' is read while the tables are made, before it is made", said);
     }
 
     [Fact]

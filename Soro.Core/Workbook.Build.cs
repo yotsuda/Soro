@@ -583,6 +583,11 @@ public sealed partial class Workbook
             {
                 if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
                 foreach (var f in c.ByPart ?? []) named.UnionWith(Names(f.Root));
+                // (A column typed as a table, `col 役割 : 単価表`: a cell of it is a row of that table, read as the cell is.
+                // Not followed, a pivot by it was made before 単価表 when 単価表 waited for the pivot (a column of it read
+                // the pivot), and said of the rows it grouped that 単価表 was read before it was made, of a ring there was
+                // none of. Random edits 520; DESIGN.md §11.351.)
+                if (c.TypeText is { } type && _tables.ContainsKey(type)) named.Add(type);
             }
             foreach (var p in d.Parts.Where(p => !p.IsFile)) if (_tables.TryGetValue(p.Source, out var part)) under.Add(part.Decl);
             foreach (var j in d.Joins) if (_tables.TryGetValue(j.Table, out var joined)) under.Add(joined.Decl);
