@@ -793,7 +793,9 @@
   - **読めなくなる本**: 条件の `hidden col` を書いた本すべて（r83〜r91 の本も）、余白の `mark X = T where …`。見本に当たるものは無かった。テスト 22 ファイルを書き換え、`SubsetTests` 6 件を足した。ランダム編集の合成の本に subset の塊（14 番、`rng.Next(16)` に。13 番は前から複数の元の表の手）。Soro-Lab の `kits/` は Lab のセッションの仕事。
   - **確かめたこと**: 全テスト 2,317 件が Release と Debug で通った（下の直しの後にもう一度）。r91 の本を subset に書き換えて実物のログで CLI（check 3 つ ✓）。`Check-Xlsx` は subset の本（ピボットの subset、`count(失敗)` ほか）の 20 個が一致（subset の行の表は値のシート）。e2e（`npm run build` の後 `-Build`）は ALL PASSED。色付けの正規表現は node で `subset 名前` に当たる（画面では見ていない）。`soro check "samples/**/*.soro"` は読めない本なし（外れる 2 冊は前からの見せるための check）。
   - **ランダム編集 472〜477 で前からの食い違い 1 つ（476 番、`samples/support/reading.soro`）を見つけて直した**: 列を消しても、外れた check の文が消えた列の言葉を言い続けた（`FirstCounted` が見せる列の並びを記録していなかった → `ShownOf`）。直した後 476 は 3 通りとも一致。subset の塊が一度も出ていなかった（13 番は前から使われていた）のを手順の記録で見つけて 14 番に直し、**478〜483（78 件 × 6 回 × 24 手、24 分）は全部一致**（orders で subset の塊が 18 回出たことを記録で見た）。**次は 484 から**。
-  - **見ていないもの**: VS Code の画面（補完の窓の `subset`、色）、VSIX の作り直し、`ScalingProbeTests`（subset は `hidden col` と表から作る表の組み合わせで、新しい道は無い）。MCP サーバーを配置し直すまで AI には古い手引き。
+  - **見ていないもの**: VS Code の画面（補完の窓の `subset`、色）、VSIX の作り直し、`ScalingProbeTests`（subset は `hidden col` と表から作る表の組み合わせで、新しい道は無い）。
+  - **コミットは `4446842`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に `subset` と新しい手引き・断りが見える。
+  - **次の候補**: 新しい試用（r92）で、条件に名前を付けるとき `subset` が手引きから書かれるか、`count(名前)` と `where 名前` を書き分けるか、群の中で SR216 に当たるか。`flag` の提案が止むか（止まなければ、何が残った不満かを読む）。
 
 
 
