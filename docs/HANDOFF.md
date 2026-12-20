@@ -770,7 +770,8 @@
   - **しなかったもの**（訳は DESIGN）: `find` の `{}`・`extract`、`all(… by)`（4 度目）、`by K of ROW`、`level` の取り出し、`{{ code … }}`。
   - **答えが変わる本**: 無い（ページの所見 SR295 が増えうる: `where` の下の窓で、自分の `where` の無いもの）。
   - **確かめたこと**: `NinetiethTimeTests` 4 件、`EightiethTimeTests` の SR295 の期待値。r90 の本の写しと実物のログで CLI（check 4 つ ✓、注、overview、`around` の 8 つの時点）。全テスト 2,307 件が Release と Debug で通った。**見ていないもの**: ランダム編集（増分の作りは触っていない: 答えの文と overview と `around` の並べ方だけ。**次は 472 から**のまま）、e2e・VSIX（拡張に触っていない）、`Check-Xlsx`（書き出しの式は触っていない）。
-  - Lab の `trials/README.md` に r90 の行を足した（Lab の commit はしていない）。
+  - **コミットは `c7b2a76`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に新しい注と手引きが見える。Lab の `trials/README.md` に r90 の行を足した（Lab の commit はしていない）。
+  - **次の候補**: 新しい試用（r91）で、`where` の下の `prev` の注を見て `col` か窓の `where` に書き分けるか、`around` の時点から並べた行で 1 回で足りるか。
 
 
 
