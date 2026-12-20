@@ -843,7 +843,7 @@
   - **コミットは `91bade7`**（push していない）。MCP サーバーは配置し直していない。
   - **続けて（同じセッション、利用者:「続けて」）**: 中 9（`KeptSources`）・10（`GroupText` を §11.52 に）・11（`gap usual`）と低の一部（`stdev`/`var`、fit の重み、LSP の `exit`・`%3A`、CLI の `--`・`query --rows`）。全テスト 2,350 件が Debug と Release で通った。**ランダム編集 588〜593 は 3 件（590 番、`measure.soro` の 3 通り、手順 1・13・14）が食い違った: 今日の直しの前の `7db4112` でも同じに落ちる、前からのもの**（`振り子` の `where 二回目 = 20.13` で行が全部誤りとして外れた後、行を 1 つ消すと、増分の本だけが fit `直線` の SR308「no row has both」を言う。まだ直していない。再現: `SORO_FUZZ=1 SORO_FUZZ_STEPS=24 SORO_FUZZ_FROM=590 SORO_FUZZ_ONLY=1,13,14`、表示名が切れるので `--filter "FullyQualifiedName~RandomEditTests"` で全部の本を回して measure を見る）。**次は 594 から**。
   - **その次の続き（利用者:「続けて」）**: 590 番を直した（表の `sort`/`where` が fit を読む輪を形で決める `ShapeReads`、`FitInARingTests`）。ブリーフ 4-1 の「辿れない形は ✓?」（`SaysSource`）。1-2 の「0 行」は直すものが無かった。全テスト 2,351 件が Debug と Release で通り、**ランダム編集 594〜599（468 回、7 分）は全部一致。次は 600 から**。DESIGN §11.355 の「その次の続き」。
-  - **残り**: 低の一部（subset の群の断り、`and`/`or`、`runStart`/`runEnd` の端、対の `by` の失敗、ピボットの値の順、依存の固定・SBOM、`package.json` の版）、中 19（e2e を CI に）、主張の `join` の先。MCP サーバーは配置し直していない（`tools/Deploy-Mcp.ps1`。今日の直しが AI に見えるのは配置し直した後）。
+  - **残り**: 低の一部（subset の群の断り、`and`/`or`、`runStart`/`runEnd` の端、対の `by` の失敗、ピボットの値の順、依存の固定・SBOM、`package.json` の版）、中 19（e2e を CI に）、主張の `join` の先。**`cba25db` で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に今日の直しが見える。
   - **利用者から追加のブリーフ**（`~\.claude\uploads\…\soro-review-fix-brief-20261221.md`、同じレビューを直す人向けにしたもの）。★の 3 つは、こちらで決めて実装したものを利用者が「このままで良い」と決めた（2026-12-21）: 日と 00:00 の日時はグループ化で同じ値（`=` に合わせる）、MCP の読みは roots で絞らない（SECURITY-REVIEW に訳）、空の時刻は「時刻なし」（時刻でない種類だけ誤り）。
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
