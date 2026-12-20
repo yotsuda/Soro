@@ -13,7 +13,7 @@ public class SeventySecondTimeTests
     const string Book = """
         table t from t.csv
           col 時刻 : datetime
-          hidden col a = 種類 = "a"
+          subset a where 種類 = "a"
           col 次の同じ種類まで = max(next(時刻) - 時刻 by 種類)
 
         value 間のa = max(next(t.時刻) - t.時刻 where a)
@@ -67,12 +67,12 @@ public class SeventySecondTimeTests
     [Fact]
     public void A_column_of_hidden_col_is_not_shown_and_a_hide_of_no_column_is_said_at_its_line()
     {
-        string book = "table t from t.csv\n  hidden col a = 種類 = \"a\"\n  hidden col b = 種類 = \"b\"\n";
+        string book = "table t from t.csv\n  subset a where 種類 = \"a\"\n  subset b where 種類 = \"b\"\n";
         var wb = new Workbook(book, Dir());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity != Severity.Info);
         Assert.Equal(["時刻", "種類"], wb.FindTable("t")!.Shown.Select(c => c.Name));
         // A name no column has: said at the line that says it.
-        var wrong = new Workbook(book.Replace("  hidden col b = 種類 = \"b\"\n", "  hide x\n"), Dir());
+        var wrong = new Workbook(book.Replace("  subset b where 種類 = \"b\"\n", "  hide x\n"), Dir());
         var said = Assert.Single(wrong.Diagnostics, d => d.Code == "SR205");
         Assert.Equal(3, said.Line);
     }

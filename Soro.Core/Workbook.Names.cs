@@ -249,6 +249,7 @@ public sealed partial class Workbook
         // (An aggregate of an aggregate of the very rows it goes over, `max(count())` of a group: the inner one is the
         // same on every row, and the outer comes to it again. `秒間最大 = max(count())` by the day gave the day's count
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
+        if (!c.IsWindow && (s.Pivot != null ? s.Table?.Source : s.Group?.Source) is { } groupsOf && SubsetOfGroupsWrong(c, groupsOf) is { } allOfIt) return allOfIt;
         if (!row && SameRowsWrong(c, s.Formula) is { } again) return again;
         if (!row && arg != null && TruthCountedWrong(c, s.Formula, source) is { } truth) return truth;
         if (!row && PlaceOrderedWrong(c, s.Formula, source) is { } placed) return placed;
@@ -313,6 +314,19 @@ public sealed partial class Workbook
         string said = f.Slice(p);
         string other = c.Name == "min" ? "first" : "last";
         return Err("SR216", $"{c.Name}({said}) is the {(c.Name == "min" ? "least" : "greatest")} of the places as texts, in the order of their letters (…log:1000 before …log:991, one file before another by its name), not the {other} row: the place of the {other} row it goes over, in the order of '{source.Name}', is {other}({said})");
+    }
+
+    // `count(エラー)` in a pivot of logs, or a question by groups of it, of a subset of logs: the subset's rows are all of
+    // them, and each group was given the same count of the whole with nothing said. Of each group's rows the subset is a
+    // condition, `count(where エラー)`; all of them, the table named, `count(logs where エラー)`: each way says which, and
+    // the one that does not is refused. (It was SR216 too while the name was a column of true and false: §11.338.)
+    // DESIGN.md §11.349.
+    ErrorValue? SubsetOfGroupsWrong(CallExpr c, TableData grouped)
+    {
+        if (c.Arg is not PathExpr { Segs: [NameSeg { Name: var name }] } || !_tables.TryGetValue(name, out var subset)
+            || subset.Decl is not { Subset: true, SourceTable: { } of } || of != grouped.Name) return null;
+        string each = c.Name == "count" ? $"count(where {name})" : $"{c.Name}(COLUMN where {name})";
+        return Err("SR216", $"'{name}' is the rows of a subset of '{of}', all of them, not those of each group: of each group's rows, {each}; of all of them, {c.Name}({of} where {name})");
     }
 
     ErrorValue? TruthCountedWrong(CallExpr c, Formula f, TableData? source)

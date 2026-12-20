@@ -58,13 +58,13 @@ public class EightyNinthTimeTests
         Assert.Contains("first(at)", said);
     }
 
-    // r89: each recovery, as the rows of a mark, `試行 where 結果 = "ok" and prev(失敗 by 種類)`: the first row of each
+    // r89: each recovery, as rows by a name (a subset), `試行 where 結果 = "ok" and prev(失敗 by 種類)`: the first row of each
     // writer has no row before it. What that counts as is for the book to say (`?? false`), as of a `where` that is empty;
     // but `and` was an error on the left whatever the right said, and on the right only where the left did not decide.
     [Fact]
     public void An_empty_side_of_and_and_or_is_decided_by_the_other_side_on_either_side()
     {
-        var wb = new Workbook(Attempts + "mark 復旧 = 試行 where 結果 = \"ok\" and (prev(失敗 by 種類) ?? false)\n", TestDirs.New());
+        var wb = new Workbook(Attempts + "  subset 復旧 where 結果 = \"ok\" and (prev(失敗 by 種類) ?? false)\n", TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("2", Answer(wb, "count(復旧)"));
         // (Where the other side decides, either way round.)
@@ -74,7 +74,8 @@ public class EightyNinthTimeTests
         Assert.Contains("'prev(失敗 by 種類)' is empty, neither true nor false: write 'prev(失敗 by 種類) ?? false'", Answer(wb, "count(試行 where prev(失敗 by 種類) or 失敗)"));
         Assert.Contains("?? false", Answer(wb, "count(試行 where 失敗 or prev(失敗 by 種類))"));
         Assert.Contains("?? false", Answer(wb, "count(試行 where not prev(失敗 by 種類))"));
-        var unsaid = new Workbook(Attempts + "mark 復旧 = 試行 where 結果 = \"ok\" and prev(失敗 by 種類)\n", TestDirs.New());
-        Assert.Contains("?? false", unsaid.Diagnostics.Single(d => d.Code == "SR233").Message);
+        var unsaid = new Workbook(Attempts + "  subset 復旧 where 結果 = \"ok\" and prev(失敗 by 種類)\n", TestDirs.New());
+        // (Said at the subset's line, once: its rows' table does not say it again. §11.349.)
+        Assert.Single(unsaid.Diagnostics, d => d.Message.Contains("?? false"));
     }
 }

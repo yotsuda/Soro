@@ -31,7 +31,7 @@ public class EightyFifthTimeTests
     }
 
     const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
-        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(内容, \"ODSP_Sync_Client/([\\d.]+)\")\n  hidden col エラー = 重さ = \"Error\"\n";
+        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(内容, \"ODSP_Sync_Client/([\\d.]+)\")\n  subset エラー where 重さ = \"Error\"\n";
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 

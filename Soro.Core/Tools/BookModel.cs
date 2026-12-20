@@ -30,8 +30,8 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         var tables = new List<TableModel>();
         foreach (var table in wb.Tables)
         {
-            // (The rows a mark names are starred in the table they are of: no tab of their own.)
-            if (table.Decl.OfMark) continue;
+            // (The rows a subset names are of the table they are of: no tab of their own.)
+            if (table.Decl.Subset) continue;
             var looked = viewed?.Invoke(table);
             var t = looked?.Shown ?? table;
             // A row is marked by the worst check that does not hold for it.

@@ -23,14 +23,16 @@ public class SixtyFourthTimeTests
     const string Table = "table 全体 from \"app.log\"\n  format \"[{時刻:datetime}] {内容}\"\n";
 
     [Fact]
-    public void Around_ends_the_where_of_a_table_a_pivot_and_a_mark_of_rows()
+    public void Around_ends_the_where_of_a_table_a_pivot_and_the_condition_of_a_subset()
     {
         var dir = Dir(("app.log", Log));
+        // (A subset reads its condition of each row, as an aggregate's: `around` one row or time. The rows of another
+        // as the moments, `around 落ち`, are of a table's `where`. DESIGN.md §11.349.)
         var wb = new Workbook(Table
+            + "  subset 嵐 where 内容 = \"fail\" around 最初の失敗 before 0s after 1h\n"
+            + "  subset 落ち where 内容 starts \"crash\"\n"
             + "mark 最初の失敗 = first(全体 where 内容 = \"fail\")\n"
-            + "mark 嵐 = 全体 where 内容 = \"fail\" around 最初の失敗 before 0s after 1h\n"
-            + "mark 落ち = 全体 where 内容 starts \"crash\"\n"
-            + "mark 落ちの前後 = 全体 where 内容 != \"start\" around 落ち within 1s\n"
+            + "table 落ちの前後 from 全体\n  where 内容 != \"start\" around 落ち within 1s\n"
             + "pivot 近く from 全体\n  where around 最初の失敗 within 1min\n  rows 内容\n  col n = count()\n"
             + "table 近い from 全体\n  where around first(全体 where 内容 = \"ok\") within 1s\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);

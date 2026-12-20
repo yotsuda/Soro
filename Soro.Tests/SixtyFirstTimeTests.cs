@@ -28,7 +28,7 @@ public class SixtyFirstTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  hidden col サービス = 発信 = \"Svc\"\n";
+    const string App = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  subset サービス where 発信 = \"Svc\"\n";
     const string Silence = "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n";
 
     // `mark 途絶 = largest(沈黙 where 発信 = "Svc", 長さ)` under a book whose table of the lines has `col サービス = 発信
@@ -48,7 +48,7 @@ public class SixtyFirstTimeTests
         // Of a table kept from it, and of the rows a mark names: the same.
         var kept = Calc(Beats(), App + "table 後半 from app\n  where 時刻 >= 2026-12-01 11:00:00\nvalue n = count(後半 where 発信 = \"Svc\")\n");
         Assert.Contains("'app', whose rows those of '後半' are, has a column that is that very condition, 'サービス'", Assert.Single(kept.Diagnostics, d => d.Code == "SR283").Message);
-        var marked = Calc(Beats(), App + "mark 窓 = app where 内容 has \"window\"\nvalue n = count(窓 where 発信 = \"Svc\")\n");
+        var marked = Calc(Beats(), App + "  subset 窓 where 内容 has \"window\"\nvalue n = count(窓 where 発信 = \"Svc\")\n");
         Assert.Contains("'app', whose rows those of '窓' are, has a column that is that very condition, 'サービス'", Assert.Single(marked.Diagnostics, d => d.Code == "SR283").Message);
         // A condition of the pair's own column, which the table has no column for: nothing.
         Assert.DoesNotContain(Calc(Beats(), App + Silence + "value n = count(沈黙 where 長さ > 5min)\n").Diagnostics, d => d.Code == "SR283");

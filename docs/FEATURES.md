@@ -143,9 +143,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   summed): a start to change, not a file to write from nothing.
 - **`show 日付, 金*, *`** under a table says which of its columns are shown, and in what order
   (`*` stands for any letters), and **`hide 原価, *コード`** which of the file's are not; a column the book
-  makes is not shown written **`hidden col 失敗 = 状態 = "FAILURE"`**, on its own line;
+  makes is not shown written **`hidden col 所要 = 終了 - 開始`**, on its own line;
   the others are still there to calculate with (and are hidden columns in the Excel workbook). A table
-  or a mark made of that table's rows shows the same, unless it says a `show` or a `hide` of its own.
+  made of that table's rows shows the same, unless it says a `show` or a `hide` of its own.
+- **`subset 失敗 where 状態 = "FAILURE"`** under a table names the rows a condition keeps: `where 失敗`
+  of a row, `count(失敗)`, `first(失敗).時刻` and `{{ 失敗 }}` of the rows, in a pivot `count(where 失敗)`.
+  Written once, it is not shown, has no tab of its own and stars none (`mark where 失敗` stars them).
 - **`where`** and **`sort`** under a table made from another, or under one that reads a file, take some of its rows, in an order
   (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`), by the source's columns or by
   those the table itself calculates for each row; a cell typed in such a

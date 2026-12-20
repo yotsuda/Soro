@@ -827,7 +827,7 @@ public class RandomEditTests
                 }
                 // The first line of a table of several sources, the lines under it as they were: its sources the other way
                 // round, their names changed about, one less, one more. (None in the book yet: such a table is written.)
-                int more = rng.Next(14);
+                int more = rng.Next(16);
                 if (more == 13)
                 {
                     var heads = Enumerable.Range(0, lines.Count).Where(i => Regex.IsMatch(lines[i], @"^table \S+ from \S+ as \S+(, \S+ as \S+)+$")).ToList();
@@ -867,6 +867,10 @@ public class RandomEditTests
                     8 => $"page {Name("g")}\n  md\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
                     10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} by {c})\n  col running = cumsum({c2})",
+                    // (A subset: a condition of each row and the rows it keeps, read both ways. DESIGN.md §11.349.)
+                    14 => Name("t") is var kept && Name("s") is var subset
+                        ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\nvalue {Name("v")} = count({subset} where {c2} is not empty)"
+                        : "",
                     _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at {place}" : $"check count({t.Name}.{c}) > 0",
                 };
                 what = "a block more: " + block.Replace("\n", " ⏎ ");

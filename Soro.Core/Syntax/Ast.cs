@@ -164,11 +164,13 @@ public sealed class ColDecl(string name, Statement at)
     /// <summary>`col 版?` in a table of several sources: empty in those that have no column of that name (DESIGN.md §11.122).</summary>
     public bool Maybe { get; init; }
     /// <summary>
-    /// `hidden col 失敗 = 状態 = "FAILURE"`: a column the table does not show (it is read all the same). How a column the
+    /// `hidden col 所要 = 終了 - 開始`: a column the table does not show (it is read all the same). How a column the
     /// book makes is shown is said on its own line, by its word; `hide A, B` is for those it does not make (of a file, of a
     /// pair or a pivot). DESIGN.md §11.335.
     /// </summary>
     public bool Hidden { get; set; }
+    /// <summary>Made by `subset 失敗 where 状態 = "FAILURE"`: whether the row is one of those rows, not shown (DESIGN.md §11.349).</summary>
+    public bool Subset { get; set; }
     /// <summary>For each source (as <see cref="ByPart"/>), whether no line under the column says what it is there: it is the source's column of its name.</summary>
     public bool[]? OfItself { get; init; }
 
@@ -325,11 +327,12 @@ public sealed class TableDecl(string name, Statement at)
     public string? PivotCols { get; set; }
 
     /// <summary>
-    /// `mark 切断 = robot where 内容 has "terminated"` at the margin: the rows of a table a condition keeps, by a name.
-    /// A table made from that one with a `where`, read as any table is (`count(切断)`, `first(切断).at`, `{{ 切断 }}`);
-    /// its rows are starred in the table they are of, and it is no tab of its own. DESIGN.md §11.259.
+    /// `subset 切断 where 内容 has "terminated"` under a table: the rows of the table a condition keeps, by a name. A
+    /// table made from that one with a `where` of the column of that name the line makes too (whether a row is one of
+    /// them: `where 切断`), read as any table is (`count(切断)`, `first(切断).at`, `{{ 切断 }}`); no tab of its own, and no
+    /// star (`mark where 切断` stars them). DESIGN.md §11.349 (§11.259 made it a mark at the margin).
     /// </summary>
-    public bool OfMark { get; set; }
+    public bool Subset { get; set; }
 
     /// <summary>
     /// A `pair`: a row for each row of its source that begins something (`start 開始 = CONDITION`), with the time of the

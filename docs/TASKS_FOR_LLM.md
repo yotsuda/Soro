@@ -238,7 +238,7 @@ table 全体 from designer, agent, auth, 実行
 | the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
 | a value written on some lines, kept for the lines after it (the version a run was of, written once at its start) | `col 実行の版 = 版 ?? last(版 before this.時刻 by 元)` under the log: its own, else the last one written before it in its file (`last` of a column passes over its empty cells); then `by 実行の版` |
 | the row before or after, in the same file | `prev(内容 by 元)`, `next(時刻 by 元) - 時刻` (`col 元 = file()`): without `by`, the rows of all the files go on in time, and the row before the first of a file is another file's (a question says so). Under a `where` (a question's, a pivot's) it goes along the rows kept: the line before in the file, a `col` of it first |
-| what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files, any writer's: of the same writer as the mark, say so, `mark 最後の失敗 = last(失敗行)`, `first(全体 where 成功 and 元 = 最後の失敗.元 after 最後の失敗)` (any column it shares, `wc` too). Each recovery, as the rows of a mark: of the attempts alone, `table 試行 from 全体` with `where 結果 is not empty` under it, then `mark 復旧 = 試行 where 成功 and (prev(失敗 by 元) ?? false)` (a success whose attempt before, of the same writer, failed; the first of a writer has none before it) |
+| what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files, any writer's: of the same writer as the mark, say so, `mark 最後の失敗 = last(失敗行)`, `first(全体 where 成功 and 元 = 最後の失敗.元 after 最後の失敗)` (any column it shares, `wc` too). Each recovery, as rows by a name: of the attempts alone, `table 試行 from 全体` with `where 結果 is not empty` under it, then `subset 復旧 where 成功 and (prev(失敗 by 元) ?? false)` under it (a success whose attempt before, of the same writer, failed; the first of a writer has none before it) |
 | that every file (id) of a kind has some line | `all(全体 where 種類 = "Setup", any(全体 where 拒否 by 元))`, as it is said: of every line of the kind, the file it is of (`by 元`, the lines of the same file as that line) has a line of 拒否; not so, the first line of a file without one is said. Of the files that have some line, the same: `all(全体 where 版 is not empty, any(全体 where 拒否 by 元))` |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(agent where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
@@ -273,17 +273,13 @@ table 全体 from designer, agent, auth, 実行
   時刻.date, n = count() by 日`). The answer ends with the same as a pivot, to copy into the book;
   `as NAME` at the very end names it (`agent show 最初 = min(時刻) by 発信, runs(時刻 gap usual) sort
   最初 as 稼働`).
-- **A condition asked again and again is a column**: `col 失敗 = 状態 = "FAILURE"` is true or false,
-  and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. So the first, the last and how
-  many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
-  then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
-  (A table of its rows, when the rows themselves are looked at.) In a pivot of the table the column
-  is read the same, `col 失敗数 = count(where 失敗)`. Such columns say true or false on every row
-  listed: `hidden col 失敗 = …` keeps it out of what it
-  shows, and out of what a table or a mark made of its rows shows; a formula reads them all the
-  same. Its rows starred in the preview too: `mark where 失敗` under the table, so one name says
-  the condition, the stars and the counts (a mark of rows by a name of its own, `mark 失敗行 = 行 where 失敗`,
-  is a second name for the same rows). That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"`, none of
+- **A condition asked again and again is a subset**, under the table: `subset 失敗 where 状態 = "FAILURE"`.
+  Of a row, the name is the condition: `count(節 where 失敗 and コード = …)`, `where not 失敗`, in a
+  pivot of the table `col 失敗数 = count(where 失敗)`. Where rows are meant, the name is those rows:
+  `count(失敗)`, `first(失敗).時刻`, `last(失敗).at`, `失敗 show 時刻, 内容`, `{{ 失敗 }}`. So the
+  first, the last and how many of them are of one condition, written once. It is not shown, and
+  stars none: starred in the preview too, `mark where 失敗` under the table, so one name says the
+  condition, the stars and the counts. That it does not hold is `not`: `where not 失敗`, `内容 not has "Heartbeat"`, none of
   several `内容 not has any ("Heartbeat", "timed out")` (not `… = false`). A condition written out twice, wherever in the
   book (a page, a mark, a check, a column of a pivot), is told (SR283), and where the table has a
   column that is that condition, by the column's name: a copy changed alone is two numbers of
@@ -331,12 +327,10 @@ but `!=`, `not has`, `not in` take it: `hr != "0x0"` of a column `match` fills o
   marked in every table that reads its file (starred in `agent` and in `全体`). Copy a place as `at`
   gives it, with its folder (a name found in several folders is not enough: SR235).
 - A mark is a star on rows a reader is to look at, the few a finding rests on. The rows a condition
-  keeps, starred and named in one line: `mark 過多 = agent where 内容 has "response 429"`, then
-  `count(過多)`, `all(過多, …)`, and in a page `{{ 過多 show 時刻, 内容, at }}` (the columns to read:
-  without `show`, every column its table shows). Not for a name alone: the name of a condition is a
-  column of its table (`col 接続失敗 = …`, `count(agent where 接続失敗)`, no star), and a mark that
-  stars most of a table is told (SR285). `count(NAME)` is of such rows; of a mark that is one row
-  (`first(…)`), its columns, `NAME.時刻`.
+  keeps, named and starred: `subset 過多 where 内容 has "response 429"` and `mark where 過多` under
+  agent, then `count(過多)`, `all(過多, …)`, and in a page `{{ 過多 show 時刻, 内容, at }}` (the columns
+  to read: without `show`, every column its table shows). `count(NAME)` is of such rows; of a mark
+  that is one row (`first(…)`), its columns, `NAME.時刻`.
 
 The questions are in `write:logs` 3.6 (`全体 marked within 30s`, `全体 marked 5`, `全体 around MOMENTS
 within 30s`, `… before 10s after 3min`). Beside them:
@@ -617,13 +611,10 @@ table 全体 from "C:/Logs/**/*.log"
    others and of the exceptions too: `all(稼働 where PTAC失敗 != 1, 開始.date = セットアップ日)` (each row
    apart from the rule is one of those), not `all(稼働 where 開始 > …, PTAC失敗 = 1)`, which says
    nothing of where the exceptions are.
-   **Rows asked for more than once** have a name, and the condition is written once. A few rows the
-   reader is to look at: a mark of them, `mark 切断 = agent where 内容 has "connection was
-   terminated"` at the margin, then `{{ count(切断) }}`, `{{ first(切断).at }}`,
-   `{{ countDistinct(切断.時刻.date) }}` (starred in `agent`; no tab nor column for it). What many
-   rows are, counted here and in a pivot: a column, `col 接続失敗 = 内容 has "Connect timed out"`
-   under `agent`, then `{{ count(agent where 接続失敗) }}` and `col 接続失敗 = count(where 接続失敗)`
-   in the pivot (no star: not a mark of thousands of rows for the name's sake).
+   **Rows asked for more than once** have a name, and the condition is written once: `subset 切断
+   where 内容 has "connection was terminated"` under `agent`, then `{{ count(切断) }}`, `{{ first(切断).at }}`,
+   `{{ countDistinct(切断.時刻.date) }}`, and in a pivot of agent `col 切断数 = count(where 切断)`. A
+   few rows the reader is to look at are starred too, `mark where 切断` (not thousands of them).
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its name:
    ```

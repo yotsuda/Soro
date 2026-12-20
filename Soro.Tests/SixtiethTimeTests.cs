@@ -34,7 +34,7 @@ public class SixtiethTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] {内容}\"\n  hidden col 心拍 = 内容 has \"beat\"\n  hidden col 過多か = 内容 has \"response 429\"\n  sort 時刻\n";
+    const string App = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] {内容}\"\n  subset 心拍 where 内容 has \"beat\"\n  subset 過多か where 内容 has \"response 429\"\n  sort 時刻\n";
 
     // `内容 has "timeout" = false` was "unexpected '='": the place, and no way on. What was meant is said as Soro
     // writes it, in the words that were written.
@@ -66,7 +66,7 @@ public class SixtiethTimeTests
     public void The_rows_of_a_mark_show_what_their_table_shows_and_a_page_that_lists_them_again_is_told()
     {
         const string page = "page 所見\n  {{ app show 時刻, 内容 where 内容 has \"response 429\" and 重さ = \"Warn\" }}\n";
-        var wb = Calc(Log(), page + App + "mark 過多 = app where 内容 has \"response 429\" and 重さ = \"Warn\"\ntable 遅い from app\n  where 過多か\n");
+        var wb = Calc(Log(), page + App + "  subset 過多 where 内容 has \"response 429\" and 重さ = \"Warn\"\ntable 遅い from app\n  where 過多か\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string listed = wb.Embed("{{ 過多 }}");
         Assert.Contains("| 時刻 | 重さ | 発信 | 内容 |", listed);
@@ -76,11 +76,11 @@ public class SixtiethTimeTests
         Assert.Contains("| 時刻 | 過多か |", wb.Embed("{{ 過多 show 時刻, 過多か }}"));
         Assert.Equal("3", wb.Embed("{{ count(過多 where 過多か) }}").Trim());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
-        Assert.Contains("`app where 内容 has \"response 429\" and 重さ = \"Warn\"` is written out 2 times", said.Message);
-        Assert.Contains("'過多' (line 8) is those rows", said.Message);
-        Assert.Contains("in a page `{{ 過多 show A, B }}`", said.Message);
+        // (A subset since §11.349: its column is the condition, and its rows are said by its name.)
+        Assert.Contains("`app where 内容 has \"response 429\" and 重さ = \"Warn\"` is written out (line 2), and 'app' has a column that is that very condition, '過多' (line 8)", said.Message);
+        Assert.Contains("or the rows themselves, `count(過多)`, `first(過多)`, in a page `{{ 過多 show A, B }}`", said.Message);
         // Listed by the mark's name: nothing to tell.
-        var named = Calc(Log(), "page 所見\n  {{ 過多 show 時刻, 内容 }}\n" + App + "mark 過多 = app where 内容 has \"response 429\" and 重さ = \"Warn\"\n");
+        var named = Calc(Log(), "page 所見\n  {{ 過多 show 時刻, 内容 }}\n" + App + "  subset 過多 where 内容 has \"response 429\" and 重さ = \"Warn\"\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
     }
 

@@ -1819,7 +1819,9 @@ public sealed partial class Workbook
                 untellable += of.Untellable;
                 if (untold == null && of.Untold >= 0) untold = (first, of);
             }
-            if (untold is var (at, failed))
+            // (A subset's rows are those its column says it holds for: what is wrong with its condition is said at that
+            // column, once. DESIGN.md §11.349.)
+            if (untold is var (at, failed) && !(t.Decl.Subset && failed.Error != null))
             {
                 string which = untellable > 1
                     ? $"{untellable:#,0} of the {source.RowCount:#,0} rows of '{source.Name}' (the first: {Quote(RowLabel(source, at + failed.Untold))}); they are left out"

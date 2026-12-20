@@ -127,7 +127,7 @@ public class OneWayOfWritingTests
         var old = Calc("table 近い from app\n  around first(app) within 10s\n");
         Assert.Contains(old.Diagnostics, d => d.Code == "SR110");
         // (Where no `where` reads it off its end, it is said where it stands.)
-        Assert.Contains("ends the `where` of a table, a pivot or a mark of rows", Refused("x > 1 around first(app) within 10s"));
+        Assert.Contains("ends the `where` of a table, a pivot or a subset", Refused("x > 1 around first(app) within 10s"));
     }
 
     // What starts is `start` wherever it is said: the rows of a pair, the row of a run (`runStart`), and the line a

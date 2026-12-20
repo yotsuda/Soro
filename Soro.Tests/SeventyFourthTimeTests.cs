@@ -17,7 +17,7 @@ public class SeventyFourthTimeTests
     const string Book = """
         table ログ from log.csv
           col 時刻 : datetime
-          hidden col 失敗 = 内容 has "failed"
+          subset 失敗 where 内容 has "failed"
 
         pair 起動 from ログ
           start 開始 = 内容 starts "nvtopps initialize"

@@ -122,13 +122,14 @@ Under `table`:
 | `key COLUMN, …` | the column(s) that name a row; a repeated key is an error |
 | `col NAME : TYPE` | the type of a column of the data |
 | `col NAME = EXPRESSION` | a calculated column; `: TYPE` after it checks the result |
-| `hidden col NAME …` | as `col`, not shown |
+| `hidden col NAME …` | as `col`, not shown (not of a condition: `subset`) |
+| `subset NAME where CONDITION` | the rows it keeps, by a name: `where NAME` of a row; the rows, `count(NAME)`, `first(NAME).at`, `{{ NAME }}`; no star |
 | `total COLUMN, …` | columns shown in the total row |
 | `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
 | `mark where CONDITION` | the rows it holds for are bookmarked: 3.6 |
 | `exclude COLUMN, … where CONDITION "WHY"` | those cells of the file left out of every calculation (read as empty; an aggregate leaves them out, not SR306), shown struck through, said with why (SR273). The condition reads its own row. `exclude none` under a `scenario`: all used again |
 | `show A, B*, *` | the columns shown, in this order (`*`: any letters; alone, all the others). Under a pivot too |
-| `hide A, B*` | columns with no `col` line, not shown (with `show`: taken from what it gives). Under a pivot too. A table or a mark of its rows, with no `show` or `hide` of its own, shows the same |
+| `hide A, B*` | columns with no `col` line, not shown (with `show`: taken from what it gives). Under a pivot too. A table or a subset of its rows, with no `show` or `hide` of its own, shows the same |
 | `where`, `sort`, `top`, `join` | which rows, in what order, beside which: 3.4 |
 | `names`, `widths`, `range`, `each` | how a file is read: 3.1 |
 | `format`, `pattern`, `lines`, `rest`, `day`, `level`, `start`, `find`, `end` | how a log written as text is read: 3.2 |
@@ -391,7 +392,7 @@ table 全体 from app, db.csv as db
 | `where CONDITION` | `table B from A`, a table that reads a file, a pivot | only the rows the condition holds for |
 | `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows (a pivot: the order its rows are listed in, shown flat); a column or a formula (`sort count() desc`) |
 | `top N` | the same | only the first N rows, after `sort` |
-| `where … around MOMENTS within 30s` | the same, a pivot, `mark NAME = TABLE where …` | at the end of the `where` (or alone, `where around …`): of the rows it keeps, those about the moments, as a question asks them. The moments: a row, a time, a column of times (`終わらない.開始`), the rows of a mark by its name (`around 落ち within 2s`), several with commas; `before 10s after 3min` |
+| `where … around MOMENTS within 30s` | the same, a pivot | at the end of the `where` (or alone, `where around …`): of the rows it keeps, those about the moments, as a question asks them. The moments: a row, a time, a column of times (`終わらない.開始`), the rows of a mark by its name (`around 落ち within 2s`), several with commas; `before 10s after 3min` |
 | `join T on A` | `table NAME from TABLE` | each row beside the rows of T that go with it |
 
 **`where`**:
@@ -484,8 +485,10 @@ number, a time or a length copied from a table.
 | `mark where CONDITION` | under a table | the rows it holds for (`mark where 内容 has "timeout"`) |
 | `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
 | `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on: a row of a file, of a pair, of a pivot (`mark 復帰 = first(稼働 where …)`, then `復帰.開始`), starred where it stands. A `value` holds no row (SR281) |
-| `mark NAME = TABLE where CONDITION` | at the margin | the rows of a table a condition keeps, by a name: starred in TABLE, and read as a table (`count(NAME)`, `first(NAME).at`, `{{ NAME }}`), with no tab of its own. For rows to look at; a name alone for a condition is a column of TABLE (`col NAME = CONDITION`, `count(TABLE where NAME)`), and a mark of most of TABLE's rows is told (SR285) |
 | `mark at "設計"` | under a table | a row of no file, by its key |
+
+The rows a condition keeps, by a name, are a `subset` under the table (`subset 切断 where 内容 has "terminated"`),
+which stars none: starred too, `mark where 切断`.
 
 A condition is said with `where`, as every condition of a table is: `mark where 重さ = "Error"`.
 `mark 重さ = "Error"` names a row `重さ` at the margin, and under a table is refused.
@@ -612,7 +615,7 @@ pair ジョブ from 実行
   `first(ジョブ at this.時刻).終了.message`. `開始.COLUMN` is of the row that begins it, the pair's
   own row. (A part of the time goes first: `終了.date`.)
 - Ends with nothing begun before them are in no row, and are counted (SR262).
-- Of one writer of a table of several: a pair from a mark of its rows, `mark ゲーム = 全体 where 元 = "game_log"`,
+- Of one writer of a table of several: a pair from a subset of its rows, `subset ゲーム where 元 = "game_log"` under 全体,
   `pair 稼働 from ゲーム` (no `元 = …` in each condition). What was written in the very second a row ended (an
   exit code a line before its end): `col 落ちた = any(ゲーム where 内容 has "exit code -1" at this.終了)`, not
   `around … within 1s`.
@@ -661,9 +664,9 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 | written | the rows |
 |---|---|
 | `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`, more with `and`) in any order; then `by`, then `sort`. Of any aggregate: `sum(T.ms after ROW within 5s)`. `after` a row of a pair or a pivot is after its end (after it began: `after ROW.開始`); of a line of a log, after its time: the lines of the same second are `at ROW` (SR289; with them, `around ROW before 0s after 2min`) |
-| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. At the end of the `where` of a table, a pivot, a mark of rows too, where it takes several moments: 3.4 |
+| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | (and a `subset`'s condition) of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. At the end of the `where` of a table, a pivot, a mark of rows too, where it takes several moments: 3.4 |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins, else without end, nothing `after` it; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
-| `count(全体 where 失敗 during 前のログオン to 復帰)` | from one row or time to another, both of it: from when the first began (a row of a pair or a pivot) or was written to when the second was over, a line written in the very second of either among them (`after A before B` is between the two, neither of it). Rows, times (`during 2026-11-18 to 2026-11-19`: two whole days), or places (`during "app.log:120" to "app.log:480"`). A name for such rows: `mark 切断中 = 全体 where during 最初の切断 to 復帰`, then `count(切断中 where 失敗)` |
+| `count(全体 where 失敗 during 前のログオン to 復帰)` | from one row or time to another, both of it: from when the first began (a row of a pair or a pivot) or was written to when the second was over, a line written in the very second of either among them (`after A before B` is between the two, neither of it). Rows, times (`during 2026-11-18 to 2026-11-19`: two whole days), or places (`during "app.log:120" to "app.log:480"`). A name for such rows: `subset 切断中 where during 最初の切断 to 復帰` under 全体, then `count(切断中 where 失敗)` |
 | `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins (a `by` that begins once, a job id: the next row of the pair): what came after a job ended, before the next (`during ROW to next`: from its start, ended or not) |
 | `first(稼働 at 途絶.前)`, `count(ジョブ at this.時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
 | `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `agent show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place, in quotes as a text is, in a formula and a question alike: `after "Agent0.log:37245"`, `全体 around "Agent0.log:37245" within 30s`, `全体 at "Agent0.log:37245"` (the row whole). A line of the book that names files takes it bare, `mark at Agent0.log:37245`, as `from` takes a file |
@@ -711,7 +714,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
 - One of several: `重さ in ("Error", "Warn")`, `重さ not in ("Info")` (as SQL). Levels are texts:
   Warn and above is `重さ >= "Warn"`: two levels are compared by how grave they are (Trace, Debug, Info, Warn, Error, Fatal), not by their letters, and are listed so (`across 重さ`, `sort 重さ desc`, `max(重さ)`: the gravest). The level as `level()` writes it, in quotes: `"Warn"`, not `"WARNING"` (said) nor a bare `Warn`.
 - One row of a table: `first(TABLE where …)`, `last(…)` in its order, `largest(TABLE where …, COLUMN)`, `smallest(…)` by a column (3.8); by the table's time, the rows after or before a row or a time, `first(全体 where 重さ >= "Error" after 印 within 2min)` (3.11). A column holds such a row, found once: `col 次 = first(全体 where 重さ >= "Error" after this.時刻 within 2min)`, then `次.時刻 - 時刻`, `次.内容`, `次.at` (where it is written); a `mark` gives one a name (3.6). A finding quotes a row so, not by hand. Empty when no row holds it. The row that holds what this row holds, `by` after the conditions: `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (of the rows whose アプリID is this row's: the name an id goes by, from the line that says it; of this table or another). Within the `where`, a name alone is a column of the row looked at, and the row asking is `this.` (below), so a name held against itself (`アプリID = アプリID`) is refused, with the `by` that was meant. (With a column in place of the table, `first(版)`, it is an aggregate: the first value of the rows, below.)
-- A condition said once, used again: a column of true and false, `col Agentタイムアウト = 元 = "agent" and 例外 = "System.TimeoutException"`, then `count(全体 where Agentタイムアウト)`, `pivot … where Agentタイムアウト`, `{{ 全体 where Agentタイムアウト }}`.
+- A condition said once, used again: a subset, `subset Agentタイムアウト where 元 = "agent" and 例外 = "System.TimeoutException"` under 全体, then `count(Agentタイムアウト)`, `pivot … where Agentタイムアウト`, `{{ Agentタイムアウト }}`.
 - Values put as others (`OK` as `成功`): `if(状態 = "OK", "成功", 状態 = "NG", "失敗", 状態)` (the levels of a log, however written: `level(重さ)`); many, or kept: a table of the pairs and `join` on it. A name by the words a text holds (a topic of a prompt, a product of a message): a table of words and names, a row each, and the first of its rows whose word the text holds, `first(話題表 where this.入力 has 語).話題 ?? "other"`. The rows are tried in the order they are written, so the first row that fits says the name; a name of several words has a row for each:
   ```
   table 話題表

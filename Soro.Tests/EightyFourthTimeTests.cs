@@ -31,7 +31,7 @@ public class EightyFourthTimeTests
     }
 
     const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
-        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(内容, \"ODSP_Sync_Client/([\\d.]+)\")\n  hidden col エラー = 重さ = \"Error\"\n";
+        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(内容, \"ODSP_Sync_Client/([\\d.]+)\")\n  subset エラー where 重さ = \"Error\"\n";
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
@@ -48,7 +48,12 @@ public class EightyFourthTimeTests
         Assert.Contains("count(logs where 重さ = \"Error\")", said);
         // A column of true and false, alone and with its table.
         Assert.Contains("count(logs where エラー)", wb.Query("count(logs.エラー)"));
-        Assert.Contains("SR216", wb.Query("logs show n = count(エラー) by 元"));
+        // (エラー is a subset since §11.349: alone, its rows, all of them; by groups, refused with each way.)
+        Assert.Equal("6", Answer(wb, "count(エラー)"));
+        var grouped = wb.Query("logs show n = count(エラー) by 元");
+        Assert.Contains("SR216", grouped);
+        Assert.Contains("not those of each group: of each group's rows, count(where エラー); of all of them, count(logs where エラー)", grouped);
+        Assert.Contains(new Workbook(Read + "pivot 実行 from logs\n  rows 元\n  col 誤り = count(エラー)\n", Folder()).Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where エラー)"));
         Assert.Contains("SR216", wb.Query("logs show n = count(not (重さ = \"Error\")) by 元"));
         Assert.Contains("SR216", wb.Query("logs show n = count(内容 has \"Failed\") by 元"));
         // In a book: a pivot's column, and a check (which does not hold, and says why).

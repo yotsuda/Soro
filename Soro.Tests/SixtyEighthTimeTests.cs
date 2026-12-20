@@ -42,9 +42,9 @@ public class SixtyEighthTimeTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("`app where 発信 = \"Svc\" and 内容 has \"beat\"` is written out 2 times (lines 4, 12)", said.Message);
-        Assert.Contains("`hidden col NAME = 発信 = \"Svc\" and 内容 has \"beat\"` (read, not shown), and say `app where NAME`, `沈黙 where NAME` (its rows are of 'app')", said.Message);
+        Assert.Contains("`subset NAME where 発信 = \"Svc\" and 内容 has \"beat\"`, and say `app where NAME`, or the rows themselves, `count(NAME)`, `first(NAME)`, `沈黙 where NAME` (its rows are of 'app')", said.Message);
         // Named once, as it says: nothing, and the same rows.
-        var named = Calc(Beats(), App + "  hidden col 拍 = 発信 = \"Svc\" and 内容 has \"beat\"\n"
+        var named = Calc(Beats(), App + "  subset 拍 where 発信 = \"Svc\" and 内容 has \"beat\"\n"
             + Runs.Replace("where 発信 = \"Svc\" and 内容 has \"beat\"", "where 拍") + Silence + "mark 途絶 = largest(沈黙 where 拍, 長さ)\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283" || d.Severity == Severity.Error);
         Assert.Equal(wb.Query("count(稼働), 途絶.前.at, 途絶.長さ"), named.Query("count(稼働), 途絶.前.at, 途絶.長さ"));

@@ -24,18 +24,23 @@ public class FiftyFirstTimeTests
     [Fact]
     public void The_rows_a_condition_keeps_have_a_name_and_are_marked_and_are_no_tab()
     {
-        var wb = Calc("mark 切断 = app where 内容 has \"connection was terminated\"\n");
+        // (A subset since §11.349: it was a mark at the margin, `mark 切断 = app where …`, starred.)
+        var wb = Calc("  subset 切断 where 内容 has \"connection was terminated\"\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (Asked as any table is: how many, the first, on how many days.)
         Assert.Equal("2", Q(wb, "{{ count(切断) }}"));
         Assert.Equal("app.log:2", Q(wb, "{{ first(切断).at }}"));
         Assert.Equal("2", Q(wb, "{{ countDistinct(切断.時刻.date) }}"));
         Assert.Equal("1", Q(wb, "{{ count(app where 内容 has \"heartbeat\" after first(切断) before last(切断)) }}"));
-        // (Its rows are starred in the table they are of, and it is no tab beside it.)
+        // (It stars none, and it is no tab beside its table; starred, `mark where 切断`.)
         var app = wb.FindTable("app")!;
-        Assert.Equal([false, true, false, true, false], Enumerable.Range(0, app.RowCount).Select(r => wb.IsMarked(app, r)));
+        Assert.Equal([false, false, false, false, false], Enumerable.Range(0, app.RowCount).Select(r => wb.IsMarked(app, r)));
         Assert.Equal(["app"], BookModel.Build(wb).Tables.Select(t => t.Name));
-        Assert.Contains("mark 切断: 2 rows from app", TextReport.Render(wb, 3));
+        Assert.Contains("subset 切断: 2 rows from app", TextReport.Render(wb, 3));
+        var starred = Calc("  subset 切断 where 内容 has \"connection was terminated\"\n  mark where 切断\n");
+        Assert.Equal([false, true, false, true, false], Enumerable.Range(0, app.RowCount).Select(r => starred.IsMarked(starred.FindTable("app")!, r)));
+        // (The margin's mark of rows is refused, with the line under the table.)
+        Assert.Contains(Calc("mark 切断 = app where 内容 has \"terminated\"\n").Diagnostics, d => d.Message.Contains("`subset 切断 where 内容 has \"terminated\"` under 'app'"));
     }
 
     [Fact]

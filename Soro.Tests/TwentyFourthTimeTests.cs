@@ -43,9 +43,9 @@ public class TwentyFourthTimeTests
         // (A question of the rows about moments gave a pivot with the times written out: typed times, which SR260 warns of.)
         var wb = Calc("table 終わらない from ジョブ\n  where 終了 is empty\ntable 周り from app\n  where 重さ != \"INFO\" around 終わらない.開始 before 0s after 2s\npivot 周りの重さ from 周り\n  rows 重さ\n  col n = count()\n"
             + "table 前後 from app\n  where around (ジョブ where 終了 is not empty).開始, 2026-12-01 10:10:24 within 1s\n  top 1\n"
-            // (Of a pivot and of a mark of rows too, and the rows of a mark as the moments. DESIGN.md §11.298.)
+            // (Of a pivot too, and the rows of a table as the moments. DESIGN.md §11.298.)
             + "pivot 直接 from app\n  where 重さ != \"INFO\" around 終わらない.開始 before 0s after 2s\n  rows 重さ\n  col n = count()\n"
-            + "mark 始まり = ジョブ where 終了 is empty\nmark 近く = app where 重さ != \"INFO\" around 始まり before 0s after 2s\n");
+            + "table 近く from app\n  where 重さ != \"INFO\" around 終わらない before 0s after 2s\n");
         NoErrors(wb);
         Assert.Equal(["Completed timed out 'C:\\x\\b.dll'"], Column(wb, "周り", "内容"));
         Assert.Equal(["1"], Column(wb, "周りの重さ", "n"));

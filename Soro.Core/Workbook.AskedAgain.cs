@@ -118,7 +118,7 @@ public sealed partial class Workbook
                 if (places.Count < 2 || places[0].Block is { } one && places.All(p => ReferenceEquals(p.Block, one))) continue;
                 said = new Diagnostic("SR294", Severity.Info, $"`{asked}` is written out {places.Count} times ({Lines(places)}), each time of a row of '{table}': "
                     + $"a copy changed alone gives those rows another answer. Name it among the columns of '{table}', `col NAME = {asked}` "
-                    + $"(`hidden col` where it is not to be shown), and say `NAME` (`{table} where NAME`, `all({table} where …, NAME)`); "
+                    + $"(`hidden col` where it is not to be shown; a condition, `subset NAME where …`), and say `NAME` (`{table} where NAME`, `all({table} where …, NAME)`); "
                     + "the rows of a table made of its rows, a mark of them, have the column too", 0);
             }
             if (told++ >= 6) break;

@@ -137,7 +137,7 @@ public class FiftyFifthTimeTests
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("`app where 内容 has all (\"no\", \"license\")` is written out 3 times (lines 9, 11)", said.Message);
-        Assert.Contains("`hidden col NAME = 内容 has all (\"no\", \"license\")` (read, not shown), and say `app where NAME`", said.Message);
+        Assert.Contains("`subset NAME where 内容 has all (\"no\", \"license\")`, and say `app where NAME`", said.Message);
         // Named, it is written once; a pivot's rows are asked for as they are.
         var named = Calc(Beats(), "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
             + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n"

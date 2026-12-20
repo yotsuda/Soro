@@ -138,7 +138,6 @@ public class NamesTests
     [Theory]
     [InlineData("table fatal from errors\n  where levle = \"Fatal\"\n", "fatal")]
     [InlineData("pivot 種別 from errors\n  where levle = \"Fatal\"\n  rows level\n  col 件数 = count()\n", "種別")]
-    [InlineData("mark 致命 = errors where levle = \"Fatal\"\n", "致命")]
     public void A_where_over_a_source_of_no_rows_says_the_name_it_reads_that_nothing_is_called_by(string made, string name)
     {
         var wb = Book(Tables + made, ("log.csv", Log));
@@ -154,9 +153,10 @@ public class NamesTests
     {
         // (It was said of the table the mark is, and again as a mark under its source, with how to write a mark of
         // one row: `mark levle = log["FILE:LINE"]`.)
-        var wb = Book("table log from \"log.csv\"\n\nmark 致命 = log where levle = \"Fatal\"\n", ("log.csv", Log));
+        // (A subset since §11.349: said of its column, once, and not again of its rows' table.)
+        var wb = Book("table log from \"log.csv\"\n  subset 致命 where levle = \"Fatal\"\n", ("log.csv", Log));
         var said = Assert.Single(Errors(wb));
-        Assert.StartsWith("SR233 `where levle = \"Fatal\"` cannot be told for 2 of the 2 rows of 'log'", said);
+        Assert.Contains("unknown name 'levle'", said);
     }
 
     [Fact]

@@ -100,7 +100,9 @@ public class SixtyThirdTimeTests
         var dir = Dir(("app.log", "[2026-11-18 08:00:00] up\n[2026-11-18 08:01:00] dropped\n[2026-11-18 08:01:01] fail\n[2026-11-18 08:01:02] fail\n[2026-11-18 08:02:00] back\n[2026-11-18 08:03:00] fail\n"));
         string head = "table logs from app.log\n" + Format + "  col 失敗 = 内容 = \"fail\"\n"
             + "mark 切断 = first(logs where 内容 = \"dropped\")\nmark 再接続 = first(logs where 内容 = \"back\")\n";
-        var wb = new Workbook(head + "mark 連打 = logs where 失敗 during 切断 to 再接続\n\nvalue a = 1\n\nvalue 最初 = first(logs where 失敗 during 切断 to 再接続).時刻\n\n"
+        // (Named under the table, as a subset: the copies are told its name.)
+        var wb = new Workbook(head.Replace("  col 失敗 = 内容 = \"fail\"\n", "  col 失敗 = 内容 = \"fail\"\n  subset 連打 where 失敗 during 切断 to 再接続\n")
+            + "value a = 1\n\nvalue 最初 = first(logs where 失敗 during 切断 to 再接続).時刻\n\n"
             + "page p\n  {{ count(logs where 失敗 during 切断 to 再接続) }}\n", dir);
         var told = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("'連打'", told.Message);

@@ -21,8 +21,8 @@ public class SeventySeventhTimeTests
         table ログ from "nvtopps.log"
           format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
           find 内容 "loaded nvdd.inf_amd64_{ドライバ}"
-          hidden col ドライバ行 = ドライバ is not empty
-          hidden col 起動行 = 内容 starts "nvtopps initialize"
+          subset ドライバ行 where ドライバ is not empty
+          subset 起動行 where 内容 starts "nvtopps initialize"
 
         pair 起動 from ログ
           start 開始 = 起動行
@@ -62,7 +62,7 @@ public class SeventySeventhTimeTests
     [Fact]
     public void What_each_row_is_asked_written_out_twice_is_told_a_column()
     {
-        string twice = Book + "mark ASSERT = 異常 where kind = \"ASSERT\"\n"
+        string twice = Book.Replace("  col t : datetime\n", "  col t : datetime\n  subset ASSERT where kind = \"ASSERT\"\n")
             + $"check 起動時 \"Boot は起動の時\" all(異常 where kind = \"Boot\", {Asked})\n"
             + $"value 離れ = count(ASSERT where not {Asked})\n";
         var wb = new Workbook(twice, Dir());

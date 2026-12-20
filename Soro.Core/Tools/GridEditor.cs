@@ -811,6 +811,9 @@ public static partial class GridEditor
         // (What a `sort` works out, `sort: count()`: no line of its own to show it by. DESIGN.md §11.341.)
         if (columnName.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal))
             return GridChange.Refuse($"'{columnName}' is what '{t.Name}' is sorted by, worked out for the `sort` line and not shown: to show it, write it as a column, `col NAME = {columnName[Syntax.BookParser.SortedBy.Length..]}`, and sort by that name.");
+        // (Whether a row is one of a subset's: a name of rows, which is no column to show. DESIGN.md §11.349.)
+        if (column.Decl is { Subset: true })
+            return GridChange.Refuse($"'{columnName}' is a subset, the rows of '{t.Name}' its condition keeps, and not a column to show: to see true and false on each row, a column of the same condition, `col NAME = {column.Decl.Formula?.Text.Trim()}`; its rows, `{columnName} show …` in a question.");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var shownAgain = new List<LineEdit>();
         // (A column of `hidden col`: the word taken off its line, and named in the `show` too where there is one.)

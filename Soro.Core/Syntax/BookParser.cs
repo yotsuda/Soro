@@ -171,11 +171,11 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "md"];
-    internal static readonly string[] TableWords = ["key", "col", "hidden col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "md"];
-    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
+    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "md"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
 
-    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
-    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "md"];
+    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "md"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -1153,18 +1153,11 @@ public static partial class BookParser
                     // A row by a name (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 = first(全体 where
                     // …)`): a value, a row, as `value` makes it, and that row marked; a finding quotes it by its name,
                     // `{{ 最後の心拍.時刻 }}`, and the preview stars it. DESIGN.md §11.115.
-                    // The rows a condition keeps, by a name (`mark 切断 = robot where 内容 has "terminated"`): a table of
-                    // them, and those rows marked in the table they are of. A condition asked for once to mark its first
-                    // row and again to count its rows was written twice, a column for it was one more column to see, and
-                    // a table for it one more tab. Soro-Lab r34, r48, r51; DESIGN.md §11.259.
+                    // (The rows a condition keeps, by a name, were a mark here, `mark 切断 = robot where …` (§11.259), and a
+                    // condition by a name was also a column, `hidden col 切断 = …`: two names of one thing, each read in
+                    // places the other was not. They are one line under the table, `subset 切断 where …`. DESIGN.md §11.349.)
                     if (MarkedRows().Match(rest) is { Success: true } kept && kept.Groups[1].Value != "at")
-                    {
-                        var rows = new TableDecl(RequireName(kept.Groups[1].Value), s) { SourceTable = RequireName(kept.Groups[2].Value), OfMark = true };
-                        Narrow(rows, kept.Groups[3].Value.Trim(), s);
-                        rows.Shape.Add(s);
-                        book.Tables.Add(rows);
-                        return null;
-                    }
+                        throw new SyntaxException($"the rows a condition keeps are named under their table: `subset {kept.Groups[1].Value} where {kept.Groups[3].Value.Trim()}` under '{kept.Groups[2].Value}' (then `count({kept.Groups[1].Value})`, `first({kept.Groups[1].Value})`, `where {kept.Groups[1].Value}`; starred in the preview, `mark where {kept.Groups[1].Value}` there too)");
                     if (NamedMark().Match(rest) is { Success: true } naming && naming.Groups[1].Value != "at")
                     {
                         book.Values.Add(s.Read("value", () => new ValueDecl(RequireName(naming.Groups[1].Value), ExprParser.Parse(naming.Groups[2].Value.Trim()), s) { OfMark = true }));
@@ -1328,6 +1321,33 @@ public static partial class BookParser
                 if (System.Text.RegularExpressions.Regex.Match(rest, @"^col\s+(\S.*)$") is not { Success: true } said)
                     throw new SyntaxException("`hidden` goes before `col`: `hidden col NAME = FORMULA`, a column the table reads and does not show");
                 (keyword, rest) = ("col", said.Groups[1].Value);
+            }
+            // `subset 失敗 where 状態 = "FAILURE"`: the rows of the table a condition keeps, by a name. One line makes the two
+            // things the name is read as: a column of the table not shown, whether the row is one of them (`where 失敗`,
+            // `not 失敗`, `count(where 失敗)` in a pivot of it, `mark where 失敗`), and a table of those rows (`count(失敗)`,
+            // `first(失敗).時刻`, `失敗 show …`, `{{ 失敗 }}`), made from this one with that column as its `where`. A
+            // condition was named as a column, `hidden col 失敗 = 状態 = "FAILURE"` (two `=` and a word of how it is shown,
+            // where what is meant is a name for some rows), and its rows as a mark at the margin, `mark 失敗行 = T where …`,
+            // each read where the other was not: asked for 19 times. Soro-Lab r60–r91, DESIGN.md §11.349.
+            if (keyword == "subset")
+            {
+                const string how = "write: subset NAME where CONDITION (the rows of the table the condition keeps, by a name: count(NAME), first(NAME), and `where NAME` of the table's rows)";
+                if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+where\s+(\S.*)$") is not { Success: true } said)
+                    throw new SyntaxException(rest.Contains('=') && System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+?)\s*=\s*(\S.*)$") is { Success: true } assigned
+                        ? $"a subset says the condition its rows keep after `where`: subset {assigned.Groups[1].Value} where {assigned.Groups[2].Value.Trim()}"
+                        : how);
+                var name = RequireName(said.Groups[1].Value);
+                string condition = said.Groups[2].Value.Trim();
+                var col = s.Read("subset", () => new ColDecl(name, s) { Formula = ExprParser.Condition(condition) });
+                var placed = Sourced(table, col);
+                (col.Hidden, placed.Hidden, col.Subset, placed.Subset) = (true, true, true, true);
+                table.Cols.Add(placed);
+                table.Hide.Add(name);
+                var rows = new TableDecl(name, s) { SourceTable = table.Name, Subset = true };
+                Narrow(rows, name, s);
+                rows.Shape.Add(s);
+                Book.Tables.Add(rows);
+                return col;
             }
             string pivotWords = string.Join(", ", PivotWords);
             string tableWords = string.Join(", ", TableWords) + ", or a row starting with '- '";
@@ -1587,6 +1607,9 @@ public static partial class BookParser
                         if (k > 0) Book.UnreadColumns.Add((table.Name, rest[..k]));
                         throw;
                     }
+                    // (A condition by a name is a subset: the same column, and its rows a table. DESIGN.md §11.349.)
+                    if (hidden && col.Formula is { } named && IsCondition(named.Root))
+                        throw new SyntaxException($"a condition by a name is a subset: subset {col.Name} where {named.Text.Trim()} (whether a row is one of them, `where {col.Name}`; the rows, count({col.Name}), first({col.Name}))");
                     table.Cols.Add(placed);
                     if (hidden)
                     {
@@ -2352,6 +2375,17 @@ public static partial class BookParser
     // `around MOMENTS within 30s` (the rows about them: several moments, a column of times, the rows of a mark). It was a
     // line of its own under a table, and not to be said of a pivot or a mark of rows; `after`, `before`, `during`, `at`
     // ended the `where` there as everywhere. Soro-Lab r64, DESIGN.md §11.298.
+    // Whether a formula is a condition, true or false of a row by what it says: a comparison, `has`, `starts`, `ends`, `in`,
+    // `is empty`, `not`, `and`, `or`, `changed(…)`, `any(…)`, `all(…)`, words of time (`after 印`), `isWorkday(…)`.
+    internal static bool IsCondition(Expr e) => e switch
+    {
+        BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" or "and" or "or" or "has" or "starts" or "ends" or "has word" } => true,
+        UnaryExpr { Op: "not" } => true,
+        CallExpr { IsAggregate: false, Name: "lineHas" or "after" or "before" or "during" or "around" or "at" or "isWorkday" } => true,
+        CallExpr { Name: "changed" or "any" or "all" } => true,
+        _ => false,
+    };
+
     static void Narrow(TableDecl table, string said, Statement s)
     {
         string? about = null;

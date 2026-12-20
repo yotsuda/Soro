@@ -46,6 +46,6 @@ public class SixtyNinthTimeTests
         var wb = Calc("table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
             + "value a = count(app where 発信 = \"Svc\" and 内容 has \"fail\")\n\nvalue b = first(app where 発信 = \"Svc\" and 内容 has \"fail\").時刻\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
-        Assert.Contains("`hidden col NAME = 発信 = \"Svc\" and 内容 has \"fail\"` (read, not shown), and say `app where NAME`", said.Message);
+        Assert.Contains("`subset NAME where 発信 = \"Svc\" and 内容 has \"fail\"`, and say `app where NAME`", said.Message);
     }
 }

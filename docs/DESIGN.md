@@ -12286,3 +12286,36 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **確かめたこと**: `NinetyFirstTimeTests` 4 件。r91 の本の写しと実物のログで CLI（`last(版 before this.時刻)` の注、`last(logs.版 …)` が最初の行にも版を返す、`by 種類 = match(…)` の注、`find` の `?`、カンマの断り）。全テストは HANDOFF。
 
+
+### 11.349 `subset 名前 where 条件`: 条件の名前と行の集まりを 1 つに（2026-12-20、利用者と決めた）
+
+利用者:「flag が繰り返し提案されるのはなぜだろう。ガイドに記述が足りないのか、実際に文法を変えるべきなのか」→ 下の見立てと勧めを示し →「設計を詰めて実装して」。
+
+**見立て**: 手引きの不足ではなかった。§11.335（`hidden col`）の後の試用（r85・r87・r88・r89・r91）は、どれも手引きどおり `hidden col 名前 = 条件` を書けていた。不満の中身が「2 行に割れる」から「`=` が 2 つ並ぶ」「hidden は見せ方の都合で、書きたいのは条件に名前を付けること」に変わっていた。この形がいちばん多く書かれるのは Soro 自身のせい（手引きの「何度も尋ねる条件は列に」と SR283）で、r91 では見せない列 9 行のうち 7 行が条件だった。さらに、同じ「条件に名前」が 2 つの綴りにあった: 真偽の列（`where 名前` で読む）と、余白の行の集まり `mark 名前 = 表 where 条件`（§11.259、`count(名前)` で読む）。互いの読める所で読めず（`count(logs where 失敗行)` は SR206）、r82 も重なりに気づいていた。「書き方が 2 通り」は糖衣の `flag` を足す案には正しいが、2 通りは既にあった: 足すのでなく 1 つにまとめる。
+
+**決まり**:
+- 表（ピボット・対・compare も）の下の 1 行 `subset 名前 where 条件` が、名前の 2 つの読み方を作る。
+  - 行について言う所では条件: `where 失敗`、`not 失敗`、`失敗 and …`、ピボットの `count(where 失敗)`、`mark where 失敗`、`prev(失敗 by 元)`。
+  - 行の集まりを言う所では、その行: 集計の頭（`count(失敗)`、`first(失敗).時刻`、`last(失敗).at`、`count(失敗 where …)`）、`失敗.時刻` の表の列、問いの頭（`失敗 show …`）、ページの `{{ 失敗 }}`。**表の行の中でも同じ**（`first(logs where 成功 and 元 = last(失敗).元 after last(失敗))`）。
+  - 見せない、タブを作らない、★ を付けない（★ は `mark where 失敗`）。
+- 条件は行ごとに読む。集計の条件と同じく、終わりに時の言葉を取る（`after 印`、`during A to B`、`around 印 within 30s`・`before 0s after 1h`）。
+- **断るもの（古い 2 つの形）**: `hidden col 名前 = 条件`（式が条件: 比べ、`has`・`starts`・`ends`・`in`・`is empty`、`not`・`and`・`or`、`changed`・`any`・`all`、時の言葉、`isWorkday`）は SR110 で `subset 名前 where 条件` を言う。余白の `mark 名前 = 表 where 条件` も SR110 で、その表の下の `subset` と `mark where 名前` を言う。`subset 名前 = 条件` は `where` を言う。見せる真偽の列 `col 合格 = 点 >= 60` と、条件でない見せない列 `hidden col 所要 = 終了 - 開始` は今のまま。
+- **群の中の `count(失敗)` は断る**（SR216）: ピボットや群の問いの集計で subset の名前を頭に書くと、群ごとでなく全部の行で、どの群にも同じ数を黙って配る（§11.338 で直したのと同じ種類）。「of each group's rows, count(where 失敗); of all of them, count(logs where 失敗)」。前は真偽の列を数えたとして同じ SR216 だった。
+- 語は `subset`: 表の行の部分集合で、列でも印でもないことを言う。`rows`（ピボットの鍵とぶつかる）、`flag`・`cond`（真偽の値だけを言い、行の集まりを言わない）、`kind`（図の語）、`set`・`filter`（代入・動詞の響き）は採らなかった。
+
+**作り**（熱い道と増分の作りは触っていない: 2 つとも前からある道の組み合わせ）:
+- `BookParser.Child` の `subset`: 見せない列（`ColDecl.Hidden`・`Subset`、式は `ExprParser.Condition`）と、その表から作る表（`TableDecl.Subset`、`where 名前`、§11.259 の `OfMark` を改名）を 1 行から作る。名前が同じ列と表は前から並び立った（試して確かめた）。
+- 名前の読み分け: `Workbook.Eval.cs` の `IsColumnHere`・`AsksRow` が `Valued`（subset の列は値の列と数えない）を通す。これで集計の頭と `名前.列` では表、裸の名前は列。
+- `ExprParser.Condition`: `AtInTime` が `around` も取る（`InTime` は前から読めた。上の段が通さなかっただけ）。行ごとの `around` は集計の条件と同じ評価（`AfterOrBefore`）。
+- 消したもの: 余白の行の集まりの `mark`、行の集まりに ★ を付ける道（`MarksUnder` の足し込み）、SR285（行の集まりの ★ が表のほとんどに付く）。
+- SR233: subset の表の `where` は自分の列を読むだけなので、条件の誤りは列で 1 度言い、行の表では言わない。
+- 文面: SR283（`subset NAME where …` を勧め、名前が subset なら `count(名前)` と `{{ 名前 show A, B }}` も）、SR294、SR212、`around` の断り、補完（表・ピボット・対・compare の語に `subset`）、色付け（`subset 名前`）、プレビューの「見せる」は subset を断って `col NAME = 条件` を言う（`GridEditor.Unhide`）。
+
+**残した継ぎ目**: subset の `around` の時点は 1 つの行か時刻（集計の条件と同じ）。行の集まりや複数の時点（`around 落ち within 1s`、`around A, B within 1s`）は表の `where` だけが取る: `table 前後 from 全体` と `where … around 落ち within 1s`（タブができる）。集計の条件の `around` に行の集まりを取らせれば subset も取れる（作っていない）。
+
+**読めなくなる本**: 条件を `hidden col` で書いた本すべて（r83〜r91 の本はみなそう）と、余白の `mark 名前 = 表 where …` を書いた本。群の中で真偽の列を `count(名前)` と書いた本は前から SR216。見本（`samples/`）に当たるものは無かった。テスト 22 ファイルを書き換えた。Soro-Lab の `kits/`・`trials/` は Lab のセッションの仕事（試用の記録は直さない）。
+
+**確かめたこと**: `SubsetTests` 6 件（2 つの読み方、表の行の中の `last(失敗).元`、★ が無いこと、古い 2 つの形と `subset 名前 = …` の断り、群の中の `count(失敗)`、ピボットの subset と `around`・`after`、プレビューの「見せる」、5 版の書き換えと開き直しの突き合わせ）。ランダム編集の合成の本に subset の塊を足した（`RandomEditTests` の 14 番。13 番は前から複数の元の表の手で、最初に 13 番に置いたら一度も出なかった: 手順を記録して確かめた）。
+
+**ランダム編集で見つけて直した前からの食い違い**: 472〜477 の 476 番（`samples/support/reading.soro`、3 通りとも）で、列 `how` を消した後も、外れた check の文が消えた列の言葉「(did not end)」を言い続けた（開き直した本は言わない）。check の文が最初の行を言うとき（`FirstCounted`、§11.252）、行の言葉を探して表の見せる列を順に見るが、その列の並び（事実 `FactKey.Shown`）を記録していなかった: 列が消えても check は作り直されない。`ShownOf(of)` を通して記録する。subset とは関わりない（手順に subset は無い。番号の並びが変わって初めて当たった）。r91 の本を subset に書き換えて実物のログで CLI（check 3 つ ✓、`count(一時失敗)` 8、`count(版替わり)` 9、表の行の中の `last(一時失敗).元`）。全テストは HANDOFF。
+

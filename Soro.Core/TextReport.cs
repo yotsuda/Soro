@@ -97,7 +97,7 @@ public static class TextReport
             // (A book checked on part of its files: its tables' rows are of those files, `≈` as a value of them is in an
             // answer. "logs: 42231 rows" was taken for the log's. Soro-Lab r65, DESIGN.md §11.299.)
             string part = wb.Sampled.Count > 0 && !(t.Segments.Count == 0 && t.InlineRows.Count > 0) ? "≈" : "";
-            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.OfMark ? "mark" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
+            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.Subset ? "subset" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
             // (A compare: how its rows agree, and what was held against what, before the rows. DESIGN.md §11.248.)
             if (t.Decl.IsCompare && wb.Agreement(t) is { Length: > 0 } agreement) rest.AppendLine($"  {agreement}");

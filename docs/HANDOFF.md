@@ -786,6 +786,15 @@
   - **コミットは `50985bc`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に新しい注・断り・手引きが見える。Lab の `trials/README.md` に r91 の行を足した（Lab の commit はしていない）。
   - **次の候補**: 新しい試用（r92）で、集計の注を見て `logs.版` か自分の `where` に書き分けるか、`find` の `{}?` が URL で使われるか。
 
+- **2026-12-20、同じセッションの続き: `subset 名前 where 条件`（DESIGN §11.349）。足した語は `subset`、消した形は条件の `hidden col` と余白の行の集まりの `mark`**。利用者:「flag が繰り返し提案されるのはなぜだろう。ガイドに記述が足りないのか、実際に文法を変えるべきなのか」→ 見立て（手引きは足りていた。条件に名前を付ける綴りが 2 つあり、いちばん多く書く行が `hidden col X = A = B` だった）と、2 つを 1 つにまとめる勧め →「設計を詰めて実装して」。
+  - **決まり**: 表（ピボット・対・compare も）の下の `subset 失敗 where 条件` が、条件（`where 失敗`、`not 失敗`、ピボットの `count(where 失敗)`、`mark where 失敗`）と行の集まり（`count(失敗)`、`first(失敗).時刻`、`失敗 show …`、`{{ 失敗 }}`、表の行の中の `last(失敗).元` も）の両方。見せない、タブなし、★ なし。条件は行ごとに読み、時の言葉を終わりに取る（`around 印 within 30s` も）。`hidden col X = 条件` と余白の `mark X = T where …` は SR110 で subset を言う。群の中の `count(失敗)` は SR216（全部の行で、群ごとでない）。SR285 は消した。
+  - **作り**: 見せない列（`ColDecl.Subset`）＋その表から作る表（`TableDecl.Subset`、元の `OfMark`）を 1 行から。名前の読み分けは `Workbook.Eval.cs` の `Valued`（`IsColumnHere`・`AsksRow`）。`ExprParser.Condition` が `around` を取る。群の断りは `Workbook.Names.cs` の `SubsetOfGroupsWrong`（評価の入口 `Eval` の 495 行と名前の前読みの 2 か所）。
+  - **残した継ぎ目**: subset の `around` の時点は 1 つの行か時刻。行の集まりを時点に（`around 落ち within 1s`）は表の `where` で（タブができる）。
+  - **読めなくなる本**: 条件の `hidden col` を書いた本すべて（r83〜r91 の本も）、余白の `mark X = T where …`。見本に当たるものは無かった。テスト 22 ファイルを書き換え、`SubsetTests` 6 件を足した。ランダム編集の合成の本に subset の塊（14 番、`rng.Next(16)` に。13 番は前から複数の元の表の手）。Soro-Lab の `kits/` は Lab のセッションの仕事。
+  - **確かめたこと**: 全テスト 2,317 件が Release と Debug で通った（下の直しの後にもう一度）。r91 の本を subset に書き換えて実物のログで CLI（check 3 つ ✓）。`Check-Xlsx` は subset の本（ピボットの subset、`count(失敗)` ほか）の 20 個が一致（subset の行の表は値のシート）。e2e（`npm run build` の後 `-Build`）は ALL PASSED。色付けの正規表現は node で `subset 名前` に当たる（画面では見ていない）。`soro check "samples/**/*.soro"` は読めない本なし（外れる 2 冊は前からの見せるための check）。
+  - **ランダム編集 472〜477 で前からの食い違い 1 つ（476 番、`samples/support/reading.soro`）を見つけて直した**: 列を消しても、外れた check の文が消えた列の言葉を言い続けた（`FirstCounted` が見せる列の並びを記録していなかった → `ShownOf`）。直した後 476 は 3 通りとも一致。subset の塊が一度も出ていなかった（13 番は前から使われていた）のを手順の記録で見つけて 14 番に直し、**478〜483（78 件 × 6 回 × 24 手、24 分）は全部一致**（orders で subset の塊が 18 回出たことを記録で見た）。**次は 484 から**。
+  - **見ていないもの**: VS Code の画面（補完の窓の `subset`、色）、VSIX の作り直し、`ScalingProbeTests`（subset は `hidden col` と表から作る表の組み合わせで、新しい道は無い）。MCP サーバーを配置し直すまで AI には古い手引き。
+
 
 
 

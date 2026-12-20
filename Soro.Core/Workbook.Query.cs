@@ -2278,7 +2278,10 @@ public sealed partial class Workbook
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out ({Lines(again)}), and "
                     + (whose == table ? $"'{table}' has" : $"'{whose}', whose rows those of '{table}' are, has")
                     + $" a column that is that very condition, '{column.Name}' (line {LineOf(column.At)}): "
-                    + $"say it by that name, `{table} where {column.Name}`; in a pivot of '{table}', `count(where {column.Name})`", 0);
+                    + $"say it by that name, `{table} where {column.Name}`"
+                    // (A subset's rows by its name: all of them, and listed. §11.349.)
+                    + (column.Subset && whose == table ? $", or the rows themselves, `count({column.Name})`, `first({column.Name})`, in a page `{{{{ {column.Name} show A, B }}}}`" : "")
+                    + $"; in a pivot of '{table}', `count(where {column.Name})`", 0);
             }
             else
             {
@@ -2295,7 +2298,7 @@ public sealed partial class Workbook
                 first = places.MinBy(p => LineOf(p.At) + p.Inner);
                 // (With the `hide` line that keeps a column of true and false out of its lists: r69 added the column as told,
                 // and then had to know to hide it.)
-                string name = $"name the condition among the columns of '{table}', `hidden col NAME = {where}` (read, not shown), and say `{table} where NAME`"
+                string name = $"name the rows under '{table}', `subset NAME where {where}`, and say `{table} where NAME`, or the rows themselves, `count(NAME)`, `first(NAME)`"
                     + (alsoOf.GetValueOrDefault((table, where)) is { } made ? string.Concat(made.Select(m => $", `{m} where NAME` (its rows are of '{table}')")) : "")
                     + $"; in a pivot of '{table}', `where NAME` under it, `count(where NAME)`";
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "

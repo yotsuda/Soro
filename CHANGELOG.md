@@ -17,9 +17,21 @@ that took rows times rows made fast.
 refused with the one to write in its place: the row that asks an aggregate is `this`, a row by a name is a `mark`, a mark
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
 takes the zone written after it, a text with a quote in it stands between backquotes, a column of one source of several
-begins with `of`, whether a cell holds nothing is asked with `is empty`, and `note` and `book` take their words in quotes. Some answers change without a word: see
+begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
+and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **`subset NAME where CONDITION` under a table** (DESIGN §11.349): one line names the rows a condition keeps,
+  read as a condition of a row (`where 失敗`, `not 失敗`, `count(where 失敗)` in a pivot, `mark where 失敗`) and as those
+  rows (`count(失敗)`, `first(失敗).時刻`, `失敗 show …`, `{{ 失敗 }}`); not shown, no tab, no star. A condition's
+  column `hidden col NAME = CONDITION` and a mark of rows at the margin `mark NAME = TABLE where …` are refused with the
+  line to write. `count(失敗)` in a pivot or a question by groups is refused (SR216): it is all the rows, not each
+  group's. SR285 is gone with the marks of rows.
+- `[book]` **A `?` that ends a `find`'s format is a letter** (DESIGN §11.348): `find(内容, "ODSP_Sync_Client/{}?")`.
+- `[answer]` **An aggregate of a row that asks about it, under a question's `where`, is said to go over the rows kept**
+  (DESIGN §11.348): `last(版 before this.時刻) where changed(版)`; of all of them, `last(logs.版 before …)`. A name a
+  question gives a formula that a column of the table has too is said; a question of rows after commas is said to be
+  asked alone.
 - `[book]` **An empty side of `and`, `or` is decided by the other side, whichever side it stands on** (DESIGN §11.345), as
   an error is: `prev(失敗 by 種類) and 結果 = "ok"` was an error on every first row of a group, and `結果 = "ok" and
   prev(…)` only where the result was ok. Where the other side does not decide, it says to write `prev(…) ?? false`.

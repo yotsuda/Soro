@@ -492,7 +492,9 @@ public sealed partial class Workbook
             {
                 // (An aggregate in what another reads once, `after first(稼働 at this.時刻)`: it stands on the row that asks.)
                 if (c.IsAggregate && ctx.Asking) ctx = ctx.Plain();
-                var v = c.IsAggregate ? AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx) : Scalar(c, ctx);
+                var v = !c.IsAggregate ? Scalar(c, ctx)
+                    : !c.IsWindow && (ctx.Pivot != null ? ctx.Table?.Source : ctx.Group?.Source) is { } grouped && SubsetOfGroupsWrong(c, grouped) is { } whole ? whole
+                    : AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx);
 #if DEBUG
                 Flagged(c, ctx, v);
 #endif
@@ -855,8 +857,8 @@ public sealed partial class Workbook
             ? Err("SR206", $"'{table.Name}' is the table, every row of it: the row of it that asks is `{This}` (during {This}, after {This}; a column of it, {This}.COLUMN)")
             : TableAlone(table);
 
-    static ErrorValue TableAlone(TableData table) => Err("SR206", table.Decl.OfMark
-        ? $"'{table.Name}' is the rows of a mark, not one row: one of them is first({table.Name}) or last({table.Name}) (its time: first({table.Name}).time); how many, count({table.Name})"
+    static ErrorValue TableAlone(TableData table) => Err("SR206", table.Decl.Subset
+        ? $"'{table.Name}' is the rows of a subset, not one row: one of them is first({table.Name}) or last({table.Name}) (its time: first({table.Name}).time); how many, count({table.Name})"
         : $"'{table.Name}' is a table: write {table.Name}[key].column for one cell, or an aggregate like sum({table.Name}.column)");
 
     ErrorValue WholeColumn(string head, string name, TableData table, Column col)
@@ -4029,7 +4031,9 @@ public sealed partial class Workbook
         if (PlaceName(of, row.Row) is not { } place) return $"row {Quote(RowLabel(of, row.Row))}";
         string said = "";
         bool words = false;
-        foreach (var c in of.Shown)
+        // (Which columns it went over is read too: a column taken away left its words in the check's message, which was
+        // not made again. Random edits 476, DESIGN.md §11.349.)
+        foreach (var c in ShownOf(of))
             if (GetCell(of, row.Row, c) is TextValue text && Shown(text, c.Name, of) is var shown && shown != Masked && FirstLine(shown) is var line
                 && line.Contains(' ') && line.Length > said.Length) (said, words) = (line, true);
         // (None of words: what the format reads last, `{内容}`, is what the line says, be it one word. Of a row of
@@ -4520,7 +4524,7 @@ public sealed partial class Workbook
     bool AsksRow(CallExpr c, Ctx ctx) =>
         c.Name is "first" or "last" && (c.Arg == null
             || c.Arg is PathExpr { Segs: [NameSeg whole] } && _tables.ContainsKey(whole.Name) && !IsColumnHere(whole.Name, ctx)
-                && ctx.Table?.Source?.Find(whole.Name) == null && ctx.Group?.Source.Find(whole.Name) == null);
+                && !Valued(ctx.Table?.Source?.Find(whole.Name)) && !Valued(ctx.Group?.Source.Find(whole.Name)));
 
     // `first(TABLE … sort COLUMN)`, `last(…)`: the row of a table by a column is said one way, `smallest(TABLE …, COLUMN)`
     // and `largest(…)`, by what is asked for. `first` and `last` of a table are of its own order. (The same row was
@@ -4813,7 +4817,7 @@ public sealed partial class Workbook
         // name", with a table of a name near it offered and the name itself among the values listed. Soro-Lab r59.)
         else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var one }] } && _values.TryGetValue(one, out var aValue) && ReadValue(aValue) is RowValue marked)
             return Err("SR212", $"'{one}' is one row of '{Of(marked).Name}', and '{call.Name}' is of the rows of a table: of that row, its columns ({one}.COLUMN); "
-                + $"the rows a condition keeps, by a name: `mark NAME = {Of(marked).Name} where CONDITION`, then {call.Name}(NAME)");
+                + $"the rows a condition keeps, by a name: `subset NAME where CONDITION` under '{Of(marked).Name}', then {call.Name}(NAME)");
         // (A table's name a letter wrong, `count(ジョフ)` where no row asks: the name is what is wrong, and is said as
         // any name nothing is called by, with the one that was meant.)
         else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, _tables.Keys).Length > 0) return UnknownName(alone, ctx);
@@ -6121,5 +6125,11 @@ public sealed partial class Workbook
         call is { Name: "count", Arg: PathExpr { Segs: [NameSeg whole] } } && _tables.TryGetValue(whole.Name, out var t) && !IsColumnHere(whole.Name, ctx) ? t : null;
 
     // (Of the row the formula stands on alone: a column of a row asking around it is not read by its name. See EvalPath.)
-    static bool IsColumnHere(string name, Ctx ctx) => ctx.Table?.Find(name) != null;
+    static bool IsColumnHere(string name, Ctx ctx) => Valued(ctx.Table?.Find(name));
+
+    // (A subset's column, whether a row is one of them, is read by its name as a condition, `where 失敗`, `not 失敗`; where
+    // the name stands for rows, an aggregate's table (`count(失敗)`, `last(失敗).元`) or a table's column (`失敗.時刻`), it
+    // is the subset's rows, in a row of the table as anywhere. `first(logs where … after last(失敗))` read `last(失敗)` as
+    // the last value of the column, true. DESIGN.md §11.349.)
+    static bool Valued(Column? c) => c != null && c.Decl?.Subset != true;
 }

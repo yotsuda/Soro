@@ -5,7 +5,7 @@ namespace Soro.Tests;
 /// <summary>
 /// The 59th trial (DESIGN.md §11.291): a claim that may say less than its sentence is told where its inner part is
 /// a column (SR282), a condition written out again is told wherever in the book the copies stand and by the name of
-/// the column that is it (SR283), a mark that stars most of its table (SR285), one row counted as if it were rows,
+/// the column that is it (SR283), one row counted as if it were rows,
 /// and a page of which no line changed.
 /// </summary>
 public class FiftyNinthTimeTests
@@ -67,12 +67,14 @@ public class FiftyNinthTimeTests
     public void A_condition_written_out_again_anywhere_in_the_book_is_told()
     {
         const string daily = "pivot 日別 from app\n  rows 日 = 時刻.date\n  col 無免許 = count(where 内容 has \"no license\")\n";
-        // A mark of the rows and a column of a pivot of the table.
-        var wb = Calc(Beats(), App + daily + "mark 無免許行 = app where 内容 has \"no license\"\n");
+        // A value at the margin and a column of a pivot of the table.
+        var wb = Calc(Beats(), App + daily + "value 無免許数 = count(app where 内容 has \"no license\")\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("`app where 内容 has \"no license\"` is written out 2 times (lines 6, 7): a copy changed alone asks for other rows. '無免許行' (line 7) is those rows", said.Message);
-        Assert.Contains("`hidden col NAME = 内容 has \"no license\"` (read, not shown), and say `app where NAME`; in a pivot of 'app', `where NAME` under it, `count(where NAME)`", said.Message);
+        Assert.Contains("`app where 内容 has \"no license\"` is written out 2 times (lines 6, 7): a copy changed alone asks for other rows. Name the rows under 'app', `subset NAME where 内容 has \"no license\"`", said.Message);
+        Assert.Contains("and say `app where NAME`, or the rows themselves, `count(NAME)`, `first(NAME)`; in a pivot of 'app', `where NAME` under it, `count(where NAME)`", said.Message);
+        // (Named so, the copies say it by the name.)
+        Assert.Contains("'app' has a column that is that very condition, '無免許行'", Assert.Single(Calc(Beats(), App + "  subset 無免許行 where 内容 has \"no license\"\n" + daily).Diagnostics, d => d.Code == "SR283").Message);
         // The table has a column that is the condition: its name is said, of one copy too.
         var named = Calc(Beats(), App + "  col 免許なし = 内容 has \"no license\"\n" + daily);
         said = Assert.Single(named.Diagnostics, d => d.Code == "SR283");
@@ -87,33 +89,20 @@ public class FiftyNinthTimeTests
         Assert.DoesNotContain(Calc(Beats(), App + "pivot 日別 from app\n  rows 日 = 時刻.date\n  col 数 = count(where 発信 = \"Svc\")\n  col 最後 = max(時刻 where 発信 = \"Svc\")\n").Diagnostics, d => d.Code == "SR283");
         Assert.DoesNotContain(Calc(Beats(), App + Starts + "  col 後 = count(app where 時刻 > this.開始)\n  col 後の最初 = min(app.時刻 where 時刻 > this.開始)\ncheck count(app where 時刻 > first(起動).開始) > 0\n").Diagnostics, d => d.Code == "SR283");
         // Nor of a pivot that keeps some of its source's rows: its `count(where C)` is of those.
-        Assert.DoesNotContain(Calc(Beats(), App + "pivot 日別 from app\n  where 発信 = \"Studio\"\n  rows 日 = 時刻.date\n  col 無免許 = count(where 内容 has \"no license\")\nmark 無免許行 = app where 内容 has \"no license\"\n").Diagnostics, d => d.Code == "SR283");
+        Assert.DoesNotContain(Calc(Beats(), App + "pivot 日別 from app\n  where 発信 = \"Studio\"\n  rows 日 = 時刻.date\n  col 無免許 = count(where 内容 has \"no license\")\nvalue 無免許数 = count(app where 内容 has \"no license\")\n").Diagnostics, d => d.Code == "SR283");
     }
 
-    // A mark was written for the name alone, to say `count(接続失敗行)`, and starred four rows in five of its table.
-    [Fact]
-    public void A_mark_that_stars_most_of_its_table_is_told()
-    {
-        var wb = Calc(Beats(), App + "  col 心拍 = 内容 starts \"beat\"\nmark 心拍行 = app where 心拍\n");
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR285");
-        Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("the mark '心拍行' stars 80 of the 83 rows of 'app'", said.Message);
-        Assert.Contains("'心拍' is one, and `count(app where 心拍)`, `first(app where 心拍)` say these rows with no mark", said.Message);
-        // Of a condition written out, the column to write.
-        Assert.Contains("`hidden col NAME = 発信 = \"Svc\"` under 'app'", Assert.Single(Calc(Beats(), App + "mark 心拍行 = app where 発信 = \"Svc\"\n").Diagnostics, d => d.Code == "SR285").Message);
-        // A few rows to look at: what a mark is for.
-        Assert.DoesNotContain(Calc(Beats(), App + "mark 起動行 = app where 発信 = \"Studio\"\n").Diagnostics, d => d.Code == "SR285");
-    }
+    // (SR285, a mark of rows that starred most of its table, went with such marks: a subset stars none. §11.349.)
 
     // `count(MARK)` of a mark that is one row was "unknown name", with a table of a name near it offered and the
     // name itself in the list of values that followed.
     [Fact]
     public void One_row_counted_is_said_as_what_it_is()
     {
-        var wb = Calc(Beats(), App + "mark 無免許の行 = first(app where 内容 has \"no license\")\nmark 無免許行 = app where 内容 has \"no license\"\n");
+        var wb = Calc(Beats(), App + "  subset 無免許行 where 内容 has \"no license\"\nmark 無免許の行 = first(app where 無免許行)\n");
         string answer = (Workbook.Unreadable("count(無免許の行)") ?? wb.Query("count(無免許の行)")).Replace("\r\n", "\n");
         Assert.Contains("SR212: '無免許の行' is one row of 'app', and 'count' is of the rows of a table", answer);
-        Assert.Contains("`mark NAME = app where CONDITION`, then count(NAME)", answer);
+        Assert.Contains("`subset NAME where CONDITION` under 'app', then count(NAME)", answer);
         Assert.Contains("=> 1", wb.Query("count(無免許行)"));
     }
 

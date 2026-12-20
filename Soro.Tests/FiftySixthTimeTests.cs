@@ -71,7 +71,7 @@ public class FiftySixthTimeTests
     [Fact]
     public void A_page_is_told_nothing_of_where_it_is_written()
     {
-        var wb = Calc("mark 未完 = ジョブ where 終了 is empty\npage 所見\n  {{ count(未完) }}\n");
+        var wb = Calc("value 未完 = count(ジョブ where 終了 is empty)\npage 所見\n  {{ 未完 }}\n");
         Assert.Null(wb.PageAdvice());
         Assert.Contains("No page yet", Calc("")!.PageAdvice());
     }

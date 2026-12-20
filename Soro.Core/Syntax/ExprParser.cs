@@ -119,14 +119,23 @@ public sealed class ExprParser
 
     public static Formula Parse(string text) => Parse(text, made: false);
 
-    static Formula Parse(string text, bool made)
+    // Whether `around ROW within 30s` may end the formula: a condition of a row read as the conditions of an aggregate are.
+    bool _around;
+
+    /// <summary>
+    /// The condition of a `subset`: a formula of a row, ended as the conditions of an aggregate may be, by `around ROW
+    /// within 30s` too (whether the row is so near that one). DESIGN.md §11.349.
+    /// </summary>
+    public static Formula Condition(string text) => Parse(text, made: false, around: true);
+
+    static Formula Parse(string text, bool made, bool around = false)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing") { Formula = text };
         try
         {
             try
             {
-                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _made = made };
+                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _made = made, _around = around };
                 // `重さ >= "Warn" during 途絶`, `after 再起動 before 起動失敗`: after a condition of a row, or alone, when
                 // its row is: after (before) a row or a time, during a row of a pair, by the time of its table. As
                 // the conditions of an aggregate go on (`count(robot where … after 再起動)`), so a `where` of a table,
@@ -137,7 +146,7 @@ public sealed class ExprParser
                 // (`where 重さ = "WARN" around 印 within 10s` of a table, a pivot, a mark of rows: the book reads the `around`
                 // off the end of the `where` before the condition comes here, as it takes several moments (BookParser.Narrow).
                 // Here it is where it cannot stand. It was "unexpected 'around'".)
-                if (parser.IsWord("around") && read != null) throw parser.Here("`around MOMENTS within 30s` ends the `where` of a table, a pivot or a mark of rows (`mark NAME = TABLE where … around …`) and the conditions of an aggregate (count(TABLE where … around ROW within 30s)); in a question, a clause beside the `where`");
+                if (parser.IsWord("around") && read != null && !around) throw parser.Here("`around MOMENTS within 30s` ends the `where` of a table, a pivot or a subset (`subset NAME where … around …`) and the conditions of an aggregate (count(TABLE where … around ROW within 30s)); in a question, a clause beside the `where`");
                 if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
                 return new Formula(root, text);
             }
@@ -822,7 +831,7 @@ public sealed class ExprParser
     // time, not go on from a name (`before > 3`, `before has "x"`, `before.x`, `before(…)`).
     bool AtInTime(bool alone)
     {
-        if (!(IsWord("after") || IsWord("before") || IsWord("during") || IsWord("at"))) return false;
+        if (!(IsWord("after") || IsWord("before") || IsWord("during") || IsWord("at") || _around && !alone && IsWord("around"))) return false;
         if (!alone) return true;
         var next = _tokens[Math.Min(_pos + 1, _tokens.Count - 1)];
         return next.Kind is Tok.Number or Tok.String or Tok.Date or Tok.DateTime or Tok.Month
