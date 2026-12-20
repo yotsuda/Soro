@@ -14,6 +14,7 @@ const string usage = """
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
                                         (both with --in NAME: in the book as a scenario or a test has it;
                                         query with --places: each row with where it is written, db.csv:3;
+                                        --rows N: how many rows it shows, 50 unless said;
                                         one not answered says why on the errors and ends with 1)
     soro inspect FILE.csv              what each column of a CSV file holds (or "FOLDER/*.log": the files a pattern finds, together;
                                         or a FOLDER: its files by their kinds, and a book to start from that reads them all)
@@ -56,7 +57,7 @@ if (args is ["--version"])
 {
     "check" => (1, int.MaxValue, [("--rows", true), ("--json", false), ("--brief", false), ("--strict", false)]),
     "explain" => (2, 2, [("--in", true)]),
-    "query" => (2, 2, [("--in", true), ("--places", false)]),
+    "query" => (2, 2, [("--in", true), ("--places", false), ("--rows", true)]),
     "inspect" => (1, 1, []),
     "new" => (1, 2, []),
     "export" => (1, 2, [("--force", false), ("--tab", true), ("--attach-charts", false), ("--sources", false), ("--evidence", false)]),
@@ -71,9 +72,13 @@ if (known is not var (least, most, options))
 
 var given = new List<string>();
 var said = new Dictionary<string, string?>();
+bool optionsOver = false;
 for (int i = 1; i < args.Length; i++)
 {
-    if (!args[i].StartsWith("--", StringComparison.Ordinal) || args[i].Length == 2) { given.Add(args[i]); continue; }
+    // (After `--`, all is what the command takes, a question that begins with `--` too: it was read as an option, and
+    // `--` itself as a book. Code review of 2026-12-21, low.)
+    if (!optionsOver && args[i] == "--") { optionsOver = true; continue; }
+    if (optionsOver || !args[i].StartsWith("--", StringComparison.Ordinal) || args[i].Length == 2) { given.Add(args[i]); continue; }
     // (`--rows=5` as `--rows 5`. An option said twice, and one that takes a value followed by another option, are
     // said: `--rows --json` took `--json` as the number of rows, and of `--tab A --tab B` the first was dropped.)
     int eq = args[i].IndexOf('=');
@@ -233,9 +238,12 @@ try
         }
         // (One not answered says why on the errors, and ends with 1, as soro_query marks it an error: a script or CI that
         // asks a question tells it from an answer. §11.236.)
+        // (How many rows a question shows: 50, as soro_query; `--rows N` says. It had no way to. Code review of 2026-12-21, low.)
+        int shownRows = 50;
+        if (said.TryGetValue("--rows", out var shown) && (!int.TryParse(shown, out shownRows) || shownRows < 0)) { Console.Error.WriteLine("--rows takes a number, 0 or more"); return 2; }
         var unanswered = new System.Runtime.CompilerServices.StrongBox<bool>();
         Workbook.NotAnswered.Value = unanswered;
-        string answer = args[0] == "explain" ? asked.Explain(given[1]) : asked.Query(given[1], places: said.ContainsKey("--places"));
+        string answer = args[0] == "explain" ? asked.Explain(given[1]) : asked.Query(given[1], shownRows, places: said.ContainsKey("--places"));
         Workbook.NotAnswered.Value = null;
         (unanswered.Value ? Console.Error : Console.Out).WriteLine(answer);
         return unanswered.Value ? 1 : 0;

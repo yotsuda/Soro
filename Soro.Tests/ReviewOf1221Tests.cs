@@ -127,6 +127,87 @@ public class ReviewOf1221Tests
         Assert.Contains("SR208", Asked(wb, "種類別 show kind, at"));
     }
 
+    // 9. A claim of a table of several kept to a source whose files are not there, however the condition keeps it
+    // (`!=`, `in`, `not in`, `or`), or of a table, a pivot or a subset whose own `where` keeps it so: it holds of no
+    // rows, and says nothing of the case (`–`). They were a ✓.
+    [Fact]
+    public void A_claim_kept_to_a_log_that_is_not_there_by_any_way_of_saying_so_says_nothing()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "Logs"));
+        File.WriteAllText(Path.Combine(dir, "Logs", "svc.log"), "2026-12-01 10:00:00 [INFO] up\n2026-12-01 10:00:30 [ERROR] down\n");
+        const string Reading = "folder logs \"Logs\"\n"
+            + "table app? from logs \"app*.log\"\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n"
+            + "table svc from logs \"svc.log\"\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n"
+            + "table 全体 from app, svc\n  col 元 = source()\n  sort 時刻\n  subset 部分 where 元 = \"app\"\n"
+            + "table 甲 from 全体\n  where 元 != \"svc\"\n"
+            + "pivot 乙 from 全体\n  where not (元 in (\"svc\"))\n  rows 重さ\n  col 件数 = count()\n";
+        var wb = new Workbook(Reading
+            + "check \"ne\" count(全体 where 元 != \"svc\") = 0\n"
+            + "check \"in\" count(全体 where 元 in (\"app\")) = 0\n"
+            + "check \"or\" count(全体 where 元 = \"app\" or 元 = \"nothing\") = 0\n"
+            + "check \"表\" count(甲) = 0\n"
+            + "check \"ピボット\" sum(乙.件数) = 0\n"
+            + "check \"subset\" count(部分) = 0\n"
+            + "check \"ある\" count(全体 where 元 = \"svc\") = 2\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        foreach (var label in new[] { "ne", "in", "or", "表", "ピボット", "subset" })
+            Assert.Equal((label, Telling.Nothing), (label, wb.Checks.Single(c => c.Decl.Label == label).Tells));
+        Assert.Equal(Telling.All, wb.Checks.Single(c => c.Decl.Label == "ある").Tells);
+    }
+
+    // 11. How often the rows are written (`gap usual`) is of the times there are: one row whose time failed made every
+    // row of the log a mistake, and is now its own (and its next's, whose gap is from it).
+    [Fact]
+    public void A_time_that_failed_is_its_own_mistake_and_not_the_rhythm_of_all()
+    {
+        var dir = TestDirs.New();
+        var lines = new System.Text.StringBuilder("時刻,内容\n");
+        var at = new DateTime(2027, 1, 1, 10, 0, 0);
+        for (int i = 0; i < 30; i++)
+        {
+            at = at.AddSeconds(i == 15 ? 600 : 10);
+            lines.Append(i == 5 ? "bad" : at.ToString("yyyy-MM-dd HH:mm:ss")).Append(",x\n");
+        }
+        File.WriteAllText(Path.Combine(dir, "log.csv"), lines.ToString());
+        var wb = new Workbook("table log from log.csv\n  col 時刻 : datetime\n  col 始 = runStart(時刻 gap usual)\n", dir);
+        var starts = Column(wb, "log", "始");
+        Assert.Equal("true", starts[15]);
+        Assert.Equal("false", starts[20]);
+        Assert.True(starts.Count(s => s.StartsWith('#')) <= 2, string.Join(" ", starts));
+    }
+
+    // Low: a deviation of a large offset and small changes is of the changes (the mean as a double lost them).
+    [Fact]
+    public void A_deviation_of_large_numbers_that_change_a_little_is_of_the_changes()
+    {
+        var wb = new Workbook("table t\n  col x : number\n  - 1000000000000001\n  - 1000000000000002\n  - 1000000000000003\n"
+            + "value s = stdev(t.x)\nvalue v = varp(t.x)\n", TestDirs.New());
+        Assert.Equal("1", wb.Format(wb.Values.First(v => v.Name == "s").Value).Trim());
+        Assert.StartsWith("0.666", wb.Format(wb.Values.First(v => v.Name == "v").Value).Trim());
+    }
+
+    // Low: the error of an x read off a weighted line says the same of weights ten times as large.
+    [Fact]
+    public void The_error_of_an_x_read_off_a_weighted_line_is_the_same_whatever_the_weights_are_counted_in()
+    {
+        string Book(int times) => "table 点\n  col x : number\n  col y : number\n  col w : number\n"
+            + $"  - 1, 2.1, {1 * times}\n  - 2, 3.9, {2 * times}\n  - 3, 6.2, {1 * times}\n  - 4, 7.8, {3 * times}\n"
+            + "fit 線 from 点\n  y y\n  x x\n  weight w\nvalue e = 線.xAtError(5, 2)\n";
+        string Error(int times) => new Workbook(Book(times), TestDirs.New()).Values.First(v => v.Name == "e").Value is NumberValue n ? n.N.ToString("0.000000") : "?";
+        Assert.NotEqual("?", Error(1));
+        Assert.Equal(Error(1), Error(10));
+    }
+
+    // Low: only the drive's colon of a Windows path is put back; a name with `%3A` in it stays its own.
+    [Fact]
+    public void A_path_with_the_letters_of_an_escaped_colon_is_its_own()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Equal(@"c:\books\a%3Ab.soro", Soro.Lsp.Server.PathOf("file:///c%3A/books/a%253Ab.soro"), ignoreCase: true);
+        Assert.Equal(@"c:\books\x.soro", Soro.Lsp.Server.PathOf("file:///c%3A/books/x.soro"), ignoreCase: true);
+    }
+
     // 12. A row whose own time is of another kind than a time (a text where the column of times was calculated) is
     // said by a time's word, not passed over: an empty one alone is a row with no time.
     [Fact]

@@ -4062,8 +4062,9 @@ public sealed partial class Workbook
                 case MemberExpr m: Of(m.Of, rows); break;
                 case BinaryExpr b: Of(b.Left, rows); Of(b.Right, rows); break;
                 case CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg table, ..] } arg } c when _tables.TryGetValue(table.Name, out var over):
-                    // (Kept to one of its sources by the condition: the rows of that one.)
-                    Table(OneSource(over, c.Where) ?? over);
+                    // (Kept to some of its sources by the condition: the rows of those.)
+                    if (KeptSources(over, c.Where) is { Count: > 0 } kept) foreach (var one in kept) Table(one);
+                    else Table(over);
                     if (arg.Segs is [_, NameSeg counted, ..]) Column(over, counted.Name);
                     if (c.Where != null) foreach (var name in Names(c.Where)) Column(over, name);
                     foreach (var a in c.Args) foreach (var name in Names(a)) Column(over, name);
@@ -4090,16 +4091,61 @@ public sealed partial class Workbook
             + $" {MayNotBe(files)}: it holds of no rows, and says nothing of this case";
     }
 
-    // The source a condition keeps a table of several to, `元 = "helm"` where 元 is `source()`: its table. Null: none.
-    TableData? OneSource(TableData t, Expr? where)
+    // The sources a condition keeps a table of several to, by what it says of `source()` (or of a column that is it,
+    // `元 = "helm"`): `=`, `!=`, `in (…)` and `not in (…)` (read as `=` with `or`, and `not`), `and`, `or`. Their
+    // tables; null: it may keep any (it says nothing of the source, or what it says is not told so). Only the first
+    // kind of these was told once, `元 = "helm"` alone or with `and`; `元 != "robot"`, `元 in ("helm")` kept to the
+    // source that was not there were a ✓. Code review of 2026-12-21, 9.
+    List<TableData>? KeptSources(TableData t, Expr? where)
     {
         if (where == null || t.Decl.Parts.Count == 0) return null;
-        if (where is BinaryExpr { Op: "and" } both) return OneSource(t, both.Left) ?? OneSource(t, both.Right);
-        if (where is not BinaryExpr { Op: "=" } same) return null;
-        var (said, name) = same.Right is TextLit right ? (same.Left, right.Value) : same.Left is TextLit left ? (same.Right, left.Value) : (null, null);
-        bool ofSource = said is CallExpr { Name: "source", IsAggregate: false }
-            || said is PathExpr { Segs: [NameSeg column] } && t.Lookup(column.Name)?.Decl?.Formula?.Root is CallExpr { Name: "source", IsAggregate: false };
-        return ofSource && t.Decl.Parts.FirstOrDefault(p => !p.IsFile && p.Alias == name) is { } part && _tables.TryGetValue(part.Source, out var source) ? source : null;
+        var all = t.Decl.Parts.Where(p => !p.IsFile && p.Alias != null).Select(p => p.Alias!).ToHashSet(StringComparer.Ordinal);
+        bool OfSource(Expr e) => e is CallExpr { Name: "source", IsAggregate: false }
+            || e is PathExpr { Segs: [NameSeg column] } && t.Lookup(column.Name)?.Decl?.Formula?.Root is CallExpr { Name: "source", IsAggregate: false };
+        int depth = 0;
+        // (What it keeps, and whether that is all it says: `not` turns only what is so.)
+        (HashSet<string>? Kept, bool Exact) Of(Expr e)
+        {
+            switch (e)
+            {
+                case BinaryExpr { Op: "=" or "!=" } same:
+                {
+                    var (said, name) = same.Right is TextLit right ? (same.Left, right.Value) : same.Left is TextLit left ? (same.Right, left.Value) : (null, null);
+                    if (said == null || !OfSource(said)) return (null, false);
+                    var one = all.Contains(name!) ? new HashSet<string>(StringComparer.Ordinal) { name! } : [];
+                    return (same.Op == "=" ? one : [.. all.Except(one)], true);
+                }
+                case BinaryExpr { Op: "and" } both:
+                {
+                    var (l, le) = Of(both.Left);
+                    var (r, re) = Of(both.Right);
+                    if (l == null) return (r, false);
+                    if (r == null) return (l, false);
+                    return ([.. l.Intersect(r)], le && re);
+                }
+                case BinaryExpr { Op: "or" } either:
+                {
+                    var (l, le) = Of(either.Left);
+                    var (r, re) = Of(either.Right);
+                    return l == null || r == null ? (null, false) : ([.. l.Union(r)], le && re);
+                }
+                case UnaryExpr { Op: "not" } not:
+                {
+                    var (k, exact) = Of(not.Operand);
+                    return k != null && exact ? ([.. all.Except(k)], true) : (null, false);
+                }
+                // (A column of the condition, a subset's, `where 部分`, or one of true and false: what its formula says.)
+                case PathExpr { Segs: [NameSeg named] } when depth < 8 && t.Lookup(named.Name)?.Decl?.Formula?.Root is { } cond:
+                {
+                    depth++;
+                    try { return Of(cond); }
+                    finally { depth--; }
+                }
+                default: return (null, false);
+            }
+        }
+        if (Of(where).Kept is not { } names) return null;
+        return [.. t.Decl.Parts.Where(p => !p.IsFile && p.Alias != null && names.Contains(p.Alias)).Select(p => _tables.GetValueOrDefault(p.Source)).OfType<TableData>()];
     }
 
     // Whether a table has no rows because the files it is of are not there: a table that says they may not be and
@@ -4115,7 +4161,12 @@ public sealed partial class Workbook
         }
         var from = new List<string>();
         if (t.Decl.LinesOf is { } lines) from.Add(lines);
-        else if (t.Decl.SourceTable is { } source) from.Add(source);
+        // (Made from a table of several, kept by its own `where` to some of its sources: of those. A table, a pivot or a
+        // subset kept to a source that is not there was counted of the table of all, and its claim was a ✓. Code
+        // review of 2026-12-21, 9.)
+        else if (t.Decl.SourceTable is { } source && _tables.TryGetValue(source, out var made) && KeptSources(made, t.Decl.Where?.Root) is { Count: > 0 } kept)
+            return kept.All(one => !ReferenceEquals(one, t) && NoFiles(one, lacking, depth + 1));
+        else if (t.Decl.SourceTable is { } source2) from.Add(source2);
         from.AddRange(t.Decl.Parts.Where(p => !p.IsFile).Select(p => p.Source));
         if (from.Count == 0 || t.Decl.Parts.Any(p => p.IsFile)) return false;
         return from.All(name => _tables.TryGetValue(name, out var of) && !ReferenceEquals(of, t) && NoFiles(of, lacking, depth + 1));
@@ -5251,8 +5302,11 @@ public sealed partial class Workbook
     // length of time to its tick, and a row by its place: what is shown of them may be the same of two.)
     string GroupText(Value[] here)
     {
-        // (Identity: of a unit, a part of a hundred, letters that join the parts, as the values themselves are told apart.)
-        return Identity(here);
+        // (Identity: of a unit, a part of a hundred, letters that join the parts, as the values themselves are told apart.
+        // After the first column an empty cell is the empty text, as `by` matches them (GroupKey, GroupOf, DESIGN.md §11.52):
+        // the rows of a pair by two columns were grouped otherwise when they ended than when they were counted. Code
+        // review of 2026-12-21, 10.)
+        return Identity(here.Select((v, b) => b > 0 && v is EmptyValue ? new TextValue("") : v));
     }
 
     // Of a whole table, the rows of a group: looked up, of several columns in an index of them together. (Each column after
@@ -6116,7 +6170,7 @@ public sealed partial class Workbook
         if (call.Name is "first" or "last" or "only") return OneOf(call, ctx, source, rows, direct);
         if (call.Name == "count" && TruthCountedWrong(call, ctx.Formula, source) is { } truth) return truth;
         if (PlaceOrderedWrong(call, ctx.Formula, source) is { } placed) return placed;
-        if (direct != null && rows is AllRows && ByChunks(call.Name, source, direct) is { } quick) return quick;
+        if (direct != null && rows is AllRows && !call.OfARun && ByChunks(call.Name, source, direct) is { } quick) return quick;
 
         var values = new List<Value>(rows.Count);
         int empties = 0, firstEmpty = -1;
@@ -6124,6 +6178,11 @@ public sealed partial class Workbook
         {
             int r = rows[i];
             var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+            // (How often the rows of a run are written, `gap usual`: of the times there are, and the gaps that go forward.
+            // A row whose time failed made the median a mistake for every row of its group, a gap back in time (a table
+            // not in its order) made it less than nothing, and the rows with no time were counted as rows of the
+            // rhythm. The row itself says its own mistake, where its own gap is read. Code review of 2026-12-21, 11.)
+            if (call.OfARun && (v is ErrorValue || v is SpanValue { S.Ticks: < 0 })) continue;
             if (v is ErrorValue) return v;
             if (v is not EmptyValue) { values.Add(v); continue; }
             // (A cell left out, `exclude`: not there, as the user said, and no empty cell to be said. DESIGN.md §11.201.)
@@ -6367,8 +6426,21 @@ public sealed partial class Workbook
                 // Of a sample (stdev, var: divided by one less than how many there are) or of all there is (stdevp, varp).
                 int over = numbers.Count - (name is "stdev" or "var" ? 1 : 0);
                 if (over <= 0) return EmptyValue.Instance;
-                double mean = (double)total / numbers.Count;
-                double variance = numbers.Sum(n => ((double)n.N - mean) * ((double)n.N - mean)) / over;
+                // (The deviations from the mean in decimal, as the numbers are: of a large offset and small changes (times
+                // as numbers, 1e12 and a few units), the mean as a double lost the changes, and the variance came out 0 or
+                // wrong. A double only where the squares are too large for a decimal. Code review of 2026-12-21, low.)
+                double variance;
+                try
+                {
+                    decimal mean = total / numbers.Count, squares = 0;
+                    foreach (var n in numbers) squares += (n.N - mean) * (n.N - mean);
+                    variance = (double)(squares / over);
+                }
+                catch (OverflowException)
+                {
+                    double mean = (double)total / numbers.Count;
+                    variance = numbers.Sum(n => ((double)n.N - mean) * ((double)n.N - mean)) / over;
+                }
                 try
                 {
                     // A variance is in the unit squared (m2 of a column in m), so that its root is in the unit again and a

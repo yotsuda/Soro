@@ -446,6 +446,11 @@ public sealed partial class Workbook
         if (n == 1 && !d.Origin) return None($"one row has both `x {d.X!.Text}` and `y {d.Y!.Text}`{left}: a line is of two points or more");
         try
         {
+            // (Weights are of one point against another: put to a mean of 1, so that they say the same whatever they are
+            // counted in. The error of an x read off the line, of the mean of m measurements, counts each measurement as
+            // a point of weight 1: of weights ten times as large it came out otherwise. Code review of 2026-12-21, low.)
+            if (d.Weight != null && points.Sum(p => p.W) is > 0 and var all && all != n)
+                points = [.. points.Select(p => (p.X, p.Y, p.W * n / all))];
             decimal sw = 0, swx = 0, swy = 0, xMin = points[0].X, xMax = points[0].X;
             foreach (var (x, y, w) in points)
             {

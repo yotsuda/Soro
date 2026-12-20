@@ -1064,7 +1064,7 @@ public sealed class ExprParser
             : new BinaryExpr("and", new BinaryExpr("and",
                 new BinaryExpr(">=", apart, new BinaryExpr("*", Number(20), new CallExpr("median", true, [], apart, where, by, null, start, end) { OfARun = true }, start, end), start, end),
                 new BinaryExpr(">=", apart, new SpanLit(TimeSpan.FromMinutes(1), start, end), start, end), start, end),
-                new BinaryExpr(">=", new CallExpr("count", true, [], null, where, by, null, start, end) { OfARun = true }, Number(Workbook.FewestRowsOfARhythm), start, end), start, end) { Grouped = true };
+                new BinaryExpr(">=", new CallExpr("count", true, [], of, where, by, null, start, end) { OfARun = true }, Number(Workbook.FewestRowsOfARhythm), start, end), start, end) { Grouped = true };
         if ((_operators += usual ? 8 : 3) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
         // (With no row beside it, where its own time is one: the first row of all, its time a cell that failed, was the
         // first of a run, the mistake taken up by the `or`; and with no time at all, likewise. Now it says what every

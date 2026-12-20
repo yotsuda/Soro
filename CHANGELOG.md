@@ -30,9 +30,14 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   its own key. A text or a number among the moments of `around`, or as the time of a row a time's word asks of, is
   said (an empty one is still no time); so is `at` of a row of a pivot wherever it is asked (`this.at`, `.at`, `show
   at`, a table made from it). A bound that cannot be compared is said beside an empty one written first. `mod`
-  refuses a divisor of another unit.
+  refuses a divisor of another unit. A claim kept to a log that is not there is `–` however the condition keeps it
+  (`!=`, `in`, `not in`, `or`, a column of the condition) and of a table, a pivot or a subset whose own `where` keeps
+  it so. `gap usual` is of the times there are: a time that failed is its own mistake, not every row's, and a gap back
+  in time is not counted. `stdev` and `var` of large numbers that change a little are of the changes. The weights of a
+  `fit` are put to a mean of 1 (its `xAtError` was otherwise of the scale they were written in).
 - `[cli]` `soro check` tells apart books whose names differ only in capitals where the system does (Linux, macOS).
-- `[lsp]` The language server says it counts places in UTF-16 (`positionEncoding`).
+  `soro query --rows N`; after `--`, all is the command's own (a question that begins with `--`).
+- `[lsp]` The language server says it counts places in UTF-16 (`positionEncoding`), and ends with 1 when told to end without `shutdown`.
 - `[mcp]` A client that says it has roots and does not name them when asked gets no file written (it was written
   anywhere). What the server reads is not limited to those folders, on purpose: docs/SECURITY-REVIEW.md says why,
   with what the extension runs before asking and the book opened in VS Code. A path with `%` is not opened in VS Code

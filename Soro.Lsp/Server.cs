@@ -377,9 +377,14 @@ public sealed partial class Server(JsonRpc rpc)
     static bool Served(string uri) =>
         uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("untitled:", StringComparison.OrdinalIgnoreCase);
 
-    // VS Code writes a Windows path with its colon escaped: file:///c%3A/books/x.soro.
+    // VS Code writes a Windows path with its colon escaped: file:///c%3A/books/x.soro. Only the drive's colon is put back:
+    // every `%3A` was, and a name with those letters in it, as a client may leave them, was another path. Code review of
+    // 2026-12-21, low.
     public static string PathOf(string uri) =>
-        Uri.TryCreate(uri.Replace("%3A", ":", StringComparison.OrdinalIgnoreCase), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
+        Uri.TryCreate(DriveColon().Replace(uri, "$1:", 1), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(file:///[A-Za-z])%3[Aa]")]
+    private static partial System.Text.RegularExpressions.Regex DriveColon();
 
     // ---- lifecycle ----
 
@@ -431,11 +436,15 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("initialized")]
     public void Initialized(JsonElement _) { }
 
+    // (Ended as the protocol has it: 0 after `shutdown`, 1 when told to end without it, so that a client sees an end it
+    // did not ask for. Code review of 2026-12-21, low.)
+    bool _shutDown;
+
     [JsonRpcMethod("shutdown")]
-    public object? Shutdown() => null;
+    public object? Shutdown() { _shutDown = true; return null; }
 
     [JsonRpcMethod("exit")]
-    public void Exit() => Environment.Exit(0);
+    public void Exit() => Environment.Exit(_shutDown ? 0 : 1);
 
     // ---- documents ----
 
