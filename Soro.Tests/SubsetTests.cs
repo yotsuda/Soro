@@ -47,6 +47,14 @@ public class SubsetTests
         // (In a row of the table as anywhere: `last(失敗).元` within a condition of logs is the last of those rows.)
         Assert.Equal("\"app.log:5\"", Answer(wb, "回復.at"));
         Assert.Equal("\"app.log:5\"", Answer(wb, "first(logs where 成功 and 元 = last(失敗).元 after last(失敗)).at"));
+        // (A column of its rows, `失敗.時刻`: in an aggregate, anywhere; alone it is a whole column, said with the ways to
+        // say one of it, and on a row of logs with the row's own.)
+        Assert.Equal("2026-10-24 02:40:00", Answer(wb, "max(失敗.時刻)"));
+        Assert.Contains("02:40:00", wb.Query("logs show 時刻, m = max(失敗.時刻) where 元 = \"Update\""));
+        Assert.Contains("SR207", wb.Query("失敗.時刻"));
+        var onARow = wb.Query("logs show 時刻, x = 失敗.時刻 top 1");
+        Assert.Contains("'失敗.時刻' is a whole column of the rows of the subset '失敗'", onARow);
+        Assert.Contains("of one, first(失敗).時刻, last(失敗).時刻; of this row, `時刻`", onARow);
         // (Not shown, no tab, no star.)
         var logs = wb.FindTable("logs")!;
         Assert.DoesNotContain(logs.Shown, c => c.Name is "失敗" or "成功");

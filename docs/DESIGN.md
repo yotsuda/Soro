@@ -12296,7 +12296,8 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 **決まり**:
 - 表（ピボット・対・compare も）の下の 1 行 `subset 名前 where 条件` が、名前の 2 つの読み方を作る。
   - 行について言う所では条件: `where 失敗`、`not 失敗`、`失敗 and …`、ピボットの `count(where 失敗)`、`mark where 失敗`、`prev(失敗 by 元)`。
-  - 行の集まりを言う所では、その行: 集計の頭（`count(失敗)`、`first(失敗).時刻`、`last(失敗).at`、`count(失敗 where …)`）、`失敗.時刻` の表の列、問いの頭（`失敗 show …`）、ページの `{{ 失敗 }}`。**表の行の中でも同じ**（`first(logs where 成功 and 元 = last(失敗).元 after last(失敗))`）。
+  - 行の集まりを言う所では、その行: 集計の頭（`count(失敗)`、`first(失敗).時刻`、`last(失敗).at`、`count(失敗 where …)`）、`失敗.時刻` の表の列、問いの頭（`失敗 show …`）、ページの `{{ 失敗 }}`。**表の行の中でも同じ**（`first(logs where 成功 and 元 = last(失敗).元 after last(失敗))`、`max(失敗.時刻)`、`count(失敗 where 時刻 < this.時刻)`）。
+  - 裸の `失敗.時刻` は、ほかの表の `logs.時刻` と同じく列まるごと（SR207）。表の行の中で書くと、前は SR209「logs の真偽の列と読んだ、名前を変えよ」と誤った案を言った: いまは SR207 で、全部なら `min`・`max`・`countDistinct`、1 行なら `first(失敗).時刻`、この行なら `時刻` を言う（利用者の問い「subset の名前に対して、名前.列名 のようにできるの？」で見つけた）。
   - 見せない、タブを作らない、★ を付けない（★ は `mark where 失敗`）。
 - 条件は行ごとに読む。集計の条件と同じく、終わりに時の言葉を取る（`after 印`、`during A to B`、`around 印 within 30s`・`before 0s after 1h`）。
 - **断るもの（古い 2 つの形）**: `hidden col 名前 = 条件`（式が条件: 比べ、`has`・`starts`・`ends`・`in`・`is empty`、`not`・`and`・`or`、`changed`・`any`・`all`、時の言葉、`isWorkday`）は SR110 で `subset 名前 where 条件` を言う。余白の `mark 名前 = 表 where 条件` も SR110 で、その表の下の `subset` と `mark where 名前` を言う。`subset 名前 = 条件` は `where` を言う。見せる真偽の列 `col 合格 = 点 >= 60` と、条件でない見せない列 `hidden col 所要 = 終了 - 開始` は今のまま。

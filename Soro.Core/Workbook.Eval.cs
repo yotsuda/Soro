@@ -837,6 +837,11 @@ public sealed partial class Workbook
                 for (var c = ctx; c != null && on == null; c = c.Outer) if (c.Table == named) on = c;
                 if (on != null && Hops(ctx, on) is > 0 and var out4) return RowFurtherOut($"{head}.{seg.Name}", named, out4, seg.Name);
                 if (on != null) { v = Read(named, on.Row, qualified); continue; }
+                // (A subset of this table, `一時失敗.時刻` on a row of logs: the column of all its rows, as anywhere, which
+                // is no value of a row. Told to give the subset another name, it was not told what the name is. §11.349.)
+                if (found.Table!.Find(head)?.Decl?.Subset == true)
+                    return Err("SR207", $"'{head}.{seg.Name}' is a whole column of the rows of the subset '{head}': of all of them, min({head}.{seg.Name}), max({head}.{seg.Name}), countDistinct({head}.{seg.Name}); of one, first({head}).{seg.Name}, last({head}).{seg.Name}"
+                        + (found.Table.Find(seg.Name) != null ? $"; of this row, `{seg.Name}`" : ""));
                 return Err("SR209", $"'{head}' is read here as the column '{head}' of '{found.Table!.Name}', {Kind(before)}, not as the table '{head}': on a row, a name is a column of the row before it is a table. "
                     + (found.Table.Find(seg.Name) != null ? $"Of this row, write the column alone (`{seg.Name}`, not `{head}.{seg.Name}`); or give" : "Give") + " the column or the table another name");
             }
