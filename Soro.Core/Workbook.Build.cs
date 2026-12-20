@@ -578,7 +578,7 @@ public sealed partial class Workbook
         {
             if (d.Where != null) named.UnionWith(Names(d.Where.Root));
             // (The tables whose times an `around` looks about: of a column, `終わらない.開始`, or by its name, a mark of rows.)
-            if (d.Around is var (about, _)) named.UnionWith(System.Text.RegularExpressions.Regex.Matches(Lexer.Texts().Replace(about, ""), @"[\p{L}_][\p{L}\p{Nd}_]*").Select(m => m.Value));
+            if (d.Around is var (about, _)) named.UnionWith(Names(about.Root));
             foreach (var c in d.Cols)
             {
                 if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
@@ -1777,13 +1777,10 @@ public sealed partial class Workbook
             // (`around` under the table: of those, the rows about the moments, in the order they have.)
             if (t.Decl.Around is var (said, at))
             {
-                string? wrong = null;
-                var parts = AroundSaid.Match(said.Trim());
-                var about = parts.Success ? About(among, parts.Groups[1].Value, parts.Groups[2].Value, out wrong) : null;
-                if (about is var (rows, _, _, _)) { var near = rows.ToHashSet(); chosen = [.. chosen.Where(near.Contains)]; }
+                if (About(among, said, out var wrong) is var (rows, _, _, _)) { var near = rows.ToHashSet(); chosen = [.. chosen.Where(near.Contains)]; }
                 else
                 {
-                    Error("SR233", $"`around {said}` cannot be told: {wrong ?? $"after the moments, {WindowHow}: around 終わらない.開始 within 30s"}", at, t.Name);
+                    Error("SR233", $"`{said.Text}` cannot be told: {wrong}", at, t.Name);
                     chosen = [];
                 }
             }

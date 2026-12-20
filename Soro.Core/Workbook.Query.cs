@@ -567,53 +567,43 @@ public sealed partial class Workbook
         return runs;
     }
 
-    // The rows of a table about some moments, as `around MOMENTS WINDOW` says them (times as a formula writes them, or a
-    // column of times of another table, each of its rows a moment), with the column of times they are told by, the
-    // moments in order and the window; null, with what is wrong in `said`.
+    // The rows of a table about some moments, as a question says them, `TABLE around MOMENTS WINDOW`: read as `around`
+    // in a formula (ExprParser.Around), and then as a table's `where` reads its own. What the window is written as, with
+    // `where` after it, is said first: the table is narrowed before `around`.
     (List<int> Rows, Column Time, List<DateTime> Moments, (TimeSpan Before, TimeSpan After) Window)? About(TableData t, string momentsSaid, string windowSaid, out string? said)
     {
         said = null;
-        if (Window(windowSaid) is not { } window)
+        if (WhereAfter(windowSaid) is { } where)
         {
-            said = WhereAfter(windowSaid) is { } where
-                ? $"`where` comes before `around`, as it narrows the table looked in: {t.Name} where {where} around {momentsSaid.Trim()} {windowSaid[..windowSaid.IndexOf(" where ", StringComparison.Ordinal)].Trim()}"
-                : $"after the moments, {WindowHow}: {t.Name} around 2026-11-12 14:53:22 within 30s";
+            said = $"`where` comes before `around`, as it narrows the table looked in: {t.Name} where {where} around {momentsSaid.Trim()} {windowSaid[..windowSaid.IndexOf(" where ", StringComparison.Ordinal)].Trim()}";
             return null;
         }
+        Formula around;
+        try { around = ExprParser.Around($"around {momentsSaid.Trim()} {windowSaid.Trim()}"); }
+        catch (SyntaxException e) { said = e.Message; return null; }
+        return About(t, around, out said);
+    }
+
+    // The rows of a table about the moments `around` says (its Root), with the column of times they are told by, the
+    // moments in order and the window; null, with what is wrong in `said`. The moments are read as wherever `around`
+    // stands (MomentTimes), and the window as there (WindowOf). DESIGN.md §11.350.
+    (List<int> Rows, Column Time, List<DateTime> Moments, (TimeSpan Before, TimeSpan After) Window)? About(TableData t, Formula around, out string? said)
+    {
+        said = null;
+        if (around.Root is not CallExpr { Name: "around", Args.Count: 2 or 3 } c) { said = $"after the moments, {WindowHow}: {t.Name} around 2026-11-12 14:53:22 within 30s"; return null; }
         if (TimeColumn(t) is not { } time) { said = $"'{t.Name}' has no column of times to look about those moments by"; return null; }
-        // (`ジョブ.開始 where 終了 is empty`, the brackets left out, and one closed that none opens: said how the rows of a
-        // table a condition keeps are written, before the moments are read. DESIGN.md §11.143.)
-        foreach (var whole in TopLevelParts(momentsSaid).Select(p => p.Trim()))
-            if ((said = MomentWrittenWrong(whole)) != null) return null;
-        // (Each moment read as the moments of `around` in a formula are, one way: MomentTimes. DESIGN.md §11.350.)
-        (Formula Formula, IReadOnlyList<Expr> Moments) read;
-        try { read = ExprParser.MomentList(momentsSaid); }
-        catch (SyntaxException e) { said = $"the moments '{momentsSaid.Trim()}' cannot be read: {e.Message}"; return null; }
-        var margin = new Ctx(null, 0, null, read.Formula, null);
+        var margin = new Ctx(null, 0, null, around, null);
+        if (WindowOf(c, margin, out var badWindow) is not var (within, back)) { said = (badWindow as ErrorValue)?.Message; return null; }
         var moments = new List<DateTime>();
-        foreach (var part in read.Moments)
+        foreach (var part in c.Args[0] is CallExpr { Name: ExprParser.Moments } several ? several.Args : [c.Args[0]])
         {
-            if (MomentTimes(part, t, margin, out var wrong) is not { } ticks) { said = (wrong as ErrorValue)?.Message ?? $"`{read.Formula.Slice(part)}` is no time"; return null; }
+            if (MomentTimes(part, t, margin, out var wrong) is not { } ticks) { said = (wrong as ErrorValue)?.Message ?? $"`{around.Slice(part)}` is no time"; return null; }
             moments.AddRange(ticks.Select(k => new DateTime(k)));
         }
         AllCellsOf(t, time);
+        var window = (Before: back, After: within);
         var about = Within(t, time, moments, window);
         return (about, time, [.. moments.Distinct()], window);
-    }
-
-    // How a moment of `around` is written wrong, by its text, where it is read whole as a table's `where` and a question
-    // give it: the rows of a table a condition keeps written without their brackets, `around ジョブ.開始 where 終了 is
-    // empty` (the `where` could as well be read of the table looked in, `全体 where … around …`), or with a bracket closed
-    // that none opens. Null: none of these. DESIGN.md §11.143.
-    static string? MomentWrittenWrong(string whole)
-    {
-        if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)$") is { Success: true } after)
-            return $"the rows of '{after.Groups[1].Value}' a condition keeps, as the moments, are written in brackets: around ({after.Groups[1].Value} where {after.Groups[3].Value.Trim()}).{after.Groups[2].Value} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)";
-        // (`around ジョブ where 終了 is empty).開始`, the bracket that opens left out: said, not "unexpected 'where'" or
-        // "is no time". Soro-Lab r52.)
-        if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } unopened)
-            return $"a bracket is closed that none opens: the rows of '{unopened.Groups[1].Value}' a condition keeps, as the moments, stand in brackets, around ({unopened.Groups[1].Value} where {unopened.Groups[2].Value.Trim()}).{unopened.Groups[3].Value}";
-        return null;
     }
 
     // Whether every bracket a text opens it closes, and none it closes before it opens (outside quotes).
@@ -3361,16 +3351,15 @@ public sealed partial class Workbook
             : WindowSaid.Match(said.Trim()) is not { Success: true } m ? $"cannot read the window: {WindowHow}"
             : new[] { "both", "before", "after" }.Select(g => m.Groups[g]).Where(g => g.Success).Select(g => Try("the length", g.Value)).FirstOrDefault(bad => bad != null);
         static string? TryWhere(string? where) => where != null ? Try("the condition", where) : null;
-        // (The moments and the window of `around`, as About reads them: the hints of how they are written, then the moments
-        // as a formula reads them after `around`, `(ジョブ where 終了 is empty).開始` among them. This check did not know
-        // of those, and refused through the MCP server what the guide wrote. DESIGN.md §11.143, §11.350.)
+        // (The moments and the window of `around`, as About reads them: as `around` in a formula (ExprParser.Around), with
+        // `(ジョブ where 終了 is empty).開始` among the moments. This check did not know of those, and refused through the
+        // MCP server what the guide wrote. The window first, for what it says of a `where` after it. DESIGN.md §11.143, §11.350.)
         static string? TryAround(string moments, string window)
         {
-            foreach (var whole in TopLevelParts(moments))
-                if (MomentWrittenWrong(whole.Trim()) is { } wrong) return wrong;
-            try { ExprParser.MomentList(moments); }
-            catch (SyntaxException e) { return $"cannot read the moments '{moments.Trim()}': {e.Message}"; }
-            return window.Length == 0 ? $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s" : TryWindow(window, "around");
+            if (window.Length == 0) return $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s";
+            if (TryWindow(window, "around") is { } badWindow) return badWindow;
+            try { ExprParser.Around($"around {moments.Trim()} {window.Trim()}"); return null; }
+            catch (SyntaxException e) { return e.Message; }
         }
         if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim()) || OverviewQuery.IsMatch(text.Trim())) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)

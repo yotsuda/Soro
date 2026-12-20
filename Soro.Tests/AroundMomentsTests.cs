@@ -55,6 +55,14 @@ public class AroundMomentsTests
     [Fact]
     public void What_is_wrong_with_several_moments_is_said()
     {
+        // (How the rows a condition keeps are written, said wherever `around` stands: of a subset too, as the book is read.)
+        var unbracketed = new Workbook(Table + "  subset 近く where 内容 != \"start\" around 全体.時刻 where 内容 starts \"crash\" within 1s\n", Dir());
+        Assert.Contains(unbracketed.Diagnostics, d => d.Code == "SR111" && d.Message.Contains("are written in brackets: around (全体 where 内容 starts \"crash\").時刻"));
+        // (A table's `where` reads its `around` as the book is read: several moments, and what is wrong at its line.)
+        var table = new Workbook(Table + "mark 最初の失敗 = first(全体 where 内容 = \"fail\")\ntable 周り from 全体\n  where 内容 = \"fail\" around 落ち, 最初の失敗 within 1s\n", Dir());
+        Assert.DoesNotContain(table.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("1", Answer(table, "count(周り)"));
+        Assert.Contains(new Workbook(Table + "table 周り from 全体\n  where around 落ち within soon\n", Dir()).Diagnostics, d => d.Message.Contains("unknown name 'soon'") && d.Message.Contains("how far is a length of time: `within 30s`, or `before 10s after 3min`"));
         var pivot = new Workbook(Table + "pivot 日別 from 全体\n  rows 日 = 時刻.date\n  col n = count()\nvalue x = count(全体 around 日別 within 1s)\n", Dir());
         Assert.Contains(pivot.Diagnostics, d => d.Message.Contains("the rows of the pivot '日別' stand for times from one to another"));
         var noTime = new Workbook(Table + "table 名前\n  col 名 : text\n  - \"a\"\nvalue x = count(全体 around 名前 within 1s)\n", Dir());

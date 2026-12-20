@@ -117,21 +117,20 @@ public sealed class ExprParser
     public const string RowsKept = "rowsKept";
 
     /// <summary>
-    /// The moments of `around` as a table's `where` and a question write them, `A, B`: each read as after `around` in a
-    /// formula (DESIGN.md §11.350). Thrown: what cannot be read.
+    /// `around A, B within 30s` (or `before 10s after 3min`) as a table's `where` ends with it and a question asks it:
+    /// read as after a condition in a formula, its Root the `around` (DESIGN.md §11.350). Thrown: what cannot be read.
     /// </summary>
-    public static (Formula Formula, IReadOnlyList<Expr> Moments) MomentList(string text)
+    public static Formula Around(string text)
     {
-        if (text.Trim().Length == 0) throw new SyntaxException("write the moments after `around`: a row, a time, a column of times, the rows of a table") { Formula = text };
         try
         {
-            var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text };
-            var moments = new List<Expr> { parser.Moment() };
-            while (parser.IsSym(",")) { parser._pos++; moments.Add(parser.Moment()); }
+            var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _around = true };
+            if (!parser.IsWord("around")) throw parser.Here("write: around MOMENTS within 30s");
+            var around = parser.InTime(null);
             if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
-            var whole = moments.Count == 1 ? moments[0] : new CallExpr(Moments, false, moments, null, null, [], null, moments[0].Start, moments[^1].End);
-            return (new Formula(whole, text), moments);
+            return new Formula(around, text);
         }
+        catch (OverflowException) { throw new SyntaxException(Lexer.TooLarge) { Formula = text }; }
         catch (SyntaxException e) when (e.Formula == null) { throw new SyntaxException(e.Message, e.Inner) { Formula = text, From = e.From, To = e.To }; }
     }
 
@@ -889,6 +888,20 @@ public sealed class ExprParser
                 several.Add(next);
             }
             if (several.Count > 1) of = new CallExpr(Moments, false, several, null, null, [], null, several[0].Start, several[^1].End);
+            // (`around ジョブ.開始 where 終了 is empty within 2s`: the rows of a table a condition keeps written without their
+            // brackets, where the `where` could as well be read of the table looked in (`全体 where … around …`); and
+            // `around ジョブ where 終了 is empty).開始`, the bracket that opens left out. Said how they are written, wherever
+            // `around` stands: it was said of a table's `where` and a question alone, by their text. DESIGN.md §11.143, §11.350.)
+            if (IsWord("where") && several[^1] is PathExpr { Segs: [NameSeg table, ..] } last)
+            {
+                string rest = _text[Cur.End..].Trim();
+                var unopened = System.Text.RegularExpressions.Regex.Match(rest, @"^(.+?)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)");
+                var cut = System.Text.RegularExpressions.Regex.Match(rest, @"^(.+?)\s+(?:within|before|after)\s");
+                if (unopened.Success && last.Segs.Count == 1)
+                    throw new SyntaxException($"a bracket is closed that none opens: the rows of '{table.Name}' a condition keeps, as the moments, stand in brackets, around ({table.Name} where {unopened.Groups[1].Value.Trim()}).{unopened.Groups[2].Value}");
+                if (last.Segs is [_, NameSeg column])
+                    throw new SyntaxException($"the rows of '{table.Name}' a condition keeps, as the moments, are written in brackets: around ({table.Name} where {(cut.Success ? cut.Groups[1].Value.Trim() : rest)}).{column.Name} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)");
+            }
         }
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.開始 within 2min`, by the column of when it began)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
@@ -968,8 +981,9 @@ public sealed class ExprParser
             _pos++;
             var table = Take();
             _pos++;
-            var kept = Coalesce();
-            Expect(")");
+            Expr kept;
+            try { kept = Coalesce(); Expect(")"); }
+            catch (SyntaxException e) { throw new SyntaxException($"the condition of the rows of '{table.Text}' whose times are the moments cannot be read: {e.Message}", e.Inner) { From = e.From, To = e.To }; }
             if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows whose times are the moments: ({table.Text} where …).COLUMN");
             _pos++;
             var column = Take();

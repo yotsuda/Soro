@@ -466,8 +466,8 @@ public sealed class TableDecl(string name, Statement at)
     /// said at the first.
     /// </summary>
     public Formula? Where { get; set; }
-    /// <summary>`around 終わらない.開始 before 10s after 3min` under a table made from another: of the rows `where` keeps, those about the moments, as a question asks them. The moments follow the data. DESIGN.md §11.143.</summary>
-    public (string Said, Statement At)? Around { get; set; }
+    /// <summary>`around 終わらない.開始 before 10s after 3min` under a table made from another: of the rows `where` keeps, those about the moments, as a question asks them. The moments follow the data. Read as `around` in a formula, its Root the `around` (DESIGN.md §11.143, §11.350).</summary>
+    public (Formula Around, Statement At)? Around { get; set; }
     public List<Statement> WhereLines { get; } = [];
     public Statement? WhereAt => WhereLines.Count > 0 ? WhereLines[0] : null;
 

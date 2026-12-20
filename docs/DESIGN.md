@@ -12347,3 +12347,9 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 - 確かめたこと: `AroundMomentsTests` に条件つきの列（集計・subset・問いで同じ数）と開き直しの 1 版を足した。全テストとランダム編集は HANDOFF。
 
 **ランダム編集で見つけて直した前からの食い違い（490〜495 の 495 番、`samples/tour/logs/incident.soro`、3 通りとも）**: `table t_1 from slow` ＋ `join all on took = line` ＋ `col f_2 = prev(all.time by took)` の後、`all` の元の名前を入れ替えると（`all` に `time` が無くなり結合が壊れる）、開き直した本は `f_2` に「'all' has no column 'time'」と言い、増分の本は言わなかった。名前の前読み（`PathWrong`）は、`all.time` が尋ねる表の結合の列かどうかを表の列の並びを順に見て決めるが、その並び（事実 `FactKey.Columns`）を記録していなかった: 結合が成り立っていた版の「誤りでない」が使い回された。`Listed(FactKey.Columns, …)` で記録する（§11.349 の `FirstCounted` と同じ種類）。今日の変更の前（`c8d8547`）でも同じ手順で同じに食い違うことを、別の作業ツリーで確かめた。`JoinedNamesTests`（直す前の版で落ちることも見た）。
+
+**続き: 文字の入口を無くす（同じ日、利用者:「進めて」）**。上の 1 本化の後も、表の `where … around …` は本を読むときに `around` から後ろを文字で取り分け（`TableDecl.Around` が文字）、表を作るたびに式に読み直していた。時点の覚え（鍵は式そのもの）が表の側で効かず、書き方の誤りの案内（括弧の無い `ジョブ.開始 where …`、開かない括弧）は文字の入口にしかなかった。
+- **`ExprParser.Around(text)`**: `around A, B within 30s`（`before … after …`）を式の後ろの `around` と同じに読み、Root が `around` の式。**表の `where` の `around` は本を読むときにこれで読み**（`TableDecl.Around` は `(Formula, Statement)`）、読めなければその行の SR111（前は表を作るときの SR233「cannot be told」）。問いは時点と窓の文字をこの入口に渡す（文字から式にするのはここだけ）。`MomentList`・`MomentWrittenWrong` は消した。
+- **書き方の誤りの案内はパーサーの中**（`InTime`: `around` の時点の後に `where` が来たら）: subset でも本を読むときに言う。
+- **`About` は式を受け取る**（窓も `WindowOf`）。`WindowOf` の断りは、読めない方の長さを、その誤り（「unknown name 'soon'」）か種類で言い、窓の書き方を添える（前は「'soon' or '' is none」）。括弧の中の条件が読めなければ「the condition of the rows of 'ジョブ' whose times are the moments cannot be read: …」（前は「unexpected ')'」）。
+- テスト 3 件の期待を直した（SR233 → SR111、文面 2 つ）。`AroundMomentsTests` に subset の括弧の案内、表の `where` の並べた時点、窓の断りを足した。

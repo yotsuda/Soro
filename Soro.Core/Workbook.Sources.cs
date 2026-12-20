@@ -67,7 +67,7 @@ public sealed partial class Workbook
                     var d = table.Decl;
                     // (Where its rows come from, as the book names it: another table, those it joins, what it keeps.)
                     string from = string.Join(" ", new[] { d.SourceTable, d.LinesOf }.Concat(d.Parts.Where(p => !p.IsFile).Select(p => p.Source)).Concat(d.Joins.Select(j => j.Table)).OfType<string>());
-                    Add($"table {table.Name}", Code(table.Name), TableSaid(table), (from, null), ($"{d.Where?.Text}{(d.Around is var (about, _) ? $" around {about}" : "")}".Trim() is { Length: > 0 } kept ? kept : null, table));
+                    Add($"table {table.Name}", Code(table.Name), TableSaid(table), (from, null), ($"{d.Where?.Text}{(d.Around is var (about, _) ? $" {about.Text}" : "")}".Trim() is { Length: > 0 } kept ? kept : null, table));
                 }
                 else if (Decl.Values.FirstOrDefault(v => v.Name == head) is { } value)
                     Add($"value {head}", Code(head), $"{Code(head)} = {Code(value.Formula.Text)}", (value.Formula.Text, null));

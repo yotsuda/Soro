@@ -34,7 +34,7 @@ public class TwentyFourthTimeTests
         var said = Asked(wb, "app around ジョブ.開始 where 終了 is empty within 2s");
         Assert.StartsWith("the rows of 'ジョブ' a condition keeps, as the moments, are written in brackets: around (ジョブ where 終了 is empty).開始", said);
         Assert.Equal(said, wb.Query("app around ジョブ.開始 where 終了 is empty within 2s").Replace("\r\n", "\n").TrimEnd());
-        Assert.Contains("cannot read the moments '(ジョブ where 終了 = ).開始'", Asked(wb, "app around (ジョブ where 終了 = ).開始 within 2s"));
+        Assert.Contains("the condition of the rows of 'ジョブ' whose times are the moments cannot be read", Asked(wb, "app around (ジョブ where 終了 = ).開始 within 2s"));
     }
 
     [Fact]
@@ -55,9 +55,9 @@ public class TwentyFourthTimeTests
         var asked = Asked(wb, "app show n = count() by 重さ around 終わらない.開始 before 0s after 2s");
         Assert.Contains("In the book, as a pivot:\n  pivot app_by_重さ from app\n    where around 終わらない.開始 before 0s after 2s\n    rows 重さ", asked);
         Assert.DoesNotContain("時刻 >=", asked);
-        // What is wrong with it is said at its line.
+        // What is wrong with it is said at its line, as the book is read (§11.350: `around` is read as a formula then).
         var wrong = Calc("table 周り from app\n  where around 終わらない.開始\n");
-        Assert.Contains(wrong.Diagnostics, d => d.Code == "SR233" && d.Line == 10 && d.Message.Contains("`around 終わらない.開始` cannot be told"));
+        Assert.Contains(wrong.Diagnostics, d => d.Code == "SR111" && d.Line == 10 && d.Message.Contains("after `around ROW`, how far from it"));
     }
 
     [Fact]

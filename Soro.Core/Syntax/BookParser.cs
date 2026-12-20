@@ -2402,7 +2402,8 @@ public static partial class BookParser
             var condition = s.Read("formula", () => ExprParser.Parse(said));
             table.Where = table.Where is { } before ? ExprParser.Parse($"({before.Text}) and ({condition.Text})") : condition;
         }
-        if (about != null) table.Around = (about, s);
+        // (Read now, as `around` in a formula: what cannot be read is said at this line. DESIGN.md §11.350.)
+        if (about != null) table.Around = (s.Read("around", () => ExprParser.Around("around " + about)), s);
         table.WhereLines.Add(s);
     }
 

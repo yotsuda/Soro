@@ -2115,21 +2115,23 @@ public sealed partial class Workbook
     (TimeSpan Within, TimeSpan Back)? WindowOf(CallExpr c, Ctx outer, out Value? wrong)
     {
         wrong = null;
-        if (c.Args.Count == 3)
+        const string how = "how far is a length of time: `within 30s`, or `before 10s after 3min` (either alone)";
+        // (One length, of the one that is no length: said by what it is, a name that is none among them.)
+        Value? bad = null;
+        TimeSpan? Length(Expr e)
         {
-            if (Eval(c.Args[1], outer) is not SpanValue { S: var before } || before < TimeSpan.Zero || Eval(c.Args[2], outer) is not SpanValue { S: var after } || after < TimeSpan.Zero)
-            {
-                wrong = Err("SR303", $"`around … before A after B` takes two lengths of time (`around this.時刻 before 2s after 5min`), but '{outer.Formula.Slice(c.Args[1])}' or '{outer.Formula.Slice(c.Args[2])}' is none");
-                return null;
-            }
-            return (after, before);
-        }
-        if (Eval(c.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero)
-        {
-            wrong = Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{outer.Formula.Slice(c.Args[1])}' is none");
+            var v = Eval(e, outer);
+            if (v is SpanValue { S: var s } && s >= TimeSpan.Zero) return s;
+            string said = outer.Formula.Slice(e);
+            bad = v is ErrorValue failed ? Err(failed.Code, $"{failed.Message}: {how}")
+                : Err("SR303", $"'{said}' is {(v is SpanValue ? "a length before nothing" : Kind(v))}, and {(c.Name == "around" ? how : $"`within` takes a length of time (`{c.Name} … within 2min`)")}");
             return null;
         }
-        return (span, span);
+        (TimeSpan, TimeSpan)? found = c.Args.Count == 3
+            ? Length(c.Args[1]) is { } before && Length(c.Args[2]) is { } after ? (after, before) : null
+            : Length(c.Args[1]) is { } span ? (span, span) : null;
+        wrong = bad;
+        return found;
     }
 
     // What `after X`, `before X` and `around X within W` say of the rows of a table, read where the formula stands
