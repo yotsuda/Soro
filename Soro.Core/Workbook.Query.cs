@@ -485,7 +485,9 @@ public sealed partial class Workbook
                 // name apart, and the question was asked again with a `where` to see past them. DESIGN.md §11.167.)
                 var runs = its.Count > share[k] ? Alike(t, its, only ?? t.Shown, time) : null;
                 var given = runs == null ? its : [.. runs.Select(run => run.Row)];
-                TextReport.Grid(told, this, t, [.. given.Take(share[k])], its.Count, totals: false, only, places: true);
+                int from = FromMoment(t, time, given, share[k], m.First, window);
+                TextReport.Grid(told, this, t, [.. given.Skip(from).Take(share[k])], its.Count, totals: false, only, places: true);
+                if (from > 0) told.AppendLine($"  ({LeftBefore(t, time, given, from)})");
                 // (Each with how its longest text begins: by its place alone, which of the rows above it was had to be
                 // looked for, or asked again. Soro-Lab r61, DESIGN.md §11.295.)
                 string Begins(int row)
@@ -494,20 +496,40 @@ public sealed partial class Workbook
                         .Select(c => GetCell(t, row, c) is TextValue { S: var s } ? (s.AsSpan().IndexOfAny('\r', '\n') is >= 0 and var end ? s[..end] : s).Trim() : "").MaxBy(s => s.Length) ?? "";
                     return longest.Length == 0 ? "" : $" ({(longest.Length > 40 ? longest[..40].TrimEnd() + "…" : longest)})";
                 }
-                if (runs?.Take(share[k]).Where(run => run.Count > 1).ToList() is { Count: > 0 } folded)
+                if (runs?.Skip(from).Take(share[k]).Where(run => run.Count > 1).ToList() is { Count: > 0 } folded)
                     told.AppendLine($"  (rows alike, one after another, are given by their first: {string.Join(", ", folded.Take(8).Select(run => $"{PlaceName(t, run.Row) ?? RowLabel(t, run.Row)} ×{run.Count}{Begins(run.Row)}"))}{(folded.Count > 8 ? ", …" : "")})");
             }
             return told.ToString().TrimEnd();
         }
-        TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, only, places: true);
+        int first = moments.Count == 1 ? FromMoment(t, time, about, maxRows, moments[0], window) : 0;
+        TextReport.Grid(told, this, t, [.. about.Skip(first).Take(maxRows)], about.Count, totals: false, only, places: true);
         // (What cut them is `rows` alone, and how many it gave is said: of one moment, "ask fewer moments" said nothing of
         // how to see the rest, and 94 rows cut at 50 read as cut for some other reason. Soro-Lab r76.)
-        if (about.Count > maxRows && GetCell(t, about[maxRows - 1], time) is DateTimeValue { T: var last })
-            told.AppendLine($"(`rows` gives {maxRows} of the {about.Count} rows, up to {Format(new DateTimeValue(last))}: for the rest, ask with more `rows`, "
+        if (about.Count > maxRows && GetCell(t, about[Math.Min(about.Count, first + maxRows) - 1], time) is DateTimeValue { T: var last })
+            told.AppendLine($"(`rows` gives {maxRows} of the {about.Count} rows, {(first > 0 && GetCell(t, about[first], time) is DateTimeValue { T: var since } ? $"from {Format(new DateTimeValue(since))} " : "")}up to {Format(new DateTimeValue(last))}"
+                + (first > 0 ? $", from the moment's rows and {first} before them" : "") + ": for the rest, ask with more `rows`, "
                 + (moments.Count > 1 ? "ask fewer moments, " : "") + "or narrow with `where`)");
         return told.ToString().TrimEnd();
     }
     const int MostMomentsApart = 12, MinRowsAMoment = 10;
+
+    // Where the rows given of a moment begin, when not all of its rows are given: at its own rows, with as many before them
+    // as `before` is long beside `after`, one at least where there are any. (Of eight moments `before 1s after 60s`, each
+    // cut at 10 rows, every moment gave its first ten, of the second before it, and neither the moment's own line nor
+    // anything after it was seen: what was found after each was what was asked about. Soro-Lab r90, DESIGN.md §11.346.)
+    int FromMoment(TableData t, Column time, List<int> rows, int count, DateTime moment, (TimeSpan Before, TimeSpan After) window)
+    {
+        if (rows.Count <= count) return 0;
+        int at = rows.FindIndex(r => GetCell(t, r, time) is DateTimeValue { T: var x } && x >= moment);
+        if (at < 0) at = rows.Count;
+        double part = window.Before + window.After is { Ticks: > 0 } whole ? (double)window.Before.Ticks / whole.Ticks : 0.5;
+        int before = Math.Max((int)Math.Round(part * count), at > 0 && window.Before > TimeSpan.Zero ? 1 : 0);
+        return Math.Clamp(at - before, 0, rows.Count - count);
+    }
+
+    // What is left out before the rows given of a moment.
+    string LeftBefore(TableData t, Column time, List<int> rows, int from) =>
+        $"{from} {(from == 1 ? "row" : "rows")} before these, from {(GetCell(t, rows[0], time) is DateTimeValue { T: var x } ? Format(new DateTimeValue(x)) : "?")}, not given: those of the moment and after it come first";
 
     // The moments in order, those whose windows meet as one: the first and the last of each, and how many it is of.
     static List<(DateTime First, DateTime Last, int Count)> Meeting(IEnumerable<DateTime> moments, (TimeSpan Before, TimeSpan After) window)
@@ -1148,7 +1170,7 @@ public sealed partial class Workbook
         }
         if (top is { } n && rows.Count > n) rows = rows[..n];
         if (!Made(t, rows, made, showing, among, out said)) return null;
-        windows = EmptyWindows(t, rows.Take(showing).ToList(), made, among);
+        windows = EmptyWindows(t, rows.Take(showing).ToList(), made, among, condition);
         return (t, rows, only, null);
     }
 
@@ -1157,27 +1179,46 @@ public sealed partial class Workbook
     // of them empty, of rows the table goes on past: said, with the column of the table that is of all its rows.
     // `稼働 show 開始, 次の起動 = next(開始) where 異常終了` kept one row, its next empty, and a page showed the empty
     // column with nothing said. Soro-Lab r80, DESIGN.md §11.333.)
-    string? EmptyWindows(TableData t, List<int> shown, List<(Column Column, Formula Formula)> made, RowSet? among)
+    // (Not only where each is empty: wherever such a `prev` or `next` is read, of a row and not of an aggregate's rows, and
+    // without a `where` of its own. `logs show n = count() where 発信 = "Chk" by 前 = shape(prev(内容 by 元))` said 196
+    // of the Chk lines came after another Chk line; 231 came after a BITS line, the line before each in its file. The
+    // answer looked right, and nothing said which rows `prev` had gone along. A window that says its `where` itself,
+    // `prev(内容 where 発信 = "Chk" by 元)`, says what it goes along, and is not told. Soro-Lab r90, DESIGN.md §11.346.)
+    string? EmptyWindows(TableData t, List<int> shown, List<(Column Column, Formula Formula)> made, RowSet? among, string? condition)
     {
-        if (among == null || shown.Count == 0 || among.Rows.Count >= Listed(t).Count) return null;
-        static IEnumerable<CallExpr> Calls(Expr? e) => e switch
-        {
-            CallExpr c => new[] { c }.Concat(Calls(c.Arg)).Concat(c.Args.SelectMany(Calls)),
-            UnaryExpr u => Calls(u.Operand),
-            BinaryExpr b => Calls(b.Left).Concat(Calls(b.Right)),
-            MemberExpr m => Calls(m.Of),
-            _ => [],
-        };
+        if (among == null || condition == null || shown.Count == 0 || among.Rows.Count >= Listed(t).Count) return null;
         foreach (var (column, formula) in made)
         {
-            if (Calls(formula.Root).FirstOrDefault(c => c is { IsAggregate: true, Name: "next" or "prev" }) is not { } window) continue;
-            if (column.Cells is not { } cells || !shown.All(r => cells[r] is EmptyValue)) continue;
-            string call = Regex.Replace(formula.Slice(window), @"\s+", " ").Trim(), whole = Regex.Replace(formula.Text, @"\s+", " ").Trim();
-            int kept = among.Rows.Count;
-            return $"`{call}` goes along the {kept:#,0} {(kept == 1 ? "row" : "rows")} the condition keeps, and is empty on each shown: "
-                + $"of all the rows of '{t.Name}', a column of it, `col {column.Name} = {whole}`, and `show {column.Name}`";
+            if (RowWindows(formula.Root).FirstOrDefault() is not { } window) continue;
+            bool empty = column.Cells is { } cells && shown.All(r => cells[r] is EmptyValue);
+            string whole = Regex.Replace(formula.Text, @"\s+", " ").Trim();
+            return WindowsKept(t, formula, window, among.Rows.Count, condition, empty ? "is empty on each shown" : null,
+                $"`col {column.Name} = {whole}`, and `show {column.Name}`");
         }
         return null;
+    }
+
+    // The `prev` and `next` a formula reads of the row itself (not those of the rows of an aggregate in it, which go along
+    // those rows: §11.124), without a `where` of their own.
+    internal static IEnumerable<CallExpr> RowWindows(Expr? e) => e switch
+    {
+        CallExpr { IsAggregate: true, Name: "next" or "prev" } c => (c.Where == null ? [c] : Array.Empty<CallExpr>()).Concat(RowWindows(c.Arg)).Concat(c.Args.SelectMany(RowWindows)),
+        CallExpr { IsAggregate: true, IsWindow: false } => [],
+        CallExpr c => RowWindows(c.Arg).Concat(c.Args.SelectMany(RowWindows)),
+        UnaryExpr u => RowWindows(u.Operand),
+        BinaryExpr b => RowWindows(b.Left).Concat(RowWindows(b.Right)),
+        MemberExpr m => RowWindows(m.Of),
+        _ => [],
+    };
+
+    // What is said of such a window: which rows it went along, and the two ways to say either.
+    static string WindowsKept(TableData t, Formula formula, CallExpr window, int kept, string condition, string? also, string column)
+    {
+        string call = Regex.Replace(formula.Slice(window), @"\s+", " ").Trim();
+        string among = Regex.Replace(BookParser.WindowsOver(call, condition.Trim()), @"\s+\)", ")");
+        if (!Regex.IsMatch(condition, @"\b(?:and|or)\b")) among = among.Replace($"where ({condition.Trim()})", $"where {condition.Trim()}");
+        return $"`{call}` goes along the {kept:#,0} {(kept == 1 ? "row" : "rows")} the condition keeps, the {(window.Name == "prev" ? "one before" : "one after")} among them{(also != null ? $", and {also}" : "")}: "
+            + $"of all the rows of '{t.Name}', a column of it, {column}; to say it goes along the rows kept, `{among}`";
     }
 
     // Rows in the order of their table (a pivot listed in an order of its own gives them otherwise).
@@ -3183,6 +3224,22 @@ public sealed partial class Workbook
         for (int i = 0; i < keyed.Count && results.Count > 0; i++)
             if (results.All(r => r.Keys[i] is EmptyValue))
                 sb.AppendLine($"  (`{keyed[i].Name}` is empty on every row asked of here: it tells none of them apart." + (table.Find(keyed[i].Name)?.Decl?.Formula is { } made && Regex.IsMatch(made.Text, @"\b(?:above|match|bracket|rightOf)\(") ? $" It is `{made.Text.Trim()}`, which finds nothing on these rows: what they hold, or stand under, is written another way" : "") + ")");
+        // (The `prev` or `next` of a key goes along the rows the condition keeps (§11.113), the line before among them, and a
+        // key of the line before in the file counted the Chk lines after Chk lines: said, with the two ways to say either.
+        // Soro-Lab r90, DESIGN.md §11.346.)
+        if (condition.Length > 0 && groups.Values.Sum(g => g.Rows.Count) is var keptRows && keptRows < Listed(table).Count)
+            foreach (var k in keyed)
+            {
+                if (RowWindows(k.Formula.Root).FirstOrDefault() is not { } window) continue;
+                string call = k.Formula.Slice(window);
+                // (The key the window alone: the column is the key, by its name.)
+                bool alone = k.Formula.Text.Trim() == call.Trim();
+                string column = alone ? k.Name : $"{k.Name}_{window.Name}";
+                string regrouped = alone ? column : k.Formula.Text.Replace(call, column).Trim();
+                sb.AppendLine($"  ({WindowsKept(table, k.Formula, window, keptRows, condition, null,
+                    $"`{table.Name} col {column} = {Regex.Replace(call, @"\s+", " ").Trim()} show … where {condition.Trim()} by {k.Name}{(regrouped == column ? "" : $" = {regrouped}")}`")})");
+                break;
+            }
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>

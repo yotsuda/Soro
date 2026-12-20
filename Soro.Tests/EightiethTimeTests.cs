@@ -79,10 +79,12 @@ public class EightiethTimeTests
     {
         var wb = Made("page p\n  {{ 稼働 show 開始, 次の起動 = next(開始) where エラー = 0 }}\n\n  {{ 稼働 show 開始, 次の起動 = next(開始) }}\n");
         string answer = wb.Query("稼働 show 開始, 次の起動 = next(開始) where エラー = 0");
-        Assert.Contains("`next(開始)` goes along the 1 row the condition keeps, and is empty on each shown: of all the rows of '稼働', a column of it, `col 次の起動 = next(開始)`, and `show 次の起動`", answer);
-        // (Not of the table whole, nor where it comes to something, nor where it is no window.)
+        Assert.Contains("`next(開始)` goes along the 1 row the condition keeps, the one after among them, and is empty on each shown: of all the rows of '稼働', a column of it, `col 次の起動 = next(開始)`, and `show 次の起動`", answer);
+        // (Not of the table whole, nor where it is no window, nor where the window says its rows itself. Where it comes to
+        // something it is said too, without "empty": §11.346.)
         Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次の起動 = next(開始)"));
-        Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次の起動 = next(開始) where エラー > 0"));
+        Assert.DoesNotContain("is empty on each", wb.Query("稼働 show 開始, 次の起動 = next(開始) where エラー > 0"));
+        Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次の起動 = next(開始 where エラー > 0) where エラー > 0"));
         Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次 where エラー = 0"));
         CsvExport.Page(wb, wb.Decl.Pages[0]);
         var said = Assert.Single(wb.QuoteFindings(), d => d.Code == "SR295");

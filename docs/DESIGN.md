@@ -12197,3 +12197,31 @@ Soro-Lab の `trials/r89_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **確かめたこと**: `EightyNinthTimeTests` 4 件（ページの check の 2 つの文、群の問いの列と `at`・`first(時刻)` は答える、ピボットの `at`、空の `and`・`or` が左右どちらでも同じ答えで、決まらないときは `?? false` を言う）。r89 の本の写しと実物のログで CLI（SR257 の文、群の問いの断り 2 つ、`試行` の表と `mark 復旧` が 2 行）。全テストは HANDOFF。
 
+
+### 11.346 狭めた行の上の `prev`・`next` を答えが言う、`around` の切り方、overview のファイルの中の沈黙（90 回目の試用、2026-12-20）
+
+Soro-Lab の `trials/r90_20261220`（OneDrive の setup ログ 45 本、15,960 行。以前の本を見ない回）。利用者（39 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r90 は断り 0、問い 23（失敗 1: SR303）、ページの `{{ check }}` 4 つ ✓。提案を r90 の本の写しと実物のログで試してから決めた。**足した語・消した語は無い**。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1a 問いの `show`・`by` の `prev`／`next` はいつも表全体の並びで、`where` の中は `prev(内容 where … by 元)` と明示 | **意味は変えない**（下の 1）。答えが言う |
+| 1b `where` と `prev`／`next` が同じ問いにあれば答えに 1 行 | **入れた**（下の 1） |
+| 2a `find` の `{}`（名前なし） | しない。`find` は `format` と同じ読み方（§11.166 の `cut` から）で、`{名前}` と `{_}` の 2 つだけ。`{}` を足すと 1 つを取る書き方が 2 つになる。名前に迷うのは手引きで: `tasks` に「名前は列の名前」と「2 つは `find` 2 つ、ほかは `{_}`」 |
+| 2b `extract 内容 "…/{元版}/{先版}/"` で列をまとめて | しない（列の行は 1 列: `cut` のときの決まり。いくつもの列は行を表にして `format`）。SR303 が `{_}` と表の書き方を言う（r90 もそれで進めた） |
+| 3 `all(T by K, any(this where …))` | しない（4 度目。§11.336・§11.339・§11.345 のまま: `by` が 2 つの意味。全称は `countDistinct` の等しさで言え、手引きの表にある） |
+| 4 `by K of ROW` | しない（§11.343 のまま）。**今の文法で書ける**: `mark 最後の失敗 = last(一時失敗)`、`first(logs where 結果hr = "0x00000000" and wc = 最後の失敗.wc after 最後の失敗)`。手引き `tasks` の表の行（印の 1 行は「どの書き手のでも」）に足した |
+| 5 `level "!ERROR! ({コード:hex})" Error` | しない（§11.343 の B のまま: 列を作る書き方が 3 つになる） |
+| 6a `min(logs.時刻).date` | 前から書ける（`tasks` の頭の行に例がある）。変えない |
+| 6b `{{ code 印.内容 }}` | しない（初めての要望。語が 1 つ増える。文の中の長い文言は `{{ 印.内容 }}` で引ける） |
+| 6c `mark 最新版 = last(更新)` と `last(logs where …)` のどちらか | 両方とも同じ行。手引きは変えない |
+| 道具: overview の「Nobody wrote (297 times …)」 | **直した**（下の 2） |
+| 道具: `around` の時点ごとの行が頭の 10 行で切れ、知りたい行が見えない | **直した**（下の 3） |
+
+**1（狭めた行の上の窓）**: 問いの `where` が残した行は、窓（`prev`・`next`・`runs`…）にとってその表になる（§11.113・§11.124: 問い、ピボットの `where`、`table … where` の上の列で同じ）。r90 の (a) はこれを問いの行の式だけ表全体に戻す案だが、試すと決まりが割れる: ピボット `from logs where 発信 = "Chk"` の `rows 前 = shape(prev(内容 by 元))` は今の問いと同じ 196・45 を返し（§11.112 の `runs(時刻 gap 5min)` は「Svc の行の区切り」を求めてそう決めた）、問いだけを変えると、問いが「本ではこのピボット」と添える形と答えが違う。`table T from logs where …` の上の `prev` も T の行に沿う。**「`where` が残した行がその表」は一つの決まりとして残す**（SQL の `WHERE` と `LAG` も同じ順）。誤りの元は、黙っていたこと: §11.333 の SR295 は「見せた行の全部で空」のときだけ言った。**いまは、集計の外の `prev`・`next`（行の式と群の鍵）が自分の `where` を持たず、条件が表を狭めていれば、いつも 1 文**:「`prev(内容 by 元)` goes along the 241 rows the condition keeps, the one before among them: of all the rows of 'logs', a column of it, `logs col 前 = prev(内容 by 元) show … where 発信 = "Chk" by 前`; to say it goes along the rows kept, `prev(内容 where 発信 = "Chk" by 元)`」。**窓が自分の `where` を書けば言わない**（意図が式にある）。集計の中の窓（`median(next(時刻) - 時刻) where 心拍`）は集計の行に沿うもので、言わない。ページの引用も同じ判定（SR295、情報）。作り: `Workbook.Query.cs` の `RowWindows`（集計の外の、`where` の無い `prev`・`next`）、`WindowsKept`（文。窓に条件を足す形は `BookParser.WindowsOver`）、行の問いの `EmptyWindows` と群の問いの鍵の注。**答えが変わる本**: 無い（答えの文とページの所見 SR295 が増えるだけ）。
+
+**2（overview のファイルの中の沈黙）**: 「Nobody wrote」はファイルの間（`Between files` の段が言った 19 回）も数え、いちばん長い例はその段と同じ 1 件だった。r90 は 297 回を「次の実行までの時間」と読んだ（実際はファイルの間は 19 回で、ほかはファイルの中の間: 1 つのファイルの中の 12 時間など。分けて数えるとファイルの中は 292 回）。ファイルの間があるときは、それを除いて「Nobody wrote within a file (292 times, besides the 19 between files above; …)」と言い、例はファイルの中のもの。作り: `Workbook.Overview.cs`。
+
+**3（`around` の切り方）**: 時点の行が `rows` の割り当てより多いとき、頭から数えて切っていた。`before 1s after 60s` の 8 つの時点は、どれも時点の前の 1 秒の行だけが見え、時点の行もその後も見えなかった。いまは時点の行から並べ、前の行は `before` と `after` の長さの比で配る（`before` があり前に行があれば 1 行は）。前を省いたときは「N rows before these, from …, not given」。1 つの時点の道も同じ（`rows` の文が「from … up to …」）。作り: `FromMoment`・`LeftBefore`。
+
+**確かめたこと**: `NinetiethTimeTests` 4 件、`EightiethTimeTests` の SR295 の期待値（「何か出たら言わない」から「窓が自分の `where` を書いたら言わない」へ）。r90 の本の写しと実物のログで CLI（群の問いの注、行の問いの注、窓の `where` で黙ること、overview、`around` の 8 つの時点）。全テストは HANDOFF。
+

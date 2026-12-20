@@ -323,13 +323,19 @@ public sealed partial class Workbook
                         if (widest >= 0 && s.Gap - covered < Math.Max(s.Usual * 20, TimeSpan.TicksPerMinute)) writersIn[widest]++;
                         else alone.Add(s);
                     }
+                    // (The times between files are said above, the longest of them too: here those within the files. Of 297
+                    // times, the longest was the one "Between files" had just said, and the count was read as the times
+                    // between runs, which were 19. Soro-Lab r90, DESIGN.md §11.346.)
                     for (int q = 0; q < quiet.Count; q++)
-                        if (writersIn[q] > 0) together.Add((quiet[q].To - quiet[q].From, quiet[q].FromAt, quiet[q].ToAt, writersIn[q]));
+                        if (writersIn[q] > 0 && !(ofRuns > 0 && quiet[q].Between)) together.Add((quiet[q].To - quiet[q].From, quiet[q].FromAt, quiet[q].ToAt, writersIn[q]));
                 }
                 if (together.Count > 0)
                 {
+                    int ofThem = silences.Count - alone.Count, betweenFiles = ofRuns > 0 ? quiet.Count(q => q.Between) : 0;
                     sb.AppendLine();
-                    sb.AppendLine($"Nobody wrote ({together.Count:#,0} times; {silences.Count - alone.Count:#,0} of the silences above are of these, every writer silent at once), the longest:");
+                    sb.AppendLine(betweenFiles > 0
+                        ? $"Nobody wrote within a file ({together.Count:#,0} times, besides the {betweenFiles:#,0} between files above; {ofThem:#,0} of the silences above are of these or of those, every writer silent at once), the longest:"
+                        : $"Nobody wrote ({together.Count:#,0} times; {ofThem:#,0} of the silences above are of these, every writer silent at once), the longest:");
                     foreach (var q in together.OrderByDescending(q => q.Gap).Take(3))
                         sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
                 }
