@@ -52,6 +52,34 @@ public class AroundMomentsTests
         Assert.Equal("true", Answer(wb, "all(全体 where 内容 = \"fail\" around 最初の失敗 within 1s, 時刻 > 2026-01-01)"));
     }
 
+    // (Moments that are the rows of a table are the same whatever row asks: the aggregate is counted once for all, as
+    // one of a time written. Of the rows a condition keeps that reads the row asking, on each row. DESIGN.md §11.352.)
+    [Fact]
+    public void Moments_of_the_rows_of_a_table_are_counted_once_and_come_to_what_each_row_would()
+    {
+        const string columns = "  col 近く = count(where 内容 = \"fail\" around 落ち within 1min)\n"
+            + "  col 毎行 = count(where 内容 = \"fail\" and 時刻 > this.時刻 - 1d around 落ち within 1min)\n"
+            + "  col 後 = count(where 内容 = \"fail\" and 時刻 >= this.時刻 around 落ち, (全体 where 内容 = \"ok\").時刻 within 1min)\n";
+        var wb = new Workbook(Table + columns, Dir());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("12", Answer(wb, "sum(全体.近く)"));
+        Assert.Equal("12", Answer(wb, "sum(全体.毎行)"));
+        // (Of the row asking, each its own: of the 3 fails near the moments, those from that row on: 3, 3, 3, 2, 1, 1.)
+        Assert.Equal("13", Answer(wb, "sum(全体.後)"));
+
+        // (And what was counted once is counted again when the rows of the subset change.)
+        var work = Dir();
+        string path = Path.Combine(work, "book.soro");
+        string one = Table + columns, other = one.Replace("starts \"crash\"\n", "= \"ok\"\n");
+        Assert.NotEqual(one, other);
+        static string Seen(string path) { var book = BookCache.Get(path).Book; lock (book) return Equivalence.Seen(book); }
+        foreach (var text in new[] { one, other, one })
+        {
+            File.WriteAllText(path, text);
+            Assert.Equal(Equivalence.Seen(new Workbook(text, work)), Seen(path));
+        }
+    }
+
     [Fact]
     public void What_is_wrong_with_several_moments_is_said()
     {

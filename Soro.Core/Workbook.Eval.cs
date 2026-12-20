@@ -4802,6 +4802,13 @@ public sealed partial class Workbook
         // row after the first of them. A time written, or a value or a mark of the book by its name, `after 印`, is the
         // same whatever row asks. So with `within`: `within this.猶予` is another length for each row; found once, every
         // row was told the count of the first. 2nd code review, E.)
+        // (`around 落ち within 1min`, `around A, B within 1s`, `around 終わらない.開始`: the rows of a table, or a column of
+        // them, are the same whatever row asks; of the rows a condition keeps too (one that says `this.` is refused, on
+        // each row as before). Not seen
+        // so, every row counted the table again over all the moments: 4,000 rows took 4 seconds, 16,000 did not end in
+        // 25. DESIGN.md §11.352.)
+        CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 } c when OfManyMoments(c, t) is { } many =>
+            many.All(m => SameForEveryRow(m) || ManyMoments(m, t) is (_, _, var kept) && !SaysThis(kept)) && c.Args.Skip(1).All(SameForEveryRow),
         CallExpr { Name: "after" or "before" or "around", IsAggregate: false } c => c.Args.All(SameForEveryRow),
         CallExpr { Name: "during" or "at", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
