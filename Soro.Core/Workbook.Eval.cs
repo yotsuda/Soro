@@ -4033,6 +4033,7 @@ public sealed partial class Workbook
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var followed = new HashSet<Formula>(ReferenceEqualityComparer.Instance);
         var read = new List<TableData>();
+        var unfollowed = new List<TableData>();
         void Table(TableData t) { if (!read.Contains(t)) read.Add(t); }
         // (A column of the rows gone over that is calculated: what it goes over in turn.)
         void Column(TableData t, string name)
@@ -4064,7 +4065,12 @@ public sealed partial class Workbook
                 case CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg table, ..] } arg } c when _tables.TryGetValue(table.Name, out var over):
                     // (Kept to some of its sources by the condition: the rows of those.)
                     if (KeptSources(over, c.Where) is { Count: > 0 } kept) foreach (var one in kept) Table(one);
-                    else Table(over);
+                    else
+                    {
+                        Table(over);
+                        // (It says which sources, in a way not followed: `元 = this.元`, an aggregate within.)
+                        if (c.Where != null && SaysSource(over, c.Where)) unfollowed.Add(over);
+                    }
                     if (arg.Segs is [_, NameSeg counted, ..]) Column(over, counted.Name);
                     if (c.Where != null) foreach (var name in Names(c.Where)) Column(over, name);
                     foreach (var a in c.Args) foreach (var name in Names(a)) Column(over, name);
@@ -4075,12 +4081,39 @@ public sealed partial class Workbook
         }
         Of(f.Root, under);
         var gone = new List<TableData>();
+        // (A table of several some of whose sources have no files, gone over by what is not told to keep to those that
+        // have: of the others it says nothing, as a claim of two tables one of which is not there. It was a ✓ whatever
+        // way the condition had of keeping to sources that it could not be followed by (`this.`, an aggregate within):
+        // what cannot be followed is `✓?`, not a plain ✓. Code review of 2026-12-21, 9; the brief's 4-1.)
+        bool some = false;
         foreach (var t in read)
         {
             var theirs = new List<string>();
-            if (!NoFiles(t, theirs, 0)) continue;
-            gone.Add(t);
+            if (NoFiles(t, theirs, 0))
+            {
+                gone.Add(t);
+                lacking.AddRange(theirs);
+                continue;
+            }
+            // (Of all its sources, with nothing said of which: what it says holds of the rows there are, a ✓ as ever.
+            // Kept to some, by a `where` of its own or of the aggregate, in a way not followed: `✓?`.)
+            var among = unfollowed.Contains(t) ? t
+                : t.Decl.SourceTable is { } made && _tables.TryGetValue(made, out var whole) && t.Decl.Where?.Root is { } own && KeptSources(whole, own) == null && SaysSource(whole, own) ? whole
+                : null;
+            if (among == null) continue;
+            foreach (var part in among.Decl.Parts.Where(p => !p.IsFile))
+                if (_tables.TryGetValue(part.Source, out var lacked) && !ReferenceEquals(lacked, among) && NoFiles(lacked, theirs, 1))
+                {
+                    some = true;
+                    if (!gone.Contains(lacked)) gone.Add(lacked);
+                }
             lacking.AddRange(theirs);
+        }
+        if (some)
+        {
+            if (!partly) return null;
+            var missing = lacking.Distinct().ToList();
+            return $"it is of {Quoted(read.Select(t => t.Name).Distinct())}, and this folder holds no file of {Quoted(missing)} {MayNotBe(missing)}: of {Quoted(gone.Select(t => t.Name).Distinct())} it goes over no rows, and of that it says nothing of this case";
         }
         if (gone.Count == 0 || partly == (gone.Count == read.Count)) return null;
         var files = lacking.Distinct().ToList();
@@ -4095,7 +4128,26 @@ public sealed partial class Workbook
     // `元 = "helm"`): `=`, `!=`, `in (…)` and `not in (…)` (read as `=` with `or`, and `not`), `and`, `or`. Their
     // tables; null: it may keep any (it says nothing of the source, or what it says is not told so). Only the first
     // kind of these was told once, `元 = "helm"` alone or with `and`; `元 != "robot"`, `元 in ("helm")` kept to the
-    // source that was not there were a ✓. Code review of 2026-12-21, 9.
+    // source that was not there were a ✓. Code review of 2026-12-21, 9. (The method is below SaysSource.)
+    //
+    // Whether a condition says anything of the source of the rows of a table of several: `source()`, or a column that is
+    // it, anywhere in it.
+    bool SaysSource(TableData t, Expr where)
+    {
+        bool Of(Expr? e) => e switch
+        {
+            CallExpr { Name: "source", IsAggregate: false } => true,
+            PathExpr p => p.Segs.OfType<NameSeg>().Any(s => t.Lookup(s.Name)?.Decl?.Formula?.Root is CallExpr { Name: "source", IsAggregate: false }),
+            UnaryExpr u => Of(u.Operand),
+            MemberExpr m => Of(m.Of),
+            BinaryExpr b => Of(b.Left) || Of(b.Right),
+            CallExpr c => c.Args.Any(Of) || Of(c.Arg) || Of(c.Where),
+            _ => false,
+        };
+        return t.Decl.Parts.Count > 0 && Of(where);
+    }
+
+    // (The sources a condition keeps: see above.)
     List<TableData>? KeptSources(TableData t, Expr? where)
     {
         if (where == null || t.Decl.Parts.Count == 0) return null;

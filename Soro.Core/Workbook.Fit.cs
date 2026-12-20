@@ -314,6 +314,27 @@ public sealed partial class Workbook
         return said.ToString();
     }
 
+    // Whether the rows of a table, which are, or the order they are in, read a fit: its `where` or its `sort`, by what
+    // it names, and the formulas of its columns that names, in turn.
+    static bool ShapeReads(TableData t, string fit)
+    {
+        var todo = new Stack<Expr>();
+        if (t.Decl.Where?.Root is { } where) todo.Push(where);
+        foreach (var (name, _) in t.Decl.Sort)
+        {
+            if (name == fit) return true;
+            if (t.Lookup(name)?.Decl?.Formula?.Root is { } sorted) todo.Push(sorted);
+        }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (todo.Count > 0 && seen.Count < 256)
+            foreach (var name in Names(todo.Pop()))
+            {
+                if (name == fit) return true;
+                if (seen.Add(name) && t.Lookup(name)?.Decl?.Formula?.Root is { } formula) todo.Push(formula);
+            }
+        return false;
+    }
+
     // What a fit comes to, made now: every row of its table gone through once.
     Fit MakeFit(FitDecl d)
     {
@@ -334,6 +355,11 @@ public sealed partial class Workbook
             return none with { Wrong = (ErrorValue)UnmadeSaid(t) };
         }
         Note(t.Rows);
+        // (Its table puts its rows in order, or keeps them, by what reads the fit (`sort 残差 desc`, `col 残差 = 周期二乗 -
+        // 直線.at(L)`): a ring, whatever is made first. The book opened anew met it while the table was made (above); the
+        // book made from the one before, which had the table made, made the fit of it, and said otherwise (it had no rows,
+        // SR308). Told by what the book says, the same either way. Random edits, number 590.)
+        if (ShapeReads(t, d.Name)) return none with { Wrong = (ErrorValue)UnmadeSaid(t) };
         var by = new List<Column>();
         foreach (var name in d.By)
         {

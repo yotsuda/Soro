@@ -34,7 +34,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   (`!=`, `in`, `not in`, `or`, a column of the condition) and of a table, a pivot or a subset whose own `where` keeps
   it so. `gap usual` is of the times there are: a time that failed is its own mistake, not every row's, and a gap back
   in time is not counted. `stdev` and `var` of large numbers that change a little are of the changes. The weights of a
-  `fit` are put to a mean of 1 (its `xAtError` was otherwise of the scale they were written in).
+  `fit` are put to a mean of 1 (its `xAtError` was otherwise of the scale they were written in). A claim kept to some
+  sources in a way that cannot be followed (`元 = first(…).内容`), where one of them is not there, is `✓?`. A fit
+  whose table is put in order or kept by what reads the fit is a ring (SR215) however the book was made.
 - `[cli]` `soro check` tells apart books whose names differ only in capitals where the system does (Linux, macOS).
   `soro query --rows N`; after `--`, all is the command's own (a question that begins with `--`).
 - `[lsp]` The language server says it counts places in UTF-16 (`positionEncoding`), and ends with 1 when told to end without `shutdown`.

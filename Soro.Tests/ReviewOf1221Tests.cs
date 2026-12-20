@@ -149,11 +149,17 @@ public class ReviewOf1221Tests
             + "check \"表\" count(甲) = 0\n"
             + "check \"ピボット\" sum(乙.件数) = 0\n"
             + "check \"subset\" count(部分) = 0\n"
-            + "check \"ある\" count(全体 where 元 = \"svc\") = 2\n", dir);
+            + "check \"ある\" count(全体 where 元 = \"svc\") = 2\n"
+            + "check \"辿れない\" count(全体 where 元 = first(svc where 内容 = \"nothing\").内容 ?? \"app\") = 0\n"
+            + "check \"全部\" count(全体 where 内容 has \"x\") = 0\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         foreach (var label in new[] { "ne", "in", "or", "表", "ピボット", "subset" })
             Assert.Equal((label, Telling.Nothing), (label, wb.Checks.Single(c => c.Decl.Label == label).Tells));
         Assert.Equal(Telling.All, wb.Checks.Single(c => c.Decl.Label == "ある").Tells);
+        // (Kept to some sources in a way not followed, an aggregate within, where one of them is not there: `✓?`, not a
+        // plain ✓. Of all of them, with nothing said of which, a ✓ as ever: it holds of the rows there are. §11.292 E.)
+        Assert.Equal(Telling.All, wb.Checks.Single(c => c.Decl.Label == "全部").Tells);
+        Assert.Equal(Telling.Less, wb.Checks.Single(c => c.Decl.Label == "辿れない").Tells);
     }
 
     // 11. How often the rows are written (`gap usual`) is of the times there are: one row whose time failed made every
