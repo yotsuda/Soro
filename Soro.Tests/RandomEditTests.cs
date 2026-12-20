@@ -28,12 +28,29 @@ public class RandomEditTests
         from how in new[] { "open", "disk", "outline" }
         select new object[] { sample, how };
 
+    // (SORO_FUZZ_SHARD=3/8: the third of eight shares of the runs, each book and way and number of a run one, every eighth
+    // of them, for shares run side by side, each in a process of its own: tools/Run-RandomEdits.ps1. One process went over
+    // them one after another, and 468 runs took 35 minutes with a core or two of 24 at work. Shared by the book and the
+    // way alone, the three of the book of many rows were three shares of nine minutes beside five of two: by the run too,
+    // its runs are spread over them all.)
+    static (int Which, int Of)? Share =>
+        Environment.GetEnvironmentVariable("SORO_FUZZ_SHARD") is { } said && said.Split('/') is [var a, var b]
+            && int.TryParse(a, out int which) && int.TryParse(b, out int of) && of > 0 && which >= 1 && which <= of ? (which, of) : null;
+
+    static bool Mine(string sample, string how, int run)
+    {
+        if (Share is not var (which, of)) return true;
+        int at = Books().TakeWhile(b => !((string)b[0] == sample && (string)b[1] == how)).Count();
+        return (at * Runs + run - From) % of == which - 1;
+    }
+
     [Theory]
     [MemberData(nameof(Books))]
     public void Edits_at_random_give_the_book_opened_anew(string sample, string how)
     {
         for (int run = From; run < From + Runs; run++)
         {
+            if (!Mine(sample, how, run)) continue;
             // (SORO_FUZZ_ONLY=2,5,10: those steps alone, as a run that failed names them, to look at it again.)
             var steps = Environment.GetEnvironmentVariable("SORO_FUZZ_ONLY") is { Length: > 0 } only ? [.. only.Split(',').Select(int.Parse)] : Enumerable.Range(0, Steps).ToList();
             Told($"{Path.GetFileName(sample)} {how} run {run}: begun");

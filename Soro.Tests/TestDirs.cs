@@ -1,19 +1,42 @@
 namespace Soro.Tests;
 
 /// <summary>
-/// Folders for the tests' files, all under one place in %TEMP%. What the run before left there is
-/// removed when a run starts: the tests leave nothing behind that the next run does not clear.
-/// (Each test once made a folder of its own in %TEMP% and left it: over a thousand in a day.)
+/// Folders for the tests' files, all under one place in %TEMP%, a folder of each run (each test process) there. What
+/// runs that have ended left is removed when a run starts: the tests leave nothing behind that the next run does not
+/// clear. (Each test once made a folder of its own in %TEMP% and left it: over a thousand in a day.)
+/// (A run once cleared the whole place, and two runs at once cleared each other's files and failed where nothing was
+/// wrong: random edits could not be run side by side. Each run's own folder, named by its process and when it began, and
+/// only those of processes no longer running cleared.)
 /// </summary>
 static class TestDirs
 {
-    static readonly string Root = Path.Combine(Path.GetTempPath(), "soro-tests");
+    static readonly string Place = Path.Combine(Path.GetTempPath(), "soro-tests");
+    static readonly string Root = Path.Combine(Place, $"{Environment.ProcessId}-{System.Diagnostics.Process.GetCurrentProcess().StartTime.Ticks}");
 
     static TestDirs()
     {
-        try { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
-        catch (IOException) { /* another run holds a file there: it is cleared the next time */ }
-        catch (UnauthorizedAccessException) { }
+        if (!Directory.Exists(Place)) return;
+        foreach (var dir in Directory.GetDirectories(Place))
+        {
+            if (Running(Path.GetFileName(dir))) continue;
+            try { Directory.Delete(dir, true); }
+            catch (IOException) { /* a file there is held: it is cleared the next time */ }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    // Whether the run a folder is of is running still: its process, begun when the name says. (A folder of another
+    // name, of the runs before there were such names, is no run's.)
+    static bool Running(string name)
+    {
+        var parts = name.Split('-');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int pid) || !long.TryParse(parts[1], out long began)) return false;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return process.StartTime.Ticks == began;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
 
     // What the tests make of their files is kept apart from what a server keeps (see MadeFiles), and cleared with them.

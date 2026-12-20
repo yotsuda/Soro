@@ -36,8 +36,11 @@
     **手元は .NET 10・Windows・日本時間、CI は .NET 11（`RollForward=LatestMajor` とランナーのイメージ）・3 つの OS・UTC**:
     手元で全部通っても CI で落ちうる。数を double から decimal に戻すときは `Workbook.OfDouble`（`(decimal)d` を書かない）。
     ファイルの共有（`FileShare`）は Linux・macOS では `None` だけが排他。
-    **テストを 2 つ同時に走らせない**（ランダム編集の裏で別の `dotnet test` を回すと、Debug と Release でも一時フォルダ
-    `%TEMP%\soro-tests` を消し合い、偽の食い違いが出る: 2026-12-16 に 1 件出した）。
+    テストの一時フォルダはプロセスごと（`%TEMP%\soro-tests\<pid>-<起動時刻>`、終わったプロセスのものだけ消す: 2026-12-21）。
+    前は 1 つのフォルダを消し合い、2 つ同時に走らせると偽の食い違いが出た（2026-12-16）。ただし同じ構成のビルドの最中に
+    別のテストを走らせない（`dotnet test` がビルドする: 同じ bin を書き換える）。
+    **ランダム編集は `tools/Run-RandomEdits.ps1 -From N`**（1 度ビルドし、8 つのプロセスに（本 × 持ち方 × 回）を分けて同時に。
+    6 回 × 24 手・468 回が 32 分 → 7 分。ピークのメモリは 8 つで 4 GB ほど）。
     **コミットの前の全テストは Release でも回す**（`dotnet test Soro.Tests -c Release`。CI と同じ）。Debug のテストは名前の見張り
     （`NamesAgainstRows`）が誤りと言った式を行でも計算し直すので、増分の記録の漏れが隠れる: 2026-12-17 に CI だけ赤になった（DESIGN §11.274）。
 
@@ -830,7 +833,8 @@
   - Lab の `trials/README.md` に r92 の行を足した（Lab の commit はしていない）。
   - **コミットは `507b3fe`**（push していない）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に新しい答え・手引きが見える。
   - **次の候補**: 新しい試用（r93）で、条件だけの列を `subset` に書くか、`all(… any(… by 元))` が断られずに通るか、VS Code を開いた文が正しく伝わるか（実物の `code` の終わり方を初めて見る）。
-  - **続けて（同じセッション、利用者:「提案 2 が繰り返し提案されるのはなぜだろうか」→ 訳と勧め →「良い」。DESIGN §11.353 の 4・5）**: (4) **黙って誤る不具合**: 別の subset の表の行の上（`all(単独, any(失敗 by 元))`）で、元の表から受け継いだ見せない列の写し（`ColumnKind.Linked`、宣言なし）を真偽の列と読み、失敗の無いファイルがあっても true だった → `Workbook.OfSubset` が写しをたどる（`Valued`、SR207、`GridEditor.Unhide`）。(5) **全称の条件が尋ねる行を 1 つのキー `by K` でだけ読むとき、外れをキーの単位で言う**（「not so of 1 元 of 15 (3 rows); the first, 元 "b.log", at …」。`Failing` → `ByKey`・`ByKeySaid`）。文法は変えていない。手引き `tasks` の全称の行に 1 句。`NinetySecondTimeTests` は 4 件。全テスト 2,332 件が Debug と Release で通り、**ランダム編集 558〜563（468 回、32 分）は全部一致。次は 564 から**。
+  - **続けて（同じセッション、利用者:「提案 2 が繰り返し提案されるのはなぜだろうか」→ 訳と勧め →「良い」。DESIGN §11.353 の 4・5）**: (4) **黙って誤る不具合**: 別の subset の表の行の上（`all(単独, any(失敗 by 元))`）で、元の表から受け継いだ見せない列の写し（`ColumnKind.Linked`、宣言なし）を真偽の列と読み、失敗の無いファイルがあっても true だった → `Workbook.OfSubset` が写しをたどる（`Valued`、SR207、`GridEditor.Unhide`）。(5) **全称の条件が尋ねる行を 1 つのキー `by K` でだけ読むとき、外れをキーの単位で言う**（「not so of 1 元 of 15 (3 rows); the first, 元 "b.log", at …」。`Failing` → `ByKey`・`ByKeySaid`）。文法は変えていない。手引き `tasks` の全称の行に 1 句。`NinetySecondTimeTests` は 4 件。全テスト 2,332 件が Debug と Release で通り、**ランダム編集 558〜563（468 回、32 分）は全部一致**。
+  - **続けて: ランダム編集を並べて回す（利用者:「もっと短い時間で回せると良い」→「良い」）**。1 本のプロセスで 24 コアの 1〜2 しか使っていなかった。`TestDirs` をプロセスごとのフォルダに、`RandomEditTests` に `SORO_FUZZ_SHARD=k/N`（本 × 持ち方 × 回の組を分ける: 本と持ち方だけで分けると many rows の 3 つが 9 分、ほかが 2 分だった）、`tools/Run-RandomEdits.ps1`。564〜569（本と持ち方で分けた版、12 分）は全部一致、**570〜575（回まで分けた版、6 分 45 秒）で 573 番の 4 件が食い違った**: `incident.soro`・`timeline.soro`・`reading.soro`・`case-0412.soro` の "open"。**直す前の版（`daca0be`、別の作業ツリー）でも同じ 4 件が落ちる: 前からのもの**。見立て: エディタで開いたままの CSV が区切りをタブに変えられ（手順 0）、行が抜かれた後、増分の本はコンマで読み続け（「line 2 has 4 fields, but there are 1 columns」）、開き直した本はタブと読む。**再現**: `SORO_FUZZ=1 SORO_FUZZ_STEPS=24 SORO_FUZZ_FROM=573 SORO_FUZZ_ONLY=0,4,7,13,14,16`（incident の場合）。**次は 576 から**。`TestDirs` を変えた後の全テスト（Debug）は 2,332 件のうち `IncrementalBookTests.What_a_version_given_up_made_to_the_end_is_taken_by_the_next` の 1 件だけが落ち、単独では 3 回とも通った（取り消しを 2・4・8… ms で投げる時間のテスト: 負荷で揺れる）。
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
   1. 始めに CI（`gh run list --limit 5`）と、未 push の 4 つのコミットを確かめる。
