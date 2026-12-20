@@ -80,6 +80,24 @@ public class AroundMomentsTests
         }
     }
 
+    // (Counted on each row, 8,000 rows took some 17 seconds, rows times rows; once for all, well under one.)
+    [Fact]
+    public void Moments_of_the_rows_of_a_table_over_many_rows_are_counted_at_once()
+    {
+        var dir = TestDirs.New();
+        var log = new StringBuilder();
+        var start = new DateTime(2027, 1, 1);
+        for (int i = 0; i < 8000; i++) log.Append($"[{start.AddSeconds(i * 7):yyyy-MM-dd HH:mm:ss}] {(i % 97 == 0 ? "crash" : i % 3 == 0 ? "fail" : "ok")} {i}\n");
+        File.WriteAllText(Path.Combine(dir, "app.log"), log.ToString(), new UTF8Encoding(false));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook(Table + "  col 近く = count(where 内容 starts \"fail\" around 落ち within 1min)\n", dir);
+        string answer = Answer(wb, "max(全体.近く)");
+        clock.Stop();
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.NotEqual("0", answer);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed}");
+    }
+
     [Fact]
     public void What_is_wrong_with_several_moments_is_said()
     {
