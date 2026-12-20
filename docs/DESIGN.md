@@ -12390,14 +12390,14 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **確かめたこと**: `AroundMomentsTests` に 1 件（1 度だけ数えた列と、尋ねる行を読ませて行ごとに数えた列が同じ数、尋ねる行を読む `around` の並び、subset の条件を変えて開き直した本と同じ）。全テストとランダム編集は HANDOFF。
 
-### 11.353 subset の表自身の行でも、集計の頭の subset の名前は行の集まり。`has any` の語の数は `top` の前の全部、「VS Code で開いた」は `code` の終わり方を言う（92 回目の試用、2026-12-20）
+### 11.353 subset の表の行でも、集計の頭の subset の名前は行の集まり。全称の外れをキーの単位で、`has any` の語の数は `top` の前の全部、「VS Code で開いた」は `code` の終わり方を言う（92 回目の試用、2026-12-20）
 
 Soro-Lab の `trials/r92_20261220`（OneDrive の setup ログ 45 本、16,058 行。以前の本を見ない回。§11.349 の `subset` の後の MCP サーバーで、`subset` を手引きから 5 つ書いた）。利用者（41 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r92 は断り 2（同じ道に以前の本、SR216）、問い 14、ページの check 1 つ ✓。**`flag` の提案は止んだ**（§11.349 の見立てどおり）。**足した語・消した語は無い**。提案を r92 の本の写しと実物のログで試してから決めた。
 
 | 提案 | 決めたこと |
 |---|---|
 | 1 `any(設定コピー失敗 by 元)` の subset の名前が SR216「true or false on every row, and count(X) counts them all」で断られた | **不具合だった**: 下の 1。`any`・`all`・`first`・`last`・`count` の頭の subset の名前は、どこでも行の集まり（§11.349 の決まりのまま） |
-| 2 ファイル（キー）を単位にした全称 `all(T by 元, …)`・`each 元 of T` | しない（5 回目。§11.347 の形 `all(T where A, any(T where B by 元))` で書け、r92 もそれで通した）。集計の中の `by` は「尋ねる行と同じ値の行」で、余白の `all(… by)` に「群ごと」の意味を与えると `by` が 2 つの意味になる。外れたときの最初の行の場所（`StandaloneUpdate_….log:22`）がそのファイルを言う |
+| 2 ファイル（キー）を単位にした全称 `all(T by 元, …)`・`each 元 of T` | 文法は変えない（5 回目。§11.347 の形 `all(T where A, any(T where B by 元))` で書け、r92 もそれで通した。集計の括弧の中の `by` は「尋ねる行と同じ値の行」で、そこに「群ごと」の意味を与えると同じ場所で 2 つの意味になる）。**ただし外れたときはキーの単位で言う**: 下の 5（利用者に繰り返す訳を見せて決めた） |
 | 3 `by 接続 of 最初の取得失敗` | しない（§11.346・§11.347 のまま: `and 接続 = 印.接続` が書き方で、尋ねる行の無い所の `by` は SR212 がそれを言う） |
 | 4 判定だけの真偽の列 `col BITSの直後 = prev(…) has "…"` が全部の表に並ぶ | 文法は今のまま: **その列は条件なので `subset`**（`subset BITSの直後 where prev(内容 by 元) has "using BITS"`、`count(Chk失敗 where BITSの直後)`。r92 の本で同じ 96.3%）。手引き `tasks` の subset の項に 1 文。見せる真偽の列（`col 合格 = 点 >= 60`）は正しい書き方なので所見は出さない（出すぎる） |
 | 5 問いの答えの「each word of `has any`」が `top 8` の後の 8 行の数だった | **入れた**: 下の 2 |
@@ -12410,7 +12410,14 @@ Soro-Lab の `trials/r92_20261220`（OneDrive の setup ログ 45 本、16,058 �
 
 **3（VS Code で開く）**: `BookTools.Open` は `code --reuse-window 本` を起こせた時点で「Opened in VS Code: do not open it yourself.」と返し、終わり方を見ていなかった。r92 はそれを利用者に「開いてあります」と伝え、開いていなかった（なぜ開かなかったかは確かめられていない）。道具が言い切ると、使う側は確かめずに伝える。いまは `code` の終わりを 5 秒まで待ち、終わり方を言う: 0 で標準エラーが空なら「Handed to VS Code to open (`code` ended without an error)」（窓が出たかはここからは見えない）、0 で標準エラーがあれば「Handed to VS Code to open, and `code` said: …. If the user does not see it, `code "…"`」、0 でなければ・起こせなければ「VS Code did not open it (`code` ended with 3: …): to open it, `code "…"`」、5 秒で終わらなければ「Asked VS Code to open it (… whether it did is not known)」。手引き `GUIDE_FOR_LLM` の 1 文も「handed to VS Code to open … the answer says how that went」に。テストのために `Open(path, command)` が命令を引数で取る（共有の `OpenInCode` に触らない）。
 
-**答えが変わる本**: 無い（1 は前は断られた式が通る）。
+**4（不具合、提案 2 を吟味する途中で見つけた: subset の別の subset の行の上で黙って誤る）**: `subset 単独` は元の表 logs の見せない列 `失敗` も持つ。それは logs の列への写し（`ColumnKind.Linked`）で、自分の宣言を持たない。subset の列かを見る `Valued` は宣言だけを見ていたので、単独の行の上の `count(失敗 by 元)` は写しを真偽の列と読み、同じファイルの行を真も偽も全部数えた（2・3・1）。`all(単独, any(失敗 by 元))` は失敗の無いファイルがあっても **true**、何も言わなかった（1 の前読みも同じ判定なので断りもしない）。`Workbook.OfSubset` が写しをたどって元の列の宣言を見る（`Valued`、SR207 の判定、プレビューの「見せる」の断り `GridEditor.Unhide`）。r92 の本の結論は、実物で 15 ファイル中 15 に失敗があり、本当に成り立っていた。
 
-**確かめたこと**: `NinetySecondTimeTests` 3 件（1 は直す前の版で落ちることを見た）。r92 の本の写しと実物のログで CLI（`all(logs where 単独更新, any(設定コピー失敗 by 元))` ほか 4 つの形、`subset BITSの直後` で 96.3%、`has any … top 3` の数）。全テストは HANDOFF。
+**5（全称の外れをキーの単位で言う）**: 利用者の問い「提案 2 が繰り返し提案されるのはなぜだろうか」に、訳を 4 つ示した: (1) 言いたいのはファイルの全称で、書くのは行の全称（言い換えが毎回要る）。(2) **外れたときの答えが行の単位**（「not so of 3 rows」: 知りたいのはどのファイルか）。(3) `by` は問い・ピボットでは「群ごと」、集計の括弧の中では「尋ねる行と同じ値の行」と、置き場所で 2 つの意味をもう持つ。提案の形はちょうど括弧の中に「群ごと」を置くので、断る判断は正しいが、提案が出る根はここにある。(4) 勧めた形が subset の名前で短く書くと壊れていた（1 と 4）。勧め「文法は変えず、外れをキーの単位で言う」に利用者が「良い」。
+- **決まり**: 全称 `all(T where A, C)`（読みは `count(T where A and not (C)) = 0`）の C が、尋ねる行を 1 つのキー `by K` でだけ読むとき（C は集計とその組み合わせ・字だけで、どの集計も `by K` が同じ 1 つ、`this.` を言わず、`after`・`before`・`during`・`around`・`at` の時点は行に依らない。K は T の値の列）、外れは「not so of 1 元 of 15 (3 rows); the first, 元 "b.log", at …」。ほかは今までどおり行の単位。
+- **確かめるのは今までどおり行ごと**: `by` の集計は群ごとに 1 度だけ数える（`OfGroup`、§11.118）ので、行ごとの費用は引くだけ。キーごとに 1 回にする作りは足していない。
+- 作り: `Workbook.Eval.cs` の `Failing` → `ByKey`・`ByKeySaid`（`countDistinct(T.K where …)` を 2 つと、最初の外れた行の K）。手引き `tasks` の表の行に「not so, it says of files: `not so of 2 元 of 15`」。
+
+**答えが変わる本**: subset の表の行の上で、元の表の subset の名前を集計の頭に書いた式（4: 前は全部の行を数えた）。外れた全称の文（5）。1 は前は断られた式が通るだけ。
+
+**確かめたこと**: `NinetySecondTimeTests` 4 件（1 は直す前の版で落ちることを見た）。r92 の本の写しと実物のログで CLI（`all(logs where 単独更新, any(設定コピー失敗 by 元))` ほか 4 つの形、`subset BITSの直後` で 96.3%、`has any … top 3` の数）。全テストは HANDOFF。
 

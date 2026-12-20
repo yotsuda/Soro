@@ -35,9 +35,36 @@ public class NinetySecondTimeTests
         Assert.DoesNotContain(book.Diagnostics, d => d.Code == "SR216");
         Assert.Matches(@"a\.log\s+1", book.Query("logs show 元, n"));
         Assert.Matches(@"c\.log\s+0", book.Query("logs show 元, n"));
+        // (On a row of another subset of the table, which has the hidden column too, linked to logs': its rows all the same.
+        // `count(失敗 by 元)` there counted every row of the file, true and false alike, and a file with no failure held.)
+        var lacking = new Workbook(Lines.Replace("\"b.log\", \"StandaloneUpdate\", \"Failed to copy 0x80070005\"", "\"b.log\", \"StandaloneUpdate\", \"done\""), TestDirs.New());
+        Assert.EndsWith("=> false", lacking.Query("all(単独, any(失敗 by 元))"));
+        Assert.EndsWith("=> false", lacking.Query("all(logs where 単独, any(失敗 by 元))"));
+        Assert.Matches(@"b\.log\s+false\s+0", lacking.Query("単独 show 元, a = any(失敗 by 元), n = count(失敗 by 元)"));
+        Assert.Matches(@"a\.log\s+true\s+1", lacking.Query("単独 show 元, a = any(失敗 by 元), n = count(失敗 by 元)"));
         // (Of each group of a pivot of the table, still refused: there it is all of them, not the group's.)
         var pivot = new Workbook(Lines + "\npivot p from logs\n  rows 元\n  col k = count(失敗)\n", TestDirs.New());
         Assert.Contains(pivot.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where 失敗)"));
+    }
+
+    // r92 (and r85, r89, r90): "every file of the kind has a failure" was written of the rows of the kind, as the guide
+    // has it, and wished for of the files: what did not hold was said of rows ("not so of 3 rows"). Of a condition that
+    // reads the row only by one key, it is said of that key.
+    [Fact]
+    public void An_all_whose_condition_reads_the_row_by_one_key_says_how_many_of_the_key_it_does_not_hold_for()
+    {
+        string lacking = Lines.Replace("\"b.log\", \"StandaloneUpdate\", \"Failed to copy 0x80070005\"", "\"b.log\", \"StandaloneUpdate\", \"done\"");
+        string Said(string claim)
+        {
+            var wb = new Workbook(lacking + "\ncheck " + claim + "\n", TestDirs.New());
+            return wb.Diagnostics.Single(d => d.Code == "SR401").Message;
+        }
+        Assert.Contains("not so of 1 元 of 2 (2 rows); the first, 元 \"b.log\", row ", Said("all(単独, any(失敗 by 元))"));
+        Assert.Contains("not so of 1 元 of 2 (2 rows); the first, 元 \"b.log\", row ", Said("all(logs where 種類 = \"StandaloneUpdate\", any(logs where 内容 has \"Failed\" by 元))"));
+        Assert.Contains("not so of 1 元 of 3 (2 rows); the first, 元 \"b.log\"", Said("all(logs, count(失敗 by 元) = 1 or any(logs where 内容 has \"0xC0250078\" by 元))"));
+        // (A condition that reads the row otherwise, or by no key: of rows, as before.)
+        Assert.Contains("not so of 3 rows, the first row ", Said("all(単独, 内容 has \"Failed\")"));
+        Assert.Contains("not so of 5 rows, the first row ", Said("all(logs where 元 != \"a.log\", any(失敗 by 元) or 内容 = \"x\")"));
     }
 
     // r92: under `top 8`, "0x80070005" 0 was the count of the eight shown, and was read as a word `has` had missed, where

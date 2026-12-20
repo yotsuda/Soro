@@ -812,8 +812,13 @@ public static partial class GridEditor
         if (columnName.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal))
             return GridChange.Refuse($"'{columnName}' is what '{t.Name}' is sorted by, worked out for the `sort` line and not shown: to show it, write it as a column, `col NAME = {columnName[Syntax.BookParser.SortedBy.Length..]}`, and sort by that name.");
         // (Whether a row is one of a subset's: a name of rows, which is no column to show. DESIGN.md §11.349.)
-        if (column.Decl is { Subset: true })
-            return GridChange.Refuse($"'{columnName}' is a subset, the rows of '{t.Name}' its condition keeps, and not a column to show: to see true and false on each row, a column of the same condition, `col NAME = {column.Decl.Formula?.Text.Trim()}`; its rows, `{columnName} show …` in a question.");
+        // (Of a table made from the subset's, its copy of it too, which has no declaration of its own. Soro-Lab r92.)
+        if (Workbook.OfSubset(column))
+        {
+            var declared = column;
+            while (declared.Decl == null && declared.LinkedTo is { } to) declared = to;
+            return GridChange.Refuse($"'{columnName}' is a subset, the rows its condition keeps, and not a column to show: to see true and false on each row, a column of the same condition, `col NAME = {declared.Decl?.Formula?.Text.Trim()}`; its rows, `{columnName} show …` in a question.");
+        }
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var shownAgain = new List<LineEdit>();
         // (A column of `hidden col`: the word taken off its line, and named in the `show` too where there is one.)

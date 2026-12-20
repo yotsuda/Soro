@@ -839,7 +839,7 @@ public sealed partial class Workbook
                 if (on != null) { v = Read(named, on.Row, qualified); continue; }
                 // (A subset of this table, `一時失敗.時刻` on a row of logs: the column of all its rows, as anywhere, which
                 // is no value of a row. Told to give the subset another name, it was not told what the name is. §11.349.)
-                if (found.Table!.Find(head)?.Decl?.Subset == true)
+                if (OfSubset(found.Table!.Find(head)))
                     return Err("SR207", $"'{head}.{seg.Name}' is a whole column of the rows of the subset '{head}': of all of them, min({head}.{seg.Name}), max({head}.{seg.Name}), countDistinct({head}.{seg.Name}); of one, first({head}).{seg.Name}, last({head}).{seg.Name}"
                         + (found.Table.Find(seg.Name) != null ? $"; of this row, `{seg.Name}`" : ""));
                 return Err("SR209", $"'{head}' is read here as the column '{head}' of '{found.Table!.Name}', {Kind(before)}, not as the table '{head}': on a row, a name is a column of the row before it is a table. "
@@ -3810,7 +3810,58 @@ public sealed partial class Workbook
         if (f.Root is not BinaryExpr { Op: "=", Left: CallExpr { Name: "count" } count, Right: NumberLit { Value: 0 } } all || count.Start != all.Start || count.End != all.End) return null;
         var ctx = new Ctx(null, 0, null, f, null);
         if (Eval(count, ctx) is not NumberValue { N: > 0 and var n }) return null;
-        return $"not so of {n:0} {(n == 1 ? "row" : "rows")}{(FirstCounted(count, ctx) is { } first ? ", the first " + first : "")}";
+        string rowsSaid = $"{n:#,0} {(n == 1 ? "row" : "rows")}";
+        string? firstSaid = FirstCounted(count, ctx);
+        if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is { } byKey) return byKey;
+        return $"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}";
+    }
+
+    // Of `all(T where A, C)` whose condition reads the row it is asked of only by one key, `by K` (`any(失敗 by 元)`: every
+    // row of a file holds it or none does): what does not hold is of so many K, not of so many rows, and is said so, with
+    // the first of them. "Not so of 3 rows, the first at …" was said of a file with no failure, where every file was meant,
+    // and a session wrote twice in five trials that it wanted the claim of each file (Soro-Lab r85 … r92, DESIGN.md
+    // §11.353). The table, the key, and A (null: every row). Null: the condition reads the row otherwise, or no key.
+    (TableData Table, Column Key, Expr? Kept)? ByKey(CallExpr count)
+    {
+        if (count is not { Arg: PathExpr { Segs: [NameSeg named] }, Where: { } where, By.Count: 0 } || !_tables.TryGetValue(named.Name, out var table)) return null;
+        var (kept, fails) = where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } both ? (both.Left, not) : (null, where as UnaryExpr);
+        if (fails is not { Op: "not", Grouped: true, Operand: var condition }) return null;
+        string? key = null;
+        bool OfTheKey(Expr e)
+        {
+            switch (e)
+            {
+                case NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit: return true;
+                case UnaryExpr u: return OfTheKey(u.Operand);
+                case BinaryExpr b: return OfTheKey(b.Left) && OfTheKey(b.Right);
+                case CallExpr { IsAggregate: true, IsWindow: false, By: [var by] } c when !ReadsAsking(c) && (c.Where == null || !SaysThis(c.Where)):
+                    if (key != null && key != by) return false;
+                    key = by;
+                    // (A time said of the row asked, `after 開始`, reads it without `this.`: only times the same for every row.)
+                    return c.Where == null || TimesSame(c.Where);
+                default: return false;
+            }
+        }
+        bool TimesSame(Expr e) => e switch
+        {
+            CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" } t => t.Args.All(SameForEveryRow),
+            CallExpr { IsAggregate: true } => true,
+            CallExpr c => c.Args.All(TimesSame),
+            UnaryExpr u => TimesSame(u.Operand),
+            BinaryExpr b => TimesSame(b.Left) && TimesSame(b.Right),
+            _ => true,
+        };
+        if (!OfTheKey(condition) || key == null || !Valued(table.Find(key)) || table.Find(key) is not { } column) return null;
+        return (table, column, kept);
+    }
+
+    string? ByKeySaid(CallExpr count, TableData table, Column key, Expr? kept, string rowsSaid, string? firstSaid, Ctx ctx)
+    {
+        CallExpr Distinct(Expr? where) => new("countDistinct", true, [], new PathExpr([new NameSeg(table.Name), new NameSeg(key.Name)], 0, 0), where, [], null, count.Start, count.End);
+        if (Eval(Distinct(count.Where), ctx) is not NumberValue { N: > 0 and var failing } || Eval(Distinct(kept), ctx) is not NumberValue { N: var all }) return null;
+        string which = Eval(new CallExpr("first", true, [], count.Arg, count.Where, [], null, count.Start, count.End), ctx) is RowValue row
+            && GetCell(Of(row), row.Row, key) is { } held and not ErrorValue ? $" {key.Name} {(held is TextValue { S: var s } ? Lexer.Literal(s) : Format(held))}," : "";
+        return $"not so of {failing:#,0} {key.Name} of {all:#,0} ({rowsSaid}){(firstSaid != null ? $"; the first,{which} {firstSaid}" : "")}";
     }
 
     // A claim that nothing is so after (before) a row which is itself the last (first) of those very rows: `count(robot
@@ -6309,5 +6360,15 @@ public sealed partial class Workbook
     // the name stands for rows, an aggregate's table (`count(失敗)`, `last(失敗).元`) or a table's column (`失敗.時刻`), it
     // is the subset's rows, in a row of the table as anywhere. `first(logs where … after last(失敗))` read `last(失敗)` as
     // the last value of the column, true. DESIGN.md §11.349.)
-    static bool Valued(Column? c) => c != null && c.Decl?.Subset != true;
+    static bool Valued(Column? c) => c != null && !OfSubset(c);
+
+    // Whether a column is a subset's, or the copy of one in a table made from the subset's table (`subset 単独` of logs
+    // has logs' hidden `失敗` too, linked to it, with no declaration of its own). On a row of 単独, `count(失敗 by 元)`
+    // read that copy as a column of true and false and counted every row of the file, and `all(単独, any(失敗 by 元))`
+    // held of a file with no failure, with nothing said. Soro-Lab r92, DESIGN.md §11.353.
+    internal static bool OfSubset(Column? c)
+    {
+        for (; c != null; c = c.LinkedTo) if (c.Decl?.Subset == true) return true;
+        return false;
+    }
 }
