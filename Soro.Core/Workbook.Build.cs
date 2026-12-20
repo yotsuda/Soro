@@ -962,7 +962,7 @@ public sealed partial class Workbook
     public (TableData Over, int Row)? CoarserShown(TableData pivot, int level, OutlineLook look, int row)
     {
         if (Coarser(pivot, level) is not { } whole || row < 0 || row >= whole.RowCount) return null;
-        string Key(TableData t, int r) => string.Join('\u001f', t.Columns.Take(level).Select(c => KeyText(GetCell(t, r, c))));
+        string Key(TableData t, int r) => Identity(t.Columns.Take(level).Select(c => GetCell(t, r, c)));
         lock (look.Over)
         {
             if (!look.Over.TryGetValue(level, out var over))
@@ -1532,7 +1532,7 @@ public sealed partial class Workbook
                 if (v is EmptyValue or ErrorValue) return null;
                 parts.Add(wb.KeyText(v));
             }
-            return string.Join('\u001f', parts);
+            return KeyJoined(parts);
         }
 
         for (int k = 0; k < joins.Count; k++)
@@ -2480,8 +2480,16 @@ public sealed partial class Workbook
     // months from small to large, and text as it first appears.
     static readonly Value FailedKey = new ErrorValue("", "");
 
-    // What rows are grouped by: the value itself (values compare by what they hold), every failed cell as one.
-    static Value GroupKey(Value v) => v is ErrorValue ? FailedKey : v;
+    // What rows are grouped by: the value itself (values compare by what they hold), every failed cell as one. Two that
+    // `=` says are one are one group, as they are wherever else values are grouped (Identity): 50% and 0.5 (and a year
+    // shown plain), a day and that day at 00:00. Code review of 2026-12-21, 2.
+    static Value GroupKey(Value v) => v switch
+    {
+        ErrorValue => FailedKey,
+        NumberValue n when n.Percent || n.Plain => n with { Percent = false, Plain = false },
+        DateValue d => new DateTimeValue(d.D.ToDateTime(TimeOnly.MinValue)),
+        _ => v,
+    };
 
     // The round a column of a pivot is a place in, `rows 時 = 時刻.hour every 1`: the hours of a day, 0 to 23, each a row,
     // as the days of the week are (§11.299). A round has no first and last a row falls on: all of it. Null: no part of a
@@ -3029,7 +3037,7 @@ public sealed partial class Workbook
         // itself as deep as the cells let it, a key said twice at each depth, and deeper when made from the version
         // before. Random edits, number 79.)
         string Key(Column c, int r) => c is { Kind: ColumnKind.Data, Raw: { } written, Type.Kind: TypeKind.Ref } && !IsThrough(c) ? written[r] : KeyText(Read(t, r, c));
-        string KeyOf(int r) => t.Keys.Count == 1 ? Key(t.Keys[0], r) : string.Join('\u001f', t.Keys.Select(c => Key(c, r)));
+        string KeyOf(int r) => t.Keys.Count == 1 ? Key(t.Keys[0], r) : KeyJoined([.. t.Keys.Select(c => Key(c, r))]);
         void Twice(string k) => Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
         KeyIndex Index()
         {
@@ -3081,6 +3089,44 @@ public sealed partial class Workbook
         ErrorValue => "#error",
         _ => "",
     };
+
+    /// <summary>
+    /// Which value a value is, among those it is grouped with or told apart from (`by` of a fit, a group of a question,
+    /// what is distinct, a line of a chart): one text for each value, and never one for two. Two are one where `=` says
+    /// they are (1 and 1.0, 50% and 0.5, a day and that day at 00:00), and two where it does not, or cannot (1 and "1",
+    /// true and "true", 1 m and 1 s), as a pivot tells its values apart too (GroupKey); an empty cell is not the empty text. A
+    /// text that holds the letters the values of several are joined by is still one value (Escaped). <see cref="KeyText"/>
+    /// is how one is written for a reader, and was taken for this: `by` of a fit put the points of "1" and 1 on one line.
+    /// Code review of 2026-12-21, 2.
+    /// </summary>
+    internal string Identity(Value v) => v switch
+    {
+        EmptyValue => "\u0000",
+        TextValue t => "t" + Escaped(t.S),
+        NumberValue n => "n" + (n.Unit.IsAny ? "" : Escaped(n.Unit.ToString())) + "\u001d" + KeyText(n with { Percent = false }),
+        DateValue d => "T" + d.D.ToDateTime(TimeOnly.MinValue).Ticks.ToString(CultureInfo.InvariantCulture),
+        DateTimeValue d => "T" + d.T.Ticks.ToString(CultureInfo.InvariantCulture),
+        SpanValue s => "s" + s.S.Ticks.ToString(CultureInfo.InvariantCulture),
+        MonthValue => "m" + KeyText(v),
+        BoolValue b => b.B ? "b1" : "b0",
+        RowValue r => "r" + Escaped(r.Table) + "\u001d" + r.Row.ToString(CultureInfo.InvariantCulture),
+        FitValue f => "f" + Escaped(f.Fit) + "\u001d" + f.Group.ToString(CultureInfo.InvariantCulture),
+        _ => "e",
+    };
+
+    /// <summary>The identities of several values, together: one text for each set of them (<see cref="Identity"/>).</summary>
+    internal string Identity(IEnumerable<Value> values) => string.Join('\u001f', values.Select(Identity));
+
+    // A text with none of the letters the parts of a key or a group are joined by (U+001F, U+001D), nor the one that stands
+    // in for them (U+001E): those are written as two letters, so that what is joined is read back one way only.
+    static string Escaped(string s) =>
+        s.AsSpan().IndexOfAny('\u001d', '\u001e', '\u001f') < 0 ? s : s.Replace("\u001e", "\u001e0").Replace("\u001f", "\u001e1").Replace("\u001d", "\u001e2");
+
+    /// <summary>
+    /// The parts of a key of several columns, joined as the index holds them (each part escaped: a text with U+001F in
+    /// it was two parts of another key). One part alone is itself, as a key of one column is written.
+    /// </summary>
+    internal static string KeyJoined(IReadOnlyList<string> parts) => parts.Count == 1 ? parts[0] : string.Join('\u001f', parts.Select(Escaped));
 
     /// <summary>The name of a row for a message: its key, or its position when the table has none.</summary>
     public string RowLabel(TableData t, int row)

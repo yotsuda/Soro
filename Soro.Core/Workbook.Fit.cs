@@ -395,7 +395,7 @@ public sealed partial class Workbook
                     keys[k] = Read(t, row, by[k]);
                     if (keys[k] is ErrorValue e) return Failed(e.Code, $"`by {by[k].Name}` cannot be read {At(row)}: {e.Message}", t.Name);
                 }
-                string key = string.Join('\u001f', keys.Select(KeyText));
+                string key = Identity(keys);
                 if (!places.TryGetValue(key, out at))
                 {
                     places[key] = at = groups.Count;

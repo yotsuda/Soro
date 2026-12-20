@@ -21,6 +21,25 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **What the code review of 2026-12-21 found** (DESIGN §11.355): a condition found by one of the fast ways
+  took what another way kept of its rows, by whichever row asked first (a row whose cell failed; now each way keeps
+  its own). Values are grouped and told apart as `=` tells them (`by` of a fit, a question's groups, `countDistinct`, a
+  chart's lines): the text "1" and the number 1, 1 m and 1 s are two; 50% and 0.5, a day and that day at 00:00 one, in a
+  pivot too. A calculated column's type checks results of every kind (`"foo" : m`, a time under `: date`: SR302); a
+  day under `: datetime` is that day at 00:00. A key of several columns whose texts hold the letter that joins them is
+  its own key. A text or a number among the moments of `around`, or as the time of a row a time's word asks of, is
+  said (an empty one is still no time); so is `at` of a row of a pivot wherever it is asked (`this.at`, `.at`, `show
+  at`, a table made from it). A bound that cannot be compared is said beside an empty one written first. `mod`
+  refuses a divisor of another unit.
+- `[cli]` `soro check` tells apart books whose names differ only in capitals where the system does (Linux, macOS).
+- `[lsp]` The language server says it counts places in UTF-16 (`positionEncoding`).
+- `[mcp]` A client that says it has roots and does not name them when asked gets no file written (it was written
+  anywhere). What the server reads is not limited to those folders, on purpose: docs/SECURITY-REVIEW.md says why,
+  with what the extension runs before asking and the book opened in VS Code. A path with `%` is not opened in VS Code
+  on Windows (cmd.exe would read it as a variable): the answer says the line to open it by.
+- `[release]` The release stops before anything is made when the tag is not the version of the topmost section of
+  CHANGELOG.md.
+
 - `[book]` **`subset NAME where CONDITION` under a table** (DESIGN §11.349): one line names the rows a condition keeps,
   read as a condition of a row (`where 失敗`, `not 失敗`, `count(where 失敗)` in a pivot, `mark where 失敗`) and as those
   rows (`count(失敗)`, `first(失敗).時刻`, `失敗 show …`, `{{ 失敗 }}`); not shown, no tab, no star. A condition's

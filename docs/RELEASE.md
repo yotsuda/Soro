@@ -32,7 +32,8 @@
 
 1. `CHANGELOG.md` のいちばん上に `## <版>` の節を書く（`[grid]` `[book]` などの印をつけた箇条）。
 2. `editors/vscode/package.json` の `version` は、タグから自動で合わせるので直さなくてよい。
-3. コミットして push し、タグを打って push する（`<版>` は `CHANGELOG.md` の節と同じ）:
+3. コミットして push し、タグを打って push する（`<版>` は `CHANGELOG.md` の節と同じ。違えば Release の
+   最初のジョブが何も作らずに止まる）:
 
    ```
    git tag v<版>

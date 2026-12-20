@@ -1,0 +1,143 @@
+namespace Soro.Tests;
+
+/// <summary>
+/// What the code review of 2026-12-21 found (Soro-Lab reviews/20261221-7db4112, DESIGN.md §11.355).
+/// </summary>
+public class ReviewOf1221Tests
+{
+    static string Cell(Workbook wb, string table, int row, string column) => wb.Format(wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!)).Trim();
+    static string[] Column(Workbook wb, string table, string column) => [.. Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => Cell(wb, table, r, column))];
+
+    const string Logs = "table logs\n  key id\n  col 時刻 : datetime\n  col kind : number\n  col msg : text\n"
+        + "  - 1, 2027-01-01 10:00:00, 1, x\n  - 2, 2027-01-01 11:00:00, 1, x\n  - 3, 2027-01-01 12:00:00, 1, y\n  - 4, 2027-01-01 12:30:00, 2, x\n";
+
+    // 1. What the rest of a condition keeps is the rest's, not the condition's: a row whose cell failed found the rows by
+    // the column equal and the time, and kept the rest beside them (`msg = "x"`); the next, by the column equal alone,
+    // took that for its own rest, the time with it, and counted the row before the time.
+    [Fact]
+    public void What_one_way_found_of_a_condition_is_not_taken_for_another_ways()
+    {
+        const string Asked = "count(logs where kind = this.kind and msg = \"x\" after 2027-01-01 10:30:00)";
+        var both = new Workbook(Logs + "table q\n  key id\n  col kind : number\n  col n = " + Asked + "\n  - 1, abc\n  - 2, 1\n  - 3, 2\n", TestDirs.New());
+        var alone = new Workbook(Logs + "table q\n  key id\n  col kind : number\n  col n = " + Asked + "\n  - 2, 1\n  - 3, 2\n", TestDirs.New());
+        Assert.Equal(["1", "1"], Column(alone, "q", "n"));
+        Assert.Equal(["1", "1"], Column(both, "q", "n")[1..]);
+        Assert.StartsWith("#", Column(both, "q", "n")[0]);
+    }
+
+    static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n").TrimEnd();
+
+    // 2. What groups values, or tells them apart, tells apart what `=` does: the text "1" and the number 1 are two
+    // values, and two lines of a fit `by` them (their points were put on one line, as both are written 1).
+    [Fact]
+    public void A_text_and_a_number_written_alike_are_two_values_wherever_they_are_grouped()
+    {
+        var wb = new Workbook("table 点\n  key id\n  col x : number\n  col y : number\n  col g = if(id <= 3, \"1\", 1)\n"
+            + "  - 1, 1, 1\n  - 2, 2, 2\n  - 3, 3, 3\n  - 4, 1, 10\n  - 5, 2, 20\n  - 6, 3, 30\n"
+            + "fit 線 from 点\n  y y\n  x x\n  by g\n"
+            + "value 文字 = 線[\"1\"].slope\nvalue 数 = 線[1].slope\nvalue 種類 = countDistinct(点.g)\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("1", wb.Format(wb.Values.First(v => v.Name == "文字").Value).Trim());
+        Assert.Equal("10", wb.Format(wb.Values.First(v => v.Name == "数").Value).Trim());
+        Assert.Equal("2", wb.Format(wb.Values.First(v => v.Name == "種類").Value).Trim());
+        // (A question's groups, the same way: two of them.)
+        Assert.Contains("2 groups", Asked(wb, "点 show count() by g"));
+    }
+
+    // 2. A key of two columns whose text holds the letter the parts are joined by is still its own key: ("a\u001fb", "c")
+    // and ("a", "b\u001fc") were one, and the table said its key was there twice.
+    [Fact]
+    public void A_key_of_two_columns_is_one_key_whatever_letters_its_texts_hold()
+    {
+        var wb = new Workbook("table t\n  key a, b\n  col a : text\n  col b : text\n  col n : number\n"
+            + "  - \"x\u001fy\", z, 1\n  - x, \"y\u001fz\", 2\n"
+            + "value 前 = t[\"x\u001fy\", \"z\"].n\nvalue 後 = t[\"x\", \"y\u001fz\"].n\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR210");
+        Assert.Equal("1", wb.Format(wb.Values.First(v => v.Name == "前").Value).Trim());
+        Assert.Equal("2", wb.Format(wb.Values.First(v => v.Name == "後").Value).Trim());
+    }
+
+    // 3. The type written after a formula checks what it gives, of any kind: a text under a unit, a number under a day,
+    // a time under a day, a row of another table under a table. A day under `: datetime` is that day at its start.
+    [Fact]
+    public void The_type_of_a_calculated_column_checks_what_its_formula_gives_of_any_kind()
+    {
+        var wb = new Workbook("table 他\n  key id\n  - a\n"
+            + "table 表\n  key id\n  col 時刻 : datetime\n"
+            + "  col 文字 = \"foo\" : m\n  col 数 = 1 : date\n  col 日時 = 2027-01-01 : datetime\n  col 日 = 時刻 : date\n"
+            + "  col 行 = 他[\"a\"] : 表\n  col 真 = true : text\n  col 合う日 = 時刻.date : date\n  col 合う行 = 他[\"a\"] : 他\n"
+            + "  - x, 2027-01-02 10:00:00\n", TestDirs.New());
+        Assert.StartsWith("#SR302", Cell(wb, "表", 0, "文字"));
+        Assert.StartsWith("#SR302", Cell(wb, "表", 0, "数"));
+        Assert.StartsWith("#SR302", Cell(wb, "表", 0, "日"));
+        Assert.StartsWith("#SR302", Cell(wb, "表", 0, "行"));
+        Assert.StartsWith("#SR302", Cell(wb, "表", 0, "真"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR302" && d.Message.Contains(".date"));
+        Assert.IsType<DateTimeValue>(wb.GetCell(wb.FindTable("表")!, 0, wb.FindTable("表")!.Find("日時")!));
+        Assert.Equal("2027-01-02", Cell(wb, "表", 0, "合う日"));
+        Assert.Equal("a", Cell(wb, "表", 0, "合う行"));
+    }
+
+    // 7. A bound that cannot be held against the cells (a text against numbers) is each row's mistake, beside an empty
+    // one too, whichever is written first: with the empty one first, it was no row, with nothing said.
+    [Fact]
+    public void A_bound_that_cannot_be_compared_is_said_beside_an_empty_one_written_first()
+    {
+        var wb = new Workbook("table t\n  key id\n  col 金額 : number\n  col 分類 : text\n  - 1, 10, a\n  - 2, 20, a\n"
+            + "table q\n  key id\n  col 空 : number\n  col 名前 : text\n"
+            + "  col 前 = count(t where 金額 > this.空 and 金額 > this.名前)\n  col 後 = count(t where 金額 > this.名前 and 金額 > this.空)\n"
+            + "  col 群 = count(t where 分類 = \"a\" and 金額 > this.空 and 金額 > this.名前)\n"
+            + "  - 1, , x\n", TestDirs.New());
+        Assert.StartsWith("#", Cell(wb, "q", 0, "後"));
+        Assert.Equal(Cell(wb, "q", 0, "後"), Cell(wb, "q", 0, "前"));
+        Assert.StartsWith("#", Cell(wb, "q", 0, "群"));
+    }
+
+    // 8. The moments of `around` are times: a column of texts named as them was no moment at all, and a count about them
+    // 0, with nothing said. A condition of the moments that is neither true nor false is said too.
+    [Fact]
+    public void The_moments_of_around_are_times_and_a_column_of_another_kind_is_said()
+    {
+        var wb = new Workbook("table logs\n  key id\n  col 時刻 : datetime\n  col 内容 : text\n  col 数 : number\n"
+            + "  - 1, 2027-01-01 10:00:00, 落ちた, 1\n  - 2, 2027-01-01 10:00:01, ok, 2\n"
+            + "  subset 落ち where 内容 = \"落ちた\"\n"
+            + "  col 近い = count(logs where 数 > 0 around 落ち.内容 within 1s)\n  col 時で = count(logs where 数 > 0 around 落ち.時刻 within 1s)\n"
+            + "  col 数で = count(logs where 数 > 0 around (logs where 数).時刻 within 1s)\n", TestDirs.New());
+        Assert.StartsWith("#SR303", Cell(wb, "logs", 0, "近い"));
+        Assert.Equal(["2", "2"], Column(wb, "logs", "時で"));
+        Assert.StartsWith("#SR303", Cell(wb, "logs", 0, "数で"));
+    }
+
+    // 13. A row of a pivot is written nowhere: `at` of it is refused wherever it is asked, not only alone in a column
+    // of the pivot (it was empty with nothing said: `this.at`, `.at` of a row, a question's `show at`, a table made
+    // from the pivot).
+    [Fact]
+    public void Where_a_row_of_a_pivot_is_written_is_refused_wherever_it_is_asked()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "logs.csv"), "kind,n\na,1\nb,2\na,3\n");
+        var wb = new Workbook("table logs from logs.csv\n"
+            + "pivot 種類別 from logs\n  rows kind\n  col 件数 = count()\n  col 自分 = count(logs where this.at is empty)\n"
+            + "table 写し from 種類別\n  col 場所 = at\n"
+            + "value 最初 = first(種類別).at\nvalue 元 = first(logs).at\n", dir);
+        Assert.StartsWith("#SR208", Cell(wb, "種類別", 0, "自分"));
+        Assert.StartsWith("#SR208", Cell(wb, "写し", 0, "場所"));
+        Assert.StartsWith("#SR208", wb.Format(wb.Values.First(v => v.Name == "最初").Value));
+        Assert.Equal("logs.csv:2", wb.Format(wb.Values.First(v => v.Name == "元").Value).Trim());
+        Assert.Contains("SR208", Asked(wb, "種類別 show kind, at"));
+    }
+
+    // 12. A row whose own time is of another kind than a time (a text where the column of times was calculated) is
+    // said by a time's word, not passed over: an empty one alone is a row with no time.
+    [Fact]
+    public void A_time_of_another_kind_is_said_and_an_empty_one_is_no_time()
+    {
+        const string Rows = "  - 1, 1\n  - 2, 2\n  - 3, 3\n";
+        var said = new Workbook("table t\n  key id\n  col n : number\n  col 時刻 = if(n = 1, 2027-01-01 10:00:00, n = 2, empty, \"x\")\n  time 時刻\n"
+            + "  col 後 = count(t where n > 0 after 2027-01-01 09:00:00)\n" + Rows, TestDirs.New());
+        Assert.All(Column(said, "t", "後"), v => Assert.StartsWith("#SR303", v));
+        var empty = new Workbook("table t\n  key id\n  col n : number\n  col 時刻 = if(n = 1, 2027-01-01 10:00:00, empty)\n  time 時刻\n"
+            + "  col 後 = count(t where n > 0 after 2027-01-01 09:00:00)\n" + Rows, TestDirs.New());
+        Assert.Equal(["1", "1", "1"], Column(empty, "t", "後"));
+    }
+}

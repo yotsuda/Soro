@@ -345,8 +345,22 @@ public sealed partial class Workbook
         if (v is SpanValue span && c.Type is { Kind: TypeKind.Unit, Unit: { } declared } && SecondsPer(declared) is { } per) return new NumberValue(Seconds(span).N / per, declared);
         if (v is NumberValue counted && c.Type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
         // (A cell that is empty is empty, whatever its formula had no row for: what reads it finds an empty cell.)
-        if (v is not NumberValue n) return v is EmptyValue ? EmptyValue.Instance : v;
+        if (v is EmptyValue) return EmptyValue.Instance;
         string name = c.Decl?.Beside ?? c.Name;
+        if (v is ErrorValue || c.Type.Kind == TypeKind.Infer) return v;
+        // (What is not a number is checked too: `col 日 = 時刻 : date` held a time and was read as a day, `col x = "foo" : m`
+        // a text where a length was looked for, with nothing said. A day under `: datetime` is that day at its start, as
+        // a file's cell is read. Code review of 2026-12-21, 3.)
+        if (v is not NumberValue n)
+            return (c.Type.Kind, v) switch
+            {
+                (TypeKind.Text, TextValue) or (TypeKind.Date, DateValue) or (TypeKind.DateTime, DateTimeValue) or (TypeKind.TimeSpan, SpanValue)
+                    or (TypeKind.Month, MonthValue) or (TypeKind.Bool, BoolValue) => v,
+                (TypeKind.DateTime, DateValue day) => new DateTimeValue(day.D.ToDateTime(TimeOnly.MinValue)),
+                (TypeKind.Ref, RowValue r) when c.Type.Table is { } of && r.Table == of.Name => v,
+                (TypeKind.Date, DateTimeValue) => Err("SR302", $"'{name}' is declared date, but its formula gives a date and time: its day is (…).date"),
+                _ => Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(v)}"),
+            };
         switch (c.Type.Kind)
         {
             case TypeKind.Percent:
@@ -362,7 +376,7 @@ public sealed partial class Workbook
                     return Err("SR320", $"'{name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceil(…), or declare it a number");
                 return n with { Unit = Unit.None };
             default:
-                return n;
+                return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
         }
     }
 
@@ -731,7 +745,7 @@ public sealed partial class Workbook
                         if (kv is ErrorValue) { KeysOf(table); return kv; }
                         parts.Add(KeyText(kv));
                     }
-                    int row = FindRow(table, string.Join('\u001f', parts));
+                    int row = FindRow(table, KeyJoined(parts));
                     if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
                     v = new RowValue(table.Name, row);
                 }
@@ -787,13 +801,15 @@ public sealed partial class Workbook
                 var index = (IndexSeg)p.Segs[1];
                 if (index.Keys.Count != fit.By.Count) return Err("SR211", $"'{head}' is by {fit.By.Count} column(s) ({string.Join(", ", fit.By)}), but {index.Keys.Count} were given: {how}");
                 var parts = new List<string>();
+                var asked = new List<Value>();
                 foreach (var k in index.Keys)
                 {
                     var kv = Eval(k, ctx.Quiet());
                     if (kv is ErrorValue) return kv;
                     parts.Add(KeyText(kv));
+                    asked.Add(kv);
                 }
-                if (!fit.Places.TryGetValue(string.Join('\u001f', parts), out int at))
+                if (!fit.Places.TryGetValue(Identity(asked), out int at))
                     return Err("SR310", $"'{string.Join(", ", parts)}' is not a value '{head}' has a line for ({string.Join(", ", fit.By)}: {string.Join("; ", fit.Lines.Take(8).Select(l => string.Join(", ", l.By.Select(KeyText))))}{(fit.Lines.Count > 8 ? "; …" : "")})");
                 v = new FitValue(head, at);
                 next = 2;
@@ -808,12 +824,12 @@ public sealed partial class Workbook
             // (`col 場所 = at` of a pivot: no row of it is written anywhere, and it was empty without a word. Where the
             // rows it stands for are written is first(at), last(at). Soro-Lab r89, DESIGN.md §11.345.)
             if (head == "at" && p.Segs.Count == 1 && ctx.Table is { Groups: not null } pivot && source != null && pivot.Find("at") == null)
-                return Err("SR208", $"'at' is where a row of '{source.Name}' is written, and each row of '{pivot.Name}' stands for several of them: where the first of them is written is first(at), the last last(at)");
+                return AtOfPivot(pivot);
             // (`where at = "Agent.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
             // (The line the row is on is read: a cell that says `at`, a pair timed by it where no column is called so,
             // was kept with its chunk when a row was put in above, and said the line before. Random edits, number 269.)
-            if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row, lines: true) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
+            if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return Place(ctx.Table, ctx.Row, lines: true);
             return UnknownName(head, ctx);
         }
 
@@ -946,7 +962,7 @@ public sealed partial class Workbook
         // (`this.顧客.名前`: a column of that row that came by a `join`, by the name its table was joined under.)
         else if (p.Segs.Count > after && p.Segs[after] is NameSeg joined && Joined(table, name, joined.Name) is { } byJoin) (v, column, after) = (Read(table, asking.Row, byJoin), byJoin, after + 1);
         // (`this.at`: where the row that asks is written, when no column is called so.)
-        else if (name == "at") v = PlaceName(table, asking.Row, lines: true) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
+        else if (name == "at") v = Place(table, asking.Row, lines: true);
         else return Err("SR201", $"'{table.Name}', whose row {(first == 1 ? "asks" : $"is `{said}`")}, has no column '{name}' (columns: {ColumnNames(table, name)}){(!ctx.Asking && first == 1 && ctx.Table?.Find(name) != null ? $": of the rows of '{ctx.Table.Name}' it is the name alone, `{name}`" : "")}");
         ReadAt? from = column != null ? new(table, asking.Row, column) : null;
         for (int next = after; next < p.Segs.Count; next++)
@@ -1035,7 +1051,7 @@ public sealed partial class Workbook
     {
         var col = of.Find(name);
         // `.at`: where the row is written, as `mark at` names it (`Robot0.log:37247`); empty for a row of no file.
-        if (col == null && name == "at") return PlaceName(of, row) is { } place ? new TextValue(place) : EmptyValue.Instance;
+        if (col == null && name == "at") return Place(of, row, lines: false);
         // `.time`: the time of the row, by the column its table goes by time with (`time COLUMN` under it, else its
         // first column of times), whatever it is named there: `時刻` in one table and `timeStamp` in another were two
         // ways to write one thing on a page of marks of both. DESIGN.md §11.143.
@@ -1976,7 +1992,7 @@ public sealed partial class Workbook
         // FailedOf. Code review of 2026-12-17, C; DESIGN.md §11.292.)
         var when = Read(t, on.Row, TimeOf(t)!);
         if (when is ErrorValue) return when;
-        if (Moment(when) is not { } at) return BoolValue.False;
+        if (Moment(when) is not { } at) return NoMoment(when, t, on.Row, TimeOf(t)!);
         // (`around … within 100ms`: on either side of it, and at it.)
         if (c.Name == "around") return BoolValue.Of(at - moment <= within && moment - at <= back);
         return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
@@ -2058,7 +2074,7 @@ public sealed partial class Workbook
         if (WindowOf(c, outer.Asked(), out var wrongWindow) is not var (within, back)) return wrongWindow!;
         var when = Read(t, on.Row, time);
         if (when is ErrorValue) return when;
-        if (Moment(when) is not { } at) return BoolValue.False;
+        if (Moment(when) is not { } at) return NoMoment(when, t, on.Row, time);
         foreach (var part in said)
         {
             if (MomentTimes(part, t, outer, out var wrong) is not { } ticks) return wrong!;
@@ -2097,6 +2113,10 @@ public sealed partial class Workbook
                     {
                         var holds = Eval(kept, RowCtx(rows, r, f, null));
                         if (holds is ErrorValue failed) return new MomentTicks([], Err(failed.Code, $"`where {f.Slice(kept)}` of the moments cannot be told for the row {Quote(RowLabel(rows, r))} of '{rows.Name}': {failed.Message}"));
+                        // (Neither true nor false, of a row: what it says of the row is not known. It was left out with nothing
+                        // said. Empty, as a condition's empty side: not kept. Code review of 2026-12-21, 8.)
+                        if (holds is not (BoolValue or EmptyValue))
+                            return new MomentTicks([], Err("SR303", $"`where {f.Slice(kept)}` of the moments is {Kind(holds)} for the row {Quote(RowLabel(rows, r))} of '{rows.Name}': a condition is true or false"));
                         if (holds is not BoolValue { B: true }) continue;
                     }
                     // (A row whose time is a cell that failed is no row with no time: when it was written is not known,
@@ -2106,6 +2126,11 @@ public sealed partial class Workbook
                     if (cell is ErrorValue untold)
                         return new MomentTicks([], Err(untold.Code, $"the time of the row {Quote(RowLabel(rows, r))} of '{rows.Name}', a moment of `around`, cannot be told: {untold.Message}"));
                     if (Moment(cell) is { } at) ticks.Add(at.Ticks);
+                    // (A cell that is no time, a text or a number: no moment it was, and the column is no column of times.
+                    // `around 落ち.内容 within 1s` was no row about any, a count of 0 and a check of it that held, with nothing
+                    // said, where one moment of it is refused. Code review of 2026-12-21, 8.)
+                    else if (cell is not EmptyValue)
+                        return new MomentTicks([], Err("SR303", $"'{time.Name}' of '{rows.Name}' holds {Kind(cell)} at the row {Quote(RowLabel(rows, r))}, no time: the moments of `around` are times (a column of times, {rows.Name}.COLUMN)"));
                 }
                 ticks.Sort();
                 return new MomentTicks([.. ticks], null);
@@ -2254,7 +2279,8 @@ public sealed partial class Workbook
         if (thenAsked && asked == null) return null;
 
         Calc? known;
-        lock (_keptInTime) _keptInTime.TryGetValue((where, t), out known);
+        var chosen = Chosen(where, rest);
+        lock (_keptInTime) _keptInTime.TryGetValue((where, t, chosen), out known);
         if (known == null)
         {
             known = Remember(() =>
@@ -2274,7 +2300,8 @@ public sealed partial class Workbook
                     // (A time that failed: not among them, and its row is asked the whole condition. FailedOf.)
                     var when = Read(t, r, time);
                     if (when is ErrorValue) failed = true;
-                    else if (Moment(when) is not { } at) continue;
+                    // (A time of another kind than a time: each row says so, asked as it would be. NoMoment.)
+                    else if (Moment(when) is not { } at) { if (when is not EmptyValue) return null; continue; }
                     else if (holds) kept.Add((at.Ticks, r));
                     else if (asked != null) (unsaid ??= []).Add((at.Ticks, r));
                 }
@@ -2287,7 +2314,7 @@ public sealed partial class Workbook
                 return new RowsInTime([.. kept.Select(k => k.Ticks)], [.. kept.Select(k => k.Row)], inOrder,
                     unsaid == null ? null : [.. unsaid.Select(k => k.Ticks)], unsaid == null ? null : [.. unsaid.Select(k => k.Row)]);
             });
-            lock (_keptInTime) _keptInTime[(where, t)] = known;
+            lock (_keptInTime) _keptInTime[(where, t, chosen)] = known;
         }
         else Recall(known);
         if (known.Made is not RowsInTime rows) return null;
@@ -2825,8 +2852,7 @@ public sealed partial class Workbook
     Expr? Without(Expr where, List<Expr> parts, List<Expr> left)
     {
         if (parts.Count == left.Count) return null;
-        long mask = 0;
-        for (int i = 0; i < parts.Count && i < 63; i++) if (left.Contains(parts[i], ReferenceEqualityComparer.Instance)) mask |= 1L << i;
+        var mask = Chosen(parts, left);
         lock (_without)
         {
             if (_without.TryGetValue((where, mask), out var known)) return known;
@@ -2838,7 +2864,37 @@ public sealed partial class Workbook
         }
     }
 
-    readonly Dictionary<(Expr Where, long Left), Expr> _without = new();
+    readonly Dictionary<(Expr Where, PartsChosen Left), Expr> _without = new();
+
+    // Which of a condition's parts said with `and` (in the order they are written) some of them are: with the condition,
+    // the key of what is found by those parts alone. Of one condition, the ways that find rows each take their own
+    // parts (`kind = this.kind and after 印 and 内容 has "x"`: the rest beside the column equal is two of them, beside
+    // the column and the time one), and what one of them found was taken for another's, by which asked first: a row
+    // whose cell failed went the other way. Code review of 2026-12-21, 1.
+    readonly record struct PartsChosen(long Mask, string? Beyond);
+
+    static PartsChosen Chosen(List<Expr> parts, List<Expr>? chosen)
+    {
+        if (chosen == null) return default;
+        long mask = 0;
+        System.Text.StringBuilder? beyond = null;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (!chosen.Contains(parts[i], ReferenceEqualityComparer.Instance)) continue;
+            if (i < 63) mask |= 1L << i;
+            else (beyond ??= new()).Append(i).Append(',');
+        }
+        return new(mask, beyond?.ToString());
+    }
+
+    static PartsChosen Chosen(Expr where, List<Expr>? chosen)
+    {
+        if (chosen == null) return default;
+        var parts = new List<Expr>();
+        void Parts(Expr e) { if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); } else parts.Add(e); }
+        Parts(where);
+        return Chosen(parts, chosen);
+    }
 
     // The rows of a table a condition keeps, found by one of the ways that do not ask each row (the same as an
     // aggregate tries, in turn); or, when all it says is of the rows themselves, the rows it holds for, asked of each
@@ -2875,7 +2931,7 @@ public sealed partial class Workbook
 
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<bool[], int[]> _keptOfOwn = new();
 
-    readonly Dictionary<(Expr Where, TableData Table), Calc> _keptByRest = new();
+    readonly Dictionary<(Expr Where, TableData Table, PartsChosen Parts), Calc> _keptByRest = new();
 
     // The rows of a table a condition keeps that says a column of theirs is over, or under, something of the row that
     // asks (`count(t.id where price > least)` in a column of another table; with both, between), beside what else it
@@ -2924,7 +2980,8 @@ public sealed partial class Workbook
         static string Family(Value v) => v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", SpanValue => "span", MonthValue => "month", _ => "" };
 
         Calc? known;
-        lock (_keptInTime) _keptByOrder.TryGetValue((where, t), out known);
+        var chosen = Chosen(where, rest);
+        lock (_keptInTime) _keptByOrder.TryGetValue((where, t, chosen), out known);
         if (known == null)
         {
             known = Remember(() =>
@@ -2952,7 +3009,7 @@ public sealed partial class Workbook
                 if (!inOrder) kept.Sort();
                 return new RowsInOrder([.. kept.Select(k => k.At)], [.. kept.Select(k => k.Row)], inOrder, sample);
             });
-            lock (_keptInTime) _keptByOrder[(where, t)] = known;
+            lock (_keptInTime) _keptByOrder[(where, t, chosen)] = known;
         }
         else Recall(known);
         if (known.Made is not RowsInOrder rows) return null;
@@ -2974,9 +3031,11 @@ public sealed partial class Workbook
                 unsaid = true;
                 continue;
             }
-            if (unsaid) continue;
             if (rows.Sample == null) return null;       // (no cell to hold it against: each row says what it says)
+            // (What cannot be held against the cells is each row's mistake, beside an empty one too: `金額 > this.空 and
+            // 金額 > this.名前` was no row, said of nothing, with the empty one written first. Code review of 2026-12-21, 7.)
             if (Order(rows.Sample, than) == null || Placed(than) is not { } at) return null;
+            if (unsaid) continue;
             switch (op)
             {
                 case ">": from = Math.Max(from, Over(rows.At, at, among: false)); break;
@@ -3074,9 +3133,10 @@ public sealed partial class Workbook
                     unsaid = true;
                     continue;
                 }
-                if (placed.Sample == null) unsaid = true;
+                if (placed.Sample == null) { unsaid = true; continue; }
+                // (Checked beside an empty one too, of this column or another: see KeptByOrder. Code review of 2026-12-21, 7.)
+                if (Order(placed.Sample, than) == null || Placed(than) is not { } at) return null;
                 if (unsaid) continue;
-                if (Order(placed.Sample!, than) == null || Placed(than) is not { } at) return null;
                 if (op is ">" or ">=") { if (at > from || at == from && op == ">") (from, fromToo) = (at, op == ">="); }
                 else if (at < to || at == to && op == "<") (to, toToo) = (at, op == "<=");
             }
@@ -3328,14 +3388,18 @@ public sealed partial class Workbook
                     Alive();
                     var when = Read(t, r, time);
                     some |= when is ErrorValue;
-                    ticks[r] = Moment(when) is { } at ? at.Ticks : long.MinValue;
+                    // (Of another kind than a time: not told so, each row says it. NoMoment.)
+                    if (Moment(when) is { } at) ticks[r] = at.Ticks;
+                    else if (when is EmptyValue or ErrorValue) ticks[r] = long.MinValue;
+                    else return null;
                 }
                 return new Tuple<long[], bool>(ticks, some);
             });
             lock (_placedCells) _ticksOf[t] = known;
         }
         else Recall(known);
-        var made = (Tuple<long[], bool>)known.Made!;
+        failed = false;
+        if (known.Made is not Tuple<long[], bool> made) return null;
         failed = made.Item2;
         return made.Item1;
     }
@@ -3347,7 +3411,8 @@ public sealed partial class Workbook
     bool[]? RestHolds(Expr where, TableData t, List<Expr> rest, Ctx ctx)
     {
         Calc? known;
-        lock (_keptInTime) _keptByRest.TryGetValue((where, t), out known);
+        var chosen = Chosen(where, rest);
+        lock (_keptInTime) _keptByRest.TryGetValue((where, t, chosen), out known);
         if (known == null)
         {
             known = Remember(() =>
@@ -3367,7 +3432,7 @@ public sealed partial class Workbook
                 if (unsaid != null) _unsaidOf.Add(holds, unsaid);
                 return holds;
             });
-            lock (_keptInTime) _keptByRest[(where, t)] = known;
+            lock (_keptInTime) _keptByRest[(where, t, chosen)] = known;
         }
         else Recall(known);
         return known.Made as bool[];
@@ -3379,7 +3444,7 @@ public sealed partial class Workbook
     // The rows a condition's rest keeps, by what a column of theirs holds, in order (of one value, by their place); a
     // cell of the column, to tell what may be held against it (null: every cell is empty).
     sealed record RowsInOrder(decimal[] At, int[] Rows, bool InOrder, Value? Sample);
-    readonly Dictionary<(Expr Where, TableData Table), Calc> _keptByOrder = new();
+    readonly Dictionary<(Expr Where, TableData Table, PartsChosen Parts), Calc> _keptByOrder = new();
 
     // How many of the values, in order, are under this one (`among`: under it); or no more than it.
     static int Over(decimal[] values, decimal at, bool among)
@@ -3393,7 +3458,7 @@ public sealed partial class Workbook
     // table's own order.
     // (`UnsaidTicks`, `UnsaidRows`: the rows the rest cannot be said of, the same way; null: none, or not looked for.)
     sealed record RowsInTime(long[] Ticks, int[] Rows, bool InOrder, long[]? UnsaidTicks = null, int[]? UnsaidRows = null);
-    readonly Dictionary<(Expr Where, TableData Table), Calc> _keptInTime = new();
+    readonly Dictionary<(Expr Where, TableData Table, PartsChosen Parts), Calc> _keptInTime = new();
 
     // How many of the times, in order, are no later than this one; and how many are earlier.
     static int Past(long[] ticks, long at)
@@ -3426,9 +3491,16 @@ public sealed partial class Workbook
         if (Lasting(c, outer, out var atOnce, t) is not var (start, over)) return atOnce!;
         var when = Read(t, on.Row, time);
         if (when is ErrorValue) return when;
-        if (Moment(when) is not { } at) return BoolValue.False;
+        if (Moment(when) is not { } at) return NoMoment(when, t, on.Row, time);
         return BoolValue.Of(at >= start && (over is not { } end || at < end));
     }
+
+    // A row's own time that is no moment, of a time's word (`after`, `before`, `around`, `during`, `at`): empty, a row
+    // with no time, of none of them (as ever); of another kind, a text or a number where a column of times was looked
+    // at, said. It was of none of them with nothing said, where a row of a pair that is no time is refused. Code review
+    // of 2026-12-21, 12.
+    Value NoMoment(Value when, TableData t, int row, Column time) => when is EmptyValue ? BoolValue.False
+        : Err("SR303", $"the time of the row {Quote(RowLabel(t, row))} of '{t.Name}' is {Kind(when)} ('{time.Name}'), no time: when it was written is not known");
 
     // The time `during ROW` says, of the row of a pair or a pivot it names (read where the formula stands, `outer`): from
     // the moment it began, that moment of it, up to the moment it was over, that moment not of it: a half-open span,
@@ -3617,7 +3689,7 @@ public sealed partial class Workbook
         atOnce = null;
         if (TimeOf(t) is not { } time) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `at` by"); return null; }
         var when = Read(t, row, time);
-        if (Moment(when) is not { } at) { atOnce = when is ErrorValue ? when : BoolValue.False; return null; }
+        if (Moment(when) is not { } at) { atOnce = when is ErrorValue ? when : NoMoment(when, t, row, time); return null; }
         return (at.Ticks, at.Ticks + 1);
     }
 
@@ -4590,8 +4662,12 @@ public sealed partial class Workbook
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
                 var by = Eval(c.Args[1], ctx);
                 if (by is ErrorValue) return by;
+                if (by is EmptyValue) return by == EmptyValue.NoStep ? by : EmptyOperand(c.Args[1], ctx);
                 if (v is not NumberValue n) return Err("SR303", $"mod needs a number, but '{Text(0)}' is {Kind(v)}");
                 if (by is not NumberValue d) return Err("SR303", $"mod divides by a number, but '{Text(1)}' is {Kind(by)}");
+                // (What it is divided by is of its unit, or plain: mod(10m, 3s) was 1 m. Code review of 2026-12-21, 14.)
+                if (!d.Unit.IsNone && !d.Unit.IsAny && !Unit.Compatible(n.Unit, d.Unit))
+                    return Err("SR302", $"mod divides {Kind(n)} by {Kind(d)}: what is left is of the unit of both, or the divisor is a plain number (mod({Text(0)}, 3))");
                 if (d.N == 0) return Err("SR303", $"mod divides by '{Text(1)}', which is 0");
                 decimal left = n.N % d.N;
                 return n with { N = left != 0 && left < 0 != d.N < 0 ? left + d.N : left };
@@ -5175,16 +5251,8 @@ public sealed partial class Workbook
     // length of time to its tick, and a row by its place: what is shown of them may be the same of two.)
     string GroupText(Value[] here)
     {
-        string group = "";
-        foreach (var v in here)
-            group += v switch
-            {
-                EmptyValue => "\u0000",
-                SpanValue s => $"a length of time\u001d{s.S.Ticks}",
-                RowValue r => $"{Kind(r)}\u001d{r.Row}",
-                _ => Kind(v) + "\u001d" + KeyText(v),
-            } + "\u001f";
-        return group;
+        // (Identity: of a unit, a part of a hundred, letters that join the parts, as the values themselves are told apart.)
+        return Identity(here);
     }
 
     // Of a whole table, the rows of a group: looked up, of several columns in an index of them together. (Each column after
@@ -5998,7 +6066,7 @@ public sealed partial class Workbook
             {
                 var v = At(r);
                 if (v is ErrorValue) return v;
-                if (v is not EmptyValue && seen.Add(Kind(v) + "\u001d" + KeyText(v))) held.Add((v, r));
+                if (v is not EmptyValue && seen.Add(Identity(v))) held.Add((v, r));
             }
             if (held.Count <= 1) return held.Count == 0 ? EmptyValue.Instance : held[0].Value;
             var text = ctx.Formula.Slice(call.Arg!);
@@ -6068,7 +6136,7 @@ public sealed partial class Workbook
         // How many different values there are (on how many days, in how many jobs): an empty cell is none of them, as for
         // count; 1 and 1.0 are one, as `=` says (DESIGN.md §11.101). What `=` does not call the same are two, as `only`
         // has them: the text "1" and the number 1, 1 円 and 1 ドル.
-        if (call.Name == "countDistinct") return new NumberValue(values.Select(v => Kind(v) + "\u001d" + KeyText(v)).Distinct(StringComparer.Ordinal).Count(), Unit.None);
+        if (call.Name == "countDistinct") return new NumberValue(values.Select(Identity).Distinct(StringComparer.Ordinal).Count(), Unit.None);
 
         var text = ctx.Formula.Slice(call.Arg!);
         // What picks one of the values (the largest, the middle one, the 95th in a hundred) picks among those there are: an

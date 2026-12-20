@@ -524,6 +524,78 @@ public class ToolTests
         Assert.All(wb.Checks, c => Assert.True(c.Passed));
     }
 
+    // Every piece of a book the guides show can be read as the book is: a piece written in a way since refused (a
+    // grammar made one) was found only by the first example, the one that calculates. A piece of the lines under a
+    // table is read under one; pieces set side by side (a view, a chart and another beside it) are read one by one.
+    // What a piece names that it does not hold (a table, a file) is not looked at: only what cannot be read (SR110,
+    // SR111, SR112). Code review of 2026-12-21, 18.
+    [Theory]
+    [InlineData("GUIDE_FOR_LLM.md")]
+    [InlineData("TASKS_FOR_LLM.md")]
+    public void Every_piece_of_a_book_the_guides_show_can_be_read(string guide)
+    {
+        var dir = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(dir, "docs"))) dir = Path.GetDirectoryName(dir)!;
+        var lines = File.ReadAllLines(Path.Combine(dir, "docs", guide));
+        string[] heads = ["table", "pivot", "pair", "compare", "view", "chart", "fit", "value", "folder", "zone", "page", "md", "scenario", "test", "use", "solve", "holidays", "weekend", "book", "note", "times", "spans", "colors", "style", "//"];
+        var wrong = new List<string>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (!lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) continue;
+            string fence = lines[i].Trim();
+            int start = i + 1, end = start;
+            while (end < lines.Length && lines[end].Trim() != fence) end++;
+            // (A line that only says more is left out, `…`.)
+            var piece = lines[start..end].Where(l => l.Trim() != "…").ToList();
+            i = end;
+            // (Side by side: the pieces of each line, by where they stand as the eye sees them (a Japanese letter is two
+            // wide), each with the piece whose head begins on the first line at or before it.)
+            static int Wide(string s) => s.Sum(c => c >= '⺀' ? 2 : 1);
+            List<(int At, string Text)> Parts(string line) =>
+                [.. System.Text.RegularExpressions.Regex.Matches(line, @"\S+(?: {1,3}\S+)*").Select(m => (Wide(line[..m.Index]), m.Value))];
+            var heading = Parts(piece.FirstOrDefault() ?? "");
+            var columns = new List<List<string>>();
+            if (heading.Count < 2 || !heading.Skip(1).All(p => heads.Any(h => p.Text.StartsWith(h + " ", StringComparison.Ordinal)))) columns.Add(piece);
+            else
+            {
+                foreach (var _ in heading) columns.Add([]);
+                foreach (var line in piece)
+                {
+                    var parts = Parts(line);
+                    for (int k = 0; k < heading.Count; k++)
+                    {
+                        int from = heading[k].At, to = k + 1 < heading.Count ? heading[k + 1].At : int.MaxValue;
+                        var mine = parts.Where(p => p.At >= from && p.At < to).ToList();
+                        columns[k].Add(mine.Count == 0 ? "" : new string(' ', mine[0].At - from) + string.Join(" ", mine.Select(p => p.Text)));
+                    }
+                }
+            }
+            foreach (var column in columns)
+            {
+                int indent = column.Where(l => l.Trim().Length > 0).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
+                var text = column.Select(l => l.Length >= indent ? l[indent..] : l.TrimStart()).ToList();
+                bool Head(string l) => heads.Any(h => l.StartsWith(h + " ", StringComparison.Ordinal) || l == h);
+                string first = text.FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? "";
+                if (first.Length == 0) continue;
+                // (Lines of a table first, then a head of their own: those under a table, the rest as written.)
+                var book = new List<string>();
+                if (!Head(first)) book.Add("table 例");
+                bool under = !Head(first);
+                foreach (var l in text)
+                {
+                    if (Head(l)) under = false;
+                    book.Add(under ? "  " + l : l);
+                }
+                var wb = new Workbook(string.Join("\n", book) + "\n", TestDirs.New());
+                // (What cannot be read, a way of writing since refused among it: not what a table the piece does not hold
+                // is, nor what the rows of one not there are.)
+                foreach (var d in wb.Diagnostics.Where(d => d.Code is "SR110" or "SR111" or "SR112" && !d.Message.Contains("is no table of the book") && !d.Message.Contains("before the first row")))
+                    wrong.Add($"{guide}:{start + 1}: {d.Code} {d.Message}");
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
     // Each tool is the method it is meant to be, one that answers: soro_readBook was once `Tell` (its attributes over a
     // helper put in between them and ReadBook), and answered nothing at all.
     [Fact]

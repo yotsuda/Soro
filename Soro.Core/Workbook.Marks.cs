@@ -246,6 +246,32 @@ public sealed partial class Workbook
         return $"{FileName(file)}:{PlaceLine(table, file, line)}";
     }
 
+    // `at` of a row, as a value: where it is written, empty of a row of no file. Of a row of a pivot, or of a table made
+    // from one, no place: each stands for several rows of the source, and it was empty without a word wherever but the
+    // pivot's own column said `at` (`this.at`, `pivot["x"].at`, `first(pivot).at`, a question's `show at`). Code
+    // review of 2026-12-21, 13 (the pivot's own column: Soro-Lab r89, DESIGN.md §11.345).
+    Value Place(TableData t, int row, bool lines)
+    {
+        if (PlaceName(t, row, lines) is { Length: > 0 } place) return new TextValue(place);
+        return PivotUnder(t, row) is { } pivot && pivot.Find("at") == null ? AtOfPivot(pivot) : EmptyValue.Instance;
+    }
+
+    ErrorValue AtOfPivot(TableData pivot) => new("SR208", $"'at' is where a row of '{pivot.Source?.Name}' is written, and each row of '{pivot.Name}' stands for several of them: where the first of them is written is first(at), the last last(at)");
+
+    // The pivot a row is of, itself or through the tables made from it, one after another (Under stops at it, with no
+    // place); null: none.
+    TableData? PivotUnder(TableData t, int row)
+    {
+        while (row >= 0 && row < t.RowCount)
+        {
+            Note(t.Rows);
+            if (t.Decl.IsPivot) return t;
+            if (t.Source is not { } from || t.Columns.Any(c => c.Joined != null)) return null;
+            (t, row) = (from, t.SourceRow(row));
+        }
+        return null;
+    }
+
     /// <summary>
     /// Whether the text a table reads a file by has no line of names over its rows, so that the line of a row in it is
     /// its line in the file (from 1) as it stands: rows of JSON, columns at fixed places that the book names. Else the

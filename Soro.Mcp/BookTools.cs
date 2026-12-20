@@ -92,21 +92,34 @@ public static class BookTools
     // put out here, and here alone. When the SDK takes them away this no longer compiles, and the guard is decided anew.)
 #pragma warning disable MCP9005
     static async Task<string?> OutsideRoots(McpServer server, string path, CancellationToken cancel) =>
-        await Roots(server, cancel) is { } folders ? Refused(path, folders) : null;
+        await Roots(server, cancel) switch
+        {
+            (_, { } unknown) => Unknown(path, unknown),
+            ({ } folders, _) => Refused(path, folders),
+            _ => null,
+        };
 
     /// <summary>A write refused because the path is in none of the folders: why, and the call marked an error. Null: not refused.</summary>
     public static string? Refused(string path, IReadOnlyList<string> folders) => Outside(path, folders) is { } why ? Failed(why) : null;
 
-    // The folders the client works in; null when it names none, or does not answer.
-    static async Task<List<string>?> Roots(McpServer server, CancellationToken cancel)
+    /// <summary>
+    /// A write refused because the client says it has folders and did not say which (its answer failed): not written,
+    /// as though it had none. It was written anywhere then, as by a client that names none. Code review of 2026-12-21, 5.
+    /// </summary>
+    public static string Unknown(string path, string why) =>
+        Failed($"Not written: {Path.GetFullPath(path)}: this client works in folders it did not name when asked ({why}), and so whether the file is in one of them cannot be told. Ask again, or ask the user to write it.");
+
+    // The folders the client works in; null when it names none. `Unknown`: it says it has them, and did not answer
+    // which (what went wrong).
+    static async Task<(List<string>? Folders, string? Unknown)> Roots(McpServer server, CancellationToken cancel)
     {
-        if (server.ClientCapabilities?.Roots == null) return null;
+        if (server.ClientCapabilities?.Roots == null) return (null, null);
         try
         {
             var listed = await server.RequestRootsAsync(new ModelContextProtocol.Protocol.ListRootsRequestParams(), cancel);
-            return [.. listed.Roots.Select(r => Uri.TryCreate(r.Uri, UriKind.Absolute, out var u) && u.IsFile ? Path.GetFullPath(u.LocalPath) : null).OfType<string>()];
+            return ([.. listed.Roots.Select(r => Uri.TryCreate(r.Uri, UriKind.Absolute, out var u) && u.IsFile ? Path.GetFullPath(u.LocalPath) : null).OfType<string>()], null);
         }
-        catch (Exception e) when (e is not OperationCanceledException) { return null; }      // (no answer: as a client without roots)
+        catch (Exception e) when (e is not OperationCanceledException) { return (null, e.Message); }
     }
 #pragma warning restore MCP9005
 
@@ -267,7 +280,7 @@ public static class BookTools
     {
         // (Where a book may be written, said where the data is looked at: a book proposed beside data outside those
         // folders was refused, and its whole text sent again. DESIGN.md §11.131.)
-        var folders = await Roots(server, cancel);
+        var (folders, _) = await Roots(server, cancel);
         // (Of a folder: the folder itself is where the files are, not the one above it.)
         return Reported("soro_inspectFile", () => Inspector.Describe(path) + WhereToWrite(Directory.Exists(path) ? Path.Combine(path, "_") : path, folders));
     }
@@ -333,6 +346,9 @@ public static class BookTools
         {
             // (`code` is a .cmd on Windows: through cmd.exe, as a shell runs it; the whole line in one more pair of quotes.)
             bool windows = OperatingSystem.IsWindows();
+            // (A `%` in the path: cmd.exe reads `%NAME%` as a variable even between quotes, and would hand VS Code another
+            // path, or none. Not opened: said, with the line to open it by. Code review of 2026-12-21, 15.)
+            if (windows && file.Contains('%')) return Yourself("its path holds %, which cmd.exe, which `code` runs through, would read as a variable");
             var start = new System.Diagnostics.ProcessStartInfo(windows ? "cmd.exe" : code)
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -556,12 +572,13 @@ public static class BookTools
     {
         // (What is written is the file the table reads, which the book's `from` may put anywhere: each file is asked
         // about, not the book. A book in the client's folders wrote a CSV outside them.)
-        var folders = await Roots(server, cancel);
+        var (folders, unknown) = await Roots(server, cancel);
         return Reported("soro_editRows", () =>
         {
             if (!File.Exists(path)) return Failed($"No book at {path}.");
             var (done, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))],
-                folders == null ? null : file => Outside(file, folders));
+                unknown != null ? file => $"Not written: {Path.GetFullPath(file)}: this client works in folders it did not name when asked ({unknown})."
+                : folders == null ? null : file => Outside(file, folders));
             return done ? message : Failed(message);
         });
     }

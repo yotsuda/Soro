@@ -209,7 +209,7 @@ public sealed partial class Workbook
         for (int r = 0; r < t.RowCount; r++)
         {
             var v = GetCell(t, r, c);
-            seen.TryAdd(KeyText(v), v);
+            seen.TryAdd(Identity(v), v);
         }
         var all = seen.Select(s => (s.Key, s.Value)).ToList();
         if (all.All(a => a.Value is NumberValue)) return [.. all.OrderBy(a => ((NumberValue)a.Value).N)];
@@ -244,7 +244,7 @@ public sealed partial class Workbook
         for (int r = 0; r < t.RowCount; r++)
         {
             var keys = rowKeys.Select(k => GetCell(t, r, k)).ToList();
-            var id = string.Join("\u001f", keys.Select(KeyText));
+            var id = Identity(keys);
             if (!rowOf.TryGetValue(id, out var both))
             {
                 rowOf[id] = both = (new string[width], new string[width]);
@@ -255,7 +255,7 @@ public sealed partial class Workbook
                 plain.Add(both.Plain);
             }
             var row = both.Shown;
-            int at = rowKeys.Count + place[KeyText(GetCell(t, r, across))] * shown.Count;
+            int at = rowKeys.Count + place[Identity(GetCell(t, r, across))] * shown.Count;
             for (int s = 0; s < shown.Count; s++)
             {
                 var cell = GetCell(t, r, shown[s]!);
@@ -450,8 +450,8 @@ public sealed partial class Workbook
                 double n = Math.Abs(Number(GetCell(t, r, values[0]!)) ?? 0);
                 if (at < categories.Count)
                 {
-                    lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
-                    if (offs != null) offs[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, errorColumns[0]!)) is { } off ? Math.Abs(off) : null;
+                    lines[Identity(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
+                    if (offs != null) offs[Identity(GetCell(t, r, by))][at] = Number(GetCell(t, r, errorColumns[0]!)) is { } off ? Math.Abs(off) : null;
                     inside = Math.Max(inside, n);
                 }
                 else if (n > outside || where.Length == 0) (outside, where) = (n, names[at]);
@@ -586,7 +586,7 @@ public sealed partial class Workbook
                     return null;
                 }
                 unit = got.Unit;
-                read.Add((by == null ? k : slot![KeyText(GetCell(t, r, by))], got.At));
+                read.Add((by == null ? k : slot![Identity(GetCell(t, r, by))], got.At));
             }
         unit ??= "";
         // How wide a bin is: as `bins` says, in the unit of the values (a time in another unit of time is turned to it).

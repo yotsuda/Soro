@@ -94,16 +94,37 @@ and updates the extension) and the AI client are programs of their own, with the
 | The record of what the MCP server returned to an AI (`soro-mcp-YYYY-MM-DD.jsonl`) | the folder `SORO_MCP_RECORD` names | only when that variable is set: each call of a tool, a line ([below](#a-record-of-what-reached-an-ai)). Never removed by Soro |
 | Temporary files: changes not yet saved (`soro-restored-*`), a page printed to PDF (`soro-pdf-*`), a sample of a file inspected (`soro-sample-*`) | the system's temporary folder | while they are used, then removed. Copies of unsaved changes left by a process that ended are swept by the next |
 
-The MCP server writes a book or an export only inside the folders its client declares as the user's
-(MCP "roots"), when the client declares any: by where the file is on the disk, a link in the path
-(a junction, a symbolic link) followed to where it leads.
+The MCP server writes a book, an export or a CSV file only inside the folders its client declares as
+the user's (MCP "roots"), when the client declares any: by where the file is on the disk, a link in
+the path (a junction, a symbolic link) followed to where it leads. A client that says it has roots and
+fails to name them when asked gets every write refused. A client that declares none (as Claude Code
+run in a terminal may) is not limited: the server is the user's own, run where they chose.
+
+What the MCP server **reads** is not limited to those folders: `soro_inspectFile`, `soro_readBook`,
+`soro_query` and `soro_explain` read any file the user's account can read, by its absolute path. This
+is on purpose: the logs and data Soro is asked about are wherever a support case or a machine put
+them (another drive, a share, a folder handed over), seldom in the folder the client works in. The
+risk that leaves: an AI talked into it by text it read (a prompt injected into a log) can read a file
+the user did not point it at and quote it in the conversation. Soro itself sends nothing anywhere
+(above); what the AI does with the answer is its client's to govern. `mask` keeps a column's values
+out of every answer, and `SORO_MCP_RECORD` keeps a record of every answer ([below](#a-record-of-what-reached-an-ai)).
+
+When `soro_proposeBook` makes a new book, the MCP server opens it in VS Code (`code --reuse-window
+FILE`, on Windows through `cmd.exe`, as `code` is a `.cmd` there; not for a path holding `%`, which
+`cmd.exe` would read as a variable: the answer says the line to open it by instead).
 
 ## Programs Soro runs
 
 - The extension starts `soro-lsp` (its own server, shipped in the extension).
 - When the user agrees to add the MCP server to Claude Code, the extension copies `soro-mcp` to its
   place (above), starts it once to see that it answers, and runs `claude mcp get`, `claude mcp add`
-  and, on uninstalling, `claude mcp remove`.
+  and, on uninstalling, `claude mcp remove`. Before asking, each time the extension starts, it runs
+  `claude --version` and `claude mcp get soro` to see whether Claude Code is there and whether the
+  server is on its list (they change nothing). Where it is, the extension brings the copy up to its
+  own version without asking.
+- Where VS Code offers MCP servers to its own chat (1.101 and later), the extension offers `soro-mcp`
+  there too, copying it to the same place when the chat first asks for it.
+- The MCP server opens a book it made in VS Code (above).
 - A page exported to PDF runs a browser of the machine, headless (above).
 
 Nothing else is run. Soro does not run code written in a book: a book is formulas over tables, read

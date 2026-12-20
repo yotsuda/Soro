@@ -165,7 +165,7 @@ public static class RowEditor
         }
 
         var parts = name.Split(',').Select(p => p.Trim()).ToArray();
-        int row = parts.Length == t.Keys.Count ? wb.FindRow(t, string.Join('\u001f', parts)) : -1;
+        int row = parts.Length == t.Keys.Count ? wb.FindRow(t, Workbook.KeyJoined(parts)) : -1;
         if (row < 0) problem = $"no row '{name}' in '{t.Name}' (key: {string.Join(", ", t.Keys.Select(k => k.Name))}).";
         return row;
     }

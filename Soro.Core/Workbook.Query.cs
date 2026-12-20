@@ -1454,7 +1454,7 @@ public sealed partial class Workbook
         {
             var cells = new CellStore(t.RowCount);
             for (int i = 0; i < rows.Count && i < showing; i++)
-                cells.Set(rows[i], ReferenceEquals(formula, AtPlace) ? PlaceName(t, rows[i]) is { } place ? new TextValue(place) : EmptyValue.Instance
+                cells.Set(rows[i], ReferenceEquals(formula, AtPlace) ? Place(t, rows[i], lines: false)
                     : Eval(formula.Root, RowCtx(t, rows[i], formula, null).Amid(among)));
             // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
             if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return false; }
@@ -3095,7 +3095,7 @@ public sealed partial class Workbook
                 values[k] = Eval(counting[k].Root, RowCtx(table, r, counting[k], null));
                 if (values[k] is ErrorValue { Propagated: false } e) return No($"cannot group so: `{keyed[k].Formula.Text}` of the row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}");
             }
-            var key = string.Join('\u001f', values.Select(v => v is EmptyValue ? "\u0000" : KeyText(v)));
+            var key = Identity(values);
             if (!groups.TryGetValue(key, out var group)) { groups[key] = group = (values, []); order.Add(key); }
             group.Rows.Add(r);
         }

@@ -402,6 +402,10 @@ public sealed partial class Server(JsonRpc rpc)
     {
         capabilities = new
         {
+            // (Every place it says and is told is counted in UTF-16 code units, as VS Code counts them: said, so that a
+            // client that asks for another way of counting (UTF-8) knows this is the one it gets, as the specification
+            // has a server answer. Code review of 2026-12-21, 17.)
+            positionEncoding = "utf-16",
             textDocumentSync = new { openClose = true, change = 2 /* what changed, not the whole text */, save = true },
             documentSymbolProvider = true,
             codeLensProvider = new { resolveProvider = false },

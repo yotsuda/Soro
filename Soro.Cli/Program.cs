@@ -274,7 +274,9 @@ static int Check(List<string> given, Dictionary<string, string?> said)
         var full = Path.GetFullPath(each);
         string[] found = Workbook.ReadAsPattern(full) ? Workbook.Glob(full) : File.Exists(full) ? [full] : [];
         if (found.Length == 0) { Console.Error.WriteLine(full.IndexOfAny(['*', '?']) >= 0 ? $"no book matches: {each}" : $"no such file: {each}"); return 2; }
-        foreach (var book in found) if (!books.Contains(book, StringComparer.OrdinalIgnoreCase)) books.Add(book);
+        // (Two books whose names differ only in capitals are two on Linux and macOS: one was left out unread. The
+        // machine's way of telling paths apart, as everywhere: Workbook.PathComparer. Code review of 2026-12-21, 16.)
+        foreach (var book in found) if (!books.Contains(book, Workbook.PathComparer)) books.Add(book);
     }
     bool many = books.Count > 1 || given.Any(g => g.IndexOfAny(['*', '?']) >= 0);
     string Shown(string path) => Path.GetRelativePath(Directory.GetCurrentDirectory(), path) is var relative && !relative.StartsWith("..", StringComparison.Ordinal) ? relative : path;
