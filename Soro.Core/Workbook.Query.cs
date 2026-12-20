@@ -581,82 +581,39 @@ public sealed partial class Workbook
             return null;
         }
         if (TimeColumn(t) is not { } time) { said = $"'{t.Name}' has no column of times to look about those moments by"; return null; }
-        var moments = new List<DateTime>();
+        // (`ジョブ.開始 where 終了 is empty`, the brackets left out, and one closed that none opens: said how the rows of a
+        // table a condition keeps are written, before the moments are read. DESIGN.md §11.143.)
         foreach (var whole in TopLevelParts(momentsSaid).Select(p => p.Trim()))
+            if ((said = MomentWrittenWrong(whole)) != null) return null;
+        // (Each moment read as the moments of `around` in a formula are, one way: MomentTimes. DESIGN.md §11.350.)
+        (Formula Formula, IReadOnlyList<Expr> Moments) read;
+        try { read = ExprParser.MomentList(momentsSaid); }
+        catch (SyntaxException e) { said = $"the moments '{momentsSaid.Trim()}' cannot be read: {e.Message}"; return null; }
+        var margin = new Ctx(null, 0, null, read.Formula, null);
+        var moments = new List<DateTime>();
+        foreach (var part in read.Moments)
         {
-            // (`ジョブ.開始 where 終了 is empty`, `(ジョブ where 終了 is empty).開始`: the rows of that table a condition keeps.
-            // "What did not end" was asked of a pair at once, and the times were typed by hand. DESIGN.md §11.140.)
-            if (MomentOf(whole, out said) is not var (part, narrowing)) return null;
-            // (Brackets about the whole of it, not the one that closes `first(app)`: that was read as `first(app`, "no time".)
-            while (part.Length > 1 && part[0] == '(' && part[^1] == ')' && Balanced(part[1..^1])) part = part[1..^1].Trim();
-            if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } of && FindTable(of.Groups[1].Value) is { } other && other.Find(of.Groups[2].Value) is { } column)
-            {
-                AllCellsOf(other, column);
-                IEnumerable<int> its = Listed(other);
-                if (narrowing != null) { if (Kept(other, narrowing, its, out said) is { } kept) its = kept; else return null; }
-                moments.AddRange(its.Select(r => GetCell(other, r, column)).OfType<DateTimeValue>().Select(v => v.T));
-                continue;
-            }
-            // (`全体 around "Robot0.log:37245" within 30s`: the row written there, as an overview and the column `at` say
-            // it: its time. The place was given, and the time beside it copied by hand. DESIGN.md §11.170.)
-            if (PlaceAsked(part) is { } written)
-            {
-                if (RowAtPlace(t, written, out said) is not { } row) return null;
-                var read = Of(row);
-                if (TimeOf(read) is { } theirs && Moment(Read(read, row.Row, theirs)) is { } then) { moments.Add(then); continue; }
-                said = $"the row at {written} has no time to look about";
-                return null;
-            }
-            // (The rows of a mark of rows, `around 落ち within 1min`, or of any table by its name: each a moment, as a
-            // column of times of theirs. Soro-Lab r64, DESIGN.md §11.298.)
-            if (Lexer.IsName(part) && FindTable(part) is { } rowsOf && rowsOf.Groups == null)
-            {
-                if (TimeColumn(rowsOf) is not { } theirs) { said = $"'{part}' has no column of times to be moments of"; return null; }
-                AllCellsOf(rowsOf, theirs);
-                moments.AddRange(Listed(rowsOf).Select(r => GetCell(rowsOf, r, theirs)).OfType<DateTimeValue>().Select(v => v.T));
-                continue;
-            }
-            // (A moment that is none, `途絶.後` of a mark that found no row: no moment, and no rows about it. It was "no
-            // time: write a time as a formula does", of a time written as one, in a case whose log held no such row.)
-            var moment = Evaluate(part);
-            if (moment is DateTimeValue { T: var at }) { moments.Add(at); continue; }
-            if (moment is EmptyValue) continue;
-            // (A row, `around first(app where …) within 10s`, as an aggregate's `around` takes it: its time.)
-            if (moment is RowValue found && Of(found) is var foundIn && TimeOf(foundIn) is { } when && Moment(Read(foundIn, found.Row, when)) is { } itsTime) { moments.Add(itsTime); continue; }
-            // (A row by its name, `around 再起動 within 30s` of a mark: its time, as `after 再起動` and an aggregate's
-            // `around 再起動` take it. Here alone it was "no time". DESIGN.md §11.293.)
-            if (Lexer.IsName(part) && Evaluate(part + ".time") is DateTimeValue { T: var ofRow }) { moments.Add(ofRow); continue; }
-            said = PlaceAsked($"\"{part}\"") is { } bare ? $"a place is written in quotes, as a text: \"{bare}\" (where a row is written, as the column `at` gives it)"
-                : $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
-            return null;
+            if (MomentTimes(part, t, margin, out var wrong) is not { } ticks) { said = (wrong as ErrorValue)?.Message ?? $"`{read.Formula.Slice(part)}` is no time"; return null; }
+            moments.AddRange(ticks.Select(k => new DateTime(k)));
         }
         AllCellsOf(t, time);
         var about = Within(t, time, moments, window);
         return (about, time, [.. moments.Distinct()], window);
     }
 
-    // A moment as `around` takes it: a time or a column of times (`ジョブ.開始`), or the rows of a table a condition
-    // keeps, `(ジョブ where 終了 is empty).開始`: what it is, and the condition. Null with what is wrong in `said`: the
-    // condition written without the brackets, `around ジョブ.開始 where 終了 is empty`, where it could as well be read of
-    // the table looked in (`全体 where … around …`). DESIGN.md §11.143.
-    static (string Part, string? Narrowing)? MomentOf(string whole, out string? said)
+    // How a moment of `around` is written wrong, by its text, where it is read whole as a table's `where` and a question
+    // give it: the rows of a table a condition keeps written without their brackets, `around ジョブ.開始 where 終了 is
+    // empty` (the `where` could as well be read of the table looked in, `全体 where … around …`), or with a bracket closed
+    // that none opens. Null: none of these. DESIGN.md §11.143.
+    static string? MomentWrittenWrong(string whole)
     {
-        said = null;
-        if (Regex.Match(whole, @"^\(\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } inner)
-            return ($"{inner.Groups[1].Value}.{inner.Groups[3].Value}", inner.Groups[2].Value.Trim());
         if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)$") is { Success: true } after)
-        {
-            said = $"the rows of '{after.Groups[1].Value}' a condition keeps, as the moments, are written in brackets: around ({after.Groups[1].Value} where {after.Groups[3].Value.Trim()}).{after.Groups[2].Value} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)";
-            return null;
-        }
+            return $"the rows of '{after.Groups[1].Value}' a condition keeps, as the moments, are written in brackets: around ({after.Groups[1].Value} where {after.Groups[3].Value.Trim()}).{after.Groups[2].Value} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)";
         // (`around ジョブ where 終了 is empty).開始`, the bracket that opens left out: said, not "unexpected 'where'" or
         // "is no time". Soro-Lab r52.)
         if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } unopened)
-        {
-            said = $"a bracket is closed that none opens: the rows of '{unopened.Groups[1].Value}' a condition keeps, as the moments, stand in brackets, around ({unopened.Groups[1].Value} where {unopened.Groups[2].Value.Trim()}).{unopened.Groups[3].Value}";
-            return null;
-        }
-        return (whole, null);
+            return $"a bracket is closed that none opens: the rows of '{unopened.Groups[1].Value}' a condition keeps, as the moments, stand in brackets, around ({unopened.Groups[1].Value} where {unopened.Groups[2].Value.Trim()}).{unopened.Groups[3].Value}";
+        return null;
     }
 
     // Whether every bracket a text opens it closes, and none it closes before it opens (outside quotes).
@@ -3404,18 +3361,15 @@ public sealed partial class Workbook
             : WindowSaid.Match(said.Trim()) is not { Success: true } m ? $"cannot read the window: {WindowHow}"
             : new[] { "both", "before", "after" }.Select(g => m.Groups[g]).Where(g => g.Success).Select(g => Try("the length", g.Value)).FirstOrDefault(bad => bad != null);
         static string? TryWhere(string? where) => where != null ? Try("the condition", where) : null;
-        // (The moments and the window of `around`, as About reads them.)
+        // (The moments and the window of `around`, as About reads them: the hints of how they are written, then the moments
+        // as a formula reads them after `around`, `(ジョブ where 終了 is empty).開始` among them. This check did not know
+        // of those, and refused through the MCP server what the guide wrote. DESIGN.md §11.143, §11.350.)
         static string? TryAround(string moments, string window)
         {
             foreach (var whole in TopLevelParts(moments))
-            {
-                // (As About reads a moment: the rows of a table a condition keeps, `(ジョブ where 終了 is empty).開始`. This
-                // check did not know of them, and refused through the MCP server what the guide wrote. DESIGN.md §11.143.)
-                if (MomentOf(whole.Trim(), out var wrong) is not var (part, narrowing)) return wrong;
-                if (PlaceAsked(part) != null) continue;
-                if (Try($"`{whole.Trim()}`", part) is { } bad) return bad;
-                if (narrowing != null && Try("the condition", narrowing) is { } badWhere) return badWhere;
-            }
+                if (MomentWrittenWrong(whole.Trim()) is { } wrong) return wrong;
+            try { ExprParser.MomentList(moments); }
+            catch (SyntaxException e) { return $"cannot read the moments '{moments.Trim()}': {e.Message}"; }
             return window.Length == 0 ? $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s" : TryWindow(window, "around");
         }
         if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim()) || OverviewQuery.IsMatch(text.Trim())) return null;

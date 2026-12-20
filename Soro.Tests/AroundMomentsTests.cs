@@ -43,6 +43,11 @@ public class AroundMomentsTests
         Assert.Equal("1", Answer(wb, "count(全体 where 内容 = \"fail\" around 落ち within 1s)"));
         Assert.Equal("1", Answer(wb, "count(全体 where 内容 = \"fail\" around 落ち, 最初の失敗 within 1s)"));
         Assert.Equal("2", Answer(wb, "count(全体 where 内容 = \"fail\" around 落ち before 0s after 1min)"));
+        // (Of the rows a condition keeps, as a table's `where` takes them; and the same moments in a question.)
+        Assert.Equal("1", Answer(wb, "count(全体 where 内容 = \"fail\" around (全体 where 内容 starts \"crash\").時刻 within 1s)"));
+        var subset = new Workbook(Table + "  subset 条件つき where 内容 != \"start\" around (全体 where 内容 starts \"crash\").時刻 within 1s\n", Dir());
+        Assert.Equal("2", Answer(subset, "count(条件つき)"));
+        Assert.Contains("2 rows within 1s of 1 moments", subset.Query("全体 where 内容 != \"start\" around (全体 where 内容 starts \"crash\").時刻 within 1s"));
         // (A comma after `within` is the aggregate's, as before.)
         Assert.Equal("true", Answer(wb, "all(全体 where 内容 = \"fail\" around 最初の失敗 within 1s, 時刻 > 2026-01-01)"));
     }
@@ -69,6 +74,7 @@ public class AroundMomentsTests
             Table.Replace("starts \"crash\"", "has \"fail\"") + rest,
             Table.Replace("starts \"crash\"", "= \"ok\"") + rest,
             Table + rest.Replace("within 1s", "within 1h"),
+            Table + rest.Replace("around 落ち within 1s", "around (全体 where 内容 has \"fail\").時刻 within 1s"),
             Table + rest,
         ];
         static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }

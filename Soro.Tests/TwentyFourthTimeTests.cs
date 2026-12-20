@@ -34,7 +34,7 @@ public class TwentyFourthTimeTests
         var said = Asked(wb, "app around ジョブ.開始 where 終了 is empty within 2s");
         Assert.StartsWith("the rows of 'ジョブ' a condition keeps, as the moments, are written in brackets: around (ジョブ where 終了 is empty).開始", said);
         Assert.Equal(said, wb.Query("app around ジョブ.開始 where 終了 is empty within 2s").Replace("\r\n", "\n").TrimEnd());
-        Assert.Contains("cannot read the condition", Asked(wb, "app around (ジョブ where 終了 = ).開始 within 2s"));
+        Assert.Contains("cannot read the moments '(ジョブ where 終了 = ).開始'", Asked(wb, "app around (ジョブ where 終了 = ).開始 within 2s"));
     }
 
     [Fact]

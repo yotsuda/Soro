@@ -29,7 +29,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   group's. SR285 is gone with the marks of rows.
 - `[book]` **`around` of a row's condition takes the moments a table's `where` takes** (DESIGN §11.350): in a subset
   and an aggregate, `around A, B within 1s`, `around 落ち within 1s` (the rows of a table, a subset too) and
-  `around 終わらない.開始 within 1s`; it took one row or time.
+  `around 終わらない.開始 within 1s`, `around (ジョブ where 終了 is empty).開始 within 1s`; it took one row or time. The
+  moments are read one way wherever `around` stands.
 - `[book]` **A `?` that ends a `find`'s format is a letter** (DESIGN §11.348): `find(内容, "ODSP_Sync_Client/{}?")`.
 - `[answer]` **An aggregate of a row that asks about it, under a question's `where`, is said to go over the rows kept**
   (DESIGN §11.348): `last(版 before this.時刻) where changed(版)`; of all of them, `last(logs.版 before …)`. A name a

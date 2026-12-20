@@ -110,10 +110,34 @@ public sealed class ExprParser
         ["compared"] = "a `compare` gives each row its `state` (same, differs, only in …)",
         ["differing"] = "a `compare` gives each row its `differs`, the columns that are not the same",
         [Moments] = "several moments are written after `around`, with commas: around A, B within 1s",
+        [RowsKept] = "the times of the rows of a table a condition keeps are written after `around`: around (ジョブ where 終了 is empty).開始 within 1s",
     };
+
+    /// <summary>The name of the moments `(T where C).COLUMN` of `around`: Arg the column, Where the condition.</summary>
+    public const string RowsKept = "rowsKept";
+
+    /// <summary>
+    /// The moments of `around` as a table's `where` and a question write them, `A, B`: each read as after `around` in a
+    /// formula (DESIGN.md §11.350). Thrown: what cannot be read.
+    /// </summary>
+    public static (Formula Formula, IReadOnlyList<Expr> Moments) MomentList(string text)
+    {
+        if (text.Trim().Length == 0) throw new SyntaxException("write the moments after `around`: a row, a time, a column of times, the rows of a table") { Formula = text };
+        try
+        {
+            var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text };
+            var moments = new List<Expr> { parser.Moment() };
+            while (parser.IsSym(",")) { parser._pos++; moments.Add(parser.Moment()); }
+            if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
+            var whole = moments.Count == 1 ? moments[0] : new CallExpr(Moments, false, moments, null, null, [], null, moments[0].Start, moments[^1].End);
+            return (new Formula(whole, text), moments);
+        }
+        catch (SyntaxException e) when (e.Formula == null) { throw new SyntaxException(e.Message, e.Inner) { Formula = text, From = e.From, To = e.To }; }
+    }
 
     /// <summary>The name of what holds the moments of `around A, B within 1s` (the first argument of its `around`).</summary>
     public const string Moments = "moments";
+
 
     // Whether the formula is one the book writes itself (of a pair, a compare): it may call the functions of Inner.
     bool _made;
@@ -936,6 +960,22 @@ public sealed class ExprParser
     // condition: an `and` goes on with the rows, it is not of the time. A comparison in it is written in parentheses.
     Expr Moment()
     {
+        // (`(ジョブ where 終了 is empty).開始`: the times of the rows of a table a condition keeps, moments of `around`, as
+        // a table's `where` and a question take them. Read as an aggregate's `(T where C).COLUMN` is. DESIGN.md §11.350.)
+        if (IsSym("(") && _pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && At(2, "where"))
+        {
+            int start = Cur.Start;
+            _pos++;
+            var table = Take();
+            _pos++;
+            var kept = Coalesce();
+            Expect(")");
+            if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows whose times are the moments: ({table.Text} where …).COLUMN");
+            _pos++;
+            var column = Take();
+            if (column.Kind != Tok.Name) throw SyntaxException.At($"after ({table.Text} where …)., the column of those rows", column.Start, column.End);
+            return new CallExpr(RowsKept, false, [], new PathExpr([new NameSeg(table.Text), new NameSeg(column.Text)], start, column.End), kept, [], null, start, column.End);
+        }
         var left = Add();
         while (IsSym("??")) { _pos++; left = Binary("??", left, Add()); }
         return left;

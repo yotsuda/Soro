@@ -607,7 +607,7 @@ public class LogReadingTests
         var about = wb.Query("u around e.時刻 within 2s");
         // (Helm's error alone; Studio's with the line 1.8s before it and the one 1.3s after it, over midnight.)
         Assert.Contains("u: 4 rows within 2s of 2 moments", about);
-        Assert.Contains("is no time", wb.Query("u around soon within 2s"));
+        Assert.Contains("unknown name 'soon'", wb.Query("u around soon within 2s"));
     }
 
     [Fact]

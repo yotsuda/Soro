@@ -155,9 +155,16 @@ public sealed partial class Workbook
         {
             if (_tables.TryGetValue(head, out var whole))
                 for (var c = s; c != null && !within; c = c.Outer) within = c.Table == whole;
+            // (Which columns came by a join is read too: `prev(all.time by took)` of a table joined to 'all' was told
+            // nothing while the join stood, and went on so after the join failed and the column was gone, where the
+            // book opened anew said 'all' has no column 'time'. Random edits 495, DESIGN.md §11.350.)
             for (var c = within ? null : s; c != null; c = c.Outer)
-                foreach (var x in c.Table?.Columns ?? [])
+            {
+                if (c.Table is not { } looked) continue;
+                Listed(FactKey.Columns, looked);
+                foreach (var x in looked.Columns)
                     if (x.Alias == head && x.OfName == joined.Name) return null;
+            }
         }
 
         if (_values.ContainsKey(head)) return null;
@@ -437,7 +444,7 @@ public sealed partial class Workbook
             foreach (var a in c.Args.SelectMany(a => a is CallExpr { Name: ExprParser.Moments } several ? several.Args : [a]))
             {
                 // (The rows of a table as moments, `around 落ち`, `around 終わらない.開始`: no one value, and meant so.)
-                if (c.Name == "around" && ManyMoments(a, on.Table!) != null) continue;
+                if (c.Name == "around" && (a is CallExpr { Name: ExprParser.RowsKept } || ManyMoments(a, on.Table!) != null)) continue;
                 if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
             }
             return null;

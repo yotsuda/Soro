@@ -12338,3 +12338,12 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 **答えが変わる本**: 無い（前は誤り: SR206・SR207、カンマは読めなかった）。
 
 **確かめたこと**: `AroundMomentsTests` 3 件（subset の `around 落ち` が表の `where` と同じ行、並べた時点、表の列、集計の条件と `before … after …`、集計のカンマ、ピボットと時刻の無い表の断り、時点の表を 4 通りに書き換えて開き直した本と同じ）。全テストとランダム編集は HANDOFF。
+
+**続き: 時点の読み方を 1 つに（同じ日、利用者:「続けて」）**。上のままでは、時点の読み方が 2 つの実装だった: 表・ピボットの `where` と問いは `About` が文字から（表の名前、`表.列`、`(T where C).列`、場所、時刻、行）、行ごとの条件は上の `ManyMoments` が式の木から（`(T where C).列` は取れなかった）。片方だけ直すとまた食い違うので、1 つにした。
+- **`MomentTimes`（`Workbook.Eval.cs`）が時点の読み方の唯一の所**: 時点 1 つ分の式から、その時刻の並び（空の時点・行の無い印は 0 個）か誤りを返す。表の名前、`表.列`、`(T where C).列`（パーサーの中だけの `rowsKept`: `Arg` が列、`Where` が条件。集計の `(T where C).列` と同じ読み方）、引用符の場所、行（ペアの行は始まり）、時刻、空。集まりは `TimesAsMoments` で一度だけ並べて覚える（条件も覚えの鍵）。
+- **読むのは 3 か所とも同じ**: 行ごとの `around` はすべて `AroundMany`（時点 1 つでも）、時刻で行を絞る速い道の時点 1 つの `MomentOf` も `around` の枝は `MomentTimes`、表の `where` と問いの `About` は時点の文字を `ExprParser.MomentList`（カンマの並びを `Moment()` で読む入口）で式にしてから `MomentTimes`。問いを読む前の確かめ（`Unreadable` の `TryAround`）も `MomentList`。
+- 文字の段に残したのは、書き方の誤りの案内だけ（`MomentWrittenWrong`: 括弧の無い `ジョブ.開始 where …`、開かない括弧）。
+- **変わった文面**: 時刻でない時点は Eval の言葉（`around soon` は「unknown name 'soon'」、前は「is no time」）、括弧の中の条件の誤りは「cannot read the moments '…': …」（前は「cannot read the condition」）。テスト 2 件の期待を直した。
+- 確かめたこと: `AroundMomentsTests` に条件つきの列（集計・subset・問いで同じ数）と開き直しの 1 版を足した。全テストとランダム編集は HANDOFF。
+
+**ランダム編集で見つけて直した前からの食い違い（490〜495 の 495 番、`samples/tour/logs/incident.soro`、3 通りとも）**: `table t_1 from slow` ＋ `join all on took = line` ＋ `col f_2 = prev(all.time by took)` の後、`all` の元の名前を入れ替えると（`all` に `time` が無くなり結合が壊れる）、開き直した本は `f_2` に「'all' has no column 'time'」と言い、増分の本は言わなかった。名前の前読み（`PathWrong`）は、`all.time` が尋ねる表の結合の列かどうかを表の列の並びを順に見て決めるが、その並び（事実 `FactKey.Columns`）を記録していなかった: 結合が成り立っていた版の「誤りでない」が使い回された。`Listed(FactKey.Columns, …)` で記録する（§11.349 の `FirstCounted` と同じ種類）。今日の変更の前（`c8d8547`）でも同じ手順で同じに食い違うことを、別の作業ツリーで確かめた。`JoinedNamesTests`（直す前の版で落ちることも見た）。
