@@ -26,8 +26,8 @@ public class SixtyFourthTimeTests
     public void Around_ends_the_where_of_a_table_a_pivot_and_the_condition_of_a_subset()
     {
         var dir = Dir(("app.log", Log));
-        // (A subset reads its condition of each row, as an aggregate's: `around` one row or time. The rows of another
-        // as the moments, `around 落ち`, are of a table's `where`. DESIGN.md §11.349.)
+        // (A subset reads its condition of each row, as an aggregate's. The rows of another as the moments, `around 落ち`,
+        // a table's `where` here; a subset takes them too: AroundMomentsTests. DESIGN.md §11.349, §11.350.)
         var wb = new Workbook(Table
             + "  subset 嵐 where 内容 = \"fail\" around 最初の失敗 before 0s after 1h\n"
             + "  subset 落ち where 内容 starts \"crash\"\n"

@@ -109,7 +109,11 @@ public sealed class ExprParser
         ["agree"] = "a `compare` is a check of the book itself: whether its two tables agree is said by it",
         ["compared"] = "a `compare` gives each row its `state` (same, differs, only in …)",
         ["differing"] = "a `compare` gives each row its `differs`, the columns that are not the same",
+        [Moments] = "several moments are written after `around`, with commas: around A, B within 1s",
     };
+
+    /// <summary>The name of what holds the moments of `around A, B within 1s` (the first argument of its `around`).</summary>
+    public const string Moments = "moments";
 
     // Whether the formula is one the book writes itself (of a pair, a compare): it may call the functions of Inner.
     bool _made;
@@ -844,6 +848,24 @@ public sealed class ExprParser
     {
         var word = Take();
         var of = Moment();
+        // (`around A, B within 1s`: several moments, as a table's `where` and a question take them. A comma after them
+        // that begins no moment followed by how far, `all(T where … around A within 1s, …)`, is the aggregate's: there
+        // `within` or `before` comes first. DESIGN.md §11.350.)
+        if (word.Text == "around")
+        {
+            var several = new List<Expr> { of };
+            while (IsSym(","))
+            {
+                int back = _pos;
+                _pos++;
+                Expr next;
+                try { next = Moment(); }
+                catch (SyntaxException) { _pos = back; break; }
+                if (!(IsSym(",") || IsWord("within") || IsWord("before") || IsWord("after"))) { _pos = back; break; }
+                several.Add(next);
+            }
+            if (several.Count > 1) of = new CallExpr(Moments, false, several, null, null, [], null, several[0].Start, several[^1].End);
+        }
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.開始 within 2min`, by the column of when it began)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
         // (`around ROW before 2s after 5min`: from so long before it to so long after it, as a question and a table

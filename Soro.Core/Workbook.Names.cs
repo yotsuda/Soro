@@ -433,8 +433,13 @@ public sealed partial class Workbook
             if (on == null) return null;
             // (Read as the rows read it: the row that asks is `this`, a name alone a name of the book. Ctx.Asking.)
             var outer = (on.Outer ?? new Ctx(null, 0, null, s.Formula, null)).Asked();
-            foreach (var a in c.Args)
+            // (Several moments, `around A, B within 1s`: each.)
+            foreach (var a in c.Args.SelectMany(a => a is CallExpr { Name: ExprParser.Moments } several ? several.Args : [a]))
+            {
+                // (The rows of a table as moments, `around 落ち`, `around 終わらない.開始`: no one value, and meant so.)
+                if (c.Name == "around" && ManyMoments(a, on.Table!) != null) continue;
                 if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
+            }
             return null;
         }
         if (c.Name == "in" && c.Args is [var of, TextLit]) return NameWrong(of, s, ref untold);

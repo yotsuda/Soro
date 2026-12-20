@@ -12312,7 +12312,7 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 - SR233: subset の表の `where` は自分の列を読むだけなので、条件の誤りは列で 1 度言い、行の表では言わない。
 - 文面: SR283（`subset NAME where …` を勧め、名前が subset なら `count(名前)` と `{{ 名前 show A, B }}` も）、SR294、SR212、`around` の断り、補完（表・ピボット・対・compare の語に `subset`）、色付け（`subset 名前`）、プレビューの「見せる」は subset を断って `col NAME = 条件` を言う（`GridEditor.Unhide`）。
 
-**残した継ぎ目**: subset の `around` の時点は 1 つの行か時刻（集計の条件と同じ）。行の集まりや複数の時点（`around 落ち within 1s`、`around A, B within 1s`）は表の `where` だけが取る: `table 前後 from 全体` と `where … around 落ち within 1s`（タブができる）。集計の条件の `around` に行の集まりを取らせれば subset も取れる（作っていない）。
+**残した継ぎ目**（→ §11.350 で埋めた）: subset の `around` の時点は 1 つの行か時刻（集計の条件と同じ）。行の集まりや複数の時点（`around 落ち within 1s`、`around A, B within 1s`）は表の `where` だけが取った。
 
 **読めなくなる本**: 条件を `hidden col` で書いた本すべて（r83〜r91 の本はみなそう）と、余白の `mark 名前 = 表 where …` を書いた本。群の中で真偽の列を `count(名前)` と書いた本は前から SR216。見本（`samples/`）に当たるものは無かった。テスト 22 ファイルを書き換えた。Soro-Lab の `kits/`・`trials/` は Lab のセッションの仕事（試用の記録は直さない）。
 
@@ -12320,3 +12320,21 @@ Soro-Lab の `trials/r91_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **ランダム編集で見つけて直した前からの食い違い**: 472〜477 の 476 番（`samples/support/reading.soro`、3 通りとも）で、列 `how` を消した後も、外れた check の文が消えた列の言葉「(did not end)」を言い続けた（開き直した本は言わない）。check の文が最初の行を言うとき（`FirstCounted`、§11.252）、行の言葉を探して表の見せる列を順に見るが、その列の並び（事実 `FactKey.Shown`）を記録していなかった: 列が消えても check は作り直されない。`ShownOf(of)` を通して記録する。subset とは関わりない（手順に subset は無い。番号の並びが変わって初めて当たった）。r91 の本を subset に書き換えて実物のログで CLI（check 3 つ ✓、`count(一時失敗)` 8、`count(版替わり)` 9、表の行の中の `last(一時失敗).元`）。全テストは HANDOFF。
 
+
+
+### 11.350 行ごとの `around` も時点の集まりを取る（2026-12-20、利用者と決めた）
+
+利用者:「around を subset で書けるようにできるの？すべきではないの？」→ 下の訳で勧め →「良い」。
+
+**訳**: `around 時点` の時点は、表・ピボットの `where` と問いでは、いくつも（`around A, B within 1s`）、表の行の集まり（`around 落ち within 1s`）、ほかの表の時刻の列（`around 終わらない.開始 within 1s`）を取り、行ごとの条件（集計の条件、§11.349 の subset）では 1 つの行か時刻しか取らなかった。同じ語が場所で取るものを変えていた。§11.349 で余白の行の集まりの `mark`（`mark X = T where … around 落ち within 1s`、タブなし）を消したので、その書き方はタブのできる表でしか書けなくなっていた。
+
+**決まり**: 行ごとの `around` の時点は、表の `where` と同じものを取る。カンマで並べた時点（`around 最初の失敗, 2026-11-18 09:30:00 within 1s`）、表の名前（その行の 1 つ 1 つが時点。尋ねている表の subset の名前も、集計の頭と同じく行の集まり）、`表.時刻の列`。行は、どれかの時点の前後（`within`、`before … after …`）にあれば当たる。ピボットの行は時点でなく時の幅なので、名前だけは断り `PIVOT.COLUMN` を言う。時刻の列が無い表は断る。集計のカンマとは、`around` の後の時点の並びが `within`・`before`・`after` で終わることで分ける（`all(T where … around A within 1s, 条件)` は今までどおり集計のカンマ）。
+
+**作り**:
+- `ExprParser.InTime`: `around` の後のカンマの並びを読み、2 つ以上なら中だけの `moments(…)`（`ExprParser.Moments`、利用者は書けない）に包む。読めなければ戻す。
+- `Workbook.Eval.cs`: `OfManyMoments`（時点が集まりか）、`ManyMoments`（表の名前か `表.列`。尋ねている表の列でも値でもない名前）、`AroundMany`（行ごと: 集まりは時刻を一度並べて覚え、二分探索）、`TimesAsMoments`（覚えるのは `Remember`、2 回目からは `Recall` で読んだものを尋ねた側に記録: ペアの始まり `Starts` と同じ形）、`WindowOf`（`MomentOf` と窓の読み方を 1 つに）。
+- 時刻で行を絞る速い道（`KeptInTime`・`KeptByAsker`）は時点 1 つの形だけを取り、集まりの `around` は残りの条件として行ごとに読む。`WrongMoment`（行を数える前に時点の誤りを言う）は時点を 1 つずつ確かめる。名前の前読み（`ScalarWrong`）は時点の並びを開き、集まりの時点を「1 つの値でない」と断らない。Excel へは前から `around` を値で書く（変えていない）。
+
+**答えが変わる本**: 無い（前は誤り: SR206・SR207、カンマは読めなかった）。
+
+**確かめたこと**: `AroundMomentsTests` 3 件（subset の `around 落ち` が表の `where` と同じ行、並べた時点、表の列、集計の条件と `before … after …`、集計のカンマ、ピボットと時刻の無い表の断り、時点の表を 4 通りに書き換えて開き直した本と同じ）。全テストとランダム編集は HANDOFF。

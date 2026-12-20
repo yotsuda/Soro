@@ -1966,6 +1966,7 @@ public sealed partial class Workbook
         var on = ctx;
         while (on != null && on.Table == null) on = on.Outer;
         if (on?.Table is not { } t) return Err("SR216", $"`{c.Name}` is said of the rows of a table: first(TABLE where … {c.Name} ROW)");
+        if (c.Name == "around" && OfManyMoments(c, t) is { } said) return AroundMany(c, said, t, on, ctx);
         if (MomentOf(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not var (moment, within, back)) return atOnce!;
         // (A row whose time is a cell that failed is not a row with no time: when it was written is not known, and
         // the mistake is said, as of a row of a pair whose end failed. It was neither after nor before anything, and
@@ -1980,18 +1981,121 @@ public sealed partial class Workbook
         return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
     }
 
+    // The moments of `around A, B within 1s`, or of `around 落ち within 1s` (the rows of a table, each a moment) and
+    // `around 終わらない.開始` (a column of times of another table): what a table's `where` and a question took, and a
+    // row's condition (a subset's, an aggregate's) took one moment of. Null: one moment, as ever. DESIGN.md §11.350.
+    internal IReadOnlyList<Expr>? OfManyMoments(CallExpr c, TableData asked)
+    {
+        if (c is not { Name: "around", Args.Count: 2 or 3 }) return null;
+        IReadOnlyList<Expr> said = c.Args[0] is CallExpr { Name: ExprParser.Moments } several ? several.Args : [c.Args[0]];
+        return said.Count > 1 || ManyMoments(said[0], asked) != null ? said : null;
+    }
+
+    // A moment of `around` that is the rows of a table: a table by its name (a subset of the very table asked of too:
+    // its name there is the rows, as an aggregate's table), or a column of times of one, `終わらない.開始`.
+    (TableData Rows, Column? Column)? ManyMoments(Expr e, TableData asked)
+    {
+        if (e is not PathExpr { Segs: [NameSeg { Name: var name }, ..] segs } || name == This || segs.Count > 2 || Valued(asked.Find(name))
+            || _values.TryGetValue(name, out _) || !_tables.TryGetValue(name, out var rows)) return null;
+        if (segs.Count == 1) return (rows, null);
+        return segs[1] is NameSeg { Name: var of } && rows.Find(of) is { } column ? (rows, column) : null;
+    }
+
+    // Whether the row asked of is about one of several moments: as `around X` of each, the rows of a table found once
+    // for all the rows that ask (by where the row's time falls among their times).
+    Value AroundMany(CallExpr c, IReadOnlyList<Expr> said, TableData t, Ctx on, Ctx ctx)
+    {
+        var outer = on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null);
+        if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `around` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))");
+        var when = Read(t, on.Row, time);
+        if (when is ErrorValue) return when;
+        if (Moment(when) is not { } at) return BoolValue.False;
+        foreach (var part in said)
+        {
+            if (ManyMoments(part, t) is var (rows, column))
+            {
+                if (WindowOf(c, outer.Asked(), out var wrong) is not var (within, back)) return wrong!;
+                var times = TimesAsMoments(rows, column);
+                if (times.Wrong is { } none) return none;
+                // (A moment no further than `within` before the row's time, or `back` after it.)
+                int i = Array.BinarySearch(times.Ticks, at.Ticks - within.Ticks);
+                if (i < 0) i = ~i;
+                if (i < times.Ticks.Length && times.Ticks[i] <= at.Ticks + back.Ticks) return BoolValue.True;
+                continue;
+            }
+            if (MomentOf(c, t, outer, out var atOnce, part) is var (moment, w, b)) { if (at - moment <= w && moment - at <= b) return BoolValue.True; }
+            else if (atOnce is ErrorValue) return atOnce;
+        }
+        return BoolValue.False;
+    }
+
+    // The times of the rows of a table as moments, in order: of its column of times, or of the column named. Kept as a
+    // part of the calculation, what it read noted to each that asks (as the starts of a pair, Starts).
+    sealed record MomentTimes(long[] Ticks, ErrorValue? Wrong);
+    readonly Dictionary<(TableData, Column?), Calc> _momentTimes = [];
+
+    MomentTimes TimesAsMoments(TableData rows, Column? column)
+    {
+        Calc? known;
+        lock (_momentTimes) _momentTimes.TryGetValue((rows, column), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                if (rows.Groups != null && column == null)
+                    return new MomentTimes([], Err("SR303", $"the rows of the pivot '{rows.Name}' stand for times from one to another: as moments, a column of its times, {rows.Name}.COLUMN"));
+                if ((column ?? TimeOf(rows)) is not { } time) return new MomentTimes([], Err("SR303", $"'{rows.Name}' has no column of times to be moments of"));
+                Note(rows.Rows);
+                AllCellsOf(rows, time);
+                var ticks = new List<long>();
+                foreach (int r in Listed(rows))
+                {
+                    Alive();
+                    if (Moment(GetCell(rows, r, time)) is { } at) ticks.Add(at.Ticks);
+                }
+                ticks.Sort();
+                return new MomentTimes([.. ticks], null);
+            });
+            lock (_momentTimes) _momentTimes[(rows, column)] = known;
+        }
+        else Recall(known);
+        return (MomentTimes)known.Made!;
+    }
+
+    // How far from a moment `around` looks: `within W` on either side, or `before A after B`. (Within, Back): no later
+    // than Within after it, no earlier than Back before it, as MomentOf says them.
+    (TimeSpan Within, TimeSpan Back)? WindowOf(CallExpr c, Ctx outer, out Value? wrong)
+    {
+        wrong = null;
+        if (c.Args.Count == 3)
+        {
+            if (Eval(c.Args[1], outer) is not SpanValue { S: var before } || before < TimeSpan.Zero || Eval(c.Args[2], outer) is not SpanValue { S: var after } || after < TimeSpan.Zero)
+            {
+                wrong = Err("SR303", $"`around … before A after B` takes two lengths of time (`around this.時刻 before 2s after 5min`), but '{outer.Formula.Slice(c.Args[1])}' or '{outer.Formula.Slice(c.Args[2])}' is none");
+                return null;
+            }
+            return (after, before);
+        }
+        if (Eval(c.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero)
+        {
+            wrong = Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{outer.Formula.Slice(c.Args[1])}' is none");
+            return null;
+        }
+        return (span, span);
+    }
+
     // What `after X`, `before X` and `around X within W` say of the rows of a table, read where the formula stands
     // (`outer`): the moment, and how far from it (`within 2min`: no further than that). Null: none (`atOnce` false: X
     // is empty, a mark not found), or what is wrong, the same whatever row of the table is asked: the table has no
     // times, X is neither a time nor a row with one nor a place a row is written at, W is no length of time.
-    (DateTime Moment, TimeSpan? Within, TimeSpan? Back)? MomentOf(CallExpr c, TableData t, Ctx outer, out Value? atOnce)
+    (DateTime Moment, TimeSpan? Within, TimeSpan? Back)? MomentOf(CallExpr c, TableData t, Ctx outer, out Value? atOnce, Expr? asked = null)
     {
         atOnce = null;
         if (TimeOf(t) == null) { atOnce = Err("SR216", $"'{t.Name}' has no column of times to tell `{c.Name}` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))"); return null; }
         // (What it is after: not a column of the rows asked of, but of where the formula stands: a value or a mark of
         // the book by its name, the row that asks by `this`.)
         outer = outer.Asked();
-        var than = Eval(c.Args[0], outer);
+        var than = Eval(asked ??= c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
         // (`after "Robot0.log:37245"`, or the place of the row that asks (`after at`, `at` no column): the row written
@@ -2019,7 +2123,7 @@ public sealed partial class Workbook
                 // (Soro-Lab r74). What was written since it began is `during` it.)
                 if (c.Name == "after" && over == long.MaxValue)
                 {
-                    var said = outer.Formula.Slice(c.Args[0]);
+                    var said = outer.Formula.Slice(asked);
                     atOnce = Err("SR303", $"'{said}' has not ended (no next of its pair began after it): nothing is after it. What was written from when it began on is `during {said}`");
                     return null;
                 }
@@ -2034,24 +2138,11 @@ public sealed partial class Workbook
             }
         }
         else moment = Moment(than);
-        if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}"); return null; }
+        if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(asked)}' is {Kind(than)}"); return null; }
         if (c.Args.Count == 1) return (moment.Value, null, null);
         // (`around X before A after B`: from so long before it to so long after it, both ends of it.)
-        if (c.Args.Count == 3)
-        {
-            if (Eval(c.Args[1], outer) is not SpanValue { S: var before } || before < TimeSpan.Zero || Eval(c.Args[2], outer) is not SpanValue { S: var after } || after < TimeSpan.Zero)
-            {
-                atOnce = Err("SR303", $"`around … before A after B` takes two lengths of time (`around this.時刻 before 2s after 5min`), but '{outer.Formula.Slice(c.Args[1])}' or '{outer.Formula.Slice(c.Args[2])}' is none");
-                return null;
-            }
-            return (moment.Value, after, before);
-        }
-        if (Eval(c.Args[1], outer) is not SpanValue { S: var span } || span < TimeSpan.Zero)
-        {
-            atOnce = Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{outer.Formula.Slice(c.Args[1])}' is none");
-            return null;
-        }
-        return (moment.Value, span, span);
+        if (WindowOf(c, outer, out atOnce) is not var (within, back)) return null;
+        return (moment.Value, within, back);
     }
 
     // The rows of a table a condition keeps that says `after X` or `before X` (with `within`, or both) beside what else
@@ -2081,7 +2172,8 @@ public sealed partial class Workbook
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 }) (moments ??= []).Add((CallExpr)e);
+            // (Of several moments, `around 落ち within 1s`: no bounds of one time, and asked of each row, AroundMany.)
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } || e is CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 } around && OfManyMoments(around, t) == null) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && lasting.Args.Count is 1 or 2) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
@@ -2855,7 +2947,8 @@ public sealed partial class Workbook
             else if (e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(t, other.Left)) (equals ??= []).Add((right, other.Left));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(t, over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(t, under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
-            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 }) (moments ??= []).Add((CallExpr)e);
+            // (Of several moments, `around 落ち within 1s`: no bounds of one time, and asked of each row, AroundMany.)
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } || e is CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 } around && OfManyMoments(around, t) == null) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && lasting.Args.Count is 1 or 2) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
@@ -3531,6 +3624,18 @@ public sealed partial class Workbook
         if (where is BinaryExpr { Op: "and" } both) return WrongMoment(both.Left, ctx, t) ?? WrongMoment(both.Right, ctx, t);
         if (where is not CallExpr { IsAggregate: false } said) return null;
         Value? atOnce = null;
+        // (Of several moments: each, and how far.)
+        if (OfManyMoments(said, t) is { } several)
+        {
+            if (TimeOf(t) == null) return Err("SR216", $"'{t.Name}' has no column of times to tell `around` by");
+            if (WindowOf(said, ctx.Asked(), out var window) is null) return window as ErrorValue;
+            foreach (var part in several)
+            {
+                if (ManyMoments(part, t) is var (rows, column)) { if (TimesAsMoments(rows, column).Wrong is { } none) return none; }
+                else if (MomentOf(said, t, ctx, out atOnce, part) == null && atOnce is ErrorValue) return (ErrorValue)atOnce;
+            }
+            return null;
+        }
         if (said.Name is "after" or "before" && said.Args.Count is 1 or 2 || said.Name == "around" && said.Args.Count is 2 or 3) MomentOf(said, t, ctx, out atOnce);
         else if (said.Name == "during" && said.Args.Count is 1 or 2)
         {

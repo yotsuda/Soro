@@ -1,0 +1,83 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// `around` of a row's condition (a subset's, an aggregate's) takes the moments a table's `where` takes (DESIGN.md
+/// §11.350): several, with commas (`around A, B within 1s`), the rows of a table by its name (`around 落ち within 1s`,
+/// a subset too), a column of times of one (`around 落ちt.時刻 within 1s`). It took one row or time.
+/// </summary>
+public class AroundMomentsTests
+{
+    const string Log = "[2026-11-18 08:00:00] start\n[2026-11-18 08:00:01] fail\n[2026-11-18 08:00:01] crash code 5\n"
+        + "[2026-11-18 08:00:30] fail\n[2026-11-18 09:30:00] fail\n[2026-11-18 09:30:00] ok\n";
+
+    const string Table = "table 全体 from \"app.log\"\n  format \"[{時刻:datetime}] {内容}\"\n  subset 落ち where 内容 starts \"crash\"\n";
+
+    static string Dir()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), Log, new UTF8Encoding(false));
+        return dir;
+    }
+
+    static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
+
+    [Fact]
+    public void A_subset_and_an_aggregate_take_the_moments_a_table_takes()
+    {
+        var wb = new Workbook(Table
+            + "  subset 前後 where 内容 != \"start\" around 落ち within 1s\n"
+            + "  subset 二つ where 内容 = \"fail\" around 最初の失敗, 2026-11-18 09:30:00 within 1s\n"
+            + "  subset 列 where 内容 = \"fail\" around 落ちt.時刻 within 1s\n"
+            + "table 落ちt from 全体\n  where 落ち\n"
+            + "mark 最初の失敗 = first(全体 where 内容 = \"fail\")\n"
+            + "table 前後t from 全体\n  where 内容 != \"start\" around 落ち within 1s\n", Dir());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (The same rows as the table's `where` keeps.)
+        Assert.Equal(Answer(wb, "count(前後t)"), Answer(wb, "count(前後)"));
+        Assert.Equal("2", Answer(wb, "count(前後)"));
+        Assert.Equal("2", Answer(wb, "count(二つ)"));
+        Assert.Equal("1", Answer(wb, "count(列)"));
+        // (An aggregate's condition alike; `before … after …` too.)
+        Assert.Equal("1", Answer(wb, "count(全体 where 内容 = \"fail\" around 落ち within 1s)"));
+        Assert.Equal("1", Answer(wb, "count(全体 where 内容 = \"fail\" around 落ち, 最初の失敗 within 1s)"));
+        Assert.Equal("2", Answer(wb, "count(全体 where 内容 = \"fail\" around 落ち before 0s after 1min)"));
+        // (A comma after `within` is the aggregate's, as before.)
+        Assert.Equal("true", Answer(wb, "all(全体 where 内容 = \"fail\" around 最初の失敗 within 1s, 時刻 > 2026-01-01)"));
+    }
+
+    [Fact]
+    public void What_is_wrong_with_several_moments_is_said()
+    {
+        var pivot = new Workbook(Table + "pivot 日別 from 全体\n  rows 日 = 時刻.date\n  col n = count()\nvalue x = count(全体 around 日別 within 1s)\n", Dir());
+        Assert.Contains(pivot.Diagnostics, d => d.Message.Contains("the rows of the pivot '日別' stand for times from one to another"));
+        var noTime = new Workbook(Table + "table 名前\n  col 名 : text\n  - \"a\"\nvalue x = count(全体 around 名前 within 1s)\n", Dir());
+        Assert.Contains(noTime.Diagnostics, d => d.Message.Contains("'名前' has no column of times to be moments of"));
+    }
+
+    // (What the moments are read of changes: the rows about them are what the book opened anew says.)
+    [Fact]
+    public void A_book_changed_in_its_moments_is_what_it_is_opened_anew()
+    {
+        var dir = Dir();
+        string path = Path.Combine(dir, "book.soro");
+        const string rest = "  subset 前後 where 内容 != \"start\" around 落ち within 1s\nvalue n = count(前後)\nvalue m = count(全体 where 内容 = \"fail\" around 落ち, 2026-11-18 09:30:00 before 0s after 1h)\n";
+        string[] versions =
+        [
+            Table + rest,
+            Table.Replace("starts \"crash\"", "has \"fail\"") + rest,
+            Table.Replace("starts \"crash\"", "= \"ok\"") + rest,
+            Table + rest.Replace("within 1s", "within 1h"),
+            Table + rest,
+        ];
+        static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
+        foreach (var text in versions)
+        {
+            File.WriteAllText(path, text);
+            var anew = new Workbook(text, dir);
+            Assert.DoesNotContain(anew.Diagnostics, d => d.Severity == Severity.Error);
+            Assert.Equal(Equivalence.Seen(anew), Seen(path));
+        }
+    }
+}
