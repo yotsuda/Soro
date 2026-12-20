@@ -74,6 +74,44 @@ public class NinetiethTimeTests
         Assert.Contains("before these, from 2026-10-24 10:00:00, not given: those of the moment and after it come first", said);
     }
 
+    // r90: two parts of one line were two `find(…)`, each with the other `{_}`, and the names in the braces were said
+    // nowhere. A line under the table names the columns it makes; the function takes `{}` (DESIGN.md §11.347).
+    [Fact]
+    public void A_find_line_makes_a_column_of_each_name_and_the_function_takes_braces_without_one()
+    {
+        const string Urls = "table u\n  col 内容 : text\n"
+            + "  - \"get /Win/Patch/26.1/26.2/x hr=0x0000001F\"\n"
+            + "  - \"get /Win/Installers/26.2/x\"\n";
+        var wb = new Workbook(Urls + "  find 内容 \"/Win/Patch/{元版}/{先版}/\"\n  find 内容 \"hr={結果:hex}\"\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("26.1", Answer(wb, "first(u).元版").Trim('"'));
+        Assert.Equal("26.2", Answer(wb, "first(u).先版").Trim('"'));
+        Assert.Equal("0x0000001F", Answer(wb, "first(u).結果").Trim('"'));
+        Assert.Equal("1", Answer(wb, "count(u where 元版 is empty)"));
+        // (The value of a formula: `{}`, no name.)
+        Assert.Equal("26.2", Answer(wb, "find(\"/Win/Installers/26.2/x\", \"/Installers/{}/\")").Trim('"'));
+        Assert.Contains("what find takes is {}, with no name ({v} here)", wb.Query("find(\"/Win/Installers/26.2/x\", \"/Installers/{v}/\")"));
+        // (Not under a pivot; a name the table has is not made again.)
+        Assert.Contains(new Workbook(Urls + "pivot p from u\n  rows 内容\n  find 内容 \"/{a}/\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("under a pivot"));
+        Assert.Contains(new Workbook(Urls + "  find 内容 \"get {内容}\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("is a column of 'u' already"));
+    }
+
+    // r90: `first(logs where … after last(一時失敗) by wc)` was "unknown name 'wc'", of a column the table has.
+    [Fact]
+    public void By_where_no_row_asks_is_said_with_the_value_of_a_mark()
+    {
+        var wb = new Workbook(Lines + "mark 失敗 = last(logs where 発信 = \"Chk\")\n", TestDirs.New());
+        var said = Answer(wb, "first(logs where 内容 = \"done\" after 失敗 by 元)");
+        Assert.Contains("`by 元` keeps the rows whose 元 is that of the row that asks, and here no row asks", said);
+        Assert.Contains("`and 元 = 印.元`", said);
+        Assert.Contains("2026-10-24 02:31:02", Answer(wb, "first(logs where 内容 = \"done\" and 元 = 失敗.元 after 失敗).時刻"));
+        // (Where a row asks, as before: of each row of a kind, a row of the same file.)
+        Assert.Equal("true", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"using BITS\" by 元))"));
+        Assert.Equal("false", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"done\" by 元))"));
+    }
+
+    static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
+
     // r90: "Nobody wrote (297 times …)" began with the longest time between files, which "Between files" had just said, and
     // was read as the times between runs; those were 19.
     [Fact]

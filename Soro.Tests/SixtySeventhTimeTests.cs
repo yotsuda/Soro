@@ -29,16 +29,16 @@ public class SixtySeventhTimeTests
     {
         var dir = Dir(("game.log", Game));
         var wb = new Workbook("table t from \"game.log\"\n  format \"[{時刻:datetime}] {内容}\"\n"
-            + "  col exe = find(内容, `tracked process \"\"{p}\" -run\"`)\n", dir);
+            + "  col exe = find(内容, `tracked process \"\"{}\" -run\"`)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("=> \"C:\\Games\\a.exe\"", Asked(wb, "first(t).exe"));
         // An answer says a value with a quote in it between backquotes, as it is written: the quotes of the log, counted.
         Assert.Contains("=> `AppID 1 adding PID 10 as a tracked process \"\"C:\\Games\\a.exe\" -run\"`", Asked(wb, "first(t).内容"));
         // (Written as it was, a quote twice inside quotes: said, with how.)
         var old = new Workbook("table t from \"game.log\"\n  format \"[{時刻:datetime}] {内容}\"\n"
-            + "  col exe = find(内容, \"tracked process \"\"\"\"{p}\"\" -run\"\"\")\n", dir);
+            + "  col exe = find(内容, \"tracked process \"\"\"\"{}\"\" -run\"\"\")\n", dir);
         var said = Assert.Single(old.Diagnostics, d => d.Code == "SR111");
-        Assert.Contains("between backquotes, as it is written: `tracked process \"\"{p}\" -run\"`", said.Message);
+        Assert.Contains("between backquotes, as it is written: `tracked process \"\"{}\" -run\"`", said.Message);
     }
 
     [Fact]

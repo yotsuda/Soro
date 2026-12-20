@@ -242,7 +242,7 @@ table 節 from "setupapi*.log"
   (`find "<<<  [Exit status: {状態:word}({コード})?"`: FAILURE and 0x00000103, SUCCESS and empty).
 - **A pattern is written as it is**: `\w`, `\d`, `\(` with one `\`. Nothing is doubled in a text of
   Soro (in JSON the `\` itself is, once: `"\\w"` there is `\w` here). A `\` the text holds is `\\` in a
-  pattern, as in any: a path is plainer found than matched, `find(内容, "steamapps\common\{ゲーム}\")`.
+  pattern, as in any: a path is plainer found than matched, `find(内容, "steamapps\common\{}\")`.
 - `end`: how the line a section ends with begins. What follows, to the next `start`, is of no section.
 - The lines of a section are in `内容`, as what a row of any log says is (a table of several logs
   needs no line for it; `rest NAME` names another column): `内容 has "…"`, `内容 line has all (…)`,
@@ -555,7 +555,7 @@ Of a few marks or moments, the rows of each come under it.
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
-| `find(t, "FORMAT")` | a part of a text, as the text writes it, without a pattern: `find(内容, "Initialising client {製品} with senderID")` is what stands between the two. The words of a `format`: what is written is itself, a blank any blanks, `{NAME}` what is read (to the text written after it), `{_}` read and not kept, `{n:int}` a number. Anywhere in the text; one column a `find`; empty where the text is not written so |
+| `find(t, "FORMAT")` | a part of a text as it is written, no pattern: `find(内容, "client {} with")` is what stands between. The words of a `format`, `{}` taken (`{:int}`, `{:hex}`), `{_}` passed. Empty where not so. Columns: `find 内容 "/{元版}/{先版}/"` under the table |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty; a mark that is on no row at all is said, SR267) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
 | `bracket(t, 2)` | what the second `[ ]` of the text holds, from 1: of `[0x0][type:9] done`, `type:9`. Empty where it has fewer. For a log of `[a][b][c]…`, as many as the line has: the format reads those every line writes, and the rest are taken from `内容` (no `[{x}]*` in a format) |

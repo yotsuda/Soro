@@ -631,20 +631,26 @@ public sealed partial class Workbook
                 // where the text is not written so. No regular expression, and nothing to escape but `{{`. (The
                 // same was leftOf(rightOf(内容, "Initialising client "), " with senderID"), or a pattern: both
                 // gave no word of why they found nothing. DESIGN.md §11.166.)
-                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format names a column, written as a `format` is (find(内容, \"Initialising client {製品} with senderID\"); {_} for what is read and not kept; {n:int}, {名前:text}); empty where the text is not written so";
+                // What it takes is `{}` (of a kind, `{:hex}`), with no name: a name in braces is a column's, and names
+                // the column where a `find` line under the table makes it, `find 内容 "…/Patch/{元版}/{先版}/"`. The name
+                // written here was said nowhere, and was a letter put there for want of one. Soro-Lab r90, DESIGN.md §11.347.
+                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format has {} (of a kind, {:int}, {:hex}), written as a `format` is (find(内容, \"Initialising client {} with senderID\"); {_} for what is read and not kept); empty where the text is not written so. Columns named by what they read: a line under the table, find 内容 \"… {製品} …\"";
                 if (count != 2) return Usage(usage);
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var format) is { } badFormat) return badFormat;
                 var finds = _finds ??= [];
                 if (!finds.TryGetValue(format, out var reads))
                 {
+                    const string lead = @"^[ \t]*";
                     try
                     {
-                        var columns = PatternRows.Found(format);
-                        const string lead = @"^[ \t]*";
-                        reads = columns.Count != 1
-                            ? (null, "", $"find gives what one column reads, and \"{format}\" names {columns.Count} ({string.Join(", ", columns.Select(x => x.Name))}): name the one, and write {{_}} for the others (a column each: one `find` for each; many columns of a line of a log: a table, `table NAME from TABLE lines \"…\"` with a `format` under it)")
-                            : (new Regex(AnySpace.Pattern(columns[0].Pattern.StartsWith(lead, StringComparison.Ordinal) ? columns[0].Pattern[lead.Length..] : columns[0].Pattern), RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)), columns[0].Type, null);
+                        reads = PatternRows.Taken(format, out var named) is not { } taken
+                            ? (null, "", named.Count > 0
+                                ? $"what find takes is {{}}, with no name ({string.Join(", ", named.Select(n => $"{{{n}}}"))} here): find({Written(0)}, \"{PatternRows.Unnamed(format)}\"). A name in braces names a column, of a line under the table: find {Written(0)} \"{format}\", a column each"
+                                : $"find takes one {{}} (\"{format}\" has {PatternRows.TakenCount(format)}): {{_}} for what is read and not kept; several, a line under the table with their names, find {Written(0)} \"…{{元版}}/{{先版}}…\", a column each")
+                            : PatternRows.Found(taken) is var columns && columns.Count == 1 && columns[0] is var one
+                                ? (new Regex(AnySpace.Pattern(one.Pattern.StartsWith(lead, StringComparison.Ordinal) ? one.Pattern[lead.Length..] : one.Pattern), RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)), one.Type, null)
+                                : (null, "", usage);
                     }
                     catch (SyntaxException e) { reads = (null, "", e.Message + ". " + char.ToUpperInvariant(usage[0]) + usage[1..]); }
                     catch (ArgumentException e) { reads = (null, "", $"\"{format}\" is not a format find can read by: {e.Message}"); }

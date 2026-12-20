@@ -288,6 +288,69 @@ public static partial class PatternRows
             WidthOf(c.Type) is var (of, _) ? of : c.Type))];
     }
 
+    // The braces of a format, `{{` and `}}` (a brace written) aside: where each stands, its name ("" where it has none) and
+    // its kind.
+    static IEnumerable<(int At, int Length, string Name, string Type)> Braces(string format) =>
+        Regex.Matches(format.Replace("{{", "\u0001\u0001").Replace("}}", "\u0002\u0002"), @"\{\s*([^{}:]*?)\s*(?::\s*([^{}]*?)\s*)?\}")
+            .Select(m => (m.Index, m.Length, m.Groups[1].Value, m.Groups[2].Value));
+
+    // The format with its braces written anew, each by what `put` makes of its name and kind.
+    static string Rewritten(string format, Func<string, string, string> put)
+    {
+        var text = format;
+        foreach (var b in Braces(format).Reverse()) text = text[..b.At] + put(b.Name, b.Type) + text[(b.At + b.Length)..];
+        return text;
+    }
+
+    static string Brace(string name, string type) => type.Length == 0 ? $"{{{name}}}" : $"{{{name}:{type}}}";
+
+    const string TakenName = "taken";
+
+    /// <summary>
+    /// What `find(TEXT, "…{}…")` reads, as a format of one column: its one `{}` (`{:hex}`), the others `{_}`. Null where it
+    /// names a column (those names in <paramref name="named"/>), or has not one `{}`. DESIGN.md §11.347.
+    /// </summary>
+    public static string? Taken(string format, out List<string> named)
+    {
+        named = [.. Braces(format).Where(b => b.Name.Length > 0 && b.Name != Unkept).Select(b => b.Name)];
+        if (named.Count > 0 || TakenCount(format) != 1) return null;
+        return Rewritten(format, (name, type) => name.Length == 0 ? Brace(TakenName, type) : Brace(name, type));
+    }
+
+    /// <summary>How many `{}` a format of `find(…)` has.</summary>
+    public static int TakenCount(string format) => Braces(format).Count(b => b.Name.Length == 0);
+
+    /// <summary>A format whose braces name columns, as `find(…)` takes it: the first `{}`, the others `{_}`.</summary>
+    public static string Unnamed(string format)
+    {
+        var text = format;
+        var braces = Braces(format).ToList();
+        int kept = braces.FindIndex(b => b.Name != Unkept);
+        // (From the end, so that where each stands holds as the text before it changes.)
+        for (int i = braces.Count - 1; i >= 0; i--)
+        {
+            var b = braces[i];
+            string put = b.Name == Unkept ? Brace(b.Name, b.Type) : i == kept ? Brace("", b.Type) : Brace(Unkept, b.Type);
+            text = text[..b.At] + put + text[(b.At + b.Length)..];
+        }
+        return text;
+    }
+
+    /// <summary>
+    /// The columns of a line `find COLUMN "…/{元版}/{先版}/"` under a table: of each name, the format `find(COLUMN, …)`
+    /// reads it by (that one `{}`, the others `{_}`). DESIGN.md §11.347.
+    /// </summary>
+    public static List<(string Name, string Format)> FindsOf(string format)
+    {
+        var braces = Braces(format).ToList();
+        if (braces.Any(b => b.Name.Length == 0))
+            throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find 内容 \"/Patch/{元版}/{先版}/\" ({} without a name is of find(内容, \"…{}…\"), a value)");
+        var names = braces.Where(b => b.Name != Unkept).Select(b => b.Name).ToList();
+        if (names.Count == 0) throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find 内容 \"result hr={結果:hex}\"");
+        if (names.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new Syntax.SyntaxException($"'{twice.Key}' is named twice: a column each");
+        return [.. names.Select(n => (n, Rewritten(format, (name, type) => name == n ? Brace("", type) : Brace(Unkept, type))))];
+    }
+
     /// <summary>
     /// What a `filename` takes from the name of each file: of each column it names, the pattern that finds it in the
     /// whole name (its one group) and its type as the format says it. `filename "{種類}_{日:date}_{_}_{pid:int}.log"`.

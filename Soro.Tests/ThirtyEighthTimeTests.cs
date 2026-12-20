@@ -118,22 +118,32 @@ public class ThirtyEighthTimeTests
     [Fact]
     public void A_text_is_read_by_a_format_without_a_pattern()
     {
+        // (The columns a line names, as a `filename` does; the value of an expression, `{}`. DESIGN.md §11.347.)
         var wb = new Workbook(Table
-            + "  col 製品 = find(内容, \"Initialising client {製品} with senderID\")\n"
-            + "  col 番 = find(内容, \"senderID ipc://{n:int} allows\")\n"
-            + "  col 複数 = find(内容, \"client {_} with senderID {_} allows multiple: {複数}\")\n"
-            + "  col 無し = find(内容, \"Shutting down {製品}\")\n", Dir());
+            + "  find 内容 \"Initialising client {製品} with senderID\"\n"
+            + "  col 番 = find(内容, \"senderID ipc://{:int} allows\")\n"
+            + "  find 内容 \"client {_} with senderID {_} allows multiple: {複数}\"\n"
+            + "  find 内容 \"Shutting down {無し}\"\n", Dir());
         NoErrors(wb);
         Assert.Equal(["Cubase16", "Cubase16", "Cubase16", "Cubase16", "Cubase16", "HALion Sonic7.5.10"], Column(wb, "c", "製品"));
         Assert.Equal(["1", "2", "3", "4", "5", "6"], Column(wb, "c", "番"));
         Assert.IsType<NumberValue>(wb.GetCell(wb.FindTable("c")!, 0, wb.FindTable("c")!.Find("番")!));
         Assert.All(Column(wb, "c", "複数"), v => Assert.Equal("false", v));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR267" && d.Message.StartsWith("'無し' finds nothing on any of the 6 rows") && d.Message.Contains("hold the format against it"));
-        Assert.Equal("5", wb.Embed("{{ count(c where find(内容, \"client {製品} with\") = \"Cubase16\") }}").Trim());
+        Assert.Equal("5", wb.Embed("{{ count(c where find(内容, \"client {} with\") = \"Cubase16\") }}").Trim());
 
-        // One column is what it gives; a format that is none is said as a table's is.
-        Assert.Contains("names 2 (a, b)", wb.Embed("{{ find(\"x\", \"{a} {b}\") }}"));
-        Assert.Contains("a column in braces", wb.Embed("{{ find(\"x\", \"client\") }}"));
+        // What it takes is one `{}`: a name is a column's, of a line under the table.
+        var named = wb.Query("find(\"x\", \"{a} {b}\")");
+        Assert.Contains("what find takes is {}, with no name ({a}, {b} here): find(\"x\", \"{} {_}\")", named);
+        Assert.Contains("find \"x\" \"{a} {b}\", a column each", named);
+        Assert.Contains("find takes one {} (\"{} {}\" has 2)", wb.Query("find(\"x\", \"{} {}\")"));
+        Assert.Contains("find takes one {} (\"client\" has 0)", wb.Query("find(\"x\", \"client\")"));
+        // (A line says the names of the columns it makes, and two parts of one line are two columns of it.)
+        Assert.Contains(new Workbook(Table + "  find 内容 \"client {} with\"\n", Dir()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("names the columns it makes"));
+        var two = new Workbook(Table + "  find 内容 \"ipc://{番:int} allows multiple: {複数}\"\n", Dir());
+        NoErrors(two);
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], Column(two, "c", "番"));
+        Assert.Equal("false", Column(two, "c", "複数")[0]);
     }
 
     [Fact]

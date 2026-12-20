@@ -138,9 +138,9 @@ public class EightySeventhTimeTests
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message;
         Assert.Contains("in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}", said);
         Assert.Contains("nor how many files the book does not read", said);
-        Assert.Contains("value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {n})\"))", said);
+        Assert.Contains("value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {})\"))", said);
         // (What it says is so: the rows of errors, 2 to a file and 90 s apart at most, are a burst each.)
         Assert.Equal("3", Answer(wb, "max(runs(logs.時刻 gap 2min) where 重さ = \"Error\")"));
-        Assert.Equal("10", Answer(wb, "number(find(first(logs where 内容 has \"(max \").内容, \"(max {n})\"))"));
+        Assert.Equal("10", Answer(wb, "number(find(first(logs where 内容 has \"(max \").内容, \"(max {})\"))"));
     }
 }

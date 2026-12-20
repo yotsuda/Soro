@@ -274,6 +274,7 @@ public sealed partial class Workbook
         foreach (var by in c.By)
         {
             if (Named(source, by, ref untold) == null) return untold ? null : Err("SR213", $"'{source.Name}' has no column '{by}' to match by (columns: {ColumnNames(source)})");
+            if (s.Table == null && s.Group == null && s.Pivot == null) return ByUnasked(by, source);
             if (PathWrong(new PathExpr([new NameSeg(by)], 0, 0), s, ref untold) is { } here) return here;
         }
         if (row && c.Sort != null && Named(source, c.Sort, ref untold) == null && !untold)

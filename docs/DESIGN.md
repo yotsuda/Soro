@@ -12225,3 +12225,31 @@ Soro-Lab の `trials/r90_20261220`（OneDrive の setup ログ 45 本、15,960 �
 
 **確かめたこと**: `NinetiethTimeTests` 4 件、`EightiethTimeTests` の SR295 の期待値（「何か出たら言わない」から「窓が自分の `where` を書いたら言わない」へ）。r90 の本の写しと実物のログで CLI（群の問いの注、行の問いの注、窓の `where` で黙ること、overview、`around` の 8 つの時点）。全テストは HANDOFF。
 
+
+### 11.347 見送った提案の見直し: 全称は `all(…, any(… by K))`、`find` は名前が列になる行と `{}` の関数、尋ねる行の無い `by`（2026-12-20）
+
+利用者:「見送ったもので、文法を整理して上手に導入できる可能性があるものはないの？」。r90 までに見送った提案を、(1) 語を足さずに今の文法の筋で書けないか、(2) 見送った理由がまだ成り立つか、で見直した。3 つを入れ、利用者が「良い」。
+
+**1（全称）**: `all(T by K, any(…))`（r85〜r90 で 4 回）は「`by` が 2 つの意味になる」で断ってきた。ところが `by` の今の意味（尋ねる行と同じ値の行）のままで、文のとおりに書けた: `all(logs where 種類 = "StandaloneUpdate", any(logs where コード = "0x80070005" by 元))`（StandaloneUpdate のどの行も、その行のファイルに 0x80070005 の行がある）。外れれば SR401 が外れた最初の行を言う（そのファイルの行）。DESIGN にこの形は一度も出ていなかった（§11.339 は `countDistinct` の等しさ、ファイルの一部の行の条件にはピボットを勧めていた）。**文法は変えない**。手引き `tasks` の表の行をこの形に置き換え、SR282（同じ数でも同じものではない）の案も、名前が `表.列` のときはこの形を言う（前はファイルの種類なら `countDistinct(… where A and B) = countDistinct(… where A)`、行の一部ならピボットと check の 4 行）。作り: `Workbook.Check.cs` の `AsManyNotTheSame`。
+
+**2（`find`）**: 「列の行は 1 列」（§11.166）を理由に、行の 2 つの部分を 1 行で列にする案（r38 の `col 品目, 消費 = cut(…)`、r90 の `extract`）と、`level` の後ろのコードを `level` に読ませる案（r86〜r90 で 3 回）を断ってきた。しかし §11.336 で `filename "{種類}_{開始:datetime …}_{pid:int}-{tid:int}.log"` を入れ、波括弧の名前がそのまま列になる行は `format`・`filename` の 2 つになっていた。そこに揃える:
+
+| 書き方 | 読むもの | 波括弧 |
+|---|---|---|
+| `format "…"` | 行 | `{名前}` が列 |
+| `filename "…"` | ファイルの名前 | `{名前}` が列 |
+| `find 列 "…"`（表の下の行） | 列の中の一部 | `{名前}` が列。当たらない行は空 |
+| `find "…"`（節の表の下、前から） | 節の行のうち、そう書かれた最初の行 | `{名前}` が列 |
+| `find(列, "…")`（式の中の関数） | 値 | 取るのは `{}`（型は `{:hex}`・`{:int}`）、捨てるのは `{_}`。名前は書かない |
+
+- **名前を書くのは、それが列になる所だけ**。関数の `{名前}` はどこにも出ない名前で、r90 は「何を書けばよいか毎回迷い、意味のない 1 文字を書いた」。関数に名前を書くと SR303 で断り、`{}` の形と表の下の行の形を、書かれたものから組み立てて言う。`{}` が 2 つ以上・0 も断る。
+- 行 `find 内容 "/Win/Patch/{元版}/{先版}/"` は名前ごとに列を 1 つ作る。各列は `find(内容, "/Win/Patch/{}/{_}/")` の形の式（`filename` が `match(file(), …)` を作るのと同じく、読み替えで作る。増分の作りも Excel への書き出しも、関数の `find` の列と同じ道）。読み方は `format` と同じ: 後ろに別の列が続く `{名前}` は次の空白まで（`format` の行と同じ。名前に空白のある値は、その後ろに列を置かない）。
+- `level` の後ろのコードは `find 内容 "! ({コード:hex})"` の 1 行。`level` は重さを決める行のまま。
+- 前の `col X = find(内容, "…{X}…")` は書き方が 2 つにならない: 関数が名前を断る。`find` の行はピボットの下には書けない。表に同じ名前の列があれば断る。
+- **読めなくなる本**: 関数の `find` に `{名前}` を書いた本すべて（SR303 が新しい形を言う）。テスト 4 ファイル・手引き・補完の説明・SR293（`match` を `find` で、の案）・SR268 の案文を書き換えた。見本（`samples/`）に当たるものは無かった。Soro-Lab の `kits/` は Lab のセッションの仕事。
+- 作り: `PatternRows.Taken`・`TakenCount`・`Unnamed`・`FindsOf`（波括弧を `Braces` で読み、`Rewritten` で書き替える）、`BookParser` の `case "find" when …`（列の名前で始まる行）、`Workbook.Text.cs` の `find`、`MatchAsFind.AsFind` は名前の引数をやめた。
+
+**3（尋ねる行の無い `by`）**: `by K of ROW`（r87〜r90）は今も入れない（`and K = 印.K` が 1 つの書き方: §11.336 の 4.3）。ただ、誰も尋ねていない所（印・値・ページ）の `first(logs where … after last(一時失敗) by wc)` は「unknown name 'wc'」とだけ言い、表にある列を知らないと言っていた。いまは SR212 で「`by wc` は尋ねる行と同じ wc の行、ここは尋ねる行が無い: 印の行と同じ wc なら `and wc = 印.wc`、wc ごとなら `rows wc` のピボット」。名前の前読み（`Workbook.Names.cs`）と計算（`ByHere`）の両方で同じ文（`ByUnasked`）。
+
+**確かめたこと**: `NinetiethTimeTests` に 2 件（`find` の行と関数、尋ねる行の無い `by` と全称）、`ThirtyEighthTimeTests`・`SixtySeventhTimeTests`・`SeventySixthTimeTests`・`SeventySeventhTimeTests`・`EightySeventhTimeTests`・`EightyFifthTimeTests` を新しい形に。r90 の本の写しを新しい形に書き換えて実物のログで CLI（check 4 つ ✓、パッチの URL の 2 列、`all(…, any(設定コピー失敗 by 元))` が true）。全テストは HANDOFF。
+

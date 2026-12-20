@@ -53,20 +53,20 @@ public class EightyFifthTimeTests
     public void Two_counts_of_as_many_things_of_other_rows_are_said_to_be_no_claim_of_the_same_ones()
     {
         string read = Read + "  col 種類 = leftOf(stem(), \"_\")\n";
-        // Of a kind of file (a condition of every row of the file or of none): both conditions on one side.
+        // Said as it is meant: of each row of the one, a row of the same file of the other (§11.347).
         var wb = new Workbook(read + "check 毎回 \"each Update run has an error\" countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 種類 = \"Update\")\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR282").Message;
         Assert.Contains("not the same ones", said);
-        Assert.Contains("countDistinct(logs.元 where 種類 = \"Update\" and エラー) = countDistinct(logs.元 where 種類 = \"Update\")", said);
+        Assert.Contains("all(logs where 種類 = \"Update\", any(logs where エラー by 元))", said);
         Assert.Equal(Telling.Less, wb.Checks[0].Tells);
-        // Of some rows of the file only (the line that says the version is not the error): a pivot of the files, for
-        // the two conditions on one side would hold of no row.
+        // Of some rows of the file only (the line that says the version is not the error): the same, with no pivot.
         var rows = new Workbook(read + "check countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 版 is not empty)\n", Folder());
-        var pivot = Assert.Single(rows.Diagnostics, d => d.Code == "SR282").Message;
-        Assert.Contains("`pivot 各 from logs` with `rows 元`, `col あり = count(where 版 is not empty)` and `col 該当 = count(where エラー)`, and `check all(各 where あり > 0, 該当 > 0)`", pivot);
-        var written = new Workbook(read + "pivot 各 from logs\n  rows 元\n  col あり = count(where 版 is not empty)\n  col 該当 = count(where エラー)\ncheck all(各 where あり > 0, 該当 > 0)\n", Folder());
+        var each = Assert.Single(rows.Diagnostics, d => d.Code == "SR282").Message;
+        Assert.Contains("all(logs where 版 is not empty, any(logs where エラー by 元))", each);
+        var written = new Workbook(read + "check all(logs where 版 is not empty, any(logs where エラー by 元))\n", Folder());
         Assert.DoesNotContain(written.Diagnostics, d => d.Severity != Severity.Info);
-        Assert.Equal(0, written.Checks[0].Failed);
+        var pivoted = new Workbook(read + "pivot 各 from logs\n  rows 元\n  col あり = count(where 版 is not empty)\n  col 該当 = count(where エラー)\ncheck all(各 where あり > 0, 該当 > 0)\n", Folder());
+        Assert.Equal(pivoted.Checks[0].Failed > 0, written.Checks[0].Failed > 0);
         // A claim of a page, likewise.
         var page = new Workbook(read, Folder());
         Assert.Contains("✓?", page.Embed("{{ check countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 種類 = \"Update\") }}"));
@@ -83,7 +83,7 @@ public class EightyFifthTimeTests
         }
         // An `or` beside another condition keeps its brackets in what is said.
         var or = new Workbook(read + "check countDistinct(logs.元 where エラー or 内容 has \"step 3\") = countDistinct(logs.元 where 種類 = \"Update\")\n", Folder());
-        Assert.Contains(or.Diagnostics, d => d.Code == "SR282" && d.Message.Contains("where 種類 = \"Update\" and (エラー or 内容 has \"step 3\"))"));
+        Assert.Contains(or.Diagnostics, d => d.Code == "SR282" && d.Message.Contains("any(logs where (エラー or 内容 has \"step 3\") by 元)"));
     }
 
     // r85: `col コード : hex = match(…)` was written for a code in hex, and was refused as no type with the types listed.

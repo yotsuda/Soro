@@ -4917,6 +4917,9 @@ public sealed partial class Workbook
         return null;
     }
 
+    static ErrorValue ByUnasked(string name, TableData source) =>
+        Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row of a mark, say so, `and {name} = 印.{name}`; of each {name} apart, a pivot of '{source.Name}' with `rows {name}`");
+
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.
     Value? ByHere(CallExpr call, Ctx ctx, TableData source, out Value[] here)
     {
@@ -4925,6 +4928,9 @@ public sealed partial class Workbook
         {
             var name = call.By[b];
             if (source.Find(name) == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
+            // (Where no row asks, a mark's, a value's, a page's: `by` has no row to be like, and was "unknown name 'wc'",
+            // said of a column the table has. The same value as a row of a mark is said as it is. Soro-Lab r90, §11.347.)
+            if (ctx.Table == null && ctx.Group == null && ctx.Pivot == null) return ByUnasked(name, source);
             here[b] = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
             if (here[b] is ErrorValue) return here[b];
         }

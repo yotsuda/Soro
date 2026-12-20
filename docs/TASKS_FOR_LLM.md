@@ -109,7 +109,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark: `col コード = find(内容, "! ({コード})")` |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
@@ -239,7 +239,7 @@ table 全体 from designer, agent, auth, 実行
 | a value written on some lines, kept for the lines after it (the version a run was of, written once at its start) | `col 実行の版 = 版 ?? last(版 before this.時刻 by 元)` under the log: its own, else the last one written before it in its file (`last` of a column passes over its empty cells); then `by 実行の版` |
 | the row before or after, in the same file | `prev(内容 by 元)`, `next(時刻 by 元) - 時刻` (`col 元 = file()`): without `by`, the rows of all the files go on in time, and the row before the first of a file is another file's (a question says so). Under a `where` (a question's, a pivot's) it goes along the rows kept: the line before in the file, a `col` of it first |
 | what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files, any writer's: of the same writer as the mark, say so, `mark 最後の失敗 = last(失敗行)`, `first(全体 where 成功 and 元 = 最後の失敗.元 after 最後の失敗)` (any column it shares, `wc` too). Each recovery, as the rows of a mark: of the attempts alone, `table 試行 from 全体` with `where 結果 is not empty` under it, then `mark 復旧 = 試行 where 成功 and (prev(失敗 by 元) ?? false)` (a success whose attempt before, of the same writer, failed; the first of a writer has none before it) |
-| that every file (id) of a kind has some line | of a kind every line of the file is of, `countDistinct(全体.元 where 種類 = "Setup" and 拒否) = countDistinct(全体.元 where 種類 = "Setup")`: both conditions on one side (the files of the left are some of those of the right, and as many of them are all of them); of a line some files have, `pivot 各 from 全体` with `rows 元`, `col あり = count(where 版 is not empty)`, `col 拒否数 = count(where 拒否)` and `check all(各 where あり > 0, 拒否数 > 0)`. Not `countDistinct(全体.元 where 拒否) = countDistinct(全体.元 where 種類 = "Setup")`: as many, not the same (SR282) |
+| that every file (id) of a kind has some line | `all(全体 where 種類 = "Setup", any(全体 where 拒否 by 元))`, as it is said: of every line of the kind, the file it is of (`by 元`, the lines of the same file as that line) has a line of 拒否; not so, the first line of a file without one is said. Of the files that have some line, the same: `all(全体 where 版 is not empty, any(全体 where 拒否 by 元))` |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(agent where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around this.時刻 within 100ms)` (`this.時刻` is this row's; not `after … or … before …` written twice) |
@@ -306,16 +306,16 @@ table 全体 from designer, agent, auth, 実行
   narrowed with `where` to the hours around it first. From when to when, at the head of a page:
   `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`.
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300 (or the tool's `width`).
-- **A part of a message**: `find(内容, "Initialising client {製品} with senderID")` (the words of a
-  `format`, nothing to escape; a part of a kind takes it as a `format` does: `find(内容, "result hr={結果:hex}")`,
-  `{件数:int}`; the name is the column's: `col 結果 = find(…, "…={結果:hex}")`; two parts are two
-  `find`, the other `{_}`) or, where the shape needs a pattern, `match(内容, "code=(\d+)")`
+- **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
+  table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
+  `find 内容 "result hr={結果:hex}"`, `find 内容 "/Win/Patch/{元版}/{先版}/"`). In a formula, the value,
+  `{}` and no name: `find(内容, "result hr={:hex}")`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:
   SR267). Check what was left out: `全体 where 内容 has "RES Status:" and 状態 is empty`.
 - A text with a `"` in it stands between backquotes, as the log writes it, and `\` is a letter like
   any other: `` 内容 starts `Started "` ``, `` 内容 has `path "C:\Program Files"` ``. Not `\"`, not `""`,
   and no text in `'…'`. A path in quotes is read by `find`, and its name at the end with
-  `rightOfLast`: `` rightOfLast(find(内容, `process "{パス}"`), "\") `` (`javaw.exe`).
+  `rightOfLast`: `` rightOfLast(find(内容, `process "{}"`), "\") `` (`javaw.exe`).
 - The order of the rows of a table is the order its `sort` says: `last(節 where …)` of a table with
   `sort 時刻` is the latest, and no `sort 時刻` is written in it again.
 

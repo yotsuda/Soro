@@ -1892,6 +1892,25 @@ public static partial class BookParser
                     table.LevelAt = s;
                     return null;
                 }
+                case "find" when rest.TrimStart() is var said && said.Length > 0 && said[0] is not ('"' or '`'):
+                {
+                    // `find 内容 "/Win/Patch/{元版}/{先版}/"`: what a column holds where the format names columns, a column
+                    // each, as `filename` reads the name of a file and `format` a line; where the column is not written so,
+                    // empty. (Two parts of one line were two `find(…)`, each with the other written `{_}`, and the name in
+                    // the braces of either was said nowhere. Soro-Lab r90, DESIGN.md §11.347.)
+                    if (table.IsPivot) throw new SyntaxException("a `find` line makes columns of the rows of a table: under a pivot, `rows` and `col` say what it has");
+                    var named = System.Text.RegularExpressions.Regex.Match(said, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(.*)$");
+                    if (!named.Success) throw new SyntaxException("a `find` line says the column it reads and how it is written, the columns it makes in braces: find 内容 \"/Win/Patch/{元版}/{先版}/\"");
+                    string of = named.Groups[1].Value;
+                    var text = TextOf(named.Groups[2].Value) ?? throw new SyntaxException($"write how '{of}' is written in quotes, the columns it makes in braces: find {of} \"/Win/Patch/{{元版}}/{{先版}}/\"");
+                    foreach (var (name, format) in PatternRows.FindsOf(text))
+                    {
+                        if (table.Cols.Any(c => c.Name == name)) throw new SyntaxException($"'{name}' is a column of '{table.Name}' already: a `find` line names columns of its own");
+                        string formula = $"find({of}, {Lexer.Literal(format)})";
+                        table.Cols.Add(s.Read($"find {name} = {formula}", () => new ColDecl(name, s) { Formula = ExprParser.Parse(formula) }));
+                    }
+                    return null;
+                }
                 case "find":
                 {
                     if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from FILE.log`, with `start` (or `format` or `pattern`)");
