@@ -51,4 +51,24 @@ public class OpenFileSignTests
             Assert.True(Assert.Single(wb.Checks).Passed);
         }
     }
+
+    // Random edits, number 573: a heading of tabs over a line of commas, a file of an odd length. From the disk, the last
+    // byte of the part looked at was left out (a whole number of two-byte characters, of every encoding), and with it the
+    // last line break: the last line was not counted, and the heading told tabs. Open in an editor, the whole text told
+    // commas. One file, two tables.
+    [Theory]
+    [InlineData("at\tquery\ttook\terror\n2027-03-14 09:58:09.500,UPDATE payments,5000ms,lock wait timeout\n")]
+    [InlineData("at\tquery\ttook\terror\n2027-03-14 09:58:09.500,UPDATE payments,5000ms,lock wait timeouts\n")]
+    [InlineData("id;amount\na;10\nb;20\n")]
+    public void A_file_is_read_by_the_same_sign_from_the_disk_and_open_in_an_editor(string text)
+    {
+        var dir = TestDirs.New();
+        string path = Path.Combine(dir, "d.csv");
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        const string book = "table d from d.csv\n";
+        var closed = new Workbook(book, dir);
+        var open = new Workbook(book, dir, new BookSources(file => string.Equals(Path.GetFullPath(file), path, StringComparison.OrdinalIgnoreCase) ? CsvTree.Read(text, ".csv") : null));
+        Assert.Equal(closed.Query("d"), open.Query("d"));
+        Assert.Equal(string.Join("\n", closed.Diagnostics.Select(d => d.Message)), string.Join("\n", open.Diagnostics.Select(d => d.Message)));
+    }
 }

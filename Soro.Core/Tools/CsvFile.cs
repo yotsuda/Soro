@@ -287,7 +287,11 @@ public sealed partial class CsvFile
                 start = i;
                 // What stands between the fields is told by the file's first lines (and by a name that ends in .tsv or .tab).
                 int end = Math.Min(read, i + (1 << 18));
-                var sample = file._encoding.GetString(buffer, i, (end - i) & ~1);
+                // (A whole number of characters of two bytes, of UTF-16 alone. Of every encoding, the last byte of a file of
+                // an odd length was left out, its last line break: that line was not whole, not counted, and the sign was
+                // told by the lines before it. A file whose last line was parted by commas under a heading of tabs was read
+                // by tabs from the disk and by commas open in an editor. Random edits, number 573.)
+                var sample = file._encoding.GetString(buffer, i, file._encoding is UnicodeEncoding ? (end - i) & ~1 : end - i);
                 delimiter = file.Delimiter = separator ?? DelimiterOf(sample, System.IO.Path.GetExtension(path));
                 if (file._encoding is UnicodeEncoding) { step = 2; low = file._encoding.CodePage == 1200 ? 0 : 1; }
                 page = file._encoding.CodePage;
