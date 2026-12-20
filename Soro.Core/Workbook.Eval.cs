@@ -468,7 +468,7 @@ public sealed partial class Workbook
             {
                 var v = Eval(u.Operand, ctx);
                 if (v is ErrorValue) return v;
-                if (u.Op == "not") return v is BoolValue b ? BoolValue.Of(!b.B) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
+                if (u.Op == "not") return v is BoolValue b ? BoolValue.Of(!b.B) : v is EmptyValue ? EmptySide(u.Operand, ctx) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(u.Operand, ctx);
                 if (v is SpanValue less) return new SpanValue(-less.S);
                 return v is NumberValue n ? n with { N = -n.N } : Err("SR303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
@@ -583,6 +583,15 @@ public sealed partial class Workbook
     {
         bool Of(Value v) => v is EmptyValue e && (e == EmptyValue.NoStep || op is "-" or "/" && e == EmptyValue.NoRow);
         return (Of(l) || Of(r)) && (l is not EmptyValue || Of(l)) && (r is not EmptyValue || Of(r));
+    }
+
+    // An empty side of `and`, `or`, `not`: neither true nor false, and what it counts as is for the book to say, as of a
+    // `where` that is empty (EmptyOfOthers). An error, which the other side of `and`, `or` decides where it can, as of
+    // any error (§11.261). DESIGN.md §11.345.
+    ErrorValue EmptySide(Expr e, Ctx ctx)
+    {
+        var text = ctx.Formula.Slice(e);
+        return Err("SR303", $"'{text}' is empty, neither true nor false: write '{text} ?? false' (or true) to say what it counts as");
     }
 
     ErrorValue EmptyOperand(Expr e, Ctx ctx)
@@ -794,6 +803,10 @@ public sealed partial class Workbook
             var source = ctx.Table?.Source;
             if (ctx.Table?.Groups != null && source?.Find(head) != null)
                 return OfSeveralRows(head, source, ctx.Table);
+            // (`col 場所 = at` of a pivot: no row of it is written anywhere, and it was empty without a word. Where the
+            // rows it stands for are written is first(at), last(at). Soro-Lab r89, DESIGN.md §11.345.)
+            if (head == "at" && p.Segs.Count == 1 && ctx.Table is { Groups: not null } pivot && source != null && pivot.Find("at") == null)
+                return Err("SR208", $"'at' is where a row of '{source.Name}' is written, and each row of '{pivot.Name}' stands for several of them: where the first of them is written is first(at), the last last(at)");
             // (`where at = "Agent.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
             // (The line the row is on is read: a cell that says `at`, a pair timed by it where no column is called so,
@@ -1242,7 +1255,27 @@ public sealed partial class Workbook
 
     Value EvalBinary(BinaryExpr b, Ctx ctx)
     {
+        if (b.Op is "and" or "or") return Logic(b, ctx);
         var l = Eval(b.Left, ctx);
+        if (l is ErrorValue) return l;
+
+        if (b.Op == "??") return l is EmptyValue ? Eval(b.Right, ctx) : l;
+
+        var r = Eval(b.Right, ctx);
+        if (r is ErrorValue) return r;
+        return Operate(b, l, r, ctx);
+    }
+
+    // `and`, `or`. (Apart from EvalBinary, which calls itself as deep as a formula is long, `1 + 1 + … + 1`: its frame
+    // stays small. A deep formula of 499 operators is calculated on a stack of 1 MB, FormulaEdgeTests.)
+    Value Logic(BinaryExpr b, Ctx ctx)
+    {
+        var l = Eval(b.Left, ctx);
+        // (An empty side of `and`, `or` itself, a column of true and false with nothing in the cell or `prev(失敗 by 種類)`
+        // of the first row of a group, is an error the other side decides where it can, as any error is (§11.261). It was
+        // an error on the left whatever the right said, and on the right only where the left did not decide, so `A and
+        // prev(…)` and `prev(…) and A` came to different things. Soro-Lab r89, DESIGN.md §11.345.)
+        if (l is EmptyValue) l = EmptySide(b.Left, ctx);
         // (What an empty cell leaves unsaid, `状態 >= 400` of a row with no 状態, is neither true nor false: beside
         // `or`, what the other side says is the answer when that is true, and beside `and` when it is false. The whole
         // condition was unsaid with it, and a row whose other side held was left out: `状態 >= 400 or 内容 has "ERROR"`
@@ -1251,28 +1284,18 @@ public sealed partial class Workbook
         // no number is false where 種別 is not a, whichever side is written first. It was an error with the failed cell
         // on the left and false with it on the right; and what a condition comes to on a row is then told by its parts
         // in any order, which the ways that find rows without asking each of them go by. DESIGN.md §11.261.)
-        if (b.Op is "and" or "or" && l is ErrorValue)
+        if (l is ErrorValue)
             return Eval(b.Right, ctx) switch
             {
                 BoolValue decides when decides.B == (b.Op == "or") => decides,
                 ErrorValue wrong when Unsaid(l) && !Unsaid(wrong) => wrong,
                 _ => l,
             };
-        if (l is ErrorValue) return l;
-
-        if (b.Op == "??") return l is EmptyValue ? Eval(b.Right, ctx) : l;
-
-        if (b.Op is "and" or "or")
-        {
-            if (l is not BoolValue lb) return Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Left)}' is {Kind(l)}");
-            if (lb.B == (b.Op == "or")) return lb;
-            var rv = Eval(b.Right, ctx);
-            return rv is ErrorValue or BoolValue ? rv : Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
-        }
-
-        var r = Eval(b.Right, ctx);
-        if (r is ErrorValue) return r;
-        return Operate(b, l, r, ctx);
+        if (l is not BoolValue lb) return Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Left)}' is {Kind(l)}");
+        if (lb.B == (b.Op == "or")) return lb;
+        var rv = Eval(b.Right, ctx);
+        if (rv is EmptyValue) return EmptySide(b.Right, ctx);
+        return rv is ErrorValue or BoolValue ? rv : Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
     }
 
     // What an operator comes to of the two values. (Apart from what evaluates them, which calls itself as deep as the

@@ -2406,6 +2406,18 @@ public sealed partial class Workbook
             else
             {
                 Formula holding;
+                // (A check of the book written whole in the page, `{{ check 失敗は一日 "…" EXPRESSION }}`: a name and a
+                // label are of a line of the book, and the page says it by its name. Told "unexpected '…'" of the label,
+                // one learned it only from the handbook. Soro-Lab r89, DESIGN.md §11.345.)
+                if (Regex.Match(claimed, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(""[^""]*""|`[^`]*`)\s+(\S.*)$", RegexOptions.Singleline) is { Success: true } whole
+                    && Lexer.IsName(whole.Groups[1].Value))
+                {
+                    // (Which checks the book has is read off the book as it stands, as of a check by its name.)
+                    if (_making is { } told) told.Loose = true;
+                    return Failed(Checks.Any(c => c.Decl.Name == whole.Groups[1].Value)
+                        ? $"the book has the check '{whole.Groups[1].Value}' already, and the page says it by its name: {{{{ check {whole.Groups[1].Value} label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign)"
+                        : $"a check with a name and a label is a line of the book, at the margin: check {whole.Groups[1].Value} {whole.Groups[2].Value} {whole.Groups[3].Value.Trim()}; and the page says it by its name, {{{{ check {whole.Groups[1].Value} label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign). What only this sentence claims needs no name: {{{{ check {whole.Groups[3].Value.Trim()} }}}}");
+                }
                 try { holding = ExprParser.Parse(claimed); }
                 catch (SyntaxException ex) { return Failed(ex.Message); }
                 var came = Eval(holding.Root, new Ctx(null, 0, null, holding, null));
@@ -3015,6 +3027,17 @@ public sealed partial class Workbook
             results.Add((values, asking));
             rowsOf[values] = group;
         }
+        // (A column of the rows among what is shown, `show 時刻, at … by 型`: one in each row, and a group has many. Every
+        // cell of it was "unknown name '時刻'" of a column the table has, and the answer gave a pivot to copy that could not
+        // be read either. Said once, with what says one of a group's: first(時刻), and where it is written, first(at), as a
+        // pivot's column says it (SR208). Soro-Lab r89, DESIGN.md §11.345.)
+        for (int c = 0; c < columns.Count; c++)
+            if (results.Select(r => r.Values[c]).FirstOrDefault(v => v is ErrorValue { Code: "SR201", Propagated: false }) is ErrorValue { Message: var said }
+                && Regex.Match(said, @"^unknown name '([^']+)'") is { Success: true } unknownName
+                && unknownName.Groups[1].Value is var ofRows && (table.Find(ofRows) != null || ofRows == "at"))
+                return No($"cannot group so: '{ofRows}' is {(ofRows == "at" ? "where each row is written" : "a column of the rows")}, one in each, and each group has many: say which of a group's, "
+                    + (ofRows == "at" ? "first(at) or last(at) (where its first or last row is written)" : $"first({ofRows}), last({ofRows}), min({ofRows}), max({ofRows})")
+                    + $"; or list the rows, without `by`: {table.Name} show {string.Join(", ", what.Select(w => w.Trim()).Where(w => Lexer.IsName(w) && !keys.Contains(w)))}{(condition.Length > 0 ? $" where {condition}" : "")}");
         // In the order `sort` says, by the names of what is shown (a key or a thing asked; `desc`: the largest first), a
         // group without a value last; else the groups of the most rows first, when how many rows each has is shown
         // (`count()`), and the largest of the first thing asked when it is not.

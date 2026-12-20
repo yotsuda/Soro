@@ -20,6 +20,14 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, whether a cell holds nothing is asked with `is empty`, and `note` and `book` take their words in quotes. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **An empty side of `and`, `or` is decided by the other side, whichever side it stands on** (DESIGN §11.345), as
+  an error is: `prev(失敗 by 種類) and 結果 = "ok"` was an error on every first row of a group, and `結果 = "ok" and
+  prev(…)` only where the result was ok. Where the other side does not decide, it says to write `prev(…) ?? false`.
+- `[book]` **`at` of a pivot is refused** (SR208, DESIGN §11.345): no row of a pivot is written anywhere, and it was
+  empty without a word. Where the rows it stands for are written is `first(at)`, `last(at)`.
+- `[query]` **A column of the rows shown by groups** (`logs show 時刻 … by 型`) is refused once, with `first(時刻)`
+  (DESIGN §11.345); each cell was "unknown name". A check written whole in a page, `{{ check NAME "LABEL" … }}`, is told
+  the line of the book it is and `{{ check NAME label }}`.
 - `[book]` **A word that says something in words takes it in quotes** (DESIGN §11.344): `book "保守見積"`, `note "…"`
   (under a table, a pivot, a pair, a compare, a view, a chart, a fit, a column and `book`), as `title "…"` did. A `note`
   or `book` unquoted is no longer read: it is refused with the quoted line. A line of a text under `md` written not deep
