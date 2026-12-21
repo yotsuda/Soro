@@ -5,22 +5,29 @@
 #
 # The clipboard is used by the tests (a paste reads it); its text is put back at the end.
 #
-# Usage: pwsh tools/Test-Extension.ps1 [-TimeoutSeconds 180] [-Build]
+# Usage: pwsh tools/Test-Extension.ps1 [-TimeoutSeconds 180] [-Build] [-CodeExe PATH]
 # Build first: the solution (the server is taken from editors/vscode/server if tools/Package-And-Install.ps1
 # put one there, else from Soro.Lsp's Debug build) and `npm run build` in editors/vscode.
 # -Build: the server of Soro.Lsp's Debug build is used, though one is in editors/vscode/server (made by an earlier
 # package, and older than the code being tested): the profile of the run is told its path (soro.server.path).
 
-param([int]$TimeoutSeconds = 180, [switch]$Build)
+# -CodeExe: the Code.exe to run, in place of the installed one (CI runs one unpacked from VS Code's zip: ci.yml).
+
+param([int]$TimeoutSeconds = 180, [switch]$Build, [string]$CodeExe)
 
 $ErrorActionPreference = 'Stop'
 $extension = Join-Path $PSScriptRoot '..\editors\vscode' | Resolve-Path
 $tests = Join-Path $extension 'test\e2e'
 
-$cli = (Get-Command code.cmd, code -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-if (-not $cli) { throw 'VS Code (the `code` command) was not found.' }
-$code = Join-Path (Split-Path (Split-Path $cli)) 'Code.exe'
-if (-not (Test-Path $code)) { throw "Code.exe was not found beside $cli." }
+if ($CodeExe) {
+    $code = (Resolve-Path $CodeExe).Path
+}
+else {
+    $cli = (Get-Command code.cmd, code -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $cli) { throw 'VS Code (the `code` command) was not found.' }
+    $code = Join-Path (Split-Path (Split-Path $cli)) 'Code.exe'
+    if (-not (Test-Path $code)) { throw "Code.exe was not found beside $cli." }
+}
 
 # What an earlier run could not delete (it was stopped, or a file was still held) is deleted now.
 Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter 'soro-e2e-*' -ErrorAction SilentlyContinue |

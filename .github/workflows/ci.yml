@@ -42,3 +42,34 @@ jobs:
           npm run typecheck
           npm run unit
           npm run build
+
+  # The extension in a real VS Code (tools/Test-Extension.ps1, editors/vscode/test/e2e): the latest stable VS Code,
+  # unpacked from its zip, on a profile of its own; the server is the Debug build of Soro.Lsp. Windows, the one
+  # system the tests have been run on by hand.
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1   # v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5
+        with:
+          node-version: '22'
+      - run: dotnet build Soro.slnx
+      - working-directory: editors/vscode
+        run: |
+          npm ci
+          npm run build
+      - name: VS Code
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $zip
+          Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'vscode')
+      - name: e2e
+        shell: pwsh
+        run: ./tools/Test-Extension.ps1 -TimeoutSeconds 900 -Build -CodeExe (Join-Path $env:RUNNER_TEMP 'vscode/Code.exe')

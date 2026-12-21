@@ -853,6 +853,8 @@
   - **残り（低）**: subset の群の断り、`and`／`or` の決まる側、`package.json` の版（利用者の判断）、Authenticode の署名（利用者の Azure）、中 19（e2e を CI に）。
   - **静かな窓で測った（利用者:「今静かなので測って」、CPU 1〜5%）**: 最初の形は群 × 失敗の行だった（`by` が 10 行に 1 行失敗する対が 64,000 行で 15 秒、14.4 倍）。所属の分からない行を窓ごとに 1 度だけ作って群で共有し（`UntoldOf`・`WindowRows.Across`、二分探索）、`BegunNext` も二分探索に: 473 ms（3.0 倍）。`ScalingProbeTests` に 6 行（失敗のある窓・`where`・対・`end next` の対）。`ReviewOf1221Tests` に `sort` の窓の場合。全テスト 2,356 件が Debug と Release で通った。**ランダム編集 606〜611（8 並列、8 分）は全部一致。次は 612 から**。残る形: `among`（行の集まりに絞った窓）は前から群ごとに走査（DESIGN）。
   - **push した（2026-12-21、利用者の指示でこちらから: `7db4112..0825898`）**。CI（`50704402699`）は Windows・Ubuntu・macOS のテストと拡張の 4 つとも緑: locked mode の復元は CI の SDK でも通った。push の答えに「This repository moved: `https://github.com/yotsuda/Soro.git`」（remote は小文字の `soro` のまま。リダイレクトで通る）。
+  - **続けて（同じ日、次のセッション）: 中 19、拡張の e2e を CI に**（DESIGN §11.355 の「中 19」）。`ci.yml` のジョブ `e2e`（windows-latest）が、最新の安定版の VS Code を zip から展開し、`tools/Test-Extension.ps1 -Build -CodeExe <Code.exe>` で走らせる（`-CodeExe` は新しい引数）。手元で同じ手順で全部通った。**push の後に `gh run list` で `e2e` のジョブを見る**: 赤なら `gh run view <id> --log-failed`（ランナーで VS Code の窓が開けない・クリップボード・時間切れ、のどれか）。製品のコードは触っていない（テスト・ランダム編集は回していない）。
+  - **利用者に聞くこと**: 低の `and`／`or` の決まる側（`false and 5` は false、`5 and false` は SR303）。両側を厳しくすると右側を毎回計算する（短絡がなくなり遅くなる）、両側を緩くすると書き間違いが隠れる。形で分かるもの（数・文字の定数、算術の式）だけを本を読むときに SR303 で言う案がある。
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
   1. 始めに CI（`gh run list --limit 5`）と、未 push の 4 つのコミットを確かめる。
