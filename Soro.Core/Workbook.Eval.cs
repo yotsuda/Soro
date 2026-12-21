@@ -4581,10 +4581,19 @@ public sealed partial class Workbook
                 Formula? keeps = null;
                 try { if (kept.Length > 0) keeps = ExprParser.Parse(kept); }
                 catch (SyntaxException) { continue; }
-                int n = 0;
-                for (int r = 0; r < looked.RowCount; r++)
+                // (The rows of that time, found among the rows in the order of their times, as the fast ways find them: a
+                // log of a million rows was read through once for each such aggregate. Each row read, where the times
+                // cannot be put so.)
+                IEnumerable<int> sameTime;
+                if (TicksOf(looked, time, out _) is { } ticks && InTimeOrder(looked, ticks) is var (inOrder, byTime))
                 {
-                    if (Moment(Read(looked, r, time)) != then) continue;
+                    int from = Upto(inOrder, then.Ticks), past = Past(inOrder, then.Ticks);
+                    sameTime = new ArraySegment<int>(byTime, from, past - from);
+                }
+                else sameTime = Enumerable.Range(0, looked.RowCount).Where(r => Moment(Read(looked, r, time)) == then);
+                int n = 0;
+                foreach (int r in sameTime)
+                {
                     if (RowPlace(looked, r) is { } its && PathComparer.Equals(its.File, line.File)) continue;
                     if (keeps != null && Eval(keeps.Root, RowCtx(looked, r, keeps, null)) is not BoolValue { B: true }) continue;
                     n++;
