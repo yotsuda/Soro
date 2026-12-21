@@ -57,7 +57,7 @@ public class RankAndLastTests
         Assert.Equal(["", "", "600", "800", "550", "350", "120"], Column(wb, "s", "三つ"));
         Assert.Equal(["", "2", "2", "2", "", "2", "2"], Column(wb, "s", "件数"));
         // A question asks it as well, of the rows it keeps.
-        Assert.Contains("250", wb.Query("s show 月, avg(売上 sort 月 last 2) where 部門 = \"A\""));
+        Assert.Contains("250", wb.Query("s show 月, avg(売上 where 部門 = \"A\" sort 月 last 2) where 部門 = \"A\""));
     }
 
     [Fact]

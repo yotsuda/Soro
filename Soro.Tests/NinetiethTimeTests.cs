@@ -18,45 +18,36 @@ public class NinetiethTimeTests
         + "  - 2026-10-24 02:31:02, \"b\", \"WebClient\", \"done\"\n";
 
     // r90: `logs show n = count() where 発信 = "Chk" by 前 = shape(prev(内容 by 元))` said the lines before were Chk's; the
-    // line before each in its file was a BITS line, and nothing said which rows `prev` had gone along.
+    // line before each in its file was a BITS line, and nothing said which rows `prev` had gone along. Now the window
+    // says which rows, or the question is refused (DESIGN.md §11.359).
     [Fact]
-    public void A_window_of_a_key_under_a_condition_is_said_to_go_along_the_rows_kept()
+    public void A_window_of_a_key_under_a_condition_says_which_rows()
     {
         var wb = new Workbook(Lines, TestDirs.New());
         var said = wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(内容 by 元)");
-        Assert.Contains("`prev(内容 by 元)` goes along the 3 rows the condition keeps, the one before among them", said);
-        Assert.Contains("`logs col 前 = prev(内容 by 元) show … where 発信 = \"Chk\" by 前`", said);
-        Assert.Contains("`logs col 前_prev = prev(内容 by 元) show … where 発信 = \"Chk\" by 前 = upper(前_prev)`",
-            wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = upper(prev(内容 by 元))"));
-        Assert.Contains("`prev(内容 where 発信 = \"Chk\" by 元)`", said);
-        // (What it says is as it is: among the rows kept.)
-        Assert.Matches(@"failed\s+1", said);
-        // (Said by the window itself, it is what was meant, and nothing is told.)
-        Assert.DoesNotContain("goes along", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(内容 where 発信 = \"Chk\" by 元)"));
-        // (Of the whole table, a column of it: the line before in the file.)
-        var whole = wb.Query("logs col 前 = prev(内容 by 元) show n = count() where 発信 = \"Chk\" by 前");
-        Assert.Matches(@"using BITS\s+2", whole);
-        Assert.DoesNotContain("goes along", whole);
-        // (No condition, nothing narrowed: nothing told. An aggregate's window goes along its rows, and is not told either.)
-        Assert.DoesNotContain("goes along", wb.Query("logs show n = count() by 前 = prev(内容 by 元)"));
-        Assert.DoesNotContain("goes along", wb.Query("logs show m = max(next(時刻) - 時刻) where 発信 = \"Chk\" by 元"));
+        Assert.Contains("`prev(内容 by 元)` reads rows of 'logs' other than its own, and the condition keeps some of them: say which it goes along", said);
+        Assert.Contains("All of them, `prev(logs.内容 by 元)`", said);
+        Assert.Contains("those the condition keeps, `prev(内容 where 発信 = \"Chk\" by 元)`", said);
+        Assert.Contains("All of them, `prev(logs.内容 by 元)`", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = upper(prev(内容 by 元))"));
+        // (Each way says what it says: among the rows kept, and the line before in the file.)
+        Assert.Matches(@"failed\s+1", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(内容 where 発信 = \"Chk\" by 元)"));
+        Assert.Matches(@"using BITS\s+2", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(logs.内容 by 元)"));
+        // (No condition, nothing narrowed: nothing refused. An aggregate's window goes along its rows, and is not either.)
+        Assert.DoesNotContain("say which", wb.Query("logs show n = count() by 前 = prev(内容 by 元)"));
+        Assert.DoesNotContain("say which", wb.Query("logs show m = max(next(時刻) - 時刻) where 発信 = \"Chk\" by 元"));
     }
 
     // r90 (and r80, where each was empty): the same of a column of the rows a question lists.
     [Fact]
-    public void A_window_of_the_rows_listed_under_a_condition_is_said_to_go_along_the_rows_kept()
+    public void A_window_of_the_rows_listed_under_a_condition_says_which_rows()
     {
         var wb = new Workbook(Lines, TestDirs.New());
         var said = wb.Query("logs show 時刻, p = prev(発信 by 元) where 発信 = \"Chk\"");
-        Assert.Contains("`prev(発信 by 元)` goes along the 3 rows the condition keeps, the one before among them: of all the rows of 'logs', a column of it, `col p = prev(発信 by 元)`, and `show p`", said);
-        Assert.Contains("`prev(発信 where 発信 = \"Chk\" by 元)`", said);
-        Assert.DoesNotContain("goes along", wb.Query("logs show 時刻, p = prev(発信 where 発信 = \"Chk\" by 元) where 発信 = \"Chk\""));
-        // (Each empty: said so too.)
-        Assert.Contains("and is empty on each shown", wb.Query("logs show 時刻, n = next(時刻) where 内容 = \"done\""));
+        Assert.Contains("All of them, `prev(logs.発信 by 元)`; those the condition keeps, `prev(発信 where 発信 = \"Chk\" by 元)`", said);
+        Assert.DoesNotContain("say which", wb.Query("logs show 時刻, p = prev(発信 where 発信 = \"Chk\" by 元) where 発信 = \"Chk\""));
         // (A condition of `and`: in brackets in the window.)
         Assert.Contains("`next(時刻 where (発信 = \"Chk\" and 元 = \"a\"))`", wb.Query("logs show 時刻, n = next(時刻) where 発信 = \"Chk\" and 元 = \"a\""));
     }
-
     // r90: of eight moments `before 1s after 60s`, each cut at 10 rows, every moment gave the ten rows of the second before
     // it, and neither its own line nor what came after.
     [Fact]

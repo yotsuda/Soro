@@ -24,7 +24,7 @@ public class FiftySecondTimeTests
     const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n"
         + "mark 停止 = first(app where 内容 = \"beat 38 ok\")\nmark 道具 = first(app where 発信 = \"Tool\")\n"
         + "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\nmark 途絶 = first(沈黙 where 発信 = \"Svc\")\n"
-        + "pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 10min)\n  col 件数 = count()\n";
+        + "pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 10min where 発信 = \"Svc\")\n  col 件数 = count()\n";
 
     static Workbook Calc(string more = "")
     {
@@ -130,7 +130,7 @@ public class FiftySecondTimeTests
         Assert.True(from > 0 && to > from, said);
         string block = string.Join("\n", lines[from..(to + 1)]);
         // (Its runs by the measure the overview counts a silence by, `gap usual`: no length to round or to guess. r54.)
-        Assert.Contains("  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual)\n", block);
+        Assert.Contains("  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual where 発信 = \"Svc\")\n", block);
         // (And what anyone wrote during the longest silence, as a question to send, by the two places.)
         Assert.Contains("What was written meanwhile, of the longest: `app after \"app.log:40\" before \"app.log:241\"`", said);
         Assert.Contains("count(app where 発信 = \"Js\" and shape(firstLine(内容)) = \"System.TimeoutException: Connect timed out.\" during this)", block);

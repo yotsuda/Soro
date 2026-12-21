@@ -29,7 +29,7 @@ public class SixtyEighthTimeTests
     }
 
     const string App = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n";
-    const string Runs = "pivot 稼働 from app\n  where 発信 = \"Svc\" and 内容 has \"beat\"\n  rows runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n";
+    const string Runs = "pivot 稼働 from app\n  where 発信 = \"Svc\" and 内容 has \"beat\"\n  rows runs(app.時刻 gap 10min)\n  col 開始 = min(時刻)\n";
     const string Silence = "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n";
 
     // r68 wrote the writer `元 = "robot" and 発信 = "…"` under a pivot and in `largest(沈黙 where …)`, 沈黙 a pair of the

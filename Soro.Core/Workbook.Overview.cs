@@ -423,13 +423,14 @@ public sealed partial class Workbook
                         sb.AppendLine($"Kept in the book as a claim (the first of them; its `check` holds now, and says so when a later log has such a row while the other wrote):");
                         sb.AppendLine($"pivot {name} from {otherOf}");
                         if (otherWhere.Length > 0) sb.AppendLine($"  where {otherWhere}");
-                        sb.AppendLine($"  rows runs({time.Name} gap usual)");
+                        // (Of its rows: a pivot's `where` does not reach a window, which says its own. DESIGN.md §11.359.)
+                        sb.AppendLine($"  rows runs({time.Name} gap usual{(otherWhere.Length > 0 ? $" where {otherWhere}" : "")})");
                         sb.AppendLine($"  col 最初 = min({time.Name})");
                         sb.AppendLine($"  col 最後 = max({time.Name})");
                         sb.AppendLine($"  col その間 = count({whoOf} where {(whoWhere.Length > 0 ? whoWhere + " and " : "")}{kind} during this)");
                         sb.AppendLine($"check sum({name}.その間) = 0");
                     }
-                    else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows runs({time.Name} gap usual)`), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
+                    else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows runs({time.Name} gap usual where …)` of the same rows), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
                 }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.

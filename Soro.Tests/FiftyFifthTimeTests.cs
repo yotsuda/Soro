@@ -67,7 +67,7 @@ public class FiftyFifthTimeTests
     }
 
     const string BeatsBook = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n"
-        + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n";
+        + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n";
 
     // "The service came up within a minute of each start of Studio" was checked as "some line of the service is
     // within the minute", which holds wherever the service was writing at all, and got its ✓: twice, the handbook's
@@ -140,7 +140,7 @@ public class FiftyFifthTimeTests
         Assert.Contains("`subset NAME where 内容 has all (\"no\", \"license\")`, and say `app where NAME`", said.Message);
         // Named, it is written once; a pivot's rows are asked for as they are.
         var named = Calc(Beats(), "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
-            + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n"
+            + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n"
             + "page 所見\n  {{ count(app where 無免許) }} 行、{{ countDistinct((app where 無免許).時刻.date) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
     }

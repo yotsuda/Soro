@@ -73,22 +73,21 @@ public class EightiethTimeTests
     }
 
     // `稼働 show 開始, 次 = next(開始) where エラー = 0` keeps one row, whose next among the rows kept is none: the column
-    // came back empty, and a page showed it so, with nothing said.
+    // came back empty, and a page showed it so, with nothing said. Now the window says which rows it goes along under a
+    // condition, or is refused (DESIGN.md §11.359): of all of them, the next start whatever its errors.
     [Fact]
-    public void A_window_of_a_question_that_comes_to_nothing_under_its_condition_says_why()
+    public void A_window_of_a_question_under_its_condition_says_which_rows()
     {
         var wb = Made("page p\n  {{ 稼働 show 開始, 次の起動 = next(開始) where エラー = 0 }}\n\n  {{ 稼働 show 開始, 次の起動 = next(開始) }}\n");
         string answer = wb.Query("稼働 show 開始, 次の起動 = next(開始) where エラー = 0");
-        Assert.Contains("`next(開始)` goes along the 1 row the condition keeps, the one after among them, and is empty on each shown: of all the rows of '稼働', a column of it, `col 次の起動 = next(開始)`, and `show 次の起動`", answer);
-        // (Not of the table whole, nor where it is no window, nor where the window says its rows itself. Where it comes to
-        // something it is said too, without "empty": §11.346.)
-        Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次の起動 = next(開始)"));
-        Assert.DoesNotContain("is empty on each", wb.Query("稼働 show 開始, 次の起動 = next(開始) where エラー > 0"));
-        Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次の起動 = next(開始 where エラー > 0) where エラー > 0"));
-        Assert.DoesNotContain("goes along", wb.Query("稼働 show 開始, 次 where エラー = 0"));
+        Assert.Contains("`next(開始)` reads rows of '稼働' other than its own, and the condition keeps some of them: say which it goes along. All of them, `next(稼働.開始)`; those the condition keeps, `next(開始 where エラー = 0)`", answer);
+        // (Not of the table whole, nor where it is no window, nor where the window says its rows itself.)
+        Assert.DoesNotContain("say which", wb.Query("稼働 show 開始, 次の起動 = next(開始)"));
+        Assert.DoesNotContain("say which", wb.Query("稼働 show 開始, 次の起動 = next(開始 where エラー > 0) where エラー > 0"));
+        Assert.DoesNotContain("say which", wb.Query("稼働 show 開始, 次の起動 = next(稼働.開始) where エラー = 0"));
+        Assert.DoesNotContain("say which", wb.Query("稼働 show 開始, 次 where エラー = 0"));
         CsvExport.Page(wb, wb.Decl.Pages[0]);
-        var said = Assert.Single(wb.QuoteFindings(), d => d.Code == "SR295");
-        Assert.Equal(Severity.Info, said.Severity);
+        var said = Assert.Single(wb.QuoteFindings(), d => d.Code == "SR257");
         Assert.Contains("{{ 稼働 show 開始, 次の起動 = next(開始) where エラー = 0 }}", said.Message);
     }
     // `ログ at "nvtopps.log:4" context 1` of a row of one line gave that line alone, under a head of lines 3 to 5.

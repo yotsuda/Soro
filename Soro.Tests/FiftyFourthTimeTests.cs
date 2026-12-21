@@ -25,7 +25,7 @@ public class FiftyFourthTimeTests
 
     const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n"
         + "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n"
-        + "pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n";
+        + "pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual where 発信 = \"Svc\")\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n";
 
     static Workbook Calc(string more = "")
     {

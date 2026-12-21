@@ -444,8 +444,8 @@ public sealed partial class Workbook
             if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about)), made, out badShow)) == null) return No(badShow!); }
             else
             {
-                if (Narrowing(t, condition, made, text, out var among) is { } badWhere) return No(badWhere);
-                if (!Made(t, about, made, about.Count, among, out badShow)) return No(badShow!);
+                if (Unsaid(t, condition, made) is { } badWhere) return No(badWhere);
+                if (!Made(t, about, made, about.Count, out badShow)) return No(badShow!);
             }
         }
         var told = new StringBuilder();
@@ -914,8 +914,8 @@ public sealed partial class Workbook
             if (show != null)
             {
                 if (!Showing(marking, show, made, out var listed, out var badShow)) return No(badShow!);
-                if (Narrowing(marking, narrow, made, text, out var among) is { } badWhere) return No(badWhere);
-                if (!Made(marking, about, made, about.Count, among, out badShow)) return No(badShow!);
+                if (Unsaid(marking, narrow, made) is { } badWhere) return No(badWhere);
+                if (!Made(marking, about, made, about.Count, out badShow)) return No(badShow!);
                 columns = listed;
             }
             bool sign = around > 0 || within != null || named.Count > 0;
@@ -948,7 +948,7 @@ public sealed partial class Workbook
             else Signed([.. about.Take(maxRows)], about.Count);
             return told.ToString().TrimEnd();
         }
-        if (RowsOf(text, maxRows, out var said, out var windows, out var shadowed, out var beforeTop) is var (t, rows, only, once))
+        if (RowsOf(text, maxRows, out var said, out var shadowed, out var beforeTop) is var (t, rows, only, once))
         {
             var sb = new StringBuilder();
             // (What adds up the rows, alone: said once, of the rows the condition keeps. DESIGN.md §11.124.)
@@ -992,7 +992,6 @@ public sealed partial class Workbook
             if (rows.Count > maxRows)
                 sb.AppendLine($"  (the first {maxRows} of {rows.Count:#,0}, in the table's order. To see what they are before reading them: `{t.Name} show count() by COLUMN where …` counts them by a column, `… by shape(COLUMN)` by what a text says; `… sort COLUMN desc top 20` takes the largest)");
             Mistakes(sb, t, rows.Take(maxRows), only);
-            if (windows != null) sb.AppendLine($"  ({windows})");
             if (shadowed != null) sb.AppendLine($"  ({shadowed})");
             return sb.ToString().TrimEnd();
         }
@@ -1057,10 +1056,9 @@ public sealed partial class Workbook
     // `showing`: how many of the rows will be shown, the first: a formula `show` says is calculated for those.
     // `Once`: what the question shows is of its rows together (`T show count(), max(ms) where …`): each thing asked and
     // what it came to, said once; Rows are then those it is of.
-    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? windows, out string? shadowed, out List<int>? beforeTop)
+    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? shadowed, out List<int>? beforeTop)
     {
         said = null;
-        windows = null;
         shadowed = null;
         beforeTop = null;
         string whole = text;
@@ -1084,14 +1082,15 @@ public sealed partial class Workbook
         if (condition == null) rows = [.. Listed(t)];
         else if (Kept(t, condition, Listed(t), out said) is { } kept) rows = kept;
         else return null;
-        // What `show` calculates is of the rows the condition keeps: a window (`prev`, `runs`…) and an aggregate without a
-        // table's name, as a table of the book made of those rows would say them (DESIGN.md §11.113, §11.124). Without a
-        // condition, of the table whole.
-        var among = condition == null ? null : new RowSet(t, InOrder(rows));
-        // (Nothing but what adds them up: said once, as SQL answers a SELECT of aggregates without a GROUP BY. Every row
-        // said the same, of every row of the table whatever `where` kept: a count of 33,690 on each of 6,761 rows.)
+        // (Nothing but what adds them up: said once, of the rows the condition keeps, as SQL answers a SELECT of aggregates
+        // without a GROUP BY (DESIGN.md §11.124). Every row said the same, of every row of the table whatever `where` kept:
+        // a count of 33,690 on each of 6,761 rows.)
         if (Together(t, only, made))
-            return Once(among ?? new RowSet(t, t.Groups == null ? new AllRows(t.RowCount) : InOrder(rows)), made, out said) is { } values ? (t, rows, only, (made, values)) : null;
+            return Once(new RowSet(t, condition == null && t.Groups == null ? new AllRows(t.RowCount) : InOrder(rows)), made, out said) is { } values ? (t, rows, only, (made, values)) : null;
+        // What `show` calculates of each row reads the rows of the table, as the same formula does anywhere: the condition
+        // chooses the rows shown, and changes nothing a formula reads. Where it could have been meant to, the formula says
+        // which rows, or is refused (DESIGN.md §11.359).
+        if (Unsaid(t, condition, made) is { } unsaid) { said = unsaid; return null; }
         if (sort != null)
         {
             var keys = new List<(Column Column, bool Descending)>();
@@ -1110,7 +1109,7 @@ public sealed partial class Workbook
                     try { formula = ExprParser.Parse(words[0]); }
                     catch (SyntaxException ex) { said = $"cannot sort by '{words[0]}': {ex.Message}"; return null; }
                     var sortedBy = new Column(BookParser.SortedBy + words[0], ColumnKind.Data) { Shows = formula };
-                    if (!Made(t, rows, [(sortedBy, formula)], rows.Count, among, out said)) return null;
+                    if ((said = Unsaid(t, condition, [(sortedBy, formula)])) != null || !Made(t, rows, [(sortedBy, formula)], rows.Count, out said)) return null;
                     keys.Add((sortedBy, words.Length == 2));
                     continue;
                 }
@@ -1119,7 +1118,7 @@ public sealed partial class Workbook
                 // was. It was refused as no column of the table. DESIGN.md §11.127.)
                 if (column == null && made.FirstOrDefault(m => m.Column.Name == words[0]) is { Column: { } shown } named)
                 {
-                    if (!Made(t, rows, [named], rows.Count, among, out said)) return null;
+                    if (!Made(t, rows, [named], rows.Count, out said)) return null;
                     column = shown;
                 }
                 else if (column == null) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)}){MadeHaving(t, words[0])}"; return null; }
@@ -1130,8 +1129,8 @@ public sealed partial class Workbook
         }
         beforeTop = rows;
         if (top is { } n && rows.Count > n) rows = rows[..n];
-        if (!Made(t, rows, made, showing, among, out said)) return null;
-        windows = EmptyWindows(t, rows.Take(showing).ToList(), made, among, condition);
+        if (!Made(t, rows, made, showing, out said)) return null;
+
         shadowed = NamedAsColumn(t, made.Select(m => (m.Column.Name, m.Formula)), condition != null);
         return (t, rows, only, null);
     }
@@ -1148,51 +1147,108 @@ public sealed partial class Workbook
         return null;
     }
 
-    // (`next` and `prev` of what `show` calculates under a condition are of the rows it keeps (§11.124), as a table of the
-    // book made of those rows would say them: `T show median(next(時刻) - 時刻) where 心拍` is so. Where that left each
-    // of them empty, of rows the table goes on past: said, with the column of the table that is of all its rows.
-    // `稼働 show 開始, 次の起動 = next(開始) where 異常終了` kept one row, its next empty, and a page showed the empty
-    // column with nothing said. Soro-Lab r80, DESIGN.md §11.333.)
-    // (Not only where each is empty: wherever such a `prev` or `next` is read, of a row and not of an aggregate's rows, and
-    // without a `where` of its own. `logs show n = count() where 発信 = "Chk" by 前 = shape(prev(内容 by 元))` said 196
-    // of the Chk lines came after another Chk line; 231 came after a BITS line, the line before each in its file. The
-    // answer looked right, and nothing said which rows `prev` had gone along. A window that says its `where` itself,
-    // `prev(内容 where 発信 = "Chk" by 元)`, says what it goes along, and is not told. Soro-Lab r90, DESIGN.md §11.346.)
-    string? EmptyWindows(TableData t, List<int> shown, List<(Column Column, Formula Formula)> made, RowSet? among, string? condition)
+    // What a formula of a row says of the other rows it reads, where a `where` outside it (of a question, of a pivot)
+    // narrows the table. No `where` outside a formula changes the rows it reads (DESIGN.md §11.359): a window, `prev(内容
+    // by 元)`, goes along the rows of its table, and an aggregate
+    // with no table named, `last(版 before this.時刻)`, `count(by 元)`, goes over them, wherever it is written. Where the
+    // narrowing could have been meant, the formula says which rows: all of them by the table's name (`prev(logs.内容 by
+    // 元)`, `last(logs.版 before …)`), the rows kept by a `where` of its own (`prev(内容 where 発信 = "Chk" by 元)`), or
+    // the rows are named, a subset, and asked of. Without it, refused: null when it
+    // says. (Both were meant, and each read the other way said a table that looked right: `by 区間 = runs(時刻 gap 10min)`
+    // under `where 発信 = "UserHost"` meant the runs of UserHost's rows (§11.113), and `by 直前 = shape(prev(内容 by 元))`
+    // under `where 発信 = "Chk"` the line before each in its file, 201 Chk lines said to follow a Chk line (Soro-Lab r90,
+    // r96). A note beside the answer was not read.) An aggregate's own rows are its own: a window in it goes along them,
+    // `max(next(時刻) - 時刻)` of a group (§11.124); so are a group's, of a window of a key beside others (§11.114).
+    internal static string? Unsaid(Formula formula, string table, string? condition, Func<string, bool> isTable)
     {
-        if (among == null || condition == null || shown.Count == 0 || among.Rows.Count >= Listed(t).Count) return null;
-        foreach (var (column, formula) in made)
+        foreach (var r in RowReaders(formula, formula.Root))
         {
-            if ((RowWindows(formula.Root).FirstOrDefault() ?? RowAsking(formula.Root).FirstOrDefault()) is not { } window) continue;
-            bool empty = column.Cells is { } cells && shown.All(r => cells[r] is EmptyValue);
-            string whole = Regex.Replace(formula.Text, @"\s+", " ").Trim();
-            return WindowsKept(t, formula, window, among.Rows.Count, condition, empty ? "is empty on each shown" : null,
-                $"`col {column.Name} = {whole}`, and `show {column.Name}`");
+            if (r.OfTable || r.Of is PathExpr { Segs: [NameSeg { Name: var first }, ..] segs } && first != This && isTable(first) && (!r.Window || segs.Count > 1)) continue;
+            string written = formula.Slice(r.Node), call = Regex.Replace(written, @"\s+", " ").Trim();
+            string? of = !r.Window && r.Call != null ? AggregateOfAll(written, r.Call, table)
+                : r.Of is PathExpr { Segs: [NameSeg { Name: var name }, ..] } && name != This && r.Of.Start - r.Node.Start is var at && at > 0 && at < written.Length ? written[..at] + table + "." + written[at..] : null;
+            string all = of != null ? $"`{Regex.Replace(of, @"\s+", " ").Trim()}`" : $"a column of '{table}', `col NAME = {call}`, read here by its name";
+            if (condition != null && !r.OwnWhere)
+            {
+                string kept = condition.Trim();
+                if (Regex.IsMatch(kept, @"\b(?:and|or)\b")) kept = $"({kept})";
+                string over = r.Window ? BookParser.WindowsOver(call, kept).Replace($"where ({kept})", $"where {kept}") : AggregateOver(call, kept);
+                over = Regex.Replace(Regex.Replace(over, @"\s+\)", ")"), @"\s{2,}", " ");
+                return $"`{call}` reads rows of '{table}' other than its own, and the condition keeps some of them: say which it {(r.Window ? "goes along" : "goes over")}. "
+                    + $"All of them, {all}; those the condition keeps, `{over}`; or name those, `subset NAME where {condition.Trim()}` under '{table}', and ask of NAME";
+            }
+
         }
         return null;
     }
 
-    // (So an aggregate of the row itself that asks about it, `前版 = last(版 before this.時刻)`, `count(by 元)`, of the
-    // table asked, no table named: it goes over the rows the condition keeps, as `prev` does (§11.124), and the first
-    // of the nine rows `where changed(版)` kept had no version before it, with nothing said. Of the whole table, the table
-    // named, `last(logs.版 before this.時刻)`. An aggregate that says a condition of its own says what it goes over, and is
-    // not told. Soro-Lab r91.)
-    IEnumerable<CallExpr> RowAsking(Expr? e) => e switch
-    {
-        CallExpr { IsAggregate: true, IsWindow: false } c => AsksOfItsRow(c) ? [c] : [],
-        CallExpr c => RowAsking(c.Arg).Concat(c.Args.SelectMany(RowAsking)),
-        UnaryExpr u => RowAsking(u.Operand),
-        BinaryExpr b => RowAsking(b.Left).Concat(RowAsking(b.Right)),
-        MemberExpr m => RowAsking(m.Of),
-        _ => [],
-    };
+    // A window or an aggregate a formula of a row reads other rows by, as written: `Of`, what it reads of each row; `Call`,
+    // the call itself, null of `runs(…)`, `runStart`, `runEnd` and `changed(…)`, which are read as formulas of `prev`.
+    record struct RowReader(Expr Node, CallExpr? Call, Expr? Of, bool Window, bool OfTable, bool OwnWhere);
 
-    bool AsksOfItsRow(CallExpr c)
+    // Not those inside an aggregate, which are of its rows.
+    static IEnumerable<RowReader> RowReaders(Formula f, Expr? e)
     {
-        if (c.OfTable != null || c.Arg is PathExpr { Segs: [NameSeg { Name: var first }, ..] } && first != This && FindTable(first) != null) return false;
-        var conditions = Conjuncts(c.Where).ToList();
-        if (!conditions.All(InTimeWord)) return false;
-        return conditions.Count > 0 || c.By.Count > 0 || ReadsAsking(c);
+        if (e == null) yield break;
+        if (Sugar(f, e) is { } sugar)
+        {
+            var tokens = Lexer.Tokenize(f.Slice(e));
+            int depth = 0;
+            bool where = false;
+            foreach (var t in tokens)
+            {
+                if (t.Kind == Tok.Sym && t.Text is "(" or "[") depth++;
+                else if (t.Kind == Tok.Sym && t.Text is ")" or "]") depth--;
+                else if (depth == 1 && t.Kind == Tok.Name && t.Text == "where") where = true;
+            }
+            yield return new RowReader(e, null, sugar.Arg, true, false, where);
+            yield break;
+        }
+        switch (e)
+        {
+            case CallExpr c when c.IsWindow || BookParser.IsWindowName(c.Name):
+                yield return new RowReader(c, c, c.Arg, true, c.OfTable != null, c.Where != null);
+                foreach (var r in RowReaders(f, c.Arg).Concat(c.Args.SelectMany(a => RowReaders(f, a)))) yield return r;
+                break;
+            case CallExpr { IsAggregate: true } c:
+                yield return new RowReader(c, c, c.Arg, false, c.OfTable != null, !Conjuncts(c.Where).All(InTimeWord));
+                break;
+            case CallExpr c:
+                foreach (var r in RowReaders(f, c.Arg).Concat(c.Args.SelectMany(a => RowReaders(f, a)))) yield return r;
+                break;
+            case UnaryExpr u:
+                foreach (var r in RowReaders(f, u.Operand)) yield return r;
+                break;
+            case BinaryExpr b:
+                foreach (var r in RowReaders(f, b.Left).Concat(RowReaders(f, b.Right))) yield return r;
+                break;
+            case MemberExpr m:
+                foreach (var r in RowReaders(f, m.Of)) yield return r;
+                break;
+        }
+    }
+
+    // Of an expression that is `runs(…)`, `runStart(…)`, `runEnd(…)` or `changed(…)` as written: the `prev` or `next` it is
+    // read as, whose argument is what it reads of each row.
+    static CallExpr? Sugar(Formula f, Expr e)
+    {
+        if (e.End <= e.Start || !Regex.IsMatch(f.Slice(e), @"^(?:runs|runStart|runEnd|changed)\s*\(")) return null;
+        var tokens = Lexer.Tokenize(f.Slice(e));
+        int depth = 0;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == Tok.Sym && tokens[i].Text is "(" or "[") depth++;
+            else if (tokens[i].Kind == Tok.Sym && tokens[i].Text is ")" or "]" && --depth == 0) { if (i != tokens.Count - 1 && tokens[i + 1].Kind != Tok.End) return null; break; }
+        }
+        return First(e);
+        static CallExpr? First(Expr? e) => e switch
+        {
+            CallExpr { Name: "prev" or "next", Arg: not null } c => c,
+            CallExpr c => First(c.Arg) ?? c.Args.Select(First).FirstOrDefault(x => x != null),
+            BinaryExpr b => First(b.Left) ?? First(b.Right),
+            UnaryExpr u => First(u.Operand),
+            _ => null,
+        };
     }
 
     static IEnumerable<Expr> Conjuncts(Expr? e) => e switch
@@ -1231,36 +1287,6 @@ public sealed partial class Workbook
         return at > open && at < call.Length ? call[..at] + table + "." + call[at..] : null;
     }
 
-    // The `prev` and `next` a formula reads of the row itself (not those of the rows of an aggregate in it, which go along
-    // those rows: §11.124), without a `where` of their own.
-    internal static IEnumerable<CallExpr> RowWindows(Expr? e) => e switch
-    {
-        CallExpr { IsAggregate: true, Name: "next" or "prev" } c => (c.Where == null ? [c] : Array.Empty<CallExpr>()).Concat(RowWindows(c.Arg)).Concat(c.Args.SelectMany(RowWindows)),
-        CallExpr { IsAggregate: true, IsWindow: false } => [],
-        CallExpr c => RowWindows(c.Arg).Concat(c.Args.SelectMany(RowWindows)),
-        UnaryExpr u => RowWindows(u.Operand),
-        BinaryExpr b => RowWindows(b.Left).Concat(RowWindows(b.Right)),
-        MemberExpr m => RowWindows(m.Of),
-        _ => [],
-    };
-
-    // What is said of such a window: which rows it went along, and the two ways to say either.
-    static string WindowsKept(TableData t, Formula formula, CallExpr window, int kept, string condition, string? also, string column)
-    {
-        string call = Regex.Replace(formula.Slice(window), @"\s+", " ").Trim();
-        bool bare = !Regex.IsMatch(condition, @"\b(?:and|or)\b");
-        if (!window.IsWindow)
-        {
-            string over = Regex.Replace(AggregateOver(call, bare ? condition.Trim() : $"({condition.Trim()})"), @"\s+\)", ")");
-            return $"`{call}` goes over the {kept:#,0} {(kept == 1 ? "row" : "rows")} the condition keeps, not all of '{t.Name}'{(also != null ? $", and {also}" : "")}: "
-                + $"over all of them, {(AggregateOfAll(formula.Slice(window), window, t.Name) is { } all ? $"`{Regex.Replace(all, @"\s+", " ").Trim()}`" : column)}; to say it goes over the rows kept, `{over}`";
-        }
-        string among = Regex.Replace(BookParser.WindowsOver(call, condition.Trim()), @"\s+\)", ")");
-        if (bare) among = among.Replace($"where ({condition.Trim()})", $"where {condition.Trim()}");
-        return $"`{call}` goes along the {kept:#,0} {(kept == 1 ? "row" : "rows")} the condition keeps, the {(window.Name == "prev" ? "one before" : "one after")} among them{(also != null ? $", and {also}" : "")}: "
-            + $"of all the rows of '{t.Name}', a column of it, {column}; to say it goes along the rows kept, `{among}`";
-    }
-
     // Rows in the order of their table (a pivot listed in an order of its own gives them otherwise).
     static IReadOnlyList<int> InOrder(List<int> rows)
     {
@@ -1268,18 +1294,10 @@ public sealed partial class Workbook
         return rows;
     }
 
-    // The rows a question's condition keeps of the whole table, which what `show` calculates is of (a window, an
-    // aggregate: DESIGN.md §11.124), where the rows shown are fewer (those about a moment, about the marked ones). Looked
-    // for only when `show` calculates such a thing; null in `among` when it does not, or there is no condition. What is
-    // wrong with the condition is returned.
-    string? Narrowing(TableData t, string? condition, List<(Column Column, Formula Formula)> made, string text, out RowSet? among)
-    {
-        among = null;
-        if (condition == null || !made.Any(m => Aggregate(m.Formula.Root) != null)) return null;
-        if (Kept(t, condition, Listed(t), out var bad) is not { } kept) return bad;
-        among = new RowSet(t, InOrder(kept));
-        return null;
-    }
+    // What a question's condition leaves unsaid in what `show` calculates of each row (DESIGN.md §11.359): null when
+    // each formula says the rows it reads.
+    string? Unsaid(TableData t, string? condition, IEnumerable<(Column Column, Formula Formula)> made) =>
+        condition == null ? null : made.Select(m => Unsaid(m.Formula, t.Name, condition, n => FindTable(n) != null)).FirstOrDefault(s => s != null);
 
     // Whether what a question shows is of its rows together, not of each of them: nothing but what adds them up
     // (`count()`, `最初 = min(時刻)`, `median(next(時刻) - 時刻)`), which comes to the same on every row.
@@ -1445,9 +1463,8 @@ public sealed partial class Workbook
 
     // The formulas `show` says, calculated for the rows that will be shown alone (a log of a million lines asked `show
     // left(内容, 200)` shows 20 of them). False with what is wrong in `said`.
-    // (`among`: the rows the question's condition keeps, which their windows (`prev`, `runs`…) and their aggregates are
-    // of, as a pivot's are of its `where`: DESIGN.md §11.113, §11.124. Null: the table whole.)
-    bool Made(TableData t, IReadOnlyList<int> rows, List<(Column Column, Formula Formula)> made, int showing, RowSet? among, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said)
+    // (Of the rows of the table, whatever rows are shown: a formula reads them as it does anywhere. DESIGN.md §11.359.)
+    bool Made(TableData t, IReadOnlyList<int> rows, List<(Column Column, Formula Formula)> made, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said)
     {
         said = null;
         foreach (var (shown, formula) in made)
@@ -1455,7 +1472,7 @@ public sealed partial class Workbook
             var cells = new CellStore(t.RowCount);
             for (int i = 0; i < rows.Count && i < showing; i++)
                 cells.Set(rows[i], ReferenceEquals(formula, AtPlace) ? Place(t, rows[i], lines: false)
-                    : Eval(formula.Root, RowCtx(t, rows[i], formula, null).Amid(among)));
+                    : Eval(formula.Root, RowCtx(t, rows[i], formula, null)));
             // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
             if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return false; }
             shown.Cells = cells;
@@ -1599,9 +1616,6 @@ public sealed partial class Workbook
             else if (answer.Vacuous is { } vacuous) failed.Add((of, "SR275", Severity.Warning, $"a text claims what {vacuous}: {{{{ {question} }}}}"));
             else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
-            // (Rows quoted whose `next`/`prev` came to nothing on each, of the rows the condition keeps: SR295.)
-            if (answer.Unanswered == null && !code && Regex.IsMatch(question, @"\b(next|prev)\s*\(|\b(before|after|during|around|at|by)\b|\bthis\.") && RowsOf(question.Trim(), MaxQuotedRows, out _, out var windows, out _, out _) != null && windows != null)
-                failed.Add((of, "SR295", Severity.Info, $"{windows}: {{{{ {question.Trim()} }}}}"));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
             string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && new[] { Doubted, "✓", NotTold }.FirstOrDefault(answer.Text.EndsWith) is { } sign
                 ? answer.Text[..^sign.Length].TrimEnd() : answer.Text;
@@ -2733,7 +2747,7 @@ public sealed partial class Workbook
             return table.ToString();
         }
         if (aboutSaid != null) return Failed(aboutSaid);
-        if (RowsOf(question, MaxQuotedRows, out var said, out _, out _, out _) is var (t, rows, only, once))
+        if (RowsOf(question, MaxQuotedRows, out var said, out _, out _) is var (t, rows, only, once))
         {
             if (code && once is not (_, { Length: 1 })) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (once is var (asked, values)) return Once(t, asked, values);
@@ -2789,8 +2803,8 @@ public sealed partial class Workbook
                 only = listed;
                 if (Together(t, only, made))
                     return Once(new RowSet(t, InOrder(about)), made, out said) is { } once ? new RowsAsked(t, only, [], null, (made, once), "") : null;
-                if (Narrowing(t, condition, made, text, out var among) is { } badWhere) { said = badWhere; return null; }
-                if (!Made(t, about, made, about.Count, among, out said)) return null;
+                if ((said = Unsaid(t, condition, made)) != null) return null;
+                if (!Made(t, about, made, about.Count, out said)) return null;
             }
             return new RowsAsked(t, only, Apart(t, about, time, [.. moments.Order()], window), null, null, $"{windowSaid.Trim()} of {(moments.Count == 1 ? Format(new DateTimeValue(moments[0])) : $"{moments.Count} moments")}");
         }
@@ -2821,8 +2835,8 @@ public sealed partial class Workbook
             if (shown != null)
             {
                 if (!Showing(marking, shown, made, out var listed, out said)) return null;
-                if (Narrowing(marking, narrow, made, text, out var among) is { } badWhere) { said = badWhere; return null; }
-                if (!Made(marking, about, made, about.Count, among, out said)) return null;
+                if ((said = Unsaid(marking, narrow, made)) != null) return null;
+                if (!Made(marking, about, made, about.Count, out said)) return null;
                 columns = listed;
             }
             var moments = time == null ? [] : MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T).Distinct().Order().ToList();
@@ -3156,21 +3170,20 @@ public sealed partial class Workbook
             return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)");
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return No($"cannot group so: {bad}"); }
-        // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the
-        // runs of Svc's rows, not of every row of the table, where another writer filled Svc's silences. DESIGN.md §11.113.)
-        // (What is calculated; the keys stay as written, for the pivot the answer gives, whose `where` does the same.)
-        // (And a window of a key beside other keys is of the rows of each of their groups: of `by 発信, 区間 = runs(時刻 gap
-        // 10min)`, the runs of each writer. DESIGN.md §11.114.)
+        // (A key reads the rows of the table as the same formula does anywhere: the condition chooses the rows grouped and
+        // changes none it reads; where it could have been meant to, the key says which or is refused. The runs of Svc's rows
+        // were once made so of `where 発信 = "Svc"` (§11.113), and the line before each in its file was meant of the same
+        // writing (Soro-Lab r90, r96). DESIGN.md §11.359.)
+        foreach (var k in keyed)
+            if (condition.Length > 0 && Unsaid(k.Formula, table.Name, condition, n => FindTable(n) != null) is { } unsaid)
+                return No($"cannot group so: {unsaid}");
+        // (A window of a key beside other keys is of the rows of each of their groups, as an aggregate of a group is: of
+        // `by 発信, 区間 = runs(時刻 gap 10min)`, the runs of each writer. DESIGN.md §11.114.)
         var plain = keyed.Where(k => !BookParser.HasWindow(k.Formula.Text)).ToList();
         if (keyed.Any(k => BookParser.HasWindow(k.Formula.Text)) && plain.FirstOrDefault(k => table.Find(k.Formula.Text.Trim()) == null) is { Name: var formed } && formed != null)
             return No($"cannot group so: a window beside `{formed}` is of the rows of each of its groups, and `{formed}` is no column to count them by: a column of it first (`col {formed} = …` in the book, or `rows {formed} = …` of a pivot, as the answer to the question without the window gives it), or the window's own `by`");
         var within = plain.Select(k => k.Formula.Text.Trim()).ToList();
-        var counting = keyed.Select(k =>
-        {
-            var over = BookParser.WindowsWithin(k.Formula.Text, within.Where(w => w != k.Formula.Text.Trim()).ToList());
-            if (condition.Length > 0) over = BookParser.WindowsOver(over, condition);
-            return over != k.Formula.Text ? ExprParser.Parse(over) : k.Formula;
-        }).ToList();
+        var counting = keyed.Select(k => BookParser.WindowsWithin(k.Formula.Text, [.. within.Where(w => w != k.Formula.Text.Trim())]) is var over && over != k.Formula.Text ? ExprParser.Parse(over) : k.Formula).ToList();
         var columns = new List<(string Name, Formula Formula)>();
         foreach (var a in asked) { if (Named(a, out var bad) is { } one) columns.Add(one); else return No($"cannot group so: {bad}"); }
         Formula? keep = null;
@@ -3371,23 +3384,7 @@ public sealed partial class Workbook
         for (int i = 0; i < keyed.Count && results.Count > 0; i++)
             if (results.All(r => r.Keys[i] is EmptyValue))
                 sb.AppendLine($"  (`{keyed[i].Name}` is empty on every row asked of here: it tells none of them apart." + ((keyed[i].Formula.Text.Trim() == keyed[i].Name ? table.Find(keyed[i].Name)?.Decl?.Formula : keyed[i].Formula) is { } made && Regex.IsMatch(made.Text, @"\b(?:above|match|bracket|rightOf)\(") ? $" It is `{made.Text.Trim()}`, which finds nothing on these rows: what they hold, or stand under, is written another way" : "") + ")");
-        // (The `prev` or `next` of a key goes along the rows the condition keeps (§11.113), the line before among them, and a
-        // key of the line before in the file counted the Chk lines after Chk lines: said, with the two ways to say either.
-        // Soro-Lab r90, DESIGN.md §11.346.)
         if (NamedAsColumn(table, keyed.Concat(columns), condition.Length > 0) is { } shadowing) sb.AppendLine($"  ({shadowing})");
-        if (condition.Length > 0 && groups.Values.Sum(g => g.Rows.Count) is var keptRows && keptRows < Listed(table).Count)
-            foreach (var k in keyed)
-            {
-                if ((RowWindows(k.Formula.Root).FirstOrDefault() ?? RowAsking(k.Formula.Root).FirstOrDefault()) is not { } window) continue;
-                string call = k.Formula.Slice(window);
-                // (The key the window alone: the column is the key, by its name.)
-                bool alone = k.Formula.Text.Trim() == call.Trim();
-                string column = alone ? k.Name : $"{k.Name}_{window.Name}";
-                string regrouped = alone ? column : k.Formula.Text.Replace(call, column).Trim();
-                sb.AppendLine($"  ({WindowsKept(table, k.Formula, window, keptRows, condition, null,
-                    $"`{table.Name} col {column} = {Regex.Replace(call, @"\s+", " ").Trim()} show … where {condition.Trim()} by {k.Name}{(regrouped == column ? "" : $" = {regrouped}")}`")})");
-                break;
-            }
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>

@@ -62,7 +62,7 @@ public class FortyNinthTimeTests
     [Fact]
     public void A_formula_without_a_name_in_rows_parts_the_rows_and_is_no_column()
     {
-        var wb = Calc("pivot 稼働 from app\n  where 発信 = \"svc\"\n  rows 発信, runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n  col 件 = count()\n  col 間の失敗 = count(app where 失敗 during this)\n");
+        var wb = Calc("pivot 稼働 from app\n  where 発信 = \"svc\"\n  rows 発信, runs(時刻 gap 10min where 発信 = \"svc\")\n  col 開始 = min(時刻)\n  col 件 = count()\n  col 間の失敗 = count(app where 失敗 during this)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("稼働")!;
         Assert.Equal(2, t.RowCount);

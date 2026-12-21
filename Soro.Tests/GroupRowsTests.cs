@@ -100,8 +100,10 @@ public class GroupRowsTests
         Assert.EndsWith("0:30:00", Asked(wb, "t show 中 = median(next(時刻) - 時刻) where 発信 = \"B\""));
         Assert.StartsWith("t: 5 of 5 rows; of them together:", Asked(wb, "t show count()"));
         Assert.EndsWith("5", Asked(wb, "t show count()"));
-        // Beside a column of the row, the rows are listed, and what adds up is of the rows kept all the same.
-        var listed = Asked(wb, "t show 時刻, 数 = count(), 次 = next(時刻) - 時刻, 割 = 時 / max(時 + 1) where 発信 = \"B\" sort 時刻 desc top 2");
+        // Beside a column of the row, the rows are listed, and what reads other rows says which (DESIGN.md §11.359): the
+        // condition alone is refused, as it was meant both ways.
+        Assert.Contains("`count()` reads rows of 't' other than its own", Asked(wb, "t show 時刻, 数 = count() where 発信 = \"B\""));
+        var listed = Asked(wb, "t show 時刻, 数 = count(where 発信 = \"B\"), 次 = next(時刻 where 発信 = \"B\") - 時刻, 割 = 時 / max(時 + 1 where 発信 = \"B\") where 発信 = \"B\" sort 時刻 desc top 2");
         Assert.StartsWith("t: 2 of 3 rows the question keeps (`top 2`), of 5", listed);
         Assert.Matches(@"2026-12-01 00:00:20\s+3\s+0:59:50\s+0\s", listed);
         Assert.Matches(@"2026-12-01 01:00:10\s+3\s+0.5\s", listed);
@@ -110,7 +112,7 @@ public class GroupRowsTests
         Assert.Contains("| 3 | 2026-12-01 01:00:10 |", quoted);
         Assert.Equal(3, quoted.Split('\n').Count(l => l.StartsWith('|')));
         // What reads the row is of the row: a count by the row's own writer, a table named that reads it.
-        Assert.StartsWith("t: 3 of 5 rows\n", Asked(wb, "t show n = count(by 発信) where 発信 = \"B\""));
+        Assert.StartsWith("t: 3 of 5 rows\n", Asked(wb, "t show n = count(t by 発信) where 発信 = \"B\""));
         Assert.StartsWith("u: 2 of 2 rows\n", Asked(wb, "u show n = count(t where t.時刻 > this.時刻)"));
     }
 

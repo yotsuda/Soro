@@ -1114,7 +1114,7 @@ public class LogReadingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 A one\n2026-12-01 10:01:00 B one\n2026-12-01 10:02:00 A two\n2026-12-01 11:00:00 A three\n2026-12-01 11:03:00 B two\n");
-        var wb = new Workbook("table t from a.log\n  format \"{時刻:datetime} {発信} {内容}\"\n  col 塊 = runs(時刻 gap 10min)\n  col 各 = runs(時刻 gap 30min by 発信)\npivot 稼働 from t\n  where 発信 = \"A\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n", dir);
+        var wb = new Workbook("table t from a.log\n  format \"{時刻:datetime} {発信} {内容}\"\n  col 塊 = runs(時刻 gap 10min)\n  col 各 = runs(時刻 gap 30min by 発信)\npivot 稼働 from t\n  where 発信 = \"A\"\n  rows 区間 = runs(時刻 gap 5min where 発信 = \"A\")\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("t")!;
         Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("塊")!)).Trim()));
@@ -1172,9 +1172,11 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void A_pivot_s_where_is_of_the_windows_of_its_rows()
+    public void A_window_of_a_pivot_s_rows_says_the_rows_of_its_where()
     {
-        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\ntable 停止 from 稼働\n  col 長さ = 開始 - (prev(終了) ?? 開始)\ntable タイムアウト from t\n  where 内容 has \"timed out\"\ncheck count(タイムアウト where count(稼働 where 開始 <= this.時刻 and this.時刻 <= 終了) > 0) = 0\nvalue 間 = text(稼働[2].開始 - 稼働[1].終了, \"h時間m分\")\n", TwoWriters());
+        // (A pivot's `where` reaches no window: under it one says its rows, or is refused. DESIGN.md §11.359.)
+        Assert.Contains("those the condition keeps, `runs(時刻 gap 5min where 発信 = \"Svc\")`", new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n", TwoWriters()).Diagnostics.Single(d => d.Code == "SR110").Message);
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min where 発信 = \"Svc\")\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\ntable 停止 from 稼働\n  col 長さ = 開始 - (prev(終了) ?? 開始)\ntable タイムアウト from t\n  where 内容 has \"timed out\"\ncheck count(タイムアウト where count(稼働 where 開始 <= this.時刻 and this.時刻 <= 終了) > 0) = 0\nvalue 間 = text(稼働[2].開始 - 稼働[1].終了, \"h時間m分\")\n", TwoWriters());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var p = wb.FindTable("稼働")!;
         Assert.Equal(["1", "2"], Enumerable.Range(0, p.RowCount).Select(r => wb.Format(wb.GetCell(p, r, p.Find("区間")!)).Trim()));
@@ -1219,20 +1221,21 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void The_where_of_a_question_is_of_the_windows_of_its_keys_and_shows()
+    public void The_where_of_a_question_reaches_no_window_of_its_keys_and_shows()
     {
         var wb = new Workbook(TwoWritersBook, TwoWriters());
-        var grouped = wb.Query("t show 開始 = min(時刻), 終了 = max(時刻) where 発信 = \"Svc\" by 区間 = runs(時刻 gap 5min) sort 開始");
+        Assert.Contains("say which it goes along", wb.Query("t show 開始 = min(時刻) where 発信 = \"Svc\" by 区間 = runs(時刻 gap 5min)"));
+        var grouped = wb.Query("t show 開始 = min(時刻), 終了 = max(時刻) where 発信 = \"Svc\" by 区間 = runs(時刻 gap 5min where 発信 = \"Svc\") sort 開始");
         Assert.Contains("— 2 groups", grouped);
-        Assert.Contains("    rows 区間 = runs(時刻 gap 5min)\n", grouped.Replace("\r\n", "\n"));
-        var listed = wb.Query("t show 時刻, n = runs(時刻 gap 5min) where 発信 = \"Svc\"");
+        Assert.Contains("    rows 区間 = runs(時刻 gap 5min where 発信 = \"Svc\")\n", grouped.Replace("\r\n", "\n"));
+        var listed = wb.Query("t show 時刻, n = runs(時刻 gap 5min where 発信 = \"Svc\") where 発信 = \"Svc\"");
         Assert.Contains("2026-12-01 11:01:00  2", listed);
     }
 
     [Fact]
     public void The_run_before_in_a_pivot_says_how_long_it_was_down()
     {
-        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n  col 止まった = prev(終了)\n  col 止まっていた = 開始 - prev(終了)\n", TwoWriters());
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min where 発信 = \"Svc\")\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n  col 止まった = prev(終了)\n  col 止まっていた = 開始 - prev(終了)\n", TwoWriters());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var p = wb.FindTable("稼働")!;
         Assert.Equal("2026-12-01 10:01:00", wb.Format(wb.GetCell(p, 1, p.Find("止まった")!)).Trim());

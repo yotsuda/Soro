@@ -679,17 +679,20 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
   - Each writer's runs, beside other keys: `by 発信, 区間 = runs(…)` in a question, `rows 発信, 区間 = runs(…)`
     of a pivot (of each of their groups). The runs of every row, split by writer afterwards: a column of
     the table, `col 区間 = runs(時刻 gap 10min)`, which is of all its rows, then `rows 区間, 発信`.
-  - The times a service ran, as values: a pivot `where 発信 = "Svc"` of `rows runs(時刻 gap usual)` with
-    `col 開始 = min(時刻)`, `col 終了 = max(時刻)`. A pivot's `where` is of the windows of its `rows` too (the
-    runs of Svc's rows, not of every row); so is the `where` of a question, `全体 show min(時刻) where … by
-    区間 = runs(時刻 gap 10min)`.
+  - A `where` of a question or a pivot chooses rows and changes nothing a window reads: under one, a window
+    says which rows or is refused, `runs(時刻 gap 10min where 発信 = "Svc")` (those kept) or
+    `runs(全体.時刻 gap 10min)` (every row). So do `prev`, `next`, `changed`, and an aggregate naming no
+    table in what a question shows (`last(全体.版 before this.時刻)`).
+  - The times a service ran, as values: `subset Svc where 発信 = "Svc"`, a pivot `from Svc` of `rows
+    runs(時刻 gap usual)` with `col 開始 = min(時刻)`, `col 終了 = max(時刻)` (the runs of Svc's rows: of
+    the table the pivot is from).
   - The times it was down, between them, in the same pivot: `col 止まった = prev(終了)` (the run before's
     end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by 発信)`), `col 前の区間から = 開始 -
     prev(終了)` (empty for the first). `{{ 稼働 }}` in a page says when it wrote and how long it had not
     (which is "down" only of what writes all the while it runs). Whether a row falls in one of them:
     `any(稼働 at this.時刻)`.
   - One thing a log writes on two lines (a WARN and an ERROR of the same moment) is one run: how many
-    times it happened, `max(runs(T.時刻 gap 1s) where 失敗)` (the window goes along the rows counted).
+    times it happened, `countDistinct(runs(失敗.時刻 gap 1s))` (the runs of 失敗's rows).
 
 ## 4. Types and expressions
 
@@ -752,8 +755,8 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   row stands, 1 the largest (no `desc`: the smallest), the same place for the same value (1, 1, 3), none for empty. `avg(売上 by 科目 sort 月 last 3)`: of this row and the two before it (a moving average), empty on the first two.
   Within an aggregate of a pivot, or of a question grouped by `by`, a window is of the rows of the
   group, as in a table of those rows alone: `col 最長 = max(next(時刻) - 時刻)` under `rows 発信` is
-  each writer's longest silence (the lines of the other writers between its own are not there). In
-  what a question shows, it is of the rows its `where` keeps; in any aggregate, of the rows it counts.
+  each writer's longest silence (the lines of the other writers between its own are not there): in any
+  aggregate, of the rows it counts. Of a row, of the rows of its table (above, Runs).
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. A power of a unit is written
 with a digit or small, `m2` or `m²`, `m/s2` or `m/s²` (shown as m², m/s²): so no unit's name ends in a

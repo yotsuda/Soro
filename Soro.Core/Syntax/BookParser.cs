@@ -494,14 +494,17 @@ public static partial class BookParser
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
                 if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot) is { } source)
                 {
-                    // What its `rows` calculate is calculated over the rows the pivot keeps: of `where 発信 = "Svc"` and
-                    // `rows 区間 = runs(時刻 gap 5min)`, the runs of Svc's rows, not of every row of the source, where
-                    // another writer's lines filled Svc's silences (DESIGN.md §11.112). A window there without a `where`
-                    // of its own takes the pivot's. Made once for the two lines (kept by the first `where`).
-                    // A window of a key beside other keys counts the rows of each of their groups apart: of `rows 発信,
-                    // 区間 = runs(時刻 gap 10min)`, the runs of each writer (DESIGN.md §11.114). The runs of every row,
-                    // split by writer, are a column of the source: `col 区間 = runs(時刻 gap 10min)`, `rows 区間, 発信`.
+                    // What its `rows` calculate reads the rows of the source as the same formula does anywhere: the
+                    // pivot's `where` chooses the rows grouped and changes none a window goes along. Where it could have
+                    // been meant to, the key says which, or is refused: of `where 発信 = "Svc"` and `rows 区間 = runs(時刻
+                    // gap 5min)`, the runs of Svc's rows (§11.112) are `runs(時刻 gap 5min where 発信 = "Svc")` or a
+                    // pivot from a subset, those of every row `runs(logs.時刻 gap 5min)`. DESIGN.md §11.359.
+                    // A window of a key beside other keys counts the rows of each of their groups apart, as an aggregate
+                    // of a group does: of `rows 発信, 区間 = runs(時刻 gap 10min)`, the runs of each writer (DESIGN.md
+                    // §11.114). The runs of every row, split by writer, are a column of the source: `col 区間 = runs(時刻
+                    // gap 10min)`, `rows 区間, 発信`.
                     var keys = pivot.PivotRows.Where(k => pivot.PivotRowsMade.FirstOrDefault(m => m.Name == k) is not { Formula: { } f } || !HasWindow(f.Text)).ToList();
+                    string? keeps = pivot.Where?.Text;
                     // In the source each goes by a name of its own, `日別_日`, which nobody writes (ColDecl.As): among the
                     // source's rows `日` is then no column, and a formula of another table that says `日` there means its
                     // own. What the pivot itself says of the source's rows by those names (its `where`, the keys its
@@ -514,8 +517,8 @@ public static partial class BookParser
                         string over = formula.Text;
                         if (made.Name != pivot.PivotCols)
                         {
+                            if (keeps != null && Workbook.Unsaid(formula, source.Name, keeps, n => Book.Tables.Any(t => t.Name == n)) is { } unsaid) Say(made.At, "SR110", unsaid);
                             over = WindowsWithin(over, [.. keys.Where(k => k != made.Name).Select(k => there.GetValueOrDefault(k, k))]);
-                            if (pivot.Where is { } kept) over = WindowsOver(over, kept.Text);
                         }
                         string name = there[made.Name];
                         pivot.PivotRowsMade[i] = made.At.Read($"rows {name} = {over}",
@@ -1503,7 +1506,9 @@ public static partial class BookParser
                         // (`every day` after it: no day left out, DESIGN.md §11.109.)
                         var every = EveryStep().Match(written);
                         var one = every.Success ? written[..every.Index].TrimEnd() : written;
-                        if (one.Contains('=') && !one.Contains("==") && !one.Contains("!="))
+                        // (A name, then `=`: an `=` inside the formula is none, `rows runs(時刻 gap 5min where 発信 = "Svc")`,
+                        // which was read as a name `runs(時刻 …` and refused. DESIGN.md §11.359.)
+                        if (System.Text.RegularExpressions.Regex.IsMatch(one, @"^[\p{L}_][\p{L}\p{Nd}_]*\??\s*=(?!=)"))
                         {
                             var made = s.Read("rows " + one, () => Sourced(table, Col(one, s)));
                             rows.Add((made.Name, made, every.Success ? every.Groups[1].Value : null));
@@ -2302,6 +2307,7 @@ public static partial class BookParser
     // A formula whose windows (`prev`, `next`, `cumsum`, `runs`) count only the rows a condition holds of: ` where (…)` put
     // in each that has no `where` of its own, before its `by` or `sort`, as it is written.
     static readonly string[] Windows = ["prev", "next", "cumsum", "runs", "runStart", "runEnd", "changed", "rank"];
+    internal static bool IsWindowName(string name) => Windows.Contains(name);
     internal static string WindowsOver(string formula, string condition)
     {
         var tokens = Lexer.Tokenize(formula);

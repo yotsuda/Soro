@@ -353,7 +353,10 @@ public static class BookTools
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            if (windows) start.Arguments = $"/d /s /c \"\"{code}\" --reuse-window \"{file}\"\"";
+            // (By its whole path, found on PATH here: cmd.exe runs a .cmd named in quotes and found on PATH with `%~dp0` the
+            // folder it was started in, not the .cmd's own, and VS Code's `code.cmd` starts `"%~dp0..\Code.exe"`: from
+            // the user's folder it ran `C:\Users\…\..\Code.exe`, which is not there, and ended with 9009. Soro-Lab r96.)
+            if (windows) start.Arguments = $"/d /s /c \"\"{OnPath(code)}\" --reuse-window \"{file}\"\"";
             else { start.ArgumentList.Add("--reuse-window"); start.ArgumentList.Add(file); }
             using var process = System.Diagnostics.Process.Start(start);
             if (process is null) return Yourself("`code` could not be started");
@@ -374,6 +377,22 @@ public static class BookTools
             return " Handed to VS Code to open (`code` ended without an error): do not open it yourself.";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return Yourself($"`code` could not be started: {e.Message}"); }
+    }
+
+    // A command of no folder, by the whole path of the first file of it on PATH (with an extension PATHEXT says, on
+    // Windows); as it is where none is found, or it names a folder.
+    public static string OnPath(string command, string? path = null)
+    {
+        if (command.IndexOfAny(['/', '\\']) >= 0 || Path.IsPathRooted(command)) return command;
+        string[] extensions = Path.HasExtension(command) || !OperatingSystem.IsWindows() ? [""]
+            : [.. (Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries)];
+        foreach (var folder in (path ?? Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var extension in extensions)
+            {
+                try { if (Path.Combine(folder.Trim('"'), command + extension) is var whole && File.Exists(whole)) return whole; }
+                catch (ArgumentException) { }
+            }
+        return command;
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]

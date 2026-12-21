@@ -32,7 +32,7 @@ public class FiftyNinthTimeTests
     }
 
     const string App = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n";
-    const string Starts = "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min)\n  col 開始 = min(時刻)\n";
+    const string Starts = "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n";
 
     // The handbook has a long claim written with its inner part a column of the rows it is of. Written so, the weaker
     // claim ("some line of the service within the minute", for "the service came up then") was told nothing, and

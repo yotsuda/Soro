@@ -66,7 +66,7 @@ public class EighteenthTimeTests
     const string Runs = """
         pivot 稼働 from robot
           where 発信 = "Svc"
-          rows 区間 = runs(時刻 gap 5min)
+          rows 区間 = runs(時刻 gap 5min where 発信 = "Svc")
           col 最大 = max(版)
           col 最初 = first(版)
           col 最後 = last(版)
@@ -181,7 +181,7 @@ public class EighteenthTimeTests
         Assert.Contains("  #SR307, v of Svc: only(版) is of rows that hold one value, and these 6 of 'robot' hold 2", groups);
         Assert.True(groups.IndexOf("#SR307, v of Svc", StringComparison.Ordinal) < groups.IndexOf("In the book, as a pivot", StringComparison.Ordinal));
         // Of rows listed: once for the rows of the same mistake, with the first.
-        var rows = Asked(wb, "robot show 時刻, v = if(発信 = \"Js\", 版, only(版 by 発信)) where 重さ = \"Info\" sort 発信");
+        var rows = Asked(wb, "robot show 時刻, v = if(発信 = \"Js\", 版, only(版 where 重さ = \"Info\" by 発信)) where 重さ = \"Info\" sort 発信");
         Assert.Contains("#SR307, v of row 'Robot.log:1' and of 4 more: only(版) is of rows", rows);
         // Nothing wrong, nothing said.
         Assert.DoesNotContain("#SR", Asked(wb, "robot show v = first(版), n = count() by 発信"));

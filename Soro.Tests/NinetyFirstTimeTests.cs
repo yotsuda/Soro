@@ -15,24 +15,23 @@ public class NinetyFirstTimeTests
         + "  - 2026-10-17 10:00:01, \"b\", \"Update\", \"done\", \"1.2\"\n";
 
     // r91: `last(版 before this.時刻)` under `where changed(版)` left the first row empty, the version before it being on a
-    // row the condition did not keep, and nothing was said.
+    // row the condition did not keep, and nothing was said. Now it says which rows, or is refused (DESIGN.md §11.359).
     [Fact]
-    public void An_aggregate_asking_about_its_row_under_a_condition_is_said_to_go_over_the_rows_kept()
+    public void An_aggregate_asking_about_its_row_under_a_condition_says_which_rows()
     {
         var wb = new Workbook(Lines, TestDirs.New());
         var said = wb.Query("logs show 時刻, 前版 = last(版 before this.時刻) where changed(版)");
-        Assert.Contains("`last(版 before this.時刻)` goes over the 2 rows the condition keeps, not all of 'logs'", said);
-        Assert.Contains("over all of them, `last(logs.版 before this.時刻)`", said);
-        Assert.Contains("to say it goes over the rows kept, `last(版 where changed(版) before this.時刻)`", said);
+        Assert.Contains("`last(版 before this.時刻)` reads rows of 'logs' other than its own, and the condition keeps some of them: say which it goes over", said);
+        Assert.Contains("All of them, `last(logs.版 before this.時刻)`", said);
+        Assert.Contains("those the condition keeps, `last(版 where changed(版) before this.時刻)`", said);
         // (Each way says what it was told it says.)
         Assert.Matches(@"10:00:01\s+1\.0", wb.Query("logs show 時刻, 前版 = last(logs.版 before this.時刻) where changed(版)"));
-        Assert.DoesNotContain("goes over", wb.Query("logs show 時刻, 前版 = last(logs.版 before this.時刻) where changed(版)"));
-        Assert.DoesNotContain("goes over", wb.Query("logs show 時刻, 前版 = last(版 where changed(版) before this.時刻) where changed(版)"));
+        Assert.DoesNotContain("say which", wb.Query("logs show 時刻, 前版 = last(版 where changed(版) before this.時刻) where changed(版)"));
         // (Of `by`, and of no column: the table put in.)
         Assert.Contains("`count(logs by 元)`", wb.Query("logs show 時刻, n = count(by 元) where 内容 = \"done\""));
-        // (An aggregate of the rows kept together asks about no row, and is not told; nor anything without a condition.)
-        Assert.DoesNotContain("goes over", wb.Query("logs show n = count() where changed(版)"));
-        Assert.DoesNotContain("goes over", wb.Query("logs show 時刻, 前版 = last(版 before this.時刻)"));
+        // (An aggregate of the rows kept together asks about no row, and is not refused; nor anything without a condition.)
+        Assert.DoesNotContain("say which", wb.Query("logs show n = count() where changed(版)"));
+        Assert.DoesNotContain("say which", wb.Query("logs show 時刻, 前版 = last(版 before this.時刻)"));
     }
 
     // r91: `by 種類 = match(内容, "…")` of a table whose `filename` made 種類; a `where 種類 = …` beside it reads the column.

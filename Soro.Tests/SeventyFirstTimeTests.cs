@@ -51,7 +51,7 @@ public class SeventyFirstTimeTests
         var wb = new Workbook(Tables + union, dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         string block = Claim((wb.Query("全体 overview") ?? "").Replace("\r\n", "\n"));
-        Assert.StartsWith("pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual)\n", block);
+        Assert.StartsWith("pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual where 発信 = \"Svc\")\n", block);
         Assert.Contains("count(app where 発信 = \"Js\" and shape(firstLine(内容)) = \"System.TimeoutException: Connect timed out.\" during this)", block);
         Assert.DoesNotContain("元", block);
         var kept = new Workbook(Tables + union + "\n" + block + "\n", dir);

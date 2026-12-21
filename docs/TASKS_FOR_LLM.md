@@ -237,7 +237,7 @@ table 全体 from designer, agent, auth, 実行
 | what came before | `last(全体 where … before 印)`; so long before it, `first(全体 where … before 印 within 1min)`; of another table than the mark's, by the times of the two: `last(designer before 再開)` (not `where 時刻 <= 再開.時刻`) |
 | the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
 | a value written on some lines, kept for the lines after it (the version a run was of, written once at its start) | `col 実行の版 = 版 ?? last(版 before this.時刻 by 元)` under the log: its own, else the last one written before it in its file (`last` of a column passes over its empty cells); then `by 実行の版` |
-| the row before or after, in the same file | `prev(内容 by 元)`, `next(時刻 by 元) - 時刻` (`col 元 = file()`): without `by`, the rows of all the files go on in time, and the row before the first of a file is another file's (a question says so). Under a `where` (a question's, a pivot's) it goes along the rows kept: the line before in the file, a `col` of it first |
+| the row before or after, in the same file | `prev(内容 by 元)`, `next(時刻 by 元) - 時刻` (`col 元 = file()`): without `by`, the rows of all the files go on in time, and the row before the first of a file is another file's (a question says so). Under a `where` (a question's, a pivot's) say which rows: the line before in the file, `prev(logs.内容 by 元)`; among those kept, `prev(内容 where … by 元)` |
 | what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files, any writer's: of the same writer as the mark, say so, `mark 最後の失敗 = last(失敗行)`, `first(全体 where 成功 and 元 = 最後の失敗.元 after 最後の失敗)` (any column it shares, `wc` too). Each recovery, as rows by a name: of the attempts alone, `table 試行 from 全体` with `where 結果 is not empty` under it, then `subset 復旧 where 成功 and (prev(失敗 by 元) ?? false)` under it (a success whose attempt before, of the same writer, failed; the first of a writer has none before it) |
 | that every file (id) of a kind has some line | `all(全体 where 種類 = "Setup", any(全体 where 拒否 by 元))`, as it is said: of every line of the kind, the file it is of (`by 元`, the lines of the same file as that line) has a line of 拒否; not so, it says of files: `not so of 2 元 of 15`, and the first without one. Of the files that have some line, the same: `all(全体 where 版 is not empty, any(全体 where 拒否 by 元))`. Of the files as rows (the overview says it of names `filename` reads): `pivot 実行 from 全体`, `rows 元, 種類`, `col 拒否数 = count(where 拒否)`, `all(実行 where 種類 = "Setup", 拒否数 > 0)` |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
@@ -253,14 +253,14 @@ table 全体 from designer, agent, auth, 実行
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none); how many times it changed, `count(agent where changed(版))` (not `count(版別) - 1`) |
-| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once) | `max(runs(agent.時刻 gap usual) where 失敗)` (the runs go along the rows counted) |
+| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once) | `countDistinct(runs(失敗.時刻 gap usual))` (the runs of 失敗's rows) |
 | where each group begins, in a pivot | `col 場所 = first(at)`, `col 最初 = min(時刻)` (`min(at)` is refused: a place is a text, `…:1000` before `…:991`) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |
 | a row whole | `全体 at "Agent.log:69864"` (a place is in quotes, as in a formula); of a long one, its lines written some way, `全体 at "Agent.log:69864" lines "^!!!"`, a part, `… lines 70000 to 70100`, or the lines of the file about one of them, `… at "Agent.log:70050" context 25` (each with its line, those of its row with a *) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
-| the one value all of them have | `only(失敗.機器)` (more than one: said, SR307) |
+| the one value all of them have, "すべて同じ日" | `only(失敗.機器)`, `only(失敗.時刻.date)` (more than one: said, SR307): the quote is the claim |
 | the same in each group, "それぞれ 4 回" | a pivot by the groups and `only` of its column: `pivot 回数 from 失敗` · `rows 元` · `col 回 = count()`, then `{{ only(回数.回) }}` (a group of another count: said, SR307). Not the count of one group, `count(失敗 where 元 = first(失敗).元)` |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
@@ -364,7 +364,9 @@ pivot 稼働 from 全体
   col 前の区間から = 開始 - prev(終了 by 発信)
 ```
 
-- Of one writer: `where 発信 = "Acme.Service.Host"` and `rows runs(時刻 gap usual)`.
+- Of one writer: `subset Host where 発信 = "Acme.Service.Host"` under the table, a pivot `from Host` and
+  `rows runs(時刻 gap usual)` (the runs of its rows). A pivot's `where` reaches no window: under one, a
+  window says its rows (`runs(時刻 gap usual where …)`, `runs(全体.時刻 gap usual)`) or is refused.
 - **The line something came up at, the last before it went quiet**, as conditions of the rows:
   `runStart(時刻 gap usual by 発信)`, `runEnd(…)`, the first and the last row of each run (`gap`, `where`
   and `by` as `runs` takes them). "Each start of the service is within a minute of a start of Designer" is
