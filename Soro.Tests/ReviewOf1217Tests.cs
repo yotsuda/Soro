@@ -345,12 +345,13 @@ public class ReviewOf1217Tests
             + "2026-12-01 10:02:00,start,x\n2026-12-01 10:03:00,work,1\n2026-12-01 10:04:00,start,1\n2026-12-01 10:05:00,stop,1\n", new UTF8Encoding(false));
         var wb = new Workbook("table t from t.csv\n  col 時刻 : datetime\n  col 数 : int\n"
             + "pair 起動 from t\n  time 時刻\n  start 開始 = 内容 = \"start\" and 数 > 0\n  end 終了 = 内容 = \"stop\"\n  col 行数 = count(t during this)\n", dir);
-        // (Which row ends which is told by the rows that begin or end one, and that row may be either: no row of the
-        // pair says how long it lasted. The row itself is left out of the pair, and said.)
-        Assert.Equal(["#SR320", "#SR320"], Column(wb, "起動", "行数"));
+        // (Which row ends which is told by the rows that begin or end one, and that row may be either: the row begun
+        // before it does not say how long it lasted. The one begun after it does: it ends by the stop after it, whatever
+        // that row was (code review of 2026-12-21, low). The row itself is left out of the pair, and said.)
+        Assert.Equal(["#SR320", "2"], Column(wb, "起動", "行数"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR233");
         var next = new Workbook("table t from t.csv\n  col 時刻 : datetime\n  col 数 : int\n"
             + "pair 起動 from t\n  time 時刻\n  start 開始 = 内容 = \"start\" and 数 > 0\n  end 終了 = next\n  col 行数 = count(t during this)\n", dir);
-        Assert.Equal(["#SR320", "#SR320"], Column(next, "起動", "行数"));
+        Assert.Equal(["#SR320", "2"], Column(next, "起動", "行数"));
     }
 }

@@ -352,6 +352,8 @@ public sealed class TableDecl(string name, Statement at)
     public bool PairEndsAtNext { get; set; }
     /// <summary>`time 時刻`: the column of the source whose value the two columns of a pair hold. Null: the one its `format` reads as a time.</summary>
     public string? PairTime { get; set; }
+    /// <summary>The column of the source the pair's times are read from, said or found (<see cref="PairTime"/> or the one its `format` reads as a time).</summary>
+    public string? PairTimeRead { get; set; }
     /// <summary>The column of the source that says, of a row that ends, that nothing was begun before it: such rows are in no row of the pair, and are counted (SR262).</summary>
     public string? PairLost { get; set; }
     /// <summary>

@@ -846,6 +846,11 @@
   - **残り**: 低の一部（subset の群の断り、`and`/`or`、`runStart`/`runEnd` の端、対の `by` の失敗、ピボットの値の順、依存の固定・SBOM、`package.json` の版）、中 19（e2e を CI に）、主張の `join` の先。**`cba25db` で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に今日の直しが見える。
   - **利用者から追加のブリーフ**（`~\.claude\uploads\…\soro-review-fix-brief-20261221.md`、同じレビューを直す人向けにしたもの）。★の 3 つは、こちらで決めて実装したものを利用者が「このままで良い」と決めた（2026-12-21）: 日と 00:00 の日時はグループ化で同じ値（`=` に合わせる）、MCP の読みは roots で絞らない（SECURITY-REVIEW に訳）、空の時刻は「時刻なし」（時刻でない種類だけ誤り）。
 
+- **2026-12-21、次のセッション: レビューの低の 3 つ（DESIGN §11.355 の「その次の続き（次のセッション）」）**。始めに見たこと: 作業ツリーはきれい、CI は緑、未 push は `89eebcc` までの 6、新しい試用は無い、Lab の `feedback/open/` は F0018 だけ。
+  - **直したもの**: `runStart`／`runEnd` の端の行（時刻の列の文字を誤りに）。**窓と対の `by`・`where` の失敗は、それが答えに入りうる行だけの誤り**（`WindowRows.Unknown`、`WindowGroups`、対の `EndRow`・`BegunNext`・`PairStarts`、`TableDecl.PairTimeRead`）: 前は誤りのセル 1 つで窓・対の全部の行が誤りだった。ピボットの値の順（空と誤りを後ろに）。
+  - **確かめたこと**: `ReviewOf1221Tests` に 5 件（直す前の版で 4 件が落ちるのを見た。ピボットの 1 件は後から足した）。`ReviewOf1217Tests` の 1 件は期待を直した（訳は DESIGN）。全テスト 2,356 件が Debug と Release で通った。**ランダム編集 600〜605（8 並列、7 分）は全部一致。次は 606 から**。**見ていないもの**: `ScalingProbeTests`（失敗の無い表の道は前と同じ `GroupRows` が先。失敗のある表の群の索引は 1 度だけ作る）、e2e・VSIX・`Check-Xlsx`（触っていない）、MCP サーバーは配置し直していない。
+  - **残り（低）**: subset の群の断り、`and`／`or` の決まる側、依存の固定・SBOM、`package.json` の版（利用者の判断）、中 19（e2e を CI に）。
+
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
   1. 始めに CI（`gh run list --limit 5`）と、未 push の 4 つのコミットを確かめる。
   2. 上の再現の手順で、`estimate` の "open" だけが落ちることを確かめる（`SORO_FUZZ_TRACE=1` と `SORO_FUZZ_LOG` で手順と本を残す）。手順は 1（単価表の下に `where 役割 = "実装"`）、5（`table t_1 from 役割別` に `left join 単価表 on 割合 = 単価`）、7（単価表の下に `col f_2 = first(役割別 where 工数 is not empty after this.単価).工数`）、8（`md` の塊）、10（単価表の下に `key 役割` をもう 1 行）、12（エディタの文を 3 編集前に戻す: 開いたままの版だけの手）。

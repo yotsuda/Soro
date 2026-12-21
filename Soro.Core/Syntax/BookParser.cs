@@ -568,6 +568,7 @@ public static partial class BookParser
                 pair.Where ??= ExprParser.Parse("false");
                 return;
             }
+            pair.PairTimeRead = time;
             string by = pair.PairBy.Count > 0 ? " by " + string.Join(", ", pair.PairBy) : "";
             string either = $"({starts.Text}) or ({ends.Text})";
             pair.PairLost = $"{pair.Name}_{endName}_alone";

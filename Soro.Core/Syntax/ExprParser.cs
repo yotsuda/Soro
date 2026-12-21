@@ -1068,9 +1068,11 @@ public sealed class ExprParser
         if ((_operators += usual ? 8 : 3) > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
         // (With no row beside it, where its own time is one: the first row of all, its time a cell that failed, was the
         // first of a run, the mistake taken up by the `or`; and with no time at all, likewise. Now it says what every
-        // other row without a time says. Code review of 2026-12-17, F; DESIGN.md §11.292.)
+        // other row without a time says. Code review of 2026-12-17, F; DESIGN.md §11.292. Its own value is taken from
+        // itself as every other row's is from the one beside it, so that a value of no time (a text) is the mistake it
+        // is on the other rows, not a start: `時刻 - 時刻` is empty of an empty one alone. Code review of 2026-12-21.)
         var alone = new BinaryExpr("and", new BinaryExpr("=", before, new EmptyLit(start, end), start, end),
-            new UnaryExpr("not", new BinaryExpr("=", of, new EmptyLit(start, end), start, end), start, end), start, end) { Grouped = true };
+            new BinaryExpr("!=", new BinaryExpr("-", of, of, start, end) { Grouped = true }, new EmptyLit(start, end), start, end), start, end) { Grouped = true };
         var breaks = new BinaryExpr("or", alone, long_, start, end) { Grouped = true };
         // (`where …`: of those rows alone, this row too: a row the condition does not hold for is in no run of them.)
         if (name.Text != "runs") return where == null ? breaks : new BinaryExpr("and", where with { Grouped = true }, breaks, start, end) { Grouped = true };

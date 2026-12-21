@@ -2537,9 +2537,13 @@ public sealed partial class Workbook
             all.AddRange(values.Where(v => v is not RowValue));
             values = all;
         }
-        else if (values.Count > 1 && values[0] is NumberValue or DateValue or DateTimeValue or SpanValue or MonthValue && values.All(v => Order(v, values[0]) != null))
+        // (What is empty, and what failed, after them, as they first appeared: one of either left the numbers and the days
+        // as they first appeared. Code review of 2026-12-21, low.)
+        else if (values.Where(v => v is not (EmptyValue or ErrorValue)).ToList() is { Count: > 1 } told
+            && told[0] is NumberValue or DateValue or DateTimeValue or SpanValue or MonthValue && told.All(v => Order(v, told[0]) != null))
         {
-            values = [.. values.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0))];
+            values = [.. told.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0)),
+                .. values.Where(v => v is EmptyValue), .. values.Where(v => v is ErrorValue)];
         }
         // (The levels of a log, by how grave they are: Trace, Debug, Info, Warn, Error, Fatal; what is no level after
         // them. As they first appeared, `across 重さ` set Error before Info. DESIGN.md §11.130.)

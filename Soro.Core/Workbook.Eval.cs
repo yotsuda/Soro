@@ -1153,13 +1153,19 @@ public sealed partial class Workbook
                 for (int r = 0; r < of.Length; r++)
                 {
                     Alive();
-                    string group = "";
-                    for (int b = 0; b < by.Length; b++)
+                    string? group = "";
+                    ErrorValue? apart = null;
+                    for (int b = 0; b < by.Length && group != null; b++)
                     {
                         var cell = Read(source, r, by[b]!);
                         if (GroupOf(cell, b == 0) is not { } g)
-                            return new EndRows(of, [], Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}'"));
-                        group = b == 0 ? g.Group : group + "\u001f" + g.Group;
+                        {
+                            var wrong = Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}'");
+                            // (A kind that cannot be matched is so of every row; a cell that failed, of the rows it may end.)
+                            if (cell is not ErrorValue) return new EndRows(of, [], wrong);
+                            (group, apart) = (null, wrong);
+                        }
+                        else group = b == 0 ? g.Group : group + "\u001f" + g.Group;
                     }
                     bool ended = true, begins = true;
                     if (!gap)
@@ -1168,12 +1174,22 @@ public sealed partial class Workbook
                         if (ending is not BoolValue || beginning is not BoolValue)
                         {
                             // (It may end the row its `by` began before it, and may begin one: that row is not told.)
-                            if (open.Remove(group, out int doubted))
-                                untold[doubted] = Err((ending as ErrorValue ?? beginning as ErrorValue)?.Code ?? "SR303", $"which row ends this row of the pair '{pair.Name}' is not known: whether row {Quote(RowLabel(source, r))} of '{source.Name}' begins or ends one could not be told");
+                            var doubt = Err((ending as ErrorValue ?? beginning as ErrorValue)?.Code ?? "SR303", $"which row ends this row of the pair '{pair.Name}' is not known: whether row {Quote(RowLabel(source, r))} of '{source.Name}' begins or ends one could not be told");
+                            if (group == null) { foreach (int doubted in open.Values) untold[doubted] = doubt; open.Clear(); }
+                            else if (open.Remove(group, out int doubted)) untold[doubted] = doubt;
                             continue;
                         }
                         (ended, begins) = (((BoolValue)ending).B, ((BoolValue)beginning).B);
                         if (!ended && !begins) continue;
+                    }
+                    // (Of no group that can be told, it may end the row begun last of any: those are not told; what ends one
+                    // it begins, neither. The rows of the pair it cannot stand among are told as ever.)
+                    if (group == null)
+                    {
+                        foreach (int doubted in open.Values) untold[doubted] = apart!;
+                        open.Clear();
+                        if (begins) untold[r] = apart!;
+                        continue;
                     }
                     if (open.TryGetValue(group, out int begunAt) && ended) of[begunAt] = r;
                     if (begins) open[group] = r; else open.Remove(group);
@@ -1198,31 +1214,56 @@ public sealed partial class Workbook
         if (source.Columns.FirstOrDefault(c => c.Decl?.As == startName && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is not { } began)
             return new EndRows(of, [], null);
         var groups = new Dictionary<string, List<(DateTime At, int Row)>>();
+        // (Rows that begin one at a time known, of a `by` that failed: of any group. Each is a mistake of the rows it may
+        // end, those begun before it whose next begins at it or after; the others are told. Code review of 2026-12-21, low.)
+        var apart = new List<(DateTime At, int Row, ErrorValue Why)>();
         var mine = new Value[by.Length];
         for (int r = 0; r < source.RowCount; r++)
         {
             Alive();
             var cell = GetCell(source, r, began);
-            for (int b = 0; b < by.Length && cell is not (ErrorValue or EmptyValue); b++)
-                if ((mine[b] = Read(source, r, by[b])) is ErrorValue) cell = mine[b];
+            ErrorValue? byFailed = null;
+            for (int b = 0; b < by.Length && cell is not (ErrorValue or EmptyValue) && byFailed == null; b++)
+                if ((mine[b] = Read(source, r, by[b])) is ErrorValue e) byFailed = e;
             if (cell is ErrorValue failed)
-                return new EndRows(of, [], Err(failed.Code, $"which row ends a row of the pair '{pair.Name}' is not known: whether one begins on row {Quote(RowLabel(source, r))} of '{source.Name}' could not be told ({failed.Message})"));
+            {
+                var doubt = Err(failed.Code, $"which row ends a row of the pair '{pair.Name}' is not known: whether one begins on row {Quote(RowLabel(source, r))} of '{source.Name}' could not be told ({failed.Message})");
+                // (At a time that is known, it may end those begun before it alone, as a row that ends one does in a pair
+                // of `start` and `end`: EndRow. Where the time itself is not, which it may end is not known of any.)
+                if (pair.Decl.PairTimeRead is { } timeSaid && source.Find(timeSaid) is { } times && Moment(Read(source, r, times)) is { } when)
+                {
+                    apart.Add((when, r, doubt));
+                    continue;
+                }
+                return new EndRows(of, [], doubt);
+            }
             if (Moment(cell) is not { } at) continue;
+            if (byFailed != null)
+            {
+                apart.Add((at, r, Err(byFailed.Code, $"which row ends this row of the pair '{pair.Name}' is not known: '{by.First(c => Read(source, r, c) is ErrorValue).Name}', what joins them, failed on row {Quote(RowLabel(source, r))} of '{source.Name}', which begins one ({byFailed.Message})")));
+                continue;
+            }
             string group = by.Length == 0 ? "" : GroupText(mine);
             if (!groups.TryGetValue(group, out var rows)) groups[group] = rows = [];
             rows.Add((at, r));
         }
+        apart.Sort((a, b) => a.At != b.At ? a.At.CompareTo(b.At) : a.Row.CompareTo(b.Row));
+        var untold = new Dictionary<int, ErrorValue>();
+        foreach (var (_, r, why) in apart) untold[r] = why;
         foreach (var rows in groups.Values)
         {
             rows.Sort((a, b) => a.At != b.At ? a.At.CompareTo(b.At) : a.Row.CompareTo(b.Row));
-            for (int i = 0, later = 0; i < rows.Count; i++)
+            for (int i = 0, later = 0, doubt = 0; i < rows.Count; i++)
             {
                 if (later <= i) later = i + 1;
                 while (later < rows.Count && rows[later].At <= rows[i].At) later++;
-                if (later < rows.Count) of[rows[i].Row] = rows[later].Row;
+                // (The first of those of no known group to begin later than it: before its next, or at the same moment.)
+                while (doubt < apart.Count && apart[doubt].At <= rows[i].At) doubt++;
+                if (doubt < apart.Count && (later >= rows.Count || apart[doubt].At <= rows[later].At)) untold[rows[i].Row] = apart[doubt].Why;
+                else if (later < rows.Count) of[rows[i].Row] = rows[later].Row;
             }
         }
-        return new EndRows(of, [], null);
+        return new EndRows(of, untold, null);
     }
 
     sealed record EndRows(int[] Of, Dictionary<int, ErrorValue> Untold, ErrorValue? Wrong);
@@ -3642,6 +3683,13 @@ public sealed partial class Workbook
             until = starts.Of.TryGetValue(GroupText(mine), out var ofMine) ? Next(ofMine) : null;
             if (until == null && !pair.Decl.PairEndsAtNext) until = Next(starts.All);
         }
+        // (A row that may have begun after it and before that, of its `by` or of any: when it was over is not known.)
+        if (starts.Doubts.Length > 0)
+        {
+            int lo = 0, hi = starts.Doubts.Length;
+            while (lo < hi) { int mid = (lo + hi) >> 1; if (starts.Doubts[mid].At <= start) lo = mid + 1; else hi = mid; }
+            if (lo < starts.Doubts.Length && (until == null || starts.Doubts[lo].At <= until)) { atOnce = starts.Doubts[lo].Why; return null; }
+        }
         return (silence ? start.AddTicks(1) : start, until);
     }
 
@@ -4454,7 +4502,9 @@ public sealed partial class Workbook
     // not be told, a cell that failed: when the next begins is then known of none, and is not taken as "later".
     // (Kept as a part of the calculation, what it read noted to each that asks: it was kept by the table alone, and
     // only the first to ask had read the rows it is made of.)
-    sealed record PairStarts(DateTime[] All, Dictionary<string, DateTime[]> Of, ErrorValue? Wrong);
+    // (`Doubts`: the rows of a time known that may begin one, of any `by`, a cell having failed there, in the order of
+    // time, each with what failed: a mistake of the rows they may end alone. Code review of 2026-12-21, low.)
+    sealed record PairStarts(DateTime[] All, Dictionary<string, DateTime[]> Of, ErrorValue? Wrong, (DateTime At, ErrorValue Why)[] Doubts);
     readonly Dictionary<TableData, Calc> _starts = new(ReferenceEqualityComparer.Instance);
 
     PairStarts Starts(TableData pair)
@@ -4473,20 +4523,29 @@ public sealed partial class Workbook
                 var all = new List<DateTime>();
                 var of = new Dictionary<string, List<DateTime>>();
                 ErrorValue? wrong = null;
+                var doubts = new List<(DateTime At, ErrorValue Why)>();
                 if (column != null)
                 {
                     Note(from.Rows);
                     AllCellsOf(from, column);
                     var by = pair.Decl.PairBy.Select(from.Find).ToArray();
+                    var times = pair.Decl.PairTimeRead is { } timeSaid ? from.Find(timeSaid) : null;
                     var mine = new Value[by.Length];
                     for (int r = 0; r < from.RowCount; r++)
                     {
                         Alive();
                         var cell = GetCell(from, r, column);
+                        var at = cell;
                         for (int b = 0; b < by.Length && cell is not (ErrorValue or EmptyValue); b++)
                             if ((mine[b] = by[b] is { } c ? Read(from, r, c) : EmptyValue.Instance) is ErrorValue) cell = mine[b];
                         if (cell is ErrorValue failed)
-                            wrong ??= Err(failed.Code, $"when the next of the pair '{pair.Name}' begins is not known: whether one begins on row {Quote(RowLabel(from, r))} of '{from.Name}', and of which{(by.Length > 0 ? $" `by {string.Join(", ", pair.Decl.PairBy)}`" : "")}, could not be told ({failed.Message})");
+                        {
+                            var why = Err(failed.Code, $"when the next of the pair '{pair.Name}' begins is not known: whether one begins on row {Quote(RowLabel(from, r))} of '{from.Name}', and of which{(by.Length > 0 ? $" `by {string.Join(", ", pair.Decl.PairBy)}`" : "")}, could not be told ({failed.Message})");
+                            // (At a time known, the time it began, or that of its row: a mistake of the rows it may end.)
+                            if ((Moment(at) ?? (times != null ? Moment(Read(from, r, times)) : null)) is { } when) doubts.Add((when, why));
+                            else wrong ??= why;
+                            continue;
+                        }
                         if (Moment(cell) is not { } began) continue;
                         all.Add(began);
                         if (by.Length == 0) continue;
@@ -4497,7 +4556,8 @@ public sealed partial class Workbook
                 }
                 all.Sort();
                 foreach (var theirs in of.Values) theirs.Sort();
-                return new PairStarts([.. all], of.ToDictionary(g => g.Key, g => g.Value.ToArray()), wrong);
+                doubts.Sort((a, b) => a.At.CompareTo(b.At));
+                return new PairStarts([.. all], of.ToDictionary(g => g.Key, g => g.Value.ToArray()), wrong, [.. doubts]);
             });
             lock (_starts) _starts[pair] = known;
         }
@@ -5750,21 +5810,26 @@ public sealed partial class Workbook
         // The rows that count (`where`), by their place in the order: the last before this row, the first after it.
         int found = Array.BinarySearch(w.Counting, at);
         int before = found >= 0 ? found - 1 : ~found - 1, after = found >= 0 ? found + 1 : ~found;
-        if (call.Name == "prev") return before < 0 ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]]));
+        // (A row between it and the one it answers with, of which it is not known whether it counts: what failed there.)
+        if (call.Name == "prev")
+            return w.Between(before < 0 ? -1 : w.Counting[before], at) ?? (before < 0 ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]])));
         // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
         // the next answer after a request).
-        if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
+        if (call.Name == "next")
+            return w.Between(at, after >= w.Counting.Length ? w.Order.Length : w.Counting[after]) ?? (after >= w.Counting.Length ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]])));
         int upTo = found >= 0 ? found + 1 : ~found;
         // Of the last so many rows that count, up to this one (this one among them when it counts): empty where there
         // are fewer, as a moving average of three is none on the first two rows. DESIGN.md §11.244.
         if (last is int many)
         {
+            if (w.Between(upTo < many ? -1 : w.Counting[upTo - many], at + 1) is { } untold) return untold;
             if (upTo < many) return EmptyValue.NoRow;
             var lastRows = new int[many];
             for (int i = 0; i < many; i++) lastRows[i] = w.Order[w.Counting[upTo - many + i]];
             rows = lastRows;
             return null;
         }
+        if (w.Between(-1, at + 1) is { } unsure) return unsure;
         if (Cumsum(call, ctx, source, w, group, direct, upTo, among) is { } summed) return summed;
         rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
         return null;
@@ -5861,9 +5926,22 @@ public sealed partial class Workbook
     // The rows cumsum, prev and next go over, worked out once for a call and a group (`by`), not once a row (a log of a
     // million lines asked `next(時刻 by スレッド)` of every line): the rows in their order, where each stands in it, and
     // the places of those `where` keeps.
-    sealed record WindowRows(int[] Order, Dictionary<int, int>? Places, int[] Counting)
+    // (`Unknown`: the places in the order of the rows of which it cannot be told whether they count, a cell of `by` or
+    // the `where` having failed there, and what failed, `Why`. Each is a mistake only of the rows whose answer it may
+    // stand in: one line of a log whose thread could not be read made every `next(… by スレッド)` of the log a mistake,
+    // and so every row of a pair by it. Code review of 2026-12-21, low.)
+    sealed record WindowRows(int[] Order, Dictionary<int, int>? Places, int[] Counting, int[]? Unknown = null, ErrorValue[]? Why = null)
     {
         public int At(int row) => Places == null ? (row < Order.Length ? row : -1) : Places.TryGetValue(row, out var at) ? at : -1;
+
+        // What failed on a row whose place is after `from` and before `to`; null, none did.
+        public ErrorValue? Between(int from, int to)
+        {
+            if (Unknown == null) return null;
+            int i = Array.BinarySearch(Unknown, from + 1);
+            if (i < 0) i = ~i;
+            return i < Unknown.Length && Unknown[i] < to ? Why![i] : null;
+        }
     }
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _windows = new();
 
@@ -5878,11 +5956,28 @@ public sealed partial class Workbook
             known = Remember(() =>
             {
                 IReadOnlyList<int> rows = among?.Rows ?? new AllRows(source.RowCount);
-                if (among == null) return GroupRows(call, source, here, ref rows) ?? WindowOf(call, ctx, source, rows);
+                if (among == null)
+                {
+                    if (GroupRows(call, source, here, ref rows) is not { } wrong) return WindowOf(call, ctx, source, rows, null);
+                    // (A cell of `by` failed on some row: the rows of the group, and those that may be of it.)
+                    if (WindowGroups(call, source) is not { } groups) return wrong;
+                    return WindowOf(call, ctx, source, WithUntold(groups.Rows.GetValueOrDefault(GroupKey(here)), groups.Untold), groups.Why);
+                }
                 // (Of the rows the table is narrowed to, those of this row's `by`: looked for among them, once a group.)
-                for (int b = 0; b < here.Length; b++)
-                    if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
-                return WindowOf(call, ctx, source, rows);
+                var (kept, untold) = (new List<int>(), new Dictionary<int, ErrorValue>());
+                foreach (int r in rows)
+                {
+                    bool mine = true;
+                    for (int b = 0; b < here.Length && mine; b++)
+                    {
+                        var there = Read(source, r, source.Find(call.By[b])!);
+                        if (there is ErrorValue failed) { untold[r] = failed; mine = false; }
+                        else if (Equal(there, here[b]) is not { } eq) return Err("SR303", $"cannot match by '{call.By[b]}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
+                        else mine = eq;
+                    }
+                    if (mine || untold.ContainsKey(r)) kept.Add(r);
+                }
+                return WindowOf(call, ctx, source, kept, untold.Count == 0 ? null : untold);
             });
             if (among != null) among.Keep(call, group, 'w', known);
             else lock (_windows) _windows[(call, source, group)] = known;
@@ -5891,7 +5986,65 @@ public sealed partial class Workbook
         return known.Made is WindowRows made ? (made, null) : (null, (ErrorValue)known.Made!);
     }
 
-    object WindowOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows)
+    // Of a table some of whose cells of `by` failed, the rows of each group (by GroupKey, as IndexOfGroups has them) and
+    // the rows that may be of any, in their order, with what failed on each. Made once for the columns; null where a
+    // window cannot be told by them anyway: kinds of value that cannot be matched with one another, as Aggregate says.
+    sealed record UntoldGroups(Dictionary<Value[], List<int>> Rows, int[] Untold, Dictionary<int, ErrorValue> Why);
+    readonly Dictionary<(TableData Table, string By), Calc> _untoldGroups = new();
+
+    UntoldGroups? WindowGroups(CallExpr call, TableData source)
+    {
+        var at = (source, string.Join('\u001f', call.By));
+        Calc? known;
+        lock (_untoldGroups) _untoldGroups.TryGetValue(at, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                var columns = call.By.Select(name => source.Find(name)!).ToArray();
+                var made = new Dictionary<Value[], List<int>>(new SameValues());
+                var (untold, why) = (new List<int>(), new Dictionary<int, ErrorValue>());
+                var kinds = new HashSet<string>[columns.Length];
+                for (int b = 0; b < kinds.Length; b++) kinds[b] = [];
+                for (int r = 0; r < source.RowCount; r++)
+                {
+                    var key = new Value[columns.Length];
+                    ErrorValue? failed = null;
+                    for (int b = 0; b < key.Length && failed == null; b++)
+                    {
+                        key[b] = Read(source, r, columns[b]);
+                        if (key[b] is ErrorValue e) failed = e;
+                        else if (GroupOf(key[b], b == 0) is not { } g) return null;
+                        else if (g.Kind != null) kinds[b].Add(g.Kind);
+                    }
+                    if (failed != null) { untold.Add(r); why[r] = failed; continue; }
+                    key = GroupKey(key);
+                    if (!made.TryGetValue(key, out var list)) made[key] = list = [];
+                    list.Add(r);
+                }
+                if (!kinds.All(KindsMatch)) return null;
+                return new UntoldGroups(made, [.. untold], why);
+            });
+            lock (_untoldGroups) _untoldGroups[at] = known;
+        }
+        else Recall(known);
+        return known.Made as UntoldGroups;
+    }
+
+    // The rows of a group and those that may be of it, in the order of the table.
+    static int[] WithUntold(List<int>? mine, int[] untold)
+    {
+        mine ??= [];
+        var all = new int[mine.Count + untold.Length];
+        int i = 0, j = 0, k = 0;
+        while (i < mine.Count || j < untold.Length)
+            all[k++] = j >= untold.Length || i < mine.Count && mine[i] < untold[j] ? mine[i++] : untold[j++];
+        return all;
+    }
+
+    // (`untold`: rows of which it is not known whether they are of the group, a cell of `by` having failed, with what
+    // failed: they stand in the order, and are among the rows that may count, WindowRows.Unknown.)
+    object WindowOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Dictionary<int, ErrorValue>? untold)
     {
         int[] order = rows is AllRows ? [.. Enumerable.Range(0, rows.Count)] : [.. rows];
         if (call.Sort != null)
@@ -5912,15 +6065,20 @@ public sealed partial class Workbook
         var places = plain ? null : new Dictionary<int, int>(order.Length);
         if (places != null) for (int i = 0; i < order.Length; i++) places[order[i]] = i;
         var counting = new List<int>(call.Where == null ? order.Length : 16);
+        List<int>? unknown = null;
+        List<ErrorValue>? why = null;
+        void Unknown(int i, ErrorValue failed) { (unknown ??= []).Add(i); (why ??= []).Add(failed); }
         for (int i = 0; i < order.Length; i++)
         {
-            if (call.Where == null) { counting.Add(i); continue; }
+            ErrorValue? notMine = untold?.GetValueOrDefault(order[i]);
+            if (call.Where == null) { if (notMine != null) Unknown(i, notMine); else counting.Add(i); continue; }
             var w = Chooses(Eval(call.Where, ctx.Inner(source, order[i])));
-            if (w is ErrorValue failed) return failed;
+            // (Whether the row counts could not be told: a mistake of the rows whose answer it may be, not of all of them.)
+            if (w is ErrorValue failed) { Unknown(i, failed); continue; }
             if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
-            if (b.B) counting.Add(i);
+            if (b.B) { if (notMine != null) Unknown(i, notMine); else counting.Add(i); }
         }
-        return new WindowRows(order, places, [.. counting]);
+        return new WindowRows(order, places, [.. counting], unknown?.ToArray(), why?.ToArray());
     }
 
     // The sums of cumsum, place by place in the order of its window, for a call and a group: each the one before and the

@@ -227,4 +227,84 @@ public class ReviewOf1221Tests
             + "  col 後 = count(t where n > 0 after 2027-01-01 09:00:00)\n" + Rows, TestDirs.New());
         Assert.Equal(["1", "1", "1"], Column(empty, "t", "後"));
     }
+
+    // Low: the row at the end of the runs, with no row beside it, says of a value that is no time what every other row
+    // says of one (a mistake), not "the first of a run".
+    [Fact]
+    public void The_row_at_the_end_of_the_runs_says_a_value_that_is_no_time_as_the_others_do()
+    {
+        var wb = new Workbook("table t\n  key id\n  col n : number\n  col 時刻 = if(n = 2, 2027-01-01 10:00:00, n = 3, 2027-01-01 10:10:00, \"x\")\n"
+            + "  col 始 = runStart(時刻 gap 5min)\n  col 終 = runEnd(時刻 gap 5min)\n  - 1, 1\n  - 2, 2\n  - 3, 3\n  - 4, 4\n", TestDirs.New());
+        var starts = Column(wb, "t", "始");
+        var ends = Column(wb, "t", "終");
+        Assert.StartsWith("#", starts[0]);
+        Assert.StartsWith("#", ends[3]);
+        Assert.Equal("true", starts[2]);
+        Assert.Equal("true", ends[1]);
+    }
+
+    // Low: a row whose `by` cannot be told (its cell a mistake) leaves the rows of the pair it may end with the mistake,
+    // not every row of the pair: the rows of the other writer ended before it are known.
+    [Fact]
+    public void A_row_of_a_pair_whose_by_failed_is_its_own_and_not_every_rows_mistake()
+    {
+        var wb = new Workbook("table app\n  key id\n  col 元 : number\n  col 時刻 : datetime\n  col 動作 : text\n"
+            + "  - 1, 1, 2027-01-01 10:00:00, start\n  - 2, 1, 2027-01-01 10:01:00, end\n"
+            + "  - 3, 2, 2027-01-01 10:02:00, start\n  - 4, x, 2027-01-01 10:03:00, end\n"
+            + "  - 5, 1, 2027-01-01 10:04:00, start\n  - 6, 1, 2027-01-01 10:05:00, end\n"
+            + "pair ジョブ from app\n  by 元\n  time 時刻\n  start 開始 = 動作 = \"start\"\n  end 終了 = 動作 = \"end\"\n"
+            + "  col 長さ = 終了 - 開始\n  col 終わり = 終了.id\n", TestDirs.New());
+        var lengths = Column(wb, "ジョブ", "長さ");
+        var ids = Column(wb, "ジョブ", "終わり");
+        Assert.Equal(3, lengths.Length);
+        Assert.Equal("0:01:00", lengths[0]);
+        Assert.Equal("0:01:00", lengths[2]);
+        Assert.StartsWith("#", lengths[1]);
+        Assert.Equal("2", ids[0]);
+        Assert.Equal("6", ids[2]);
+        Assert.StartsWith("#", ids[1]);
+    }
+
+    // Low, the same of the windows: a row whose `by` or `where` cannot be told is a mistake of the rows whose answer it
+    // may stand in (between them and their answer; of cumsum, before them), not of every row; of a file's table too.
+    [Fact]
+    public void A_window_says_a_row_it_cannot_tell_only_where_it_may_stand_in_the_answer()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "n,g,v\n1,a,1\n2,b,2\n3,a,3\n4,x,4\n5,b,5\n6,a,6\n");
+        var wb = new Workbook("table t from t.csv\n  key n\n  col g : text\n  col v : number\n"
+            + "  col gg = if(g = \"x\", 1 / 0, g)\n"
+            + "  col 前 = prev(v by gg)\n  col 次 = next(v by gg)\n  col 累 = cumsum(v by gg)\n"
+            + "  col 次大 = next(v where if(n = 2, 1 / 0, v) > 0)\n", dir);
+        Assert.Equal(["", "", "1", "#", "#", "#"], Column(wb, "t", "前").Select(Short).ToArray());
+        Assert.Equal(["3", "#", "#", "#", "", ""], Column(wb, "t", "次").Select(Short).ToArray());
+        Assert.Equal(["1", "2", "4", "#", "#", "#"], Column(wb, "t", "累").Select(Short).ToArray());
+        Assert.Equal(["#", "3", "4", "5", "6", ""], Column(wb, "t", "次大").Select(Short).ToArray());
+        static string Short(string s) => s.StartsWith('#') ? "#" : s;
+    }
+
+    // Low: the rows of a pivot by numbers are in the order of the numbers though one is empty; the empty one after them.
+    [Fact]
+    public void The_rows_of_a_pivot_by_numbers_are_in_order_with_an_empty_one_after_them()
+    {
+        var wb = new Workbook("table t\n  key id\n  col n : number\n  - 1, 3\n  - 2,\n  - 3, 1\n  - 4, 2\n"
+            + "pivot p from t\n  rows n\n  col 数 = count()\n", TestDirs.New());
+        Assert.Equal(["1", "2", "3", ""], Column(wb, "p", "n"));
+    }
+
+    // Low, of a pair whose end is the next to begin: a row that begins one, of a `by` that failed, is a mistake of the
+    // rows it may end alone.
+    [Fact]
+    public void A_pair_ended_by_the_next_says_a_row_of_no_known_by_only_where_it_may_end_one()
+    {
+        var wb = new Workbook("table app\n  key id\n  col 元 : number\n  col 時刻 : datetime\n"
+            + "  - 1, 1, 2027-01-01 10:00:00\n  - 2, 2, 2027-01-01 10:01:00\n  - 3, 1, 2027-01-01 10:02:00\n"
+            + "  - 4, x, 2027-01-01 10:03:00\n  - 5, 2, 2027-01-01 10:04:00\n  - 6, 1, 2027-01-01 10:05:00\n"
+            + "pair 稼働 from app\n  by 元\n  time 時刻\n  start 開始 = true\n  end 終了 = next\n  col 終わり = 終了.id\n", TestDirs.New());
+        var ids = Column(wb, "稼働", "終わり");
+        Assert.Equal("3", ids[0]);
+        Assert.StartsWith("#", ids[1]);
+        Assert.StartsWith("#", ids[2]);
+        Assert.Equal("", ids[4]);
+    }
 }
