@@ -1,7 +1,7 @@
 namespace Soro.Tests;
 
 /// <summary>
-/// The 75th trial (DESIGN.md §11.326): a question of a pair reads its two ends by their names, as the book does; `md
+/// The 75th trial (DESIGN.md §11.326): a question of a pair reads its two ends by their names, as the book does; `about
 /// "…"` is told where the text goes; `1 回につき` is no count typed; a count over the count of a pair's rows is said
 /// to be so many on the whole (SR292); a table whose `time` column holds no letters of a time is told it is not in order
 /// (SR261); and writers silent alike are one line of an overview.
@@ -52,12 +52,12 @@ public class SeventyFifthTimeTests
         Assert.DoesNotContain("発信別_", unknown);
     }
 
-    // r74, r75: `md "…"` was told of a page, a tab, which was not meant.
+    // r74, r75: `about "…"` was told of a page, a tab, which was not meant.
     [Fact]
     public void Md_with_a_text_in_quotes_is_told_where_the_text_goes()
     {
-        var wb = new Workbook("md \"一行の説明\"\n" + Book, Dir());
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`md`"));
+        var wb = new Workbook("about \"一行の説明\"\n" + Book, Dir());
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`about`"));
         Assert.Contains("the text on the line under it, indented two spaces further (一行の説明), without quotes", said.Message);
         Assert.DoesNotContain("page", said.Message);
     }

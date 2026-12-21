@@ -737,7 +737,7 @@ public class RandomEditTests
                             return Joined();
                         case 3: what = $"lines {line + 1} and {other + 1} changed about"; (lines[line], lines[other]) = (lines[other], lines[line]); return Joined();
                         default:
-                            string nonsense = rng.Next(4) switch { 0 => "  col = = (", 1 => "tabel x", 2 => "```md", _ => "  check" };
+                            string nonsense = rng.Next(4) switch { 0 => "  col = = (", 1 => "tabel x", 2 => "```about", _ => "  check" };
                             what = $"nonsense at line {line + 1}: {nonsense}";
                             lines.Insert(line, nonsense);
                             return Joined();
@@ -761,7 +761,7 @@ public class RandomEditTests
                     string zone = new[] { "zone +09:00", "zone -05:00", "zone Z", "zone local" }[rng.Next(4)];
                     if (said >= 0 && rng.Next(3) == 0) { what = $"line {said + 1} taken out: {lines[said]}"; lines.RemoveAt(said); return Joined(); }
                     if (said >= 0) { what = $"line {said + 1}: {lines[said]} now {zone}"; lines[said] = zone; return Joined(); }
-                    int first = Math.Max(0, lines.FindIndex(l => Regex.IsMatch(l, @"^(table|pivot|pair|compare|value|check|md|page|mark|chart) ")));
+                    int first = Math.Max(0, lines.FindIndex(l => Regex.IsMatch(l, @"^(table|pivot|pair|compare|value|check|about|page|mark|chart) ")));
                     what = $"{zone} at line {first + 1}";
                     lines.Insert(first, zone);
                     lines.Insert(first + 1, "");
@@ -880,8 +880,8 @@ public class RandomEditTests
                     4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
                     5 => $"check count({t.Name}.{c}) >= {rng.Next(4)}",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
-                    7 => $"md\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
-                    8 => $"page {Name("g")}\n  md\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
+                    7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
+                    8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
                     10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} by {c})\n  col running = cumsum({c2})",
                     // (A subset: a condition of each row and the rows it keeps, read both ways. DESIGN.md §11.349.)
@@ -923,7 +923,7 @@ public class RandomEditTests
         public const string Book = """
             book "Many rows"
 
-            md
+            about
               **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all; the dearest {{ max(items.price) }}.
 
               {{ late show id, day, amount where amount > 5000 }}

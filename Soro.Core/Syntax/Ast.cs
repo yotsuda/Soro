@@ -74,7 +74,7 @@ public sealed record Formula(Expr Root, string Text)
 }
 
 /// <summary>
-/// What is written at one place of the book: a line (without its comment), or a text (`md` or `page NAME` with the lines under it).
+/// What is written at one place of the book: a line (without its comment), or a text (`about` or `page NAME` with the lines under it).
 /// It is green, as Roslyn's syntax is: it knows its text and what it was read as, never where it stands. The tree of
 /// a version of the book says that (<see cref="BookTree.LineOf"/>). A statement whose text is the same in the next
 /// version is the same statement there, with what it was read as: the declarations are made again only of the lines
@@ -114,9 +114,9 @@ public sealed record ValueDecl(string Name, Formula Formula, Statement At)
 }
 
 /// <summary>
-/// A text written in Markdown under a line `md` (or `page NAME`), indented two spaces further: what the book, or a
+/// A text written in Markdown under a line `about` (or `page NAME`), indented two spaces further: what the book, or a
 /// table, is about, in words, or a page. It is shown over the tables (the book's), over its table, or as its tab.
-/// <see cref="At"/> is the `md` line with the lines under it: its line is the one that opens it.
+/// <see cref="At"/> is the `about` line with the lines under it: its line is the one that opens it.
 /// </summary>
 public sealed record TextDecl(string Text, Statement At);
 /// <summary>
@@ -506,7 +506,7 @@ public sealed class TableDecl(string name, Statement at)
     public List<RowDecl> Rows { get; } = [];
     public string? Note { get; set; }
 
-    /// <summary>The texts written under it (`md`), in order: shown with the table.</summary>
+    /// <summary>The texts written under it (`about`), in order: shown with the table.</summary>
     public List<TextDecl> Texts { get; } = [];
 }
 
@@ -761,7 +761,7 @@ public sealed class BookDecl
     public List<ScenarioDecl> Scenarios { get; } = [];
     public List<TestDecl> Tests { get; } = [];
 
-    /// <summary>The texts written at the margin (`md`), in order: the book's own, shown with every table.</summary>
+    /// <summary>The texts written at the margin (`about`), in order: the book's own, shown with every table.</summary>
     public List<TextDecl> Texts { get; } = [];
 }
 

@@ -545,7 +545,7 @@ The table of every line is what the others are made from, not what the user read
 reply, write what you found into the book, in this order (tabs stand as written):
 
 ````
-md
+about
   The logs of the agent, read for the case of 2026-11-05.
 
 page 所見
@@ -909,7 +909,7 @@ are and where to look.
    one row. A row of a pivot by what it is, not by a number counted: `first(稼働区間 where 発信 =
    "Acme.Service.Host" and 前の区間から > 1h).開始` (when the service came back). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
-   what must hold from now on, and an `md` text at the margin saying in a line what it is.
+   what must hold from now on, and an `about` text at the margin saying in a line what it is.
    **Before the reply, read the page once more**:
    - a number, a share, a time or a place written by hand: quote it (a time, a count and a length of time typed are
      findings, SR260, SR268 and SR270; "on 2 days" is `{{ countDistinct(表.時刻.date) }}`);

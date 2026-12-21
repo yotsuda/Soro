@@ -872,11 +872,11 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
-    await step('the texts of a book (md) reach its preview as HTML, made by VS Code\'s own Markdown', async () => {
+    await step('the texts of a book (about) reach its preview as HTML, made by VS Code\'s own Markdown', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-text-'));
         fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
         fs.writeFileSync(path.join(place, 'costs.soro'),
-            'book "Costs"\n\nmd\n  # Costs of the month\n  What was *spent*. <script>no</script>\n\ntable items from data.csv\n  md\n    One row a purchase: see [the rules](https://example.com/rules).\n  key id\n');
+            'book "Costs"\n\nabout\n  # Costs of the month\n  What was *spent*. <script>no</script>\n\ntable items from data.csv\n  about\n    One row a purchase: see [the rules](https://example.com/rules).\n  key id\n');
         const textDoc = await vscode.workspace.openTextDocument(path.join(place, 'costs.soro'));
         await vscode.window.showTextDocument(textDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
@@ -1153,7 +1153,7 @@ async function run(clipboardWorks) {
             return list.items.filter(i => i.kind !== vscode.CompletionItemKind.Text && i.sortText === label(i).toLowerCase()).sort((a, b) => a.sortText < b.sortText ? -1 : a.sortText > b.sortText ? 1 : 0);
         };
         const words = await until('the words of a table to be offered', async () => { const w = await offered(); return w.length >= 9 && w; });
-        assert.deepStrictEqual(words.slice(0, 4).map(label), ['check', 'col', 'day', 'each']);
+        assert.deepStrictEqual(words.slice(0, 4).map(label), ['about', 'check', 'col', 'day']);
         assert.ok(words.some(w => label(w) === 'key'));
         // `col` is put in with a blank, and asks for the list again: the columns that have no line of their own yet.
         const col = words.find(w => label(w) === 'col');
@@ -1162,12 +1162,12 @@ async function run(clipboardWorks) {
         await type('col ');
         const columns = await until('the columns to be offered after `col `', async () => { const c = await offered(); return c.length > 0 && c; });
         assert.deepStrictEqual(columns.map(label), ['id', 'name = …', 'note']);
-        // A text (`md`) is offered with the words: taken, its text begun under it, two spaces further in.
+        // A text (`about`) is offered with the words: taken, its text begun under it, two spaces further in.
         await type('id\n');
-        const text = words.find(w => label(w) === 'md');
+        const text = words.find(w => label(w) === 'about');
         assert.ok(text, 'a text is offered among the words of a table');
         // (Its text begun: a line that quotes the book. No heading under a table: its name stands over its text already.)
-        assert.match(text.insertText.value, /^md\n  [^#\n]*\{\{ \$\{2:[^}]+\} \}\}\$0$/);
+        assert.match(text.insertText.value, /^about\n  [^#\n]*\{\{ \$\{2:[^}]+\} \}\}\$0$/);
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
@@ -1369,7 +1369,7 @@ async function run(clipboardWorks) {
         fs.writeFileSync(logPath, '10:00:00.0000 Info {"message":"one"}\n10:00:01.0000 Info {"message":"two"}\n');
         const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
         assert.ok(plain && !plain.bad && /no pivot/.test(plain.message), JSON.stringify(plain));
-        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nmd\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from newbook_Execution\.log\n$/);
+        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nabout\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from newbook_Execution\.log\n$/);
         // A text of columns at fixed places (no commas, no tabs): the reader says where the columns are (here it is handed
         // over, as the page that asks would say it), and the book says the widths and reads the file by them.
         const fixedPath = path.join(dir, 'stock.txt');

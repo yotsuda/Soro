@@ -624,7 +624,7 @@ public static partial class GridEditor
     /// <summary>
     /// A column renamed from the preview: in the first line of its CSV file (a column of the data), and in the book
     /// wherever the book names it: under its table and under every table, pivot, view and chart made from it, and
-    /// after a dot behind the name of one of those (`明細.金額`). Texts (```md), notes and what stands in quotes are
+    /// after a dot behind the name of one of those (`明細.金額`). Texts (`about`), notes and what stands in quotes are
     /// left; so is a table that only joins this one.
     /// </summary>
     public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
@@ -999,7 +999,7 @@ public static partial class GridEditor
         for (int i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            // (A line of a text: its `md` line, or `page NAME`, is read as a line of the book.)
+            // (A line of a text: its `about` line, or `page NAME`, is read as a line of the book.)
             bool fenced = inText[i] && !Syntax.BookParser.IsText(line);
             // (The parts of the line that can say the name: in a text, what is between `{{` and `}}`; else the line up to
             // its comment, outside quotes.)

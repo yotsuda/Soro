@@ -1,6 +1,6 @@
 book "Sales, first half of 2027"
 
-md
+about
   Orders of the first half, by region and month, against each region's target.
   Sales so far: **{{ sum(orders.amount) }}**.
 

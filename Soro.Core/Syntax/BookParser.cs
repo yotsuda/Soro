@@ -79,7 +79,7 @@ public static partial class BookParser
     // A piece of a line that is one text, `format "…"`, `folder "…"`: what it says; null where it is no text. One that
     // cannot be read (a quote written twice inside quotes) is said, with how it is written. DESIGN.md §11.301.
     // What a word that says something in words takes: a text in quotes, `note "…"`, `book "…"`, `title "…"`. Unquoted,
-    // the rest of a line was taken as it stood, and a line of a text under `md` written not deep enough, `note これは…`,
+    // the rest of a line was taken as it stood, and a line of a text under `about` written not deep enough, `note これは…`,
     // was read as the table's note, with nothing said: every word that takes words takes them quoted, and a line of a
     // text can be none of them. DESIGN.md §11.344.
     internal static string Said(string keyword, string rest)
@@ -117,7 +117,7 @@ public static partial class BookParser
         {
             string written;
             int first = i;
-            // A text: a line `md` (or `md NAME`, a page), and the lines indented under it, the blank ones among them; it
+            // A text: a line `about` (or `page NAME`), and the lines indented under it, the blank ones among them; it
             // ends at the first line indented no further than it, as every block of the book does. Nothing in it is read
             // as the book (a `//` there is two slashes). DESIGN.md §11.319.
             if (IsText(lines[i]))
@@ -142,14 +142,14 @@ public static partial class BookParser
     }
 
     /// <summary>
-    /// Whether a line opens a text: `md` (of the book, or of the table it is under), or `page NAME` at the margin (a tab
-    /// that is text alone: what is under it is Markdown, as what is under `md`). Nothing more but a comment.
+    /// Whether a line opens a text: `about` (of the book, or of the table it is under), or `page NAME` at the margin (a tab
+    /// that is text alone: what is under it is Markdown, as what is under `about`). Nothing more but a comment.
     /// </summary>
     public static bool IsText(string line)
     {
         int end = line.IndexOf('\n');
         var head = StripComment(end < 0 ? line : line[..end]).TrimEnd();
-        return head.Trim() == "md" || head.StartsWith("page ", StringComparison.Ordinal);
+        return head.Trim() == "about" || head.StartsWith("page ", StringComparison.Ordinal);
     }
 
     static int IndentOf(string line) => line.Length - line.TrimStart(' ').Length;
@@ -170,12 +170,12 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "md"];
-    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "md"];
-    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "md"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "about"];
+    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "about"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "about"];
 
-    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "md"];
-    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "md"];
+    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "about"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "about"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -799,16 +799,16 @@ public static partial class BookParser
 
             try
             {
-                // (`md` is a line of its own: a text named is a page, at the margin.)
-                if (keyword == "md")
+                // (`about` is a line of its own: a text named is a page, at the margin.)
+                if (keyword == "about")
                 {
                     // (The lines under it belong to nothing, as under any line at the margin that cannot be read.)
                     if (indent == 0) { _current = Unread; _lastCol = null; }
-                    // (`md "…"`, a text in quotes on the line, as a check's words are written: told of a page first, which
+                    // (`about "…"`, a text in quotes on the line, as a check's words are written: told of a page first, which
                     // is a tab and was not meant. The text is said where it goes. Soro-Lab r74, r75.)
                     if (rest.StartsWith('"') || !Lexer.IsName(rest))
-                        throw new SyntaxException($"`md` opens a text on a line of its own: `md` alone here, and the text on the line under it, indented two spaces further ({(rest.Length > 2 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : rest)}), without quotes");
-                    throw new SyntaxException(indent == 0 ? $"`md` opens a text on a line of its own, the text indented under it; a tab of text alone is a page: page {rest}" : "`md` opens a text on a line of its own, the text indented under it; a page is written at the margin, page NAME");
+                        throw new SyntaxException($"`about` opens a text on a line of its own: `about` alone here, and the text on the line under it, indented two spaces further ({(rest.Length > 2 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : rest)}), without quotes");
+                    throw new SyntaxException(indent == 0 ? $"`about` opens a text on a line of its own, the text indented under it; a tab of text alone is a page: page {rest}" : "`about` opens a text on a line of its own, the text indented under it; a page is written at the margin, page NAME");
                 }
                 if (indent == 0)
                 {
@@ -846,7 +846,7 @@ public static partial class BookParser
                             if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
                             view.Stripes = rest.Trim();
                             break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, stripes, note, md)");
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, stripes, note, about)");
                     }
                 }
                 else if (_current is ChartDecl chart)
@@ -938,7 +938,7 @@ public static partial class BookParser
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, title, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note, md)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, title, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note, about)");
                     }
                 }
                 else if (_current is FitDecl fit)
@@ -1040,10 +1040,10 @@ public static partial class BookParser
             }
             catch (SyntaxException ex)
             {
-                // (A line under a text, indented as its `md` line is, that cannot be read: written two spaces short, it
+                // (A line under a text, indented as its `about` line is, that cannot be read: written two spaces short, it
                 // ended the text, and is said as what it is. DESIGN.md §11.319.)
                 if (after != null && indent > 0 && indent == IndentOf(after.Text) && ex.Formula == null)
-                    ex = ex.Again(ex.Message + ". If it is a line of the text above, indent it two spaces further than its `md`, as the text's lines are");
+                    ex = ex.Again(ex.Message + ". If it is a line of the text above, indent it two spaces further than its `about`, as the text's lines are");
                 // (A keyword no one knows is said at the keyword: what each block takes is the list in the message.)
                 Say(s, ex, keyword:ex.Formula == null && ex.Message.StartsWith($"unknown keyword '{keyword}'", StringComparison.Ordinal) ? (indent, indent + keyword.Length) : null);
                 // (A `format` or a `pattern` that cannot be read: its file is not read as fields instead.)
@@ -2593,7 +2593,7 @@ public static partial class BookParser
     }
 
     /// <summary>
-    /// The texts (`md` blocks) of a book's lines as <see cref="Parse"/> finds them: the line that opens each and the
+    /// The texts (`about` blocks) of a book's lines as <see cref="Parse"/> finds them: the line that opens each and the
     /// last of its lines (from 0).
     /// </summary>
     public static List<(int Open, int Last)> Texts(string[] lines)
@@ -2609,7 +2609,7 @@ public static partial class BookParser
         return found;
     }
 
-    /// <summary>Of each line of a book, whether it is of a text (its `md` line, or one under it).</summary>
+    /// <summary>Of each line of a book, whether it is of a text (its `about` line, or one under it).</summary>
     public static bool[] InText(string[] lines)
     {
         var inText = new bool[lines.Length];
@@ -2618,21 +2618,21 @@ public static partial class BookParser
         return inText;
     }
 
-    /// <summary>The name a line `page NAME` gives its page; null of `md`.</summary>
+    /// <summary>The name a line `page NAME` gives its page; null of `about`.</summary>
     public static string? TextName(string line)
     {
         var head = StripComment(line.Split('\n')[0]).Trim();
         return head.StartsWith("page ", StringComparison.Ordinal) ? head[5..].Trim() : null;
     }
 
-    // The text under a line `md` or `page NAME`: its lines, indented two spaces further than it, without those two spaces
+    // The text under a line `about` or `page NAME`: its lines, indented two spaces further than it, without those two spaces
     // and its indent. A line of Markdown indented further keeps what is more (a list in a list, a block of code).
     static TextDecl Text(Statement s)
     {
         var lines = s.Text.Split('\n');
         int indent = IndentOf(lines[0]) + 2;
-        string word = TextName(lines[0]) is { } name ? $"page {RequireName(name)}" : "md";
-        if (lines.Length == 1) throw new SyntaxException($"`{word}` says nothing: write {(word == "md" ? "the text" : "the page")} in Markdown on the lines under it, indented two spaces further");
+        string word = TextName(lines[0]) is { } name ? $"page {RequireName(name)}" : "about";
+        if (lines.Length == 1) throw new SyntaxException($"`{word}` says nothing: write {(word == "about" ? "the text" : "the page")} in Markdown on the lines under it, indented two spaces further");
         var text = new List<string>();
         for (int i = 1; i < lines.Length; i++)
         {

@@ -100,7 +100,7 @@ At the left edge:
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
-| `md`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
+| `about`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown (a name: no day, count or length read off the data, which the sentence quoting it says; SR290); `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
@@ -427,7 +427,7 @@ table 全体 from app, db.csv as db
 
 ### 3.5 Texts, pages, and what they quote
 
-**A text** is a line `md` and the Markdown under it, two spaces further in; the first line
+**A text** is a line `about` and the Markdown under it, two spaces further in; the first line
 indented no further ends it, as any block ends.
 - At the margin it is the book's (shown over every table; not under `book`). Indented under a
   table, a pivot, a view or a chart, that one's (shown over it).

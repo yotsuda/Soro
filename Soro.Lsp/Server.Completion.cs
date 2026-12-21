@@ -349,7 +349,7 @@ public sealed partial class Server
         if (at >= lines.Length) return null;
         var before = lines[at][..Math.Min(character, lines[at].Length)];
         var book = doc.Book;
-        // In a text (under `md` or `page NAME`), nothing is the book: nothing is offered. But for what a text quotes of the book
+        // In a text (under `about` or `page NAME`), nothing is the book: nothing is offered. But for what a text quotes of the book
         // (`{{ … }}`): there a value, a table and what a formula calls are written, as after `value NAME =`.
         bool quoting = false;
         if (InText(lines, at))
@@ -813,8 +813,8 @@ public sealed partial class Server
             return types.Concat(examples).ToList();
         }
 
-        // A text in Markdown: `md`, and under it, two spaces further in, the place for the text.
-        object Text() => Item("md", 15 /* a block to fill in */, "a text in Markdown, indented under it: what the book, or the table, is about (shown over the tables, or over the table)", TextBlock(), place: '~', pattern: true);
+        // A text in Markdown: `about`, and under it, two spaces further in, the place for the text.
+        object Text() => Item("about", 15 /* a block to fill in */, "a text in Markdown, indented under it: what the book, or the table, is about (shown over the tables, or over the table)", TextBlock(), place: '~', pattern: true);
         // (Begun as a page's is: a heading to write over (at the margin), an empty line as Markdown wants one after a
         // heading, and a line that quotes the book: under a table, a column of that table. The editor puts every line as
         // far in as the first, so the text is indented by two spaces only.)
@@ -822,7 +822,7 @@ public sealed partial class Server
         {
             bool under = before.Length > 0 && char.IsWhiteSpace(before[0]);
             // (Not under a table: its name stands over its text in the preview already.)
-            return "md\n" + (under ? "" : "  # ${1:Title}\n\n") + "  " + Quote(under ? table : null) + "$0";
+            return "about\n" + (under ? "" : "  # ${1:Title}\n\n") + "  " + Quote(under ? table : null) + "$0";
         }
         // At the margin (a word begun there, or nothing yet): the words a block starts with. `page` comes whole: its name
         // to type, and under it the Markdown it is (a page is nothing else).
@@ -1016,7 +1016,7 @@ public sealed partial class Server
         }).ToList();
     }
 
-    // Whether a line is in a text: under a line `md` (or `page NAME`), further in than it. The line being written is taken
+    // Whether a line is in a text: under a line `about` (or `page NAME`), further in than it. The line being written is taken
     // as far in as the cursor stands (an empty line, two spaces under a text's first line, is of the text).
     static bool InText(string[] lines, int at)
     {

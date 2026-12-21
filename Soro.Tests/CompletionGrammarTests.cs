@@ -97,8 +97,8 @@ public class CompletionGrammarTests
     [InlineData("pair j from items\n  time bought\n  stripes ", "gray blue green orange violet off")]
     [InlineData("fit f from items\n  y price\n  x price\n  through ", "origin")]
     [InlineData("solve s\n  subject ", "to")]
-    [InlineData("md\n  {{ items ", "show where marked around overview sort top by at after before during")]
-    [InlineData("md\n  {{ check price ", "and or not in is has starts ends line after before during at")]
+    [InlineData("about\n  {{ items ", "show where marked around overview sort top by at after before during")]
+    [InlineData("about\n  {{ check price ", "and or not in is has starts ends line after before during at")]
     [InlineData("table q from items\n  mark where kind ", "and or not in is has starts ends line after before during at")]
     [InlineData("table q from items\n  exclude price ", "and or not in is has starts ends line after before during at")]
     public async Task What_follows_a_word_is_offered(string place, string offered)

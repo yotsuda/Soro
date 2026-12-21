@@ -15,7 +15,7 @@ public sealed record PivotAdvice(string? Book, string Message);
 /// of few names (a kind, a place, a person), the columns across are the months of a date (or a
 /// second column of fewer names), and what is summed is a column of amounts. It is a start, to
 /// be changed. With it, what else is plain to see at once: the months as a line, and the rows by another column of
-/// names. The book says what it holds in its text (```md`), not in comments: it is shown in the preview (DESIGN.md §11.84).
+/// names. The book says what it holds in its text (`about`), not in comments: it is shown in the preview (DESIGN.md §11.84).
 /// </summary>
 public static class PivotAdvisor
 {
@@ -30,7 +30,7 @@ public static class PivotAdvisor
         "amount", "total", "sales", "revenue", "price", "cost", "profit", "qty", "quantity", "count", "value", "hours", "fee", "pay", "balance", "sum"];
     static readonly string[] Numbering = ["id", "no", "code", "番号", "コード", "年", "year", "zip", "郵便", "電話", "phone", "tel", "行"];
 
-    // A text of the book under its `md` line: each line two spaces in (the empty ones empty).
+    // A text of the book under its `about` line: each line two spaces in (the empty ones empty).
     static string Indented(StringBuilder text) =>
         string.Concat(text.ToString().Replace("\r\n", "\n").Split('\n').SkipLast(1).Select(line => (line.Length == 0 ? "" : "  " + line) + "\n"));
 
@@ -59,7 +59,7 @@ public static class PivotAdvisor
             var plain = new StringBuilder();
             plain.AppendLine($"book {Lexer.Literal(System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' '))}");
             plain.AppendLine();
-            plain.AppendLine("md");
+            plain.AppendLine("about");
             var text = new StringBuilder();
             text.AppendLine(Say($"The table of **{name}**. No pivot was made: {why}.", $"**{name}** の表です。ピボットは作りませんでした: {whyJapanese}。"));
             text.AppendLine();
@@ -160,7 +160,7 @@ public static class PivotAdvisor
         sb.AppendLine();
         // What the book holds, said where it is read (the preview shows the text first): what each part is, the figure the
         // file comes to, and how to change it. Short: it is read once, and then deleted or written over.
-        sb.AppendLine("md");
+        sb.AppendLine("about");
         var md = new StringBuilder();
         md.AppendLine(Say($"Made by Soro from the columns of **{csv}**: a start, to be changed as you like. The preview follows as you type.",
             $"**{csv}** の列の中身から Soro が作った本です。ここから自由に変えてください。プレビューは打つそばから変わります。"));

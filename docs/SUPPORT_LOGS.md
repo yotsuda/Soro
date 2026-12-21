@@ -121,17 +121,15 @@ soro query case-12345.soro "全体 show count() by 元, 重さ"
 
 ## 4. The answer, with its numbers quoted from the logs
 
-````
+```
 page 回答
-  ```md
   # 調査結果
 
   {{ text(途絶.前, "M月d日 HH:mm") }} から {{ 途絶.長さ }}、エージェントがログを書いていない時間がありました。
   その間に、管理サーバーへの接続がタイムアウトしています（{{ count(service where 内容 has "timed out" during 途絶) }} 回）。
 
   {{ 全体 show 時刻, 元, 重さ, 内容 around 途絶.前 within 30s }}
-  ```
-````
+```
 
 What stands in `{{ }}` is worked out from the logs: "3月2日 14:02 から 37min 43s … （31 回）". Nothing is copied
 by hand, so nothing is copied wrong.

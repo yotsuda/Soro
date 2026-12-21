@@ -4,8 +4,8 @@
   "scopeName": "source.soro",
   "patterns": [
     {
-      "comment": "md, page NAME: a text in Markdown, the lines indented under it (and the blank ones among them). Nothing in it is the book (it comes before the comment: // is two slashes there). `while` takes the indent of the head and two spaces more from each line, so that Markdown reads the text as written (four spaces under a table are not a block of code), and the first line indented no further ends it, as every block of the book ends",
-      "begin": "^(\\s*)(?:(md)|(page)\\s+([\\p{L}_][\\p{L}\\p{N}_]*))\\s*(?://.*)?$",
+      "comment": "about, page NAME: a text in Markdown, the lines indented under it (and the blank ones among them). Nothing in it is the book (it comes before the comment: // is two slashes there). `while` takes the indent of the head and two spaces more from each line, so that Markdown reads the text as written (four spaces under a table are not a block of code), and the first line indented no further ends it, as every block of the book ends",
+      "begin": "^(\\s*)(?:(about)|(page)\\s+([\\p{L}_][\\p{L}\\p{N}_]*))\\s*(?://.*)?$",
       "while": "^(?:\\1  |(?=\\s*$))",
       "beginCaptures": { "2": { "name": "keyword.control.soro" }, "3": { "name": "keyword.control.soro" }, "4": { "name": "entity.name.type.soro" } },
       "contentName": "meta.embedded.block.markdown",

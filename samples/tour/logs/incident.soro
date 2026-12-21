@@ -1,6 +1,6 @@
 book "Payments slowed down at 09:58"
 
-md
+about
   Three logs of one minute, side by side by time: the application, the web server and the database.
   The slowest request took **{{ max(all.took) }}**; p95 **{{ percentile(all.took, 95%) }}**.
 

@@ -1124,7 +1124,7 @@
             item.addEventListener('click', () => reveal(s.line));
             list.append(item);
         }
-        // The book's own texts (md at the margin): what it is about, over every table.
+        // The book's own texts (about at the margin): what it is about, over every table.
         // (Given only what changed of it, the text standing where it is: see same.)
         // (A line with nothing on it is not drawn: a book of no title, no checks, no data file and no value had an empty line
         // over its text.)
@@ -1141,7 +1141,7 @@
         slideHead(headGone);
     }
 
-    // ---- the texts of a book (md): Markdown, made into HTML by the extension ----
+    // ---- the texts of a book (about): Markdown, made into HTML by the extension ----
 
     // What a text may be made of. The HTML comes from VS Code's own Markdown, but the text is anyone's: what is not a
     // part of plain Markdown (a script, a frame, a form, a picture from elsewhere, a handler on an element) is taken out.

@@ -93,7 +93,7 @@ public class MaskTests
         value code = first(log).pin
         value taken = code
 
-        md
+        about
           {{ head }} {{ code }} {{ log }}
         """;
 

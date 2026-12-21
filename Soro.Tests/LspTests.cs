@@ -1488,7 +1488,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "hidden col", "subset", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "filename", "format", "pattern", "widths", "each", "names", "range", "note", "md"], words);
+        Assert.Equal(["col", "hidden col", "subset", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "filename", "format", "pattern", "widths", "each", "names", "range", "note", "about"], words);
         // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
         static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
         AsTheFindingSays(BookParser.TableWords, words);
@@ -1508,7 +1508,7 @@ public class LspTests
         Assert.StartsWith("円", string.Join(" ", (await At("  col price : 円")).Labels));
 
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
-        Assert.Equal(["rows", "across", "cell", "col", "hidden col", "subset", "total", "where", "sort", "top", "mask", "places", "sig", "check", "warn", "show", "hide", "note", "md"], (await At("  ro")).Labels);
+        Assert.Equal(["rows", "across", "cell", "col", "hidden col", "subset", "total", "where", "sort", "top", "mask", "places", "sig", "check", "warn", "show", "hide", "note", "about"], (await At("  ro")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
         Assert.Equal(["name = sum(price)", "name = sum(twice)", "name = count()"], (await At("  col ", 1)).Labels);
         // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)
@@ -1516,7 +1516,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "about"], (await At("ta")).Labels);
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);

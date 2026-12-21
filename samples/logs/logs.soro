@@ -1,7 +1,7 @@
 // The log of a robot (lines of JSON) read as a table: what went wrong, when, and how long it took.
 book "Robot log"
 
-md
+about
   # The run of 2026-11-07
 
   The robot wrote **{{ count(logs.level) }}** lines in **{{ took }}**, and **{{ count(errors.level) }}** of them are errors:

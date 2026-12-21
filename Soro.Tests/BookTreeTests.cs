@@ -13,14 +13,14 @@ public class BookTreeTests
     const string Book = """
         book "Costs"
 
-        md
+        about
           # Costs of the month
           What was *spent*.
 
         value rate = 10%
 
         table items from data.csv
-          md
+          about
             One row a purchase.
           key id
           col amount : 円
@@ -107,10 +107,10 @@ public class BookTreeTests
     [Fact]
     public void What_cannot_be_read_is_said_at_its_line_also_in_a_text()
     {
-        var tree = BookTree.Parse("value x = 1\n\ntable t from data.csv\n  md\n    fine\n   fewer\n");
+        var tree = BookTree.Parse("value x = 1\n\ntable t from data.csv\n  about\n    fine\n   fewer\n");
         var said = Assert.Single(tree.Diagnostics);
         Assert.Equal((6, "SR112"), (said.Line, said.Code));
-        Assert.Contains("is indented 3 spaces: a text is indented two spaces further than its `md` line", said.Message);
+        Assert.Contains("is indented 3 spaces: a text is indented two spaces further than its `about` line", said.Message);
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public class BookTreeTests
     [InlineData("a formula", "amount * (1 + rate)", "amount * (2 + rate)", "CellsKey { Table = items, Column = taxed }")]
     [InlineData("a value", "rate = 10%", "rate = 8%", "ValueKey { Name = rate }")]
     // (A text put at the margin between a table and its lines: they are under the table no more.)
-    [InlineData("a text between a table and its lines", "  key id", "md\n  now\n  key id", "RowsKey { Table = items }")]
+    [InlineData("a text between a table and its lines", "  key id", "about\n  now\n  key id", "RowsKey { Table = items }")]
     public void A_book_whose_text_changed_in_what_it_calculates_calculates_that_again(string what, string from, string to, string remade)
     {
         var dir = Dir();

@@ -20,24 +20,24 @@ public class PivotAdvisorTests
         return (advice.Book!, wb);
     }
 
-    // The book's text: the lines under its `md`, without their two spaces.
+    // The book's text: the lines under its `about`, without their two spaces.
     static string TextOf(string book)
     {
         var lines = book.Replace("\r\n", "\n").Split('\n');
-        int from = Array.IndexOf(lines, "md") + 1;
+        int from = Array.IndexOf(lines, "about") + 1;
         return string.Join("\n", lines.Skip(from).TakeWhile(l => l.Length == 0 || l.StartsWith("  ")).Select(l => l.Length == 0 ? l : l[2..])).TrimEnd('\n');
     }
 
     [Fact]
     public void The_book_says_what_it_holds_in_its_text_and_draws_the_pivot_the_months_and_the_rows_by_another_column()
     {
-        // DESIGN.md §11.84: no comments over the book; an `md` text under its title, with the figure the file comes to.
+        // DESIGN.md §11.84: no comments over the book; an `about` text under its title, with the figure the file comes to.
         string[] kinds = ["server", "tool", "travel"];
         var csv = "id,date,kind,payee,amount,memo\n" + Rows(120, i => $"{i + 1},2027-{i % 6 + 1:00}-{i % 28 + 1:00},{kinds[i % 3]},p{i % 40},{(i * 37) % 900 + 100},m{i}");
         var (book, wb) = Advise(csv);
         var lines = book.Replace("\r\n", "\n").Split('\n');
         Assert.DoesNotContain(lines, l => l.StartsWith("//"));
-        Assert.Equal(["book \"sales\"", "", "md"], lines[..3]);
+        Assert.Equal(["book \"sales\"", "", "about"], lines[..3]);
         Assert.Contains("amount comes to **{{ sum(data.amount) }}** in {{ count(data.id) }} rows.", book);
         Assert.Contains("in 120 rows.", wb.Embed(TextOf(book)));
         // The pivot drawn; the months as a line; the rows by the column of fewest names left (kind).

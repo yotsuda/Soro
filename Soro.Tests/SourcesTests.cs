@@ -336,7 +336,7 @@ public class SourcesTests
         Assert.Contains("has a '全体' already", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "全体").Message);
         // A row that has a name: renamed, and where the book says the name too (a formula, a text's `{{ }}`), not in a
         // comment nor in quotes (DESIGN.md §3.48). Its own name again: nothing.
-        string quoting = named + "\nvalue 始時 = 始まり.at // 始まり: the first\nvalue 句 = \"始まり\"\n\nmd\n  始まり: {{ 始まり.at }}\n";
+        string quoting = named + "\nvalue 始時 = 始まり.at // 始まり: the first\nvalue 句 = \"始まり\"\n\nabout\n  始まり: {{ 始まり.at }}\n";
         var qb = new Workbook(quoting, dir);
         Assert.Empty(qb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var change = GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "開始");

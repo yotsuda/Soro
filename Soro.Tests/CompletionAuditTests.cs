@@ -78,23 +78,23 @@ public class CompletionAuditTests
     [InlineData("compare c from items with ", "kinds items byKind")]
     [InlineData("compare c from items with kinds ", "on as")]
     [InlineData("compare c from items with kinds on ", "kind id price bought twice")]               // what both have first
-    [InlineData("compare c from items with kinds on kind\n  ", "except same col hidden col subset where sort top show hide total check warn mark places sig mask stripes note md")]
+    [InlineData("compare c from items with kinds on kind\n  ", "except same col hidden col subset where sort top show hide total check warn mark places sig mask stripes note about")]
     [InlineData("compare c from items with kinds on kind\n  except ", "kind")]                     // a column both have
     [InlineData("compare c from items with kinds on kind\n  same ", "id kind price bought twice")] // a column of the first
     [InlineData("compare c from items with kinds on kind\n  sort ", "id kind price bought twice label differs state")]   // its own columns: both tables', and the two it makes
     // Too little before:
-    [InlineData("", "table pivot pair compare fit view chart value check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark md")]              // an empty line at the margin
+    [InlineData("", "table pivot pair compare fit view chart value check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark about")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
     [InlineData("pivot p from ", "kinds items byKind")]                                 // (a pivot of a pivot is a pivot too)
-    [InlineData("md\n  Some {{ items show id, ", "kind price bought twice")]               // what a text quotes of the book
-    [InlineData("md\n  Some {{ items.", "id kind price bought twice")]
-    [InlineData("md\n  Done {{ limit }} and ", "")]
-    [InlineData("md\n  words ", "")]
-    [InlineData("check 安い \"安い\" limit < 300円\nmd\n  So {{ check 安い ", "show label show")]       // of a check by its name: its label, or what its left came to (§11.343, §11.358)
-    [InlineData("check 安い \"安い\" limit < 300円\nmd\n  So {{ check 安い show ", "label")]          // after `show`, its label (§11.358)
-    [InlineData("check 安い \"安い\" limit < 300円\nmd\n  So {{ check limit ", "!label")]
+    [InlineData("about\n  Some {{ items show id, ", "kind price bought twice")]               // what a text quotes of the book
+    [InlineData("about\n  Some {{ items.", "id kind price bought twice")]
+    [InlineData("about\n  Done {{ limit }} and ", "")]
+    [InlineData("about\n  words ", "")]
+    [InlineData("check 安い \"安い\" limit < 300円\nabout\n  So {{ check 安い ", "show label show")]       // of a check by its name: its label, or what its left came to (§11.343, §11.358)
+    [InlineData("check 安い \"安い\" limit < 300円\nabout\n  So {{ check 安い show ", "label")]          // after `show`, its label (§11.358)
+    [InlineData("check 安い \"安い\" limit < 300円\nabout\n  So {{ check limit ", "!label")]
     public async Task What_the_audit_found_is_put_right(string place, string offered)
     {
         var labels = await Offered(place);
@@ -105,12 +105,12 @@ public class CompletionAuditTests
     [Fact]
     public async Task In_what_a_text_quotes_the_values_the_tables_and_what_a_formula_calls_are_offered()
     {
-        var labels = await Offered("md\n  In all {{ ");
+        var labels = await Offered("about\n  In all {{ ");
         Assert.Contains("sum", labels);
         Assert.Contains("limit", labels);
         Assert.Contains("items", labels);
         // (Under a table too: what is quoted is asked of the book, not of the table's row.)
-        Assert.DoesNotContain("price", await Offered("table t from items\n  md\n    {{ "));
+        Assert.DoesNotContain("price", await Offered("table t from items\n  about\n    {{ "));
     }
 
     [Fact]
@@ -133,10 +133,10 @@ public class CompletionAuditTests
     }
 
     [Theory]
-    [InlineData("", "", "md\n  # ${1:Title}\n\n  price: {{ ${2:sum(items.price)} }}$0")]
+    [InlineData("", "", "about\n  # ${1:Title}\n\n  price: {{ ${2:sum(items.price)} }}$0")]
     // (Under a table: no heading, its name stands over its text already; a column of its own. The editor puts every line as far in as the first.)
-    [InlineData("pivot p from items\n  rows kind\n  col most = max(price)\n", "  ", "md\n  most: {{ ${2:sum(p.most)} }}$0")]
-    [InlineData("table t from kinds\n", "  ", "md\n  price: {{ ${2:sum(items.price)} }}$0")]     // (a table of no numbers: the book's first)
+    [InlineData("pivot p from items\n  rows kind\n  col most = max(price)\n", "  ", "about\n  most: {{ ${2:sum(p.most)} }}$0")]
+    [InlineData("table t from kinds\n", "  ", "about\n  price: {{ ${2:sum(items.price)} }}$0")]     // (a table of no numbers: the book's first)
     public async Task The_text_a_fence_is_put_in_with_starts_as_a_pages_does(string block, string typed, string put)
     {
         Server.DataPause = TimeSpan.Zero;
@@ -153,7 +153,7 @@ public class CompletionAuditTests
         var lines = (Head + block + typed).Split('\n');
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = Head + block + typed } });
         var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = lines.Length - 1, character = lines[^1].Length } });
-        var fence = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "md");
+        var fence = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "about");
         Assert.Equal(put, fence.TryGetProperty("textEdit", out var edit) ? edit.GetProperty("newText").GetString() : fence.GetProperty("insertText").GetString());
         // As it stands, the book calculates.
         var text = put.Replace("$0", "");
@@ -313,7 +313,7 @@ public class CompletionAuditTests
         }
         Assert.Equal("standard soft sharp fine", await Offered(book + "style "));
         Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart c from byKind\n  kind bar\n  colors "));
-        Assert.Equal("kind x y by line fit error title xlabel ylabel xmin ymin xlog ylog bins legend colors style note md", await Offered(book + "chart c from byKind\n  "));
+        Assert.Equal("kind x y by line fit error title xlabel ylabel xmin ymin xlog ylog bins legend colors style note about", await Offered(book + "chart c from byKind\n  "));
         Assert.Equal("bar barh stack hist line area scatter pie", await Offered(book + "chart c from byKind\n  kind "));
     }
 
@@ -496,7 +496,7 @@ public class CompletionAuditTests
             "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  across ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
             "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart c from byKind\n  kind line\n  y ",
             "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  kind bar\n  ", "chart c from byKind\n  kind bar\n  y ", "chart c from byKind\n  kind line\n  y ", "chart c from byKind\n  kind bar\n  by ", "chart c from byKind\n  kind bar\n  x ",
-            "// a note ", "table t from items // ", "md\n  ", "md\n  Some {{ ", "md\n  Some {{ items.", "md\n  Some {{ items show ", "md\n  Some {{ items show id, ", "md\n  Done {{ limit }} and ", "table t from items\n  md\n    {{ ", "md\n  words\n", "table t from items\n  md\n    ", "table t from items\n  col x = price // ",
+            "// a note ", "table t from items // ", "about\n  ", "about\n  Some {{ ", "about\n  Some {{ items.", "about\n  Some {{ items show ", "about\n  Some {{ items show id, ", "about\n  Done {{ limit }} and ", "table t from items\n  about\n    {{ ", "about\n  words\n", "table t from items\n  about\n    ", "table t from items\n  col x = price // ",
         ];
         var sb = new StringBuilder();
         foreach (var place in places)

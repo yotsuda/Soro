@@ -28,7 +28,7 @@ public class EditsOfEachKindTests
     const string Book = """
         book "Items"
 
-        md
+        about
           **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all, the dearest {{ max(items.price) }}.
 
           {{ picked show id, price }}
@@ -450,8 +450,8 @@ public class EditsOfEachKindTests
             .Book("col amount = price * (", "col amount = price * qty").Clean()
             .Book("table picked from items", "tabel picked from items")
             .Book("tabel picked from items", "table picked from items").Clean()
-            .Book("value rate = 10%", "md\n  value rate = 10%")                          // a line taken into a text: the value is gone
-            .Book("md\n  value rate = 10%", "value rate = 10%").Clean()
+            .Book("value rate = 10%", "about\n  value rate = 10%")                          // a line taken into a text: the value is gone
+            .Book("about\n  value rate = 10%", "value rate = 10%").Clean()
             .Book("  rows month\n", "")                                                  // a pivot of no rows
             .Back();
 
@@ -598,7 +598,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_table_of_no_rows_that_has_rows_again(string how) =>
         new Edited(how, """
-            md
+            about
               {{ kept show kind, count() by kind }}
 
               {{ kept show id, price around 2027-01-02 10:00:00 within 1d }}
@@ -746,7 +746,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Rows_of_JSON_and_a_log_that_grow_and_are_written_anew(string how) =>
         new Edited(how, """
-            md
+            about
               {{ count(web.status) }} requests, {{ count(app.level where level = "ERROR") }} errors; the slowest {{ max(web.ms) }}.
 
               {{ app where level = "ERROR" }}
@@ -863,7 +863,7 @@ public class EditsOfEachKindTests
         new Edited(how, """
             times "MM-dd HH:mm"
 
-            md
+            about
               From {{ min(app.time) }}, for {{ max(app.time) - min(app.time) }}; the longest job took {{ max(jobs.took) }}.
 
               {{ app show time, message where level = "ERROR" }}

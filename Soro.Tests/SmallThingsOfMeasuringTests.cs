@@ -272,7 +272,7 @@ public class SmallThingsOfMeasuringTests
     [Fact]
     public void The_text_over_a_chart_and_a_view_is_read_back_and_what_it_cannot_answer_is_said()
     {
-        var wb = new Workbook("table t\n  key 月, 科目\n  col 額 : 円\n  - 2027-01, a, 10\n  - 2027-02, a, 20\n\nview 横 from t\n  across 月\n  show 額\n  md\n    月ごとに {{ count(t) }} 行\n\nchart 図 from t\n  kind bar\n  y 額\n  md\n    合計 {{ sum(t.額) }}、{{ nosuch }}\n", TestDirs.New());
+        var wb = new Workbook("table t\n  key 月, 科目\n  col 額 : 円\n  - 2027-01, a, 10\n  - 2027-02, a, 20\n\nview 横 from t\n  across 月\n  show 額\n  about\n    月ごとに {{ count(t) }} 行\n\nchart 図 from t\n  kind bar\n  y 額\n  about\n    合計 {{ sum(t.額) }}、{{ nosuch }}\n", TestDirs.New());
         var said = TextReport.Render(wb, 5).Replace("\r\n", "\n");
         Assert.Contains("  | 月ごとに 2 行", said);
         Assert.Contains("  | 合計 30 円", said);

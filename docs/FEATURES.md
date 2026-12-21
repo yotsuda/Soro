@@ -333,7 +333,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   A column in a list says what it holds (`円, e.g. 1,200 円`); after a column and `=`, the values
   it holds are offered (`where kind = ` → `"tool"`, `"server"`); where a new name is typed, a line
   to fill in (`name = sum(amount)`); inside the brackets of a function, what it is given.
-- **Texts in Markdown**: a line `md` and the Markdown indented under it, at the margin for the book or indented
+- **Texts in Markdown**: a line `about` and the Markdown indented under it, at the margin for the book or indented
   under a table, a pivot, a view or a chart for that one. The preview shows the book's over every table, and a
   table's over it (headings, lists, tables, code, links; no pictures). A click on a text leads to where it is written.
 - **A text quotes the book**: `{{ sum(orders.amount) }}` in a text is the value, `{{ orders where amount > 1000USD }}` (or, of its columns, `{{ orders show id, amount where amount > 1000USD }}`)

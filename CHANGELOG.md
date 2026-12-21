@@ -85,7 +85,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   the line of the book it is and `{{ check NAME show label }}`.
 - `[book]` **A word that says something in words takes it in quotes** (DESIGN §11.344): `book "保守見積"`, `note "…"`
   (under a table, a pivot, a pair, a compare, a view, a chart, a fit, a column and `book`), as `title "…"` did. A `note`
-  or `book` unquoted is no longer read: it is refused with the quoted line. A line of a text under `md` written not deep
+  or `book` unquoted is no longer read: it is refused with the quoted line. A line of a text under `about` written not deep
   enough that begins with `note` was read as the table's note, with nothing said; now no line of a text can be one.
 - `[book]` **`min(at)` and `max(at)` are refused** (DESIGN §11.343): a place is a text, and the least of them is the
   first in the order of letters (`…log:1000` before `…log:991`, one file before another by its name), not the first row.
@@ -162,7 +162,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   read, and it is not written. A row is named by its rowid (`urls:1234`). An empty collection is a table of no rows, its
   columns those the table types. `soro inspect` and `soro_inspectFile` say a database's tables and a start for each.
   *Books change*: a database was refused ("Soro does not read"); LiteDB 4 still is.
-- `[book]` **A text is a line `md` and the Markdown indented under it; a page, the Markdown under `page NAME`**
+- `[book]` **A text is a line `about` and the Markdown indented under it (what the book, or the table it is under, is about: the word says its part, not its form, DESIGN §11.362); a page, the Markdown under `page NAME`**
   (DESIGN §11.319). Every block of a book ends where the indent does, a text too: no fence. *Books change*: a text
   written between ```` ```md ```` and ```` ``` ```` is refused; `note` under a page is gone (all of a page is Markdown).
 - `[book]` **A claim of nothing before the first of those very rows is told however the row is written** (SR275, DESIGN

@@ -323,7 +323,7 @@ public class GridEditorTests
             - a, 3
           expect most = 3
 
-        md
+        about
           qty is not renamed in a text.
         """;
 

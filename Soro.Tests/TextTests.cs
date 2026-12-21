@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Soro.Tests;
 
-/// <summary>A book says what it is about in words: texts in Markdown under `md`, its own and its tables'; a page under `page NAME`.</summary>
+/// <summary>A book says what it is about in words: texts in Markdown under `about`, its own and its tables'; a page under `page NAME`.</summary>
 public class TextTests
 {
     const string Csv = "id,kind,amount\na,tool,300\nb,server,1200\n";
@@ -17,12 +17,12 @@ public class TextTests
     const string Book = """
         book "Costs"
 
-        md
+        about
           # Costs of the month
           What was *spent*. // not a comment here
 
         table items from data.csv
-          md
+          about
             One row a purchase.
 
             - `amount` is in 円
@@ -33,22 +33,22 @@ public class TextTests
         pivot byKind from items
           rows kind
           col total = sum(amount)
-          md
+          about
             Servers are **most** of it.
-          md
+          about
             A second text.
 
         view wide from byKind
-          md
+          about
             The same, sideways.
 
         chart bars from byKind
           kind bar
           y total
-          md
+          about
             As bars.
 
-        md
+        about
           Written last, the book's all the same.
         """;
 
@@ -80,18 +80,18 @@ public class TextTests
     }
 
     [Theory]
-    [InlineData("md\nvalue x = 1\n", "SR112", "`md` says nothing")]
+    [InlineData("about\nvalue x = 1\n", "SR112", "`about` says nothing")]
     [InlineData("page p\n", "SR112", "`page p` says nothing")]
-    [InlineData("table t from data.csv\n  md\n   text\n", "SR112", "is indented 3 spaces: a text is indented two spaces further than its `md` line (4 spaces)")]
-    [InlineData("value x = 1\n  md\n    text\n", "SR112", "the line above takes nothing under it")]
+    [InlineData("table t from data.csv\n  about\n   text\n", "SR112", "is indented 3 spaces: a text is indented two spaces further than its `about` line (4 spaces)")]
+    [InlineData("value x = 1\n  about\n    text\n", "SR112", "the line above takes nothing under it")]
     // (One way: a text of the book is at the margin. Indented under `book` it was the book's too, and a `colors` line put
     // between them made it a text under nothing.)
-    [InlineData("book \"Sales\"\n  md\n    text\n", "SR112", "a text of the book is written at the margin, not under `book`")]
+    [InlineData("book \"Sales\"\n  about\n    text\n", "SR112", "a text of the book is written at the margin, not under `book`")]
     // (A text named is a page: one word for a tab of text, as for a tab of rows.)
-    [InlineData("md 所見\n  text\n", "SR110", "a tab of text alone is a page: page 所見")]
-    [InlineData("table t from data.csv\n  md 所見\n    text\n", "SR110", "a page is written at the margin, page NAME")]
+    [InlineData("about 所見\n  text\n", "SR110", "a tab of text alone is a page: page 所見")]
+    [InlineData("table t from data.csv\n  about 所見\n    text\n", "SR110", "a page is written at the margin, page NAME")]
     // (A line of the text written two spaces short ends it: it is said as the line it is, and as one of the text.)
-    [InlineData("table t from data.csv\n  md\n    One row a purchase.\n  amount is in 円\n", "SR110", "If it is a line of the text above, indent it two spaces further")]
+    [InlineData("table t from data.csv\n  about\n    One row a purchase.\n  amount is in 円\n", "SR110", "If it is a line of the text above, indent it two spaces further")]
     public void A_text_that_is_not_written_so_is_said_with_how_it_is_written(string book, string code, string says)
     {
         var wb = Calc(book);
@@ -102,7 +102,7 @@ public class TextTests
     public void A_block_of_code_in_a_text_is_written_as_Markdown_writes_one()
     {
         // (With no fence around the text, a fence in it is Markdown's own: three backticks, no more.)
-        var wb = Calc("md\n  The query:\n\n  ```sql\n  select 1\n  ```\n\n  and on.\n");
+        var wb = Calc("about\n  The query:\n\n  ```sql\n  select 1\n  ```\n\n  and on.\n");
         Assert.Equal("", string.Join("\n", wb.Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message)));
         Assert.Equal("The query:\n\n```sql\nselect 1\n```\n\nand on.", wb.Decl.Texts.Single().Text);
     }
@@ -163,7 +163,7 @@ public class TextTests
         // More rows than a text shows: the first of them, and how many more there are.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "data.csv"), "id,n\n" + string.Concat(Enumerable.Range(0, 50).Select(i => $"r{i},{i}\n")));
-        var many = new Workbook("table rows from data.csv\nmd\n  {{ rows where n >= 10 }}\n", dir);
+        var many = new Workbook("table rows from data.csv\nabout\n  {{ rows where n >= 10 }}\n", dir);
         var quoted = many.Embed(many.Decl.Texts.Single().Text);
         Assert.Equal(Workbook.MaxQuotedRows, quoted.Split('\n').Count(l => l.StartsWith("| r")));
         Assert.EndsWith("*… 20 more rows of 40*", quoted);
@@ -236,7 +236,7 @@ public class TextTests
         // Quoting nothing, each line is its own.
         Assert.Equal(("# Plain\ntext", (int[]?)null), wb.Embedded("# Plain\ntext"));
         // The preview is given them with the text shown, and only then.
-        var model = BookModel.Build(Calc("table items from data.csv\nmd\n  There are {{ count(items.id) }}.\nmd\n  Plain.\n"));
+        var model = BookModel.Build(Calc("table items from data.csv\nabout\n  There are {{ count(items.id) }}.\nabout\n  Plain.\n"));
         Assert.Equal([0], model.Texts![0].ShownLines);
         Assert.Null(model.Texts[1].ShownLines);
     }
@@ -256,7 +256,7 @@ public class TextTests
     public void A_text_opened_with_more_backticks_holds_fences_of_its_own()
     {
         // Opened with four, closed with four: a line of three inside is the Markdown's own fence (a score of Lily#, a query).
-        var wb = Calc("md\n  The tune:\n\n  ```lily#\n  score { c'4 }\n  ```\n\n  and on.\n\ntable items from data.csv\n  md\n    ```sql\n    select 1\n    ```\n  key id\n");
+        var wb = Calc("about\n  The tune:\n\n  ```lily#\n  score { c'4 }\n  ```\n\n  and on.\n\ntable items from data.csv\n  about\n    ```sql\n    select 1\n    ```\n  key id\n");
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
         Assert.Equal("The tune:\n\n```lily#\nscore { c'4 }\n```\n\nand on.", wb.Decl.Texts.Single().Text);
         var items = wb.Decl.Tables.Single();

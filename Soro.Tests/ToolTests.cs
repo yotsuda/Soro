@@ -537,7 +537,7 @@ public class ToolTests
         var dir = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(dir, "docs"))) dir = Path.GetDirectoryName(dir)!;
         var lines = File.ReadAllLines(Path.Combine(dir, "docs", guide));
-        string[] heads = ["table", "pivot", "pair", "compare", "view", "chart", "fit", "value", "folder", "zone", "page", "md", "scenario", "test", "use", "solve", "holidays", "weekend", "book", "note", "times", "spans", "colors", "style", "//"];
+        string[] heads = ["table", "pivot", "pair", "compare", "view", "chart", "fit", "value", "folder", "zone", "page", "about", "scenario", "test", "use", "solve", "holidays", "weekend", "book", "note", "times", "spans", "colors", "style", "//"];
         var wrong = new List<string>();
         for (int i = 0; i < lines.Length; i++)
         {

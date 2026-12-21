@@ -2,7 +2,7 @@ namespace Soro.Tests;
 
 /// <summary>
 /// Every word that says something in words takes it in quotes (DESIGN.md §11.344): `book "…"`, `note "…"`, as `title
-/// "…"` did. Unquoted, the rest of the line was taken as it stood, and a line of a text under `md` written not deep
+/// "…"` did. Unquoted, the rest of the line was taken as it stood, and a line of a text under `about` written not deep
 /// enough, `note これは…`, was read as the table's note with nothing said.
 /// </summary>
 public class QuotedWordsTests
@@ -41,9 +41,9 @@ public class QuotedWordsTests
     [Fact]
     public void A_line_of_a_text_written_not_deep_enough_is_no_note()
     {
-        var wb = new Workbook("table items from items.csv\n  key id\n  md\n    単価の表。\n  note これは税抜きの単価\n", Dir());
+        var wb = new Workbook("table items from items.csv\n  key id\n  about\n    単価の表。\n  note これは税抜きの単価\n", Dir());
         var wrong = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Contains("write what it says in quotes: note \"これは税抜きの単価\". If it is a line of the text above, indent it two spaces further than its `md`", wrong.Message);
+        Assert.Contains("write what it says in quotes: note \"これは税抜きの単価\". If it is a line of the text above, indent it two spaces further than its `about`", wrong.Message);
         Assert.Null(wb.FindTable("items")?.Decl.Note);
     }
 }
