@@ -92,6 +92,32 @@ public class NinetyNinthTimeTests
         Assert.Contains("written in other files at the very time of '失敗'", asked);
     }
 
+    // `any(logs where … before this within 1s by 元)`, as the guide writes it, went over the rows of the file for each row
+    // that asked: 16,000 rows took 8 seconds. Found by the time over the whole table, and the rows of its file kept of
+    // those: the same answers as the condition says it with `元 = this.元`, of one column and of two, and of the rows of
+    // the same second.
+    [Fact]
+    public void By_a_column_with_a_time_is_found_by_the_time_and_the_same_answers()
+    {
+        var dir = TestDirs.New();
+        string[] said = ["X: check", "Y: done", "V: fail", "X: hresult = 0", "W: other"];
+        for (int f = 0; f < 3; f++)
+            File.WriteAllText(Path.Combine(dir, $"f{f}.log"), string.Concat(Enumerable.Range(0, 300).Select(i =>
+                $"{new DateTime(2027, 1, 1).AddSeconds(i / 4):yyyy-MM-dd HH:mm:ss.fff} {said[(i * 3 + f) % 5]}\n")));
+        var wb = new Workbook("table logs from \"*.log\"\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss.fff} {発信}: {内容}\"\n  col 元 = file()\n"
+            + "  col a1 = any(logs where 発信 = \"X\" before this within 1s by 元)\n"
+            + "  col a2 = any(logs where 発信 = \"X\" and 元 = this.元 before this within 1s)\n"
+            + "  col b1 = count(logs where 発信 = \"Y\" after this within 2s by 元, 発信)\n"
+            + "  col b2 = count(logs where 発信 = \"Y\" and 元 = this.元 and 発信 = this.発信 after this within 2s)\n"
+            + "  col c1 = count(logs where 内容 has \"o\" after this.時刻 within 1s by 元)\n"
+            + "  col c2 = count(logs where 内容 has \"o\" and 元 = this.元 after this.時刻 within 1s)\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        foreach (var (one, other) in new[] { ("a1", "a2"), ("b1", "b2"), ("c1", "c2") })
+            Assert.Equal("0", Answer(wb, $"count(logs where {one} != {other})"));
+        Assert.NotEqual("0", Answer(wb, "count(logs where a1)"));
+        Assert.NotEqual("0", Answer(wb, "sum(logs.b1)"));
+    }
+
     // r99: `only((実行 where 種類 = "StandaloneUpdate").コピー失敗)` and `only(実行.コピー失敗 where …)` both read, and which to
     // write was left in doubt.
     [Fact]

@@ -5498,7 +5498,7 @@ public sealed partial class Workbook
             // seconds. A plain column alone is kept below, as a whole column. DESIGN.md §11.173.)
             bool together = here.Length > 0 ? rows.Count > FewRows : among != null || rows.Count > FewRows && (call.Where != null || direct == null);
             if (all && together && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
-            if (KeptWhere(call, ctx, source, ref rows) is { } told) return told;
+            if (!(among == null && KeptOfGroup(call, ctx, source, here, ref rows)) && KeptWhere(call, ctx, source, ref rows) is { } told) return told;
             ctx = AlongKept(call, ctx, source, ref rows);
         }
 
@@ -5526,6 +5526,43 @@ public sealed partial class Workbook
         }).Item1;
     }
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<PivotGroups, Tuple<IReadOnlyList<int>?>> _solid = new();
+
+    // Of `by K` with a condition the ways over the whole table tell (`any(logs where 発信 = "X" before this within 1s by
+    // 元)`): the rows they find, those of them whose K is this row's. `by` kept the rows of the group first, and none of
+    // those ways is of some rows of a table: each row that asked went over the rows of its group, a file of a log, the
+    // rows times the rows (16,000 rows took 8 seconds; DESIGN.md §11.363). Matched as the index of the groups matches
+    // them (GroupKey). False: not told so, and the rows of the group are asked as ever: no such way, a row where the
+    // condition or a cell of K fails, or more rows found than the group has.
+    bool KeptOfGroup(CallExpr call, Ctx ctx, TableData source, Value[] here, ref IReadOnlyList<int> group)
+    {
+        if (here.Length == 0 || call.Where == null || WrongMoment(call.Where, ctx.Quiet(), source) != null) return false;
+        var found = KeptInTime(call.Where, ctx, source) ?? KeptByAsker(call.Where, ctx, source);
+        if (found == null)
+        {
+            found = KeptInTime(call.Where, ctx, source, true, out var nearWrong);
+            if (nearWrong != null) return false;
+        }
+        if (found == null || found.Count > group.Count || FailedBefore(call.Where, ctx, source) != null) return false;
+        var columns = call.By.Select(name => source.Find(name)!).ToArray();
+        var wanted = GroupKey(here);
+        var same = new SameValues();
+        var kept = new List<int>();
+        foreach (int r in found)
+        {
+            var key = new Value[columns.Length];
+            for (int b = 0; b < key.Length; b++) if ((key[b] = Read(source, r, columns[b])) is ErrorValue) return false;
+            // (Of one column, as MatchedOn holds them, `=`; what cannot be held so is the mistake the rows of the group say.
+            // Of several, as the index of them, IndexOfGroups.)
+            if (key.Length == 1)
+            {
+                if (Equal(key[0], here[0]) is not { } eq) return false;
+                if (eq) kept.Add(r);
+            }
+            else if (same.Equals(GroupKey(key), wanted)) kept.Add(r);
+        }
+        group = kept;
+        return true;
+    }
 
     // The rows whose `by` columns hold what this row's do (`here`). An error: what was wrong.
     Value? MatchedBy(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, out Value[] here)

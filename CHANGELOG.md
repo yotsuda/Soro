@@ -31,6 +31,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   how many). `before this within 1s` is "just before", the line of the same millisecond above it too; `after 印.時刻`
   is after the time, in every file alike. **Answers change**: counts `after` and `before` a line of a log take the
   lines of its second written after it (before it) in its file.
+- `[speed]` **`by` with a time within an aggregate** (DESIGN §11.363): `any(logs where … before this within 1s by 元)`
+  went over the rows of the file for each row that asked (16,000 rows: 15 seconds); it is found by the time and then
+  the file (0.13 seconds).
 - `[grammar]` **Within an aggregate the condition follows the column** (DESIGN §11.363): `min((T where C).COLUMN)` is
   refused with `min(T.COLUMN where C)`. `around (T where C).COLUMN` stays.
 - `[page]` **A claim that fails says how many beside the sentence** (DESIGN §11.363): `✗ (5 rows)`, `✗ (3)`; what it
