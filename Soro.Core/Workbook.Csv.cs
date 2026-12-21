@@ -655,10 +655,17 @@ public sealed partial class Workbook
             // A column of a large file that the book does not speak of is left aside: not read whole, not checked
             // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
             // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
-            // (One a question named is spoken of as well: see Wider.)
-            if (t.Outlined && !Text.Contains(rows.Header[k], StringComparison.Ordinal) && _spoken?.Contains(rows.Header[k]) != true) t.Aside.Add(k);
+            // (One a question named is spoken of as well: see Wider. And the books this one uses speak for it: `use
+            // "reading.soro"`, where the table and its `format` are, left a log's `{time:datetime}` aside as text in a
+            // case's book that named no column of it, and every time it read was none. Random edits, number 697;
+            // DESIGN.md §11.367.)
+            if (t.Outlined && !Spoken(rows.Header[k]) && _spoken?.Contains(rows.Header[k]) != true) t.Aside.Add(k);
         }
     }
+
+    // Whether the book, or a book it uses, says the name (be it part of another word).
+    bool Spoken(string name) =>
+        Text.Contains(name, StringComparison.Ordinal) || _tree.Used.Values.Any(u => u.Text.Contains(name, StringComparison.Ordinal));
 
     // A table whose files are none: of no rows, with the columns its own lines name, which is all that is known of them
     // without a file: those a `format` or a `pattern` reads (and `rest`), those of `names`, and each column written

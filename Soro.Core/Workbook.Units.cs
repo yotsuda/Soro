@@ -232,7 +232,7 @@ internal sealed record KindKey(string Table, object What)
 internal sealed class FactKey
 {
     public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
-        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar";
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times";
 
     public FactKey(string kind, string of, string said)
     {
@@ -489,6 +489,7 @@ public sealed partial class Workbook
         FactKey.Tables => string.Join('\u001f', _tables.Keys) == fact.Said,
         FactKey.Values => string.Join('\u001f', _values.Keys) == fact.Said,
         FactKey.Calendar => CalendarSaid() == fact.Said,
+        FactKey.Times => _keyed.TryGetValue(fact.Of, out var t) && TimesSaid(t) == fact.Said,
         _ => false,
     };
 
@@ -531,7 +532,38 @@ public sealed partial class Workbook
             making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
     }
 
-    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new();
+    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new();
+
+    // What the column of times of a table is chosen by (TimeColumnFound): the column it is put in order by, the one a
+    // pair says, and its columns: of each, its name, whether it is left aside, and of a column of its files the type, of
+    // another its formula. No cell is read: a unit that asked for the column is made again when one of these changes.
+    // (Of a large file, a column of times the book does not name is left aside as text: no column of times. Named in the
+    // next version, or by a question that widens the book (Wider), it is one, and `around last(app)` of a table made
+    // from it was taken from the version before: "no column of times", where the book opened anew told the rows.
+    // Random edits, number 697; DESIGN.md §11.367.)
+    // (Once a table, of this version: asked by every unit that asks for its column of times.)
+    string TimesSaid(TableData t) => _timesSaid.GetValue(t, TimesSaidNow);
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, string> _timesSaid = new();
+
+    string TimesSaidNow(TableData t)
+    {
+        var parts = new List<string> { t.Decl.Sort is [var (first, _), ..] ? first : "", t.Decl.PairStart?.Name ?? t.Decl.PairTime ?? "" };
+        foreach (var c in t.Columns)
+        {
+            if (c.Kind == ColumnKind.Data && c.Type.Kind == TypeKind.Infer && c.Raw != null) c.Type = InferType(c.Raw);
+            parts.Add(c.Raw is FieldColumn ? $"{c.Name}:{c.Type.Kind}:{(IsAside(t, c) ? "aside" : "")}" : $"{c.Name}={c.Decl?.Formula?.Text}");
+        }
+        return string.Join('\u001f', parts);
+    }
+
+    // That the unit being made asked for the column of times of a table: noted once a unit (TimesSaid).
+    void NoteTimes(TableData t)
+    {
+        if (t_unit is not { } making || !ReferenceEquals(t_book, this) || KnownTable(t) is not { Key: { } key } known || making.Found(TimesScope, key)) return;
+        making.Find(TimesScope, key);
+        making.Read(Fact(FactKey.Times, key, TimesSaid(known)), false);
+    }
 
     // A name looked for among the tables of the book, or its values: found or not, noted to the unit being made. (Found,
     // too: what says only that a name is a table's, and reads none of its rows, is made again when the table is gone.)

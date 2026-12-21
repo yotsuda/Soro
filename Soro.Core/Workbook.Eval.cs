@@ -4750,6 +4750,7 @@ public sealed partial class Workbook
     // said its formulas were too deep. DESIGN.md §11.174.)
     Column? TimeOf(TableData t)
     {
+        NoteTimes(t);
         if (_timeOf.TryGetValue(t, out var known)) return known.Item1;
         var finding = t_findingTime ??= new(ReferenceEqualityComparer.Instance);
         if (!finding.Add(t)) { t_foundMeanwhile++; return null; }
