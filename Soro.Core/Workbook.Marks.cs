@@ -62,18 +62,47 @@ public sealed partial class Workbook
     {
         if (Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula.Text is not { } formula || FindTable(row.Table) is not { } t) return null;
         if (RowPlace(t, row.Row) is not var (file, _)) return null;
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(formula, @"\b(?<w>after|before|around)\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)\b(?!\s*[.(\[])"))
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(formula, @"\b(?<w>after|before|around)\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)"))
         {
-            string other = m.Groups["n"].Value;
-            if (other == name || valueOf(other) is not RowValue theirs || FindTable(theirs.Table) is not { } ot || RowPlace(ot, theirs.Row) is not var (theirFile, _)) continue;
+            // (The row it is after: a mark by its name, or a formula of one row, `after last(DL失敗)`. Of the formula, the
+            // note was not said, and the first such line of any file was taken for the recovery of a failure in another.
+            // Soro-Lab r97, DESIGN.md §11.360.)
+            string other = Anchor(formula, m.Groups["n"].Index);
+            bool named = other == m.Groups["n"].Value;
+            if (other == name || named && formula.AsSpan(m.Groups["n"].Index + other.Length).TrimStart() is [ '.' or '(' or '[', ..]) continue;
+            if ((named ? valueOf(other) : Evaluate(other)) is not RowValue theirs || FindTable(theirs.Table) is not { } ot || RowPlace(ot, theirs.Row) is not var (theirFile, _)) continue;
             if (string.Equals(file, theirFile, StringComparison.OrdinalIgnoreCase)) continue;
             if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){System.Text.RegularExpressions.Regex.Escape(other)}\s*\.")) continue;
-            string how = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name is { } ofFile
-                ? $"and {ofFile} = {other}.{ofFile}"
-                : $"and 元 = {other}.元, with `col 元 = file()` under '{t.Name}'";
-            return $"of another file than {other}, {Path.GetFileName(theirFile)}, which it is {m.Groups["w"].Value}: found among the rows of every file. Of the same file, {how} in its condition";
+            string? ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name;
+            string col = ofFile ?? "元", made = ofFile == null ? $", with `col 元 = file()` under '{t.Name}'" : "";
+            // (Of a formula of a row, a name for it: the row is said twice in the condition, and SR287 would ask for one.)
+            string how = named
+                ? $"and {col} = {other}.{col}{made} in its condition"
+                : $"a mark for that row, `mark 最後 = {other}`, and `and {col} = 最後.{col} after 最後` in the condition{made}";
+            return $"of another file than {other}, {Path.GetFileName(theirFile)}, which it is {m.Groups["w"].Value}: found among the rows of every file. Of the same file, {how}";
         }
         return null;
+    }
+
+    // What follows `after` at a place in a formula: a name, with what is in the brackets after it (`last(DL失敗)`,
+    // `logs["a.log:3"]`) and any `[…]` after those.
+    static string Anchor(string formula, int at)
+    {
+        int i = at;
+        while (i < formula.Length && (char.IsLetterOrDigit(formula[i]) || formula[i] == '_')) i++;
+        while (i < formula.Length && formula[i] is '(' or '[')
+        {
+            int depth = 0;
+            char quoted = '\0';
+            for (; i < formula.Length; i++)
+            {
+                char ch = formula[i];
+                if (Lexer.Step(ref quoted, ch)) continue;
+                if (ch is '(' or '[') depth++;
+                else if (ch is ')' or ']' && --depth == 0) { i++; break; }
+            }
+        }
+        return formula[at..i];
     }
 
     /// <summary>The `mark` lines under a table (a table looked at: under the table it is of).</summary>

@@ -252,7 +252,7 @@ table 全体 from designer, agent, auth, 実行
 | the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗` (to a row of a pair, until it was over; until it began, `to last(稼働).開始`); so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
-| the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none); how many times it changed, `count(agent where changed(版))` (not `count(版別) - 1`) |
+| the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none); how many times it changed, `count(agent where changed(版 by 発信))` (not `count(版別) - 1`; without `by`, two writers that each say their own version, one after the other, change it at every turn) |
 | how many times something happened, its rows close in time as one (8 rows of failure within a minute: once) | `countDistinct(runs(失敗.時刻 gap usual))` (the runs of 失敗's rows) |
 | where each group begins, in a pivot | `col 場所 = first(at)`, `col 最初 = min(時刻)` (`min(at)` is refused: a place is a text, `…:1000` before `…:991`) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
@@ -345,7 +345,8 @@ within 30s`, `… before 10s after 3min`). Beside them:
 | how many of each source about a moment | `全体 show count() by 元 around 2026-11-13 10:55:37 before 2s after 5min` |
 | a span of time with a condition | `全体 where 内容 has "Connect" around 2026-11-25 19:01 after 7d` |
 
-`where` comes before `around` and `marked`: it narrows the table looked in. Of several moments or
+`where` and `around` (or `marked`) both say which rows, in either order: `全体 around 落ち within 30s
+where 重さ >= "Error"` is the same question. `sort` and `top` are not read there. Of several moments or
 marks, the rows of each come under it. By time, not by rows, where a log of many lines a second
 stands beside one of a few a day.
 
@@ -765,7 +766,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A gap between a writer's runs was named "stopped for"**, of a writer that writes only when it
   cannot connect: for a day and nine hours it had been connected, and had nothing to say.
 - **Updates were counted by the line announcing one**, and said 8: the version changed 9 times, the
-  first one's line in a removed log. By the state: `count(logs where changed(版))`.
+  first one's line in a removed log. By the state: `count(logs where changed(版 by 発信))`.
 
 
 ## Measurements: a line through them, and what it gives

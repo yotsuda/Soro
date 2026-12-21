@@ -26,9 +26,20 @@ public sealed partial class Workbook
     {
         text = text.Trim();
         if (TopLevel(text, " around ") is not (>= 0 and var at) || RowParts(text[..at]) is not var (table, show, where)) return null;
-        return AroundSaid.Match(text[(at + 8)..]) is { Success: true } m ? (table, show, where, m.Groups[1].Value, m.Groups[2].Value)
+        if (AroundSaid.Match(text[(at + 8)..]) is not { Success: true } m)
             // (No length of time after the moments: said with how it is written, not as a word that cannot be read.)
-            : (table, show, where, text[(at + 8)..].Trim(), "");
+            return (table, show, where, text[(at + 8)..].Trim(), "");
+        // (A `where` after the window chooses rows as one before `around` does, and is read so: `around` and `where` both
+        // say which rows, and either order means one thing. It was refused, "`where` comes before `around`". Soro-Lab r97,
+        // DESIGN.md §11.360.)
+        string window = m.Groups[2].Value;
+        if (TopLevel(window, " where ") is >= 0 and var after)
+        {
+            string more = window[(after + 7)..].Trim();
+            window = window[..after].Trim();
+            where = where == null ? more : $"({where}) and ({more})";
+        }
+        return (table, show, where, m.Groups[1].Value, window);
     }
     static readonly Regex AroundSaid = new(@"^(.+?)\s+((?:within|before|after)\s+.+)$", RegexOptions.CultureInvariant);
 
@@ -38,6 +49,13 @@ public sealed partial class Workbook
         text = text.Trim();
         if (TopLevel(text + " ", " marked ") is not (>= 0 and var at) || RowParts(text[..at]) is not var (table, show, where)) return null;
         string tail = text[Math.Min(text.Length, at + 8)..].Trim();
+        // (A `where` after it, as after `around`: either order. DESIGN.md §11.360.)
+        if (TopLevel(" " + tail, " where ") is >= 0 and var after)
+        {
+            string more = (" " + tail)[(after + 7)..].Trim();
+            tail = (" " + tail)[..after].Trim();
+            where = where == null ? more : $"({where}) and ({more})";
+        }
         if (tail.Length == 0) return (table, show, where, 0, null);
         if (tail.All(char.IsAsciiDigit) && int.TryParse(tail, out int rows)) return (table, show, where, rows, null);
         return Regex.IsMatch(tail, @"^(?:within|before|after)\s+.+$") ? (table, show, where, 0, tail) : null;
@@ -394,9 +412,74 @@ public sealed partial class Workbook
     static readonly Regex DottedLines = new(@"^\S+\s+at\s+"".+?:\d+""\s+lines\s+(\d+)\s*\.\.\s*(\d+)$", RegexOptions.CultureInvariant);
     static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+""([^""]+?):(\d+)""(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s+to\s+(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
 
+    // A sentence of a page that counts rows of a table under a condition and quotes one row of that table picked
+    // without it, the row not one of those counted: "{{ count(X where C) }} 行は … の直後に出ていて（例：{{ first(X).at }}）"
+    // gave as the example a row that was not after it. What it says, and the row of the condition; null of anything
+    // else. A row picked on purpose without the condition is named (`mark 最初 = first(X)`): a name is not looked at.
+    // SR300. Soro-Lab r97, DESIGN.md §11.360.
+    string? ExampleOutside(string sentence)
+    {
+        var quotes = Regex.Matches(sentence, @"\{\{(.*?)\}\}").Select(q => q.Groups[1].Value.Trim()).Where(q => !q.StartsWith("check", StringComparison.Ordinal)).ToList();
+        if (quotes.Count < 2) return null;
+        static IEnumerable<CallExpr> Calls(Expr? e) => e switch
+        {
+            CallExpr c => new[] { c }.Concat(c.Args.SelectMany(Calls)).Concat(Calls(c.Arg)).Concat(Calls(c.Where)),
+            BinaryExpr b => Calls(b.Left).Concat(Calls(b.Right)),
+            UnaryExpr u => Calls(u.Operand),
+            MemberExpr m => Calls(m.Of),
+            _ => [],
+        };
+        static string? TableOf(CallExpr c) => c.Arg is PathExpr { Segs: [NameSeg { Name: var n }, ..] } ? n : null;
+        static string Bare(string s) => Regex.Replace(s, @"\s+", "");
+        var counted = new List<(string Table, string Condition)>();
+        var picked = new List<(string Table, string Said, string Condition)>();
+        foreach (var q in quotes)
+        {
+            Formula f;
+            try { f = ExprParser.Parse(Regex.Replace(q, @"\s+show\b.*$", "")); }
+            catch (SyntaxException) { continue; }
+            foreach (var c in Calls(f.Root))
+            {
+                if (!c.IsAggregate || TableOf(c) is not { } table || FindTable(table) == null) continue;
+                if (c.Name is "count" or "sum" or "avg" or "countDistinct" or "min" or "max" or "median")
+                {
+                    // (A condition that picks by another row, `元 = first(取得失敗).元`, says of which group, not of what
+                    // kind: "from {{ first(X).時刻 }} to {{ last(X).時刻 }}, {{ count(X where 元 = first(X).元) }} times in
+                    // each" is of all of them. r95.)
+                    if (c.Where != null && c.By.Count == 0 && !Calls(c.Where).Any(x => x.IsAggregate)) counted.Add((table, f.Slice(c.Where).Trim()));
+                }
+                else if (c.Name is "first" or "last" && c.By.Count == 0 && !f.Slice(c).Contains("this.", StringComparison.Ordinal))
+                    picked.Add((table, f.Slice(c).Trim(), c.Where == null ? "" : f.Slice(c.Where)));
+            }
+        }
+        foreach (var (table, said, its) in picked)
+            foreach (var (of, condition) in counted)
+            {
+                if (of != table || Bare(its).Contains(Bare(condition), StringComparison.Ordinal)) continue;
+                if (Evaluate(said) is not RowValue row || row.Table != table || FindTable(table) is not { } t) continue;
+                if (Kept(t, condition, [row.Row], out _) is not [])
+                    continue;
+                string also = condition.Contains(" or ", StringComparison.Ordinal) ? $"({condition})" : condition;
+                string inside = its.Length == 0 ? $"{said[..^1]} where {condition})" : $"{said[..^1]} and {also})";
+                return $"the sentence counts the rows of '{table}' where {condition} and quotes `{said}`, a row that is not one of them ({PlaceName(t, row.Row) ?? RowLabel(t, row.Row)}). Of those counted: `{inside}`; if this row is meant, a mark for it (`mark 最初 = {said}`) says so by its name";
+            }
+        return null;
+    }
+
     static string? MixedIn(string text)
     {
-        foreach (var said in new[] { text }.Concat(Regex.Matches(text, @"\bwhere\s+(.+?)(?=\s+(?:by|sort|top|show|across|cell)\s|$)").Select(m => m.Groups[1].Value)))
+        // (The condition after each `where` at the top, up to the next word of the question there: one cut at a `by` in
+        // brackets, `where A or prev(内容 by 元) has "…" and B`, could not be read, and nothing was said. Soro-Lab r97,
+        // DESIGN.md §11.360.)
+        var conditions = new List<string>();
+        for (int at = 0; (at = TopLevel(text, " where ", at)) >= 0; at += 7)
+        {
+            int end = text.Length;
+            foreach (var word in new[] { " by ", " sort ", " top ", " show ", " across ", " cell ", " around ", " having ", " marked", " where " })
+                if (TopLevel(text + " ", word, at + 7) is >= 0 and var stop && stop < end) end = stop;
+            conditions.Add(text[(at + 7)..end]);
+        }
+        foreach (var said in new[] { text }.Concat(conditions))
         {
             try { if (MixedLogic(ExprParser.Parse(said)) is { } read) return read; }
             catch (SyntaxException) { }
@@ -576,6 +659,13 @@ public sealed partial class Workbook
         if (WhereAfter(windowSaid) is { } where)
         {
             said = $"`where` comes before `around`, as it narrows the table looked in: {t.Name} where {where} around {momentsSaid.Trim()} {windowSaid[..windowSaid.IndexOf(" where ", StringComparison.Ordinal)].Trim()}";
+            return null;
+        }
+        // (`… around X within 0s top 1` was "cannot read the length: unexpected 'top'", which said nothing of what to
+        // write. Soro-Lab r97, DESIGN.md §11.360.)
+        if (Regex.Match(windowSaid, @"\s(top|sort)\b") is { Success: true } order && TopLevel(windowSaid, order.Value) >= 0)
+        {
+            said = $"`{order.Groups[1].Value}` is not read after `around`: the rows about the moments are given in their order, all of them (`rows` says how many are shown). The rows of a condition in an order: {t.Name} where … sort … top N; one row by where it is written: {t.Name}[\"FILE:LINE\"]";
             return null;
         }
         Formula around;
@@ -884,9 +974,7 @@ public sealed partial class Workbook
             if (windowAsked != null)
             {
                 if (Window(windowAsked) is not { } windowSaid)
-                    return No(WhereAfter(windowAsked) is { } where
-                        ? $"`where` comes before `marked`, as it narrows the table looked in: {marking.Name} where {where} marked {windowAsked[..windowAsked.IndexOf(" where ", StringComparison.Ordinal)].Trim()}"
-                        : $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s");
+                    return No($"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s");
                 window = windowSaid;
                 if ((time = TimeColumn(marking)) == null) return No($"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each");
                 AllCellsOf(marking, time);
@@ -1948,7 +2036,11 @@ public sealed partial class Workbook
                         for (int s = 0; s < sentences.Count; s++)
                         {
                             string sentence = sentences[s].Said;
-                            if (!sentence.Contains("{{", StringComparison.Ordinal) || Regex.IsMatch(sentence, @"\{\{\s*check\b") || NotSure().IsMatch(sentence)) continue;
+                            if (ExampleOutside(sentence) is { } outside)
+                                lock (_said) _said.Add((text.At, 1 + sentences[s].Line, new Diagnostic("SR300", Severity.Info, $"The page '{page.Name}' (line {LineOf(text.At) + 1 + sentences[s].Line}): {outside}", 0)));
+                            // (`{{ only(…) }}` is a claim as it is quoted: the one value of all, or no answer. "すべて同じ日
+                            // {{ only(DL失敗.時刻.date) }}" was said to hold no claim. Soro-Lab r97, DESIGN.md §11.360.)
+                            if (!sentence.Contains("{{", StringComparison.Ordinal) || Regex.IsMatch(sentence, @"\{\{\s*(?:check\b|only\s*\()") || NotSure().IsMatch(sentence)) continue;
                             if (s + 1 < sentences.Count && Regex.IsMatch(sentences[s + 1].Said, @"^\{\{\s*check\b[^{}]*\}\}\s*[。.！!]?$")) continue;
                             if (EveryOneSaid().Match(Regex.Replace(sentence, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", "\u0001")) is { Success: true } word)
                                 everyOne.Add((text, sentences[s].Line, word.Value));
@@ -2634,7 +2726,11 @@ public sealed partial class Workbook
                     }
                     return Failed($"error {wrong.Code}: {wrong.Message}");
                 }
-                if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME \"LABEL\" EXPRESSION`)");
+                // (`only(…)` is a claim already, quoted as it is: the one value, or no answer and a warning. "すべて同じ日
+        // {{ check only(…) }}" was told only that a date is no claim. Soro-Lab r97, DESIGN.md §11.360.)
+        if (came is not BoolValue && Regex.IsMatch(claimed, @"^\s*only\s*\(") && Balanced(claimed.Trim()) && claimed.Trim().EndsWith(')'))
+            return Failed($"`{claimed}` is a claim as it is quoted, {{{{ {claimed.Trim()} }}}}: its one value, or no answer and the values it has (SR307). `check` is of what comes to true or false");
+        if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME \"LABEL\" EXPRESSION`)");
                 holds = so;
                 // (What it came to, where it does not hold: `✗ (count(…) is 3)`. A ✗ alone said that a claim failed,
                 // and not by how much. DESIGN.md §11.158.)
@@ -3005,7 +3101,15 @@ public sealed partial class Workbook
         if (TopLevel(text, " around ") is >= 0 and var at)
         {
             string said = at > by ? text[(at + 8)..] : text[(at + 8)..by];
-            text = at > by ? text[..at] : text[..at] + text[by..];
+            // (A `where` after the window, before the keys: of the rows, as one before `around`. DESIGN.md §11.360.)
+            string head0 = text[..at];
+            if (at < by && TopLevel(" " + said, " where ") is >= 0 and var past)
+            {
+                string more = (" " + said)[(past + 7)..].Trim();
+                said = (" " + said)[..past];
+                head0 = TopLevel(head0, " where ") is >= 0 and var w ? $"{head0[..(w + 7)]}({head0[(w + 7)..].Trim()}) and ({more})" : $"{head0} where {more}";
+            }
+            text = at > by ? head0 : head0 + text[by..];
             by = TopLevel(text, " by ");
             if (AroundSaid.Match(said.Trim()) is { Success: true } m) around = (m.Groups[1].Value, m.Groups[2].Value);
             else unread = $"after `around`, the moments and {WindowHow}: … around 2026-11-12 14:53:22 within 30s by …";

@@ -942,9 +942,10 @@ public class LogReadingTests
         var narrowed = wb.Query("h where 重さ = \"Information\" around 2026-12-02 15:08:30 after 30s");
         Assert.Contains("h where 重さ = \"Information\": 2 rows after 30s of 1 moments", narrowed);
         Assert.DoesNotContain("OpenProject", narrowed);
-        Assert.Contains("`where` comes before `around`", wb.Query("h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
+        // (`where` after the window: the same question, either order. DESIGN.md §11.360.)
+        Assert.Equal(narrowed, wb.Query("h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
         Assert.Contains("(2 rows", wb.Query("h where 重さ != \"Error\" marked before 30s"));
-        Assert.Contains("`where` comes before `marked`", wb.Query("h marked before 30s where 重さ != \"Error\""));
+        Assert.Equal(wb.Query("h where 重さ != \"Error\" marked before 30s"), wb.Query("h marked before 30s where 重さ != \"Error\""));
         Assert.Contains("cannot", wb.Query("h where 重さ = = around 2026-12-02 15:08:30 after 30s"));
     }
 
@@ -955,8 +956,8 @@ public class LogReadingTests
         var path = Path.Combine(dir, "b.soro");
         Assert.True(BookWriter.Propose(path, HelmBook, null).Written);
         Assert.Contains("2 rows after 30s", Soro.Mcp.BookTools.Query(path, "h where 重さ = \"Information\" around 2026-12-02 15:08:30 after 30s"));
-        Assert.Contains("`where` comes before `around`", Soro.Mcp.BookTools.Query(path, "h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
-        Assert.Contains("`where` comes before `marked`", Soro.Mcp.BookTools.Query(path, "h marked within 2s where 重さ = \"Information\""));
+        Assert.Contains("2 rows after 30s", Soro.Mcp.BookTools.Query(path, "h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
+        Assert.Equal(Soro.Mcp.BookTools.Query(path, "h where 重さ = \"Information\" marked within 2s"), Soro.Mcp.BookTools.Query(path, "h marked within 2s where 重さ = \"Information\""));
     }
 
     [Fact]

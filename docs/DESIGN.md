@@ -12639,3 +12639,36 @@ Soro-Lab の `trials/r96_20261221`（OneDrive の setup ログ 45 本、16,196 �
 
 **確かめたこと**: `NinetySixthTimeTests` 3 件（問いの断りの文と 3 つの書き方の答え、subset に尋ねる、行の問い・尋ねる集計・`runs` の断り、`where` の無い問い、集計だけの問い、ピボットの SR110 と自分の `where`・subset の答え、横の鍵は断らない、`OnPath`）、`EightiethTimeTests` の期待値。r96 の本の写しと実物のログ（MCP の `soro-dev`）: `prev(logs.内容 by 元)` で BITS の後が 236 行、断りの文。`code.cmd` は cmd.exe の同じ引数で、フォルダの名前だけの呼び方が 9009、丸ごとのパスが通ることを見た。期待値を直したテスト 17 ファイル（ピボットの `where` の下の `runs` に `where` を書いたもの、注の文を断りの文にしたもの、`count()` を自前の `where` にしたもの）。全テストとランダム編集は HANDOFF。
 
+
+### 11.360 印の注を名前の無い行にも、例の行が数えた行でない（SR300）、`{{ only }}` は主張、`around` と `where` はどちらの順でも、問いの SR237（97 回目の試用、2026-12-21）
+
+Soro-Lab の `trials/r97_20261221`（OneDrive の setup ログ 45 本、16,196 行。以前の本を見ない回、`tasks:logs`・`tasks:logs2`）。利用者（46 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r97 は断り 0、問い 13（失敗 2: 句の順）、ページの check 2 つ ✓。**ページに誤りが 2 つ残ったまま ✓ で通った**（r97 が見直して気づいた）: どちらも「行を 1 つ指す式が、意図と別の行を指していた」。提案を r97 の本の写しと実物のログで試してから決めた。**足した語・消した語は無い**（`around`・`marked` の後ろに `where` を書けるようになった）。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1a `first(… after last(DL失敗) by 元)`（`after` の行と同じ値） | 語は足さない（6 回目。§11.339 の 3・§11.347 の 3・§11.356 の 1b・§11.357 の 3.1 のまま）。括弧の中の `by` は「尋ねる行と同じ値」で、印（尋ねる行が無い）だけ「`after` の行と同じ値」と読むと、列の式の `first(… after last(X) by 元)` では尋ねる行か X の行かが割れる |
+| 1b 足さないなら、別のファイルの行を拾ったと答えで言う | **入れた**: §11.357 の印の注は、`after` の後ろが印の名前のときだけだった。`after last(DL失敗)` のような行の式にも（下の 1） |
+| 2 同じ文で、数は `where C`、例の `first` は C なし | **入れた**: SR300（情報、下の 2） |
+| 3 `{{ only(…) }}` を SR298 の主張に、`{{ check only(…) }}` | **入れた**: SR298 は `{{ only(…) }}` のある文を主張のある文と見る。`check only(…)` は書き方を 2 つにしないので受けず、断りの文が「`only` はそのまま引用すれば主張」と言う（下の 3） |
+| 4 問いの句の順（`around` の後ろの `where`・`top`） | **`where` は受けた**（`around`・`marked` と `where` はどちらも「どの行か」で、どちらの順でも意味は 1 つ）。`top`・`sort` は `around` の問いに無い: 断りの文が書き方を言う（下の 4） |
+| 5 `level "!ERROR! ({コード:hex})" Error` | しない（7 回目。§11.340 の B・§11.358 の 1 のまま）。SR299 が勧める `find 内容 "! ({コード:hex})"` は r97 が書いた形そのもの |
+| 道具: overview の沈黙から束の間隔を除く | しない（§11.353 の 6・§11.356 のまま） |
+| 道具: `changed` に「交互に書く書き手は `by`」 | **入れた**: 手引き `tasks` の表の「how many times it changed」を `count(agent where changed(版 by 発信))` に、訳の 1 句。落とし穴の段の `changed(版)` も `by 発信` に |
+| 道具: 問いで SR237 が出ない | **前からの不具合を直した**（下の 5） |
+
+**1（名前の無い行の後の印）**: `mark 回復 = first(logs where DL結果 and hr = "0x00000000" after last(DL失敗))` は Install のログの失敗の後の、Update のログの行を拾い、答えは「mark 回復 = Update_…:991 of logs」とだけ言った。`Workbook.MarkOfAnotherFile` は `after`・`before`・`around` の後ろを名前に限っていた。いまは名前に続く括弧（`last(DL失敗)`、`logs["a.log:3"]`）まで取り（`Anchor`）、名前なら値、式なら `Evaluate` で行を得る。勧めは、式の行には印の名前（`mark 最後 = last(DL失敗)` と `and 元 = 最後.元 after 最後`: 式を 2 度書くと SR287 が名前を求める）。式の後ろに `.時刻` があるもの（時刻の後）と、式の行の列を読む条件（`元 = last(DL失敗).元`）は言わない。
+
+**2（SR300、情報）**: ページの 1 つの文が、表 X の行を条件 C で数え（`count`・`sum`・`avg`・`countDistinct`・`min`・`max`・`median`）、同じ X の行を `first`・`last` で C なしに引用し、その行が C に当たらないとき。r97 の「{{ count(BITS確認 where BITS直後) }} 行は … の直後に出ていて（例：{{ first(BITS確認).at }}）」の例 `:54` は直後の行でなかった。勧めは `first(BITS確認 where BITS直後)`、その行が意図なら印の名前（名前で引いた行は見ない: これが消す書き方）。
+- **言わないもの**: データで C に当たる行（形だけでは言わない）、文が違う、`by` つき、`this.` のある引用、**条件が別の行を選ぶ集計を含むもの**（`count(取得失敗 where 元 = first(取得失敗).元)` は「どの群か」で、同じ文の `last(取得失敗)` は全部のうちの端）。
+- 試用の本と見本 145 冊で、初めの形は 2 冊に出た: r93 の 17 行（r97 と同じ誤り、同じ `:54`）と r95 の 26 行（上の群の条件: 出すぎ）。群の条件を外した後は r93 の 1 件だけ。
+- 作り: `Workbook.Query.cs` の `ExampleOutside`（ページの文の見回り、SR298 と同じ文の切り方）。行が C に当たるかは問いの `Kept` で読む。
+
+**3（`only` は主張）**: 手引きは「`only` は引用が主張になる」と言う（値が 1 つでなければ答えず SR307）。SR298 はそれを見ず、r97 は「すべて同じ日 {{ only(…) }}」の「すべて」を消して文を弱めた。いまは `{{ only(…) }}` のある文は主張のある文。`{{ check only(…) }}` は「a claim comes to true or false, and … is a date」だった: いまは「`only(…)` is a claim as it is quoted, {{ only(…) }}: its one value, or no answer and the values it has (SR307)」。`check` に `only` を受けないのは、同じ主張の書き方が 2 つになるため。
+
+**4（`around`・`marked` と `where` の順）**: 問いはもう、`show` と `where`、`after`・`before`・`during` と `where` をどちらの順でも読む（§11.113・§11.170）。`around` だけが「`where` は前に」と断っていた（§11.106 の頃、`around 表.列 where …` の `where` がどちらに掛かるかが割れた）。窓（`within 30s`・`before 3min after 30s`）の後ろの `where` は割れない: 窓の後ろにある最上位の `where` を問いの条件に足す（両方あれば `(前) and (後)`）。`marked` の後ろも同じ。群の問いで `by` の前の `around … where …` も。`by` の後ろの `where` は今までどおり（群の条件と読みうる: §11.127）。`top`・`sort` は `around` の問いが読まない（時刻の順に全部、`rows` が見せる数）: 「cannot read the length: unexpected 'top'」の代わりに、読まないことと書き方（`TABLE where … sort … top N`、場所の行 `TABLE["FILE:LINE"]`）を言う。作り: `AroundParts`・`MarkedParts`・`GroupParts`、`About` の頭。
+
+**5（問いの SR237）**: 問いの答えは `and`・`or` の括弧なしを頭に言う（`MixedIn`）が、条件を切り出す正規表現が最初の ` by ` で止まり、`where A or prev(内容 by 元) has "…" and B` は `prev(内容` で切れて読めず、黙っていた。いまは最上位の ` where ` から、最上位の次の句（`by`・`sort`・`top`・`show`・`around`・`marked`・`having`…）まで。
+
+**答えが変わる本**: 無い。所見が増える: SR300。所見が減る: SR298（`only` の文）。問いが読めるものが増える（`around`・`marked` の後ろの `where`）。
+
+**確かめたこと**: `NinetySeventhTimeTests` 5 件（直す前の版で 5 件とも落ちた）。r97 の本の写しと実物のログ（CLI）: 印の注、SR300（`:54`）、`check only` の文、`around … where` と `within 0s top 1` の文、問いの SR237。試用の本と見本 145 冊の SR300（上）。全テストとランダム編集は HANDOFF。
