@@ -261,6 +261,32 @@ public sealed class ExprParser
         return BookParser.SortedBy + System.Text.RegularExpressions.Regex.Replace(_text[e.Start..e.End], @"\s+", " ").Trim();
     }
 
+    // A key of `by` within an aggregate or a window: a column's name, or a formula of the row, `count(logs where … by
+    // find(内容, "WebClient({})"))`, `prev(内容 by 元.lower())`. The rows kept are those whose formula comes to what the
+    // row that asks comes to by it. A formula is a column the book makes of it, `by: find(…)`, under the table the
+    // aggregate goes over and under the one whose row asks (BookParser.WorkedColumns), and is matched as a column is.
+    // It was "expected ')'": a question's `by` and a pivot's `rows` took a formula, and the same word here a name alone.
+    // Soro-Lab r93, DESIGN.md §11.356.
+    string KeyedBy(string of)
+    {
+        if (Cur.Kind != Tok.Name && !IsSym("(") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to match by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
+        if (Cur.Kind == Tok.Name && Reserved.Contains(Cur.Text)) throw Here($"expected what to match by, a column or a formula, but found '{Cur.Text}'");
+        var e = Deeper(Add);
+        if (e is PathExpr { Segs: [NameSeg one] }) return one.Name;
+        static bool SaysThis(Expr? x) => x switch
+        {
+            PathExpr { Segs: [NameSeg { Name: "this" }, ..] } => true,
+            MemberExpr m => SaysThis(m.Of),
+            UnaryExpr u => SaysThis(u.Operand),
+            BinaryExpr b => SaysThis(b.Left) || SaysThis(b.Right),
+            CallExpr c => SaysThis(c.Arg) || SaysThis(c.Where) || c.Args.Any(SaysThis),
+            _ => false,
+        };
+        if (SaysThis(e)) throw SyntaxException.At($"within {of}(…), `by` is read of the row that asks and of each row gone over alike: no `this.` there (by {_text[e.Start..e.End].Replace("this.", "")})", e.Start, e.End);
+        if (e is CallExpr { IsAggregate: true }) throw SyntaxException.At($"within {of}(…), `by` is a formula of each row, not an aggregate of them all", e.Start, e.End);
+        return BookParser.KeyedBy + System.Text.RegularExpressions.Regex.Replace(_text[e.Start..e.End], @"\s+", " ").Trim();
+    }
+
     string ExpectName()
     {
         if (Cur.Kind != Tok.Name || Reserved.Contains(Cur.Text)) throw Here($"expected a name but found '{Cur.Text}'");
@@ -774,10 +800,10 @@ public sealed class ExprParser
             if (IsWord("by"))
             {
                 _pos++;
-                by.Add(ExpectName());
+                by.Add(KeyedBy(name.Text));
                 // (A comma after the keys goes on with another key, but for the comma before what `all`, `largest` and
                 // `percentile` take last: there the name after it is not followed by a comma or the end of the keys.)
-                while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(ExpectName()); }
+                while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(KeyedBy(name.Text)); }
             }
             if (name.Text == "all")
             {
@@ -1073,8 +1099,8 @@ public sealed class ExprParser
         if (IsWord("by"))
         {
             _pos++;
-            by.Add(ExpectName());
-            while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+            by.Add(KeyedBy(name.Text));
+            while (IsSym(",")) { _pos++; by.Add(KeyedBy(name.Text)); }
         }
         int end = Cur.End;
         Expect(")");
@@ -1123,8 +1149,8 @@ public sealed class ExprParser
         if (IsWord("by"))
         {
             _pos++;
-            by.Add(ExpectName());
-            while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+            by.Add(KeyedBy(name.Text));
+            while (IsSym(",")) { _pos++; by.Add(KeyedBy("changed")); }
         }
         if (!IsSym(")")) throw new SyntaxException(how);
         int end = Cur.End;

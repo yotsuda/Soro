@@ -744,7 +744,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   row before (empty on the first), `next(x)` the row after (empty on the last). What lies between the two rows, `next(時刻) - 時刻`,
   `売上 / prev(売上) - 1`, is empty where there is no such row: no mistake, and not 0 (do not write `?? 時刻`:
   it adds a silence of 0 s). A sum says where it begins: `col 残高 = (prev(残高) ?? 0円) + 金額`.
-  `sort` takes a column or a formula of the row (`sort 時刻.date`), not `this`.
+  `sort` and `by` take a column or a formula of the row (`sort 時刻.date`), not `this`.
   With `where`, the rows that count, the row asking need not be one: `next(時刻 where 種別 = "RES" by
   スレッド)` is the time of the first answer after this line on its thread; `prev(x where …)` the last before; `cumsum(1 where …)` how
   many up to here. The clauses go `where`, `by`, `sort`, `last`; what else an aggregate takes comes last, after a

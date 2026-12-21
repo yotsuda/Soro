@@ -331,7 +331,7 @@ public sealed partial class Workbook
 
     /// <summary>What an aggregate is put in order by, as it is written: a column's name, or the formula (`sort: len(名前)` is `len(名前)`).</summary>
     internal static string? SortSaid(string? sort) =>
-        sort is { } s && s.StartsWith(BookParser.SortedBy, StringComparison.Ordinal) ? s[BookParser.SortedBy.Length..] : sort;
+        sort is { } s ? BookParser.Said(s) : sort;
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
     Column? TimeColumn(TableData t)
@@ -1808,6 +1808,18 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?<n>\d{1,2})\s?(?:つ|点|項目|種類)(?!目)|\b(?:following|these)\s+(?<n>\d{1,2})\b", RegexOptions.IgnoreCase)]
     private static partial Regex SoManyListed();
 
+    // A word by which a sentence speaks of every one of some rows: `いずれも`, `すべて`, `every`, `always`. A number typed is
+    // said (SR268), and such a sentence went by with no claim: "0xC025006E は 172 行、いずれも『No applicable update node
+    // found』と並んで出る". Not `全部で` (in all, a count) nor `all` alone (`all 45 files`, a count too). Soro-Lab r93,
+    // DESIGN.md §11.356. SR298.
+    [GeneratedRegex(@"いずれも|すべて|全て|どれも|毎回|必ず|常に|いつも|例外なく|\b(?:every|always|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EveryOneSaid();
+
+    // What says a sentence is not sure of it: a guess, what was not looked at. Such a sentence claims nothing to be held.
+    // Nor one that says most, not all: "ほとんどは毎回出る決まり文句" (r84, r87, r91 wrote it, and meant it so).
+    [GeneratedRegex(@"推測|推定|かもしれ|と思われ|確かめていない|確認していない|未確認|見ていない|らしい|ほとんど|大半|大部分|おおむね|\b(?:perhaps|probably|maybe|guess|not\s+(?:checked|looked)|most|mostly|almost|nearly)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NotSure();
+
     // A sentence that says there is none, and then quotes the count of a claim that it is nought: `1 回も出ていない
     // {{ check … = 0 show "回" }}` reads "1 回も出ていない 0 回 ✓".
     [GeneratedRegex(@"(?<said>(?:い?ない|無い|なし|無し|ません|ゼロ(?:件|回|行)?|\bnot one|\bnone|\bnever|\bno \p{L}+)[\p{P}\s]*)\{\{\s*check\b[^{}]*=\s*0\s+show\b[^{}]*\}\}", RegexOptions.IgnoreCase)]
@@ -1836,6 +1848,7 @@ public sealed partial class Workbook
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
             var measures = new List<(TextDecl Text, int Line, string[] Written)>();
+            var everyOne = new List<(TextDecl Text, int Line, string Word)>();
             // The lengths the page's own formulas are written with (`within 30s`, `長さ >= 10min`): the same length
             // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
             // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
@@ -1869,6 +1882,24 @@ public sealed partial class Workbook
                     {
                         var said = new Diagnostic("SR277", Severity.Info, $"The page '{page.Name}' says `{twice.Groups["said"].Value.Trim()}` and then the number of a claim that it is 0 (line {LineOf(text.At) + 1 + i}), which reads `… 0 ✓` after it: where the sentence itself says there is none, leave `show` out of the claim ({{{{ check … = 0 }}}} is the ✓ alone).", 0);
                         lock (_said) _said.Add((text.At, 1 + i, said));
+                    }
+                    // (A sentence of every one of some rows, quoting the data, in a paragraph with no claim: SR298. Not a
+                    // heading, nor a sentence that says it is a guess. Soro-Lab r93, DESIGN.md §11.356.)
+                    if (!lines[i].TrimStart().StartsWith('#') && lines[i].Contains("{{", StringComparison.Ordinal) && EveryOneSaid().IsMatch(lines[i]))
+                    {
+                        int top = i, bottom = i;
+                        while (top > 0 && lines[top - 1].Trim().Length > 0 && !lines[top - 1].TrimStart().StartsWith('#')) top--;
+                        while (bottom + 1 < lines.Length && lines[bottom + 1].Trim().Length > 0 && !lines[bottom + 1].TrimStart().StartsWith('#')) bottom++;
+                        bool claimed = false;
+                        for (int k = top; k <= bottom && !claimed; k++) claimed = Regex.IsMatch(lines[k], @"\{\{\s*check\b");
+                        if (!claimed)
+                            foreach (var sentence in Regex.Split(lines[i], @"(?<=[。！？])|(?<=[.!?])\s+"))
+                                if (sentence.Contains("{{", StringComparison.Ordinal) && !NotSure().IsMatch(sentence)
+                                    && EveryOneSaid().Match(Regex.Replace(sentence, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", "\u0001")) is { Success: true } word)
+                                {
+                                    everyOne.Add((text, i, word.Value));
+                                    break;
+                                }
                     }
                     // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
                     if (lines[i].Contains(" and ", StringComparison.Ordinal))
@@ -1912,6 +1943,14 @@ public sealed partial class Workbook
             // which a report to be handed in cannot have. Soro-Lab F0035.)
             static string Leave(string example, string sentence) =>
                 $" (A number that is none of the data, the {example} of \"{sentence}\": write it as a text quoted, {{{{ \"{example}\" }}}}, and it stands in the sentence as it is, and is not said.)";
+            if (everyOne.Count > 0)
+            {
+                var first = everyOne[0];
+                string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
+                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim in {(everyOne.Count == 1 ? "its paragraph" : "their paragraphs")} holds it: a number typed is said, and this goes by. "
+                    + "Put the claim after the sentence, {{ check all(TABLE where …, CONDITION) }} (of each file, all(TABLE where …, any(TABLE where … by 元))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
+                lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
+            }
             if (typed.Count > 0)
             {
                 int times = typed.Sum(t => t.Count);
@@ -2315,12 +2354,24 @@ public sealed partial class Workbook
     // together, and not told. Soro-Lab r64, DESIGN.md §11.298. SR287.
     void SayRowsAgain()
     {
-        var written = new Dictionary<string, List<(Statement At, int Inner)>>(StringComparer.Ordinal);
+        var written = new Dictionary<string, List<(Statement At, int Inner, int Formula)>>(StringComparer.Ordinal);
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
+        int formulas = 0;
         void Walk(Expr? e, Formula f, Action<string> found)
         {
             switch (e)
             {
+                // (A row an aggregate picks, `last(DL失敗 where 種類 = "Update")`, the same of every row that may read it (no
+                // `this.`, no `by`): written twice, as `… = last(X).元 after last(X)`, a copy changed alone picks another
+                // row and the mark is still ✓. Soro-Lab r93, DESIGN.md §11.356.)
+                case CallExpr { IsAggregate: true, IsWindow: false, By.Count: 0, Arg: PathExpr { Segs: [NameSeg { Name: var of }] } } c
+                        when c.Name is "first" or "last" or "largest" or "smallest" or "only" && _tables.ContainsKey(of) && !SaysThis(c)
+                            // (`first(svc)`, `last(失敗)` alone are the row's name already, as keys that are written values are.)
+                            && (c.Where != null || c.Args.Count > 0 || c.Sort != null):
+                    found(Regex.Replace(f.Slice(c), @"\s+", " ").Trim());
+                    foreach (var a in c.Args) Walk(a, f, found);
+                    Walk(c.Where, f, found);
+                    break;
                 case PathExpr { Segs: [NameSeg { Name: var table }, IndexSeg { Keys: var keys }, ..] } when _tables.ContainsKey(table)
                         && keys.Any(k => k is not (NumberLit or TextLit or DateLit or DateTimeLit or MonthLit or BoolLit)):
                     found($"{table}[{string.Join(", ", keys.Select(k => Regex.Replace(f.Slice(k), @"\s+", " ").Trim()))}]");
@@ -2336,15 +2387,20 @@ public sealed partial class Workbook
         void Add(string row, Statement at, int inner)
         {
             if (!written.TryGetValue(row, out var places)) written[row] = places = [];
-            places.Add((at, inner));
+            places.Add((at, inner, formulas));
         }
         foreach (var v in Decl.Values)
         {
-            // (A mark that is that very row is its name: `mark 嵐 = 大量行の日[…]`.)
-            if (v.OfMark && v.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg] }) Walk(v.Formula.Root, v.Formula, row => named.TryAdd(row, v.Name));
+            formulas++;
+            // (A mark that is that very row is its name: `mark 嵐 = 大量行の日[…]`, `mark 最初の失敗 = first(失敗)`.)
+            if (v.OfMark && v.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg] } or CallExpr { Name: "first" or "last" or "largest" or "smallest" or "only" })
+            {
+                bool whole = true;
+                Walk(v.Formula.Root, v.Formula, row => { if (whole) named.TryAdd(row, v.Name); else Add(row, v.At, 0); whole = false; });
+            }
             else Walk(v.Formula.Root, v.Formula, row => Add(row, v.At, 0));
         }
-        foreach (var c in Decl.Checks) Walk(c.Formula.Root, c.Formula, row => Add(row, c.At, 0));
+        foreach (var c in Decl.Checks) { formulas++; Walk(c.Formula.Root, c.Formula, row => Add(row, c.At, 0)); }
         foreach (var page in Decl.Pages)
             foreach (var text in page.Texts)
             {
@@ -2359,6 +2415,7 @@ public sealed partial class Workbook
                         Formula f;
                         try { f = ExprParser.Parse(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", "")); }
                         catch (SyntaxException) { continue; }
+                        formulas++;
                         Walk(f.Root, f, row => Add(row, text.At, 1 + i));
                     }
                 }
@@ -2367,13 +2424,19 @@ public sealed partial class Workbook
         foreach (var (row, places) in written.OrderBy(w => w.Value.Min(p => LineOf(p.At) + p.Inner)))
         {
             var at = places.Select(p => LineOf(p.At) + p.Inner).Distinct().Order().ToList();
-            if (places.Count < 2 || places.Count < 3 && at.Count < 2 || told++ >= 6) continue;
+            // (Once named, once more is a copy; twice in one formula is one too, whatever the lines.)
+            bool inOne = places.GroupBy(p => p.Formula).Any(g => g.Count() > 1);
+            if (named.ContainsKey(row) ? places.Count < 1 : places.Count < 2 || places.Count < 3 && at.Count < 2 && !inOne) continue;
+            if (told++ >= 6) continue;
             var first = places.MinBy(p => LineOf(p.At) + p.Inner);
             string where = $"{(at.Count == 1 ? "line" : "lines")} {string.Join(", ", at.Take(MostLinesSaid))}{(at.Count > MostLinesSaid ? $" and {at.Count - MostLinesSaid} more" : "")}";
-            string table = row[..row.IndexOf('[')];
-            var said = new Diagnostic("SR287", Severity.Info, $"`{row}` is written out {places.Count} times ({where}): a copy changed alone reads another row. "
-                + (named.TryGetValue(row, out var name) ? $"'{name}' is that row: say it by that name, `{name}.COLUMN`"
-                    : $"Name the row once, `mark NAME = {row}` at the margin, and say `NAME.COLUMN` (a row of '{table}' by a name is starred where it stands)"), 0);
+            int open = row.IndexOf('['), paren = row.IndexOf('(');
+            bool keyed = open > 0 && (paren < 0 || open < paren);
+            string table = keyed ? row[..row.IndexOf('[')] : row[(row.IndexOf('(') + 1)..].Split(' ', ')', ',')[0];
+            string times = places.Count == 1 ? "once more" : $"{places.Count} times";
+            var said = new Diagnostic("SR287", Severity.Info, $"`{row}` is written out {times} ({where}): a copy changed alone {(keyed ? "reads" : "picks")} another row. "
+                + (named.TryGetValue(row, out var name) ? $"'{name}' is that row: say it by that name, `{name}.COLUMN`{(keyed ? "" : $", `after {name}`")}"
+                    : $"Name the row once, `mark NAME = {row}` at the margin, and say `NAME.COLUMN`{(keyed ? "" : ", `after NAME`")} (a row of '{table}' by a name is starred where it stands)"), 0);
             lock (_said) _said.Add((first.At, first.Inner, said));
         }
     }

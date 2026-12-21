@@ -621,7 +621,8 @@ table 全体 from "C:/Logs/**/*.log"
    ```
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
-   and in the page `{{ check 全部0x0 }}` (`{{ check 全部0x0 show "件" }}` → `0 件 ✓`; where the sentence is the claim itself, `{{ check 全部0x0 label }}` → `インストールはすべて 0x0 ✓`). The name before
+   and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
+   it does not, `{{ check 全部0x0 label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name before
    the label is what the page says; the label is what a reader is shown. (A check is said by its
    name alone: one a page says is given one.)
    A quote is a question, with all a question takes: rows that say one thing many times over are

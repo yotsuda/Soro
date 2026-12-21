@@ -788,7 +788,7 @@ public static partial class GridEditor
     public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c) && !Sorting(c)).Select(c => c.Name)];
 
     /// <summary>A column a `sort` works out, `sort: len(名前)`: what the rows are put in order by, no column the book names (DESIGN.md §11.341).</summary>
-    public static bool Sorting(Column c) => c.Name.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal);
+    public static bool Sorting(Column c) => Syntax.BookParser.Worked(c.Name);
 
     /// <summary>A key of a pivot's rows that the book gave no name (`rows 版, runs(時刻 gap usual)`): it parts the rows and is no column to see, to show or to name.</summary>
     public static bool Unnamed(TableData t, Column c) => t.Decl.IsPivot && NoName(c.Name) && t.Decl.PivotRows.Contains(c.Name);
@@ -811,6 +811,9 @@ public static partial class GridEditor
         // (What a `sort` works out, `sort: count()`: no line of its own to show it by. DESIGN.md §11.341.)
         if (columnName.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal))
             return GridChange.Refuse($"'{columnName}' is what '{t.Name}' is sorted by, worked out for the `sort` line and not shown: to show it, write it as a column, `col NAME = {columnName[Syntax.BookParser.SortedBy.Length..]}`, and sort by that name.");
+        // (What a `by` of an aggregate works out, `by: find(…)`, likewise. DESIGN.md §11.356.)
+        if (columnName.StartsWith(Syntax.BookParser.KeyedBy, StringComparison.Ordinal))
+            return GridChange.Refuse($"'{columnName}' is what an aggregate of '{t.Name}' matches rows by, worked out for its `by` and not shown: to show it, write it as a column, `col NAME = {Syntax.BookParser.Said(columnName)}`, and match by that name.");
         // (Whether a row is one of a subset's: a name of rows, which is no column to show. DESIGN.md §11.349.)
         // (Of a table made from the subset's, its copy of it too, which has no declaration of its own. Soro-Lab r92.)
         if (Workbook.OfSubset(column))

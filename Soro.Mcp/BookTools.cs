@@ -363,7 +363,12 @@ public static class BookTools
             if (!process.WaitForExit(TimeSpan.FromSeconds(5)))
                 return " Asked VS Code to open it (`code` had not ended after 5 s, so whether it did is not known): do not open it yourself unless the user does not see it.";
             string error = said.Wait(TimeSpan.FromSeconds(1)) ? said.Result.Trim() : "";
-            string first = error.Split('\n', 2)[0].Trim();
+            // (What it said whole, on one line: cmd.exe's "is not recognized as …" is two lines, and the first alone was a
+            // sentence cut in half, `'"…\Code.exe"' は、内部コマンドまたは外部コマンド、`. Soro-Lab r93, DESIGN.md §11.356.)
+            string first = System.Text.RegularExpressions.Regex.Replace(error, @"\s*\r?\n\s*", " ").Trim();
+            if (first.Length > 300) first = first[..300] + "…";
+            // (9009: cmd.exe found no program by that name, `code` itself or the VS Code it starts.)
+            if (windows && process.ExitCode == 9009) return Yourself($"VS Code was not found: cmd.exe could not find the program `code` runs, and ended with 9009{(first.Length > 0 ? ": " + first : "")}");
             if (process.ExitCode != 0) return Yourself($"`code` ended with {process.ExitCode}{(first.Length > 0 ? ": " + first : "")}");
             if (first.Length > 0) return $" Handed to VS Code to open, and `code` said: {first}. If the user does not see it, `code \"{file}\"`.";
             return " Handed to VS Code to open (`code` ended without an error): do not open it yourself.";

@@ -409,7 +409,7 @@ public sealed class TableData(TableDecl decl)
     /// by names nobody writes (ColDecl.As). For what lists a table's columns to choose from.
     /// </summary>
     // (Nor what a `sort` works out, `sort: len(名前)`: no name the book writes. DESIGN.md §11.341.)
-    public IEnumerable<Column> Sayable => Columns.Where(c => (c.Decl?.For == null || c.There != null) && !c.Name.StartsWith(Syntax.BookParser.SortedBy, StringComparison.Ordinal));
+    public IEnumerable<Column> Sayable => Columns.Where(c => (c.Decl?.For == null || c.There != null) && !Syntax.BookParser.Worked(c.Name));
 
     /// <summary>The column of a name, looked up by the calculation itself: noted to nobody.</summary>
     internal Column? Lookup(string name)

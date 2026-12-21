@@ -1619,7 +1619,7 @@ public sealed partial class Workbook
             case (BoolValue x, BoolValue y): return x.B == y.B;
             case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : null;
             // A row stands for its key: 明細.役割 (a row of 単価表) matches 単価表.役割 (the key itself).
-            case (RowValue x, _): return Of(x) is { Keys.Count: 1 } of ? Equal(Read(of, x.Row, of.Keys[0]), b) : null;
+            case (RowValue x, _): return KeyOfRow(x) is var key && key is not RowValue ? Equal(key, b) : null;
             case (_, RowValue): return Equal(b, a);
             default: return null;
         }
@@ -5391,8 +5391,15 @@ public sealed partial class Workbook
         return null;
     }
 
-    static ErrorValue ByUnasked(string name, TableData source) =>
-        Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row of a mark, say so, `and {name} = 印.{name}`; of each {name} apart, a pivot of '{source.Name}' with `rows {name}`");
+    static ErrorValue ByUnasked(string name, TableData source)
+    {
+        // (A formula, `by: find(…)`, as it is written; of a row of a mark it is the formula of that row, and a pivot names it.)
+        bool formula = name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal);
+        name = BookParser.Said(name);
+        string ofMark = formula ? $"`and {name} = …` of that row" : $"`and {name} = 印.{name}`";
+        string pivot = formula ? $"`rows NAME = {name}`" : $"`rows {name}`";
+        return Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row of a mark, say so, {ofMark}; of each {name} apart, a pivot of '{source.Name}' with {pivot}");
+    }
 
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.
     Value? ByHere(CallExpr call, Ctx ctx, TableData source, out Value[] here)
@@ -5401,7 +5408,7 @@ public sealed partial class Workbook
         for (int b = 0; b < here.Length; b++)
         {
             var name = call.By[b];
-            if (source.Find(name) == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
+            if (source.Find(name) == null) return Err("SR213", $"'{source.Name}' has no column '{BookParser.Said(name)}' to match by (columns: {ColumnNames(source)})");
             // (Where no row asks, a mark's, a value's, a page's: `by` has no row to be like, and was "unknown name 'wc'",
             // said of a column the table has. The same value as a row of a mark is said as it is. Soro-Lab r90, §11.347.)
             if (ctx.Table == null && ctx.Group == null && ctx.Pivot == null) return ByUnasked(name, source);
@@ -6039,7 +6046,7 @@ public sealed partial class Workbook
                     {
                         var there = Read(source, r, source.Find(call.By[b])!);
                         if (there is ErrorValue failed) { untold[r] = failed; mine = false; }
-                        else if (Equal(there, here[b]) is not { } eq) return Err("SR303", $"cannot match by '{call.By[b]}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
+                        else if (Equal(there, here[b]) is not { } eq) return Err("SR303", $"cannot match by '{BookParser.Said(call.By[b])}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
                         else mine = eq;
                     }
                     if (mine || untold.ContainsKey(r)) kept.Add(r);
@@ -6264,12 +6271,31 @@ public sealed partial class Workbook
     readonly Dictionary<(TableData, Column), Calc> _matchIndexes = new();
     static readonly List<int> NoRows = [];
 
+    // What a row stands for: its key, followed while that is a row of a table of one key too (明細.役割 is a row of
+    // 単価表, whose key may be a row of another). A row of a table of several keys, for itself. Of keys that come round to
+    // a row met already (a table's key of the type of a table whose key is of its own type), the first row met again
+    // stands for itself: the chain was followed for ever, and the process ended in a stack overflow (random edits, run
+    // 612 of orders.soro: two lines of the book changed about). DESIGN.md §11.356.
+    Value KeyOfRow(RowValue r)
+    {
+        Value at = r;
+        List<(TableData, int)>? met = null;
+        while (at is RowValue row && Of(row) is { Keys.Count: 1 } of)
+        {
+            (met ??= []).Add((of, row.Row));
+            var next = Read(of, row.Row, of.Keys[0]);
+            if (next is RowValue again && Of(again) is { } there && met.Contains((there, again.Row))) return again;
+            at = next;
+        }
+        return at;
+    }
+
     // What two values are matched by, as Equal has them the same: a row stands for its key (a row of a table keyed by
     // several columns, for itself), a number for its amount (its unit is checked apart, as a kind), a day for its start
     // (a day and a time at its midnight are the same).
     Value MatchKey(Value v) => v switch
     {
-        RowValue r => Of(r) is { Keys.Count: 1 } of ? MatchKey(Read(of, r.Row, of.Keys[0])) : r,
+        RowValue r => KeyOfRow(r) is var key && key is RowValue ? key : MatchKey(key),
         NumberValue n => new NumberValue(n.N, Unit.None),
         DateValue d => new DateTimeValue(d.D.ToDateTime(TimeOnly.MinValue)),
         _ => v,

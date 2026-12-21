@@ -284,7 +284,7 @@ public sealed partial class Workbook
         // (`by`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
         foreach (var by in c.By)
         {
-            if (Named(source, by, ref untold) == null) return untold ? null : Err("SR213", $"'{source.Name}' has no column '{by}' to match by (columns: {ColumnNames(source)})");
+            if (Named(source, by, ref untold) == null) return untold ? null : Err("SR213", $"'{source.Name}' has no column '{Syntax.BookParser.Said(by)}' to match by (columns: {ColumnNames(source)})");
             if (s.Table == null && s.Group == null && s.Pivot == null) return ByUnasked(by, source);
             if (PathWrong(new PathExpr([new NameSeg(by)], 0, 0), s, ref untold) is { } here) return here;
         }

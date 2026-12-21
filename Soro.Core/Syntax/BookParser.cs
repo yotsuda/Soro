@@ -300,10 +300,22 @@ public static partial class BookParser
         {
             var tables = new Dictionary<string, TableDecl>();
             foreach (var t in Book.Tables) tables.TryAdd(t.Name, t);
-            void Need(TableDecl t, string sort, Statement at)
+            // (Gathered first, then made: a table made from another's rows (not a pivot) has the other's columns, so one
+            // made of the source is not made again of it, whichever was asked for first. Two of the same formula, over the
+            // log and over a table made of it, were SR204, "already has a column 'by: …'". Soro-Lab r93.)
+            var needed = new List<(TableDecl Table, string Name, Statement At)>();
+            void Need(TableDecl t, string sort, Statement at) => needed.Add((t, sort, at));
+            bool Above(TableDecl t, string name)
             {
-                if (t.Cols.Any(c => c.Name == sort || c.As == sort)) return;
-                string said = sort[SortedBy.Length..];
+                var seen = new HashSet<string>();
+                for (var at = t; !at.IsPivot && at.SourceTable is { } up && seen.Add(up) && tables.GetValueOrDefault(up) is { } source; at = source)
+                    if (needed.Any(n => n.Table == source && n.Name == name) || source.Cols.Any(c => c.Name == name)) return true;
+                return false;
+            }
+            void Make(TableDecl t, string sort, Statement at)
+            {
+                if (t.Cols.Any(c => c.Name == sort || c.As == sort) || Above(t, sort)) return;
+                string said = Said(sort);
                 // (One the table has by that very formula: sorted by it, as a `sort` line is. The name is the aggregate's, so
                 // the column is made all the same, of the same formula.)
                 ColDecl made;
@@ -347,6 +359,7 @@ public static partial class BookParser
                 foreach (System.Text.RegularExpressions.Match quote in System.Text.RegularExpressions.Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
                     foreach (var (table, sort) in SortsAsked(quote.Groups[1].Value, Book)) if (tables.GetValueOrDefault(table) is { } t) Need(t, sort, text.At);
             foreach (var (table, sort) in Also.Value ?? []) if (tables.GetValueOrDefault(table) is { } t) Need(t, sort, t.At);
+            foreach (var (t, name, at) in needed) Make(t, name, at);
         }
 
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
@@ -2648,7 +2661,7 @@ public static partial class BookParser
     /// </summary>
     public static readonly AsyncLocal<IReadOnlyList<(string Table, string Sort)>?> Also = new();
 
-    static bool Sorting(string text) => text.Contains("sort", StringComparison.Ordinal) || text.Contains("largest", StringComparison.Ordinal) || text.Contains("smallest", StringComparison.Ordinal);
+    static bool Sorting(string text) => text.Contains("sort", StringComparison.Ordinal) || text.Contains("largest", StringComparison.Ordinal) || text.Contains("smallest", StringComparison.Ordinal) || text.Contains("by", StringComparison.Ordinal);
 
     // Of the aggregates in a formula that put their rows in order by a formula (`sort: …`), the table each goes over:
     // one named in it (`first(T …)`), else the one the formula is of: `over` of an aggregate, `along` of a window (of a
@@ -2662,6 +2675,16 @@ public static partial class BookParser
                 var rows = c.IsWindow ? along : over;
                 if (c.IsAggregate && c.Arg is PathExpr { Segs: [NameSeg named, ..] } && isTable(named.Name)) rows = named.Name;
                 if (c.Sort is { } sort && sort.StartsWith(SortedBy, StringComparison.Ordinal) && rows != null) need(rows, sort);
+                // (A key of `by` that is a formula, `by: …`: of the rows gone over, and of the row that asks, which is of
+                // the table the formula stands along: of a window the same rows; of an aggregate the table of its column,
+                // of a pivot's column the pivot, of one within another's `where` the other's rows. Where no row asks,
+                // none: `by` is refused there, SR212. DESIGN.md §11.356.)
+                foreach (var key in c.By)
+                    if (key.StartsWith(KeyedBy, StringComparison.Ordinal))
+                    {
+                        if (rows != null) need(rows, key);
+                        if (along != null && along != rows) need(along, key);
+                    }
                 var inside = c.IsAggregate ? rows : over;
                 SortsOf(c.Arg, inside, c.IsAggregate ? rows : along, isTable, need);
                 SortsOf(c.Where, inside, c.IsAggregate ? rows : along, isTable, need);
@@ -2712,6 +2735,19 @@ public static partial class BookParser
     /// No formula can write it (a name has no colon), and it is not shown.
     /// </summary>
     public const string SortedBy = "sort: ";
+
+    /// <summary>
+    /// What the name of a column a `by` of an aggregate or a window works out begins with: `count(T where … by
+    /// find(内容, "id={}"))` matches by the column `by: find(内容, "id={}")`. Not shown. DESIGN.md §11.356.
+    /// </summary>
+    public const string KeyedBy = "by: ";
+
+    /// <summary>Whether a column is one the book works out for a formula after `sort` or `by` (`sort: …`, `by: …`): not shown, not said.</summary>
+    public static bool Worked(string name) => name.StartsWith(SortedBy, StringComparison.Ordinal) || name.StartsWith(KeyedBy, StringComparison.Ordinal);
+
+    /// <summary>A column's name as it is written: of one the book works out, its formula (`by: len(名前)` is `len(名前)`).</summary>
+    public static string Said(string name) =>
+        name.StartsWith(SortedBy, StringComparison.Ordinal) ? name[SortedBy.Length..] : name.StartsWith(KeyedBy, StringComparison.Ordinal) ? name[KeyedBy.Length..] : name;
 
     // The parts of a `sort` line, by the commas outside brackets (`sort percentile(ms, 90) desc, 発信`).
     static List<string> SortParts(string text)
