@@ -337,4 +337,22 @@ public class ReviewOf1221Tests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR111");
         Assert.StartsWith("#", wb.Format(wb.Values.First(v => v.Name == "n").Value).Trim());
     }
+
+    // Low: of a pivot of a subset's table, only the subset's name alone is refused (whose rows, the group's or all?);
+    // with a condition it is the subset as a table, as `count(logs where …)` is. And the ways it tells to write are
+    // ways that can be written: of sum, `sum(エラー.COLUMN)`, not `sum(logs where エラー)`, which sums no column.
+    [Fact]
+    public void A_subset_named_in_a_pivot_is_refused_alone_and_read_as_a_table_with_a_condition()
+    {
+        var wb = new Workbook("table logs\n  key id\n  col 種 : text\n  col msg : text\n"
+            + "  - 1, a, x\n  - 2, a, ERROR y\n  - 3, b, ERROR z\n  - 4, b, w\n  subset エラー where msg has \"ERROR\"\n"
+            + "pivot 種別 from logs\n  rows 種\n  col n = count(エラー)\n  col s = sum(エラー)\n"
+            + "  col 条件 = count(エラー where 種 = \"a\")\n  col 各 = count(where エラー)\n", TestDirs.New());
+        Assert.Equal(["1", "1"], Column(wb, "種別", "条件"));
+        Assert.Equal(["1", "1"], Column(wb, "種別", "各"));
+        var said = wb.Diagnostics.Where(d => d.Code == "SR216").Select(d => d.Message).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.Contains(said, m => m.Contains("of all of them, count(logs where エラー)"));
+        Assert.Contains(said, m => m.Contains("of each group's rows, sum(COLUMN where エラー); of all of them, sum(エラー.COLUMN)"));
+    }
 }

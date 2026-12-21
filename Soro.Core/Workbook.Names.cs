@@ -331,12 +331,18 @@ public sealed partial class Workbook
     // condition, `count(where エラー)`; all of them, the table named, `count(logs where エラー)`: each way says which, and
     // the one that does not is refused. (It was SR216 too while the name was a column of true and false: §11.338.)
     // DESIGN.md §11.349.
+    // (With a condition, `count(エラー where 種 = "a")` is the subset as a table, its rows where it holds, as
+    // `count(logs where …)` is and `sum(エラー.id where …)` was: only the name alone is refused. It was refused with a
+    // condition too, and the way it was told to write left the condition out; of `sum(エラー)` it said
+    // `sum(logs where エラー)`, which sums no column. Code review 2026-12-21, low; DESIGN.md §11.355.)
     ErrorValue? SubsetOfGroupsWrong(CallExpr c, TableData grouped)
     {
-        if (c.Arg is not PathExpr { Segs: [NameSeg { Name: var name }] } || !_tables.TryGetValue(name, out var subset)
+        if (c.Where != null || c.Arg is not PathExpr { Segs: [NameSeg { Name: var name }] } || !_tables.TryGetValue(name, out var subset)
             || subset.Decl is not { Subset: true, SourceTable: { } of } || of != grouped.Name) return null;
-        string each = c.Name == "count" ? $"count(where {name})" : $"{c.Name}(COLUMN where {name})";
-        return Err("SR216", $"'{name}' is the rows of a subset of '{of}', all of them, not those of each group: of each group's rows, {each}; of all of them, {c.Name}({of} where {name})");
+        var (each, all) = c.Name == "count"
+            ? ($"count(where {name})", $"count({of} where {name})")
+            : ($"{c.Name}(COLUMN where {name})", $"{c.Name}({name}.COLUMN)");
+        return Err("SR216", $"'{name}' is the rows of a subset of '{of}', all of them, not those of each group: of each group's rows, {each}; of all of them, {all}");
     }
 
     ErrorValue? TruthCountedWrong(CallExpr c, Formula f, TableData? source)
