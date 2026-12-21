@@ -1812,12 +1812,13 @@ public sealed partial class Workbook
     // said (SR268), and such a sentence went by with no claim: "0xC025006E は 172 行、いずれも『No applicable update node
     // found』と並んで出る". Not `全部で` (in all, a count) nor `all` alone (`all 45 files`, a count too). Soro-Lab r93,
     // DESIGN.md §11.356. SR298.
-    [GeneratedRegex(@"いずれも|すべて|全て|どれも|毎回|必ず|常に|いつも|例外なく|\b(?:every|always|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
+    // Of two, as of many: "どちらも URLMon に切り替えた試みで成功した" went by (r94, §11.357).
+    [GeneratedRegex(@"いずれも|すべて|全て|どれも|どちらも|両方|毎回|必ず|常に|いつも|例外なく|\b(?:every|always|both|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
     private static partial Regex EveryOneSaid();
 
     // What says a sentence is not sure of it: a guess, what was not looked at. Such a sentence claims nothing to be held.
     // Nor one that says most, not all: "ほとんどは毎回出る決まり文句" (r84, r87, r91 wrote it, and meant it so).
-    [GeneratedRegex(@"推測|推定|かもしれ|と思われ|確かめていない|確認していない|未確認|見ていない|らしい|ほとんど|大半|大部分|おおむね|\b(?:perhaps|probably|maybe|guess|not\s+(?:checked|looked)|most|mostly|almost|nearly)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"推測|推定|かもしれ|と思われ|確かめていない|確認していない|未確認|見ていない|らしい|ほとんど|ほぼ|大半|大部分|おおむね|\b(?:perhaps|probably|maybe|guess|not\s+(?:checked|looked)|most|mostly|almost|nearly)\b", RegexOptions.IgnoreCase)]
     private static partial Regex NotSure();
 
     // A sentence that says there is none, and then quotes the count of a claim that it is nought: `1 回も出ていない
@@ -1885,21 +1886,49 @@ public sealed partial class Workbook
                     }
                     // (A sentence of every one of some rows, quoting the data, in a paragraph with no claim: SR298. Not a
                     // heading, nor a sentence that says it is a guess. Soro-Lab r93, DESIGN.md §11.356.)
-                    if (!lines[i].TrimStart().StartsWith('#') && lines[i].Contains("{{", StringComparison.Ordinal) && EveryOneSaid().IsMatch(lines[i]))
+                    // (By the sentence, which may go on to the next line: a claim held by its paragraph was too wide.
+                    // "どちらも … 成功した。この日のほかに BITS の失敗はない {{ check … }}" went by, the claim of the
+                    // next sentence taken for its. A sentence holds a claim, or is followed by one alone: "出る。{{ check … }}".
+                    // Soro-Lab r94, DESIGN.md §11.357.)
+                    if (!lines[i].TrimStart().StartsWith('#') && lines[i].Trim().Length > 0 && (i == 0 || lines[i - 1].Trim().Length == 0 || lines[i - 1].TrimStart().StartsWith('#') || lines[i - 1].TrimStart().StartsWith("```", StringComparison.Ordinal) || lines[i - 1].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || ListItem().IsMatch(lines[i])))
                     {
-                        int top = i, bottom = i;
-                        while (top > 0 && lines[top - 1].Trim().Length > 0 && !lines[top - 1].TrimStart().StartsWith('#')) top--;
-                        while (bottom + 1 < lines.Length && lines[bottom + 1].Trim().Length > 0 && !lines[bottom + 1].TrimStart().StartsWith('#')) bottom++;
-                        bool claimed = false;
-                        for (int k = top; k <= bottom && !claimed; k++) claimed = Regex.IsMatch(lines[k], @"\{\{\s*check\b");
-                        if (!claimed)
-                            foreach (var sentence in Regex.Split(lines[i], @"(?<=[。！？])|(?<=[.!?])\s+"))
-                                if (sentence.Contains("{{", StringComparison.Ordinal) && !NotSure().IsMatch(sentence)
-                                    && EveryOneSaid().Match(Regex.Replace(sentence, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", "\u0001")) is { Success: true } word)
-                                {
-                                    everyOne.Add((text, i, word.Value));
-                                    break;
-                                }
+                        int bottom = i;
+                        while (bottom + 1 < lines.Length && lines[bottom + 1].Trim().Length > 0 && !lines[bottom + 1].TrimStart().StartsWith('#') && !ListItem().IsMatch(lines[bottom + 1])
+                            && !lines[bottom + 1].TrimStart().StartsWith("```", StringComparison.Ordinal) && !lines[bottom + 1].TrimStart().StartsWith("~~~", StringComparison.Ordinal)) bottom++;
+                        // (Each sentence of the paragraph, with the line it begins on.)
+                        var sentences = new List<(string Said, int Line)>();
+                        var now = new System.Text.StringBuilder();
+                        int begun = i;
+                        // (Not cut within a quote or code: "`!ERROR! (0x80070005) Failed …` で失敗している {{ check … }}" was
+                        // cut after `!ERROR!`, and its claim taken for another sentence's.)
+                        static IEnumerable<string> Pieces(string line)
+                        {
+                            string masked = Regex.Replace(line, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string('\u0001', m.Length));
+                            int from = 0;
+                            foreach (Match end in Regex.Matches(masked, @"[。！？]|[.!?](?=\s)"))
+                            {
+                                yield return line[from..(end.Index + 1)].Trim();
+                                from = end.Index + 1;
+                            }
+                            yield return line[from..].Trim();
+                        }
+                        for (int k = i; k <= bottom; k++)
+                            foreach (var piece in Pieces(lines[k].Trim()))
+                            {
+                                if (piece.Length == 0) continue;
+                                if (now.Length == 0) begun = k;
+                                now.Append(now.Length > 0 ? " " : "").Append(piece);
+                                if (Regex.IsMatch(piece, @"[。！？.!?]$")) { sentences.Add((now.ToString(), begun)); now.Clear(); }
+                            }
+                        if (now.Length > 0) sentences.Add((now.ToString(), begun));
+                        for (int s = 0; s < sentences.Count; s++)
+                        {
+                            string sentence = sentences[s].Said;
+                            if (!sentence.Contains("{{", StringComparison.Ordinal) || Regex.IsMatch(sentence, @"\{\{\s*check\b") || NotSure().IsMatch(sentence)) continue;
+                            if (s + 1 < sentences.Count && Regex.IsMatch(sentences[s + 1].Said, @"^\{\{\s*check\b[^{}]*\}\}\s*[。.！!]?$")) continue;
+                            if (EveryOneSaid().Match(Regex.Replace(sentence, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", "\u0001")) is { Success: true } word)
+                                everyOne.Add((text, sentences[s].Line, word.Value));
+                        }
                     }
                     // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
                     if (lines[i].Contains(" and ", StringComparison.Ordinal))
@@ -1947,7 +1976,7 @@ public sealed partial class Workbook
             {
                 var first = everyOne[0];
                 string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
-                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim in {(everyOne.Count == 1 ? "its paragraph" : "their paragraphs")} holds it: a number typed is said, and this goes by. "
+                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim holds {(everyOne.Count == 1 ? "it" : "them")}, in {(everyOne.Count == 1 ? "it" : "each")} or right after: a number typed is said, and this goes by. "
                     + "Put the claim after the sentence, {{ check all(TABLE where …, CONDITION) }} (of each file, all(TABLE where …, any(TABLE where … by 元))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
                 lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
             }

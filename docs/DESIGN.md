@@ -12540,3 +12540,40 @@ Soro-Lab の `trials/r93_20261221`（OneDrive の setup ログ 45 本、16,156 �
 
 **確かめたこと**: `NinetyThirdTimeTests` 5 件（キーの輪の 1 件は、直す前の CLI で同じ本が Stack overflow になるのを見た）（式の `by` の列・窓・別の表から尋ねる・問い、名前の列と同じ答え、見せないこと、SR212・`this.`・集計の断り、SR287 の 1 式の 2 度・名前・言わない 3 形、SR298 の言う形と言わない 7 形）、`SortByFormulaTests`。r93 の本の写しと実物のログ（MCP の `soro-dev`・CLI）: `first(ログ where hr is not empty after this.時刻 by find(内容, "WebClient({})")).hr`、`prev(時刻 by find(…))`、余白の SR212、r93 の本に SR287 1 件・SR298 1 件（17・21 行）。全テストは HANDOFF。
 
+
+### 11.357 別のファイルの印を答えの行で言う、subset を「not shown」に並べない、全称の文は文ごと（「どちらも」も）、overview にファイルごとの実行（94 回目の試用、2026-12-21）
+
+Soro-Lab の `trials/r94_20261221`（OneDrive の setup ログ 45 本、16,156 行。以前の本を見ない回、`tasks:logs`・`tasks:logs2`）。利用者（43 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r94 は断り 1（同じ道に以前の本）、問い 13、ページの check 3 つ ✓、`subset` を 9 つ手引きから書いた。提案を r94 の本の写しと実物のログで試してから決めた。**足した語・消した語は無い**。
+
+| 提案 | 決めたこと |
+|---|---|
+| 3.1 `after 印 same 元`（基準の行と同じ列） | 語は足さない（5 回目。§11.339 の 3・§11.347 の 3・§11.356 の 1b のまま: `and 元 = 印.元` の 2 つ目の書き方で、書き忘れも同じに起きる）。r94 の言う本当の困りごと「書き忘れが黙って通る」には、**答えの `mark` の行で言う**（下の 1）。所見の案（2 つの印の時刻の差で元が違えば info）はしない: ファイルをまたぐ差を意図した本に、消す書き方の無い所見が出続ける（§11.340 の 2 と同じ訳） |
+| 3.2 subset の中に字下げした subset | しない。今の文法で `subset 成功 where 試行結果 and 内容 has "hr=0x0"` と書ける（実物で通した）。字下げの形で `not 成功` を親の中の否定にすると、同じ名前の条件が置き場で違う意味になる。手引き `tasks` の subset の段に 1 句 |
+| 3.3 40 字を越えるページの check に info | しない（長さの閾値に意味が無い）。手引き `tasks` の 6 は「長い check・2 度の check は本に名前で」をすでに言う。2.4 の「✓。」が行頭に浮くのは、VS Code の Markdown の `breaks` の設定しだい（既定では前の行に続く。書き出しの HTML・Word でも続く）で、所見にしない |
+| 3.4 `filename` の表に、ファイルを行とする表 `logs.files` を勝手に | しない（`files(…)` は §11.343 で 3 回目まで断った。名前の無い表が表の名前の下に生える）。代わりに **overview がファイルごとの実行を言い、ピボットを勧める**（下の 4）。`pivot 実行 from logs`・`rows 元, 種類`・`col 失敗 = count(where 失敗)` で `all(実行 where 種類 = "StandaloneUpdate", 失敗 > 0)` と書け、実物で ✓ |
+| 3.5 SR268 に「つ」、「1 件だけ」を言わない | 「つ」は §11.340 の 4 のまま（名指す数は SR276 が箇条で見る。r94 の「A と B の 2 つ」も名指していた）。「1 件だけ」は「エラーは 1 件だけ」のようにデータの数のことが多く、外さない |
+| 2.3 「どちらも」「両方とも」を SR298 が拾わない | **入れた**: 語と、文ごとの見方（下の 3） |
+| 道具: `around` の既定の列 | しない（§11.169・§11.345・§11.348 のまま） |
+| 道具: proposeBook の答えの表ごとの「not shown: 設定コピー失敗, …」 | **入れた**（下の 2） |
+| 道具: `filename` のときの overview にファイルごとの表 | **入れた**（下の 4） |
+
+**1（別のファイルの印）**: `mark 復帰 = first(logs where 内容 has "OnStopBinding(), hr=0x00000000" after 最後のBITS失敗)` は、どのファイルの行でも拾う。実物では `最後のBITS失敗` が Install のログ、`復帰` が Update のログの行で、r94 は差を「8 秒後」と書き、読み返して消した。いまは proposeBook・readBook・CLI の答えの印の行が「mark 復帰 = Update_….log:988 of logs (of another file than 最後のBITS失敗, Install_….log, which it is after: found among the rows of every file. Of the same file, and 元 = 最後のBITS失敗.元 in its condition)」と言う。
+- 言うとき: 印の式に `after`・`before`・`around` の後ろの名前があり、それが別の印（行）で、拾った行とその行のファイルが違い、式がその印の列を読んでいない（`元 = 印.元` も `元 != 印.元` も、選んだと見る）。
+- 所見にしない訳: 答えは書いた時に読まれ、本に残らない。ファイルをまたぐことを意図した本（「クラッシュの後、どのログでも最初の再起動の行」）に、消せない所見が残らない。
+- 作り: `Workbook.MarkOfAnotherFile`（`Workbook.Marks.cs`）、`TextReport.Render` の値の行。勧めの列は表の `file()`・`stem()`・`path()` の列（無ければ `col 元 = file()` を添える、§11.340 と同じ）。
+
+**2（subset を「not shown」に並べない）**: subset の見せない列は、subset の表が「subset 失敗: 30 rows from logs」と自分で言う。表の下の「not shown」に並べると、subset 9 つの本で 10 の表の下に同じ 9 つの名前が並んだ（subset の表も元の列を受け継ぐ）。`TextReport` の `hidden` から `Workbook.OfSubset` の列を外した。
+
+**3（SR298 は文ごと、「どちらも」「両方」「both」）**:
+- §11.356 は「段落に check があれば言わない」だった。r94 の「どちらも BITS をやめて URLMon に切り替えた試みで成功した。この日のほかに BITS の失敗はない {{ check … }}」は、次の文の check で黙った。いまは**文ごと**: 文の中に `{{ check … }}` があるか、すぐ後の文が check だけ（`出る。{{ check … }}`）なら言わない。文は行をまたいで続く（`…2 つが出る` の次の行の `{{ check … }}。` は同じ文）。箇条の項目は別の段落。
+- 文を切るのは `。！？` と、後ろに空白のある `.!?`。**引用とコードの中では切らない**（r84 の「`` `!ERROR! (0x80070005) Failed …` `` で失敗している {{ check … }}」が `!ERROR!` で切れ、同じ文の check を見落とした）。
+- 語に「どちらも」「両方」「both」。言わない語に「ほぼ」（「ほぼ毎回」は全称でない: `nearly` と同じ）。
+- 試用の本と見本 142 冊で: 前は 5 冊・8 文（r93 を含む）、いまは 10 冊・17 文（r75・r76・r82・r83・r87・r89・r90・r91・r93・r94）。増えた文を全部読み、どれも本当の全称の文だった（「すべて N 日のうちにある」「どちらも {{ Fatal.時刻 }}」「すべてのログが黙っていた」「両方が … で失敗し」）。一つだけ境目: r87 の 33 行は、前の文の check と同じことを次の文で言い直している（「…どの実行でもそうなっている {{ check }}。最初の StandaloneUpdate から毎回で」）。情報なので残す。
+- 作り: `Workbook.Query.cs` のページの文の見回り（`EveryOneSaid`・`NotSure`、段落の文を集める `Pieces`）。
+
+**4（overview のファイルごとの実行）**: 表の `filename` が名前から文字の列（`{種類}`）を読み、表にファイルの列（`file()`・`path()`）があるとき、overview の頭に「## The files, each a run (by 種類, of their names)」: `logs show ファイル = countDistinct(元), 最初, 最後, 件数, Warn以上 by 種類 sort 最初` と、ファイルを行にするピボット（`rows 元, 種類`、subset を数える列）と、その上の全称 `all(実行 where 種類 = "…", 失敗 > 0)`。r94 は `by 元` の問いを自分で書いていた。重さの列が `Warn` を持つときだけ `Warn以上`。作り: `Workbook.Overview.cs`（`Who wrote` の前）。
+
+**答えが変わる本**: 無い。所見が増える: SR298 が文ごとに（同じ段落の別の文の check では黙らない）。答えの文: 印の行の注、「not shown」から subset、overview の節。
+
+**確かめたこと**: `NinetyFourthTimeTests` 4 件（別のファイルの印・同じファイル・`!=`・同じ印の外、subset の not shown と `hide` の列、SR298 の文ごと・行をまたぐ・すぐ後の check・箇条・both、overview の節とその勧めのピボットの check、`filename` の無い表）。r94 の本の写しと実物のログ（MCP の `soro-dev`）: 印の注、「not shown」が消えた答え、overview の節（Update 15・Install 15・StandaloneUpdate 15）、勧めのピボットの check ✓、`subset 成功 where 試行結果 and …`、r94 のページに SR298 1 件（33 行）。全テストは HANDOFF。
+

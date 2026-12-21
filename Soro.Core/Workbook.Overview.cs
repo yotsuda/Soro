@@ -148,6 +148,23 @@ public sealed partial class Workbook
         sb.AppendLine($"{t.Name}: {rows.Count:#,0} rows from {At(first)} to {At(last)} ({SpanSaid(new TimeSpan(last - first))}), by {time.Name}.");
         string by = string.Join(", ", keys.Select(k => k.Name));
 
+        // The files, when their names say what each is (`filename "{種類}_{開始:datetime …}_{pid:int}.log"`): each a run of
+        // what wrote it, and the runs by what their names say, before who wrote. A session asked it of each file itself,
+        // `by 元`, to say "every StandaloneUpdate's run": the book's own words for it were not said. Soro-Lab r94,
+        // DESIGN.md §11.357.
+        if (new[] { t, t.Source }.FirstOrDefault(x => x?.Decl.FileName != null)?.Decl.FileName is { } nameSays
+            && t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "path()") is { } ofFile
+            && Regex.Matches(nameSays, @"\{\s*([^{}:]+?)\s*(?::[^{}]*)?\}").Select(m => t.Find(m.Groups[1].Value)).Where(c => c != null && values.ContainsKey(c)).Select(c => c!.Name).ToList() is { Count: > 0 } kinds)
+        {
+            string graver = level != null && values[level].Any(v => v.Equals("Warn", StringComparison.OrdinalIgnoreCase)) ? $", Warn以上 = count(where {level.Name} >= \"Warn\")" : "";
+            string ofKinds = string.Join(", ", kinds);
+            sb.AppendLine();
+            sb.AppendLine($"## The files, each a run (by {ofKinds}, of their names)");
+            sb.AppendLine(Part($"{t.Name} show ファイル = countDistinct({ofFile.Name}), 最初 = min({time.Name}), 最後 = max({time.Name}), 件数 = count(){graver} by {ofKinds} sort 最初"));
+            sb.AppendLine($"Each file a row, kept in the book: `pivot 実行 from {t.Name}` with `rows {ofFile.Name}, {ofKinds}`, `col 最初 = min({time.Name})`, `col 件数 = count()`, a count of the rows of a subset, `col 失敗 = count(where 失敗)`; "
+                + $"then of every run of one kind, `check all(実行 where {kinds[0]} = \"…\", 失敗 > 0)`.");
+        }
+
         if (keys.Count > 0)
         {
             sb.AppendLine();

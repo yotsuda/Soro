@@ -60,8 +60,11 @@ public static class TextReport
             rest.AppendLine();
             // (A row, as the book names it: its table and where it is written, `row 20305 of 全体, Robot0.log:37245`, not its
             // number alone. DESIGN.md §11.115.)
+            // (A mark found after another, in another file: said beside it. DESIGN.md §11.357.)
+            var byName = values.GroupBy(v => v.Item1).ToDictionary(g => g.Key, g => g.First().Item2);
             foreach (var (name, value) in values)
-                rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
+                rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : "")
+                    + (value is RowValue found && wb.MarkOfAnotherFile(name, found, n => byName.GetValueOrDefault(n)) is { } apart ? $" ({apart})" : ""));
         }
 
         // A fit: its line as it is read, and under it what a report quotes of it, each with its error.
@@ -123,7 +126,9 @@ public static class TextReport
             // name of this table reads them (§11.255). Said here, `時 (for pivot 時間別), 時 (for pivot 曜日別)`, two
             // columns of one name seemed to stand in the table. Soro-Lab r67, DESIGN.md §11.301.)
             // (Nor the runs a pivot's `rows` gave no name, `rows 版, runs(時刻 gap usual)`: `_2` was no name to read.)
-            var hidden = Folded([.. t.Columns.Except(t.Shown).Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)) && !GridEditor.Unnamed(t, c) && !GridEditor.Sorting(c)).Select(c => c.Name)]);
+            // (Nor a subset's: it is said as a subset of its own, `subset 失敗: 30 rows from logs`. Under every table of a book
+            // of nine subsets, the same nine names came again, ten times. Soro-Lab r94, DESIGN.md §11.357.)
+            var hidden = Folded([.. t.Columns.Except(t.Shown).Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)) && !GridEditor.Unnamed(t, c) && !GridEditor.Sorting(c) && !Workbook.OfSubset(c)).Select(c => c.Name)]);
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)

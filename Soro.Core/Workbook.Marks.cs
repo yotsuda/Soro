@@ -49,6 +49,33 @@ public sealed partial class Workbook
     /// <summary>The `mark` lines at the margin of the book (rows of files).</summary>
     public IReadOnlyList<MarkDecl> BookMarks => Decl.Marks;
 
+    /// <summary>
+    /// Of a mark found after, before or about another mark (`mark 復帰 = first(logs where … after 最後の失敗)`), in another
+    /// file than that one: the words that say so, and how to keep to its file. Null: no such mark, the same file, or a
+    /// formula that says something of the other mark's row itself (`元 = 最後の失敗.元`, `元 != …`: it chose).
+    /// "8 seconds after the last failure, it came back" was said of a failure in Install's log and a line of Update's,
+    /// two downloads; the formula picked the first such line of any file, and nothing said so. In the answer, beside the
+    /// mark, where it is read as it is written: not a finding, which a book that means any file could not put away.
+    /// Soro-Lab r94, DESIGN.md §11.357.
+    /// </summary>
+    public string? MarkOfAnotherFile(string name, RowValue row, Func<string, Value?> valueOf)
+    {
+        if (Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula.Text is not { } formula || FindTable(row.Table) is not { } t) return null;
+        if (RowPlace(t, row.Row) is not var (file, _)) return null;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(formula, @"\b(?<w>after|before|around)\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)\b(?!\s*[.(\[])"))
+        {
+            string other = m.Groups["n"].Value;
+            if (other == name || valueOf(other) is not RowValue theirs || FindTable(theirs.Table) is not { } ot || RowPlace(ot, theirs.Row) is not var (theirFile, _)) continue;
+            if (string.Equals(file, theirFile, StringComparison.OrdinalIgnoreCase)) continue;
+            if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){System.Text.RegularExpressions.Regex.Escape(other)}\s*\.")) continue;
+            string how = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name is { } ofFile
+                ? $"and {ofFile} = {other}.{ofFile}"
+                : $"and 元 = {other}.元, with `col 元 = file()` under '{t.Name}'";
+            return $"of another file than {other}, {Path.GetFileName(theirFile)}, which it is {m.Groups["w"].Value}: found among the rows of every file. Of the same file, {how} in its condition";
+        }
+        return null;
+    }
+
     /// <summary>The `mark` lines under a table (a table looked at: under the table it is of).</summary>
     public IReadOnlyList<MarkDecl> MarksUnder(TableData t)
     {
