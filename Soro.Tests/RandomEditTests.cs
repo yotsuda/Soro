@@ -23,25 +23,27 @@ public class RandomEditTests
     static readonly int Steps = int.TryParse(Environment.GetEnvironmentVariable("SORO_FUZZ_STEPS"), out int n) ? n : 12;
     static readonly int From = int.TryParse(Environment.GetEnvironmentVariable("SORO_FUZZ_FROM"), out int n) ? n : 0;
 
+    // (The book of many rows first: its runs are the longest, a minute or more each, half of all the time; begun last,
+    // the others waited for the one process left at work on them.)
     public static IEnumerable<object[]> Books() =>
-        from sample in Equivalence.Samples().Select(s => (string)s[0]).Append("(many rows)")
+        from sample in Equivalence.Samples().Select(s => (string)s[0]).Prepend("(many rows)")
         from how in new[] { "open", "disk", "outline" }
         select new object[] { sample, how };
 
-    // (SORO_FUZZ_SHARD=3/8: the third of eight shares of the runs, each book and way and number of a run one, every eighth
-    // of them, for shares run side by side, each in a process of its own: tools/Run-RandomEdits.ps1. One process went over
-    // them one after another, and 468 runs took 35 minutes with a core or two of 24 at work. Shared by the book and the
-    // way alone, the three of the book of many rows were three shares of nine minutes beside five of two: by the run too,
-    // its runs are spread over them all.)
-    static (int Which, int Of)? Share =>
-        Environment.GetEnvironmentVariable("SORO_FUZZ_SHARD") is { } said && said.Split('/') is [var a, var b]
-            && int.TryParse(a, out int which) && int.TryParse(b, out int of) && of > 0 && which >= 1 && which <= of ? (which, of) : null;
-
+    // (SORO_FUZZ_CLAIMS=FOLDER: processes side by side, each going over the books in the same order, each run of a book
+    // and way done by the first to claim it there, a file made only if none is: tools/Run-RandomEdits.ps1. Shared out
+    // beforehand, every eighth run to each of 8, the shares took from 229 to 342 seconds of 2,215 in all: one with more
+    // of the long runs held the rest.)
     static bool Mine(string sample, string how, int run)
     {
-        if (Share is not var (which, of)) return true;
+        if (Environment.GetEnvironmentVariable("SORO_FUZZ_CLAIMS") is not { Length: > 0 } claims) return true;
         int at = Books().TakeWhile(b => !((string)b[0] == sample && (string)b[1] == how)).Count();
-        return (at * Runs + run - From) % of == which - 1;
+        try
+        {
+            using (new FileStream(Path.Combine(claims, $"{at}-{run}"), FileMode.CreateNew)) { }
+            return true;
+        }
+        catch (IOException) { return false; }
     }
 
     [Theory]
