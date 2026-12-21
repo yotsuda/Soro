@@ -77,4 +77,18 @@ public class FiftyThirdTimeTests
         var t = wb.FindTable("t")!;
         Assert.Equal("#SR216", wb.Format(wb.GetCell(t, 0, t.Find("f_2")!)));
     }
+
+    [Fact]
+    public void A_column_looked_at_by_around_for_the_times_is_not_kept_unmade()
+    {
+        // (`around` of t_1's `where` looks for 全体's column of times; 時刻 begins with no time, so the cells of the
+        // others are looked at, and f_5 reads t_1, not made yet. `around` asked for the column itself, not through
+        // TimeOf, so the cell was kept "SR215 read before it is made" in a book opened anew, and 0 in one made from the
+        // one before. Random edits, number 664.)
+        var wb = new Workbook("table 全体\n  col 時刻\n  col ファイル\n  sort 時刻\n  col f_5 = sum(t_1.ファイル)\n  - 0, a\n  - 2027-01-05 10:00:00, b\n\n"
+            + "table t_1 from 全体\n  where ファイル is not empty around (全体 where ファイル is not empty).時刻 within 1h\n", TestDirs.New());
+        Assert.Equal("SR233", Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error).Code);
+        var t = wb.FindTable("全体")!;
+        Assert.Equal(["0", "0"], Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("f_5")!))));
+    }
 }

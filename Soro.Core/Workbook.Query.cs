@@ -352,7 +352,10 @@ public sealed partial class Workbook
         sort is { } s ? BookParser.Said(s) : sort;
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
-    Column? TimeColumn(TableData t)
+    // (Asked only through TimeOf, which marks that it is being found: the cells read to find it may meet what is so only
+    // meanwhile, a table not made yet, and are not kept then. `around` asked here itself, and a column of the table that
+    // read a table made from it was kept "read before it is made" in a book opened anew. Random edits, number 664.)
+    Column? TimeColumnFound(TableData t)
     {
         // (Of its first rows: the column is worked out whole once it is the one.)
         bool Times(Column c)
@@ -687,7 +690,7 @@ public sealed partial class Workbook
     {
         said = null;
         if (around.Root is not CallExpr { Name: "around", Args.Count: 2 or 3 } c) { said = $"after the moments, {WindowHow}: {t.Name} around 2026-11-12 14:53:22 within 30s"; return null; }
-        if (TimeColumn(t) is not { } time) { said = $"'{t.Name}' has no column of times to look about those moments by"; return null; }
+        if (TimeOf(t) is not { } time) { said = $"'{t.Name}' has no column of times to look about those moments by"; return null; }
         var margin = new Ctx(null, 0, null, around, null);
         if (WindowOf(c, margin, out var badWindow) is not var (within, back)) { said = (badWindow as ErrorValue)?.Message; return null; }
         var moments = new List<DateTime>();
@@ -982,7 +985,7 @@ public sealed partial class Workbook
                 if (Window(windowAsked) is not { } windowSaid)
                     return No($"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s");
                 window = windowSaid;
-                if ((time = TimeColumn(marking)) == null) return No($"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each");
+                if ((time = TimeOf(marking)) == null) return No($"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each");
                 AllCellsOf(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 within = $"{windowAsked.Trim()} of each, by {time.Name}";
@@ -2933,7 +2936,7 @@ public sealed partial class Workbook
             {
                 if (Window(windowAsked) is not { } windowSaid2) { said = $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s"; return null; }
                 window = windowSaid2;
-                if ((time = TimeColumn(marking)) == null) { said = $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each"; return null; }
+                if ((time = TimeOf(marking)) == null) { said = $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each"; return null; }
                 AllCellsOf(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 if (narrow != null) { if (Kept(marking, narrow, about, out said) is { } kept) about = kept; else return null; }

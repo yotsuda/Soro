@@ -928,6 +928,10 @@
     - 全テスト 2,394 件が Debug で通った。Release は 1 件落ちた（`MadeFilesTests.A_sweep_takes_what_was_not_used_for_a_month_and_what_was_left_half_made`: 単独で 3 回とも通り、今日の全テストの回でも毎回通っていた。作った写しの置き場をほかのテストと共有する揺れと見る。追っていない）。**ランダム編集 660〜665 は 664 番の timeline.soro が 3 通りとも食い違った: 直す前の `76a7b49` でも同じ手順で落ちる、前からのもの（直していない）**。開き直した本だけが「SR215 't_1' is read while the tables are made」を言う（手順 1 `table t_1 from 全体`＋`where … around (全体 where 行 is not empty).時刻, last(全体) within 1h`＋`subset s_2 … around t_1`、手順 15 `全体` の下に `col f_5 = sum(t_1.ファイル by 時刻)`、手順 17 `chart c_6 from s_2`）。再現: `SORO_FUZZ=1 SORO_FUZZ_STEPS=24 SORO_FUZZ_FROM=664 SORO_FUZZ_ONLY=1,8,14,15,17` で `RandomEditTests`。**次は 666 から**。
   - **次の候補**: 新しい試用（r100）で、`before this within 1s by 元` が「直前」として書かれるか、SR289 が別のファイルの行だけで出すぎないか、集計の括弧の断りから `agg(T.列 where C)` に書き直せるか。
 
+- **2026-12-21、その次のセッション: ランダム編集 664 番を直した（DESIGN §11.364）。試用なしの回**。始めに見たこと: 作業ツリーはきれい、CI は緑（`0825898` の push）、未 push は `ceeeb75` までの 22、新しい試用（r100）は無い、Lab の `feedback/open/` は F0018 だけ。
+  - **訳**: `around`・`TABLE marked within`・印の注が、時刻の列を `TimeColumn` で直に探していた。`TimeOf` を通らないので「探している間に出会ったものは覚えない」が働かず、探すために読んだ列のセル（まだ作っていない表を読む `f_5`）に SR215 が残った。4 か所とも `TimeOf` を通し、本体は `TimeColumnFound`（`TimeOf` だけが呼ぶ）に名前を変えた。
+  - **確かめたこと**: `FiftyThirdTimeTests` に 1 件（直す前の版で落ちるのを見た）。全テスト 2,395 件が Debug と Release で通った。**ランダム編集 664〜669（8 並列、468 回、7.5 分）は全部一致。次は 670 から**。**見ていないもの**: e2e・VSIX・`Check-Xlsx`（触っていない）。MCP サーバーは配置し直していない（答えが変わるのは、時刻の列を探す途中でまだ作っていない表を読む列だけ）。
+
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
   1. 始めに CI（`gh run list --limit 5`）と、未 push の 4 つのコミットを確かめる。

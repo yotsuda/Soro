@@ -12745,3 +12745,12 @@ Soro-Lab の `trials/r99_20261221`（OneDrive の setup ログ 45 本、16,196 �
 **7（2 の残りの費用を削った、利用者:「残りの費用を削ってみて」）**: 同じ時刻の行の後・前を、行の場所（`RowPlace` → `Place`: ファイルの名前と行。弱い参照の表とパスの辞書を引く）で比べていた。いまはファイルの表の行と区画（`LinePlace`: ファイルの表、そこでの行、区画の番号。`OfFile`・`Workbook.SegmentAt`、`Place` も同じ区画の探し方を使う）で比べる: 同じファイルの表の行は、ファイルの順と、その中の行の順に並ぶ。区画が同じか同じ名前のファイルなら同じファイル、行の番号の大小が行の順。基準の行が別のファイルの表のものなら、前と同じく `Place` で。**測り方**: 機械が静かでなくなり（表だけの時間が 1 時間で 2.5 倍）、版どうしの比べは揺れに埋もれた。同じ版の中で、行の `after this` と時刻の `after this.時刻` を交互に（差が 2 の費用そのもの）、64,000 行・3 回の最小値で比べた: `元 = this.元 after this within 5s` の差 約 +80 → +24 ms、`first(… after this)` 約 +120 → +40 ms、`any(… before this within 1s by 元)` 約 +58 → +7 ms（揺れの幅に入った）。
 
 **確かめたこと**: `NinetyNinthTimeTests` 4 件（複数のファイルの表の `this` が列・subset・問いで同じ、同じ時刻の行を行の順で: 行ごと・`KeptInTime`・`KeptByAsker` の群・印・SR289・時刻の `after`、括弧の断りと `around` の括弧、✗ の数と SR264）。期待を直したテスト 12 ファイル（✗ の文、括弧の形、SR289、`after this.at` を `this` と比べる、2 行の間）。r99 の本の写しと実物のログ（MCP の `soro-dev`）: B1 の probe の 4 つの値が 244、`before this within 直後 by 元` で r99 の主張 ✓（ページの check 7 つ ✓）。全テストとランダム編集は HANDOFF。
+
+### 11.364 時刻の列は `TimeOf` だけが探す（ランダム編集 664 番、前からの不具合、2026-12-21）
+
+`around`（`About`）と `TABLE marked within …`（問いの 2 か所）、印の注（`Workbook.Marks.cs`）は、表の時刻の列を `TimeColumn` で直に探していた。探すときは列の最初のセルを読み、並べる列が時刻を持たなければ（`時刻` の最初の値が `0`）ほかの列も読む。読んだセルがまだ作っていない表を読めば SR215 になる。`TimeOf` を通せば「探している間に出会ったものは覚えない」（§11.174・§11.277、`t_foundMeanwhile`）が働くが、直に呼んだ所ではそれが働かず、SR215 がセルに覚えられた。
+
+- **起きた本**: `table 全体 … sort 時刻` の下に `col f_5 = sum(t_1.ファイル)`、`table t_1 from 全体` の `where … around (全体 where …).時刻 within 1h`、`時刻` の最初の値が時刻でない。開き直した本では `t_1` を作る途中で `around` が `全体` の時刻の列を探して `f_5` を読み、行 1 つが `#SR215`。前の版から作った本では `f_5` はもう計算済みで 0 だった。直す前の `76a7b49` でも同じに落ちた。
+- **直し**: 4 か所とも `TimeOf` を通す。探す本体は `TimeColumnFound` に名前を変え、`TimeOf` だけが呼ぶ（注にそう書いた）。いまはどちらの本でも `f_5` は 0、SR233 だけ。
+- **確かめたこと**: `FiftyThirdTimeTests.A_column_looked_at_by_around_for_the_times_is_not_kept_unmade`（直す前の版で落ちた）。664 番の 3 通り。全テストとランダム編集は HANDOFF に。
+

@@ -4755,7 +4755,7 @@ public sealed partial class Workbook
         if (!finding.Add(t)) { t_foundMeanwhile++; return null; }
         try
         {
-            var found = TimeColumn(t);
+            var found = TimeColumnFound(t);
             _timeOf.AddOrUpdate(t, new Tuple<Column?>(found));
             return found;
         }

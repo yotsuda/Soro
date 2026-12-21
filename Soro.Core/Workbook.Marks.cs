@@ -761,7 +761,7 @@ public sealed partial class Workbook
                     .FirstOrDefault(f => TurnedOver().IsMatch(Path.GetFileNameWithoutExtension(f)) || System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\.\w+\.\d{1,3}$")) is { } sibling)
             {
                 string instead = $"first({of} where COLUMN has \"…\" at TIME)";
-                if (TimeColumn(rows) is { } time && GetCell(rows, row, time) is DateTimeValue { T: var when })
+                if (TimeOf(rows) is { } time && GetCell(rows, row, time) is DateTimeValue { T: var when })
                 {
                     var said = rows.Shown.Where(c => !ReferenceEquals(c, time) && c.Name != "at")
                         .Select(c => (c.Name, Text: GetCell(rows, row, c) is TextValue { S: var s } ? (s.AsSpan().IndexOfAny('\r', '\n') is >= 0 and var end ? s[..end] : s).Trim() : "")).MaxBy(c => c.Text.Length);
