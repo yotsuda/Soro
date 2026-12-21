@@ -73,14 +73,20 @@ public sealed partial class Workbook
                 // (A name that is not there, written on its line: the names the finding lists that are near it, as fixes.)
                 // (What looks like a secret hidden in each, when the book masks secrets: what a check saw, a cell that cannot be read.)
                 // (Of a line of a book used: at the `use` line, with the file and line it is of. DESIGN.md §11.232.)
-                var seen = _said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(s.Said.Message) }, s.At, s.Inner)
+                // (What follows from a `col` line that could not be read: that line's finding says it, DESIGN.md §11.111.
+                // Left out here, of all that is said, and not as it is said: what a unit said is said again when a
+                // version after takes it, where the line may be one that cannot be read now. `total f_9` said "no column
+                // 'f_9'" in the book made from the one before after `col f_9 = …` was written unreadable below it.
+                // Random edits, number 818; DESIGN.md §11.369.)
+                var said = _said.Where(s => !FollowsUnread(s.Said)).ToList();
+                var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(s.Said.Message) }, s.At, s.Inner)
                     : QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found. Those of a book used all stand at
                 // its `use` line: in the order of the lines they are of there, which is not when each was found. The
                 // keys of a table were looked at earlier in a version made from the one before, to see whether what
                 // read them could be taken, and "the key appears more than once" changed places with what the pair
                 // five lines below it said. Random edits, number 216; DESIGN.md §11.266.)
-                var there = _said.Select(s => _tree.UsedAt(s.At) is var (_, path, line) ? (path, line + s.Inner) : ("", 0)).ToList();
+                var there = said.Select(s => _tree.UsedAt(s.At) is var (_, path, line) ? (path, line + s.Inner) : ("", 0)).ToList();
                 seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => there[p.i].Item1, StringComparer.Ordinal).ThenBy(p => there[p.i].Item2).ThenBy(p => p.i).Select(p => p.d)];
                 _diagnostics = (_tree, _said.Count, seen);
                 return seen;
@@ -93,11 +99,13 @@ public sealed partial class Workbook
     private static partial System.Text.RegularExpressions.Regex MissingColumn();
 
     // (Said as a unit is made: it is the unit's to say again when a version after takes it.)
+    // Whether a finding follows from a `col` line that could not be read (the column it misses is that line's).
+    bool FollowsUnread(Diagnostic said) =>
+        Decl.UnreadColumns.Count > 0 && said.Code is "SR201" or "SR205" && MissingColumn().Match(said.Message) is { Success: true } m
+            && Decl.UnreadColumns.Contains((m.Groups["t"].Success ? m.Groups["t"].Value : m.Groups["u"].Value, m.Groups["c"].Success ? m.Groups["c"].Value : m.Groups["d"].Value));
+
     void Say(Diagnostic said, Statement? at)
     {
-        // (What follows from a `col` line that could not be read: that line's finding says it. DESIGN.md §11.111.)
-        if (Decl.UnreadColumns.Count > 0 && said.Code is "SR201" or "SR205" && MissingColumn().Match(said.Message) is { Success: true } m
-            && Decl.UnreadColumns.Contains((m.Groups["t"].Success ? m.Groups["t"].Value : m.Groups["u"].Value, m.Groups["c"].Success ? m.Groups["c"].Value : m.Groups["d"].Value))) return;
         if (t_beside != null) Alone($"saying {said.Code}");
         lock (_said)
         {

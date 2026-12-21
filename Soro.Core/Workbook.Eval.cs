@@ -1158,6 +1158,7 @@ public sealed partial class Workbook
             known = Remember(() =>
             {
                 Note(source.Rows);
+                NotePair(pair);
                 var of = new int[source.RowCount];
                 Array.Fill(of, -1);
                 var by = pair.Decl.PairBy.Select(source.Find).ToArray();
@@ -3791,6 +3792,7 @@ public sealed partial class Workbook
     (DateTime Began, DateTime? Over)? LastingOf(TableData of, int row, TableData pair, bool toNext, out Value? atOnce)
     {
         atOnce = null;
+        NotePair(pair);
         var (startName, endName) = (pair.Decl.PairStart!.Value.Name, pair.Decl.PairEnd!.Value.Name);
         if (of.Find(startName) is not { } startAt || of.Find(endName) is not { } endAt)
         {
@@ -4702,6 +4704,7 @@ public sealed partial class Workbook
                 if (column != null)
                 {
                     Note(from.Rows);
+                    NotePair(pair);
                     AllCellsOf(from, column);
                     var by = pair.Decl.PairBy.Select(from.Find).ToArray();
                     var times = pair.Decl.PairTimeRead is { } timeSaid ? from.Find(timeSaid) : null;

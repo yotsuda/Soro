@@ -947,6 +947,47 @@ public class EditsOfEachKindTests
         Assert.Equal("2", before.Format(before.GetCell(items, 0, items.Find("qty")!)).Trim());
     }
 
+    // (`total f_9` of a column there is none of: SR205. Then `col f_9 = …` written so that it cannot be read: its own line
+    // says so, and what follows from it is not said (§11.111). What the totals said was said again, with the unit taken
+    // from the version before. Random edits, number 818; DESIGN.md §11.369.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_column_written_unreadable_under_what_said_it_was_not_there(string how) =>
+        new Edited(how, """
+            table 休み
+              key 日付
+              col 日付 : date
+              col 名前
+              - 2026-12-29, 年末休暇
+              - 2027-01-01, 元日
+              col n = 1
+              total f_9
+            """)
+            .Book("  total f_9", "  total f_9\n  col f_9 = if(n = 1, sort: text(日付), empty)")
+            .Book("  col f_9 = if(n = 1, sort: text(日付), empty)", "  col f_9 = n + 1")
+            .Book("\n  col f_9 = n + 1", "");
+
+    // (A pair that ends at the next to begin, `by shop` taken out: which row ends each, and how long each lasts, read the
+    // cells of `shop` and nothing of `by` itself. The book made from the one before kept the ends of each shop's next,
+    // and the rows each lasted over, where the book opened anew ended each at the next of any. Random edits, number
+    // 812; DESIGN.md §11.368.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_by_of_a_pair_that_ends_at_the_next_taken_out_and_put_back(string how) =>
+        new Edited(how, """
+            table items from items.csv
+              key id
+              col openAt = count(opens where shop = this.shop at this.at)
+              col heldAt = count(opens at this.at)
+
+            pair opens from items
+              by shop
+              time at
+              start opened = qty = 1
+              end 終了 = next
+              col endId = 終了.id
+            """, ("items.csv", "id,shop,at,qty\nr1,s1,2027-01-01 01:00,1\nr2,s2,2027-01-01 02:00,1\nr3,s1,2027-01-01 03:00,0\nr4,s1,2027-01-01 04:00,1\nr5,s2,2027-01-01 05:00,0\n"))
+            .Book("  by shop\n", "")
+            .Book("  time at\n", "  by shop\n  time at\n");
+
     // (The column of the dates of `holidays` is found by reading the cells of its columns, and a column there that reads a
     // table worked out by the calendar, `col f_1 = count(工程.余裕 where …)`, met a cell being worked out. What was so only
     // while the column was looked for was kept: the book made from the one before said "'工程.終了' depends on itself" of

@@ -232,7 +232,7 @@ internal sealed record KindKey(string Table, object What)
 internal sealed class FactKey
 {
     public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
-        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times";
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times", Pair = "pair";
 
     public FactKey(string kind, string of, string said)
     {
@@ -490,6 +490,7 @@ public sealed partial class Workbook
         FactKey.Values => string.Join('\u001f', _values.Keys) == fact.Said,
         FactKey.Calendar => CalendarSaid() == fact.Said,
         FactKey.Times => _keyed.TryGetValue(fact.Of, out var t) && TimesSaid(t) == fact.Said,
+        FactKey.Pair => _keyed.TryGetValue(fact.Of, out var t) && PairSaid(t.Decl) == fact.Said,
         _ => false,
     };
 
@@ -532,7 +533,7 @@ public sealed partial class Workbook
             making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
     }
 
-    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new();
+    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new(), PairScope = new();
 
     // What the column of times of a table is chosen by (TimeColumnFound): the column it is put in order by, the one a
     // pair says, and its columns: of each, its name, whether it is left aside, and of a column of its files the type, of
@@ -555,6 +556,23 @@ public sealed partial class Workbook
             parts.Add(c.Raw is FieldColumn ? $"{c.Name}:{c.Type.Kind}:{(IsAside(t, c) ? "aside" : "")}" : $"{c.Name}={c.Decl?.Formula?.Text}");
         }
         return string.Join('\u001f', parts);
+    }
+
+    // What tells which row ends each of a pair, and how long it lasts: its `by`, whether it ends at the next to begin,
+    // its `gap`, what begins and ends one, the column of its times. (EndRow, the next to begin and LastingOf read the
+    // cells of the `by` columns, which says nothing when `by` is taken out: they read nothing more, and what they made
+    // of `by shop` was taken from the version before, where the book opened anew ended each at the next of any shop.
+    // Random edits, number 812; DESIGN.md §11.368.)
+    static string PairSaid(Syntax.TableDecl d) => string.Join('\u001f',
+        string.Join(',', d.PairBy), d.PairEndsAtNext, d.PairGap?.ToString(), d.PairStart?.Name, d.PairStart?.When.Text,
+        d.PairEnd?.Name, d.PairEnd?.When.Text, d.PairTime, d.PairTimeRead);
+
+    // That the unit being made read what a pair's rows end and last by: noted once a unit (PairSaid).
+    void NotePair(TableData pair)
+    {
+        if (t_unit is not { } making || !ReferenceEquals(t_book, this) || KnownTable(pair) is not { Key: { } key } known || making.Found(PairScope, key)) return;
+        making.Find(PairScope, key);
+        making.Read(Fact(FactKey.Pair, key, PairSaid(known.Decl)), false);
     }
 
     // That the unit being made asked for the column of times of a table: noted once a unit (TimesSaid).
