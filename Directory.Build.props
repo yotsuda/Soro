@@ -5,7 +5,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <RollForward>LatestMajor</RollForward>
+    <!-- Every package, those the ones named here bring with them too, is the one packages.lock.json names: restored
+         anew, and by CI and the release, nothing else (RestoreLockedMode where CI is set, as GitHub Actions sets it).
+         After a package is added or its version changed: `dotnet restore Soro.slnx` with the option force-evaluate,
+         and the lock files committed with it. Code review of 2026-12-21, low; DESIGN.md §11.355. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <Authors>Yoshifumi Tsuda</Authors>
     <Copyright>Copyright 2026 Yoshifumi Tsuda</Copyright>
+  </PropertyGroup>
+  <!-- The platforms the release publishes the three programs for (.github/workflows/release.yml): the lock files of
+       what is shipped (the programs and the libraries they reference, to which a publish passes the platform) name
+       the packages of each, so a publish for one of them restores in locked mode as well. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Soro.Tests' And '$(MSBuildProjectName)' != 'Soro.Bench'">
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;linux-arm;linux-musl-x64;osx-x64;osx-arm64</RuntimeIdentifiers>
   </PropertyGroup>
 </Project>

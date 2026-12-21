@@ -179,9 +179,31 @@ keep it where they would be kept. It holds what the AI sent as well, whole and a
 a book it proposed, the values it wrote into a CSV file (`arguments`). Give the folder the access the
 data itself has, and no wider. Without the variable, nothing is recorded (the default).
 
+## How a release is made
+
+The release is built by GitHub Actions from a tag (`.github/workflows/release.yml`), not on a
+developer's machine. Every action it uses is pinned to a commit. Every NuGet package, those the named
+ones bring with them too, is the version `packages.lock.json` names, restored in locked mode; the npm
+packages of the extension are those `package-lock.json` names (`npm ci`). Beside the files, a release
+has:
+
+- `SHA256SUMS`: the SHA-256 of every file attached.
+- A provenance attestation of each of those files, signed by GitHub (Sigstore): `gh attestation
+  verify FILE --repo yotsuda/soro` tells that the release workflow of this repository made it, from
+  which commit.
+- `soro-vVERSION.spdx.json`: the SBOM, the packages Soro is built of (SPDX). It lists the packages the
+  lock files name; not the .NET runtime that each self-contained program carries (its version is that
+  of the .NET 10 SDK the workflow installs).
+
+The programs are not signed with a code-signing certificate (Authenticode): Windows' SmartScreen may
+warn the first time one is run.
+
 ## Not checked
 
 - The recording above was made on Windows only; macOS and Linux have the same code, not recorded.
+- The sums, the attestations and the SBOM were added on 2026-12-21: the release workflow makes them from
+  the next tag on, and has not made them yet. The locked restore was checked by hand, for each of the
+  eight platforms the release publishes.
 - The extension (TypeScript, run by VS Code) was checked by reading its code, not by a recording.
 - The browser that prints a PDF was checked for loading the page's content (the test above), not
   for everything it does on its own.

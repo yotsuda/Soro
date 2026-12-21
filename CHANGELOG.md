@@ -36,7 +36,11 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   in time is not counted. `stdev` and `var` of large numbers that change a little are of the changes. The weights of a
   `fit` are put to a mean of 1 (its `xAtError` was otherwise of the scale they were written in). A claim kept to some
   sources in a way that cannot be followed (`元 = first(…).内容`), where one of them is not there, is `✓?`. A fit
-  whose table is put in order or kept by what reads the fit is a ring (SR215) however the book was made.
+  whose table is put in order or kept by what reads the fit is a ring (SR215) however the book was made. A row whose
+  `by` or `where` cannot be told (a cell that failed) is a mistake of the rows of `prev`, `next`, `cumsum`, `last N`
+  and of a pair whose answer it may stand in alone: one unreadable line of a log made every row of a pair by its
+  writer a mistake. `runStart` and `runEnd` say a text in the column of times on the first and the last row too. The
+  rows of a pivot by numbers or days are in their order with an empty value and a mistake among them (after them).
 - `[cli]` `soro check` tells apart books whose names differ only in capitals where the system does (Linux, macOS).
   `soro query --rows N`; after `--`, all is the command's own (a question that begins with `--`).
 - `[lsp]` The language server says it counts places in UTF-16 (`positionEncoding`), and ends with 1 when told to end without `shutdown`.
@@ -45,7 +49,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   with what the extension runs before asking and the book opened in VS Code. A path with `%` is not opened in VS Code
   on Windows (cmd.exe would read it as a variable): the answer says the line to open it by.
 - `[release]` The release stops before anything is made when the tag is not the version of the topmost section of
-  CHANGELOG.md.
+  CHANGELOG.md. Every NuGet package is the one `packages.lock.json` names, restored in locked mode. A release carries
+  `SHA256SUMS`, a provenance attestation of each file (`gh attestation verify FILE --repo yotsuda/soro`) and an SBOM
+  (SPDX).
 
 - `[book]` **`subset NAME where CONDITION` under a table** (DESIGN §11.349): one line names the rows a condition keeps,
   read as a condition of a row (`where 失敗`, `not 失敗`, `count(where 失敗)` in a pivot, `mark where 失敗`) and as those

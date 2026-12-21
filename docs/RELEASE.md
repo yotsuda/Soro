@@ -10,6 +10,13 @@
    VS Code を使わない人（Claude Code だけ、ほかの MCP クライアント）向け。
 4. どれも GitHub Release に添付する。リリースノートは `CHANGELOG.md` のいちばん上の節。
 5. シークレット `VSCE_PAT` があれば、Marketplace に公開する（なければ添付だけ）。
+6. 最後のジョブ `sums` が、添付したファイル全部の `SHA256SUMS`、その各ファイルの来歴の証明（GitHub の
+   artifact attestation。Sigstore で署名）、SBOM（`soro-v<版>.spdx.json`。NuGet は `packages.lock.json`、npm は
+   `package-lock.json` が名指すもの）を作り、`SHA256SUMS` と SBOM を Release に足す（2026-12-21）。
+
+NuGet の依存は `packages.lock.json` に固定してあり、CI と Release は locked mode で復元する（`Directory.Build.props`）。
+パッケージを足す・版を変えたら `dotnet restore Soro.slnx --force-evaluate` で lock を作り直し、一緒にコミットする
+（忘れると CI が NU1004 で落ちる）。
 
 作りは Kakiwari のものと同じ（2026-12-06 に写した）。
 
@@ -42,6 +49,9 @@
 
 4. Actions の Release を見る。vsix の 8 つは 1 つずつ順に走る（初回に同時に走ると、Marketplace に
    拡張を作る競争で 1 つ以外が落ちる。Lily# 0.4.0 の教訓）。
+5. Release に `SHA256SUMS` と `soro-v<版>.spdx.json` があること、来歴の証明が通ることを見る:
+   `gh release download v<版> --repo yotsuda/soro --pattern 'soro-v*-win-x64.zip'` の後、
+   `gh attestation verify soro-v<版>-win-x64.zip --repo yotsuda/soro`。
 
 ## 気をつけること
 

@@ -849,7 +849,8 @@
 - **2026-12-21、次のセッション: レビューの低の 3 つ（DESIGN §11.355 の「その次の続き（次のセッション）」）**。始めに見たこと: 作業ツリーはきれい、CI は緑、未 push は `89eebcc` までの 6、新しい試用は無い、Lab の `feedback/open/` は F0018 だけ。
   - **直したもの**: `runStart`／`runEnd` の端の行（時刻の列の文字を誤りに）。**窓と対の `by`・`where` の失敗は、それが答えに入りうる行だけの誤り**（`WindowRows.Unknown`、`WindowGroups`、対の `EndRow`・`BegunNext`・`PairStarts`、`TableDecl.PairTimeRead`）: 前は誤りのセル 1 つで窓・対の全部の行が誤りだった。ピボットの値の順（空と誤りを後ろに）。
   - **確かめたこと**: `ReviewOf1221Tests` に 5 件（直す前の版で 4 件が落ちるのを見た。ピボットの 1 件は後から足した）。`ReviewOf1217Tests` の 1 件は期待を直した（訳は DESIGN）。全テスト 2,356 件が Debug と Release で通った。**ランダム編集 600〜605（8 並列、7 分）は全部一致。次は 606 から**。**見ていないもの**: `ScalingProbeTests`（失敗の無い表の道は前と同じ `GroupRows` が先。失敗のある表の群の索引は 1 度だけ作る）、e2e・VSIX・`Check-Xlsx`（触っていない）、MCP サーバーは配置し直していない。
-  - **残り（低）**: subset の群の断り、`and`／`or` の決まる側、依存の固定・SBOM、`package.json` の版（利用者の判断）、中 19（e2e を CI に）。
+  - **続けて（利用者:「続けて」）: 依存の固定と、リリースのチェックサム・来歴・SBOM**（DESIGN §11.355 の同じ節）。`packages.lock.json` を 7 つ（`Directory.Build.props` の `RestorePackagesWithLockFile`、`CI` で locked mode、出すプロジェクトに 8 つの `RuntimeIdentifiers`）。`release.yml` に最後のジョブ `sums`（`SHA256SUMS`、`attest-build-provenance`、`sbom-action`）。RELEASE・SECURITY-REVIEW・CHANGELOG に書いた。**パッケージを足す・版を変えたら `dotnet restore Soro.slnx --force-evaluate` で lock を作り直してコミット**（忘れると CI が NU1004）。**次のタグの後に見ること**: `sums` のジョブが通るか、Release に `SHA256SUMS` と `soro-v<版>.spdx.json` があるか、`gh attestation verify` が通るか（手順は RELEASE.md の 5）。**XML の注意**: `Directory.Build.props` の注に `--` を書くと XML として読めず、restore が理由を言わずに落ちる（「RestoreTask から false」、TargetFramework が空）。
+  - **残り（低）**: subset の群の断り、`and`／`or` の決まる側、`package.json` の版（利用者の判断）、Authenticode の署名（利用者の Azure）、中 19（e2e を CI に）。
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
   1. 始めに CI（`gh run list --limit 5`）と、未 push の 4 つのコミットを確かめる。
