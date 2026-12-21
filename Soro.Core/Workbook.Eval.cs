@@ -4770,7 +4770,10 @@ public sealed partial class Workbook
     // asked for first. (Kept, a cell of a table made from the one that asked said "depends on itself" for good when the
     // table that asked was calculated first, and "no column of times" when its own was. Random edits, number 66.)
     [ThreadStatic] static int t_foundMeanwhile;
-    static bool FindingTime => t_findingTime is { Count: > 0 };
+    // (Or the column of the dates of `holidays`, found the same way, by reading the cells of its columns: one of them may
+    // read the calendar in turn, `col f_1 = count(工程.余裕 where …)` beside the dates. Random edits, number 675; DESIGN.md §11.366.)
+    [ThreadStatic] static int t_findingDates;
+    static bool FindingTime => t_findingTime is { Count: > 0 } || t_findingDates > 0;
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<Column?>> _timeOf = new();
 
     static decimal Pow10(int n) { decimal p = 1; for (int i = 0; i < n; i++) p *= 10; return p; }

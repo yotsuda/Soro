@@ -361,7 +361,7 @@ public class LogReadingTests
     [Fact]
     public void A_format_says_a_line_as_it_is_written_and_inspectFile_starts_with_one()
     {
-        Assert.Equal(@"^(?<時刻>(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:[ \t]?(?:(?:Z|UTC|GMT)(?![A-Za-z0-9_])|[+-]\d{2}:?\d{2}(?![\d:.])))?))\s+=>\s+\[(?<重さ>[^\]]*)]\s*(?<内容>.*)$",
+        Assert.Equal(@"^(?<時刻>(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:[ \t](?:Z(?![A-Za-z0-9_:])|(?:UTC|GMT)(?![A-Za-z0-9_]))|(?:Z|UTC|GMT)(?![A-Za-z0-9_])|[ \t]?[+-]\d{2}:?\d{2}(?![\d:.]))?))\s+=>\s+\[(?<重さ>[^\]]*)]\s*(?<内容>.*)$",
             PatternRows.FromFormat("{時刻:datetime} => [{重さ}] {内容}"));
         Assert.Equal(@"^(?<n>[+-]?\d+),(?<s>\S+)\s+(?<t>.*?)\s+end\s*$", PatternRows.FromFormat("{n:int},{s} {t:text} end"));
         var dir = RobotBelow();

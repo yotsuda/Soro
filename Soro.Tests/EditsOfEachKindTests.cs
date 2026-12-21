@@ -946,4 +946,33 @@ public class EditsOfEachKindTests
         // (And the book before the change is what it was: nothing of it was written over.)
         Assert.Equal("2", before.Format(before.GetCell(items, 0, items.Find("qty")!)).Trim());
     }
+
+    // (The column of the dates of `holidays` is found by reading the cells of its columns, and a column there that reads a
+    // table worked out by the calendar, `col f_1 = count(工程.余裕 where …)`, met a cell being worked out. What was so only
+    // while the column was looked for was kept: the book made from the one before said "'工程.終了' depends on itself" of
+    // 余裕, the book opened anew did not. Random edits, number 675; DESIGN.md §11.366.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_column_of_the_holidays_that_reads_the_calendar_in_turn(string how) =>
+        new Edited(how, """
+            holidays 休み
+
+            table 休み
+              key 日付
+              col 日付 : date
+              col 名前
+              - 2026-12-29, 年末休暇
+              - 2026-12-31, 年末休暇
+              - 2027-01-01, 元日
+
+            table 工程 from tasks.csv
+              key 作業
+              col 開始 : date
+              col 日数 : int
+              col 約束 : date
+              col 終了 = workday(開始, 日数 - 1)
+              col 余裕 = workdays(終了, 約束) - 1
+            """, ("tasks.csv", "作業,開始,日数,約束\n要件,2026-12-21,4,2026-12-25\n設計,2026-12-28,5,2027-01-08\n"))
+            .Book("  - 2027-01-01, 元日\n", "  - 2027-01-01, 元日\n  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n")
+            .Book("2026-12-31", "2026-12-91")
+            .Book("  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n", "  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n  col f_2 = cumsum(日付)\n");
 }

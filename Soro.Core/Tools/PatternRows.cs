@@ -267,8 +267,10 @@ public static partial class PatternRows
     }
 
     // The zone a time is written with, after it: `+09:00`, `-0500`, `Z`, `UTC`, `GMT`, a blank before it or none. Not the
-    // start of a word or of a number that goes on (`Zone …`, `+12345`).
-    const string ZoneAfter = @"(?:[ \t]?(?:(?:Z|UTC|GMT)(?![A-Za-z0-9_])|[+-]\d{2}:?\d{2}(?![\d:.])))?";
+    // start of a word or of a number that goes on (`Zone …`, `+12345`). Nor `Z` a blank after the time with a `:` after it,
+    // `10:00:00 Z: started`: a name a line is written by, as `A: started` would be (read as the zone, the times moved by
+    // it without a word. `10:00:00Z: started` and `10:00:00 UTC: started` are still the zone. DESIGN.md §11.365.)
+    const string ZoneAfter = @"(?:[ \t](?:Z(?![A-Za-z0-9_:])|(?:UTC|GMT)(?![A-Za-z0-9_]))|(?:Z|UTC|GMT)(?![A-Za-z0-9_])|[ \t]?[+-]\d{2}:?\d{2}(?![\d:.]))?";
 
     static readonly Regex TagKey = new(@"^[A-Za-z][A-Za-z0-9_.-]*=", RegexOptions.CultureInvariant);
     // The traceparent of the W3C's trace context: version, trace id, parent id, flags.

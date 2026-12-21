@@ -82,6 +82,21 @@ public class FiftiethTimeTests
     }
 
     [Fact]
+    public void A_name_Z_with_a_colon_a_blank_after_the_time_is_no_zone()
+    {
+        // (`Z: …` was read as the zone: the times moved by the book's clock and the line lost its writer. A `Z` close
+        // after the time, and `UTC` with a colon, are still the zone. DESIGN.md §11.365.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-02 15:08:30 Z: started\n2026-12-02 06:08:31Z far\n2026-12-02 06:08:32 UTC: farther\n", new UTF8Encoding(false));
+        var wb = new Workbook("zone +09:00\ntable h from app.log\n  format \"{時刻:datetime} {内容}\"\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("2026-12-02 15:08:30", Q(wb, "{{ first(h).時刻 }}"));
+        Assert.Equal("Z: started", Q(wb, "{{ first(h).内容 }}"));
+        Assert.Equal("2026-12-02 15:08:31", Q(wb, "{{ first(h where 内容 has \"far\").時刻 }}"));
+        Assert.Equal("2026-12-02 15:08:32", Q(wb, "{{ last(h).時刻 }}"));
+    }
+
+    [Fact]
     public void A_sentence_that_says_none_and_then_quotes_the_nought_is_told()
     {
         var wb = Calc("page 所見\n  エラーの後には 1 回も出ていない {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n\n  致命的な行は {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n");

@@ -65,7 +65,15 @@ public sealed partial class Workbook
 
     // The column of the dates of the table of `holidays`: of its keys first, then the others, the first whose cells are all
     // dates (or times), some of them. Null: none.
+    // (Found as the column of times is, what is so only while it is looked for not kept: see t_findingDates.)
     internal Column? HolidayDates(TableData t)
+    {
+        t_findingDates++;
+        try { return DatesAmong(t); }
+        finally { t_findingDates--; }
+    }
+
+    Column? DatesAmong(TableData t)
     {
         foreach (var col in t.Keys.Concat(t.Columns.Where(c => !t.Keys.Contains(c))))
         {
