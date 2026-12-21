@@ -1516,9 +1516,11 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openBook', b);
         await until('the book laid out from b.csv', async () => JSON.stringify(await laidOut(two, b)) === JSON.stringify(all) || undefined, 20);
         assert.strictEqual(vscode.window.tabGroups.all.length, 3);
-        // The panes so already, sized by the reader: left as they are.
+        // The panes so already, sized by the reader: left as they are. (No pane at its least width: in the small window of
+        // the CI's runner, 714 pixels, 0.3 was held at 220, and VS Code itself moved that least width to the other side
+        // once editors were opened in them. Soro does not size panes that are so already: shapePanes.)
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-        await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{ size: 0.3 }, { size: 0.7, groups: [{ size: 0.6 }, { size: 0.4 }] }] });
+        await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{ size: 0.4 }, { size: 0.6, groups: [{ size: 0.6 }, { size: 0.4 }] }] });
         const sized = JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout'));
         await vscode.commands.executeCommand('soro.placeBook', two, a);
         await until('the book laid out in the panes there', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
