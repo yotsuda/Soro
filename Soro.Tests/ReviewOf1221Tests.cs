@@ -309,4 +309,32 @@ public class ReviewOf1221Tests
         Assert.StartsWith("#", ids[2]);
         Assert.Equal("", ids[4]);
     }
+
+    // Low: a side of `and`, `or`, `not` that by its form is no true or false is refused where the formula is read, on
+    // either side. `kind = 9 and 5` came to false on every row (the left decided), with nothing said, where `5 and
+    // kind = 9` was SR303 on every row.
+    [Theory]
+    [InlineData("kind = 9 and 5", "'and' needs true/false, but '5' is a number")]
+    [InlineData("5 and kind = 9", "'and' needs true/false, but '5' is a number")]
+    [InlineData("kind = 1 or \"y\"", "'or' needs true/false, but '\"y\"' is a text")]
+    [InlineData("kind = 9 and kind + 1", "'and' needs true/false, but 'kind + 1' is worked out with `+`")]
+    [InlineData("not -kind", "'not' needs true/false, but '-kind' is worked out with `-`")]
+    public void A_side_of_and_or_not_that_is_no_truth_by_its_form_is_refused_whichever_side(string condition, string said)
+    {
+        var wb = new Workbook(Logs + $"value n = count(logs where {condition})\n", TestDirs.New());
+        var wrong = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("SR111", wrong.Code);
+        Assert.Contains(said, wrong.Message);
+        // (A question the same: not answered.)
+        Assert.Contains(said, Asked(wb, $"logs where {condition}"));
+    }
+
+    // What only the row tells is still the row's: a column of numbers beside `and` is SR303 where it is asked.
+    [Fact]
+    public void A_column_of_numbers_beside_and_is_still_said_by_the_row()
+    {
+        var wb = new Workbook(Logs + "value n = count(logs where kind = 2 and kind)\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR111");
+        Assert.StartsWith("#", wb.Format(wb.Values.First(v => v.Name == "n").Value).Trim());
+    }
 }

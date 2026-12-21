@@ -284,14 +284,14 @@ public sealed class ExprParser
     Expr Or()
     {
         var left = And();
-        while (IsWord("or")) { _pos++; var right = And(); left = Binary("or", left, right); }
+        while (IsWord("or")) { _pos++; var right = And(); left = Binary("or", Truth(left, "or"), Truth(right, "or")); }
         return left;
     }
 
     Expr And()
     {
         var left = Not();
-        while (IsWord("and")) { _pos++; var right = Not(); left = Binary("and", left, right); }
+        while (IsWord("and")) { _pos++; var right = Not(); left = Binary("and", Truth(left, "and"), Truth(right, "and")); }
         return left;
     }
 
@@ -299,8 +299,31 @@ public sealed class ExprParser
     {
         if (!IsWord("not")) return Compare();
         int start = Take().Start;
-        var operand = Deeper(Not);
+        var operand = Truth(Deeper(Not), "not");
         return new UnaryExpr("not", operand, start, operand.End);
+    }
+
+    // A side of `and`, `or`, `not` that by its form is no true or false (a number, a text, a date, a length of time, a
+    // month, or a sum of them) is refused where the formula is read. It was an error on a row only where it was asked:
+    // `5 and A` on every row, `A and 5` only where A held, so the rows where A was false came to false with nothing
+    // said, and a way that finds rows by the parts of a condition could say otherwise than one that asks each row. What
+    // only the row tells (a column of numbers) is still said by the row. DESIGN.md §11.355.
+    Expr Truth(Expr side, string op)
+    {
+        string? kind = side switch
+        {
+            NumberLit => "a number",
+            TextLit => "a text",
+            DateLit => "a date",
+            DateTimeLit => "a date and time",
+            SpanLit => "a length of time",
+            MonthLit => "a month",
+            BinaryExpr { Op: "+" or "-" or "*" or "/" or "^" } b => $"worked out with `{b.Op}`",
+            UnaryExpr { Op: "-" } => "worked out with `-`",
+            _ => null,
+        };
+        if (kind == null) return side;
+        throw SyntaxException.At($"'{op}' needs true/false, but '{(side.End <= _text.Length ? _text[side.Start..side.End].Trim() : "it")}' is {kind}: a condition is a comparison (A > 0, A = \"x\"), a column of true and false, or `A is not empty`", side.Start, side.End);
     }
 
     // `empty`, or the text "": what `is empty` asks of a cell, never held against one with `=`.
