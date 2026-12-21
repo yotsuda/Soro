@@ -262,6 +262,10 @@ table 全体 from designer, agent, auth, 実行
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have, "すべて同じ日" | `only(失敗.機器)`, `only(失敗.時刻.date)` (more than one: said, SR307): the quote is the claim |
 | the same in each group, "それぞれ 4 回" | a pivot by the groups and `only` of its column: `pivot 回数 from 失敗` · `rows 元` · `col 回 = count()`, then `{{ only(回数.回) }}` (a group of another count: said, SR307). Not the count of one group, `count(失敗 where 元 = first(失敗).元)` |
+| that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s by 元))` (before it, `before this within 1s`): by time, not by the row next to it (`prev(内容 by 元) has …`: a log writes some lines out of their order, and others between) |
+| the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | a subset of them, `subset 残り where 重さ >= "Warn" and not (BITS検査 or 拒否 or DL失敗)`, then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
+| how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |
+| of every row but the first, with the row before it | `all(更新先 after first(更新先), 元版 = prev(先版))` (not `where prev(先版) is not empty`, which reads as rows that left 先版 empty) |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
   `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW`, `during ROW` and `at MOMENT` are conditions
@@ -307,7 +311,8 @@ table 全体 from designer, agent, auth, 実行
 - **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
   table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
   `find 内容 "result hr={結果:hex}"`, `find 内容 "/Win/Patch/{元版}/{先版}/"`). In a formula, the value,
-  `{}` and no name: `find(内容, "result hr={:hex}")`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
+  `{}` and no name: `find(内容, "result hr={:hex}")`; two parts of one text are the line with a name each
+  (`find 内容 "/Win/Patch/{元版}/{先版}/"`), not `find(…)` twice with `{_}`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:
   SR267). Check what was left out: `全体 where 内容 has "RES Status:" and 状態 is empty`.
 - A text with a `"` in it stands between backquotes, as the log writes it, and `\` is a letter like

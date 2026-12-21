@@ -903,6 +903,13 @@
   - Lab の `trials/README.md` に r97 の行を足した（Lab の commit はしていない）。
   - **コミットは `3d676a6`**（push していない。未 push は全部で 12）。**この版で MCP サーバー（`soro`）を配置し直した**: `/mcp` でつなぎ直すと AI に印の注の広がり・SR300・`around … where`・新しい手引きが見える。
   - **次の候補**: 新しい試用（r98）で、`after last(X)` の印の注を見て `元 = 印.元` を足すか、SR300 が出すぎないか（「例」以外の引用で）、`around … where` が書かれるか。
+
+- **2026-12-21、その次のセッション: 98 回目の試用（Lab の `trials/r98_20261221`、OneDrive の setup ログの実物）。DESIGN §11.361。足した語・消した語は無い**。始めに見たこと: 作業ツリーはきれい、CI は緑（`0825898` の push）、未 push は `cc8aa88` までの 13。利用者（47 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r98 は断り 1（SR205）、問い 12、ページの check 5 つ ✓。
+  - **決めたこと**: 提案の 4 つの語（`followed`・`rest`・`span`・`but first`）は、どれも今の文法で書けるものの 2 つ目の書き方なので足さず、手引き `tasks` の早見表に 4 行（`any(… after this within 1s by 元)`、`subset 残り where … and not (A or B)`、`max(T.時刻) - min(T.時刻)`、`all(T after first(T), 元版 = prev(先版))`）と `find` の段に 1 句。表の `show` の `at` は受けず（表の `show` は列の名前だけ）、SR205 の文が場所の見え方と `col 場所 = at` を言う。`around` の多くの時点の切り詰めが「`rows` 240 gives 30 of each」（500 行までなら「gives them all」）を言う。
+  - **合わせて直したテスト**: `LogReadingTests.The_where_forms_pass_the_check_before_the_book_is_read`（§11.360 で足したもの）が、MCP の答えの最後の「answered in 0.02 s」まで比べていて、時間しだいで落ちた。最後の行を除いて比べる。
+  - **確かめたこと**: `NinetyEighthTimeTests` 3 件、r98 の本の写しと実物のログ（MCP の `soro-dev`）。全テスト 2,388 件が Debug で通った（上の 1 件を直した後、そのクラスを回し直した）。全テスト 2,388 件が Release でも通った。**見ていないもの**: ランダム編集（増分の作りは触っていない: 断りの文と問いの文だけ。**次は 636 から**のまま）、e2e・VSIX・`Check-Xlsx`（触っていない）。
+  - Lab の `trials/README.md` に r98 の行を足した（Lab の commit はしていない）。
+
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。
   1. 始めに CI（`gh run list --limit 5`）と、未 push の 4 つのコミットを確かめる。
   2. 上の再現の手順で、`estimate` の "open" だけが落ちることを確かめる（`SORO_FUZZ_TRACE=1` と `SORO_FUZZ_LOG` で手順と本を残す）。手順は 1（単価表の下に `where 役割 = "実装"`）、5（`table t_1 from 役割別` に `left join 単価表 on 割合 = 単価`）、7（単価表の下に `col f_2 = first(役割別 where 工数 is not empty after this.単価).工数`）、8（`md` の塊）、10（単価表の下に `key 役割` をもう 1 行）、12（エディタの文を 3 編集前に戻す: 開いたままの版だけの手）。

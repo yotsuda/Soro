@@ -12672,3 +12672,26 @@ Soro-Lab の `trials/r97_20261221`（OneDrive の setup ログ 45 本、16,196 �
 **答えが変わる本**: 無い。所見が増える: SR300。所見が減る: SR298（`only` の文）。問いが読めるものが増える（`around`・`marked` の後ろの `where`）。
 
 **確かめたこと**: `NinetySeventhTimeTests` 5 件（直す前の版で 5 件とも落ちた）。r97 の本の写しと実物のログ（CLI）: 印の注、SR300（`:54`）、`check only` の文、`around … where` と `within 0s top 1` の文、問いの SR237。試用の本と見本 145 冊の SR300（上）。全テストとランダム編集は HANDOFF。
+
+
+### 11.361 r98 の提案は今の文法で書ける: 手引きに 4 行、表の `show` の `at` の断りの文、`around` の切り詰めが `rows` を言う（98 回目の試用、2026-12-21）
+
+Soro-Lab の `trials/r98_20261221`（OneDrive の setup ログ 45 本、16,196 行。以前の本を見ない回、`tasks:logs`・`tasks:logs2`）。利用者（47 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r98 は断り 1（SR205）、問い 12、ページの check 5 つ ✓。提案を r98 の本の写しと実物のログで試してから決めた。**足した語・消した語は無い**。提案の 4 つの語は、どれも今の文法の組み合わせの 2 つ目の書き方で、r98 が困ったのは書き方を知らなかったこと: 手引きの早見表に行を足した。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1 `followed(条件 within 1s by 元)`・`preceded(…)` | 語は足さない。今の文法で `any(logs where 内容 has "…" after this within 1s by 元)`（`after this.時刻` でなく行そのもの `this`）、前は `before this within 1s`。r98 が書き忘れを恐れた `this.時刻` は、`時刻` と書けば SR201 が `this.時刻` を言う（黙らない）。`by 元` の書き忘れは別のファイルの行で成り立ちうるが、それは「同じファイルで」の 7 回目（`by 元 of ROW`・`same 元` と同じ: §11.339 の 3 ほか）で、`followed` も `by 元` を書かせる形なので変わらない。手引き `tasks` の表に「各行の後に同じファイルの行が so soon」と、隣の行（`prev`）でなく時間で書く訳 |
+| 2 `rest(logs where …, A, B, C, D)`（どの subset にも入らない行） | 語は足さない。残りに名前を付ける subset（`subset 残り where 重さ >= "Warn" and not (A or B or C or D)`）で、`{{ check count(残り) = 0 }}` と `{{ 残り show … }}` が同じ条件を 1 度で言う。r98 の本でも SR283 が書き出した条件を `残り` の名前で言うよう勧めた（実物で見た）。手引きの表に 1 行 |
+| 3 `span(DL誤り.時刻)`（長さ） | 語は足さない（`max(…) - min(…)` の 2 つ目の書き方。`span` は §11.93 で `timespan` にした名前で、別の意味で戻すと古い手引きの読み手が誤る）。手引きの表に「どのくらい続いたか: `max - min`、`countDistinct(….minute)` でなく（時の中の分の数）」。`.minute` の `countDistinct` に「分」と書いた文へ所見を出す案はしない: 「5 日に出た」（`.date`）のように、異なる値の数を言う文は正しい書き方で、出すぎる |
+| 4 `all(更新先 but first, …)`・`consecutive(…)` | 語は足さない。`all(更新先 after first(更新先), 元版 = prev(先版))`（最初の行の後の行: `after ROW` は前からの書き方）で「1 行目を除く」がそのまま読める。r98 の言う「空を黙って通す読み方」にもならない。手引きの表に 1 行 |
+| 5 表の `show … , at` が SR205 | 表の `show` は表の列の名前だけを並べる（式も書けない: 列は `col`）。問い・ページの `show` は答えに並べるものの並び（式も `at` も）。`at` を表の列の並びに入れると、表の列でない「場所の列」を、プレビュー・答え・Excel・編集の全部が持つことになる（`TableData.Shown` は列の並び）。場所は行に付いている（プレビューの行番号、問いの `at`）ので、**断りの文を直した**: 「'at' is not a column of '更新先' to show: where each row is written goes with the row (…). As a column of the table: `col 場所 = at` under it, and `show …, 場所`」（ピボットは今までどおり列の一覧） |
+| 6 `{_}` と表の下の `find` の 2 つの名前 | 手引き `tasks` の `find` の段に「1 つの文字の 2 か所は名前つきの行で、`find(…)` を `{_}` で 2 度書かない」 |
+| 道具: `around` の多くの時点が各 10 行で切れた | **入れた**: 時点ごとの行は `rows` を分けたもの（§11.144・§11.294）。切れたときの文が「More of one: ask about that moment alone」だけで、r98 は 1 つずつ聞き直した。いまは「More of each: a larger `rows`, `rows` 240 gives 30 of each」（全部で 500 行までなら「`rows` N gives them all」）。`per 30` の語は足さない（`rows` の 2 つ目の書き方） |
+| 道具: 手引きの「ほかの人の失敗」を短く | しない（§11.358・§11.359 のまま） |
+| 自分の誤り: 全称でない主張の文に check が無い | しない。SR298 は全称の語で見る（§11.356 の 3）。語のない文が主張かどうかは読めない |
+
+**作り**: `Workbook.Build.cs` の `show`・`hide` の `Meant`（`at` の断り）、`Workbook.Query.cs` の `RowsForEach`。
+
+**答えが変わる本**: 無い。文が変わる: SR205（表の `show`・`hide` の `at`）、`around` の切り詰めの文。
+
+**確かめたこと**: `NinetyEighthTimeTests` 3 件（提案の 4 つを今の文法で書いた答え、`at` の断りとその勧めのとおりの列、`around` の文）。r98 の本の写しと実物のログ（MCP の `soro-dev`）: `after this within 窓 by 元` の check ✓、`after 時刻` の SR201、`subset 残り` と SR283、`all(更新先 after first(更新先), …)` が true（`where` なしは false）、`max - min` が 0:02:17、表の `show … at` の文、8 時点の `around` の文（552 行 → `rows` 240）。全テストは HANDOFF。

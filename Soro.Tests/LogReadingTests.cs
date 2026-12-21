@@ -957,7 +957,9 @@ public class LogReadingTests
         Assert.True(BookWriter.Propose(path, HelmBook, null).Written);
         Assert.Contains("2 rows after 30s", Soro.Mcp.BookTools.Query(path, "h where 重さ = \"Information\" around 2026-12-02 15:08:30 after 30s"));
         Assert.Contains("2 rows after 30s", Soro.Mcp.BookTools.Query(path, "h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
-        Assert.Equal(Soro.Mcp.BookTools.Query(path, "h where 重さ = \"Information\" marked within 2s"), Soro.Mcp.BookTools.Query(path, "h marked within 2s where 重さ = \"Information\""));
+        // (Without the last line, how long it took: "answered in 0.02 s" against "0.00 s".)
+        static string Rows(string said) => System.Text.RegularExpressions.Regex.Replace(said, @"\n\((?:answered|calculated) in [^\n]*$", "");
+        Assert.Equal(Rows(Soro.Mcp.BookTools.Query(path, "h where 重さ = \"Information\" marked within 2s")), Rows(Soro.Mcp.BookTools.Query(path, "h marked within 2s where 重さ = \"Information\"")));
     }
 
     [Fact]

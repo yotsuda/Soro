@@ -556,7 +556,7 @@ public sealed partial class Workbook
                 left -= share[i];
             }
             if (ofEach.Where((of, i) => of.Its.Count > share[i]).ToList() is { Count: > 0 } cut)
-                told.AppendLine($"(`rows` is shared among the moments, what one of few rows leaves going to the others: {(cut.Count == ofEach.Count ? "each" : $"{cut.Count} of them")} cut short, rows alike one after another as one. More of one: ask about that moment alone.)");
+                told.AppendLine($"(`rows` is shared among the moments, what one of few rows leaves going to the others: {(cut.Count == ofEach.Count ? "each" : $"{cut.Count} of them")} cut short, rows alike one after another as one. More of each: a larger `rows`, {RowsForEach(ofEach.Sum(of => of.Its.Count), ofEach.Count)}; more of one: ask about that moment alone.)");
             for (int k = 0; k < ofEach.Count; k++)
             {
                 var (m, its) = ofEach[k];
@@ -595,6 +595,12 @@ public sealed partial class Workbook
         return told.ToString().TrimEnd();
     }
     const int MostMomentsApart = 12, MinRowsAMoment = 10;
+
+    // The `rows` that gives every row of the moments, or 30 of each where that is many. (Eight moments, each cut at its share
+    // of 50: the question was asked again of one moment, not with more `rows`, as there was no way said to see more of
+    // each. Soro-Lab r98, DESIGN.md §11.361.)
+    static string RowsForEach(int all, int moments) =>
+        all <= 500 ? $"`rows` {all} gives them all" : $"`rows` {moments * 30} gives 30 of each";
 
     // Where the rows given of a moment begin, when not all of its rows are given: at its own rows, with as many before them
     // as `before` is long beside `after`, one at least where there are any. (Of eight moments `before 1s after 60s`, each

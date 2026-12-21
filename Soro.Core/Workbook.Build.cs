@@ -724,7 +724,12 @@ public sealed partial class Workbook
                 else
                 {
                     some = t.Decl.IsPivot && name == "cell" ? [.. t.Columns.Where(c => c.Kind == ColumnKind.Cell)] : t.Find(name) is { } one ? [one] : [];
-                    if (some.Count == 0) Error("SR205", $"'{t.Name}' has no column '{name}' to {what} (columns: {ColumnNames(t)})", line, t.Name);
+                    // (`show 時刻, 元版, at` under a table: where each row is written is not a column of it, but goes with
+                    // each row (the preview's row number, a question's and a page's `show …, at`). Said so, and how to keep
+                    // it as a column, in place of the columns alone. Soro-Lab r98, DESIGN.md §11.361.)
+                    if (some.Count == 0 && name == "at" && !t.Decl.IsPivot)
+                        Error("SR205", $"'at' is not a column of '{t.Name}' to {what}: where each row is written goes with the row (the preview's row number; `{t.Name} show …, at` in a question, `{{{{ {t.Name} show …, at }}}}` in a page). As a column of the table: `col 場所 = at` under it, and `show …, 場所`", line, t.Name);
+                    else if (some.Count == 0) Error("SR205", $"'{t.Name}' has no column '{name}' to {what} (columns: {ColumnNames(t)})", line, t.Name);
                 }
                 return some;
             }
