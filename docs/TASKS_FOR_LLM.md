@@ -109,7 +109,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"` |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299) |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
@@ -232,7 +232,7 @@ table 全体 from designer, agent, auth, 実行
 | the longest of something worked out | `agent show 時刻, 所要 = timespan(match(内容, "Duration:([\d:.]+)")) sort 所要 desc top 3` |
 | each writer's longest silence | `全体 show 最長 = max(next(時刻) - 時刻) by 発信` |
 | the busiest second (minute) of some rows, how many at most in one | `全体 show n = count() where 在庫失敗 by 秒 = floor(時刻, 1s) sort n desc top 1` (`floor(時刻, 1min)`); in the book, that pivot and `max(PIVOT.n)` |
-| the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
+| the version a group was of | `only(版)` (two in one group: said with its rows, SR307); named as the column, `col 版 = only(版)` |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)`; so long before it, `first(全体 where … before 印 within 1min)`; of another table than the mark's, by the times of the two: `last(designer before 再開)` (not `where 時刻 <= 再開.時刻`) |
 | the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
@@ -261,6 +261,7 @@ table 全体 from designer, agent, auth, 実行
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have | `only(失敗.機器)` (more than one: said, SR307) |
+| the same in each group, "それぞれ 4 回" | a pivot by the groups and `only` of its column: `pivot 回数 from 失敗` · `rows 元` · `col 回 = count()`, then `{{ only(回数.回) }}` (a group of another count: said, SR307). Not the count of one group, `count(失敗 where 元 = first(失敗).元)` |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
   `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW`, `during ROW` and `at MOMENT` are conditions
@@ -622,7 +623,7 @@ table 全体 from "C:/Logs/**/*.log"
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
    and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
-   it does not, `{{ check 全部0x0 label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name before
+   it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name before
    the label is what the page says; the label is what a reader is shown. (A check is said by its
    name alone: one a page says is given one.)
    A quote is a question, with all a question takes: rows that say one thing many times over are

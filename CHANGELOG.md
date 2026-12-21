@@ -21,6 +21,12 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[finding]` **SR299** (DESIGN §11.358): a `find` that begins with the mark of one level (`find 内容 "!ERROR!
+  ({コード:hex})"` under `level "!ERROR!" Error, "!WARNING!" Warn`) fills its column on that level's rows only; rows of
+  another level that write the same after their own mark are said, with the `find` of every level (`"! ({コード:hex})"`).
+  SR268 tells a count typed of each of some groups (`それぞれ 4 回`) to a pivot by them and `only` of its column.
+- `[tool]` **inspect** (DESIGN §11.358): the start of a folder in the user's own writes it `%LOCALAPPDATA%/…` (or
+  `%APPDATA%`, `%USERPROFILE%`), as the book's finding asks, not whole.
 - `[book]` **What the code review of 2026-12-21 found** (DESIGN §11.355): a condition found by one of the fast ways
   took what another way kept of its rows, by whichever row asked first (a row whose cell failed; now each way keeps
   its own). Values are grouped and told apart as `=` tells them (`by` of a fit, a question's groups, `countDistinct`, a
@@ -76,7 +82,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   empty without a word. Where the rows it stands for are written is `first(at)`, `last(at)`.
 - `[query]` **A column of the rows shown by groups** (`logs show 時刻 … by 型`) is refused once, with `first(時刻)`
   (DESIGN §11.345); each cell was "unknown name". A check written whole in a page, `{{ check NAME "LABEL" … }}`, is told
-  the line of the book it is and `{{ check NAME label }}`.
+  the line of the book it is and `{{ check NAME show label }}`.
 - `[book]` **A word that says something in words takes it in quotes** (DESIGN §11.344): `book "保守見積"`, `note "…"`
   (under a table, a pivot, a pair, a compare, a view, a chart, a fit, a column and `book`), as `title "…"` did. A `note`
   or `book` unquoted is no longer read: it is refused with the quoted line. A line of a text under `md` written not deep
@@ -84,8 +90,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[book]` **`min(at)` and `max(at)` are refused** (DESIGN §11.343): a place is a text, and the least of them is the
   first in the order of letters (`…log:1000` before `…log:991`, one file before another by its name), not the first row.
   The place of the first and the last row in the order of the table is `first(at)`, `last(at)`.
-- `[book]` **`{{ check NAME label }}`** in a page (DESIGN §11.343): the check's label and its sign, where the sentence is
-  the claim itself (`StandaloneUpdate のどの実行も… ✓`).
+- `[book]` **`{{ check NAME show label }}`** in a page (DESIGN §11.343, §11.358): the check's label and its sign, where
+  the sentence is the claim itself (`StandaloneUpdate のどの実行も… ✓`). What stands beside the sign is said by `show`
+  alone: `show`, `show "件"`, `show label`; `{{ check NAME label }}` is refused with it.
 - `[finding]` **SR297** (DESIGN §11.343): the rows of a pivot named as another column of its source (`rows 日 =
   時刻.date` where the table has `日` of its own): within an aggregate of the pivot the name is that column, out of one
   the row's value.

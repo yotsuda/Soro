@@ -12577,3 +12577,33 @@ Soro-Lab の `trials/r94_20261221`（OneDrive の setup ログ 45 本、16,156 �
 
 **確かめたこと**: `NinetyFourthTimeTests` 4 件（別のファイルの印・同じファイル・`!=`・同じ印の外、subset の not shown と `hide` の列、SR298 の文ごと・行をまたぐ・すぐ後の check・箇条・both、overview の節とその勧めのピボットの check、`filename` の無い表）。r94 の本の写しと実物のログ（MCP の `soro-dev`）: 印の注、「not shown」が消えた答え、overview の節（Update 15・Install 15・StandaloneUpdate 15）、勧めのピボットの check ✓、`subset 成功 where 試行結果 and …`、r94 のページに SR298 1 件（33 行）。全テストは HANDOFF。
 
+
+
+### 11.358 `{{ check 名前 show label }}`、`level` の印で始まる `find`（SR299）、「それぞれ N 回」に `only`、下書きの `folder` を `%LOCALAPPDATA%/…` で（95 回目の試用、2026-12-21）
+
+Soro-Lab の `trials/r95_20261221`（OneDrive の setup ログ 45 本、16,156 行。以前の本を見ない回、`tasks:logs`・`tasks:logs2`・`write:logs`）。利用者（44 度目）:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。r95 は書き直し 0、呼び出し約 20、ページの check 4 つ ✓、`subset` 8 つ。提案を r95 の本の写しと実物のログで試してから決めた。**消した語は `{{ check 名前 label }}` の裸の `label`（`show label` に）。足した語は無い**。
+
+| 提案 | 決めたこと |
+|---|---|
+| 1 `level "!ERROR! ({コード:hex})" Error` で列も取る | 文法は変えない（6 回目。§11.340 の B のまま: `level` の文字は正規表現、`find` は波括弧の書式で、1 行に 2 つの読み方が入る。印に書式を足すと、重さの決まりが「印」から「印と後ろの形」に変わる）。**r95 の実害は所見で言う**: 下の 2（SR299） |
+| 2 `subset … marked`（名前と ★ を 1 行で） | しない。`subset X where …` と `mark where X` の 2 行は、それぞれ 1 つの意味（名前、★）で組み合わせられる。`marked` を足すと ★ の書き方が 2 つになる。r95 の 8 つの subset のうち ★ は 2 つで、「たいてい名前も ★ も」ではなかった |
+| 3 表の `apart by file()`（窓の既定をファイルの中に） | しない（§11.340 の 1 のまま: `prev(x by 元)` と同じことの 2 つ目の書き方になり、窓の意味が本の遠くの 1 行で変わる。`changed`・`runs` との食い違いも同じ）。問いの注（§11.340）と overview のファイルごとの実行（§11.357）が今の答え |
+| 4 「どの群でも同じ値」`each(…)` | 語は足さない。**前から書ける**: 群のピボットと `only`（`pivot 回数 from 失敗`・`rows 元`・`col 回 = count()`、`{{ only(回数.回) }}`。違う群があれば SR307 が群と値を挙げる。実物で `only(実行.件数)` が 32 の値を言った）。`each` は `only` の 2 つ目の書き方。**SR268 が「それぞれ」「各」「ずつ」「each」の数にこの形を勧める**: 下の 3。手引き `tasks` の表に 1 行 |
+| 5 ピボットの `col 元版 = only(元版)`（元の列と同じ名前）は書けるか | **書ける**（実物で所見なし。集計の中は元の行の列、外はピボットの列で、意味が同じ: SR297 は `rows` の名前が元の別の列を隠すときだけ）。手引き `tasks` の `only(版)` の行に `col 版 = only(版)` |
+| 6 `{{ check 名前 label }}` の語順 | **`{{ check 名前 show label }}` に**: 下の 1 |
+| 7 `find` の `{x}?` の `?` | しない。決まりは 1 つ（`?` は `)`・`]` の後ろだけ「無くてよい」、ほかは文字: §11.348）。黙って違う意味にはならず、r95 も動いた。消す書き方の無い所見になる |
+| つまずき 2: inspect の下書きは `folder "C:/Users/…"`、proposeBook が `%LOCALAPPDATA%/…` を勧める | **直した**: 下の 4 |
+| 手引き: 1 ページの早見表 | しない（§11.343 の「短い道」と同じ: `tasks:logs` の 1 がその順。長さは §11.259 の終わりの記録のまま） |
+
+**1（`show label`）**: `{{ check … }}` の印の横に何を見せるかは `show` の席が言っていた: `show`（左辺の値、`0 ✓`）、`show "件"`（値と単位、`0 件 ✓`、§11.164）。§11.343 の `label` だけが名前の後ろの別の語で、r95 は `名前 label` を 1 つの名前のように読んだ。いまは 3 つとも `show`: `{{ check 名前 show label }}`（ラベルと印）。`sort` の後ろに並べるものを書くのと同じ形。裸の `{{ check 名前 label }}`（名前が check のとき）は断って `show label` を言う。前の「`label` と `show` は片方だけ」の断りは要らなくなった（1 つの席）。補完: `{{ check 名前 ` に `show label`・`show`、`{{ check 名前 show ` に `label`。`show "label"`（単位が label の文字）とは引用符で分かれる。**読めなくなる本**: `{{ check 名前 label }}` を書いた本（r87〜r95 の本。記録なので直さない）。見本（`samples/`）・Lab の `kits/` に当たるものは無かった。
+
+**2（SR299、情報）**: `find` の書式が、`level` のある印の文字で始まる（`find 内容 "!ERROR! ({コード:hex})"`、`col コード = find(内容, "!ERROR! ({:hex})")`）と、列はその重さの行でしか埋まらない。r95 は ERROR と WARNING のコードを 1 つのピボットで数え、WARNING の群が (empty) になった。ほかの重さの行が、自分の印の後ろに同じ形を書き、列が空なら 1 件: 「fills 'コード' on the rows of Error only: 16 rows of Warn write the same after their own mark … Of every level: `find 内容 "! ({コード:hex})"`」。勧めの書式は、2 つの印が共通に終わる文字（`!ERROR!` と `!WARNING!` の `!`）から後ろ。ERROR だけが意図なら `where 重さ = "Error"` と書けばよい（情報なので残る）。実物で 16 行、勧めどおりに書くと WARNING の行の空は 0、所見は消える。作り: `Workbook.FindOfLevel.cs`（`SayFindOfOneLevel`、列の式 `find(TEXT, "…")` を見る。表の下の `find` 行も列の式に読み替わる: §11.347）。SR267 と同じく 10 万行までの表で全部の行を読む。読み方は `find` 関数と同じ正規表現（`FindShape`）。
+
+**3（SR268 の「それぞれ」）**: 手で書いた数の前 12 字に「それぞれ」「各々」「各」「おのおの」「each」（間に 4 字まで: `各ファイル 4 回`）、または後ろに「ずつ」があれば、勧めの (1) の頭に「the same in each of some groups: a pivot by them … and {{ only(回数.回) }}」。r95 の `count(取得失敗 where 元 = first(取得失敗).元)` は最初のファイルの数だけで、2 つ目が 5 回でも何も言わない。作り: `Workbook.Query.cs` の `EachWord`。
+
+**4（下書きの `folder`）**: フォルダの inspect（MCP・CLI）の下書きが、利用者の場所の中のフォルダを `%LOCALAPPDATA%/…`・`%APPDATA%/…`・`%USERPROFILE%/…` で書く（`Workbook.Portable`、本の所見 §11.113 と同じもの）。前は丸ごとのパスで、proposeBook の所見がそれを言い、1 往復増えた。アーカイブを展開した写し（`MadeFiles.Root` の中）は今までどおり（後でアーカイブの名前に書き換わる）。`soro new` の本はフォルダの隣からの相対のまま（`Inspector.NewBook` が書き換える形を `Portable` に合わせた）。
+
+**答えが変わる本**: 無い。読めなくなる本: 裸の `label`。所見が増える: SR299、SR268 の文。下書きの `folder` の書き方。
+
+**確かめたこと**: `NinetyFifthTimeTests` 4 件（SR299 の行と式の 2 形・勧めどおりで消える・ほかの重さが同じ形を書かなければ言わない、SR268 の「それぞれ」「各ファイル」「ずつ」と言わない形、勧めのピボットと `only`、`show label` と裸の `label` の断り、下書きの `%LOCALAPPDATA%` と `soro new` の相対）、`EightySeventhTimeTests`・`EightyNinthTimeTests`・`CompletionAuditTests` の期待値。r95 の本の写しと実物のログ（CLI と MCP の `soro-dev`）: SR299 が 1 件（16 行）、勧めの `find` でコードが 520 行・WARNING の空 0、`col 元版 = only(元版)` が所見なし、`only(実行.件数)` の SR307、SR268 の新しい枝。全テストは HANDOFF。
+

@@ -941,9 +941,13 @@ public static class Inspector
         }
 
         var book = new StringBuilder();
-        book.AppendLine($"folder \"{root.FullName.Replace('\\', '/')}\"");
+        // (A folder in the user's own written as its variable, `%LOCALAPPDATA%/…`, as the book's finding would have it
+        // written: the start that wrote it whole was then told to write it so. Not the copy an archive is unpacked to,
+        // which is said by the archive's name after. DESIGN.md §11.358.)
+        string folderWritten = root.FullName.StartsWith(MadeFiles.Root, Workbook.PathComparison) ? root.FullName.Replace('\\', '/') : Workbook.Portable(root.FullName);
+        book.AppendLine($"folder \"{folderWritten}\"");
         // (The starts of two folders put in one book had one `folder` too many, and every path was written whole. §11.166.)
-        book.AppendLine($"// in a book that reads another folder too, each has a name: folder {FolderName(named ?? root.Name)} \"{root.FullName.Replace('\\', '/')}\", and its tables say it, table NAME from {FolderName(named ?? root.Name)} \"FILES\"");
+        book.AppendLine($"// in a book that reads another folder too, each has a name: folder {FolderName(named ?? root.Name)} \"{folderWritten}\", and its tables say it, table NAME from {FolderName(named ?? root.Name)} \"FILES\"");
         book.AppendLine();
         var timed = new List<(string Name, string Time, string? Level, string? Message, bool Levels)>();
         for (int i = 0; i < kinds.Count; i++)
@@ -1285,7 +1289,7 @@ public static class Inspector
             var full = Path.GetFullPath(path).TrimEnd('\\', '/');
             string said = Folder(full, null, true, out var draft);
             if (draft == null) return (null, said);
-            draft = draft.Replace($"\"{full.Replace('\\', '/')}\"", $"\"{Rel(full)}\"");
+            draft = draft.Replace($"\"{Workbook.Portable(full)}\"", $"\"{Rel(full)}\"");
             return ($"book {Lexer.Literal(title)}\n\n{draft}".ReplaceLineEndings("\n"), said);
         }
         // (A zip, or a folder in one: a folder, as it is described. What a customer sends is one of these: `soro new

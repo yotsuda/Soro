@@ -36,7 +36,7 @@ public sealed partial class Workbook
 
     // A whole path written as the variable of the folder it is in, when it is in the user's own (`C:/Users/me/AppData/Local/…`
     // as `%LOCALAPPDATA%/…`): what to write for a book another reads on another PC. As it is, when it is in none.
-    static string Portable(string path)
+    internal static string Portable(string path)
     {
         var slashed = path.Replace('\\', '/');
         foreach (var name in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE" })
@@ -794,6 +794,7 @@ public sealed partial class Workbook
         SayAskedAgain();
         SayRowsNamedAsColumns();
         SayMatchesAsFinds();
+        SayFindOfOneLevel();
         SayRowsAgain();
         SaySameMoments();
         SayRowsAskedTwice();

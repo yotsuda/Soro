@@ -27,7 +27,7 @@ public class EightyNinthTimeTests
         var wb = new Workbook(Attempts, TestDirs.New());
         var said = wb.Embed("{{ check 少ない \"失敗は 3 回\" count(試行 where 失敗) = 3 }}");
         Assert.Contains("check 少ない \"失敗は 3 回\" count(試行 where 失敗) = 3", said);
-        Assert.Contains("{{ check 少ない label }}", said);
+        Assert.Contains("{{ check 少ない show label }}", said);
         Assert.Contains("{{ check count(試行 where 失敗) = 3 }}", said);
         // (A name the book has a check of already: its name alone.)
         var again = new Workbook(Attempts + "check 少ない \"失敗は 3 回まで\" count(試行 where 失敗) <= 3\n", TestDirs.New());

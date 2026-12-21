@@ -5,7 +5,7 @@ namespace Soro.Tests;
 /// <summary>
 /// The 87th and 88th trials (DESIGN.md §11.343): a product's setup logs, a file to each run, its name saying the kind,
 /// when and the process. `min(at)` and `max(at)` are refused for `first(at)` and `last(at)`; the rows of a pivot named as
-/// a column of its source and made otherwise are said (SR297); `{{ check NAME label }}` is the label and the sign; a
+/// a column of its source and made otherwise are said (SR297); `{{ check NAME show label }}` is the label and the sign; a
 /// question's `context` after a condition says where it goes; a pattern of files whose marks of how grave differ is one
 /// kind; a draft says what the names of the files say (`filename`); SR268 says bursts, files not read and a number of a
 /// line.
@@ -88,11 +88,12 @@ public class EightySeventhTimeTests
         var dir = Folder();
         var wb = new Workbook(Read + "check 一日 \"失敗は 3 日にわたる\" countDistinct(logs.時刻.date where 重さ = \"Error\") = 3\n"
             + "check 外れ \"警告は無い\" count(logs where 重さ = \"Warn\") = 0\n", dir);
-        Assert.Equal("失敗は 3 日にわたる ✓", wb.Embed("{{ check 一日 label }}").Trim());
-        Assert.StartsWith("警告は無い ✗", wb.Embed("{{ check 外れ label }}").Trim());
-        Assert.Contains("one of the two", wb.Embed("{{ check 一日 label show }}"));
-        Assert.Contains("'無名' is no check's name", wb.Embed("{{ check 無名 label }}"));
-        Assert.Contains("is no check's name", wb.Embed("{{ check count(logs) > 0 label }}"));
+        Assert.Equal("失敗は 3 日にわたる ✓", wb.Embed("{{ check 一日 show label }}").Trim());
+        Assert.StartsWith("警告は無い ✗", wb.Embed("{{ check 外れ show label }}").Trim());
+        // (`label` alone after the name is no more: what stands beside the sign is said by `show`. §11.358.)
+        Assert.Contains("{{ check 一日 show label }}", wb.Embed("{{ check 一日 label }}"));
+        Assert.Contains("'無名' is no check's name", wb.Embed("{{ check 無名 show label }}"));
+        Assert.Contains("is no check's name", wb.Embed("{{ check count(logs) > 0 show label }}"));
     }
 
     // r87: `logs where … context 0 top 1` was "unexpected 'context'" alone.

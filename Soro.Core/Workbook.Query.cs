@@ -1765,6 +1765,10 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個|本|人|度)も)(?!1\s?(?:回|件|行|個|台|か所|箇所|本|人|名|枚|通)\s?(?:につき|ごと|毎|あたり|当たり))\d[\d,]*(?:\.\d+)?\s?(?:(?:回|度|番|件|個|本|人|枚|通)目|(?:回|件|行|個|日間|割|倍|か所|箇所|ヶ所|カ所|台|種類|種|通り|本|人|名|枚|通(?!り)|度)(?!目)|[%％]|(?:times|rows|lines|files|percent|kinds)\b)")]
     private static partial Regex CountTyped();
 
+    // A word before a count that says it of each of some groups: `それぞれ 4 回`, `各 2 件`, `each 3 times`. DESIGN.md §11.358.
+    [GeneratedRegex(@"(?:それぞれ|各々|各|おのおの|\beach)\s*\S{0,4}$", RegexOptions.IgnoreCase)]
+    private static partial Regex EachWord();
+
     // How long, written by hand in a page: `21 秒`, `約 5 分`, `6 時間`, `19s`, `5min`, `2 hours`. A page said "21 秒後" of
     // what was 46 seconds (the difference to another row, taken by eye), beside times and counts it quoted: the one
     // kind of number nothing said of (DESIGN.md §11.170). Not a day (`13 日` is of a date), nor a share (`3 分の 1`), nor
@@ -1847,6 +1851,7 @@ public sealed partial class Workbook
         {
             var typed = new List<(TextDecl Text, int Line, int Count)>();
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
+            bool eachSo = false;
             var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
             var measures = new List<(TextDecl Text, int Line, string[] Written)>();
             var everyOne = new List<(TextDecl Text, int Line, string Word)>();
@@ -1871,6 +1876,11 @@ public sealed partial class Workbook
                     if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
                     var counts = CountTyped().Matches(plain);
                     if (counts.Count > 0) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
+                    // ("それぞれ 4 回": the same count in each of some groups, which a count of one group, quoted, does not
+                    // keep to: r95 quoted count(失敗 where 元 = first(失敗).元), of the first file only. Soro-Lab r95,
+                    // DESIGN.md §11.358.)
+                    eachSo |= counts.Any(m => plain[..m.Index].TrimEnd() is var before && EachWord().IsMatch(before[Math.Max(0, before.Length - 12)..])
+                        || plain[(m.Index + m.Length)..].TrimStart().StartsWith("ずつ", StringComparison.Ordinal));
                     // (Not the seconds of a time of day, which SR260 says: its digits stand after a colon.)
                     Match[] lengths = [.. LengthTyped().Matches(plain).Concat(DaysTyped().Matches(plain)).Where(m => !(TypedTicks(m.Value) is { } ticks && asked.Contains(ticks))).OrderBy(m => m.Index)];
                     if (lengths.Length > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
@@ -1989,9 +1999,9 @@ public sealed partial class Workbook
             if (counted.Count > 0)
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
-                string how = timed
+                string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: a pivot by them (`pivot 回数 from TABLE`, `where …`, `rows 元`, `col 回 = count()`) and {{ only(回数.回) }}, the one value they all have, an error when they have not; " : "") + (timed
                     ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
-                    : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}";
+                    : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
@@ -2542,17 +2552,19 @@ public sealed partial class Workbook
             string claimed = claim.Groups[1].Value.Trim();
             // (`show "件"`: what the number is of, between it and the sign, `0 件 ✓`. Written after the quote, `{{ … show }} 件`,
             // the sign stood between the number and its unit, `0 ✓ 件`. DESIGN.md §11.164.)
+            // (`show` says what stands beside the sign, one of three: `show`, what its left came to, `0 ✓`; `show "件"`, that and
+            // what it is of, `0 件 ✓`, DESIGN.md §11.164; `show label`, the label of a check by its name, "StandaloneUpdate の
+            // どの回も… ✓", §11.343. A ✓ alone after a sentence, "…されている。✓。", read as nothing, and the label was
+            // written again as the sentence. Written `label` after the name till r95 read `名前 label` as one name: the
+            // three are one word now, `show`, as `sort` takes what it sorts by. Soro-Lab r95, DESIGN.md §11.358.)
             string? unit = null;
+            bool labelIt = false;
             if (Regex.Match(claimed, "\\s+show\\s+\"([^\"]*)\"$") is { Success: true } withUnit) (unit, claimed) = (withUnit.Groups[1].Value, claimed[..withUnit.Index] + " show");
+            else if (Regex.Match(claimed, @"\s+show\s+label$") is { Success: true } withLabel) (labelIt, claimed) = (true, claimed[..withLabel.Index]);
+            else if (Regex.Match(claimed, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+label$") is { Success: true } bare && Checks.Any(c => c.Decl.Name == bare.Groups[1].Value))
+                return Failed($"what stands beside the sign is said by `show`: {{{{ check {bare.Groups[1].Value} show label }}}} (its label and its sign), {{{{ check {bare.Groups[1].Value} show }}}} (what its left came to and its sign)");
             bool showIt = Regex.IsMatch(claimed, @"\s+show$");
             if (showIt) claimed = claimed[..^4].TrimEnd();
-            // (`{{ check 名前 label }}`: the label of the check, and its sign after it, "StandaloneUpdate のどの回も… ✓". A
-            // ✓ alone after a sentence, "…されている。✓。", read as nothing, and the label was written again as the
-            // sentence: twice in a row. The label is the claim said to a reader; quoted, it is said once. Soro-Lab r87,
-            // r88, DESIGN.md §11.343.)
-            bool labelIt = Regex.IsMatch(claimed, @"\s+label$");
-            if (labelIt) claimed = claimed[..^5].TrimEnd();
-            if (labelIt && (showIt || unit != null)) return Failed("`label` says the label of the check and `show` what its left came to: one of the two, {{ check NAME label }} or {{ check NAME show }}");
             string? shownValue = null;
             bool holds;
             var tells = Telling.All;
@@ -2561,7 +2573,7 @@ public sealed partial class Workbook
             // is an expression, as it was: a value that is true or false.)
             var byName = Lexer.IsName(claimed) ? Checks.Where(c => c.Decl.Name == claimed).ToList() : [];
             if (labelIt && byName.Count == 0)
-                return Failed($"`label` is of a check of the book by its name, `check NAME \"LABEL\" EXPRESSION` and {{{{ check NAME label }}}}: '{claimed}' is no check's name{(Lexer.IsName(claimed) ? Meant(claimed, Checks.Select(c => c.Decl.Name)) : "")}");
+                return Failed($"`show label` is of a check of the book by its name, `check NAME \"LABEL\" EXPRESSION` and {{{{ check NAME show label }}}}: '{claimed}' is no check's name{(Lexer.IsName(claimed) ? Meant(claimed, Checks.Select(c => c.Decl.Name)) : "")}");
             if (byName.Count > 0)
             {
                 var named = byName;
@@ -2591,8 +2603,8 @@ public sealed partial class Workbook
                     // (Which checks the book has is read off the book as it stands, as of a check by its name.)
                     if (_making is { } told) told.Loose = true;
                     return Failed(Checks.Any(c => c.Decl.Name == whole.Groups[1].Value)
-                        ? $"the book has the check '{whole.Groups[1].Value}' already, and the page says it by its name: {{{{ check {whole.Groups[1].Value} label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign)"
-                        : $"a check with a name and a label is a line of the book, at the margin: check {whole.Groups[1].Value} {whole.Groups[2].Value} {whole.Groups[3].Value.Trim()}; and the page says it by its name, {{{{ check {whole.Groups[1].Value} label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign). What only this sentence claims needs no name: {{{{ check {whole.Groups[3].Value.Trim()} }}}}");
+                        ? $"the book has the check '{whole.Groups[1].Value}' already, and the page says it by its name: {{{{ check {whole.Groups[1].Value} show label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign)"
+                        : $"a check with a name and a label is a line of the book, at the margin: check {whole.Groups[1].Value} {whole.Groups[2].Value} {whole.Groups[3].Value.Trim()}; and the page says it by its name, {{{{ check {whole.Groups[1].Value} show label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign). What only this sentence claims needs no name: {{{{ check {whole.Groups[3].Value.Trim()} }}}}");
                 }
                 try { holding = ExprParser.Parse(claimed); }
                 catch (SyntaxException ex) { return Failed(ex.Message); }
