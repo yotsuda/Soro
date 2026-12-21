@@ -2112,8 +2112,8 @@ public sealed partial class Workbook
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
                 string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: a pivot by them (`pivot 回数 from TABLE`, `where …`, `rows 元`, `col 回 = count()`) and {{ only(回数.回) }}, the one value they all have, an error when they have not; " : "") + (timed
-                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
-                    : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct((TABLE where …).COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
+                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
+                    : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
@@ -2232,7 +2232,7 @@ public sealed partial class Workbook
 
     // What a quote comes to in its text; and, when it could not be answered, why (as it is said, not as Markdown writes it).
     // The rows a formula quoted in a page asks a table for by a condition written out: `count(T where C)`, `first(T
-    // where C after 印)`, `min((T where C).時刻)`, each as (T, C), C without the times it is asked about and as it is
+    // where C after 印)`, `min(T.時刻 where C)`, each as (T, C), C without the times it is asked about and as it is
     // written (its spaces apart). Not what asks by a name alone (`where 接続失敗`: named already), nor what reads the
     // row that asks, nor of a pivot or a compare (no column of a condition is written under those: the name would be
     // a table more, with its tab). Of a question of rows a page quotes, `T where C`, `T show A, B where C`, the rows it
@@ -2700,7 +2700,8 @@ public sealed partial class Workbook
                 if (showIt && named is [{ Table: null } one] && one.Decl.Formula is { Root: BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided } written1
                     && Eval(sided.Left, new Ctx(null, 0, null, written1, null)) is var left and not ErrorValue)
                     shownValue = Format(left).Trim();
-                if (!holds && named is [{ Table: null } alone] && Failing(alone.Decl.Formula) is { } notAll) fell = $" ({notAll})";
+                // (Beside the sentence, how many; where the first is, the finding: FailingOf.)
+                if (!holds && named is [{ Table: null } alone] && FailingOf(alone.Decl.Formula) is var (notAll, briefly)) (fell, unanswered[1]) = ($" ({briefly})", notAll);
                 else if (!holds && named is [{ Table: null } counted]) unanswered[1] = FirstOfCounted(counted.Decl.Formula);
             }
             else
@@ -2738,14 +2739,25 @@ public sealed partial class Workbook
             return Failed($"`{claimed}` is a claim as it is quoted, {{{{ {claimed.Trim()} }}}}: its one value, or no answer and the values it has (SR307). `check` is of what comes to true or false");
         if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME \"LABEL\" EXPRESSION`)");
                 holds = so;
-                // (What it came to, where it does not hold: `✗ (count(…) is 3)`. A ✗ alone said that a claim failed,
+                // (What it came to, where it does not hold: `✗ (3)`. A ✗ alone said that a claim failed,
                 // and not by how much. DESIGN.md §11.158.)
-                if (!so && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } compared
-                    && Eval(compared.Left, new Ctx(null, 0, null, holding, null)) is var was and not ErrorValue)
-                    fell = $" ({Failing(holding) ?? $"{holding.Slice(compared.Left).Trim()} is {Format(was).Trim()}"})";
+                // (Beside the sentence, what it came to as briefly as it is said, `✗ (5 rows)`, `✗ (3)`; the rest is the
+                // finding's: which rows, and the first of them. "✗ (not so of 15 rows, the first at …)" in the middle of a
+                // sentence left the sentence unread. Soro-Lab r99, DESIGN.md §11.363.)
                 // (The finding says where the first of the rows is, which the page does not: a ✗ with "22" beside it was
                 // read, and another question asked to see one of the 22. Soro-Lab r48.)
-                if (!so) unanswered[1] = FirstOfCounted(holding);
+                if (!so && FailingOf(holding) is var (notAll, briefly)) (fell, unanswered[1]) = ($" ({briefly})", notAll);
+                else if (!so)
+                {
+                    unanswered[1] = FirstOfCounted(holding);
+                    if (holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } compared
+                        && Eval(compared.Left, new Ctx(null, 0, null, holding, null)) is var was and not ErrorValue)
+                    {
+                        fell = $" ({Format(was).Trim()})";
+                        string isSo = $"{holding.Slice(compared.Left).Trim()} is {Format(was).Trim()}";
+                        unanswered[1] = unanswered[1] is { } first ? $"{isSo}; {first}" : isSo;
+                    }
+                }
                 else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)

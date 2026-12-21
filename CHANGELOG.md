@@ -21,6 +21,20 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[book]` **`after this` of a table of several files** (DESIGN §11.363): of a table that reads several files and puts
+  their rows in the order of their times, `after this` and `before this` read the time of another row (the row was named
+  by its place in the order of the files): `any(logs where … after this within 5s by 元)` held of 4 rows of 244. `this`
+  is that row now. **Answers change** of books that wrote `after this`, `before this`, `during this` or `at this` over
+  such a table.
+- `[grammar]` **`after ROW` and `before ROW` of a line** (DESIGN §11.363): of the very time of the line, the lines of
+  its own file are after it or before it by where they are in the file; those of other files are neither (SR289 says
+  how many). `before this within 1s` is "just before", the line of the same millisecond above it too; `after 印.時刻`
+  is after the time, in every file alike. **Answers change**: counts `after` and `before` a line of a log take the
+  lines of its second written after it (before it) in its file.
+- `[grammar]` **Within an aggregate the condition follows the column** (DESIGN §11.363): `min((T where C).COLUMN)` is
+  refused with `min(T.COLUMN where C)`. `around (T where C).COLUMN` stays.
+- `[page]` **A claim that fails says how many beside the sentence** (DESIGN §11.363): `✗ (5 rows)`, `✗ (3)`; what it
+  came to and where the first row is, in the finding (SR264).
 - `[finding]` **SR299** (DESIGN §11.358): a `find` that begins with the mark of one level (`find 内容 "!ERROR!
   ({コード:hex})"` under `level "!ERROR!" Error, "!WARNING!" Warn`) fills its column on that level's rows only; rows of
   another level that write the same after their own mark are said, with the `find` of every level (`"! ({コード:hex})"`).

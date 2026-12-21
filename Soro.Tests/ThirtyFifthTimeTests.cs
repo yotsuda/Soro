@@ -49,7 +49,7 @@ public class ThirtyFifthTimeTests
         NoErrors(wb);
         Assert.Equal("✓, 3 ✓ 行, 1 日", wb.Embed("{{ check 成功 }}, {{ check count(edge) = 3 show }} 行, {{ countDistinct(edge.時刻.date) }} 日").Trim());
         Assert.Matches(@"Updater:core\s+1\n", Asked(wb, book, "edge show 日数 = countDistinct(時刻.date) by 発信") + "\n");
-        Assert.Matches(@"=> .?21624:18164", Asked(wb, book, "only((edge where 発信 = \"Updater:core\").スレッド)"));
+        Assert.Matches(@"=> .?21624:18164", Asked(wb, book, "only(edge.スレッド where 発信 = \"Updater:core\")"));
     }
 
     [Fact]

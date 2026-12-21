@@ -27,16 +27,16 @@ public class SixtySecondTimeTests
     const string Book = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col 失敗 = 内容 starts \"failed\"\n"
         + "mark 切断 = first(app where 内容 = \"dropped\")\nmark 復帰 = first(app where 内容 = \"logon OK\" after 切断)\n";
 
-    // `after 切断 before 復帰` is between the two lines, neither of them: what was written in the second of either is
-    // left out, and the bound was moved by hand (`before 復帰.時刻 + 1s`). `during 切断 to 復帰` is from the one to the
-    // other, both of it.
+    // `after 切断 before 復帰` is between the two lines, neither of them. What was written in the second of either was
+    // left out, and the bound was moved by hand (`before 復帰.時刻 + 1s`); the lines of that second are told by where they
+    // are in the file now (DESIGN.md §11.363). `during 切断 to 復帰` is from the one to the other, both of it.
     [Fact]
     public void From_one_row_to_another_both_of_it()
     {
         var wb = new Workbook(Book + "value 間 = count(app where 失敗 after 切断 before 復帰)\nvalue 通し = count(app where 失敗 during 切断 to 復帰)\n"
             + "table 行ごと from app\n  col n = count(app where 失敗 during 切断 to this)\n", Dir(("app.log", Net)));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Contains("=> 2", Asked(wb, "間"));
+        Assert.Contains("=> 4", Asked(wb, "間"));
         Assert.Contains("=> 4", Asked(wb, "通し"));
         // By their times, and by a time alone; a day is the whole of it; the second before the first is no row.
         Assert.Contains("=> 4", Asked(wb, "count(app where 失敗 during 切断.時刻 to 復帰.時刻)"));

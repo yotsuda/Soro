@@ -42,7 +42,7 @@ public class ThirtyFourthTimeTests
         // (`0 件 ✓`: the number and the claim of it were written apart, the formula twice.)
         Assert.Equal("Later: 0 ✓. All: 3 ✗.", wb.Embed("Later: {{ check count(t where 失敗 and 時刻 > 2026-12-01) = 0 show }}. All: {{ check count(t) = 0 show }}.").Trim());
         // Without `show`, as before: the sign, and what it came to where it does not hold.
-        Assert.Equal("✓ and ✗ (count(t) is 3)", wb.Embed("{{ check count(t) = 3 }} and {{ check count(t) = 0 }}").Trim());
+        Assert.Equal("✓ and ✗ (3)", wb.Embed("{{ check count(t) = 3 }} and {{ check count(t) = 0 }}").Trim());
         // A condition that is a column: the first, the last and how many of its rows, the condition written once.
         Assert.Contains("=> 2", Asked(wb, Book, "count(t where 失敗)"));
         Assert.Contains("2026-04-02", Asked(wb, Book, "first(t where 失敗).時刻"));

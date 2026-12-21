@@ -497,9 +497,9 @@ pair ジョブ from 実行
   the run the line 停止 is in, with no counting of how many lines the stopping wrote; one that did
   not end lasts until the next of its `by` begins; with none after it (the last of `end 終了 = next`), it has
   no end, and `after` it is a mistake: what was written since it began is `during ROW`. An
-  `or` beside them is written in brackets, `where (A or B) after 印`. `after ROW` of a line of a log
-  leaves out the lines of its very second (they are `at ROW`, neither before nor after): "from it, for
-  30 minutes" is `around ROW before 0s after 30min`; SR289 says how many were left out.
+  `or` beside them is written in brackets, `where (A or B) after 印`. `after ROW` of a line of a log is
+  after that line: of its very time, the lines below it in its file (other files': SR289), so
+  `before this within 1s` is just before; `after ROW.時刻`, after its time in every file.
 - **The start of the burst a line is in** (the first of the disconnections before a failure, not the
   last): the rows of the kind as a mark, and the last start of a run among them before it, `mark 切断系
   = 全体 where 切断 or 接続失敗`, `mark 騒ぎの始まり = last(切断系 where runStart(時刻 gap usual) before

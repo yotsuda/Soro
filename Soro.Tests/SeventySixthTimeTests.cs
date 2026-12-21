@@ -83,7 +83,7 @@ public class SeventySixthTimeTests
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
         Assert.Contains("`5 種`", said.Message);
         Assert.Contains("`3 通り`", said.Message);
-        Assert.Contains("countDistinct((TABLE where …).COLUMN)", said.Message);
+        Assert.Contains("countDistinct(TABLE.COLUMN where …)", said.Message);
     }
 
     // r76: `soro_readBook` with `rows: 0`, to see whether a book was read, threw "'1' cannot be greater than 0" on a chart.

@@ -85,10 +85,10 @@ public class ThirtyNinthTimeTests
         // A check that does not hold says so (a took 18 seconds).
         // And of how many rows, and where the first is: what the count against nought did not say.
         Assert.EndsWith("does not hold: not so of 1 row, the first at app.log:1", Assert.Single(wb.Diagnostics, d => d.Code == "SR401").Message);
-        Assert.Equal("✗ (not so of 1 row, the first at app.log:1)", Q(wb, "{{ check 速い }}"));
-        Assert.Equal("✗ (not so of 2 rows, the first at app.log:4)", Q(wb, "{{ check all(ジョブ, 終了 is not empty) }}"));
+        Assert.Equal("✗ (1 row)", Q(wb, "{{ check 速い }}"));
+        Assert.Equal("✗ (2 rows)", Q(wb, "{{ check all(ジョブ, 終了 is not empty) }}"));
         Assert.Equal("✓", Q(wb, "{{ check all(ジョブ where 終了 is not empty, 所要 < 1min) }}"));
-        Assert.Equal("✗ (any(app where 重さ = \"FATAL\") is false)", Q(wb, "{{ check any(app where 重さ = \"FATAL\") = true }}"));
+        Assert.Equal("✗ (false)", Q(wb, "{{ check any(app where 重さ = \"FATAL\") = true }}"));
         Assert.Contains("write all(TABLE where …, CONDITION)", Asked(wb, "all(ジョブ where 終了 is empty)"));
         Assert.Contains("write any(TABLE where …)", Asked(wb, "any()"));
     }

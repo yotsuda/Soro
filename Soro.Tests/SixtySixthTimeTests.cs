@@ -22,38 +22,54 @@ public class SixtySixthTimeTests
         + "[2026-11-18 08:15:59] fail\n[2026-11-18 08:16:30] fail\n[2026-11-18 09:00:00] fail\n";
     const string Table = "table t from \"app.log\"\n  format \"[{時刻:datetime}] {内容}\"\n";
 
+    // (Since DESIGN.md §11.363 the lines of its own file of that second are after it or before it by their lines; those
+    // of other files are left out and told.)
+    const string Other = "[2026-11-18 08:15:58] fail elsewhere\n[2026-11-18 08:15:58] ok elsewhere\n";
+    const string Tables = "table t from \"*.log\"\n  format \"[{時刻:datetime}] {内容}\"\n";
+
     [Fact]
     public void The_lines_of_the_very_second_after_leaves_out_are_told()
     {
-        var dir = Dir(("app.log", Log));
-        var wb = new Workbook(Table + "mark 最初 = first(t where 内容 has \"fail\")\n"
+        var dir = Dir(("app.log", Log), ("other.log", Other));
+        var wb = new Workbook(Tables + "mark 最初 = first(t where 内容 has \"fail\" and 内容 != \"fail elsewhere\")\n"
             + "value 後 = count(t where 内容 has \"fail\" after 最初 within 30min)\n"
             + "value 前 = count(t where 内容 = \"ok\" before 最初)\n"
-            + "page p\n  {{ check count(t where 内容 has \"fail\" after 最初 within 30min) = 2 }}\n", dir);
+            + "page p\n  {{ check count(t where 内容 has \"fail\" after 最初 within 30min) = 4 }}\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        // (The two lines of 08:15:58 besides the mark itself: neither before it nor after it.)
+        // (The two lines of 08:15:58 below the mark in its file are after it; the one of the other file is neither.)
         var told = wb.Diagnostics.Where(d => d.Code == "SR289").ToList();
         Assert.Equal(2, told.Count);
-        Assert.All(told, d => Assert.Contains("leaves out 2 rows of 't' that `内容 has \"fail\"` keeps, written at the same time as '最初' (2026-11-18 08:15:58)", d.Message));
+        Assert.All(told, d => Assert.Contains("leaves out 1 row of 't' that `内容 has \"fail\"` keeps, written in other files at the very time of '最初' (2026-11-18 08:15:58)", d.Message));
         Assert.All(told, d => Assert.Contains("`around 最初 before 0s after 30min`", d.Message));
-        // (What it says is so: counted in, they are there.)
-        Assert.Contains("=> 2", Asked(wb, "count(t where 内容 has \"fail\" after 最初 within 30min)"));
-        Assert.Contains("=> 5", Asked(wb, "count(t where 内容 has \"fail\" around 最初 before 0s after 30min)"));
+        // (What it says is so: counted in, it is there, with the line of the mark itself.)
+        Assert.Contains("=> 4", Asked(wb, "count(t where 内容 has \"fail\" after 最初 within 30min)"));
+        Assert.Contains("=> 6", Asked(wb, "count(t where 内容 has \"fail\" around 最初 before 0s after 30min)"));
         // (Asked, the answer says it too.)
-        Assert.Contains("leaves out 2 rows", Asked(wb, "count(t where 内容 has \"fail\" after 最初 within 30min)"));
-        // (Nothing of a condition no line of that second holds.)
+        Assert.Contains("leaves out 1 row", Asked(wb, "count(t where 内容 has \"fail\" after 最初 within 30min)"));
+        // (Nothing of a condition no line of another file of that second holds.)
         Assert.Contains("=> 1", Asked(wb, "count(t where 内容 = \"ok\" before 最初)"));
         Assert.DoesNotContain("leaves out", Asked(wb, "count(t where 内容 = \"ok\" before 最初)"));
     }
 
     [Fact]
-    public void Without_a_window_the_lines_of_the_second_are_at_the_row()
+    public void Of_one_file_the_lines_of_the_second_are_told_by_their_lines()
     {
-        var dir = Dir(("app.log", Log));
-        var wb = new Workbook(Table + "mark 最初 = first(t where 内容 has \"fail\")\nvalue 後 = count(t where 内容 has \"fail\" after 最初)\n", dir);
+        var wb = new Workbook(Table + "mark 最初 = first(t where 内容 has \"fail\")\nvalue 後 = count(t where 内容 has \"fail\" after 最初)\n", Dir(("app.log", Log)));
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR289");
+        Assert.Contains("=> 5", Asked(wb, "後"));
+        Assert.Contains("=> 3", Asked(wb, "count(t where (内容 has \"fail\") at 最初)"));
+        // (Of its time, the moment: the lines of later seconds alone.)
+        Assert.Contains("=> 3", Asked(wb, "count(t where 内容 has \"fail\" after 最初.時刻)"));
+    }
+
+    [Fact]
+    public void Without_a_window_the_lines_of_other_files_of_the_second_are_at_the_row()
+    {
+        var dir = Dir(("app.log", Log), ("other.log", Other));
+        var wb = new Workbook(Tables + "mark 最初 = first(t where 内容 = \"fail first\")\nvalue 後 = count(t where 内容 has \"fail\" after 最初)\n", dir);
         var told = Assert.Single(wb.Diagnostics, d => d.Code == "SR289");
         Assert.Contains("they are `at 最初`: `count(t where (内容 has \"fail\") at 最初)` counts them", told.Message);
-        Assert.Contains("=> 3", Asked(wb, "count(t where (内容 has \"fail\") at 最初)"));
+        Assert.Contains("=> 4", Asked(wb, "count(t where (内容 has \"fail\") at 最初)"));
     }
 
     [Fact]

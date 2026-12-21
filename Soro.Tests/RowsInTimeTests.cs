@@ -131,10 +131,11 @@ public class RowsInTimeTests
     }
 
     // `after at` where the table has no column `at`: `at` is the place of the row that asks (`t.csv:12`), and a place is
-    // the moment of the row written there. Found as a time is, not by asking every row where it is: 5,000 rows whose
-    // column of times was renamed did not end (run 160 of the random edits; DESIGN.md §11.249).
+    // the row written there, as `this` is (of its very time, the rows below it in its file: DESIGN.md §11.363). Found as a
+    // time is, not by asking every row where it is: 5,000 rows whose column of times was renamed did not end (run 160 of
+    // the random edits; DESIGN.md §11.249).
     [Fact]
-    public void Rows_after_the_place_of_the_row_asking_are_those_after_its_time()
+    public void Rows_after_the_place_of_the_row_asking_are_those_after_that_row()
     {
         var rows = Rows(6000, false);
         var dir = TestDirs.New();
@@ -144,11 +145,11 @@ public class RowsInTimeTests
             table t from t.csv
               col n : int
               col nextB = first(t where kind = "b" after this.at).id
-              col nextB2 = first(t where kind = "b" after this.when).id
+              col nextB2 = first(t where kind = "b" after this).id
               col justBefore = count(t before this.at within 30s)
-              col justBefore2 = count(t before this.when within 30s)
+              col justBefore2 = count(t before this within 30s)
               col added = sum(n after this.at within 2min)
-              col added2 = sum(n after this.when within 2min)
+              col added2 = sum(n after this within 2min)
               col about = count(t around this.at within 1min)
               col about2 = count(t around this.when within 1min)
             """, dir);

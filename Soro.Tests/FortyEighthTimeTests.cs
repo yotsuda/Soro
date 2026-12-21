@@ -113,6 +113,9 @@ public class FortyEighthTimeTests
     {
         var wb = Calc("page p\n  失敗はない {{ check count(app where 失敗) = 0 }}\n");
         Assert.Contains("✗", CsvExport.Page(wb, wb.Decl.Pages[0]));
-        Assert.EndsWith("{{ check count(app where 失敗) = 0 }}: the first at app.log:5 (Connect timed out)", Assert.Single(wb.QuoteFindings(), d => d.Code == "SR264").Message);
+        // (Beside the sentence how many; here what it came to and the first: DESIGN.md §11.363.)
+        var said = Assert.Single(wb.QuoteFindings(), d => d.Code == "SR264").Message;
+        Assert.Contains("{{ check count(app where 失敗) = 0 }}: count(app where 失敗) is ", said);
+        Assert.EndsWith("; the first at app.log:5 (Connect timed out)", said);
     }
 }

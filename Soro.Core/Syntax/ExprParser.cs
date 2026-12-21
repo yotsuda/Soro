@@ -729,29 +729,33 @@ public sealed class ExprParser
 
         if (aggregate)
         {
-            // `min((全体 where 内容 has "x").時刻)`: the column of the rows of a table a condition keeps, in brackets, as
-            // `around` takes its moments. The same as `min(全体.時刻 where 内容 has "x")`, and read as that. (It was
-            // "expected ')' but found 'where'" to one who had just written the other. DESIGN.md §11.151.)
+            // `min((全体 where 内容 has "x").時刻)`: within an aggregate, what is said of the rows is its own `where`, after
+            // what it gathers: `min(全体.時刻 where 内容 has "x")`, one way, as `count(全体 where …)` and `first(全体 where
+            // …)` say it. The brackets were read as that from §11.151 to §11.363: two ways of one thing, and the one in
+            // brackets came to mind first (Soro-Lab r99), to be told the other all the same in the handbook. Refused, by
+            // the way it is written. `around (ジョブ where …).開始` stays: no aggregate there has a `where` of its own.
             if (IsSym("(") && _pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && At(2, "where"))
             {
                 int start = Cur.Start;
                 _pos++;
                 var table = Take();
                 _pos++;
-                where = Coalesce();
+                int from = Cur.Start;
+                Coalesce();
+                int to = _tokens[_pos - 1].End;
                 Expect(")");
-                if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows: {name.Text}(({table.Text} where …).COLUMN), or {name.Text}({table.Text}.COLUMN where …)");
-                // (And what follows the column after a point, as after `全体.時刻`: `(robot where 接続失敗).時刻.date`. One
-                // point was read and the next was "expected ')' but found '.'". Soro-Lab r49.)
-                var segs = new List<PathSeg> { new NameSeg(table.Text) };
-                int end0 = Cur.End;
+                var columns = new List<string>();
+                int end0 = _tokens[_pos - 1].End;
                 while (IsSym("."))
                 {
                     _pos++;
                     end0 = Cur.End;
-                    segs.Add(new NameSeg(ExpectName()));
+                    columns.Add(ExpectName());
                 }
-                arg = new PathExpr(segs, start, end0);
+                string said = System.Text.RegularExpressions.Regex.Replace(_text[from..to], @"\s+", " ").Trim();
+                throw SyntaxException.At(columns.Count == 0
+                    ? $"within {name.Text}(…), what is said of the rows is written after them: {name.Text}({table.Text} where {said}), or of a column, {name.Text}({table.Text}.COLUMN where {said})"
+                    : $"within {name.Text}(…), what is said of the rows is written after the column: {name.Text}({table.Text}.{string.Join('.', columns)} where {said})", start, end0);
             }
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, after the column and all that is said of its rows, as the condition
@@ -1023,7 +1027,7 @@ public sealed class ExprParser
     Expr Moment()
     {
         // (`(ジョブ where 終了 is empty).開始`: the times of the rows of a table a condition keeps, moments of `around`, as
-        // a table's `where` and a question take them. Read as an aggregate's `(T where C).COLUMN` is. DESIGN.md §11.350.)
+        // a table's `where` and a question take them. DESIGN.md §11.350. Within an aggregate the condition is its own `where`: §11.363.)
         if (IsSym("(") && _pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && At(2, "where"))
         {
             int start = Cur.Start;

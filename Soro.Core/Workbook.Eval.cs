@@ -929,6 +929,23 @@ public sealed partial class Workbook
     /// <summary>The word for the row that asks: `this.COLUMN`, in what an aggregate reads of the rows it goes over.</summary>
     public const string This = "this";
 
+    // The row that asks as a row of the table by its name. A table that reads files and puts their rows in the order
+    // of their times (or chooses some, `where`, `sort`) calculates its columns on the table of the files that has no
+    // name, row for row as they are written there; a row is named by the table's name and its place in the table that
+    // has the name. `after this` on a row of the files' table read the time of the row at that place in the order of
+    // times, another row: `any(logs where … after this within 5s by 元)` held of 4 rows of 244, and `after this.時刻`,
+    // which reads the cell where it stands, of all 244. Soro-Lab r99, DESIGN.md §11.363. A row the named table does
+    // not keep (`where`) is no row of it: empty, the row of no time.
+    Value AsNamed(TableData its, int row)
+    {
+        if (!_tables.TryGetValue(its.Name, out var named) || ReferenceEquals(named, its)) return new RowValue(its.Name, row);
+        var under = named;
+        while (under.Segments.Count == 0 && under.Source is { } source && !ReferenceEquals(under, its)) under = source;
+        if (!ReferenceEquals(under, its) || its.Segments.Count == 0) return new RowValue(its.Name, row);
+        var from = FromFile(named, its);
+        return row >= 0 && row < from.Length && from[row] >= 0 ? new RowValue(named.Name, from[row]) : EmptyValue.NoRow;
+    }
+
     // `this.開始`, `this.時刻.date`, `this.at`: of the row that asks the aggregate whose rows are being read, its column
     // (and what follows it, as after any column). Not of a row two out (its table's name says that one, `稼働.開始`), and
     // not where no row asks: there the row's own column is its name alone, and it is not written two ways.
@@ -946,7 +963,7 @@ public sealed partial class Workbook
         if (p.Segs.Count == first)
         {
             // (`during this`, `after this`, `at this`: the row, by the time it stands for.)
-            if (ctx.Asking) return asking!.Table is { } its ? new RowValue(its.Name, asking.Row)
+            if (ctx.Asking) return asking!.Table is { } its ? AsNamed(its, asking.Row)
                 : Err("SR201", $"`{This}` is the row that asks, and no row asks here: the formula stands in no table");
             return Err("SR201", $"`{This}` is the row that asks: a column of it is {This}.COLUMN (count(T where 月 <= {This}.月)), and the row itself is said of a time (count(T where … during {This}), after {This}, at {This})");
         }
@@ -2038,8 +2055,34 @@ public sealed partial class Workbook
         if (Moment(when) is not { } at) return NoMoment(when, t, on.Row, TimeOf(t)!);
         // (`around … within 100ms`: on either side of it, and at it.)
         if (c.Name == "around") return BoolValue.Of(at - moment <= within && moment - at <= back);
-        return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
+        // (Of the very time of a line it is after or before: by the lines of the file, LineAnchor.)
+        bool later = at > moment || at == moment && c.Name == "after" && LineAnchor(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null)) is { } after && BesideLine(t, on.Row, after, true);
+        bool earlier = at < moment || at == moment && c.Name == "before" && LineAnchor(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null)) is { } before && BesideLine(t, on.Row, before, false);
+        return BoolValue.Of(c.Name == "after" ? later && (within == null || at <= moment + within) : earlier && (within == null || at >= moment - within));
     }
+
+    // Of `after ROW` and `before ROW`, ROW one row of a table read from files (a line of a log; not a row of a pair or
+    // of a pivot, which is a time from one moment to another): where it is written. Of the rows of its very time, those
+    // of the same file are after it or before it by their lines, as the file has them; those of other files are neither,
+    // the order they were written in not known (SR289 says how many). A file's lines are written in their order, and
+    // its time is no finer than the log writes it: `before this within 1s` left out the line just before, written in
+    // the same millisecond (`hresult = 0` and then the failure it was before), and the claim failed of 9 rows of 30.
+    // The way round it, `around this.時刻 before 1s after 0s`, took the lines after it of that millisecond too, and
+    // "just before" could not be said. Soro-Lab r99; r62, r64, r66 came on the same (DESIGN.md §11.300, §11.363).
+    // `after this.時刻` is of a time: the rows written later than it. Null: no such row (a time, a pair's or a pivot's
+    // row, a row of no file).
+    (string File, int Line)? LineAnchor(CallExpr c, TableData t, Ctx outer)
+    {
+        if (c is not { Name: "after" or "before", Args.Count: 1 or 2 }) return null;
+        var than = Eval(c.Args[0], outer.Asked());
+        if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place) && RowAtPlace(t, place, out _) is { } there) than = there;
+        if (than is not RowValue row || Of(row) is not { Groups: null } of || PairOf(of) != null) return null;
+        return RowPlace(of, row.Row);
+    }
+
+    // Whether a row of `t` written at the very time of a line is after it (before it): of the same file, by its line.
+    bool BesideLine(TableData t, int row, (string File, int Line) line, bool after) =>
+        RowPlace(t, row) is { } its && PathComparer.Equals(its.File, line.File) && (after ? its.Line > line.Line : its.Line < line.Line);
 
     // The moments of `around A, B within 1s`, or of `around 落ち within 1s` (the rows of a table, each a moment),
     // `around 終わらない.開始` (a column of times of another table) and `around (ジョブ where 終了 is empty).開始` (of the
@@ -2366,6 +2409,9 @@ public sealed partial class Workbook
         // put to the rows kept and to those the rest cannot be said of alike: `Low`, from the first not before it,
         // or `After` it; `High`, to the last not after it, or `Before` it.)
         var bounds = new List<(char Side, long Ticks)>();
+        // (`after ROW`, `before ROW` of a line: the bound, and the line (LineAnchor), found where rows of its very time
+        // are among those kept. Those of its file are after it or before it by their lines.)
+        List<(int Bound, CallExpr Said, (string File, int Line)? Line)>? lines = null;
         var outer = ctx;
         foreach (var said in moments)
         {
@@ -2388,19 +2434,35 @@ public sealed partial class Workbook
             }
             else if (said.Name == "after")
             {
+                (lines ??= []).Add((bounds.Count, said, null));
                 bounds.Add(('A', at.Ticks));
                 if (within >= 0 && at.Ticks <= long.MaxValue - within) bounds.Add(('H', at.Ticks + within));
             }
             else
             {
+                (lines ??= []).Add((bounds.Count, said, null));
                 bounds.Add(('B', at.Ticks));
                 if (within >= 0 && at.Ticks >= long.MinValue + within) bounds.Add(('L', at.Ticks - within));
             }
         }
-        (int From, int To) Between(long[] ticks)
+        // (Which of them is of a line with rows of its very time among those kept, or those the rest cannot be said of.)
+        if (lines != null)
+            for (int k = lines.Count - 1; k >= 0; k--)
+            {
+                long at = bounds[lines[k].Bound].Ticks;
+                bool tied = Upto(rows.Ticks, at) < Past(rows.Ticks, at) || asked != null && rows.UnsaidTicks is { } untold && Upto(untold, at) < Past(untold, at);
+                if (tied && LineAnchor(lines[k].Said, t, outer) is { } line) lines[k] = lines[k] with { Line = line };
+                else lines.RemoveAt(k);
+            }
+        if (lines is { Count: 0 }) lines = null;
+        // (`relaxed`: with the rows of the very time of a line, to be told by their lines, Edges.)
+        (int From, int To) Between(long[] ticks, bool relaxed = false)
         {
             int low = 0, high = ticks.Length;
-            foreach (var (side, at) in bounds)
+            for (int b = 0; b < bounds.Count; b++)
+            {
+                var (side, at) = bounds[b];
+                if (relaxed && lines!.Exists(l => l.Bound == b)) side = side == 'A' ? 'L' : 'H';
                 switch (side)
                 {
                     case 'L': low = Math.Max(low, Upto(ticks, at)); break;
@@ -2408,19 +2470,46 @@ public sealed partial class Workbook
                     case 'H': high = Math.Min(high, Past(ticks, at)); break;
                     default: high = Math.Min(high, Upto(ticks, at)); break;
                 }
+            }
             return (low, Math.Max(low, high));
         }
+        // (Of the rows from `wide` to `narrow` and from `narrow` to `wide` at either end, those of the very time of a line
+        // that are after it or before it by their lines.)
+        bool ByTheLines(long tick, int row)
+        {
+            foreach (var (bound, _, line) in lines!)
+            {
+                var (side, at) = bounds[bound];
+                if (side == 'A' ? tick < at : tick > at) return false;
+                if (tick == at && !BesideLine(t, row, line!.Value, side == 'A')) return false;
+            }
+            return true;
+        }
+        (int[] Before, int[] After) Edges(long[] ticks, int[] of, (int From, int To) narrow, (int From, int To) wide)
+        {
+            List<int>? before = null, after = null;
+            for (int i = wide.From; i < Math.Min(narrow.From, wide.To); i++) if (ByTheLines(ticks[i], of[i])) (before ??= []).Add(of[i]);
+            for (int i = Math.Max(narrow.To, wide.From); i < wide.To; i++) if (ByTheLines(ticks[i], of[i])) (after ??= []).Add(of[i]);
+            return (before?.ToArray() ?? [], after?.ToArray() ?? []);
+        }
         var (from, to) = Between(rows.Ticks);
+        var (lo, hi) = lines == null ? ([], []) : Edges(rows.Ticks, rows.Rows, (from, to), Between(rows.Ticks, relaxed: true));
         // (The rows of the time the rest cannot be said of: what is asked of the rows found may fail on them, and
         // then the condition does. Asked whole, as the rows it fails on. See RestOn.)
         if (asked != null && rows.UnsaidTicks is { } unsaidAt)
         {
             var (first, past) = Between(unsaidAt);
             if (past - first > Math.Max(rows.Rows.Length / 4, 64)) return null;
+            if (lines != null)
+            {
+                var (before, after) = Edges(unsaidAt, rows.UnsaidRows!, (first, past), Between(unsaidAt, relaxed: true));
+                foreach (int r in before.Concat(after)) (failedOn ??= []).Add(r);
+            }
             for (int i = first; i < past; i++) (failedOn ??= []).Add(rows.UnsaidRows![i]);
         }
-        if (from >= to) return [];
-        var found = new ArraySegment<int>(rows.Rows, from, to - from);
+        if (from >= to && lo.Length == 0 && hi.Length == 0) return [];
+        IReadOnlyList<int> found = lo.Length == 0 && hi.Length == 0 ? new ArraySegment<int>(rows.Rows, from, to - from)
+            : new Edged(lo, new ArraySegment<int>(rows.Rows, from, to - from), hi);
         if (asked != null)
         {
             // (Bounded by the time on neither side, or on one alone with most of the rows left: each row is asked anyway.)
@@ -2437,7 +2526,25 @@ public sealed partial class Workbook
             if (!rows.InOrder) some.Sort();
             return some;
         }
-        return rows.InOrder ? found : new RowsApart(found);
+        if (found is ArraySegment<int> segment) return rows.InOrder ? segment : new RowsApart(segment);
+        return rows.InOrder ? found : new RowsApart(new ArraySegment<int>([.. found]));
+    }
+
+    // Rows found by their times with the rows of the very time of a line at either end that are after it or before it by
+    // their lines (KeptInTime): in the order of their times, which is the table's where the table is in that order. A
+    // few at the ends, and the run between them not copied (a column `first(T where … after this)` asks of every row).
+    sealed class Edged(int[] before, ArraySegment<int> run, int[] after) : IReadOnlyList<int>
+    {
+        public int Count => before.Length + run.Count + after.Length;
+        public int this[int index] => index < before.Length ? before[index]
+            : index - before.Length < run.Count ? run[index - before.Length] : after[index - before.Length - run.Count];
+        public IEnumerator<int> GetEnumerator()
+        {
+            foreach (int r in before) yield return r;
+            foreach (int r in run) yield return r;
+            foreach (int r in after) yield return r;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     // Rows found by their times, of a table whose rows stand in another order: how many they are is known as they are
@@ -3185,8 +3292,16 @@ public sealed partial class Workbook
             }
             ranges.Add((placed.Cells, from, fromToo, to, toToo));
         }
-        // (Of the time: from which tick to which, both among them.)
-        long since = long.MinValue, until = long.MaxValue;
+        // (Of the time: from which tick to which, both among them. `Wide`, with the rows of the very time of a line it is
+        // after or before, which are told by their lines: LineAnchor, ByTheLines.)
+        long since = long.MinValue, until = long.MaxValue, sinceWide = long.MinValue, untilWide = long.MaxValue;
+        List<(bool After, long At, (string File, int Line) Line)>? lines = null;
+        bool ByTheLines(int row, long tick)
+        {
+            foreach (var (after, at, line) in lines!)
+                if (after ? tick < at || tick == at && !BesideLine(t, row, line, true) : tick > at || tick == at && !BesideLine(t, row, line, false)) return false;
+            return true;
+        }
         long[]? ticks = null;
         if (moments != null)
         {
@@ -3198,32 +3313,38 @@ public sealed partial class Workbook
                 if (said.Name == "during")
                 {
                     if (Lasting(said, ctx, out var atOnce, t) is not var (began, done)) { if (atOnce is ErrorValue) return null; unsaid = true; continue; }
-                    since = Math.Max(since, began.Ticks);
+                    (since, sinceWide) = (Math.Max(since, began.Ticks), Math.Max(sinceWide, began.Ticks));
                     // (Here the bounds are both among the times: the last tick of the span.)
-                    if (done is { } end) until = Math.Min(until, end.Ticks - 1);
+                    if (done is { } end) (until, untilWide) = (Math.Min(until, end.Ticks - 1), Math.Min(untilWide, end.Ticks - 1));
                     continue;
                 }
                 if (MomentOf(said, t, ctx, out var none) is not var (at, span, backSpan)) { if (none is ErrorValue) return null; unsaid = true; continue; }
                 long within = span?.Ticks ?? -1;
                 if (said.Name == "around")
                 {
-                    if (backSpan is { Ticks: var back } && at.Ticks >= long.MinValue + back) since = Math.Max(since, at.Ticks - back);
-                    if (at.Ticks <= long.MaxValue - within) until = Math.Min(until, at.Ticks + within);
+                    if (backSpan is { Ticks: var back } && at.Ticks >= long.MinValue + back) (since, sinceWide) = (Math.Max(since, at.Ticks - back), Math.Max(sinceWide, at.Ticks - back));
+                    if (at.Ticks <= long.MaxValue - within) (until, untilWide) = (Math.Min(until, at.Ticks + within), Math.Min(untilWide, at.Ticks + within));
                 }
                 else if (said.Name == "after")
                 {
+                    var line = LineAnchor(said, t, ctx);
                     if (at.Ticks == long.MaxValue) return [];
                     since = Math.Max(since, at.Ticks + 1);
-                    if (within >= 0 && at.Ticks <= long.MaxValue - within) until = Math.Min(until, at.Ticks + within);
+                    sinceWide = Math.Max(sinceWide, line != null ? at.Ticks : at.Ticks + 1);
+                    if (line != null) (lines ??= []).Add((true, at.Ticks, line.Value));
+                    if (within >= 0 && at.Ticks <= long.MaxValue - within) (until, untilWide) = (Math.Min(until, at.Ticks + within), Math.Min(untilWide, at.Ticks + within));
                 }
                 else
                 {
+                    var line = LineAnchor(said, t, ctx);
                     if (at.Ticks == long.MinValue) return [];
                     until = Math.Min(until, at.Ticks - 1);
-                    if (within >= 0 && at.Ticks >= long.MinValue + within) since = Math.Max(since, at.Ticks - within);
+                    untilWide = Math.Min(untilWide, line != null ? at.Ticks : at.Ticks - 1);
+                    if (line != null) (lines ??= []).Add((false, at.Ticks, line.Value));
+                    if (within >= 0 && at.Ticks >= long.MinValue + within) (since, sinceWide) = (Math.Max(since, at.Ticks - within), Math.Max(sinceWide, at.Ticks - within));
                 }
             }
-            if (since > until) return [];
+            if (sinceWide > untilWide) return [];
         }
         if (unsaid) return [];
 
@@ -3248,15 +3369,27 @@ public sealed partial class Workbook
                 if (from != decimal.MinValue || !fromToo) first = Over(group.At, from, among: fromToo);
                 if (to != decimal.MaxValue || !toToo) end = Over(group.At, to, among: !toToo);
             }
-            else if (ticks != null)
+            int[] before = [], after = [];
+            if (cells == null && ticks != null)
             {
                 if (since != long.MinValue) first = Over(group.At, since, among: true);
                 if (until != long.MaxValue) end = Over(group.At, until, among: false);
+                // (The rows of the very time of a line it is after or before, at either end: by their lines.)
+                if (lines != null)
+                {
+                    int wideFirst = sinceWide != long.MinValue ? Over(group.At, sinceWide, among: true) : 0;
+                    int wideEnd = untilWide != long.MaxValue ? Over(group.At, untilWide, among: false) : group.Rows.Length;
+                    List<int>? lo = null, hi = null;
+                    for (int i = wideFirst; i < Math.Min(first, wideEnd); i++) if (ByTheLines(group.Rows[i], (long)group.At[i])) (lo ??= []).Add(group.Rows[i]);
+                    for (int i = Math.Max(Math.Max(end, first), wideFirst); i < wideEnd; i++) if (ByTheLines(group.Rows[i], (long)group.At[i])) (hi ??= []).Add(group.Rows[i]);
+                    (before, after) = (lo?.ToArray() ?? [], hi?.ToArray() ?? []);
+                }
             }
-            if (first >= end) return [];
-            var some = new ArraySegment<int>(group.Rows, first, end - first);
+            if (first >= end && before.Length == 0 && after.Length == 0) return [];
+            var run = new ArraySegment<int>(group.Rows, first, Math.Max(0, end - first));
+            IReadOnlyList<int> some = before.Length == 0 && after.Length == 0 ? run : new Edged(before, run, after);
             int left = cells != null ? 1 : 0;
-            if (ranges.Count == left) return group.InOrder ? some : new RowsApart(some);
+            if (ranges.Count == left) return group.InOrder ? some : some is ArraySegment<int> alone ? new RowsApart(alone) : new RowsApart(new ArraySegment<int>([.. some]));
             var kept = new List<int>();
             foreach (int r in some)
             {
@@ -3278,7 +3411,7 @@ public sealed partial class Workbook
         bool apart = false;
         if (ticks != null && InTimeOrder(t, ticks) is var (inOrder, theirs))
         {
-            int first = Upto(inOrder, since), end = until == long.MaxValue ? inOrder.Length : Past(inOrder, until);
+            int first = Upto(inOrder, sinceWide), end = untilWide == long.MaxValue ? inOrder.Length : Past(inOrder, untilWide);
             // (Rows with no time stand first there, at the least tick there is: none of them is asked for.)
             first = Math.Max(first, Past(inOrder, long.MinValue));
             if (first >= end) return [];
@@ -3293,7 +3426,8 @@ public sealed partial class Workbook
             foreach (var (cells, from, fromToo, to, toToo) in ranges)
                 if (cells[r] is not { } cell || cell < from || cell == from && !fromToo || cell > to || cell == to && !toToo) { so = false; break; }
             if (!so) continue;
-            if (ticks != null && (ticks[r] == long.MinValue || ticks[r] < since || ticks[r] > until)) continue;
+            if (ticks != null && (ticks[r] == long.MinValue || ticks[r] < sinceWide || ticks[r] > untilWide)) continue;
+            if (lines != null && (ticks![r] < since || ticks[r] > until) && !ByTheLines(r, ticks[r])) continue;
             found.Add(r);
         }
         if (apart) found.Sort();
@@ -3927,7 +4061,12 @@ public sealed partial class Workbook
     // Of an `all(TABLE where …, CONDITION)` that does not hold (read as the count it is, of the rows it fails for, against
     // nought: the parser): for how many of the rows, and where the first of them is. What a count against nought, written
     // out, could not say. Null of anything else. DESIGN.md §11.168.
-    string? Failing(Formula f)
+    string? Failing(Formula f) => FailingOf(f)?.Said;
+
+    // The same, and as briefly as a page puts it beside the sentence that claims it: how many (`5 rows`, `2 元 of 3`).
+    // The whole, with where the first of them is, is the finding's (SR264). "✗ (not so of 15 rows, the first at …)" in
+    // the middle of a Japanese sentence left the sentence unread (Soro-Lab r99, DESIGN.md §11.363).
+    internal (string Said, string Brief)? FailingOf(Formula f)
     {
         if (f.Root is not BinaryExpr { Op: "=", Left: CallExpr { Name: "count" } count, Right: NumberLit { Value: 0 } } all || count.Start != all.Start || count.End != all.End) return null;
         var ctx = new Ctx(null, 0, null, f, null);
@@ -3935,7 +4074,7 @@ public sealed partial class Workbook
         string rowsSaid = $"{n:#,0} {(n == 1 ? "row" : "rows")}";
         string? firstSaid = FirstCounted(count, ctx);
         if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is { } byKey) return byKey;
-        return $"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}";
+        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}", rowsSaid);
     }
 
     // Of `all(T where A, C)` whose condition reads the row it is asked of only by one key, `by K` (`any(失敗 by 元)`: every
@@ -3977,13 +4116,13 @@ public sealed partial class Workbook
         return (table, column, kept);
     }
 
-    string? ByKeySaid(CallExpr count, TableData table, Column key, Expr? kept, string rowsSaid, string? firstSaid, Ctx ctx)
+    (string Said, string Brief)? ByKeySaid(CallExpr count, TableData table, Column key, Expr? kept, string rowsSaid, string? firstSaid, Ctx ctx)
     {
         CallExpr Distinct(Expr? where) => new("countDistinct", true, [], new PathExpr([new NameSeg(table.Name), new NameSeg(key.Name)], 0, 0), where, [], null, count.Start, count.End);
         if (Eval(Distinct(count.Where), ctx) is not NumberValue { N: > 0 and var failing } || Eval(Distinct(kept), ctx) is not NumberValue { N: var all }) return null;
         string which = Eval(new CallExpr("first", true, [], count.Arg, count.Where, [], null, count.Start, count.End), ctx) is RowValue row
             && GetCell(Of(row), row.Row, key) is { } held and not ErrorValue ? $" {key.Name} {(held is TextValue { S: var s } ? Lexer.Literal(s) : Format(held))}," : "";
-        return $"not so of {failing:#,0} {key.Name} of {all:#,0} ({rowsSaid}){(firstSaid != null ? $"; the first,{which} {firstSaid}" : "")}";
+        return ($"not so of {failing:#,0} {key.Name} of {all:#,0} ({rowsSaid}){(firstSaid != null ? $"; the first,{which} {firstSaid}" : "")}", $"{failing:#,0} {key.Name} of {all:#,0}");
     }
 
     // A claim that nothing is so after (before) a row which is itself the last (first) of those very rows: `count(robot
@@ -4436,24 +4575,19 @@ public sealed partial class Workbook
                 var rest = conditions.Where(c => !ReferenceEquals(c, said)).ToList();
                 if (rest.Any(SaysThis)) continue;
                 string kept = string.Join(" and ", rest.Select(c => $"({Said(f, c)})")), name = Said(f, than);
-                Formula atIt;
-                try { atIt = ExprParser.Parse(kept.Length == 0 ? $"count({among.Name} at {name})" : $"count({among.Name} where {kept} at {name})"); }
+                // (Of those of its very time, the rows of its own file are after it or before it by their lines (LineAnchor):
+                // what is left out is of other files, whose order against it is not known.)
+                if (RowPlace(of, mark.Row) is not { } line || TimeOf(looked) is not { } time) continue;
+                Formula? keeps = null;
+                try { if (kept.Length > 0) keeps = ExprParser.Parse(kept); }
                 catch (SyntaxException) { continue; }
-                if (Eval(atIt.Root, new Ctx(null, 0, null, atIt, null)) is not NumberValue { N: var n }) continue;
-                // (The row itself, where it is one of those the condition keeps: it is at its own time, and was not meant.)
-                if (mark.Table == looked.Name)
+                int n = 0;
+                for (int r = 0; r < looked.RowCount; r++)
                 {
-                    bool itself = kept.Length == 0;
-                    if (!itself)
-                    {
-                        try
-                        {
-                            var keeps = ExprParser.Parse(kept);
-                            itself = Eval(keeps.Root, RowCtx(looked, mark.Row, keeps, null)) is BoolValue { B: true };
-                        }
-                        catch (SyntaxException) { continue; }
-                    }
-                    if (itself) n--;
+                    if (Moment(Read(looked, r, time)) != then) continue;
+                    if (RowPlace(looked, r) is { } its && PathComparer.Equals(its.File, line.File)) continue;
+                    if (keeps != null && Eval(keeps.Root, RowCtx(looked, r, keeps, null)) is not BoolValue { B: true }) continue;
+                    n++;
                 }
                 if (n <= 0) continue;
                 string at = then.ToString(then.Millisecond > 0 ? "yyyy-MM-dd HH:mm:ss.fff" : "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
@@ -4461,8 +4595,8 @@ public sealed partial class Workbook
                 string with = within.Length == 0
                     ? $"they are `at {name}`: `{(kept.Length == 0 ? $"count({among.Name} at {name})" : $"count({among.Name} where {kept} at {name})")}` counts them"
                     : said.Name == "after" ? $"to count them in, `around {name} before 0s after {within}`" : $"to count them in, `around {name} before {within} after 0s`";
-                told.Add($"`{Said(f, agg)}` leaves out {n:#,0} {(n == 1 ? "row" : "rows")} of '{looked.Name}'{(kept.Length == 0 ? "" : $" that {string.Join(" and ", rest.Select(c => $"`{Said(f, c)}`"))} keeps")}, written at the same time as '{name}' ({at}): "
-                    + $"{(n == 1 ? "it is" : "they are")} neither before it nor after it; {with}");
+                told.Add($"`{Said(f, agg)}` leaves out {n:#,0} {(n == 1 ? "row" : "rows")} of '{looked.Name}'{(kept.Length == 0 ? "" : $" that {string.Join(" and ", rest.Select(c => $"`{Said(f, c)}`"))} keeps")}, written in other files at the very time of '{name}' ({at}): "
+                    + $"which was written first is not known, and {(n == 1 ? "it is" : "they are")} neither before it nor after it (the rows of its own file are, by their lines); {with}");
             }
         }
         return told;
@@ -5264,6 +5398,9 @@ public sealed partial class Workbook
         {
             var time = call.Name is "min" or "max" ? TimeOf(table) : null;
             string rest = ctx.Formula.Slice(call)[(ctx.Formula.Slice(call).IndexOf(tabled.Name, StringComparison.Ordinal) + tabled.Name.Length)..];
+            // (The columns it lists, read as a fact: a column added to the table the subset is of, `col f_5` under it, and
+            // the cell kept saying the columns without it. Random edits, number 640; DESIGN.md §11.363.)
+            Listed(FactKey.Shown, table);
             return Err("SR212", $"'{call.Name}' is of a column, and '{tabled.Name}' is a table: write {call.Name}({tabled.Name}.{time?.Name ?? "COLUMN"}{rest}"
                 + (time != null ? $" for the {(call.Name == "max" ? "last" : "first")} of its times" : "") + $" (its columns: {string.Join(", ", table.Shown.Select(c => c.Name))})");
         }

@@ -130,11 +130,12 @@ public class TwentySixthTimeTests
         NoErrors(wb);
         Assert.Equal("終了しました", Column(wb, "w", "内容")[1]);
         Assert.Contains("=> 1", wb.Query("count(w where 内容 has \"Steam\")"));
-        // An aggregate of the rows a condition keeps, in brackets as `around` takes its moments: the same as the other way.
-        Assert.Contains("=> 2026-12-13 10:00:01", wb.Query("min((w where 内容 has \"終了\").時刻)"));
+        // An aggregate of the rows a condition keeps: its own `where`, after the column. In brackets, as `around` takes its
+        // moments, it was read the same until DESIGN.md §11.363, and is refused with the way it is written.
         Assert.Contains("=> 2026-12-13 10:00:01", wb.Query("min(w.時刻 where 内容 has \"終了\")"));
-        Assert.Contains("=> 1", wb.Query("count((w where 語 != \"plain\").時刻 where 内容 has \"slow\")"));
-        Assert.Contains("the column of those rows", wb.Query("min((w where 内容 has \"終了\"))"));
+        Assert.Contains("min(w.時刻 where 内容 has \"終了\")", wb.Query("min((w where 内容 has \"終了\").時刻)"));
+        Assert.Contains("=> 1", wb.Query("count(w.時刻 where 語 != \"plain\" and 内容 has \"slow\")"));
+        Assert.Contains("min(w where 内容 has \"終了\")", wb.Query("min((w where 内容 has \"終了\"))"));
         // What a pivot's `rows` names with a formula is read by its `where`: the formula is written once.
         Assert.Equal(2, wb.FindTable("語別")!.RowCount);
     }

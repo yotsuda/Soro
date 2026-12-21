@@ -22,9 +22,10 @@ public class FortyNinthTimeTests
     public void What_follows_the_column_of_rows_a_condition_keeps_is_read_as_after_any_column()
     {
         var wb = Calc();
-        Assert.EndsWith("=> 2", Asked(wb, "countDistinct((app where 失敗).時刻.date)"));
         Assert.EndsWith("=> 2", Asked(wb, "countDistinct(app.時刻.date where 失敗)"));
-        Assert.EndsWith("=> 2026-12-03", Asked(wb, "max((app where 失敗).時刻.date)"));
+        Assert.EndsWith("=> 2026-12-03", Asked(wb, "max(app.時刻.date where 失敗)"));
+        // (In brackets it is refused, and the way it is written said, what follows the column with it: DESIGN.md §11.363.)
+        Assert.Contains("countDistinct(app.時刻.date where 失敗)", Asked(wb, "countDistinct((app where 失敗).時刻.date)"));
     }
 
     [Fact]

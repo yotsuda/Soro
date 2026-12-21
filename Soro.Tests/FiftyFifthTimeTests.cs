@@ -133,7 +133,7 @@ public class FiftyFifthTimeTests
     public void The_same_rows_asked_for_again_by_a_condition_written_out_are_told()
     {
         var wb = Calc(Beats(), BeatsBook + "page 所見\n  ライセンスの行は {{ count(app where 内容 has all (\"no\", \"license\")) }} 行、"
-            + "{{ countDistinct((app where 内容 has all (\"no\", \"license\")).時刻.date) }} 日。\n\n  最初は {{ first(app where 内容 has all (\"no\", \"license\") after first(起動)).at }}。\n");
+            + "{{ countDistinct(app.時刻.date where 内容 has all (\"no\", \"license\")) }} 日。\n\n  最初は {{ first(app where 内容 has all (\"no\", \"license\") after first(起動)).at }}。\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("`app where 内容 has all (\"no\", \"license\")` is written out 3 times (lines 9, 11)", said.Message);
@@ -141,7 +141,7 @@ public class FiftyFifthTimeTests
         // Named, it is written once; a pivot's rows are asked for as they are.
         var named = Calc(Beats(), "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
             + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n"
-            + "page 所見\n  {{ count(app where 無免許) }} 行、{{ countDistinct((app where 無免許).時刻.date) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n");
+            + "page 所見\n  {{ count(app where 無免許) }} 行、{{ countDistinct(app.時刻.date where 無免許) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
     }
 }
