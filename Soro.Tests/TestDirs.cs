@@ -13,16 +13,25 @@ static class TestDirs
     static readonly string Place = Path.Combine(Path.GetTempPath(), "soro-tests");
     static readonly string Root = Path.Combine(Place, $"{Environment.ProcessId}-{System.Diagnostics.Process.GetCurrentProcess().StartTime.Ticks}");
 
-    static TestDirs()
+    // (What the runs before left is cleared beside the tests, by one run at a time: 20 test processes begun at once each
+    // cleared the same 100,000 files the 20 before had left, before any test began, and took four minutes to begin with
+    // nothing to do. The one that holds the sweeping file clears; the others go on.)
+    static TestDirs() => Task.Run(Sweep);
+
+    static void Sweep()
     {
         if (!Directory.Exists(Place)) return;
-        foreach (var dir in Directory.GetDirectories(Place))
-        {
-            if (Running(Path.GetFileName(dir))) continue;
-            try { Directory.Delete(dir, true); }
-            catch (IOException) { /* a file there is held: it is cleared the next time */ }
-            catch (UnauthorizedAccessException) { }
-        }
+        FileStream sweeping;
+        try { sweeping = new FileStream(Path.Combine(Place, ".sweeping"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        using (sweeping)
+            foreach (var dir in Directory.GetDirectories(Place))
+            {
+                if (Running(Path.GetFileName(dir))) continue;
+                try { Directory.Delete(dir, true); }
+                catch (IOException) { /* a file there is held: it is cleared the next time */ }
+                catch (UnauthorizedAccessException) { }
+            }
     }
 
     // Whether the run a folder is of is running still: its process, begun when the name says. (A folder of another
@@ -52,11 +61,41 @@ static class TestDirs
         BookSources.RacyAll = TimeSpan.Zero;
     }
 
-    /// <summary>A new empty folder.</summary>
+    /// <summary>A new empty folder (within the scope begun last on this flow, if any).</summary>
     public static string New()
     {
-        var dir = Path.Combine(Root, Guid.NewGuid().ToString("N")[..12]);
+        var dir = Path.Combine(Within.Value?.Dir ?? Root, Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(dir);
         return dir;
+    }
+
+    static readonly AsyncLocal<Scoped?> Within = new();
+
+    /// <summary>
+    /// The folders made until it is disposed, put in one that is cleared then, unless <see cref="Scoped.Keep"/> was
+    /// said. (A run of random edits makes a folder of the book and one of the book opened anew at every step: 24 runs
+    /// of each book left 100,000 files for the next run to clear.)
+    /// </summary>
+    public static Scoped Scope() => new();
+
+    public sealed class Scoped : IDisposable
+    {
+        readonly Scoped? _outer = Within.Value;
+        bool _kept;
+        internal string Dir { get; } = Path.Combine(Within.Value?.Dir ?? Root, "scope-" + Guid.NewGuid().ToString("N")[..12]);
+
+        internal Scoped() => Within.Value = this;
+
+        /// <summary>Left as it is when disposed: what a failed run made, to look at.</summary>
+        public void Keep() => _kept = true;
+
+        public void Dispose()
+        {
+            Within.Value = _outer;
+            if (_kept || !Directory.Exists(Dir)) return;
+            try { Directory.Delete(Dir, true); }
+            catch (IOException) { /* a file there is held: cleared with the run's folder */ }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 }

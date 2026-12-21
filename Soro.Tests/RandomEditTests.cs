@@ -53,6 +53,8 @@ public class RandomEditTests
         for (int run = From; run < From + Runs; run++)
         {
             if (!Mine(sample, how, run)) continue;
+            // (The folders of the run, cleared when it is done: a run that failed keeps them, to be looked at.)
+            using var folders = TestDirs.Scope();
             // (SORO_FUZZ_ONLY=2,5,10: those steps alone, as a run that failed names them, to look at it again.)
             var steps = Environment.GetEnvironmentVariable("SORO_FUZZ_ONLY") is { Length: > 0 } only ? [.. only.Split(',').Select(int.Parse)] : Enumerable.Range(0, Steps).ToList();
             Told($"{Path.GetFileName(sample)} {how} run {run}: begun");
@@ -74,6 +76,7 @@ public class RandomEditTests
             }
             string said = $"{Path.GetFileName(sample)}, files {how}, run {run}, steps {string.Join(",", steps)}:\n{failed}";
             Told(said + "\n==========");
+            folders.Keep();
             Assert.Fail(said);
         }
     }
