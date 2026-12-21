@@ -1253,12 +1253,14 @@ public sealed partial class Workbook
         foreach (var rows in groups.Values)
         {
             rows.Sort((a, b) => a.At != b.At ? a.At.CompareTo(b.At) : a.Row.CompareTo(b.Row));
-            for (int i = 0, later = 0, doubt = 0; i < rows.Count; i++)
+            for (int i = 0, later = 0; i < rows.Count; i++)
             {
                 if (later <= i) later = i + 1;
                 while (later < rows.Count && rows[later].At <= rows[i].At) later++;
-                // (The first of those of no known group to begin later than it: before its next, or at the same moment.)
-                while (doubt < apart.Count && apart[doubt].At <= rows[i].At) doubt++;
+                // (The first of those of no known group to begin later than it: before its next, or at the same moment.
+                // Looked for, not walked to from the first in each group: the groups times those rows.)
+                int doubt = 0, past = apart.Count;
+                while (doubt < past) { int mid = (doubt + past) >> 1; if (apart[mid].At <= rows[i].At) doubt = mid + 1; else past = mid; }
                 if (doubt < apart.Count && (later >= rows.Count || apart[doubt].At <= rows[later].At)) untold[rows[i].Row] = apart[doubt].Why;
                 else if (later < rows.Count) of[rows[i].Row] = rows[later].Row;
             }
@@ -5822,14 +5824,14 @@ public sealed partial class Workbook
         // are fewer, as a moving average of three is none on the first two rows. DESIGN.md §11.244.
         if (last is int many)
         {
-            if (w.Between(upTo < many ? -1 : w.Counting[upTo - many], at + 1) is { } untold) return untold;
+            if (w.Between(upTo < many ? -1 : w.Counting[upTo - many], at, andTo: true) is { } untold) return untold;
             if (upTo < many) return EmptyValue.NoRow;
             var lastRows = new int[many];
             for (int i = 0; i < many; i++) lastRows[i] = w.Order[w.Counting[upTo - many + i]];
             rows = lastRows;
             return null;
         }
-        if (w.Between(-1, at + 1) is { } unsure) return unsure;
+        if (w.Between(-1, at, andTo: true) is { } unsure) return unsure;
         if (Cumsum(call, ctx, source, w, group, direct, upTo, among) is { } summed) return summed;
         rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
         return null;
@@ -5930,18 +5932,81 @@ public sealed partial class Workbook
     // the `where` having failed there, and what failed, `Why`. Each is a mistake only of the rows whose answer it may
     // stand in: one line of a log whose thread could not be read made every `next(… by スレッド)` of the log a mistake,
     // and so every row of a pair by it. Code review of 2026-12-21, low.)
-    sealed record WindowRows(int[] Order, Dictionary<int, int>? Places, int[] Counting, int[]? Unknown = null, ErrorValue[]? Why = null)
+    // (`Across`: the rows of no group that can be told, shared by every group's window, not taken into each: they are as
+    // many as the cells that failed, and the groups were as many again, each going over all of them and asking its
+    // `where` of each: a pair by a column failing on one row in ten took 15 seconds of 64,000 rows. `Keys`: of a window
+    // in the order of a column, its value at each place, to hold those rows against.)
+    sealed record WindowRows(int[] Order, Dictionary<int, int>? Places, int[] Counting, int[]? Unknown = null, ErrorValue[]? Why = null,
+        UntoldRows? Across = null, Value[]? Keys = null)
     {
         public int At(int row) => Places == null ? (row < Order.Length ? row : -1) : Places.TryGetValue(row, out var at) ? at : -1;
 
-        // What failed on a row whose place is after `from` and before `to`; null, none did.
-        public ErrorValue? Between(int from, int to)
+        // What failed on a row after the place `from` and before the place `to` (`andTo`: or at it, of this group's
+        // own); null, none did. (A row of no group is never the one that asks: its own `by` failed, and said so.)
+        public ErrorValue? Between(int from, int to, bool andTo = false)
         {
-            if (Unknown == null) return null;
-            int i = Array.BinarySearch(Unknown, from + 1);
-            if (i < 0) i = ~i;
-            return i < Unknown.Length && Unknown[i] < to ? Why![i] : null;
+            if (Unknown != null)
+            {
+                int i = Array.BinarySearch(Unknown, from + 1);
+                if (i < 0) i = ~i;
+                if (i < Unknown.Length && (andTo ? Unknown[i] <= to : Unknown[i] < to)) return Why![i];
+            }
+            if (Across is not { Rows.Length: > 0 } across) return null;
+            // The first of them after `from`, and whether it comes before `to`.
+            int lo = 0, hi = across.Rows.Length;
+            if (from >= 0)
+                while (lo < hi) { int mid = (lo + hi) >> 1; if (Against(across, mid, from) <= 0) lo = mid + 1; else hi = mid; }
+            return lo < across.Rows.Length && (to >= Order.Length || Against(across, lo, to) < 0) ? across.Why[lo] : null;
         }
+
+        // Where the k-th of them stands against the row at a place: by the column of the order, then the row.
+        int Against(UntoldRows across, int k, int place)
+        {
+            int o = Keys != null && across.Keys != null ? Workbook.Order(across.Keys[k], Keys[place]) ?? 0 : 0;
+            return o != 0 ? o : across.Rows[k].CompareTo(Order[place]);
+        }
+    }
+
+    // Of a window over a table some of whose cells of `by` failed: those rows, in the window's order, the ones its
+    // `where` may keep (one it does not keep is of no window), with what failed. Made once for the window.
+    sealed record UntoldRows(int[] Rows, Value[]? Keys, ErrorValue[] Why);
+    readonly Dictionary<(CallExpr Call, TableData Table), Calc> _untoldRows = new();
+
+    object UntoldOf(CallExpr call, Ctx ctx, TableData source, UntoldGroups groups)
+    {
+        Calc? known;
+        lock (_untoldRows) _untoldRows.TryGetValue((call, source), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                var col = call.Sort == null ? null : source.Find(call.Sort);
+                if (call.Sort != null && col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
+                var kept = new List<(int Row, Value? Key, ErrorValue Why)>();
+                foreach (int r in groups.Untold)
+                {
+                    var why = groups.Why[r];
+                    if (call.Where != null)
+                    {
+                        var w = Chooses(Eval(call.Where, ctx.Inner(source, r)));
+                        if (w is ErrorValue failed) why = failed;
+                        else if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
+                        else if (!b.B) continue;
+                    }
+                    kept.Add((r, col == null ? null : Read(source, r, col), why));
+                }
+                if (col != null)
+                {
+                    bool bad = kept.Any(k => Order(k.Key!, kept[0].Key!) == null);
+                    if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
+                    kept.Sort((p, q) => Order(p.Key!, q.Key!) is int o && o != 0 ? o : p.Row.CompareTo(q.Row));
+                }
+                return new UntoldRows([.. kept.Select(k => k.Row)], col == null ? null : [.. kept.Select(k => k.Key!)], [.. kept.Select(k => k.Why)]);
+            });
+            lock (_untoldRows) _untoldRows[(call, source)] = known;
+        }
+        else Recall(known);
+        return known.Made!;
     }
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _windows = new();
 
@@ -5961,7 +6026,9 @@ public sealed partial class Workbook
                     if (GroupRows(call, source, here, ref rows) is not { } wrong) return WindowOf(call, ctx, source, rows, null);
                     // (A cell of `by` failed on some row: the rows of the group, and those that may be of it.)
                     if (WindowGroups(call, source) is not { } groups) return wrong;
-                    return WindowOf(call, ctx, source, WithUntold(groups.Rows.GetValueOrDefault(GroupKey(here)), groups.Untold), groups.Why);
+                    var across = UntoldOf(call, ctx, source, groups);
+                    if (across is not UntoldRows noGroup) return across;
+                    return WindowOf(call, ctx, source, (IReadOnlyList<int>?)groups.Rows.GetValueOrDefault(GroupKey(here)) ?? [], null, noGroup);
                 }
                 // (Of the rows the table is narrowed to, those of this row's `by`: looked for among them, once a group.)
                 var (kept, untold) = (new List<int>(), new Dictionary<int, ErrorValue>());
@@ -6031,20 +6098,9 @@ public sealed partial class Workbook
         return known.Made as UntoldGroups;
     }
 
-    // The rows of a group and those that may be of it, in the order of the table.
-    static int[] WithUntold(List<int>? mine, int[] untold)
-    {
-        mine ??= [];
-        var all = new int[mine.Count + untold.Length];
-        int i = 0, j = 0, k = 0;
-        while (i < mine.Count || j < untold.Length)
-            all[k++] = j >= untold.Length || i < mine.Count && mine[i] < untold[j] ? mine[i++] : untold[j++];
-        return all;
-    }
-
     // (`untold`: rows of which it is not known whether they are of the group, a cell of `by` having failed, with what
     // failed: they stand in the order, and are among the rows that may count, WindowRows.Unknown.)
-    object WindowOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Dictionary<int, ErrorValue>? untold)
+    object WindowOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Dictionary<int, ErrorValue>? untold, UntoldRows? across = null)
     {
         int[] order = rows is AllRows ? [.. Enumerable.Range(0, rows.Count)] : [.. rows];
         if (call.Sort != null)
@@ -6078,7 +6134,9 @@ public sealed partial class Workbook
             if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
             if (b.B) { if (notMine != null) Unknown(i, notMine); else counting.Add(i); }
         }
-        return new WindowRows(order, places, [.. counting], unknown?.ToArray(), why?.ToArray());
+        // (Of a window in the order of a column, with rows of no group beside it: each place's value, to hold them against.)
+        Value[]? keyed = across is { Keys: not null, Rows.Length: > 0 } ? [.. order.Select(r => Read(source, r, source.Find(call.Sort!)!))] : null;
+        return new WindowRows(order, places, [.. counting], unknown?.ToArray(), why?.ToArray(), across, keyed);
     }
 
     // The sums of cumsum, place by place in the order of its window, for a call and a group: each the one before and the

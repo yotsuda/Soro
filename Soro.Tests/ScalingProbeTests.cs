@@ -54,6 +54,14 @@ public class ScalingProbeTests
         ("prev next cumsum", "  col a = prev(price)\n  col b = next(price)\n  col c = cumsum(qty)\n", ""),
         ("prev next cumsum by kind", "  col a = prev(price by kind)\n  col b = next(at by kind)\n  col c = cumsum(qty by kind)\n", ""),
         ("prev next cumsum by gid (many groups)", "  col a = prev(price by gid)\n  col b = next(at by gid)\n  col c = cumsum(qty by gid)\n", ""),
+        // (A cell of `by` that failed is a mistake of the rows whose answer it may stand in: one of them, and one in ten
+        // rows over many groups, where each group's order takes in all those rows. And a `where` that fails so. Code
+        // review of 2026-12-21, low; DESIGN.md §11.355.)
+        ("windows by a column with a cell that failed", "  col odd : int\n  col a = prev(price by odd)\n  col b = next(at by odd)\n  col c = cumsum(qty by odd)\n", ""),
+        ("windows by gid, one row in ten of no group", "  col tenth : int\n  col grp = if(tenth >= 0, gid, gid)\n  col a = prev(price by grp)\n  col b = next(at by grp)\n", ""),
+        ("next where that fails on one row in ten", "  col tenth : int\n  col a = next(at where tenth > 100)\n  col b = prev(price where tenth > 100 by kind)\n", ""),
+        ("pair to next by a column with cells that failed", "  col tenth : int\n  col grp = if(tenth >= 0, gid, gid)\n", "pair runs from t\n  by grp\n  time at\n  start began = qty = 0\n  end ended = next\n  col took = ended - began\n  col n = count(t during this)\n"),
+        ("pair by a column with cells that failed", "  col tenth : int\n  col grp = if(tenth >= 0, gid, gid)\n", "pair jobs from t\n  by grp\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n  col n = count(t during this)\n"),
         ("cumsum by kind sort price", "  col c = cumsum(qty by kind sort price)\n", ""),
         ("prev sort price", "  col c = prev(id sort price)\n", ""),
         ("rank", "  col a = rank(sort price desc)\n  col b = rank(by gid sort qty)\n  col c = rank(where kind = \"a\" by kind sort at)\n", ""),

@@ -275,11 +275,13 @@ public class ReviewOf1221Tests
         var wb = new Workbook("table t from t.csv\n  key n\n  col g : text\n  col v : number\n"
             + "  col gg = if(g = \"x\", 1 / 0, g)\n"
             + "  col 前 = prev(v by gg)\n  col 次 = next(v by gg)\n  col 累 = cumsum(v by gg)\n"
-            + "  col 次大 = next(v where if(n = 2, 1 / 0, v) > 0)\n", dir);
+            + "  col 次大 = next(v where if(n = 2, 1 / 0, v) > 0)\n  col w = 7 - n\n  col 次順 = next(n by gg sort w)\n", dir);
         Assert.Equal(["", "", "1", "#", "#", "#"], Column(wb, "t", "前").Select(Short).ToArray());
         Assert.Equal(["3", "#", "#", "#", "", ""], Column(wb, "t", "次").Select(Short).ToArray());
         Assert.Equal(["1", "2", "4", "#", "#", "#"], Column(wb, "t", "累").Select(Short).ToArray());
         Assert.Equal(["#", "3", "4", "5", "6", ""], Column(wb, "t", "次大").Select(Short).ToArray());
+        // (In the order of a column, the row of no group stands by its value there: w 3, between a's 1 and 4, b's 2 and 5.)
+        Assert.Equal(["", "", "1", "#", "#", "#"], Column(wb, "t", "次順").Select(Short).ToArray());
         static string Short(string s) => s.StartsWith('#') ? "#" : s;
     }
 
