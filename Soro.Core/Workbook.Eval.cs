@@ -2071,18 +2071,48 @@ public sealed partial class Workbook
     // "just before" could not be said. Soro-Lab r99; r62, r64, r66 came on the same (DESIGN.md §11.300, §11.363).
     // `after this.時刻` is of a time: the rows written later than it. Null: no such row (a time, a pair's or a pivot's
     // row, a row of no file).
-    (string File, int Line)? LineAnchor(CallExpr c, TableData t, Ctx outer)
+    LinePlace? LineAnchor(CallExpr c, TableData t, Ctx outer)
     {
         if (c is not { Name: "after" or "before", Args.Count: 1 or 2 }) return null;
         var than = Eval(c.Args[0], outer.Asked());
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place) && RowAtPlace(t, place, out _) is { } there) than = there;
         if (than is not RowValue row || Of(row) is not { Groups: null } of || PairOf(of) != null) return null;
-        return RowPlace(of, row.Row);
+        return OfFile(of, row.Row) is { } found ? new LinePlace(found.File, found.Row, SegmentAt(found.File, found.Row)) : null;
+    }
+
+    /// <summary>A row of a table that reads files, as the table of the files has it: that table, the row there, and the segment of it the row is in.</summary>
+    internal readonly record struct LinePlace(TableData File, int Row, int Segment);
+
+    // The table of the files a row of a table is read from, and the row there, as RowPlace goes down to it. Null: a row of
+    // no file (of the book, a pivot's, one a `full join` added).
+    static (TableData File, int Row)? OfFile(TableData t, int row)
+    {
+        while (!t.Decl.IsPivot && t.Source != null && row >= 0 && row < t.RowCount)
+        {
+            row = t.SourceRow(row);
+            t = t.Source;
+        }
+        return t.Decl.SourceFile == null || t.Segments.Count == 0 || row < 0 || row >= t.RowCount ? null : (t, row);
     }
 
     // Whether a row of `t` written at the very time of a line is after it (before it): of the same file, by its line.
-    bool BesideLine(TableData t, int row, (string File, int Line) line, bool after) =>
-        RowPlace(t, row) is { } its && PathComparer.Equals(its.File, line.File) && (after ? its.Line > line.Line : its.Line < line.Line);
+    // Rows of one table of files are in the order of their files and, in each, of their lines: of the same file when of
+    // the same segment or one of the same name, and after it when further on. Of another table of files, by where each
+    // is written (Workbook.Place: the file's name and the line).
+    bool BesideLine(TableData t, int row, LinePlace line, bool after)
+    {
+        if (OfFile(t, row) is not { } found) return false;
+        var (file, at) = found;
+        if (ReferenceEquals(file, line.File))
+        {
+            int segment = SegmentAt(file, at);
+            bool same = segment == line.Segment || PathComparer.Equals(file.Segments[segment].File, file.Segments[line.Segment].File);
+            return same && (after ? at > line.Row : at < line.Row);
+        }
+        var (itsFile, _, itsLine) = Place(file, at);
+        var (thatFile, _, thatLine) = Place(line.File, line.Row);
+        return PathComparer.Equals(itsFile, thatFile) && (after ? itsLine > thatLine : itsLine < thatLine);
+    }
 
     // The moments of `around A, B within 1s`, or of `around 落ち within 1s` (the rows of a table, each a moment),
     // `around 終わらない.開始` (a column of times of another table) and `around (ジョブ where 終了 is empty).開始` (of the
@@ -2411,7 +2441,7 @@ public sealed partial class Workbook
         var bounds = new List<(char Side, long Ticks)>();
         // (`after ROW`, `before ROW` of a line: the bound, and the line (LineAnchor), found where rows of its very time
         // are among those kept. Those of its file are after it or before it by their lines.)
-        List<(int Bound, CallExpr Said, (string File, int Line)? Line)>? lines = null;
+        List<(int Bound, CallExpr Said, LinePlace? Line)>? lines = null;
         var outer = ctx;
         foreach (var said in moments)
         {
@@ -3295,7 +3325,7 @@ public sealed partial class Workbook
         // (Of the time: from which tick to which, both among them. `Wide`, with the rows of the very time of a line it is
         // after or before, which are told by their lines: LineAnchor, ByTheLines.)
         long since = long.MinValue, until = long.MaxValue, sinceWide = long.MinValue, untilWide = long.MaxValue;
-        List<(bool After, long At, (string File, int Line) Line)>? lines = null;
+        List<(bool After, long At, LinePlace Line)>? lines = null;
         bool ByTheLines(int row, long tick)
         {
             foreach (var (after, at, line) in lines!)

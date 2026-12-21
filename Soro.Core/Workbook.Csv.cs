@@ -791,6 +791,22 @@ public sealed partial class Workbook
         return new FileRows(count, segments, header, outlines ? [.. places] : null, read);
     }
 
+    // Which of the segments of a table that reads files a row of it is in (it has some).
+    internal static int SegmentAt(TableData t, int row)
+    {
+        var segments = t.Segments;
+        int lo = 0, hi = segments.Count - 1, at = 0;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (segments[mid].FirstRow <= row) { at = mid; lo = mid + 1; } else hi = mid - 1;
+        }
+        while (at > 0 && row >= segments[at].FirstRow + segments[at].Cells.Rows.Length) at++;
+        while (at > 0 && segments[at].Cells.Rows.Length == 0) at--;
+        if (at >= segments.Count) at = segments.Count - 1;
+        return at;
+    }
+
     /// <summary>
     /// Where a row is written: its file, its position among the file's rows (from 0, below the
     /// header) and the line it starts on (from 0). For a row written in the book, the file is ""
@@ -802,16 +818,7 @@ public sealed partial class Workbook
         // The segment by halves (`file()`, `line()` are asked of every row of a log of millions: each answer is quick),
         // then the row's record and line, worked out once for the segment.
         var segments = t.Segments;
-        int lo = 0, hi = segments.Count - 1, at = 0;
-        while (lo <= hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            if (segments[mid].FirstRow <= row) { at = mid; lo = mid + 1; } else hi = mid - 1;
-        }
-        while (at > 0 && row >= segments[at].FirstRow + segments[at].Cells.Rows.Length) at++;
-        while (at > 0 && segments[at].Cells.Rows.Length == 0) at--;
-        if (at >= segments.Count) at = segments.Count - 1;
-        var segment = segments[at];
+        var segment = segments[SegmentAt(t, row)];
         var (records, lines) = RowsOf(segment);
         int within = row - segment.FirstRow;
         if (within < 0 || within >= records.Length) return (segment.File, row, 0);
