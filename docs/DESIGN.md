@@ -12801,3 +12801,11 @@ Soro-Lab の `trials/r99_20261221`（OneDrive の setup ログ 45 本、16,196 �
 - **直し**: 外すのを、所見を外へ出す 1 か所（`Diagnostics`）に移した（`FollowsUnread`）。単位はその所見を持ったまま（読めない行が直れば列ができ、`NoColumn` の事実が外れて作り直される）。
 - **確かめたこと**: `EditsOfEachKindTests.A_column_written_unreadable_under_what_said_it_was_not_there`（3 通り。読めない行を足し、読める式に直し、消す。直す前の版で 3 通りとも落ちた）。全テストとランダム編集は HANDOFF。
 
+
+### 11.370 「ピボットの列です」の案内は、書かれたものを事実に（ランダム編集 866 番、前からの不具合、2026-12-22）
+
+元の表の行に無い名前を言う所見（SR201）には、その表から作るピボットや pair がその名前を書いていれば「'原価' is a column of the pivot '地域別', made of the rows of '売上'」と添える（`MadeOf`、§11.340）。§11.350 は、作られたピボットの列（`FactKey.Columns`）を記録して、ピボットの行が動いたときに作り直されるようにした。866 番（outline.soro、"disk"・"outline"）は、手順 22 で `col 原価 : 円` が `rows` の無いピボットの下へ移った。そのピボットは `rows` が無いので（SR225）、行が下にあっても無くても作られた列は空で、記録は変わらなかった。前の版から作った本は添えずに使い回し、開き直した本は添えた。
+
+- **直し**: 事実 `FactKey.MadeOf`（`MadeOfSaid`・`NoteMadeOf`）。案内が読むもの（その表から作る表の、名前・pair かピボットか・pair の端・下に書いた列・ピボットの行）を 1 つの文字にし、案内を作った単位が記録する。表が足される・消えるのも変わる。§11.350 の `FactKey.Columns` の記録は、これが含むので外した。
+- **確かめたこと**: `EditsOfEachKindTests.A_column_written_under_a_pivot_of_no_rows_is_told_of_a_name_of_its_source`（3 通り。直す前の版で落ちた）。§11.350 のテストも通る。全テストとランダム編集は HANDOFF。
+

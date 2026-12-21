@@ -947,6 +947,26 @@ public class EditsOfEachKindTests
         Assert.Equal("2", before.Format(before.GetCell(items, 0, items.Find("qty")!)).Trim());
     }
 
+    // (A name of no row of 売上 is told to be a column of the pivot made of its rows, by what the book writes under the
+    // pivot. The pivot has no `rows`, and so no columns, with the line under it or without: what was noted of it did not
+    // change, and the message was taken from the version before. Random edits, number 866; DESIGN.md §11.370.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_column_written_under_a_pivot_of_no_rows_is_told_of_a_name_of_its_source(string how) =>
+        new Edited(how, """
+            table 売上
+              key 番号
+              col 番号
+              col 金額
+              - 1, 100
+              - 2, 200
+              col f = count(where 原価 = 1)
+
+            pivot 地域別 from 売上
+              cell sum(金額)
+            """)
+            .Book("  cell sum(金額)", "  cell sum(金額)\n  col 原価 : int")
+            .Book("\n  col 原価 : int", "");
+
     // (`total f_9` of a column there is none of: SR205. Then `col f_9 = …` written so that it cannot be read: its own line
     // says so, and what follows from it is not said (§11.111). What the totals said was said again, with the unit taken
     // from the version before. Random edits, number 818; DESIGN.md §11.369.)

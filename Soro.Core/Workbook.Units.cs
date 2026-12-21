@@ -232,7 +232,7 @@ internal sealed record KindKey(string Table, object What)
 internal sealed class FactKey
 {
     public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
-        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times", Pair = "pair";
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times", Pair = "pair", MadeOf = "made of";
 
     public FactKey(string kind, string of, string said)
     {
@@ -491,6 +491,7 @@ public sealed partial class Workbook
         FactKey.Calendar => CalendarSaid() == fact.Said,
         FactKey.Times => _keyed.TryGetValue(fact.Of, out var t) && TimesSaid(t) == fact.Said,
         FactKey.Pair => _keyed.TryGetValue(fact.Of, out var t) && PairSaid(t.Decl) == fact.Said,
+        FactKey.MadeOf => MadeOfSaid(fact.Of) == fact.Said,
         _ => false,
     };
 
@@ -533,7 +534,7 @@ public sealed partial class Workbook
             making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
     }
 
-    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new(), PairScope = new();
+    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new(), PairScope = new(), MadeOfScope = new();
 
     // What the column of times of a table is chosen by (TimeColumnFound): the column it is put in order by, the one a
     // pair says, and its columns: of each, its name, whether it is left aside, and of a column of its files the type, of
@@ -573,6 +574,22 @@ public sealed partial class Workbook
         if (t_unit is not { } making || !ReferenceEquals(t_book, this) || KnownTable(pair) is not { Key: { } key } known || making.Found(PairScope, key)) return;
         making.Find(PairScope, key);
         making.Read(Fact(FactKey.Pair, key, PairSaid(known.Decl)), false);
+    }
+
+    // What the book writes of the tables made of the rows of one (MadeOf tells by it): of each, its name, whether it is a
+    // pair or a pivot, the ends of a pair, the columns written under it and the rows of a pivot. (The columns a pivot was
+    // made with were noted, §11.350: `col 原価 : 円` moved under a pivot that had no `rows`, and so no columns either
+    // way, left "'原価' is a column of the pivot" out of the message of a unit taken from the version before, where the
+    // book opened anew said it. Random edits, number 866; DESIGN.md §11.370.)
+    string MadeOfSaid(string of) => string.Join('\u001e', Decl.Tables.Where(d => d.SourceTable == of).Select(d =>
+        $"{d.Name}\u001f{d.IsPair}\u001f{d.IsPivot}\u001f{d.PairStart?.Name}\u001f{d.PairEnd?.Name}\u001f{string.Join(',', d.Cols.Select(c => c.Name))}\u001f{string.Join(',', d.PivotRows)}"));
+
+    // That the unit being made told a name by the tables made of a table's rows: noted once a unit (MadeOfSaid).
+    void NoteMadeOf(string of)
+    {
+        if (t_unit is not { } making || !ReferenceEquals(t_book, this) || making.Found(MadeOfScope, of)) return;
+        making.Find(MadeOfScope, of);
+        making.Read(Fact(FactKey.MadeOf, of, MadeOfSaid(of)), false);
     }
 
     // That the unit being made asked for the column of times of a table: noted once a unit (TimesSaid).
@@ -724,13 +741,10 @@ public sealed partial class Workbook
     // written under it), not by what is worked out. Null: none. Soro-Lab r86, DESIGN.md §11.340.
     string? MadeOf(TableData here, string name)
     {
+        NoteMadeOf(here.Name);
         foreach (var d in Decl.Tables)
         {
             if (d.SourceTable != here.Name) continue;
-            // (What a pair or a pivot made of these rows says it has is read too: its columns as they are made of what
-            // the book writes. A line of the pivot moved away left the word of it in a message not made again, where the
-            // book opened anew said nothing. Random edits 510, DESIGN.md §11.350.)
-            if (_tables.Quietly(d.Name) is { } made) Listed(FactKey.Columns, made);
             if (d is { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) })
             {
                 if (name == start || name == end)
