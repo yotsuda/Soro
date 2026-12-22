@@ -535,7 +535,7 @@ public sealed partial class Workbook
 
     // A `check`: a unit, which reads what its condition reads, and the rows of its table.
     void RunCheck(CheckDecl check, TableData? t) =>
-        Checks.Add(Made(new LeafKey("check", check, t?.Key), new Green(check, Hiding), () =>
+        Checks.Add(Made(new LeafKey("check", check, t?.Key), new Green(check, AsShown), () =>
         {
             if (t != null) Note(t.Rows);
             return Check(check, t);

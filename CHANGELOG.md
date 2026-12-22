@@ -26,6 +26,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   condition reads was changed, until the book was opened anew. What a cell is left out by is read with the cell now.
 - `[books]` **A column of a `pair` named as the key of its source** (DESIGN §11.374): `col 長さ = 後 - 前` of a table with
   `key 長さ` made the book fall over (the `soro` command with it). Such a pair has no key.
+- `[books]` **`places` and `sig` in a book that is edited** (DESIGN §11.375): written under a table or changed, they left a
+  `view` of it, a chart and what a text quotes with the digits of before, until the book was opened anew.
 - `[book]` **`after this` of a table of several files** (DESIGN §11.363): of a table that reads several files and puts
   their rows in the order of their times, `after this` and `before this` read the time of another row (the row was named
   by its place in the order of the files): `any(logs where … after this within 5s by 元)` held of 4 rows of 244. `this`

@@ -1,6 +1,7 @@
 namespace Soro.Tests;
 
 /// <summary>What is made of a file to be read as CSV is kept from one run to the next, under a name that says what it was made of.</summary>
+[Collection("made files")]      // (With PackedTests, one after the other: each forgets what the process has seen, `Forget`, which the other counts on.)
 public class MadeFilesTests
 {
     static FileInfo Source(string text)

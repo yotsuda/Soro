@@ -66,7 +66,8 @@ $clock.Stop()
 $failed = 0
 foreach ($s in $started) {
     $summary = Select-String -Path $s.Out -Pattern '合計:|Total tests|Passed!|Failed!' -ErrorAction SilentlyContinue | Select-Object -Last 1
-    $bad = @(Select-String -Path $s.Log -Pattern ': FAILED|fewest steps' -ErrorAction SilentlyContinue)
+    # (By its letters as they are: `book: failed moved to used_2.soro` is an edit of a table named `failed`.)
+    $bad = @(Select-String -Path $s.Log -Pattern ': FAILED|fewest steps' -CaseSensitive -ErrorAction SilentlyContinue)
     $done = @(Select-String -Path $s.Log -Pattern ': begun$' -ErrorAction SilentlyContinue).Count
     if ($s.Process.ExitCode -ne 0 -or $bad.Count -gt 0) { $failed++ }
     Write-Host ("process {0}: exit {1}, {2} runs  {3}" -f $s.Number, $s.Process.ExitCode, $done, ($summary.Line ?? '(no summary)').Trim())

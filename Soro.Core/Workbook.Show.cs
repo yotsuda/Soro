@@ -167,12 +167,12 @@ public sealed partial class Workbook
         // asked for as they are, which notes nothing: every column of the table is noted, the few of a pivot.)
         foreach (var d in Decl.Views)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
-                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes, Hiding), () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
+                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes, AsShown), () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
                 Views.Add(view);
         foreach (var d in Decl.Charts)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
                 // (All it says under it: a title changed, or the column a line is drawn of, left the chart of the version before.)
-                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, Hiding,
+                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, AsShown,
                         string.Join("\u001f", d.Lines), string.Join("\u001f", d.Fits), d.Title, d.XLabel, d.YLabel, d.XMin, d.YMin, string.Join("\u001f", d.Legend)),
                     () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
             {

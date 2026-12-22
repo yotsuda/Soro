@@ -165,9 +165,13 @@ public sealed partial class Workbook
 
     readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];
 
-    // What every table masks, as a green: of what is shown of the tables (what a text quotes of them, what a check saw).
-    Green? _hiding;
-    Green Hiding => _hiding ??= new Green([(object?)Decl.MaskSecrets, .. Decl.Tables.Select(t => (object?)$"{t.Name}: {t.MaskSecrets} {string.Join(", ", t.Masked)}")]);
+    // How the tables and the values are shown, as a green: what each masks, and with how many digits (DESIGN.md §11.375).
+    // Of every unit that keeps something as it is shown (a view, a chart, what a text quotes, what a check says).
+    Green? _asShown;
+    Green AsShown => _asShown ??= new Green([(object?)Decl.MaskSecrets, DigitsSaid(Decl.Digits),
+        .. Decl.Tables.Select(t => (object?)$"{t.Name}: {t.MaskSecrets} {string.Join(", ", t.Masked)}; {DigitsSaid(t.Digits)}")]);
+
+    static string DigitsSaid(Dictionary<string, DigitsDecl> digits) => string.Join(", ", digits.Select(d => $"{d.Key} {(d.Value.Sig ? "sig" : "places")} {d.Value.N}"));
 
     // Whether anything of the book is masked for its secrets: the book says it, or one of its tables. What is shown of no
     // one table (a value, an answer, a finding) may have been read from the table that says it, so it is hidden there too.

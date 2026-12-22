@@ -7,6 +7,7 @@ namespace Soro.Tests;
 /// Files read as they were sent: a zip as a folder, a .gz as the file it holds, each unpacked once beside the made files
 /// and named by where it is in the archive (DESIGN.md §11.224).
 /// </summary>
+[Collection("made files")]      // (Not beside MadeFilesTests: see there.)
 public class PackedTests
 {
     static void Zip(string path, params (string Name, string Text)[] entries)

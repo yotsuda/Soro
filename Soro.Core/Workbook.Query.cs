@@ -2223,11 +2223,11 @@ public sealed partial class Workbook
 
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
     // changed, of a book whose tables it quotes were not, is not worked out again: DESIGN.md §11.3). What it is made of
-    // is the question, and what the tables hide.
+    // is the question, and how the tables and the values are shown (masked, with how many digits).
     // (`code`: between backticks. The value as it is, on one line, and a table is no value there.)
     Answer Quoted(string question, bool code = false)
     {
-        lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, Hiding, Decl.Times, Decl.Spans == null ? null : string.Join('\u001f', Decl.Spans)), () => QuotedNow(question, code)); }
+        lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, AsShown, Decl.Times, Decl.Spans == null ? null : string.Join('\u001f', Decl.Spans)), () => QuotedNow(question, code)); }
     }
 
     // (Of a claim that does not hold, in place of why a quote was not answered.)

@@ -109,7 +109,7 @@ public class RandomEditTests
         var desk = new Desk(sample, how);
         var log = new List<string>();
         string Failed(string what) => what + "\n--- done ---\n" + string.Join("\n", log) + "\n--- the book ---\n" + desk.Book
-            + string.Concat(desk.UsedBooks().Select(f => $"\n--- {Path.GetFileName(f)}, used ---\n{File.ReadAllText(f)}"))
+            + string.Concat(desk.UsedBooks().Select(f => $"\n--- {Path.GetFileName(f)}, used ---\n{desk.BookBeside(f)}"))
             + string.Concat(desk.Files.Where(f => f.Value.Length < 3000).Select(f => $"\n--- {Path.GetFileName(f.Key)} ---\n{f.Value}"));
 
         if (desk.Compare(0, twice: true) is { } first) return (Failed("as it is: " + first), -1);
@@ -170,7 +170,17 @@ public class RandomEditTests
         const long OutlineOver = 200;
         readonly bool _outline;
 
-        BookSources Sources(Func<string, CsvTree?>? open = null) => _outline ? new BookSources(open) { OutlineOver = OutlineOver } : new BookSources(open);
+        BookSources Sources(Func<string, CsvTree?>? open = null) => new(open)
+        {
+            OutlineOver = _outline ? OutlineOver : 16L << 20,
+            OpenBooks = path => _booksOpen.GetValueOrDefault(Path.GetFullPath(path)),
+        };
+
+        // The books beside this one that are open in an editor and not saved: their text there.
+        readonly Dictionary<string, string> _booksOpen = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The text of a book beside this one: as an editor has it, else the disk's.</summary>
+        public string BookBeside(string file) => _booksOpen.GetValueOrDefault(file) ?? File.ReadAllText(file);
 
         /// <summary>
         /// A book and the files beside it, each by its name and its text. <paramref name="how"/> the files are held: "open"
@@ -227,7 +237,52 @@ public class RandomEditTests
             _trees[file] = CsvTree.Read(Files[file] = File.ReadAllText(file, Bytes(file)));
         }
 
-        static bool IsCsv(string file) => Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase);
+        // (A sheet of a workbook, `packed_1.xlsx/S`, is edited as a CSV file is, and written into the workbook.)
+        static bool IsCsv(string file) => Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase) || PackedIn(file) != null && !Path.HasExtension(file);
+
+        // The zip or the workbook a file is in (`packed_1.zip/items.csv`); null: a file by itself.
+        static string? PackedIn(string file) => Path.GetDirectoryName(file) is { } within && Path.GetExtension(within) is ".zip" or ".xlsx" ? Path.GetDirectoryName(file) : null;
+
+        // A file written on the disk; of one in a zip or a workbook, that, with the one file (or sheet) in it.
+        static void OnDisk(string file, string text, Encoding bytes, DateTime? written)
+        {
+            string on = PackedIn(file) ?? file;
+            Directory.CreateDirectory(Path.GetDirectoryName(on)!);
+            if (on == file) File.WriteAllText(file, text, bytes);
+            else
+            {
+                File.Delete(on);
+                using var zip = System.IO.Compression.ZipFile.Open(on, System.IO.Compression.ZipArchiveMode.Create);
+                void Entry(string name, string holds, Encoding of)
+                {
+                    using var to = new StreamWriter(zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Fastest).Open(), of);
+                    to.Write(holds);
+                }
+                if (Path.GetExtension(on) == ".zip") Entry(Path.GetFileName(file), text, bytes);
+                else
+                {
+                    const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+                    var sheet = new StringBuilder($"<worksheet xmlns=\"{main}\"><sheetData>");
+                    var lines = Regex.Split(text, "\r\n|\n|\r");
+                    char by = lines[0].Contains('\t') ? '\t' : lines[0].Contains(';') && !lines[0].Contains(',') ? ';' : ',';
+                    for (int r = 0; r < lines.Length; r++)
+                    {
+                        if (lines[r].Length == 0) continue;
+                        sheet.Append($"<row r=\"{r + 1}\">");
+                        var fields = lines[r].Split(by);
+                        for (int c = 0; c < fields.Length && c < 26; c++)
+                            if (fields[c].Length > 0)
+                                sheet.Append(Regex.IsMatch(fields[c], @"^-?\d{1,14}(\.\d{1,6})?$") ? $"<c r=\"{(char)('A' + c)}{r + 1}\"><v>{fields[c]}</v></c>"
+                                    : $"<c r=\"{(char)('A' + c)}{r + 1}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{System.Security.SecurityElement.Escape(fields[c].Trim('"'))}</t></is></c>");
+                        sheet.Append("</row>");
+                    }
+                    Entry("xl/workbook.xml", $"<workbook xmlns=\"{main}\" xmlns:r=\"{rel}\"><sheets><sheet name=\"{Path.GetFileName(file)}\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>", Plain);
+                    Entry("xl/_rels/workbook.xml.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>", Plain);
+                    Entry("xl/worksheets/sheet1.xml", sheet.Append("</sheetData></worksheet>").ToString(), Plain);
+                }
+            }
+            if (written is { } at) File.SetLastWriteTimeUtc(on, at);
+        }
 
         static void Copy(string from, string to)
         {
@@ -285,15 +340,14 @@ public class RandomEditTests
             foreach (var (file, text) in Files)
             {
                 var target = Path.Combine(dir, Path.GetRelativePath(Dir, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllText(target, open.Contains(file) ? File.ReadAllText(file, Bytes(file)) : text, Bytes(file));
+                OnDisk(target, open.Contains(file) ? File.ReadAllText(file, Bytes(file)) : text, Bytes(file), null);
             }
-            // (The books beside it, which it may use: `use "reading.soro"`, DESIGN.md §11.232. They are not edited.)
+            // (The books beside it, which it may use: `use "reading.soro"`, DESIGN.md §11.232. As the editor has them, where it does.)
             foreach (var used in Directory.GetFiles(Dir, "*.soro", SearchOption.AllDirectories).Where(f => !string.Equals(f, BookPath, StringComparison.OrdinalIgnoreCase)))
             {
                 var target = Path.Combine(dir, Path.GetRelativePath(Dir, used));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(used, target, overwrite: true);
+                File.WriteAllText(target, BookBeside(used));
             }
             var (book, threw) = Try(() => new Workbook(Book, dir, Sources(path => Path.GetFullPath(Path.Combine(Dir, Path.GetRelativePath(dir, path))) is var mine && open.Contains(mine) ? CsvTree.Read(Files[mine]) : null)));
             return (book, threw, dir);
@@ -404,7 +458,8 @@ public class RandomEditTests
             }
             Timed(" explain, views, xlsx", () => rest.ElapsedMilliseconds is var ms ? ms : 0);
             (t_spent ??= [])[" explain, views, xlsx"] = t_spent.GetValueOrDefault(" explain, views, xlsx") + rest.ElapsedMilliseconds;
-            return Timed(" dir", () => sb.ToString().Replace(dir, "<dir>").Replace(dir.Replace("\\", "\\\\"), "<dir>").Replace(dir.Replace('\\', '/'), "<dir>"));
+            // (The folder a zip or a workbook is unpacked in is named by where that is: another in another folder.)
+            return Timed(" dir", () => Regex.Replace(sb.ToString(), "unpacked-[0-9a-f]{32}", "unpacked").Replace(dir, "<dir>").Replace(dir.Replace("\\", "\\\\"), "<dir>").Replace(dir.Replace('\\', '/'), "<dir>"));
         }
 
         static string Parted(string one, string a, string other, string b)
@@ -503,8 +558,7 @@ public class RandomEditTests
                 _trees[file] = now.Reread();
                 return;
             }
-            File.WriteAllText(file, text, Bytes(file));
-            File.SetLastWriteTimeUtc(file, _written = _written.AddSeconds(1));
+            OnDisk(file, text, Bytes(file), _written = _written.AddSeconds(1));
         }
 
         // The one edit that makes a text of another, as an editor tells it: from a line and a character to another, the text put there.
@@ -829,7 +883,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 36) switch
+                    string line = rng.Next(pivot ? 6 : 42) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
@@ -873,6 +927,12 @@ public class RandomEditTests
                         32 => $"  col {Name("f")} = {(rng.Next(2) == 0 ? $"workday({Day(t)}, {rng.Next(12) - 3})" : $"workdays({Day(t)}, {Day(t)})")}",
                         33 => $"  col {Name("f")} = runs({Day(t)} gap {(rng.Next(3) == 0 ? "usual" : "1h")}{(rng.Next(2) == 0 ? $" by {c}" : "")})",
                         34 => $"  col {Name("f")} = count({u.Name} where {d} is not empty during this.{Day(t)} to this.{Day(t)})",
+                        35 => $"  mask {c}",
+                        36 => $"  {(rng.Next(2) == 0 ? "places" : "sig")} {Number(t)} {1 + rng.Next(4)}",
+                        37 => Name("s") is var during ? $"  subset {during} where {c} is not empty during first({u.Name}) to last({u.Name} where {d} is not empty)\n  col {Name("f")} = count({during} before this)" : "",
+                        38 => $"  show {c}, *",
+                        39 => $"  warn {c} != {value}",
+                        40 => $"  note \"of {c}\"",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
@@ -881,7 +941,23 @@ public class RandomEditTests
                 }
                 // The first line of a table of several sources, the lines under it as they were: its sources the other way
                 // round, their names changed about, one less, one more. (None in the book yet: such a table is written.)
-                int more = rng.Next(30);
+                // (Where it uses a book, that one is edited often: once in thirty-five was three edits not saved in 1,872 runs.)
+                int more = UsedBooks().Any() && rng.Next(3) == 0 ? 18 : rng.Next(35);
+                // A file read from a zip, or as a sheet of a workbook, in place of itself: from then on that is edited too.
+                if (more is 30 or 31)
+                {
+                    var from = Enumerable.Range(0, lines.Count).Select(i => (Line: i, Read: Regex.Match(lines[i], @"^table \S+ from (\S+\.csv)$").Groups[1].Value))
+                        .Where(l => l.Read.Length > 0 && Files.ContainsKey(At(l.Read)) && PackedIn(At(l.Read)) == null).ToList();
+                    if (from.Count == 0) continue;
+                    var (at, read) = from[rng.Next(from.Count)];
+                    string into = more == 30 ? $"{Name("packed")}.zip/{Path.GetFileName(read)}" : $"{Name("packed")}.xlsx/S";
+                    string file = At(into);
+                    Files[file] = _atFirst[file] = Files[At(read)];
+                    Write(file, Files[file]);
+                    lines[at] = lines[at][..^read.Length] + into;
+                    what = $"line {at + 1}: {read} read from {into}";
+                    return Joined();
+                }
                 // The days off that working days are counted by, said at the margin, changed and taken out.
                 if (more == 17)
                 {
@@ -900,9 +976,11 @@ public class RandomEditTests
                     if (UsedBooks().ToList() is { Count: > 0 } books && rng.Next(4) != 0)
                     {
                         string file = books[rng.Next(books.Count)];
-                        string now = UsedEdit(File.ReadAllText(file), _usedAtFirst.TryGetValue(file, out var first) ? first : _usedAtFirst[file] = File.ReadAllText(file), rng, out string did);
-                        WriteBook(file, now);
-                        what = $"{Path.GetFileName(file)}, used: {did}";
+                        string now = UsedEdit(BookBeside(file), _usedAtFirst.TryGetValue(file, out var first) ? first : _usedAtFirst[file] = BookBeside(file), rng, out string did);
+                        // (Where files are held by an editor: typed there and not saved, or saved, what it holds then the disk's.)
+                        bool unsaved = _open && rng.Next(2) == 0;
+                        if (unsaved) _booksOpen[file] = now; else { _booksOpen.Remove(file); WriteBook(file, now); }
+                        what = $"{Path.GetFileName(file)}, used{(unsaved ? ", not saved" : "")}: {did}";
                         return Book;
                     }
                     int head = lines.FindIndex(l => Regex.IsMatch(l, $@"^(table|pivot|pair|compare) {Regex.Escape(t.Name)}(\s|$)"));
@@ -987,6 +1065,11 @@ public class RandomEditTests
                     27 => Given(lines, rng) is var (vary, _, bound)
                         ? $"solve {Name("z")}\n  vary {vary}\n  {(rng.Next(2) == 0 ? "maximize" : "minimize")} {vary} * 2\n  subject to {vary} <= {bound}\n  subject to {vary} >= count({t.Name}.{c})"
                         : $"value {Name("v")} = {1 + rng.Next(9)}",
+                    29 => $"table {Name("t")} from {t.Name}\n  full join {u.Name} on {c} = {d}",
+                    32 => $"mask secrets\n\npivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
+                    33 => Name("m") is var named
+                        ? $"mark {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = {named}.{c2}"
+                        : "",
                     // (The slots none is in, a row each.)
                     28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",
                     _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at {place}" : $"check count({t.Name}.{c}) > 0",
@@ -1004,7 +1087,7 @@ public class RandomEditTests
         public IEnumerable<string> UsedBooks() =>
             Regex.Matches(Book, "^use \"([^\"]+)\"", RegexOptions.Multiline).Select(m => At(m.Groups[1].Value)).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
 
-        // (Always on the disk, as another program writes it: this book is the one that is edited.)
+        // (On the disk, as another program writes it.)
         void WriteBook(string file, string text)
         {
             File.WriteAllText(file, text);

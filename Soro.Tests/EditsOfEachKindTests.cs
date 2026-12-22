@@ -1144,4 +1144,38 @@ public class EditsOfEachKindTests
             .Book("col 幅 =", "col 長さ =").Clean().Is("沈黙", 0, "長さ", "7:00:00")
             .File("items.csv", "18:00", "19:00")
             .Book("  gap 前 to 後 over 2h\n", "  start 前 = 長さ = 1\n  end 後 = 長さ = 3\n").Clean();
+
+    // (How many digits a column or a value is shown with, said or changed: a view of the table, a sentence and a chart
+    // stood as they were shown before. Random edits, number 1243; DESIGN.md §11.375.)
+    [Theory, MemberData(nameof(Hows))]
+    public void How_many_digits_a_column_is_shown_with(string how) =>
+        new Edited(how, """
+            value 率 = 1 / 3
+
+            about
+              {{ 率 }}, {{ sum(点.v) }}, {{ first(点).v }}
+
+              {{ 点 }}
+
+            table 点 from points.csv
+              key 組, 月
+              col v : number
+              check v < 3
+
+            view 並び from 点
+              across 月
+              show v
+
+            chart 図 from 点
+              kind bar
+              x 組
+              y v
+            """, ("points.csv", "組,月,v\na,1,1.23456\na,2,2.5\nb,1,3.14159\n"))
+            .Book("  col v : number\n", "  col v : number\n  places v 1\n")
+            .Book("places v 1", "places v 3")
+            .Book("places v 3", "sig v 2")
+            .Book("value 率 = 1 / 3\n", "value 率 = 1 / 3\nplaces 率 2\n")
+            .Book("places 率 2", "places 率 4")
+            .Book("  sig v 2\n", "")
+            .Book("places 率 4\n", "");
 }
