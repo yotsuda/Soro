@@ -139,6 +139,11 @@
                 }, +(query.get('slow') || 300));
                 return;
             }
+            // Ctrl and ↑ or ↓: to the first or the last row (every column taken as full), after a wait (?slow=ms).
+            if (m.type === 'edge') {
+                setTimeout(() => post({ type: 'edge', id: m.id, answer: { row: m.step > 0 ? total - 1 : 0 } }), +(query.get('slow') || 15));
+                return;
+            }
             if (m.type === 'ready') {
                 if (query.has('kept')) post({ type: 'kept', widths: { '': { '科目': 300 } } });
                 post({ type: 'layout', words, layout: { rows: total, columns: header.length, header, widths: header.map((_, c) => [10, 8, 14, 6, 4, 12][c] || 9), numbers: header.map((_, c) => c === 3), editable: query.has('edit'), encoding: 'utf-8', delimiter: ',', encodingKey: 'utf-8', encodings: ['utf-8', 'utf-16le', 'utf-16be', 'shift_jis', 'euc-jp', 'gb18030', 'big5', 'euc-kr', 'windows-1252'], saidEncoding: false, saidDelimiter: query.has('said') }, where: query.has('books') ? { books: query.get('books').split(','), readOnly: !query.has('edit') } : undefined });

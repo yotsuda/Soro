@@ -135,6 +135,23 @@ async function run(clipboardWorks) {
         assert.strictEqual(answer.rows[1].line, 3);
     });
 
+    await step('Ctrl+↓ in a large file goes to its last row, asked while only its start is shown', async () => {
+        // Over 64 MB: its start is shown while the rest is read (DESIGN.md §11.382).
+        const rows = 1500000, large = path.join(dir, 'large.csv'), out = fs.openSync(large, 'w');
+        fs.writeSync(out, 'id,note\n');
+        for (let from = 0; from < rows; from += 50000)
+            fs.writeSync(out, Array.from({ length: 50000 }, (_, i) => `${from + i},${'a note that takes some room '.repeat(2)}\n`).join(''));
+        fs.closeSync(out);
+        assert.ok(fs.statSync(large).size > 64 * 1024 * 1024);
+        const uri = vscode.Uri.file(large);
+        await vscode.commands.executeCommand('vscode.openWith', uri, 'soro.sheet', { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid of the large file', () => api.editor(uri.toString()));
+        assert.strictEqual((await grid.edge(0, 0, 1)).row, rows - 1);
+        assert.strictEqual((await grid.edge(rows - 1, 0, -1)).row, 0);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+    });
+
     await step('a block copied from a spreadsheet is pasted as one edit of the document, unsaved, and Undo takes it back', async () => {
         const before = csv.getText();
         await clip.writeText('¥1,300,000\r\n¥900,000\r\n');

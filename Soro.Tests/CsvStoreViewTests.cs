@@ -29,6 +29,31 @@ public class CsvStoreViewTests
         Assert.Equal(expected, CsvFile.DelimiterOf(text, extension));
 
     [Fact]
+    public void Which_cells_of_a_column_are_empty_is_what_a_look_at_every_cell_finds()
+    {
+        // Nothing, "" in quotes, blanks alone, a short row, a blank line, a line break in quotes, CR LF; the last row without a line break.
+        string[] kinds = ["{0},x,y\n", "{0},,y\n", "{0},\"\",y\n", "{0}, ,y\n", "{0}\n", "\n", "{0},\"a\nb\",\r\n", "{0},\"\"\"\",\"\"\r\n", "{0},x,\r\n"];
+        var text = "id,note,end\n" + string.Concat(Enumerable.Range(0, 90_000).Select(i => string.Format(kinds[(i * 7 + i / 11) % kinds.Length], i))) + "z,,";
+        var (store, path) = Open(text);
+        void Same()
+        {
+            var rows = store.Rows(0, store.RowCount).Sheet.Window(0, store.RowCount);
+            for (int c = 0; c < 4; c++)
+                Assert.Equal(rows.Select(r => c >= r.Cells.Length || r.Cells[c].Length == 0), store.EmptyCells(c));
+        }
+        Same();
+        for (int c = 0; c < 3; c++) Assert.Equal(store.EmptyCells(c), CsvStore.EmptyCells(CsvFile.Open(path), c));
+        // What was found of a column is not kept over a change, nor over its undoing.
+        bool was = store.EmptyCells(1)[50_000];
+        Assert.True(store.SetCell(50_000, 1, was ? "typed" : "").Ok);
+        Assert.Equal(!was, store.EmptyCells(1)[50_000]);
+        Same();
+        Assert.True(store.Undo());
+        Assert.Equal(was, store.EmptyCells(1)[50_000]);
+        Same();
+    }
+
+    [Fact]
     public void Rows_here_and_there_under_a_filter_are_cleared_taken_out_and_put_back_as_one_and_quickly()
     {
         // Every other row shown: 15,000 runs of one row, each a change of its own.

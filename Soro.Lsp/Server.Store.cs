@@ -256,8 +256,11 @@ public sealed partial class Server
     public Task<object?> StoreEdge(JsonElement p) => InTurn(p, store =>
     {
         int column = p.GetProperty("column").GetInt32();
-        var empty = GridMoves.Blocks((from, count) => [.. store.Shown(from, count).Select(r => column < r.Cells.Length ? r.Cells[column] : null)]);
-        return new { row = GridMoves.Edge(p.GetProperty("row").GetInt32(), Step(p), store.ShownCount, empty) };
+        var empty = GridMoves.Blocks((from, count) => [.. store.Shown(from, count).Select(r => column < r.Cells.Length ? r.Cells[column] : null)],
+            whole: () => { var cells = store.EmptyCells(column); return shown => cells[store.Actual(shown)]; });
+        int row = GridMoves.Edge(p.GetProperty("row").GetInt32(), Step(p), store.ShownCount, empty);
+        // (`reading`: the last row of the start of a large file is no end of the column: to be asked again when all of it is read.)
+        return new { row, reading = store.Partial && Step(p) > 0 && row == store.ShownCount - 1 };
     }, whileRead: true);
 
     static int Step(JsonElement p) => p.GetProperty("step").GetInt32() < 0 ? -1 : 1;

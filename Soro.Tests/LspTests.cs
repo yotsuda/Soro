@@ -2215,12 +2215,20 @@ public class LspTests
         Assert.Equal(["id", "name", "note"], head.GetProperty("header").EnumerateArray().Select(h => h.GetString()));
         var first = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri, from = 0, count = 2 });
         Assert.Equal("name 0", first.GetProperty("rows")[0].GetProperty("cells")[1].GetString());
+        // Ctrl+↓ (§11.382): the last row of the start is said to be no end. (Unless all of it was read by now.)
+        async Task<(int Row, bool Reading)> Down()
+        {
+            var to = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/edge", new { uri, row = 0, column = 1, step = 1 });
+            return (to.GetProperty("row").GetInt32(), to.GetProperty("reading").GetBoolean());
+        }
+        Assert.Contains(await Down(), new[] { (shown - 1, true), (rows - 1, false) });
 
         // When all of it is read, the editor is told, and the file is whole: every row, and a cell can be typed.
         Assert.True(Take(client.Read).GetProperty("ok").GetBoolean());
         var whole = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/layout", new { uri });
         Assert.False(whole.GetProperty("reading").GetBoolean());
         Assert.Equal(rows, whole.GetProperty("rows").GetInt32());
+        Assert.Equal((rows - 1, false), await Down());
         var last = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri, from = rows - 1, count = 1 });
         Assert.Equal($"name {rows - 1}", last.GetProperty("rows")[0].GetProperty("cells")[1].GetString());
         var typed = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/set", new { uri, row = rows - 1, column = 1, value = "typed" });

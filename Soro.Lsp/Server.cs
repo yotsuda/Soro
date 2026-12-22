@@ -766,7 +766,7 @@ public sealed partial class Server(JsonRpc rpc)
         {
             var (part, _) = file.Rows(from, count);
             return [.. part.Window(0, count).Select(r => Of(r.Cells, column))];
-        })) };
+        }, whole: () => { var cells = CsvStore.EmptyCells(file, column); return r => cells[r]; })) };
     }
     static (int, int, int, int) Block(JsonElement p) =>
         (p.GetProperty("firstRow").GetInt32(), p.GetProperty("firstColumn").GetInt32(), p.GetProperty("lastRow").GetInt32(), p.GetProperty("lastColumn").GetInt32());

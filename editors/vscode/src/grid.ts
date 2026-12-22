@@ -24,7 +24,7 @@ export interface GridHandlers {
     /** The page has loaded: send it what it shows. */
     ready(): Promise<void>;
     rows(from: number, count: number, table?: string, level?: number): Promise<unknown>;
-    /** Where Ctrl and ↑ or ↓ take the active cell, as in a spreadsheet (the row; null: to the first or the last row). */
+    /** Where Ctrl and ↑ or ↓ take the active cell, as in a spreadsheet (the row; null: to the first or the last row). Of a large file still being read it may be answered when all of it is. */
     edge?(row: number, column: number, step: number, table?: string, level?: number): Promise<{ row: number } | null>;
     /** Puts a block on the clipboard; with `cut`, empties it too. Answers with what to tell the reader, if anything. */
     copy(block: Block, cut: boolean, table?: string): Promise<Said | undefined>;

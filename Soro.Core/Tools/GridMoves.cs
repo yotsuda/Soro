@@ -32,19 +32,28 @@ public static class GridMoves
         return end;
     }
 
+    /// <summary>How many blocks a move goes over before the whole column is asked for (see <see cref="Blocks"/>).</summary>
+    public const int Near = 20;
+
     /// <summary>
     /// Whether the cells of a long column are empty, read a block of rows at a time (`read`: the cells of the column
     /// in the rows from one, so many), the block a move is in kept: a move down a column of a million rows asks for
     /// blocks, not for each row.
+    /// `whole`: of a file, which cells of the whole column are empty, found on all the processors. It is asked once, when
+    /// the move has gone over <see cref="Near"/> blocks and not ended: down a full column of sixteen million rows the
+    /// blocks took eight seconds, one after another (DESIGN.md §11.382).
     /// </summary>
-    public static Func<int, bool> Blocks(Func<int, int, IReadOnlyList<string?>> read, int size = 2000)
+    public static Func<int, bool> Blocks(Func<int, int, IReadOnlyList<string?>> read, int size = 2000, Func<Func<int, bool>>? whole = null)
     {
-        int first = -1;
+        int first = -1, blocks = 0;
         IReadOnlyList<string?> cells = [];
+        Func<int, bool>? known = null;
         return row =>
         {
+            if (known != null) return known(row);
             if (first < 0 || row < first || row >= first + cells.Count)
             {
+                if (whole != null && ++blocks > Near) return (known = whole())(row);
                 // (A move up reads the block that ends at the row; a move down, the one that begins there.)
                 first = Math.Max(0, first >= 0 && row < first ? row - size + 1 : row);
                 cells = read(first, size);

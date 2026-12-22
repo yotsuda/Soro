@@ -22,6 +22,10 @@ class SheetDocument implements vscode.CustomDocument {
     noticed = false;
     /** The reader said to write over what another program wrote on at the end of the file: the next save does. */
     overwriteNext = false;
+    /** Says that a large file is no longer being read: its grids were told of all of it, or it could not be read, or it was closed. */
+    settled: () => void = () => undefined;
+    /** Done when a large file, whose start is shown meanwhile, is no longer being read. */
+    readonly whole = new Promise<void>(done => { this.settled = done; });
 
     constructor(readonly uri: vscode.Uri, private readonly closed: () => void) { }
 
@@ -29,7 +33,7 @@ class SheetDocument implements vscode.CustomDocument {
 
     watch: vscode.Disposable | undefined;
 
-    dispose(): void { this.watch?.dispose(); this.closed(); }
+    dispose(): void { this.watch?.dispose(); this.settled(); this.closed(); }
 }
 
 /**
@@ -208,12 +212,14 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         if (!document) return;
         if (!m.ok) {
             for (const panel of document.panels) panel.post({ type: 'say', bad: true, message: m.message });
+            document.settled();
             return;
         }
         const layout = await this.ask<{ rows: number; total: number; columns: number; header: string[] } | null>('layout', document);
-        if (!layout) return;
+        if (!layout) { document.settled(); return; }
         this.tell(document, { ok: true, message: '', rows: layout.rows, total: layout.total, columns: layout.columns, header: layout.header, changed: false });
         for (const panel of document.panels) panel.post({ type: 'say', bad: false, message: t('All of the file is read: {0} rows.', layout.total.toLocaleString()) });
+        document.settled();
     }
 
     // The page is told that the file changed: its size and header now, and to ask again for the rows in view.
@@ -272,7 +278,15 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 }
             },
             rows: (from, count) => this.ask('rows', document, { from, count }),
-            edge: (row, column, step) => this.ask('edge', document, { row, column, step }),
+            edge: async (row, column, step) => {
+                const ask = (): Promise<{ row: number; reading?: boolean } | null> => this.ask('edge', document, { row, column, step });
+                const answer = await ask();
+                if (!answer?.reading) return answer;
+                // Down to the end of the start of a large file, which is all there is yet: gone on from when all of it is
+                // read and the grids have its rows. (The page takes the answer if its cell is still where it was asked from.)
+                await document.whole;
+                return ask();
+            },
             copy: async (block, cut) => {
                 const answer = await this.ask<{ text: string | null; error: string | null } | null>('copy', document, { ...block });
                 if (!answer) return undefined;

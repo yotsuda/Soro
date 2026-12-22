@@ -49,5 +49,15 @@ public class GridMovesTests
         blocks.Clear();
         Assert.Equal(0, GridMoves.Edge(599_999, -1, rows, GridMoves.Blocks(Read)));
         Assert.Equal(599_998 - 1999, blocks[1]);
+        // Of a file, a move that goes far asks for the whole column, once; one that ends near does not.
+        int asked = 0;
+        Func<int, bool> Whole() { asked++; return r => !(r < 600_000 || r == 900_000); }
+        blocks.Clear();
+        Assert.Equal(599_999, GridMoves.Edge(10, 1, rows, GridMoves.Blocks(Read, whole: Whole)));
+        Assert.Equal((GridMoves.Near, 1), (blocks.Count, asked));
+        Assert.Equal(599_999, GridMoves.Edge(900_000, -1, rows, GridMoves.Blocks(Read, whole: Whole)));
+        Assert.Equal(2, asked);
+        Assert.Equal(599_999, GridMoves.Edge(599_000, 1, rows, GridMoves.Blocks(Read, whole: Whole)));
+        Assert.Equal(2, asked);
     }
 }

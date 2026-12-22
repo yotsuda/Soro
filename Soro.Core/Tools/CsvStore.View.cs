@@ -667,6 +667,49 @@ public sealed partial class CsvStore
         return rows;
     }
 
+    // ---- which cells of a column are empty ----
+
+    // Not a test: notes whether a column holds nothing in each row. (As the grid shows it: blanks alone are something.)
+    sealed class Blanks(int column, int row, bool[] empty) : Test(new ColumnFilter(column, ""))
+    {
+        public override bool Holds(ReadOnlySpan<char> field)
+        {
+            empty[row++] = field is "" or "\"\"";
+            return true;
+        }
+    }
+
+    static bool[] Empty(int rows, int column, char delimiter, List<(int Record, Action<CsvFile.Reader> Read)> parts)
+    {
+        var empty = new bool[rows];
+        Parallel.For(0, parts.Count, i =>
+        {
+            var blanks = new Blanks(column, parts[i].Record - 1, empty);
+            parts[i].Read(text => Scan(text, parts[i].Record, [blanks], [], delimiter));
+        });
+        return empty;
+    }
+
+    /// <summary>Of each row of a file only read, whether a column holds nothing in it.</summary>
+    public static bool[] EmptyCells(CsvFile file, int column)
+    {
+        using var open = file.Held();
+        return Empty(file.RowCount, column, file.Delimiter, [.. file.Parts(1).Select(p => (p.From, (Action<CsvFile.Reader>)(reader => file.Read(p.From, p.To, reader))))]);
+    }
+
+    // The column asked about last, as long as nothing is changed: Ctrl+↓ is pressed again and again down one column.
+    (int Version, int Column, bool[] Empty)? _empty;
+
+    /// <summary>Of each row of the file (by its place in it, whatever is shown), whether a column holds nothing in it.</summary>
+    public bool[] EmptyCells(int column)
+    {
+        if (_empty is { } known && known.Version == Version && known.Column == column) return known.Empty;
+        using var open = _file.Held();
+        var empty = Empty(RowCount, column, _file.Delimiter, Parts());
+        _empty = (Version, column, empty);
+        return empty;
+    }
+
     // ---- find ----
 
     /// <summary>
