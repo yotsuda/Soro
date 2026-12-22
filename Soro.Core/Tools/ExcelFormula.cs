@@ -785,12 +785,43 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         foreach (var name in c.By)
         {
             if (table.Find(name) == null) throw No($"'{table.Name}' has no column '{name}' to match by");
+            if (name == c.By[0]) TellsNothing(table, s, name);
             conditions.Add($"({Whole(table, name)}={Path(new PathExpr([new NameSeg(name)], 0, 0), s)})");
         }
         if (c.Where != null) conditions.Add($"({Expr(c.Where, new Scope(table, true, s))})");
         conditions.Add($"({range}<>\"\")");
         conditions.Add($"({range}{(c.Desc ? ">" : "<")}{mine})");
         return $"IF({mine}=\"\",\"\",SUMPRODUCT({string.Join("*", conditions)}*1)+1)";
+    }
+
+    // The first column of `by` has an empty cell and the text "" as two groups (DESIGN.md §11.52), which are one to
+    // Excel: a column that holds both, here or where it is asked from, is not matched by a formula (DESIGN.md §11.380).
+    void TellsNothing(TableData source, Scope s, string name)
+    {
+        var (empty, text) = Nothings(source, name);
+        if (s.Table is { } asking && !ReferenceEquals(asking, source) && asking.Find(name) != null)
+        {
+            var (e, t) = Nothings(asking, name);
+            (empty, text) = (empty || e, text || t);
+        }
+        if (empty && text) throw No($"`by {name}` tells an empty cell from the text \"\", which are the same to Excel");
+    }
+
+    // (Asked again for every row the formula is written on: read once.)
+    readonly Dictionary<(TableData, string), (bool Empty, bool Text)> nothings = [];
+
+    (bool Empty, bool Text) Nothings(TableData t, string name)
+    {
+        if (nothings.TryGetValue((t, name), out var known)) return known;
+        var column = t.Find(name)!;
+        bool empty = false, text = false;
+        for (int r = 0; r < t.RowCount && !(empty && text); r++)
+        {
+            var v = wb.GetCell(t, r, column);
+            empty |= v is EmptyValue;
+            text |= v is TextValue { S.Length: 0 };
+        }
+        return nothings[(t, name)] = (empty, text);
     }
 
     string Aggregate(CallExpr c, Scope s)
@@ -832,6 +863,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         {
             if (source.Find(name) == null) throw No($"'{source.Name}' has no column '{name}' to match by");
             if (s.Array && s.Table?.Find(name) != null) throw No("`by` asked for all rows at once");
+            if (name == c.By[0]) TellsNothing(source, s, name);
             conditions.Add($"({Whole(source, name)}={Path(new PathExpr([new NameSeg(name)], 0, 0), s)})");
         }
         if (c.Where != null) conditions.Add($"({Expr(c.Where, inner)})");

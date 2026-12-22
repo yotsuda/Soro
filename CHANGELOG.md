@@ -34,6 +34,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[mcp]` A client whose roots are no folders of this machine (`vscode-vfs:`) gets no file written; the pictures of an
   exported page are not written, nor taken away, through a link that leads out of its folders.
 - `[cli]` `soro check --json` of several books has one that cannot be read, with `error`.
+- `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
+  has the two as the same, and its formula counted them together.
 - `[release]` `SHA256SUMS` and the attestation are of the files the run made, not of all the Release holds.
 - `[books]` **`exclude` in a book that is edited** (DESIGN §11.374): an `exclude` line written under a table left what
   read the column (`col 倍 = v * 2`) as it was before the line, and a sum stayed what it was when only a `value` its

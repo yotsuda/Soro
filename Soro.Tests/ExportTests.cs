@@ -68,6 +68,25 @@ public class ExportTests
         return (result, zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); }));
     }
 
+    // Excel has an empty cell and "" as the same (`=` of a formula that gives ""), the first column of `by` as two groups.
+    [Theory]
+    [InlineData("if(id = 1, \"\", if(id = 2, empty, \"x\"))", true)]
+    [InlineData("if(id < 3, empty, \"x\")", false)]
+    public void A_group_of_empty_cells_beside_one_of_empty_texts_is_written_as_values(string column, bool asValues)
+    {
+        var (result, parts) = ExportBook($"""
+            table t
+              key id
+              col 元 = {column}
+              col 件 = count(t by 元)
+              - 1
+              - 2
+              - 3
+            """);
+        Assert.Equal(asValues, !Formulas(Sheet(parts, "t")).ContainsKey("C2"));
+        Assert.Equal(asValues, result.Notes.Any(n => n.Contains("'t.件'") && n.Contains("empty cell")));
+    }
+
     const string Fitted = """
         table 点
           col x : m
