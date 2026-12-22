@@ -31,6 +31,8 @@
   "Column {0}": "列 {0}",
   "Soro: the workbook was not written. {0}": "Soro: ブックを書き出せませんでした。{0}",
   "Soro: wrote {0} ({1} formulas).": "Soro: {0} を書き出しました（数式 {1} 個）。",
+  "Notes on what Excel shows otherwise: {0}.": "Excel で本と違う形になる所の注が {0} 件あります。",
+  "Details": "詳細",
   "Open": "開く",
   "Open a book (.soro) to see its tables.": "本（.soro）を開くと、ここに表が出ます。",
   "Shown from the disk, to be read: select, copy and jump work; paste and cut do not, and the grid cannot follow the cursor of the editor (Ctrl+G, here or in the editor, takes both to a line). VS Code keeps a file over 50 MB to itself.": "ディスクから読んで表示しています（閲覧用）。選択・コピー・ジャンプはできます。貼り付けとカットはできず、エディタのカーソルも追えません（グリッドかエディタで Ctrl+G を押すと、両方がその行へ移ります）。VS Code が 50 MB を超えるファイルを拡張に渡さないためです。",

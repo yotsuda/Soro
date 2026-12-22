@@ -65,13 +65,30 @@ export async function exportXlsx(given?: unknown): Promise<string | undefined> {
     const open = t('Open');
     // As VS Code itself calls it on each system.
     const reveal = t(process.platform === 'win32' ? 'Reveal in File Explorer' : process.platform === 'darwin' ? 'Reveal in Finder' : 'Open Containing Folder');
+    // (What was written otherwise than in the book: in the notice when it is short, else how many there are, and a button
+    // that shows them. All of them in the notice hid what it is for, and its buttons. DESIGN.md §11.378.)
+    const notes = answer.notes ?? [];
+    const short = notes.join(' ').length <= 160;
+    const details = t('Details');
     const said = (csv ? t('Soro: wrote {0}.', path.basename(answer.path)) : t('Soro: wrote {0} ({1} formulas).', path.basename(answer.path), answer.formulas ?? 0))
-        + (answer.notes?.length ? ' ' + answer.notes.join(' ') : '');
-    void vscode.window.showInformationMessage(said, open, reveal).then(picked => {
+        + (notes.length === 0 ? '' : ' ' + (short ? notes.join(' ') : t('Notes on what Excel shows otherwise: {0}.', notes.length)));
+    void vscode.window.showInformationMessage(said, open, reveal, ...(short ? [] : [details])).then(picked => {
         if (picked === open) void vscode.env.openExternal(vscode.Uri.file(answer.path!));
         else if (picked === reveal) void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(answer.path!));
+        else if (picked === details) showNotes(answer.path!, notes);
     });
     return answer.path;
+}
+
+let notesChannel: vscode.OutputChannel | undefined;
+
+/** The notes of an export, a line to each, in the Output panel: to be read and copied. */
+function showNotes(written: string, notes: string[]): void {
+    notesChannel ??= vscode.window.createOutputChannel('Soro Export');
+    notesChannel.clear();
+    notesChannel.appendLine(written);
+    for (const note of notes) notesChannel.appendLine('- ' + note);
+    notesChannel.show(true);
 }
 
 /** The book in front: the one whose preview is the active tab (with the table shown there), else the one whose text is. */

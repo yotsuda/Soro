@@ -313,7 +313,7 @@ public class ExportTests
         // with "The given key 'Soro.TableData' was not present in the dictionary").
         var target = Path.Combine(dir, "book.xlsx");
         var result = XlsxExport.Write(wb, target);
-        Assert.Contains(result.Notes, n => n.Contains("'全体.時刻' is written as values") && n.Contains("several sources"));
+        Assert.Contains(result.Notes, n => n.Contains("columns are written as values, not as formulas ('全体.時刻', '全体.内容'") && n.Contains("several sources"));
         using var zip = ZipFile.OpenRead(target);
         var parts = zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); });
         // The sheets in the order of the preview's tabs: as they are written (a page at the head of the book first).
@@ -336,6 +336,24 @@ public class ExportTests
     }
 
     static string Text(XDocument sheet) => string.Join("|", sheet.Descendants(Main + "c").Select(c => c.Descendants(Main + "t").Any() ? string.Concat(c.Descendants(Main + "t").Select(t => t.Value)) : c.Element(Main + "v")?.Value ?? ""));
+    [Fact]
+    public void The_columns_written_as_values_are_told_a_note_to_a_reason()
+    {
+        // (A note to a column was 273 of them for a book of one log with eleven subsets. DESIGN.md §11.378.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "名,額\nx,1\ny,2\nz,3\n");
+        var wb = new Workbook("table 明細 from a.csv\n  col 倍 = 額 * 2\n  subset 大 where 額 > 1\n  subset 小 where 額 < 3\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var notes = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx")).Notes;
+        var said = Assert.Single(notes, n => n.Contains("written as values"));
+        Assert.Contains("every column of '大', '小'", said);
+        Assert.DoesNotContain("'大.", said);
+        // One column alone is named, as ever.
+        var one = new Workbook("table 明細 from a.csv\n  col 前 = prev(額)\n", dir);
+        Assert.Contains(XlsxExport.Write(one, Path.Combine(dir, "one.xlsx")).Notes, n => n.StartsWith("'明細.前' is written as values, not as a formula: ", StringComparison.Ordinal));
+    }
+
+
 
     [Fact]
     public void The_markdown_of_a_page_is_rich_text_as_it_is_rendered_not_its_marks()

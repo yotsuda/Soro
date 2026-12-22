@@ -105,7 +105,7 @@ public class SecondsAndPowersTests
         Assert.EndsWith("*0.0000115740740740740740740741)", F("長さで"));
         Assert.Contains("[待ち]]*0.0000000115740740740740740741)/0.0000115740740740740740740741", F("比"));
         // (What is not known as it is written is written as values, and said.)
-        Assert.Contains(result.Notes, n => n.Contains("'走.合わせて' is written as values"));
+        Assert.Contains(result.Notes, n => n.Contains("'走.合わせて'") && n.Contains("written as values"));
     }
 
     [Fact]

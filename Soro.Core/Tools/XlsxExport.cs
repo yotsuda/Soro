@@ -21,7 +21,7 @@ public sealed record ExportResult(string Path, int Sheets, int Formulas, IReadOn
 ///
 /// Every formula cell also carries the result the book calculated, so the file reads the same in
 /// a viewer that does not calculate; Excel calculates everything again when it opens the file.
-/// A column whose formula has no plain Excel form is written as values, and the export says which.
+/// A column whose formula has no plain Excel form is written as values, and the export says which (a note to a reason).
 ///
 /// The file is written here, without a library: a workbook is a zip of a few XML files.
 /// </summary>
@@ -45,6 +45,8 @@ public static partial class XlsxExport
     public static ExportResult Write(Workbook wb, string path)
     {
         var notes = new List<string>();
+        // (The columns written as values, each with why: said together at the end, a note to a reason. DESIGN.md §11.378.)
+        var asValues = new List<(TableData Table, string Column, string Why)>();
         var names = new Names();
         var tableNames = wb.Tables.ToDictionary(t => t, t => names.Defined(t.Name));
         var valueNames = wb.Decl.Values.Select(v => v.Name).Distinct().ToDictionary(n => n, n => names.Defined(n));
@@ -119,7 +121,7 @@ public static partial class XlsxExport
                 }
                 catch (NotSupportedException e)
                 {
-                    notes.Add($"'{t.Name}.{column.Name}' is written as values, not as a formula: {e.Message}.");
+                    asValues.Add((t, column.Name, e.Message));
                 }
             }
             // (Lengths of time beside numbers in s: all numbers in s, as formulas over the column take them, and as a
@@ -316,7 +318,25 @@ public static partial class XlsxExport
             foreach (var write in plan) write(book);
             book.Finish(defined, styles);
         });
+        notes.AddRange(WrittenAsValues(asValues));
         return new ExportResult(System.IO.Path.GetFullPath(path), plan.Count, formulaCount, notes);
+    }
+
+    // A note to each reason columns are written as values for, with all the columns it holds of: a table all of whose
+    // columns are, by its name alone. (A note to a column was 273 notes, 48,000 letters, of a book of one log with eleven
+    // subsets, each of them a table of the log's 22 columns. DESIGN.md §11.378.)
+    static IEnumerable<string> WrittenAsValues(List<(TableData Table, string Column, string Why)> asValues)
+    {
+        foreach (var reason in asValues.GroupBy(x => x.Why))
+        {
+            var columns = reason.ToList();
+            if (columns.Count == 1) { yield return $"'{columns[0].Table.Name}.{columns[0].Column}' is written as values, not as a formula: {reason.Key}."; continue; }
+            var tables = columns.GroupBy(x => x.Table).ToLookup(g => g.Count() == g.Key.Columns.Count);
+            var said = new List<string>();
+            if (tables[true].Any()) said.Add("every column of " + string.Join(", ", tables[true].Select(g => $"'{g.Key.Name}'")));
+            said.AddRange(tables[false].Select(g => string.Join(", ", g.Select(x => $"'{x.Table.Name}.{x.Column}'"))));
+            yield return $"{columns.Count} columns are written as values, not as formulas ({string.Join("; ", said)}): {reason.Key}.";
+        }
     }
 
     // ---- how a column's cells are shown ----
