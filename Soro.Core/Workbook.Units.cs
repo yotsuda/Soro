@@ -406,8 +406,12 @@ public sealed partial class Workbook
                     foreach (var (column, read) in old.CellsRead)
                         if (!ReferenceEquals(Current(column), read)) { same = false; break; }
                 if (same && !ChunkReadsSame(old, null)) same = false;
+                // (Made or taken meanwhile, by a way round: looking at what it read works out columns ahead (Settled), and
+                // a cell of one may ask for this very unit. That one is it, and has said what it says: another made here
+                // would say it twice. Random edits, number 1045; DESIGN.md §11.373.)
+                if (_units.TryGetValue(key, out var there) && there.Done && !ReferenceEquals(there, Settling)) return there;
             }
-            finally { _units.Remove(key); }
+            finally { if (_units.TryGetValue(key, out var there) && ReferenceEquals(there, Settling)) _units.Remove(key); }
             if (!same) continue;
             _units[key] = old;
             lock (_said) foreach (var said in old.Said) _said.Add(said);
@@ -911,9 +915,7 @@ public sealed partial class Workbook
     T OfChunk<T>(TableData t, Segment s, object what, Func<T> make)
     {
         if (t.Key == null || t.Rows == null) { if (t_beside != null) Alone($"working out what is known of a chunk of {t.Name}"); return make(); }
-        // (Of a table that leaves cells out, `exclude`: what it leaves out is of what is known, and a chunk known before
-        // under other lines is not taken. Its conditions read their own row only: DESIGN.md §11.201.)
-        var key = new ChunkKey(t.Key, t.Decl.Excludes.Count == 0 ? what : (what, string.Join("\u001f", t.Decl.Excludes.Select(e => $"{string.Join(",", e.Columns)} where {e.Condition.Text}"))), s.Cells);
+        var key = new ChunkKey(t.Key, WhatOf(t, what), s.Cells);
         // (The columns it read before, made again now, worked out first: outside the lock of the units, so side by side.)
         if (!Monitor.IsEntered(_units)) SettledFor(key.Kind);
         // (Beside others whose thread holds the lock: not waited for. See ChunksBesides.)
@@ -942,6 +944,12 @@ public sealed partial class Workbook
         }
     }
 
+    // What is known of a table's chunks, as their units are kept by it. (Of a table that leaves cells out, `exclude`: what it
+    // leaves out is of what is known, and a chunk known before under other lines is not taken. Its conditions read their own
+    // row only: DESIGN.md §11.201.)
+    static object WhatOf(TableData t, object what) => t.Decl.Excludes.Count == 0 ? what
+        : (what, string.Join("\u001f", t.Decl.Excludes.Select(e => $"{string.Join(",", e.Columns)} where {e.Condition.Text}")));
+
     // What is known of the chunks of a file's table, worked out side by side for those neither made yet nor taken from the
     // version before (DESIGN.md §11.13): what OfChunk with the same `what` and `make` would make, each a unit of its own,
     // made by one thread, that reads only what is made already. One that would do more (make or settle a unit, say
@@ -953,9 +961,7 @@ public sealed partial class Workbook
         lock (_units)
             foreach (var s in t.Segments)
             {
-                // (Of a table that leaves cells out, `exclude`: what it leaves out is of what is known, and a chunk known before
-        // under other lines is not taken. Its conditions read their own row only: DESIGN.md §11.201.)
-        var key = new ChunkKey(t.Key, t.Decl.Excludes.Count == 0 ? what : (what, string.Join("\u001f", t.Decl.Excludes.Select(e => $"{string.Join(",", e.Columns)} where {e.Condition.Text}"))), s.Cells);
+                var key = new ChunkKey(t.Key, WhatOf(t, what), s.Cells);
                 if (!_units.ContainsKey(key) && ChunkNow(key) == null && KeptChunk(key) == null) wanted.Add((s, key));
             }
         if (wanted.Count < 2) return;

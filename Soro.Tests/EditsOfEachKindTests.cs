@@ -972,6 +972,28 @@ public class EditsOfEachKindTests
             .File("shops.csv", "", "s9,Osaka,2\ns2,Nara,3\n")
             .File("shops.csv", "", "s9,Osaka,2\ns1,Osaka,2\n");
 
+    // (The key column of a table made of that table itself: its cells find their rows by the index being made of it. Made
+    // from the version before, the column was worked out from within the index, which was made there and then again, and a
+    // key twice was said twice. Random edits, number 1045; DESIGN.md §11.373.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_key_column_that_comes_to_be_of_its_own_table_says_a_key_twice_once(string how) =>
+        new Edited(how, """
+            table shops from shops.csv
+              key shop
+              col bigger = size * 2
+
+            table items from items.csv
+              key id
+              col shop : shops
+              col town = shop.town
+            """,
+            ("shops.csv", "shop,town,size\ns0,Kyoto,1\n,Osaka,2\n,Nara,3\n"),
+            ("items.csv", "id,shop\nr1,s0\nr2,s0\n"))
+            .Book("  key shop\n", "  key shop\n  col shop : shops\n")
+            .File("shops.csv", "s0,Kyoto,1", "s0,Kyoto,2")
+            .Book("  col shop : shops\n  col bigger", "  col bigger")
+            .Book("  key shop\n", "  key shop\n  col shop : shops\n");
+
     // (A name of no row of 売上 is told to be a column of the pivot made of its rows, by what the book writes under the
     // pivot. The pivot has no `rows`, and so no columns, with the line under it or without: what was noted of it did not
     // change, and the message was taken from the version before. Random edits, number 866; DESIGN.md §11.370.)

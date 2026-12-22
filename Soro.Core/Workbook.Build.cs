@@ -3077,7 +3077,7 @@ public sealed partial class Workbook
             // index of none was taken as it was once the table had rows, a key among them twice.)
             Note(t.Rows);
             if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, Twice);
-            var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
+            var what = KeysOfRows(t);
             var chunks = new List<(ChunkCells, string[])>(t.Segments.Count);
             foreach (var s in t.Segments)
                 chunks.Add((s.Cells, OfChunk(t, s, what, () =>
@@ -3096,8 +3096,16 @@ public sealed partial class Workbook
         // (Of a table made to look at another after the book: no unit of the book, and nobody to say it to.)
         if (t.Key == null || t.Rows == null) return t.Index = new Calc("index", green) { Made = Index(), Done = true, Loose = true };
         var key = new IndexKey(t.Key);
-        return t.Index = Kept(key, green) ?? Make(key, green, Index);
+        if (Kept(key, green) is { } kept) return t.Index = kept;
+        // (The columns its keys were read from, worked out before it is begun: a cell of one may find a row of this table,
+        // and made the index from within itself, each saying a key twice. Made so meanwhile, that one is it. Random edits,
+        // number 1045; DESIGN.md §11.373.)
+        if (t.Segments.Count > 0 && !Monitor.IsEntered(_units)) SettledFor(new KindKey(t.Key, WhatOf(t, KeysOfRows(t))));
+        return t.Index ??= Make(key, green, Index);
     }
+
+    // What is known of a chunk's rows by their keys (IndexOf).
+    static object KeysOfRows(TableData t) => ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
 
     /// <summary>
     /// How a value is written when it is a key: one text for each value there is (a day and a time to the tick, which
