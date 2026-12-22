@@ -86,8 +86,15 @@ public sealed partial class Workbook
                 // keys of a table were looked at earlier in a version made from the one before, to see whether what
                 // read them could be taken, and "the key appears more than once" changed places with what the pair
                 // five lines below it said. Random edits, number 216; DESIGN.md §11.266.)
+                // (Of one line, those of each unit together, the units in the order of their keys, and each unit's in the
+                // order it said them: which unit is made first is not the same in a version made from the one before,
+                // where a unit is taken, and what it said said again, as what reads it is looked at. A file's table with
+                // a `where` said a key twice of the rows of the file and of the rows kept, at the one line of the table,
+                // the two in the other order. Random edits, number 1003; DESIGN.md §11.371.)
+                var by = said.Select(s => Speakers.TryGetValue(s.Said, out var unit) ? unit : "").ToList();
                 var there = said.Select(s => _tree.UsedAt(s.At) is var (_, path, line) ? (path, line + s.Inner) : ("", 0)).ToList();
-                seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => there[p.i].Item1, StringComparer.Ordinal).ThenBy(p => there[p.i].Item2).ThenBy(p => p.i).Select(p => p.d)];
+                seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => there[p.i].Item1, StringComparer.Ordinal).ThenBy(p => there[p.i].Item2)
+                    .ThenBy(p => by[p.i], StringComparer.Ordinal).ThenBy(p => p.i).Select(p => p.d)];
                 _diagnostics = (_tree, _said.Count, seen);
                 return seen;
             }
@@ -110,9 +117,16 @@ public sealed partial class Workbook
         lock (_said)
         {
             _said.Add((at, 0, said));
-            _making?.Said.Add((at, 0, said));
+            if (_making is { } unit)
+            {
+                unit.Said.Add((at, 0, said));
+                Speakers.AddOrUpdate(said, unit.Key.ToString() ?? "");
+            }
         }
     }
+
+    // The unit that said each finding, by its key (the very finding: a unit taken by a version after says it again).
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Diagnostic, string> Speakers = new();
 
     // (By their names: a name looked for and not found is noted to the unit being made. See ByName.)
     readonly ByName<TableData> _tables;
@@ -3034,19 +3048,6 @@ public sealed partial class Workbook
         return ((KeyIndex)index.Made!).Find(key, t.CellLayout);
     }
 
-    // Whether the table is the rows a table keeps of those it reads (one name, one line: a file's table with a `where`),
-    // its keys the ones read, and what it reads says a key twice (which it says: SR210 of its rows). A table made from
-    // another by its own name says it of itself (`big` keeps both rows of a key: that is said of `big`).
-    bool SaidBySource(TableData t)
-    {
-        if (t.Source is not { } source || source.Name != t.Name || t.Keys.Count != source.Keys.Count) return false;
-        for (int k = 0; k < t.Keys.Count; k++)
-            if (!IsThrough(t.Keys[k]) || !ReferenceEquals(t.Keys[k].LinkedTo, source.Keys[k])) return false;
-        var index = IndexOf(source);
-        Note(index);
-        return index.Made is KeyIndex { Twice: true };
-    }
-
     TableData? KeyedAsSource(TableData t)
     {
         if (t.Source is not { } source || t.Segments.Count > 0 || t.Keys.Count != source.Keys.Count || !t.InSourceOrder) return null;
@@ -3075,12 +3076,7 @@ public sealed partial class Workbook
             // (Which rows the table has is read, whatever it is made of: of a table of no rows no key is read, and the
             // index of none was taken as it was once the table had rows, a key among them twice.)
             Note(t.Rows);
-            // (Of the rows a table keeps of those it reads, a key it has twice the rows read have twice too: when those say
-            // so, it is not said again, of the same table at the same line. Said by both, the two units said it in the order they were made, which
-            // is not the same in a version made from the one before: `where size = 2` under a file's table, the keys of
-            // the file's rows and of the rows kept changed places. Random edits, number 1003; DESIGN.md §11.371.)
-            Action<string> twice = SaidBySource(t) ? _ => { } : Twice;
-            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, twice);
+            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, Twice);
             var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
             var chunks = new List<(ChunkCells, string[])>(t.Segments.Count);
             foreach (var s in t.Segments)
@@ -3095,7 +3091,7 @@ public sealed partial class Workbook
                     return made;
                 })));
             return (t.Key != null && _before?.GetValueOrDefault(new IndexKey(t.Key))?.FirstOrDefault(u => u.Done)?.Made is KeyIndex before ? before.Then(chunks) : null)
-                ?? KeyIndex.All(chunks, twice);
+                ?? KeyIndex.All(chunks, Twice);
         }
         // (Of a table made to look at another after the book: no unit of the book, and nobody to say it to.)
         if (t.Key == null || t.Rows == null) return t.Index = new Calc("index", green) { Made = Index(), Done = true, Loose = true };

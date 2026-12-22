@@ -947,11 +947,11 @@ public class EditsOfEachKindTests
         Assert.Equal("2", before.Format(before.GetCell(items, 0, items.Find("qty")!)).Trim());
     }
 
-    // (A key twice in a file's table with a `where`: the file's rows and the rows kept each said it, in the order their
-    // keys were looked at, which a version made from the one before changed. The source says it alone. Random edits,
-    // number 1003; DESIGN.md §11.371.)
+    // (A key twice in a file's table with a `where`: the file's rows and the rows kept each say it, at the one line of the
+    // table, in the order their keys were looked at, which a version made from the one before changed. Said in the order
+    // of the units that say them. Random edits, number 1003; DESIGN.md §11.371.)
     [Theory, MemberData(nameof(Hows))]
-    public void A_key_twice_in_a_file_table_with_a_where_is_said_by_the_file_rows_alone(string how) =>
+    public void A_key_twice_in_a_file_table_with_a_where_is_said_in_one_order(string how) =>
         new Edited(how, """
             table shops from shops.csv
               key shop
