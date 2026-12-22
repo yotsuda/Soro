@@ -849,12 +849,17 @@ public sealed partial class Workbook
     /// <summary>The rows of a table a check does not hold for: `fail`, or `warn` when only checks marked warn fail.</summary>
     public IReadOnlyDictionary<int, string> RowStates(TableData t)
     {
-        if (_rowStates.TryGetValue(t.Name, out var states)) return states;
-        states = new Dictionary<int, string>();
-        foreach (var check in Checks.Where(c => c.Table == t.Name))
-            foreach (int r in check.FailedRows)
-                if (!check.Decl.Warn || !states.ContainsKey(r)) states[r] = check.Decl.Warn ? "warn" : "fail";
-        return _rowStates[t.Name] = states;
+        // (The editor asks for rows while the preview of the same book is put together on another thread: kept without a
+        // lock, the dictionary broke, and the rows asked for were answered with an exception. DESIGN.md §11.391.)
+        lock (_rowStates)
+        {
+            if (_rowStates.TryGetValue(t.Name, out var states)) return states;
+            states = new Dictionary<int, string>();
+            foreach (var check in Checks.Where(c => c.Table == t.Name))
+                foreach (int r in check.FailedRows)
+                    if (!check.Decl.Warn || !states.ContainsKey(r)) states[r] = check.Decl.Warn ? "warn" : "fail";
+            return _rowStates[t.Name] = states;
+        }
     }
 
     /// <summary>A value as another program takes it from the clipboard: a number without its unit and its commas.</summary>

@@ -26,6 +26,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   page says by its name.
 - `[mcp]` **A question whose `where` has `this`, or an aggregate of another table, was refused** ("no column 'this'", DESIGN §11.390).
   An edit by `block` or `rename` leaves `old` out.
+- `[editor]` **The rows of a preview could fail to be shown just after a cell was typed** (DESIGN §11.391): now and then, the rows
+  asked for while the preview was being put together were answered with an error.
 - `[books]` **What the code review of 2026-12-22 found** (DESIGN §11.380). **Answers change**: under a condition of time, or
   among some of the rows, the first column of `by` had an empty cell and the text "" as one group, as nowhere else; and in a
   pivot, an aggregate with both a time and `by` counted the rows of the whole table, not those of the group. `終了.id` of a

@@ -388,8 +388,9 @@ public sealed class TableData(TableDecl decl)
     internal Calc? Index;
 
     // A formula looks a column up by name for every cell it calculates: by a table, made again when a column is added.
-    Dictionary<string, Column>? _byName;
-    int _indexed = -1;
+    // (Put in its place once it is whole, with how many columns it is of: a table looked at in the preview is asked by two
+    // threads at once, and one that came while it was being filled was told that a column is not there. DESIGN.md §11.391.)
+    Tuple<int, Dictionary<string, Column>>? _byName;
 
     /// <summary>
     /// The column of a name, as a formula or a line of the book looks for it. Found none, that is noted to the unit of
@@ -414,13 +415,14 @@ public sealed class TableData(TableDecl decl)
     /// <summary>The column of a name, looked up by the calculation itself: noted to nobody.</summary>
     internal Column? Lookup(string name)
     {
-        if (_byName == null || _indexed != Columns.Count)
+        var known = _byName;
+        if (known == null || known.Item1 != Columns.Count)
         {
-            _byName = new Dictionary<string, Column>(Columns.Count);
-            foreach (var c in Columns) _byName.TryAdd(c.Name, c);
-            foreach (var c in Columns) if (c.There != null) _byName.TryAdd(c.There, c);
-            _indexed = Columns.Count;
+            var names = new Dictionary<string, Column>(Columns.Count);
+            foreach (var c in Columns) names.TryAdd(c.Name, c);
+            foreach (var c in Columns) if (c.There != null) names.TryAdd(c.There, c);
+            _byName = known = Tuple.Create(Columns.Count, names);
         }
-        return _byName.GetValueOrDefault(name);
+        return known.Item2.GetValueOrDefault(name);
     }
 }
