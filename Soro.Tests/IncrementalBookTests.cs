@@ -1207,6 +1207,23 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void The_marked_rows_alone_follow_the_marks_when_the_marks_were_asked_for_first()
+    {
+        // (DESIGN.md §11.376: the preview asks where the marks are, beside its scroll bar, before the ★ is pressed. The
+        // look made after that noted nothing of the marks, and was taken as it was when a mark was written or changed.)
+        string Marks(int over) => Book.Replace("  check taxed > 0円\n", $"  check taxed > 0円\n  mark where taxed > {over}円\n");
+        var desk = new Desk(Csv(5000));
+        foreach (int over in new[] { 3300, 5400, 4400 })
+        {
+            var now = desk.Calculate(Marks(over));
+            var items = now.FindTable("items")!;
+            var marked = now.MarkedRows(items);
+            Assert.NotEmpty(marked);
+            Assert.Equal(marked, now.Viewed(items, [], around: 0).RowMap!);
+        }
+    }
+
+    [Fact]
     public void A_table_as_the_reader_filtered_and_sorted_it_is_taken_while_what_it_reads_stays()
     {
         // (DESIGN.md §11.26: the preview filtered and sorted a table again after every version, every row of it.)

@@ -537,7 +537,9 @@ public sealed partial class Workbook
     {
         t = Named(t, 0).Table;
         if (MarksOf(t) is not { } marks) return [];
-        if (marks.All != null) return marks.All;
+        // (Asked while a unit is made, a look at the marked rows alone: through the unit, which notes that it was read. Given
+        // as they were found, the look read nothing of the marks, and was taken as it was when they changed. §11.376.)
+        if (marks.All != null && _making == null) return marks.All;
         // (A table of no unit of its own, made to look at another: worked out, not kept.)
         if (t.Key == null || !ReferenceEquals(TableOf(t.Key), t)) return marks.All = MarkedNow(t, marks);
         // (And where the rows named marks are: `first(全体 where …)` finds another row when the files change.)

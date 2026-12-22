@@ -627,10 +627,13 @@ public sealed partial class Server
         doc.Views.TryGetValue(table.Name, out var before);
         int? around = p.TryGetProperty("around", out var a) && a.ValueKind == JsonValueKind.Number ? Math.Clamp(a.GetInt32(), 0, 100_000) : null;
         if (around != null && !book.HasMarks(table)) return new { ok = false, message = $"'{table.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it, or mark a row here (the right button on it)." };
+        // (The book marks rows, none of them of this table: shown alone they are an empty grid, which says nothing.)
+        if (around != null && before?.Around == null && book.MarkedRows(table).Length == 0) return new { ok = false, message = $"No row of '{table.Name}' is marked: the rows shown stay as they are." };
         Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], before?.SortColumn, before?.Descending ?? false, around));
         await Republish(doc);
-        var shown = doc.Looked(book, table);
-        return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown.RowCount:N0} of {table.RowCount:N0} rows are shown", rows = shown.RowCount, total = table.RowCount };
+        // (An outline is shown as the pivot itself, with rows left out.)
+        int shown = doc.Outlined(book, table) is { } outline ? table.RowCount - outline.Hidden.Length : doc.Looked(book, table).RowCount;
+        return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown:N0} of {table.RowCount:N0} rows are shown", rows = shown, total = table.RowCount };
     }
 
     /// <summary>

@@ -436,6 +436,13 @@ public class RandomEditTests
                     var only = wb.Viewed(t, [new ColumnFilter(by, "", [wb.Plain(wb.GetCell(t, row, t.Shown[by]))])]);
                     sb.Append("filtered ").Append(t.Name).Append(": ").Append(only.RowCount).Append(" rows; ")
                       .AppendJoin(", ", only.Totals.Select(total => $"{total.Key} = {wb.Format(total.Value)}")).Append('\n');
+                    // The marked rows alone (★), asked after where the marks are, as the preview asks. (DESIGN.md §11.376.)
+                    if (wb.HasMarks(t))
+                    {
+                        wb.MarkedRows(t);
+                        var starred = wb.Viewed(t, [], around: probe % 3);
+                        sb.Append("marked alone ").Append(t.Name).Append(": ").Append(starred.RowCount).Append(" rows; ").AppendJoin(", ", starred.RowMap!.Take(40)).Append('\n');
+                    }
                 }
                 catch (ArgumentException e) { sb.Append("looked at ").Append(t.Name).Append(": ").Append(e.Message).Append('\n'); }
             }

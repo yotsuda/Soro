@@ -205,7 +205,7 @@ public sealed partial class Server(JsonRpc rpc)
             if (!table.Decl.IsPivot || !Views.TryGetValue(table.Name, out var view) || view.SortColumn != null || book.Levels(table) == null) return null;
             if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
             if (_outlined.TryGetValue(table.Name, out var known)) return known;
-            try { return _outlined[table.Name] = book.Outline(table, view.Filters); }
+            try { return _outlined[table.Name] = book.Outline(table, view.Filters, view.Around); }
             catch (ArgumentException) { return _outlined[table.Name] = null; }
         }
     }

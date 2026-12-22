@@ -1111,6 +1111,57 @@ public class LspTests
     }
 
     [Fact]
+    public async Task The_marked_rows_alone_are_shown_of_a_pivot_laid_out_as_an_outline_and_a_table_with_none_is_left_as_it_is()
+    {
+        // (DESIGN.md §11.376: the outline was filtered by the columns' filters alone, so ★ changed nothing there; and a
+        // table the book's marks name no row of was emptied by it.)
+        const string book = """
+            table m
+              key k
+              col a : text
+              col b : text
+              col v : int
+              - 1, x, p, 1
+              - 2, x, q, 5
+              - 3, y, p, 2
+              - 4, y, q, 7
+
+            pivot g from m
+              rows a, b
+              col 計 = sum(v)
+              total 計
+
+            table n
+              key k
+              col v : int
+              - 1, 1
+              mark where v > 100
+
+            mark 最大 = first(g where 計 = 7)
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<JsonElement> Marked(string table, int? around) =>
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table, around });
+        JsonElement Table(string name) => Take(client.Previews).GetProperty("book").GetProperty("tables").EnumerateArray().Single(t => t.GetProperty("name").GetString() == name);
+
+        var only = await Marked("g", 0);
+        Assert.True(only.GetProperty("ok").GetBoolean(), only.GetProperty("message").GetString());
+        Assert.Equal((1, 4), (only.GetProperty("rows").GetInt32(), only.GetProperty("total").GetInt32()));
+        var g = Table("g");
+        Assert.Equal([0, 1, 2], g.GetProperty("hollow").EnumerateArray().Select(r => r.GetInt32()));
+        Assert.Contains("7", g.GetProperty("totals").EnumerateArray().Select(t => t.GetString()));
+        await Marked("g", 1);
+        Assert.Equal([0, 1], Table("g").GetProperty("hollow").EnumerateArray().Select(r => r.GetInt32()));
+
+        var none = await Marked("n", 0);
+        Assert.False(none.GetProperty("ok").GetBoolean());
+        var rows = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "n", from = 0, count = 5 });
+        Assert.Equal(1, rows.GetProperty("total").GetInt32());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_row_under_an_opened_row_of_a_pivot_says_its_mark_and_is_marked_as_a_row_of_its_table()
     {
         const string book = """

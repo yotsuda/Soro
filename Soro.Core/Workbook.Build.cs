@@ -967,11 +967,17 @@ public sealed partial class Workbook
         internal Dictionary<int, (TableData Over, Dictionary<string, int> Rows)> Over { get; } = [];
     }
 
-    /// <summary>The outline as it is filtered; null for a pivot that is not laid out as an outline. Throws ArgumentException for a condition that cannot be read.</summary>
-    public OutlineLook? Outline(TableData pivot, IReadOnlyList<ColumnFilter> filters)
+    /// <summary>
+    /// The outline as it is filtered; null for a pivot that is not laid out as an outline. Throws ArgumentException for a condition that cannot be read.
+    /// <paramref name="around"/>: only the marked rows of those, each with so many rows before and after it (as <see cref="Viewed(TableData, IReadOnlyList{ColumnFilter}, int?, bool, int?)"/>).
+    /// </summary>
+    public OutlineLook? Outline(TableData pivot, IReadOnlyList<ColumnFilter> filters, int? around = null)
     {
         if (Levels(pivot) == null) return null;
         var looked = Viewed(pivot, filters);
+        // (The rows about a marked one are among those the outline shows: a row nothing stands behind is not one of them.)
+        if (around is { } about)
+            looked = Looked(pivot, [.. About(pivot, [.. Enumerable.Range(0, looked.RowCount).Select(looked.SourceRow).Where(g => pivot.Groups!.Rows(g).Count > 0)], Math.Max(about, 0))]);
         var shown = new HashSet<int>(Enumerable.Range(0, looked.RowCount).Select(looked.SourceRow).Where(g => pivot.Groups!.Rows(g).Count > 0));
         var behind = shown.SelectMany(g => pivot.Groups!.Rows(g)).Order().ToArray();
         // (The totals: of the rows shown. A row no row of the source stands behind is one of zeros: it adds nothing.)
