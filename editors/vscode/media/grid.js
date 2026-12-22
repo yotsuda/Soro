@@ -695,20 +695,20 @@
             // What is shown stays until they arrive, so the grid does not flash while a cell is typed.
             // Other columns, or other names for them: the names are written anew.
             const grew = m.columns !== columns || m.header.some((name, i) => name !== header[i]);
-            const [spread, top] = [scale(), view.scrollTop * scale() / ROW];
+            const [spread, top] = [scale(), topPlace()];
             ({ rows, columns, header } = m);
             fileRows = m.total ?? rows;
             counted(rows);
             rebuild();
             while (widths.length < columns) widths.push(96);
             // Other rows are shown now (a filter): nothing of what was shown is at its place any more.
-            if (m.reset) { cache.clear(); selection = null; view.scrollTop = 0; }
+            if (m.reset) { cache.clear(); selection = null; placed = null; view.scrollTop = 0; }
             stale();
             if (grew) { layout(); if (!book) drawWhere(); }
             else {
                 resize();
                 // So many rows more that they are spread over the page otherwise: the rows in view stay in view.
-                if (!m.reset && scale() !== spread) view.scrollTop = scale() === 1 ? top * ROW : (Math.floor(top) + 0.5) * ROW / scale();
+                if (!m.reset && scale() !== spread) goTop(top);
                 draw();
             }
             // (All of a large file is read, and the cell is still where Ctrl+End took it: on to the end.)
@@ -855,6 +855,7 @@
         asked.clear();
         selection = null;
         cursorRow = -1;
+        placed = null;
         view.scrollTop = view.scrollLeft = 0;
     }
 
@@ -2671,8 +2672,34 @@
     // A row's place on the page. Past the height a browser can lay out, the rows are spread over
     // what it can: the scroll bar then moves through the table in proportion.
     function total() { return rows * ROW; }
-    function scale() { return total() > MAX_HEIGHT ? (total() - view.clientHeight) / (MAX_HEIGHT - view.clientHeight) : 1; }
-    function firstVisible() { return Math.floor(view.scrollTop * scale() / ROW); }
+    // The names, the filter boxes and the totals stay in place over the rows: what is left is where rows are seen.
+    function rowsHeight() { return view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW); }
+    function wholeRows() { return Math.max(Math.floor(rowsHeight() / ROW), 1); }
+    // The first row seen when the last is seen at the bottom, and the scroll that shows it: the end of the scroll.
+    // (What is scrolled is as high as the rows and the names over them. Reckoned without the names, a table of sixteen
+    // million rows could be scrolled 48 rows past its last, and nothing was seen. DESIGN.md §11.383.)
+    function lastTop() { return Math.max(rows - wholeRows(), 0); }
+    function scrollEnd() { return MAX_HEIGHT - rowsHeight(); }
+    function scale() { return total() > MAX_HEIGHT ? (lastTop() + 0.9) * ROW / scrollEnd() : 1; }
+    // The row the grid was brought to when the rows are spread, and the scroll that stands for it: a pixel is more than a
+    // row there, so the scroll alone does not tell which. It holds until the grid is scrolled otherwise.
+    let placed = null;
+    // The row at the top (with a fraction, partway through it; spread over a shorter page, a row always starts at the top).
+    function topPlace() {
+        if (scale() === 1) return view.scrollTop / ROW;
+        if (placed && Math.abs(view.scrollTop - placed.at) < 0.5) return Math.min(placed.row, lastTop());
+        return Math.max(0, Math.min(Math.floor(view.scrollTop * scale() / ROW), lastTop()));
+    }
+    function firstVisible() { return Math.floor(topPlace()); }
+    function goTop(row) {
+        if (scale() === 1) { view.scrollTop = row * ROW; return; }
+        row = Math.floor(row);
+        // (Not at the very start or end of the scroll unless the row is: the wheel could not go on from there.)
+        view.scrollTop = Math.min(Math.max((row + 0.5) * ROW / scale(), row > 0 ? 1 : 0), scrollEnd() - (row < lastTop() ? 1 : 0));
+        placed = { at: view.scrollTop, row };
+        // (The scroll may be where it was, a row further: then nothing else says to draw.)
+        schedule();
+    }
     function topOf(row) { return scale() === 1 ? row * ROW : view.scrollTop + (row - firstVisible()) * ROW; }
 
     function resize() {
@@ -3159,22 +3186,17 @@
     // it too, above and below (fewer when few rows are seen): a row gone to is seen with the rows around it.
     function bringIntoView(row, column, margin = 0) {
         // In rows, not pixels: when the rows are spread over a shorter page, a pixel is not a fixed part of a row.
-        // The names, the filter boxes and the totals stay in place over the rows: what is left is where rows are seen.
-        const area = (view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW;
-        const visible = Math.max(Math.floor(area), 1);
+        const area = rowsHeight() / ROW, visible = wholeRows();
         // The rows wholly seen (DESIGN.md §11.85): scrolled by the wheel, the grid can stop partway through a row, the row
         // at the top then mostly under the names. Taken as seen (the place rounded down), ↑ onto it scrolled nothing, and
         // the frame went under the names.
-        const at = view.scrollTop * scale() / ROW;
+        const at = topPlace();
         const first = Math.ceil(at - 0.05), last = Math.max(first, Math.floor(at + area + 0.05) - 1);
         const room = Math.min(margin, Math.floor((visible - 1) / 4));
         let to = row < first + room ? row - room : row > last - room ? row - visible + 1 + room : -1;
         if (to !== -1) to = Math.max(0, Math.min(to, rows - visible));
         if (to !== -1 && Math.abs(at - to) < 0.05) to = -1;
-        // Spread over a shorter page, the first row seen is the scroll's place rounded down to a row: the place is put in
-        // the middle of the row's stretch. (Put at its very start, the browser rounds it to the screen's pixels, a hair
-        // short of it; the first row seen was then the row before, and the row gone to stood under the bottom edge.)
-        if (to >= 0) view.scrollTop = scale() === 1 ? to * ROW : (to + 0.5) * ROW / scale();
+        if (to >= 0) goTop(to);
         if (column < 0) return;
         const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
         if (left < view.scrollLeft) view.scrollLeft = left;
@@ -3207,8 +3229,7 @@
 
     // The rows in sight: the first wholly seen (one half under the names would show half a frame), and how many are seen.
     function sight() {
-        const seen = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
-        return { top: Math.ceil(view.scrollTop * scale() / ROW - 0.05), seen };
+        return { top: Math.ceil(topPlace() - 0.05), seen: wholeRows() };
     }
 
     // Where the part in sight of a block is drawn (as cellBox). Null: none of it is.
