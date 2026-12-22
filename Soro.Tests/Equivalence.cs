@@ -17,8 +17,18 @@ static class Equivalence
     public static List<string> Remade(Workbook before, Workbook after) =>
         [.. after.Units.Where(u => !before.Units.TryGetValue(u.Key, out var was) || !ReferenceEquals(was, u.Value)).Select(u => u.Key.ToString()!)];
 
+    /// <summary>What marks a line of a table seen by its hashes.</summary>
+    public const string Hashed = "…: ";
+
+    /// <summary>The most cells of a table the random edits write out.</summary>
+    public const long MostWritten = 1_000_000;
+
     /// <summary>Everything a reader is shown and told of a book, line by line.</summary>
-    public static string Seen(Workbook wb)
+    // A table of more cells than `most` is seen by what its cells are, not by how each is written: a hash of the values
+    // of each 10,000 rows. Written out, a table of 24 million cells (a join of rows that share a day) took 20 of the 40
+    // seconds of an edit of the random edits, and gigabytes of text; what is compared is the same values. Whoever sees
+    // two that part there sees them again written out, to say where. DESIGN.md §11.372.
+    public static string Seen(Workbook wb, long most = long.MaxValue)
     {
         var sb = new StringBuilder();
         sb.Append("text: ").Append(wb.Text.Length).Append(" chars\n");
@@ -29,7 +39,21 @@ static class Equivalence
             sb.Append("table ").Append(t.Name).Append(" @").Append(wb.LineOf(t.Decl.At)).Append(": ").Append(t.RowCount).Append(" rows; ")
               .AppendJoin(", ", t.Columns.Select(c => $"{c.Name}:{c.Type.Kind}@{wb.LineOf(c.Decl?.At)}")).Append('\n');
             sb.Append("  shown: ").AppendJoin(", ", t.Shown.Select(c => c.Name)).Append('\n');
-            for (int r = 0; r < t.RowCount; r++)
+            if ((long)t.RowCount * t.Columns.Count > most)
+            {
+                // (Of each 10,000 rows one hash: where two part is near enough to be found again written out.)
+                for (int from = 0; from < t.RowCount; from += 10_000)
+                {
+                    var hash = new HashCode();
+                    for (int r = from; r < Math.Min(t.RowCount, from + 10_000); r++)
+                    {
+                        hash.Add(wb.IsMarked(t, r));
+                        foreach (var c in t.Columns) hash.Add(wb.GetCell(t, r, c));
+                    }
+                    sb.Append("  rows ").Append(from).Append("…: ").Append(hash.ToHashCode()).Append('\n');
+                }
+            }
+            else for (int r = 0; r < t.RowCount; r++)
             {
                 sb.Append("  ").Append(r).Append(wb.IsMarked(t, r) ? " *" : "").Append(": ");
                 sb.AppendJoin(" | ", t.Columns.Select(c => wb.Format(wb.GetCell(t, r, c))));

@@ -311,35 +311,37 @@ public class RandomEditTests
             var fresh = Timed("anew", Fresh);
             string a = Timed("anew seen", () => Seen(fresh, probe, Dir));
             string b = Timed("kept seen", () => Seen(mine, probe, Dir));
-            if (a != b) return Parted("opened anew", a, "made from the one before", b);
+            // (Two that part where a large table is seen by its hashes are seen again written out, to say where.)
+            string Out((Workbook? Book, string? Threw) made, string seen, string dir) => seen.Contains(Equivalence.Hashed) ? Seen(made, probe, dir, full: true) : seen;
+            if (a != b) return Parted("opened anew", Out(fresh, a, Dir), "made from the one before", Out(mine, b, Dir));
             // (Shown in a second preview: told the same again. One reader at a time, as the server hands a book out: its
             // messages are answered one after another, and a book a server keeps is locked while it is asked.)
-            if (together && Seen(mine, probe, Dir) is var second && second != b) return Parted("read once", b, "read again", second);
+            if (together && Seen(mine, probe, Dir) is var second && second != b) return Parted("read once", Out(mine, b, Dir), "read again", Out(mine, second, Dir));
             // (What is read of it does not change it: read again, the same.)
-            if (twice && Seen(mine, probe, Dir) is var again && again != b) return Parted("read once", b, "read again", again);
-            if (twice && Seen(Fresh(), probe, Dir) is var other && other != a) return Parted("opened anew", a, "opened anew again", other);
+            if (twice && Seen(mine, probe, Dir) is var again && again != b) return Parted("read once", Out(mine, b, Dir), "read again", Out(mine, again, Dir));
+            if (twice && Fresh() is var anew && Seen(anew, probe, Dir) is var other && other != a) return Parted("opened anew", Out(fresh, a, Dir), "opened anew again", Out(anew, other, Dir));
             var (book, threw, dir) = Timed("elsewhere", Elsewhere);
             string c = Timed("elsewhere seen", () => Seen((book, threw), probe, dir));
-            if (c != b) return Parted("opened anew in another folder", c, "made from the one before", b);
+            if (c != b) return Parted("opened anew in another folder", Out((book, threw), c, dir), "made from the one before", Out(mine, b, Dir));
             // The book as a server keeps it (the MCP server): written, and asked for by its path; made from the one it kept
             // when the text or a file changed.
             if (!_cached) return null;
             File.WriteAllText(BookPath, Book);
             var cached = Timed("as the server keeps it", () => Try(() => BookCache.Get(BookPath).Book));
             lock (cached.Book ?? new object())
-                return Seen(cached, probe, Dir) is var d && d != a ? Parted("opened anew", a, "as the server keeps it", d) : null;
+                return Seen(cached, probe, Dir) is var d && d != a ? Parted("opened anew", Out(fresh, a, Dir), "as the server keeps it", Out(cached, d, Dir)) : null;
         }
 
         // Everything shown and said of a book, the folder it is in aside: what Equivalence sees, the report as `soro check`
         // prints it, each check with the rows that fail it, the state of each solve, and how a cell of each column of
         // each table came to its value.
-        static string Seen((Workbook? Book, string? Threw) made, int probe, string dir)
+        static string Seen((Workbook? Book, string? Threw) made, int probe, string dir, bool full = false)
         {
             if (made.Book is not { } wb) return made.Threw!.Split('\n')[0];
             // (The preview first, as an editor shows a book: what its texts quote is worked out as they are put together,
             // and what is to be said of a quote is said from then on. DESIGN.md §11.128.)
             Timed(" preview", () => BookModel.Build(wb));
-            var sb = new StringBuilder(Timed(" cells", () => Equivalence.Seen(wb)));
+            var sb = new StringBuilder(Timed(" cells", () => Equivalence.Seen(wb, full ? long.MaxValue : Equivalence.MostWritten)));
             sb.Append("report:\n").Append(Timed(" report", () => TextReport.Render(wb))).Append('\n');
             var rest = System.Diagnostics.Stopwatch.StartNew();
             foreach (var c in wb.Checks)
