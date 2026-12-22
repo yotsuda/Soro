@@ -633,7 +633,7 @@ table 全体 from "C:/Logs/**/*.log"
    and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
    it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name is
    what the page says; the label, what a reader is shown in its place: where the name says it all,
-   leave the label out, `check 残り無し count(残り) = 0`. (One a page says is given a name.)
+   leave the label out, `check 残り無し count(残り) = 0`.
    A quote is a question, with all a question takes: rows that say one thing many times over are
    quoted as their count, `{{ 行 show 行数 = count() by 装置 top 5 }}`, and a few of many as
    `{{ 行 show 時刻, 内容 top 5 }}`, not as the table whole.
@@ -717,7 +717,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
    `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`. In a sentence of a page it needs no
-   column: `約 {{ app show median(next(時刻) - 時刻) where 内容 has "Heartbeat" }} おきに` (in a question,
+   column: `約 {{ app show median(next(時刻) - 時刻) where 内容 has "Heartbeat" }} ごとに` (not おき: SR312; in a question,
    `next` is of the rows its `where` keeps; one thing shown alone is the value, in the sentence).
 
 **In a table of several logs**, a column of one source: its name after the source's, `実行.jobId`, is

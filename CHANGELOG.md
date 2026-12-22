@@ -21,6 +21,16 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A table quoted within a sentence of a page is said** (SR311, DESIGN §11.393): it cut the sentence in two with
+  nothing said. A number alone between the braces, `{{ 21 }}`, is a number typed (SR268, SR270); and `おき` after a quote of
+  whole days, `1日おき`, which is every other day (SR312).
+- `[books]` **A number of a file's name is shown as the name writes it** (DESIGN §11.393): `{pid:int}` of a `filename` is
+  12524, not 12,524. It is a number still.
+- `[books]` **Excel counted a row in a table of no rows** (DESIGN §11.393): in the workbook of an export, `count(残り) = 0` was
+  FALSE and the smallest of no rows 0, by the empty row an Excel table must have. `countDistinct(… where …)` of a table of
+  one row was #VALUE!.
+- `[books]` The overview says silences as long as one another once, with how many there are, and those below them are seen
+  (DESIGN §11.393).
 - `[books]` **`during ROW to next` of a row of any table** (DESIGN §11.392): from a line of a log, or a row of a table of its
   restarts, until the next row of that table, with no end after its last; `after ROW to next` without the row itself. It was
   of a row of a pair alone.

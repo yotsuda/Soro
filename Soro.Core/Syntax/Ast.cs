@@ -175,6 +175,8 @@ public sealed class ColDecl(string name, Statement at)
     public bool Hidden { get; set; }
     /// <summary>Made by `subset 失敗 where 状態 = "FAILURE"`: whether the row is one of those rows, not shown (DESIGN.md §11.349).</summary>
     public bool Subset { get; set; }
+    /// <summary>A number of a file's name (`filename "…_{pid:int}.log"`): it names the file, and is no amount, so it is shown as the name writes it, 12524 and not 12,524 (DESIGN.md §11.393).</summary>
+    public bool Codes { get; init; }
     /// <summary>For each source (as <see cref="ByPart"/>), whether no line under the column says what it is there: it is the source's column of its name.</summary>
     public bool[]? OfItself { get; init; }
 

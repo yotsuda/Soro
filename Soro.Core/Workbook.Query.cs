@@ -1766,6 +1766,20 @@ public sealed partial class Workbook
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
                     var said = Put(line[(i + 2)..closing].Trim(), code: false, alone: line[..i].Trim().Length == 0 && line[(closing + 2)..].Trim().Length == 0);
+                    string asked = line[(i + 2)..closing].Trim(), after = line[(closing + 2)..];
+                    // (A table within a sentence, "版は上がっている（{{ 版別 }} の …）": the table stood in the middle of it, and
+                    // the sentence went on under it, with nothing said. Text before it alone is no such: the table comes
+                    // under that. Soro-Lab r101, DESIGN.md §11.393.)
+                    if (said.Contains('\n') && Regex.Replace(after, @"\{\{.*?\}\}", "").Trim().Length > 0)
+                    {
+                        var its = Regex.Match(asked, @"^[\p{L}_][\p{L}\p{Nd}_]*") is { Success: true } first ? FindTable(first.Value) : null;
+                        string value = its != null ? $"{{{{ count({its.Name}) }}}}, {{{{ last({its.Name}).{(ShownOf(its) is [var column, ..] ? column.Name : "COLUMN")} }}}}" : "{{ count(TABLE) }}, {{ last(TABLE).COLUMN }}";
+                        failed.Add((of, "SR311", Severity.Warning, $"a table stands within a sentence, and cuts it in two: {{{{ {asked} }}}} is {(Charts.Any(c => c.Name == asked) ? "a chart" : "rows")}, on a line of its own; in the sentence, a value: {value}"));
+                    }
+                    // (So many whole days and おき: `1日おき` is every other day, where the quote says a day apart. Of an hour or
+                    // of days and hours the two are one. Soro-Lab r101.)
+                    if (Regex.IsMatch(after, @"^\s*(?:おき|置き)") && Regex.IsMatch(said, @"^\s*[\d,]+\s?(?:日|d)\s*$"))
+                        failed.Add((of, "SR312", Severity.Info, $"`{said.Trim()}おき` is said of every {(said.Trim() is ['1', not (>= '0' and <= '9' or ','), ..] ? "other day" : "so many days, with those days between")}, and the quote is how far apart they are: write ごと after it, {{{{ {asked} }}}}ごと"));
                     // (A claim written out as nothing, for a reader: one blank of the two around it.)
                     if ((said.Length == 0 || note != null && Regex.IsMatch(said, @"^\[\^\d+\]$")) && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
                         result.Length--;
@@ -1891,6 +1905,10 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![\p{L}\p{Nd}_.""])\d+(?:\.\d+)?(?:d|h|min|ms|s)(?![\p{L}\p{Nd}_])")]
     private static partial Regex LengthWritten();
 
+    // A number and nothing else between the braces of a page, `21`, `2.5`, `93%`, `30s`, `9.8 m/s²`: it asks the book nothing.
+    [GeneratedRegex(@"^\s*[-+]?\d[\d,]*(?:\.\d+)?\s*[\p{L}%％²³/]*\s*$")]
+    private static partial Regex NumberAlone();
+
     // How long a length typed in a page is (`30 秒`, `約 10 分` without its 約, `2 hours`, `6 日以上`); null of one that
     // is no fixed time (か月).
     static long? TypedTicks(string typed)
@@ -1962,7 +1980,7 @@ public sealed partial class Workbook
         {
             var typed = new List<(TextDecl Text, int Line, int Count)>();
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
-            bool eachSo = false;
+            bool eachSo = false, bracedSo = false;
             var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
             var measures = new List<(TextDecl Text, int Line, string[] Written)>();
             var everyOne = new List<(TextDecl Text, int Line, string Word)>();
@@ -1977,6 +1995,8 @@ public sealed partial class Workbook
                 foreach (Match quote in Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
                 {
                     string quoted = quote.Groups[1].Value;
+                    // (`{{ 30s }}`: typed itself, and no formula the page asks.)
+                    if (NumberAlone().IsMatch(quoted)) continue;
                     if (CheckSaidByName().Match(quoted) is { Success: true } byName)
                         quoted = string.Join("\n", AllChecks().Where(c => c.Check.Name == byName.Groups[1].Value).Select(c => c.Check.Formula.Text));
                     foreach (Match length in LengthWritten().Matches(quoted))
@@ -1994,7 +2014,12 @@ public sealed partial class Workbook
                     string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", "\u0001"), "`[^`]*`", "\u0001");
                     if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
                     var counts = CountTyped().Matches(plain);
-                    if (counts.Count > 0) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
+                    // (A number typed between the braces, `各 {{ 21 }} 個`: as typed as without them, a count or a length by what
+                    // stands there. It went by as a quote. Soro-Lab r101, DESIGN.md §11.393.)
+                    string[] braced = [.. Regex.Matches(Regex.Replace(lines[i], "`[^`]*`", "\u0001"), @"(?<!\\)\{\{(.*?)\}\}").Where(m => NumberAlone().IsMatch(m.Groups[1].Value)).Select(m => m.Value)];
+                    string[] bracedLengths = [.. braced.Where(b => LengthWritten().Match(b) is { Success: true } m && b[2..^2].Trim().TrimStart('-', '+') == m.Value)];
+                    bracedSo |= braced.Length > 0;
+                    if (counts.Count > 0 || braced.Length > bracedLengths.Length) counted.Add((text, i, [.. counts.Select(m => m.Value), .. braced.Except(bracedLengths)]));
                     // ("それぞれ 4 回": the same count in each of some groups, which a count of one group, quoted, does not
                     // keep to: r95 quoted count(失敗 where 元 = first(失敗).元), of the first file only. Soro-Lab r95,
                     // DESIGN.md §11.358.)
@@ -2002,7 +2027,7 @@ public sealed partial class Workbook
                         || plain[(m.Index + m.Length)..].TrimStart().StartsWith("ずつ", StringComparison.Ordinal));
                     // (Not the seconds of a time of day, which SR260 says: its digits stand after a colon.)
                     Match[] lengths = [.. LengthTyped().Matches(plain).Concat(DaysTyped().Matches(plain)).Where(m => !(TypedTicks(m.Value) is { } ticks && asked.Contains(ticks))).OrderBy(m => m.Index)];
-                    if (lengths.Length > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
+                    if (lengths.Length + bracedLengths.Length > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value), .. bracedLengths]));
                     // (Not one said already as a count or a length.)
                     if (inUnits?.Matches(plain).Where(m => !NamesARow(m) && !counts.Concat(lengths).Any(o => o.Index < m.Index + m.Length && m.Index < o.Index + o.Length)).Select(m => m.Value).ToArray() is { Length: > 0 } units)
                         measures.Add((text, i, units));
@@ -2103,6 +2128,7 @@ public sealed partial class Workbook
             // (A number that is none of the data, said as written without a word for it: quoted as a text, it stands in
             // the sentence as it is, in its letters. Between backticks it was left alone too, but in the letters of code,
             // which a report to be handed in cannot have. Soro-Lab F0035.)
+            static string InBraces(bool so) => so ? " (A number alone between the braces, {{ 21 }}, asks the book nothing: it is typed as much as without them.)" : "";
             static string Leave(string example, string sentence) =>
                 $" (A number that is none of the data, the {example} of \"{sentence}\": write it as a text quoted, {{{{ \"{example}\" }}}}, and it stands in the sentence as it is, and is not said.)";
             if (everyOne.Count > 0)
@@ -2122,10 +2148,11 @@ public sealed partial class Workbook
             if (counted.Count > 0)
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
+                string inBraces = InBraces(bracedSo);
                 string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: a pivot by them (`pivot 回数 from TABLE`, `where …`, `rows 元`, `col 回 = count()`) and {{ only(回数.回) }}, the one value they all have, an error when they have not; " : "") + (timed
                     ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
                     : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data.{inBraces} One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)
@@ -2134,7 +2161,7 @@ public sealed partial class Workbook
                 string how = timed
                     ? "between two rows, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{ TABLE show median(next(時刻) - 時刻) where … }}"
                     : "a cell, {{ TABLE[KEY].COLUMN }}; the largest of a column, {{ max(TABLE.COLUMN) }}; how far apart its values are, {{ max(TABLE.COLUMN) - min(TABLE.COLUMN) }}";
-                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows). One of three, by what the length is: (1) read off the data: quote it, {how}; (2) what a check holds something to: a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}; (3) none of the data, the 30 秒 of \"it times out after 30 秒\": a text quoted, {{{{ \"30 秒\" }}}}, which stands in the sentence as it is and is not said. (Said of a number before a unit of time: 秒, 分, 時間, 日以上, 日後, ms, s, min, h, days.)", 0);
+                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows).{InBraces(bracedSo)} One of three, by what the length is: (1) read off the data: quote it, {how}; (2) what a check holds something to: a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}; (3) none of the data, the 30 秒 of \"it times out after 30 秒\": a text quoted, {{{{ \"30 秒\" }}}}, which stands in the sentence as it is and is not said. (Said of a number before a unit of time: 秒, 分, 時間, 日以上, 日後, ms, s, min, h, days.)", 0);
                 lock (_said) _said.Add((lasting[0].Text.At, 1 + lasting[0].Line, said));
             }
             if (measures.Count > 0)

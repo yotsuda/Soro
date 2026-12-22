@@ -197,7 +197,7 @@ Under `table`:
   is how much of a log a group takes), `source()` (of several sources). In an aggregate:
   `countDistinct(logs.file() where 失敗)`.
 - **What a file's name says**: `filename "{種類}_{日:date}_{pid:int}.log"` under the table: a column
-  each, as a format reads a line.
+  each, as a format reads a line (a number is shown as the name writes it: `12524`, not `12,524`).
 - **How a cell of a sheet of Excel was made**: `formula(列)` is the formula of the row's cell in
   that column (`=B4*2+$B$2`; a formula filled down is as it stands in that cell), empty where the
   cell was typed. `col 手書き = formula(二倍) is empty` and `check not 手書き` under the table name
@@ -457,11 +457,13 @@ number, a time or a length copied from a table.
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ agent show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Agent.log:75177`); in a condition too, `where at = "Agent.log:75177"` |
-| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264; written out, soro_export, a claim that holds is the sentence alone, no sign); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds by how it is written, whatever the data are (nothing counted after the last row of its own kind: SR275), or is of logs not there (SR284): right them before sending. With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (`{{ check 終わる show label }}`: its label, or its name, and the sign) |
+| a claim that is the sentence | at the margin `check 続く "検査の後は毎回 転送" all(検査, any(転送 after this within 窓))`, on the page `{{ check 続く show label }}`: `検査の後は毎回 転送 ✓` |
+| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding, SR264; soro_export leaves out the ✓); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds by how it is written, whatever the data are (nothing counted after the last row of its own kind: SR275), or is of logs not there (SR284): right them before sending. With `show`, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; with words in quotes, `{{ check count(…) = 0 show "件" }}`, `0 件 ✓`. A check of the book by its name, `{{ check 終わる }}`, is the sign alone |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
-- The same questions as `soro_query`. At most 20 rows, with how many more there are.
+- The same questions as `soro_query`. At most 20 rows, with how many more there are. Rows and charts
+  go on a line of their own (SR311); in a sentence, a value, `{{ last(版別).版 }}`.
 - A long text is cut at 120 places, unless its formula says how long it is (`left(内容, 200)`). A
   cell of many lines is its first line, with how many more. What only cuts a column
   (`left(firstLine(内容), 150)`) is headed by the column's name.
@@ -474,12 +476,12 @@ number, a time or a length copied from a table.
   and a length of time (`21 秒`, `約 5 分`, `19s`: SR270; `{{ B.時刻 - A.時刻 }}` of two marks):
   quote them; and a number in a unit the book's data is in (`9.80 m/s²` where `g` is in m/s²: SR272),
   `{{ g }}`. On how many days: `{{ countDistinct(表.時刻.date) }}`. A number none of the data
-  (`dilute it 20 倍`), as a text, `{{ "20 倍" }}`, stands as is (no count of unread files).
+  (`dilute it 20 倍`), as a text, `{{ "20 倍" }}`, stands as is (no count of unread files); `{{ 21 }}` is typed.
 - A value of part of the files (a book checked on some of them) is marked `≈`.
 - What cannot be answered is said in its place (a `⚠`), and is a finding with its line (SR257):
   read the findings after writing a page.
-- A quote, or a line of the book, that searches a text made of a cell that was cut is a finding
-  too (SR258: `lower(内容) has …`). The column itself, `内容 has …`, is read whole and is none.
+- To search a text made of a cell that was cut is a finding too (SR258: `lower(内容) has …`); the
+  column itself, `内容 has …`, is read whole.
 
 ### 3.6 Marks
 

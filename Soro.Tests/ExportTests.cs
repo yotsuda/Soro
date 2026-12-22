@@ -68,6 +68,24 @@ public class ExportTests
         return (result, zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); }));
     }
 
+    // A table of no rows is written with an empty one, as Excel has it, which no formula counts (DESIGN.md §11.393).
+    [Fact]
+    public void The_empty_row_of_a_table_of_no_rows_is_counted_by_nothing()
+    {
+        const string Book = "table 残り\n  key k\n  col k : text\n  col n : int\n  check \"正の n\" n > 0\n";
+        const string Asked = "\nvalue 数 = count(残り)\nvalue 小 = min(残り.n)\ncheck 無し count(残り) = 0\n";
+        var none = Formulas(Sheet(ExportBook(Book + Asked).Parts, "values"));
+        Assert.Equal("SUMPRODUCT((残り[k]<>\"\")*1)", none["B2"]);
+        Assert.Equal("IF(SUMPRODUCT((残り[k]<>\"\")*(残り[n]<>\"\"))=0,\"\",MIN(IF((残り[k]<>\"\")*(残り[n]<>\"\"),残り[n])))", none["B3"]);
+        var checks = Formulas(Sheet(ExportBook(Book + Asked).Parts, "checks")).Values;
+        Assert.Contains("(SUMPRODUCT((残り[k]<>\"\")*1)=0)", checks);
+        Assert.Contains(checks, f => f.StartsWith("SUMPRODUCT(--NOT(") && f.EndsWith("*(残り[k]<>\"\"))=0"));
+
+        var some = Formulas(Sheet(ExportBook(Book + "  - a, 1\n" + Asked).Parts, "values"));
+        Assert.Equal("ROWS(残り[])", some["B2"]);
+        Assert.Equal("MIN(残り[n])", some["B3"]);
+    }
+
     // Excel has an empty cell and "" as the same (`=` of a formula that gives ""), the first column of `by` as two groups.
     [Theory]
     [InlineData("if(id = 1, \"\", if(id = 2, empty, \"x\"))", true)]

@@ -354,8 +354,20 @@ public sealed partial class Workbook
                     sb.AppendLine(betweenFiles > 0
                         ? $"Nobody wrote within a file ({together.Count:#,0} {(together.Count == 1 ? "time" : "times")}, every writer silent at once, not counting the {betweenFiles:#,0} between files), the longest:"
                         : $"Nobody wrote ({together.Count:#,0} {(together.Count == 1 ? "time" : "times")}, every writer silent at once: {ofThem:#,0} of the silences above), the longest:");
-                    foreach (var q in together.OrderByDescending(q => q.Gap).Take(3))
-                        sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
+                    // (As long as one another, to a hundredth, three or more are a rhythm, and one line: the three longest
+                    // were 12h, 12h and 12h of a program that wakes twice a day, and what was no rhythm stood under them
+                    // unsaid. Soro-Lab r101, DESIGN.md §11.393.)
+                    var longest = together.OrderByDescending(q => q.Gap).ToList();
+                    for (int n = 0, line = 0; n < longest.Count && line < 3; line++)
+                    {
+                        var q = longest[n];
+                        int alike = 1;
+                        while (n + alike < longest.Count && q.Gap - longest[n + alike].Gap <= q.Gap / 100) alike++;
+                        bool regular = alike >= 3;
+                        if (regular) q = longest.Skip(n).Take(alike).MinBy(o => times[o.From]);
+                        n += regular ? alike : 1;
+                        sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}{(regular ? $", {alike:#,0} times, each as long to a hundredth (a rhythm, more likely than a stop): the first" : "")}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
+                    }
                 }
                 if (alone.Count > 0)
                 {

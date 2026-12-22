@@ -331,7 +331,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     /// <summary>A check as one cell that is TRUE when it holds: for a check on a table, when no row fails it.</summary>
     public string ForCheck(TableData? t, Formula f) =>
-        Fits(t == null ? Start(f.Root, new Scope(null, false)) : $"SUMPRODUCT(--NOT({Start(f.Root, new Scope(t, true))}))=0");
+        Fits(t == null ? Start(f.Root, new Scope(null, false)) : $"SUMPRODUCT(--NOT({Start(f.Root, new Scope(t, true))}){(Filled(t) is { } filled ? "*" + filled : "")})=0");
+
+    // An Excel table has a row at least: one the book has no rows of is written with an empty one, which is no row of it
+    // (`count(残り) = 0` was FALSE in Excel, and the smallest of no rows 0). The rows with something in their key, then:
+    // one typed there in Excel is counted. Null for a table that has rows (DESIGN.md §11.393).
+    string? Filled(TableData t) => t.RowCount > 0 ? null : $"({Whole(t, (t.Keys.Count > 0 ? t.Keys[0] : t.Columns[0]).Name)}<>\"\")";
 
     // ---- pieces ----
 
@@ -1055,6 +1060,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             conditions.Add(Matched(source, name, s));
         }
         if (c.Where != null) conditions.Add($"({Truth(c.Where, inner)})");
+        if (Filled(source) is { } filled) conditions.Add(filled);
 
         string? range = null;
         bool read = false, empties = false;
@@ -1123,7 +1129,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             "median" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MEDIAN(IF({when}*({range}<>\"\"),{range})))"),
             "countn" => $"SUMPRODUCT({when}*ISNUMBER({range}))",
             // (The first place of each value among the rows that match, counted once each.)
-            "countDistinct" => Entered($"SUM(--(FREQUENCY(IF({when}*({range}<>\"\"),MATCH({range}&\"\",{range}&\"\",0)),ROW({range})-MIN(ROW({range}))+1)>0))"),
+            // (Of fewer than two, how many there are: over a table of one row they are no array, and FREQUENCY an error.)
+            "countDistinct" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))<2,SUMPRODUCT({when}*({range}<>\"\")),SUM(--(FREQUENCY(IF({when}*({range}<>\"\"),MATCH({range}&\"\",{range}&\"\",0)),ROW({range})-MIN(ROW({range}))+1)>0)))"),
             // The others, of the cells that match: picked by IF, as for the smallest and the largest. (IFERROR: a deviation of one number is none.)
             // The functions are named as they always were (STDEV, not STDEV.S): the newer names need a mark in the file that says so.
             "product" or "stdev" or "stdevp" or "var" or "varp" => Entered(

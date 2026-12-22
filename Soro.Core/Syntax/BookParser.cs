@@ -1841,7 +1841,7 @@ public static partial class BookParser
                             _ => of,
                         };
                         if (table.Cols.Any(c => c.Name == name)) throw new SyntaxException($"'{name}' is a column of '{table.Name}' already: a `filename` names columns of its own");
-                        table.Cols.Add(s.Read($"filename {name} = {formula}", () => new ColDecl(name, s) { Formula = ExprParser.Parse(formula) }));
+                        table.Cols.Add(s.Read($"filename {name} = {formula}", () => new ColDecl(name, s) { Formula = ExprParser.Parse(formula), Codes = type is "int" or "number" }));
                     }
                     return null;
                 }

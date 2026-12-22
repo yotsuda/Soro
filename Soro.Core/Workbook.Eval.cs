@@ -347,6 +347,7 @@ public sealed partial class Workbook
         if (v is NumberValue counted && c.Type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
         // (A cell that is empty is empty, whatever its formula had no row for: what reads it finds an empty cell.)
         if (v is EmptyValue) return EmptyValue.Instance;
+        if (c.Decl is { Codes: true } && v is NumberValue code) v = code with { Plain = true };
         string name = c.Decl?.Beside ?? c.Name;
         if (v is ErrorValue || c.Type.Kind == TypeKind.Infer) return v;
         // (What is not a number is checked too: `col 日 = 時刻 : date` held a time and was read as a day, `col x = "foo" : m`
