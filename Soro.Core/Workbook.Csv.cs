@@ -269,7 +269,10 @@ public sealed partial class Workbook
         : t.Decl.ColumnNames == null && Sheets.Laid(file.FullName)?.Titled(Packed.Shown(file.FullName) is var shown ? $"{Path.GetFileName(Path.GetDirectoryName(shown))}/{Path.GetFileName(shown)}" : "") is { } titled ? throw new InvalidDataException(titled)
         : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections])
         // (`each`: a row of each item of an array of the rows of JSON. DESIGN.md §11.240.)
-        : t.Decl.Each is { } each ? (JsonRows.Is(file.FullName) ? JsonRows.Csv(file.FullName, t.Files, each) : throw new InvalidDataException($"`each {each}` makes a row of each item of an array in rows of JSON: {file.Name} holds none (CSV, a text, a sheet)"))
+        : t.Decl.Each is { } each ? (JsonRows.Is(file.FullName) ? JsonRows.Csv(file.FullName, t.Files, each, t.Decl.Lines) : throw new InvalidDataException($"`each {each}` makes a row of each item of an array in rows of JSON: {file.Name} holds none (CSV, a text, a sheet)"))
+        // (`lines` of rows of JSON: those lines alone. DESIGN.md §11.392.)
+        : t.Decl.Lines is { } only ? (JsonRows.Is(file.FullName) ? JsonRows.Csv(file.FullName, t.Files, null, only)
+            : throw new InvalidDataException($"`lines` chooses the lines of a log (read by a `format`, a `pattern` or a `start`) or of rows of JSON: the rows of {file.Name} are chosen by a condition under the table, `where …`"))
         // (Logs of Windows events read together: each with the columns of them all. DESIGN.md §11.331.)
         : Evtx.Together(file.FullName, t.Files);
 
@@ -448,6 +451,13 @@ public sealed partial class Workbook
         {
             Error("SR229", t.Decl.Pattern == null ? $"`rest {rest}` is of a text read by a pattern: write `pattern` under '{t.Name}' too"
                 : $"'{rest}' is a group of the pattern already: `rest` names another column, the one the lines under a row go into", t.Decl.At, t.Name);
+            return;
+        }
+        // (`lines` of a file that is not read line by line was read past, with nothing said, and every row was there.
+        // Of a file that turns out to be such a one: TextRows. Soro-Lab c02, DESIGN.md §11.392.)
+        if (t.Decl.Lines != null && t.Decl.Pattern == null && (t.Decl.Widths != null || t.Decl.Range != null))
+        {
+            Error("SR229", $"`lines` chooses the lines of a log (read by a `format`, a `pattern` or a `start`) or of rows of JSON: the rows of '{t.Name}', cut by {(t.Decl.Widths != null ? "`widths`" : "`range`")}, are chosen by a condition under it, `where …`", t.Decl.At, t.Name);
             return;
         }
         var pattern = Expanded(t.Decl.SourceFile!);

@@ -153,7 +153,8 @@ Under `table`:
 | a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "成績.xlsx/課題1"`, `from "提出/*/成績.xlsx/課題1"`; a workbook of one sheet, `from 成績.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last held), past a title over the table (refused without it) and a row of totals. A cell is what Excel shows (a formula's value, a date by its format). Rows are named by their row of the sheet (`課題1:7`). Read only; `soro_inspectFile` on the workbook writes the `range` |
 | a database (SQLite; LiteDB 5); a Windows event log (`.evtx`) | a folder of its tables (`from "History/urls"`, rows by rowid); the table of its events (`tasks:logs`). Read only |
 | all the files a pattern finds but for some | `from "*.txt" except cef, overlay, "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which); a name alone is a table of the book, whose files are left out whatever they come to be (`cef_log.2.txt` written tomorrow); a file or a pattern in quotes. A kind of file that wants columns of its own is a table of its own, left out so, and a source of the table of them all (`of gameprocess = …`) |
-| rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array, the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). Rows are named by file line (`log.jsonl:53`). Read only |
+| rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array, the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). `lines "PATTERN"`: those lines alone (`"^(?!.*Heartbeat)"`, those without the word). Rows are named by file line (`log.jsonl:53`). Read only |
+| one object of JSON over several lines (`.json`: settings) | a row for each value in it, at its line: `path` (`Sinks[0].Name`), `key` (`Name`), `value`. `mark 権限 = first(採取 where path = "Helper.Elevated")`, then `{{ 権限.value }}` |
 | columns at fixed places | `table NAME from FILE.txt` with `widths 8, 22, 6` under it. Read only |
 | a log written as text | `format` or `pattern` under it: 3.2. Read only |
 
@@ -326,7 +327,8 @@ last column: `soro_inspectFile` says which).
 
 **`lines`** is for lines that are no part of any row (`lines "^\d{2}:\d{2}:\d{2}"`: the lines that
 start with a time, not the bodies of answers between them). Never where the lines under a row are
-what it says.
+what it says. Lines under the rows that are rows of another kind, each with a time of its own, are read by
+a table of theirs: `table トレース from robot lines "^\["` with its `format` (as the lines inside sections are, above).
 
 **The order of the rows** of a pattern's files (`Agent*.log`): by time. Files written over the same
 hours (`…Designer.log` and `…Designer.Project.log` of a day) are put together by their times, each file's
@@ -342,7 +344,7 @@ capitals then at most five digits: `NU1801`, `CS0246`; and the three digits of a
 | finding | what it says |
 |---|---|
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
-| SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows. Of sections: lines that begin as a section does and its `start` does not read |
+| SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows (nor of a table `from` this one `lines "…"`, which reads them). Of sections: lines that begin as a section does and its `start` does not read |
 | SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours (rows out of order within one file, as its writer wrote them, are not told) |
 | SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
 | SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
@@ -668,10 +670,12 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 | `any(TABLE where … around ROW within 100ms)`, `count(TABLE around this.時刻 within 1s)` | (and a `subset`'s condition) of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). From so long before to so long after, `around this.時刻 before 2s after 5min` (either alone: the other is none), as a question's `around`. The moments as a table's `where` takes them (3.4): several, `around A, B within 1s`, the rows of a table, `around 落ち within 1s`, `around (ジョブ where 終了 is empty).開始 within 1s` |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written in the time a row of a `pair` or a pivot stands for, first line to last, both of it (not ended: until the pair's next begins, else without end, nothing `after` it; a silence, `gap`: between its two lines, neither of it). `before`, `during`, `after` a row share out the times. Of the row a column is on: `during this` |
 | `count(全体 where 失敗 during 前のログオン to 復帰)` | from one row or time to another, both of it: from when the first began (a row of a pair or a pivot) or was written to when the second was over, a line written in the very second of either among them (`after A before B` is between the two, neither of it). Rows, times (`during 2026-11-18 to 2026-11-19`: two whole days), or places (`during "app.log:120" to "app.log:480"`). A name for such rows: `subset 切断中 where during 最初の切断 to 復帰` under 全体, then `count(切断中 where 失敗)` |
-| `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins (a `by` that begins once, a job id: the next row of the pair): what came after a job ended, before the next (`during ROW to next`: from its start, ended or not) |
+| `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins (a `by` that begins once, a job id: the next row of the pair): what came after a job ended, before the next (`during ROW to next`: from its start, ended or not). **Of a row of any other table** (a line that says a restart, a deploy: `subset 停止 where …`): until that table's next row, with no end after its last: `col 起動数 = count(全体 where 種類 = "起動" during this to next)` under 停止, `after this to next` without the row itself. The next of each writer's: a pair, `by 元` with `end 終了 = next` |
 | `first(稼働 at 途絶.前)`, `count(ジョブ at this.時刻)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
 | `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `agent show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place, in quotes as a text is, in a formula and a question alike: `after "Agent0.log:37245"`, `全体 around "Agent0.log:37245" within 30s`, `全体 at "Agent0.log:37245"` (the row whole). A line of the book that names files takes it bare, `mark at Agent0.log:37245`, as `from` takes a file |
 
+- **A time that is empty** (`before this.次` on the last row, `次 = next(時刻)`): a count or a sum is SR306, not 0, for which
+  rows those are is not known: `after this to next`, or `this.次 ?? TIME`. `first`, `max` are empty.
 - **Runs**: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
   pass without a row; `gap usual`: where long against how often they are written (as a pair's `gap … over
   usual`). `runStart(時刻 gap usual)`, `runEnd(…)`: whether the row is the first, the last of its run.
@@ -954,12 +958,11 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
   formula), a line for each, for values of the book. The book is not changed: every scenario is
   calculated beside it, and `soro_readBook` shows the table `scenarios`: a row for each value that
   comes out otherwise in one of them, a column for the book as written and one for each scenario.
-  Write scenarios instead of copying a model to change its inputs, and instead of changing the book
-  to see.
+  Write scenarios instead of copying a model or changing the book to see.
 - **Rows of a table can be given too**, in a scenario or a test: a line `given TABLE show COLUMN, COLUMN`
   and under it one row a line, `- a, b` (as a table written in the book has its rows). The table then
-  has these rows and no others; a column not named is empty. This is how the formulas of columns are
-  tested: give three rows, and say what the total must be. It works for a table that reads one CSV
+  has these rows and no others; a column not named is empty. So the formulas of columns are
+  tested. It works for a table that reads one CSV
   file (the file is not touched) or is written in the book; give rows to the table another is made from.
 
   ```
@@ -973,24 +976,22 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 - **Ask inside a scenario or a test**: `soro_explain` and `soro_query` take `in` (the scenario's name
   or the test's title) and answer for the book as it is there; a page quotes a scenario's so,
   `{{ g in 外れ値も入れた場合 }}`. A check of the book that does not hold in a scenario is said as that
-  (SR252, information: often what the scenario shows), and the table `scenarios` has a row `checks hold`
-  when they differ: do not weaken a check to quiet it. A failing test is reported with how
+  (SR252, information): do not weaken a check to quiet it. A failing test is reported with how
   the left side of what it expected came out, so read that first.
 - `test WORDS`: "with these values the book must come to this". `given …` lines as a scenario's, and
   `expect CONDITION`, a line for each thing that must hold: any condition, as a `check` says one
-  (`expect 利益 = 200万円`, `expect 判定 = "合格"`, `expect all(明細, 金額 > 0円)`; two numbers are held equal
-  to seven digits, so a root worked out by hand is the number). A test that fails is an error
-  (SR420) at the line of what was expected. A `check` is about the data; a test is about the
-  formulas: it holds whatever the book's own values are. **When you write a model of several
-  formulas, write a test or two with numbers you worked out by hand**, and when you change a
-  formula later, the tests say whether it still calculates the same.
+  (`expect 利益 = 200万円`, `expect all(明細, 金額 > 0円)`; two numbers are held equal to seven digits). A
+  test that fails is an error (SR420). A `check` is about the data; a test is about the formulas,
+  whatever the book's own values are. **When you write a model of several formulas, write a test or
+  two with numbers you worked out by hand**: they say later whether it still calculates the same.
 
 
 ## 9. What Soro refuses to guess
 
 - **An empty cell is not zero.** Arithmetic on it is an error (SR301), and so is an aggregate over
   cells some of which are empty (SR306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or
-  `sum(金額 where 金額 is not empty)`. A sum over no rows at all is 0.
+  `sum(金額 where 金額 is not empty)`. A sum over no rows at all is 0; of
+  the rows `before` a time that is empty it is SR306 (3.11).
 - **A lookup that finds nothing is an error** (SR310), naming the row. There is no blank and no #N/A.
 - **There is no formula for one cell.** An exception is data: a column that is usually empty, and a
   formula that prefers it: `col 単価 = 特価 ?? 役割.単価`.

@@ -21,6 +21,20 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`during ROW to next` of a row of any table** (DESIGN §11.392): from a line of a log, or a row of a table of its
+  restarts, until the next row of that table, with no end after its last; `after ROW to next` without the row itself. It was
+  of a row of a pair alone.
+- `[books]` **A count of the rows `before` a time that is empty is a mistake, not 0** (DESIGN §11.392). **Answers change**:
+  `count(… after this before this.次)` on the last row, which has no next, was 0 with nothing said; `count`, `sum`, `any`,
+  `all` and the like by a time of the row that asks that is empty are SR306.
+- `[books]` **A `.json` file of one object over several lines is a table** (DESIGN §11.392): a row for each value in it, where
+  it stands (`path`), its key and the value, named by the line it is written on. It was refused.
+- `[books]` **`lines` chooses the lines of rows of JSON** (DESIGN §11.392): it was read past there with nothing said, and still
+  every row was read. Of a file that is not read line by line it is refused, with the `where` to write.
+- `[books]` SR259 (lines not read that begin as rows do) leaves out those a table `from TABLE lines "…"` reads; SR227 says
+  which columns hold a secret, and the question for the rows (DESIGN §11.392).
+- `[mcp]` A finding that names lines of the book in its words is no new finding when those lines have moved. The guide's
+  part `write:all` is gone: it was more than one answer holds; `write` and `write:logs` are its two halves (DESIGN §11.392).
 - `[books]` **A check is given a name without a label** (DESIGN §11.390): `check NAME EXPRESSION`, shown and quoted by its name. A claim
   of every row that fails for several says the question that lists them. SR270 leaves alone a length that is in the check the
   page says by its name.

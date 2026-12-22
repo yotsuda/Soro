@@ -153,7 +153,7 @@ How a `format` reads a line is in `write:logs` 3.2 (`{NAME:TYPE}`, a tag some li
 | Finding | What to do |
 |---|---|
 | SR256: the format reads no line | hold the line it gives against the format |
-| SR259: a line under a row begins with a time | most likely a row the format did not read (a tag more, no `=>`): `TABLE at "FILE:LINE"`, and widen the format |
+| SR259: a line under a row begins with a time | most likely a row the format did not read (a tag more, no `=>`): `TABLE at "FILE:LINE"`, and widen the format. Lines another program wrote into the rows: a table of them, `from TABLE lines "PATTERN"` with their `format` |
 | SR239: a column no line fills | a `[{x}]?` that is not in these lines: take it out |
 | SR236: a level `level` makes nothing of | a line read a column off: look at that line against the format |
 | SR223: a text log named straight in `from` | it is no rows of JSON: give it a `format` |

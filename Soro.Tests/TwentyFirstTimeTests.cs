@@ -219,7 +219,7 @@ public class TwentyFirstTimeTests
 
         // The guide to writing is read in two parts, each one answer (`write` whole, 79 KB, went to a file read in pieces):
         // what only logs need is `write:logs`; `write` keeps every heading, so 3.2 is still found where 3.1 ends.
-        var whole = BookTools.ReadGuide("write:all").Replace("\r\n", "\n");
+
         var write = BookTools.ReadGuide().Replace("\r\n", "\n");
         var ofLogs = BookTools.ReadGuide("write:logs").Replace("\r\n", "\n");
         Assert.True(write.Length < 64_000, $"write is {write.Length} characters");
@@ -235,7 +235,6 @@ public class TwentyFirstTimeTests
         Assert.Contains("### 3.10 `compare`", write);
         Assert.Contains("compare 照合 from 請求 with 入金", write);
         Assert.Contains("## 9. What Soro refuses to guess", write);
-        Assert.Contains("pair ジョブ from 実行", whole);
         Assert.StartsWith("There is no part 'write:nothing'", BookTools.ReadGuide("write:nothing"));
         // Where a book may be written: said of a file outside the folders the client works in, before a book is proposed there.
         // (Paths as the machine writes them: `F:\tmp` is no path from the root on Linux and macOS.)

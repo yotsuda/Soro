@@ -716,6 +716,49 @@ public static partial class PatternRows
         return BeginsDated().IsMatch(line) ? 1 : BeginsClocked().IsMatch(line) ? 2 : 0;
     }
 
+    /// <summary>
+    /// Of the lines of a file that begin as rows do (<paramref name="clock"/>: with a time of day) and are not read by a
+    /// table's pattern, those none of the <paramref name="readers"/> reads either (tables of the lines inside its rows):
+    /// how many, and the line of the first, from 1. Asked where there are such lines and such tables: the file is gone
+    /// over again, and what it came to is kept.
+    /// </summary>
+    internal static (long Lines, long First) UnreadBeside(string path, string pattern, string? lines, bool clock, IReadOnlyList<(string Pattern, string? Lines)> readers)
+    {
+        var how = string.Join("\n", new[] { clock ? "clock" : "day", pattern, lines ?? "" }.Concat(readers.SelectMany(r => new[] { r.Pattern, r.Lines ?? "" })));
+        var made = MadeFiles.Of(new FileInfo(path), "unread", how, ".unread", to =>
+        {
+            var own = (Reading(pattern), lines == null ? null : Reading(lines));
+            var others = readers.Select(r => (Reading(r.Pattern), r.Lines == null ? null : Reading(r.Lines))).ToArray();
+            var (encoding, mark) = EncodingOf(path);
+            using var all = new TextLines(path, encoding, mark);
+            long unread = 0, first = 0;
+            for (long n = 1; all.Next(out var line); n++)
+            {
+                if (Begins(line) != (clock ? 2 : 1) || !Taken(own, line, out bool row) || row) continue;
+                bool read = false;
+                foreach (var other in others) if (Taken(other, line, out read) && read) break;
+                if (!read && unread++ == 0) first = n;
+            }
+            File.WriteAllText(to, $"{unread} {first}");
+        });
+        var said = File.ReadAllText(made).Split(' ');
+        return (long.Parse(said[0]), long.Parse(said[1]));
+
+        // Whether a line is one of those looked at (`lines`), and whether the pattern reads it as a row (Piece.Kind).
+        static bool Taken((Regex Pattern, Regex? Lines) by, ReadOnlySpan<char> line, out bool row)
+        {
+            row = false;
+            line = line.TrimEnd();
+            try
+            {
+                if (by.Lines != null && !by.Lines.IsMatch(line)) return false;
+                row = by.Pattern.IsMatch(line);
+            }
+            catch (RegexMatchTimeoutException) { return by.Lines == null; }
+            return true;
+        }
+    }
+
     // What is counted of one piece of a file as its lines are read: its lines, those that began a row, the others, and
     // of those how many begin each way, with the first of each (its line in the piece, from 1); and how its first row
     // begins (-1: it has none).

@@ -223,10 +223,10 @@ public static class BookTools
     static readonly string[] OfLogs = ["### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 ", "### 3.11 "];
 
     /// <summary>The guide to writing: `write` without the sections of logs (each left as its heading and where it is),
-    /// `write:logs` those sections alone, `write:all` the whole of it. Null: no such part.</summary>
+    /// `write:logs` those sections alone. Null: no such part. (There was a `write:all`, the two at once: more than one
+    /// answer holds, it went to a file and was read from there in pieces. Soro-Lab c02, DESIGN.md §11.392.)</summary>
     public static string? Writing(string guide, string which)
     {
-        if (which == "all") return guide;
         if (which is not ("" or "logs")) return null;
         bool logs = which == "logs";
         var kept = new System.Text.StringBuilder();
@@ -241,8 +241,8 @@ public static class BookTools
             if (logs ? ofLogs || line.StartsWith("# ", StringComparison.Ordinal) : !ofLogs) kept.Append(line).Append('\n');
         }
         return kept.ToString().TrimEnd('\n') + (logs
-            ? "\n\n(This is the part of the guide to writing for logs: a log written as text, a table of several sources and `zone`, marks, `mask`, `pair`, rows in time and runs. The rest is `write`; `write:all` gives both.)\n"
-            : "\n\n(Sections 3.2, 3.3, 3.6, 3.7, 3.9 and 3.11 are in `write:logs`; `write:all` gives the whole guide at once.)\n");
+            ? "\n\n(This is the part of the guide to writing for logs: a log written as text, a table of several sources and `zone`, marks, `mask`, `pair`, rows in time and runs. The rest is `write`.)\n"
+            : "\n\n(Sections 3.2, 3.3, 3.6, 3.7, 3.9 and 3.11 are in `write:logs`.)\n");
     }
 
     /// <summary>The guide to the tasks, of one task: what stands before the first task, what holds always, and the sections of that task. Null: no such task.</summary>
@@ -274,8 +274,8 @@ public static class BookTools
     }
 
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
-    [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, fit, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. What only logs need (a log written as text, a table of several sources, `zone`, marks, `mask`, `pair`, the rows `after`, `during` and `at` a time, runs) is its part `write:logs`; `write:all` is both. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), measurements (units, a line through them), budget against actuals, an estimate and what-if, putting data right, handing a book on; `tasks:NAME` gives one task alone, and is short.")]
-    public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `write:all` (both), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs (and logs2, the second part of it: marks, what ran, the page), measure, budget, estimate, data, presenting, handing.")] string part = "write")
+    [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, fit, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. What only logs need (a log written as text, a table of several sources, `zone`, marks, `mask`, `pair`, the rows `after`, `during` and `at` a time, runs) is its part `write:logs`. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), measurements (units, a line through them), budget against actuals, an estimate and what-if, putting data right, handing a book on; `tasks:NAME` gives one task alone, and is short.")]
+    public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs (and logs2, the second part of it: marks, what ran, the page), measure, budget, estimate, data, presenting, handing.")] string part = "write")
         => Reported("soro_readGuide", () =>
     {
         string asked = part.Trim().ToLowerInvariant();
@@ -286,7 +286,7 @@ public static class BookTools
         // takes out what only logs need. DESIGN.md §11.203.)
         string? writing = asked is "write" or "" ? "" : asked.StartsWith("write:", StringComparison.Ordinal) ? asked[6..].Trim() : null;
         string name = task != null ? "TASKS_FOR_LLM.md" : writing != null ? "GUIDE_FOR_LLM.md" : asked is "tasks" or "task" ? "TASKS_FOR_LLM.md" : "";
-        string parts = $"the parts are `write` (how to write a book), `write:logs` (what logs need of it), `write:all` (both), `tasks` (how to go about a task) and `tasks:NAME` (one task: {string.Join(", ", TaskNames)})";
+        string parts = $"the parts are `write` (how to write a book), `write:logs` (what logs need of it), `tasks` (how to go about a task) and `tasks:NAME` (one task: {string.Join(", ", TaskNames)})";
         if (name.Length == 0) return $"There is no part '{part}': {parts}.";
         using var stream = typeof(BookTools).Assembly.GetManifestResourceStream(name);
         if (stream is null) return "The guide is missing from this build.";

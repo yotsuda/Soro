@@ -3,7 +3,7 @@ using System.Text;
 namespace Soro;
 
 /// <summary>The whole book as text: each table with its first rows and totals, then the checks and the findings.</summary>
-public static class TextReport
+public static partial class TextReport
 {
     /// <summary>
     /// Names said in short: those that are one name but for a number, four or more of them, as one
@@ -246,7 +246,21 @@ public static class TextReport
 
     /// <summary>A finding without its line: the same finding, wherever the lines above it have moved it to.</summary>
     /// (Said as it is, without a line: "gone: error SR302 line 0 (振り子.L)" named a line there is none of. Soro-Lab F0042.)
-    public static string KeyOf(Diagnostic d) => System.Text.RegularExpressions.Regex.Replace((d with { Line = 0 }).ToString(), @"^(\w+ \S+) line 0", "$1");
+    /// (And without the lines of the book its words name: a condition written out on "lines 109, 116, 123" was a new
+    /// finding, and one gone, at every line written above them. Of the findings that name such lines alone: the line of a
+    /// file in another's words is what it is about. How many lines there are is kept. Soro-Lab c02, DESIGN.md §11.392.)
+    public static string KeyOf(Diagnostic d)
+    {
+        string said = System.Text.RegularExpressions.Regex.Replace((d with { Line = 0 }).ToString(), @"^(\w+ \S+) line 0", "$1");
+        return !NamesLines.Contains(d.Code) ? said
+            : LinesNamed().Replace(said, m => System.Text.RegularExpressions.Regex.Replace(m.Value, @"(?<=lines? |, )\d+", "#"));
+    }
+
+    static readonly HashSet<string> NamesLines = ["SR258", "SR260", "SR268", "SR270", "SR272", "SR276", "SR277", "SR280", "SR283", "SR292", "SR294", "SR298", "SR300"];
+
+    // (`lines 5, 7`, `line 5`, and with what each is of, `lines 5 ('t.a'), 7 (a check of 't')`.)
+    [System.Text.RegularExpressions.GeneratedRegex(@"\blines? \d+(?: \([^()]*\))?(?:, \d+(?: \([^()]*\))?)*")]
+    private static partial System.Text.RegularExpressions.Regex LinesNamed();
 
     // A grid of cells that are text already (a view, a chart's numbers), lined up as a table's is.
     internal static void Plain(StringBuilder sb, List<string> names, List<bool> right, List<string[]> rows, int total)

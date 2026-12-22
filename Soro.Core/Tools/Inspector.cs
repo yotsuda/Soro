@@ -1376,6 +1376,10 @@ public static class Inspector
         var sb = new StringBuilder();
         sb.AppendLine($"{name}: {total:N0} rows, {header.Length} columns" + (data.Count < total ? $" (what follows is of the first {data.Count:N0})" : "") + (widths != null ? $" (a text of columns at fixed places, cut as `widths {string.Join(", ", widths)}` would; check it against the file: a kanji takes two places)" : ""));
 
+        // (Settings, what a tool found of a machine: one object, each value in it a row. DESIGN.md §11.392.)
+        bool oneObject = JsonRows.IsOneObject(path);
+        if (oneObject) sb.AppendLine("  one object of JSON over several lines: a row for each value in it, where it stands (path), its key and the value; a value is asked for by either (`first(NAME where path = \"…\").value`), and `at` is the line it is written on");
+
         var twice = header.GroupBy(h => h).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         if (twice.Count > 0) sb.AppendLine($"  ! two columns share the name {string.Join(", ", twice)}: a table cannot read this file until they differ");
         var blank = header.Count(h => h.Length == 0);
@@ -1628,6 +1632,7 @@ public static class Inspector
         if (widths != null) sb.AppendLine($"  widths {string.Join(", ", widths)}");
         // (Not of a log: rows of JSON, or rows each at a moment, are events, and any value of them may come again. A
         // column that happens to have no value twice in what was read is no name of a row.)
+        if (oneObject) key = null;
         if (key != null && (timed || JsonRows.Is(path))) { sb.AppendLine($"  // no key: the rows are events (a log), and a value may come again"); key = null; }
         if (key != null) sb.AppendLine($"  key {key}");
         foreach (var line in skeleton) sb.AppendLine(line);

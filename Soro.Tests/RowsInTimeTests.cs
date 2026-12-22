@@ -76,34 +76,38 @@ public class RowsInTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
         var wb = new Workbook(Book, dir);
-        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (Which rows are after a time that is not there is not known: a count of them is a mistake, not 0. DESIGN.md §11.392.)
+        Assert.All(wb.Diagnostics.Where(d => d.Severity == Severity.Error), d => Assert.Equal("SR306", d.Code));
         var t = wb.FindTable("t")!;
         string Cell(TableData table, int r, string column) => wb.Format(wb.GetCell(table, r, table.Find(column)!)).Trim();
+        string[] counted = ["later", "near", "justBefore", "between", "added", "about", "aboutB", "aboutSoon"];
         var limit = new DateTime(2027, 1, 1, 0, 40, 0);
         static string Number(IEnumerable<Row> of) => of.Count().ToString("#,##0", CultureInfo.InvariantCulture);
 
         for (int i = 0; i < rows.Count; i++)
         {
             var at = rows[i].At;
+            if (at == null) foreach (var column in counted) Assert.Equal("SR306", Assert.IsType<ErrorValue>(wb.GetCell(t, i, t.Find(column)!)).Code);
+            void Counts(string column, string expected) { if (at != null) Assert.Equal(expected, Cell(t, i, column)); }
             // (A row with no time is after nothing and before nothing, and asks of none.)
             IEnumerable<Row> After(TimeSpan? within = null) => at == null ? [] : rows.Where(r => r.At > at && (within == null || r.At <= at + within));
             IEnumerable<Row> Before(TimeSpan? within = null) => at == null ? [] : rows.Where(r => r.At < at && (within == null || r.At >= at - within));
             Assert.Equal(After().FirstOrDefault(r => r.Kind == "b")?.Id ?? "", Cell(t, i, "nextB"));
             Assert.Equal(Before().LastOrDefault(r => r.Kind == "b")?.Id ?? "", Cell(t, i, "lastB"));
             Assert.Equal(After(TimeSpan.FromMinutes(1)).FirstOrDefault()?.Id ?? "", Cell(t, i, "soon"));
-            Assert.Equal(Number(After()), Cell(t, i, "later"));
-            Assert.Equal(Number(After(TimeSpan.FromMinutes(1))), Cell(t, i, "near"));
-            Assert.Equal(Number(Before(TimeSpan.FromSeconds(30))), Cell(t, i, "justBefore"));
-            Assert.Equal(Number(After().Where(r => r.Kind == "a" && r.At < limit)), Cell(t, i, "between"));
-            Assert.Equal(After(TimeSpan.FromMinutes(2)).Sum(r => r.N).ToString("#,##0", CultureInfo.InvariantCulture), Cell(t, i, "added"));
+            Counts("later", Number(After()));
+            Counts("near", Number(After(TimeSpan.FromMinutes(1))));
+            Counts("justBefore", Number(Before(TimeSpan.FromSeconds(30))));
+            Counts("between", Number(After().Where(r => r.Kind == "a" && r.At < limit)));
+            Counts("added", After(TimeSpan.FromMinutes(2)).Sum(r => r.N).ToString("#,##0", CultureInfo.InvariantCulture));
             var over = Before(TimeSpan.FromMinutes(5)).Where(r => r.N > 3).ToList();
             Assert.Equal(over.Count == 0 ? "" : over.Max(r => r.N).ToString(), Cell(t, i, "most"));
             // (`around … within`: on either side of it and at it, so the row itself and those of its very time.)
             IEnumerable<Row> About(TimeSpan within) => at == null ? [] : rows.Where(r => r.At >= at - within && r.At <= at + within);
-            Assert.Equal(Number(About(TimeSpan.FromMinutes(1))), Cell(t, i, "about"));
-            Assert.Equal(About(TimeSpan.FromSeconds(20)).Any(r => r.Kind == "b") ? "true" : "false", Cell(t, i, "aboutB"));
+            Counts("about", Number(About(TimeSpan.FromMinutes(1))));
+            Counts("aboutB", About(TimeSpan.FromSeconds(20)).Any(r => r.Kind == "b") ? "true" : "false");
             Assert.Equal(About(TimeSpan.FromMinutes(1)).FirstOrDefault()?.Id ?? "", Cell(t, i, "firstAbout"));
-            Assert.Equal(Number(After(TimeSpan.FromMinutes(2))), Cell(t, i, "aboutSoon"));
+            Counts("aboutSoon", Number(After(TimeSpan.FromMinutes(2))));
         }
 
         // Asked from another table, by a column of the row that asks.

@@ -91,14 +91,16 @@ public sealed partial class Workbook
             });
     }
 
-    // What one chunk holds of secrets: how many of its rows, the first of them (by its place in the chunk) and its kind.
-    sealed record ChunkSecrets(int Rows, int First, string? Kind);
+    // What one chunk holds of secrets: how many of its rows, the first of them (by its place in the chunk) and its kind,
+    // and of each column looked at how many rows hold one in it.
+    sealed record ChunkSecrets(int Rows, int First, string? Kind, int[] Of);
 
     void CountSecrets(TableData t, bool looked)
     {
         var raw = t.Columns.Where(c => c.Raw != null).ToList();
         int rows = 0, first = -1;
         string? kind = null;
+        var each = new int[raw.Count];
         var files = new HashSet<string>();
         // Of a file's table, chunk by chunk, each a unit of its own (DESIGN.md §11.20): when a log grows, only the chunk
         // that came is looked through. (Which fields are looked at is part of what the unit is.)
@@ -110,6 +112,7 @@ public sealed partial class Workbook
                 var of = OfChunk(t, s, what, () => SecretsIn(raw, s.FirstRow, s.Cells.Rows.Length));
                 if (of.Rows == 0) continue;
                 rows += of.Rows;
+                for (int c = 0; c < each.Length; c++) each[c] += of.Of[c];
                 kind ??= of.Kind;
                 if (first < 0) first = s.FirstRow + of.First;
                 if (RowPlace(t, s.FirstRow + of.First) is { } place) files.Add(place.File);
@@ -119,42 +122,54 @@ public sealed partial class Workbook
             for (int r = 0; r < t.RowCount; r++)
             {
                 if ((r & 4095) == 0) Alive();
-                if (SecretAt(raw, r) is not { } found) continue;
+                if (SecretAt(raw, r, each) is not { } found) continue;
                 rows++;
                 kind ??= found;
                 if (first < 0) first = r;
                 if (RowPlace(t, r) is { } place) files.Add(place.File);
             }
+        // (Which columns they are in, the most first: "of a column that holds them, `secret(COLUMN)`" was tried column by
+        // column, of a table of eight. Soro-Lab c02, DESIGN.md §11.392.)
+        const int MostNamed = 4;
+        var held = Enumerable.Range(0, each.Length).Where(c => each[c] > 0).OrderByDescending(c => each[c]).ToList();
+        string within = held.Count == 1 ? $" in the column '{raw[held[0]].Name}'"
+            : $" in the columns {string.Join(", ", held.Take(MostNamed).Select(c => $"'{raw[c].Name}' ({each[c]:#,0})"))}{(held.Count > MostNamed ? $" and {held.Count - MostNamed} more" : "")}";
+        string which = $"{t.Name} where " + string.Join(" or ", held.Take(MostNamed).Select(c => $"secret({raw[c].Name}) is not empty"));
         if (rows > 0 && looked)
-            Say(new Diagnostic("SR227", Severity.Info, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, and the book reads which rows they are (`secret(…)`)", 0, t.Name), t.Decl.At);
+            Say(new Diagnostic("SR227", Severity.Info, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}){within}; they are masked where the table is shown, and the book reads which rows they are (`secret(…)`)", 0, t.Name), t.Decl.At);
         else if (rows > 0)
-            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them. Which rows, of a column that holds them: `{t.Name} where secret(COLUMN) is not empty`", 0, t.Name), t.Decl.At);
+            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}){within}; they are masked where the table is shown, but they are in the files: tell whoever keeps them. Which rows: `{which}`", 0, t.Name), t.Decl.At);
     }
 
     ChunkSecrets SecretsIn(List<Column> raw, int from, int count)
     {
         int rows = 0, first = -1;
         string? kind = null;
+        var each = new int[raw.Count];
         for (int i = 0; i < count; i++)
         {
             if ((i & 4095) == 0) Alive();
-            if (SecretAt(raw, from + i) is not { } found) continue;
+            if (SecretAt(raw, from + i, each) is not { } found) continue;
             rows++;
             kind ??= found;
             if (first < 0) first = i;
         }
-        return new ChunkSecrets(rows, first, kind);
+        return new ChunkSecrets(rows, first, kind, each);
     }
 
-    // The kind of the first secret a row's text seems to hold, in the first column that holds one.
-    static string? SecretAt(List<Column> raw, int r)
+    // The kind of the first secret a row's text seems to hold, in the first column that holds one; each column that does
+    // is counted in `each`.
+    static string? SecretAt(List<Column> raw, int r, int[] each)
     {
-        foreach (var c in raw)
+        string? kind = null;
+        for (int c = 0; c < raw.Count; c++)
         {
-            var text = c.Raw![r];
-            if (text.Length >= 16 && HasSecretWord(text) && SecretIn(text) is { } found) return found;
+            var text = raw[c].Raw![r];
+            if (text.Length < 16 || !HasSecretWord(text) || SecretIn(text) is not { } found) continue;
+            kind ??= found;
+            each[c]++;
         }
-        return null;
+        return kind;
     }
 
     // (A loop, not a lambda: it is asked of every cell of every row.)

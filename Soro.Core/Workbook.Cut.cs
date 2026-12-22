@@ -19,7 +19,7 @@ public sealed partial class Workbook
     void CountCut()
     {
         foreach (var t in Tables.Where(t => t.Decl.Pattern != null && t.FilesRead.Count > 0))
-            Made<object?>(new LeafKey("cut", t.Key!), new Green(t.Decl.At), () =>
+            Made<object?>(new LeafKey("cut", t.Key!), new Green([t.Decl.At, .. ReadersOf(t).SelectMany(r => new object?[] { r.Pattern, r.Lines })]), () =>
             {
                 // (The first row is named by its file, by its path when another table reads a file of that name.)
                 foreach (var files in Tables.Where(other => other.FilesRead.Count > 0)) Note(files.Rows);
@@ -36,7 +36,7 @@ public sealed partial class Workbook
                     if (t.Own.Decl.Sections.Contains("\tstart"))
                         Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} as a section does, and {(unread == 1 ? "is" : "are")} not read by its `start` ({(unread == 1 ? "" : "the first ")}at {place}): {(unread == 1 ? "that section is" : "those sections are")} no {(unread == 1 ? "row" : "rows")}, and {(unread == 1 ? "its" : "their")} lines stand under the section before. The `start` says more than every such line writes: read the whole of what they have alike into one column (`start \"… [{{題}}]\"`), and take it apart in columns of its own (`col 種類 = leftOf(題, \" - \")`). The line: {t.Name} at \"{place}\"", 0, t.Name), t.Decl.At);
                     else
-                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} with {(clock ? "a time" : "a day and a time")}, as a row does, and {(unread == 1 ? "is" : "are")} not read by the format (or pattern) ({(unread == 1 ? "" : "the first ")}at {place}): such a line is no row, and stands under the row above it. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row it stands under, whole: {t.Name} at \"{place}\"", 0, t.Name), t.Decl.At);
+                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} with {(clock ? "a time" : "a day and a time")}, as a row does, and {(unread == 1 ? "is" : "are")} not read by the format (or pattern) ({(unread == 1 ? "" : "the first ")}at {place}): such a line is no row, and stands under the row above it. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). If it is a line of the row, of another kind, a table of those lines reads them: `table NAME from {t.Name} lines \"PATTERN\"` with a `format` of theirs, and they are not said again. The row it stands under, whole: {t.Name} at \"{place}\"", 0, t.Name), t.Decl.At);
                 }
                 return null;
             });
@@ -123,9 +123,29 @@ public sealed partial class Workbook
     (long Lines, string File, long Line, bool Clock)? UnreadOf(TableData t)
     {
         if (ReadOf(t) is not { } read || read.Sum(r => r.Read.Unread) is not (> 0 and var lines)) return null;
+        // (Lines a table made of this one's rows reads, `table トレース from robot lines "^\["`, are rows of that one: a log
+        // whose rows carry lines written by another, each with its time, was warned of at every writing of the book,
+        // though a table of it read every one. Those neither reads are said. Soro-Lab c02, DESIGN.md §11.392.)
+        if (ReadersOf(t) is { Count: > 0 } readers)
+        {
+            (long Lines, string File, long Line, bool Clock)? left = null;
+            foreach (var (path, of) in read.Where(r => r.Read.Unread > 0))
+            {
+                (long Lines, long First) beside;
+                try { beside = PatternRows.UnreadBeside(path, t.Decl.Pattern!, t.Decl.Lines, of.Clock, readers); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { beside = (of.Unread, of.FirstUnread); }
+                if (beside.Lines > 0) left = left is { } before ? before with { Lines = before.Lines + beside.Lines } : (beside.Lines, path, beside.First, of.Clock);
+            }
+            return left;
+        }
         var (file, first) = read.First(r => r.Read.Unread > 0);
         return (lines, file, first.FirstUnread, first.Clock);
     }
+
+    // How the tables of the lines inside a table's rows (`from TABLE lines "…"`) read them. None of a log of sections,
+    // whose lines not read begin as a section does: each of those is a row of no table of its lines.
+    List<(string Pattern, string? Lines)> ReadersOf(TableData t) => t.Decl.Sections.Contains("\tstart") ? []
+        : [.. Decl.Tables.Where(x => x.LinesOf == t.Decl.Name && x.Pattern != null).Select(x => (x.Pattern!, x.Lines))];
 
     static bool IsCut(string text) => text.Contains(PatternRows.CutMark, StringComparison.Ordinal);
 

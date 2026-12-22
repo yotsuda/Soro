@@ -243,7 +243,7 @@ public sealed partial class Server
         ["after"] = "the rows after a row or a time: after 再起動, after this.開始", ["before"] = "the rows before a row or a time",
         ["during"] = "the rows while a row lasts: during this, during 途絶", ["at"] = "the rows a time is in: at this.時刻",
         ["around"] = "the rows about a row: around 印 within 30s", ["within"] = "how long: within 30s", ["to"] = "until: after this to next, during A to B",
-        ["next"] = "the row of the pair that comes next: after this to next", ["gap"] = "where the rows are far apart: runs(時刻 gap 10min)",
+        ["next"] = "the row of its pair or table that comes next: after this to next", ["gap"] = "where the rows are far apart: runs(時刻 gap 10min)",
         ["usual"] = "the silence a writer is told by: gap usual", ["this"] = "the row that asks: this.月, during this", ["true"] = "true", ["false"] = "false",
     };
 

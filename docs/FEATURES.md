@@ -33,7 +33,8 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
   click it in the status line and say what the file is.
 - **Rows of JSON are read as a table**: a file whose lines each hold one object (`.jsonl`, `.ndjson`, `.log`;
   what stands before the first `{` of a line is left out, as the time and the level some logs write before each object),
-  or a `.json` file of one array of objects. Each object is a row; its keys are the columns, in the order they
+  or a `.json` file of one array of objects. (One object over several lines, as settings are, is a row for each value in
+  it: where it stands, its key and the value.) Each object is a row; its keys are the columns, in the order they
   first come (`activityInfo_name` for a key inside an object; an array as its JSON; a line with no object in a
   column `_line`). **Open as a Grid** (the file's right-click menu, or the button at the top right of a `.log`
   or `.jsonl` open as text) shows it; it is filtered, sorted, searched, copied and exported, and nothing is
@@ -265,7 +266,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Files that may not be there**: `table tray? from logs "Tray/*.log"` is of no rows where a case has no such
   file, with the columns its lines name; without the `?`, no file found is an error, said once.
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over
-  until its next begins; `during ROW` while it ran, `during ROW to next` the two together.
+  until its next begins; `during ROW` while it ran, `during ROW to next` the two together. Of a row of any other table
+  (each restart a log tells of) `to next` is until the next row of it.
 - **A claim that says less than its sentence** is told: `any(TABLE where … before this.開始 within 1min)` holds of any
   line where those lines come closer together than the minute, and a start may be meant (SR282), written in the
   check or as a column the check names. So is one condition written out twice anywhere in the book, a page, a
