@@ -9,31 +9,41 @@ namespace Soro;
 // its value, where the table is shown. The lines are of the table's shape: a change of them reads the table again.
 public sealed partial class Workbook
 {
-    // Of each column a table leaves cells out of: which rows (null while they are being found).
-    readonly ConcurrentDictionary<Column, bool[]?> _excluded = new();
+    // Of each column a table leaves cells out of: which rows, with what was read to tell (null: it leaves none out).
+    readonly ConcurrentDictionary<Column, Calc?> _excluded = new();
 
     /// <summary>Whether this cell of the file is left out by an `exclude` of its table.</summary>
     internal bool IsExcluded(TableData t, int row, Column c) =>
-        c.Kind == ColumnKind.Data && t.Decl.Excludes.Count > 0 && ExcludedRows(t, c) is { } left && row < left.Length && left[row];
+        c.Kind == ColumnKind.Data && t.Decl.Excludes.Count > 0 && LeftOut(t, row, c);
 
-    // The same, as a cell is read: what decides it (the columns its conditions read) is read too, so that what reads the
-    // cell is worked out again when those change, as when the cell does.
-    bool LeftOut(TableData t, int row, Column c)
+    // The same, as a cell is read: what decides it (the whole of the columns its conditions read, and the values of the
+    // book) is read too, so that what reads the cell is worked out again when those change, as when the cell does. (The
+    // columns alone were noted: `exclude v where n > limit`, and a sum of v stayed what it was when `value limit` was
+    // changed. DESIGN.md §11.374.)
+    bool LeftOut(TableData t, int row, Column c) => ExcludedRows(t, c) is { } left && row < left.Length && left[row];
+
+    // The lines that leave cells out of a column, as they are written; null: none.
+    static string? LeavesOut(TableData t, Column c) => t.Decl.Excludes.Count == 0 ? null
+        : string.Join("\u001f", t.Decl.Excludes.Where(e => e.Columns.Contains(c.Name)).Select(e => e.Condition.Text)) is { Length: > 0 } said ? said : null;
+
+    // What was read to tell which cells of a column are left out is what its cells are made of too: noted to its unit once
+    // they are worked out, so that the next version takes them only where the same are left out.
+    void ReadToLeaveOut(Column c, Calc unit)
     {
-        if (ExcludedRows(t, c) is not { } left) return false;
-        // (The whole of each: a condition may read other rows, `長さ = max(長さ)`.)
-        foreach (var read in _decidedBy.GetOrAdd(c, _ => [.. t.Decl.Excludes.Where(e => e.Columns.Contains(c.Name)).SelectMany(e => Names(e.Condition.Root)).Distinct().Select(t.Find).OfType<Column>()]))
-            Note(t, read);
-        return row < left.Length && left[row];
+        if (!_excluded.TryGetValue(c, out var told) || told == null) return;
+        foreach (var read in told.Reads.Keys) unit.Read(read, false);
+        if (told.Loose) unit.Loose = true;
     }
-
-    readonly ConcurrentDictionary<Column, Column[]> _decidedBy = new();
 
     readonly object _excluding = new();
 
     bool[]? ExcludedRows(TableData t, Column c)
     {
-        if (_excluded.TryGetValue(c, out var known)) return known;
+        if (_excluded.TryGetValue(c, out var known))
+        {
+            if (known != null) Recall(known);
+            return (bool[]?)known?.Made;
+        }
         var of = t.Decl.Excludes.Where(e => e.Columns.Contains(c.Name)).ToList();
         if (of.Count == 0) { _excluded.TryAdd(c, null); return null; }
         // Found once, whole, by one thread: the condition is asked of every row, which a calculation of rows side by
@@ -42,26 +52,31 @@ public sealed partial class Workbook
         Alone($"finding the cells '{t.Name}' leaves out of '{c.Name}'");
         lock (_excluding)
         {
-            if (_excluded.TryGetValue(c, out known)) return known;
-            var left = new bool[t.RowCount];
-            foreach (var e in of.Where(e => ExcludeWrong(t, e) == null))
-            {
-                // (A row the condition cannot be told for is not left out, and is said: an `exclude` that fails on its
-                // rows left nothing out without a word, or with "no row is so". An empty cell that leaves it unsaid
-                // is a row that is not so, as for a `where`.)
-                (int First, int Count, string Why) untold = (-1, 0, "");
-                for (int r = 0; r < left.Length; r++)
-                {
-                    if (left[r]) continue;
-                    var v = Chooses(Eval(e.Condition.Root, new Ctx(t, r, null, e.Condition, null)));
-                    if (v is BoolValue b) { left[r] = b.B; continue; }
-                    if (untold.Count++ == 0) (untold.First, untold.Why) = (r, v is ErrorValue failed ? failed.Message : $"it is {Kind(v)}, and a condition is true or false");
-                }
-                if (untold.Count > 0) _excludeUntold.TryAdd(e, untold);
-            }
-            _excluded[c] = left;
-            return left;
+            if (!_excluded.TryGetValue(c, out known)) _excluded[c] = known = Remember(() => RowsLeftOut(t, of));
+            else if (known != null) Recall(known);
+            return (bool[]?)known?.Made;
         }
+    }
+
+    bool[] RowsLeftOut(TableData t, List<ExcludeDecl> of)
+    {
+        var left = new bool[t.RowCount];
+        foreach (var e in of.Where(e => ExcludeWrong(t, e) == null))
+        {
+            // (A row the condition cannot be told for is not left out, and is said: an `exclude` that fails on its
+            // rows left nothing out without a word, or with "no row is so". An empty cell that leaves it unsaid
+            // is a row that is not so, as for a `where`.)
+            (int First, int Count, string Why) untold = (-1, 0, "");
+            for (int r = 0; r < left.Length; r++)
+            {
+                if (left[r]) continue;
+                var v = Chooses(Eval(e.Condition.Root, new Ctx(t, r, null, e.Condition, null)));
+                if (v is BoolValue b) { left[r] = b.B; continue; }
+                if (untold.Count++ == 0) (untold.First, untold.Why) = (r, v is ErrorValue failed ? failed.Message : $"it is {Kind(v)}, and a condition is true or false");
+            }
+            if (untold.Count > 0) _excludeUntold.TryAdd(e, untold);
+        }
+        return left;
     }
 
     // Of an `exclude` whose condition could not be told for some rows: the first of them, how many, and why.

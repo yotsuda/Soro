@@ -1341,10 +1341,13 @@ public sealed partial class Workbook
     // (Of the type, the zone a time counted from 1970 or written with its zone is told by, which the margin may say: its
     // name alone, `datetime`, is the same when `zone` changes. A database's times stayed UTC after `zone local` was
     // added at the margin. DESIGN.md §11.329.)
+    // (Of a column that an `exclude` leaves cells out of, the lines that say so: its cells there are none, and what read
+    // them read them. A line written, and `v * 2` of the version before was taken with v as it had been.
+    // DESIGN.md §11.374.)
     static Green GreenOf(TableData t, Column c) => new(
         c.Kind, c.Decl, c.Decl?.Formula, c.Type.Kind, c.Type.ToString(), c.Type.Unix, c.Type.Written, c.CellIndex,
         c.Raw is FieldColumn field ? field.Field : -1, IsAside(t, c), c.Into?.ToString(),
-        c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select((p, i) => (object?)$"{p.Table.Key}.{p.Column.Name}{(c.Shifts is { } s && s[i] != TimeSpan.Zero ? " " + s[i] : "")}")]));
+        c.Kind == ColumnKind.Data ? LeavesOut(t, c) : null, c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select((p, i) => (object?)$"{p.Table.Key}.{p.Column.Name}{(c.Shifts is { } s && s[i] != TimeSpan.Zero ? " " + s[i] : "")}")]));
 
     // The unit of the cells of a column: the one before, when it can be taken whole (its cells are put in); else one
     // made now, row by row as its cells are asked for, that takes the cells before of the chunks of its files that stayed
@@ -1487,7 +1490,10 @@ public sealed partial class Workbook
             if (t.Rows != null)
                 foreach (var c in t.Columns)
                     if (c.Calc is { Done: false, Made: null } unit && !ReferenceEquals(unit, Settling) && !IsAside(t, c) && c.Cells is { } cells)
+                    {
+                        ReadToLeaveOut(c, unit);
                         unit.Made = new Cells(cells, cells.Failed(), t.Rows);
+                    }
     }
 
     // After the book is calculated: every column made now holds its cells, and which of them failed.
@@ -1496,6 +1502,7 @@ public sealed partial class Workbook
         if (c.Calc is not { Done: false } unit || ReferenceEquals(unit, Settling)) return;
         unit.Done = true;
         if (IsAside(t, c)) return;
+        ReadToLeaveOut(c, unit);
         // (Of a block taken from the version before, the rows that failed there are kept with it.)
         unit.Made = new Cells(c.Cells, c.Cells.Failed(), t.Rows!);
     }

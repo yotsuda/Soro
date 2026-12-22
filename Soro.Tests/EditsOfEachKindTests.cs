@@ -1083,4 +1083,65 @@ public class EditsOfEachKindTests
             .Book("  - 2027-01-01, 元日\n", "  - 2027-01-01, 元日\n  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n")
             .Book("2026-12-31", "2026-12-91")
             .Book("  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n", "  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n  col f_2 = cumsum(日付)\n");
+
+    // (A cell of the file that is no number, left out: the column took its cells from the version before, where it was
+    // read, and its error was said still. Random edits, number 1150; DESIGN.md §11.374.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cell_that_cannot_be_read_and_is_then_left_out_is_said_no_more(string how) =>
+        new Edited(how, """
+            table 点 from points.csv
+              key id
+              col v : int
+              col 倍 = (v ?? 0) * 2
+
+            value 計 = sum(点.v)
+            """, ("points.csv", "id,v,班\na,1,x\nb,n9,y\nc,3,y\n"))
+            .Says("SR320")
+            .Book("  col v : int\n", "  col v : int\n  exclude v where 班 = \"y\" \"no number\"\n").SaysNo("SR320").Is("点", 1, "倍", "0")
+            .Book("  exclude v where 班 = \"y\" \"no number\"\n", "").Says("SR320");
+
+    // (Which cells are left out is told by a value of the book, which changes and nothing else does.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_cells_left_out_by_a_value_that_changes(string how) =>
+        new Edited(how, """
+            value 上限 = 9
+
+            table 点 from points.csv
+              key id
+              col v : int
+              exclude v where n > 上限 "too many"
+              col 倍 = (v ?? 0) * 2
+              col 計 = countn(v)
+
+            table 写し from 点
+              where v is not empty
+
+            value 和 = sum(点.v)
+            """, ("points.csv", "id,v,n\na,1,1\nb,n9,5\nc,3,3\nd,4,2\n"))
+            .Says("SR320")
+            .Book("value 上限 = 9", "value 上限 = 4").SaysNo("SR320").Is("点", 1, "倍", "0")
+            .Book("value 上限 = 4", "value 上限 = 2").Is("点", 2, "倍", "0")
+            .Book("value 上限 = 2", "value 上限 = 9").Says("SR320").Is("点", 2, "倍", "6")
+            // (Left out at first, and not any more: the cells never read before are read, and what is wrong with them said.)
+            .Book("value 上限 = 9", "value 上限 = 0").SaysNo("SR320")
+            .Book("value 上限 = 0", "value 上限 = 8").Says("SR320").Is("点", 2, "倍", "6")
+            .File("points.csv", "c,3,3", "c,3,30").Is("点", 2, "倍", "0");
+
+    // (A column of a pair named as the key of what it is made from: the key's column is not among the pair's, and the
+    // pair's key was a column that is not there, which every book of it fell over. Random edits, number 1152; DESIGN.md §11.374.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_column_of_a_pair_named_as_the_key_of_its_source(string how) =>
+        new Edited(how, """
+            table items from items.csv
+              key 長さ
+              col at : datetime
+
+            pair 沈黙 from items
+              time at
+              gap 前 to 後 over 2h
+              col 幅 = 後 - 前
+            """, ("items.csv", "長さ,at\n1,2027-01-01 10:00\n2,2027-01-01 11:00\n3,2027-01-01 18:00\n"))
+            .Book("col 幅 =", "col 長さ =").Clean().Is("沈黙", 0, "長さ", "7:00:00")
+            .File("items.csv", "18:00", "19:00")
+            .Book("  gap 前 to 後 over 2h\n", "  start 前 = 長さ = 1\n  end 後 = 長さ = 3\n").Clean();
 }

@@ -92,19 +92,31 @@ public class RandomEditTests
 
     // ---- a run ----
 
+    // The seed of a step: the two numbers stirred together, so that each step draws as if by itself. (Made by
+    // `run * 7919 + step * 104729`, near seeds drew near numbers, and some edits were drawn by none of thousands of runs:
+    // of 1,872 no `workday`, no `test`, no `holidays`. DESIGN.md §11.374.)
+    static int Seed(int run, int step)
+    {
+        ulong x = ((ulong)(uint)run << 32 | (uint)step) + 0x9E3779B97F4A7C15;
+        x = (x ^ x >> 30) * 0xBF58476D1CE4E5B9;
+        x = (x ^ x >> 27) * 0x94D049BB133111EB;
+        return (int)((x ^ x >> 31) >> 33);
+    }
+
     /// <summary>What went wrong in a run of these steps, with what was done, and at which of them (-1: before any); null when nothing did.</summary>
     static (string Said, int At)? Run(string sample, string how, int run, IReadOnlyList<int> steps)
     {
         var desk = new Desk(sample, how);
         var log = new List<string>();
         string Failed(string what) => what + "\n--- done ---\n" + string.Join("\n", log) + "\n--- the book ---\n" + desk.Book
+            + string.Concat(desk.UsedBooks().Select(f => $"\n--- {Path.GetFileName(f)}, used ---\n{File.ReadAllText(f)}"))
             + string.Concat(desk.Files.Where(f => f.Value.Length < 3000).Select(f => $"\n--- {Path.GetFileName(f.Key)} ---\n{f.Value}"));
 
         if (desk.Compare(0, twice: true) is { } first) return (Failed("as it is: " + first), -1);
         for (int i = 0; i < steps.Count; i++)
         {
             int step = steps[i];
-            var rng = new Random(run * 7919 + step * 104729 + 17);
+            var rng = new Random(Seed(run, step));
             string what;
             try { what = desk.Change(rng); }
             catch (Exception e) when (e is not Xunit.Sdk.XunitException) { return (Failed($"step {step}: the edit itself failed: {e}"), i); }
@@ -266,11 +278,15 @@ public class RandomEditTests
         (Workbook? Book, string? Threw, string Dir) Elsewhere()
         {
             var dir = TestDirs.New();
+            // (A file open in an editor is written as it stands there, as if saved, so that the disk and the editor are held
+            // against each other. But where the book reads files as text, `format` and the like, it reads the disk's, saved
+            // or not: then as here, the disk's on the disk and the editor's in the editor.)
+            var open = Regex.IsMatch(Book, @"^\s+(format|pattern|lines|widths) ", RegexOptions.Multiline) ? _trees.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
             foreach (var (file, text) in Files)
             {
                 var target = Path.Combine(dir, Path.GetRelativePath(Dir, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllText(target, text, Bytes(file));
+                File.WriteAllText(target, open.Contains(file) ? File.ReadAllText(file, Bytes(file)) : text, Bytes(file));
             }
             // (The books beside it, which it may use: `use "reading.soro"`, DESIGN.md §11.232. They are not edited.)
             foreach (var used in Directory.GetFiles(Dir, "*.soro", SearchOption.AllDirectories).Where(f => !string.Equals(f, BookPath, StringComparison.OrdinalIgnoreCase)))
@@ -279,7 +295,7 @@ public class RandomEditTests
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(used, target, overwrite: true);
             }
-            var (book, threw) = Try(() => new Workbook(Book, dir, Sources()));
+            var (book, threw) = Try(() => new Workbook(Book, dir, Sources(path => Path.GetFullPath(Path.Combine(Dir, Path.GetRelativePath(dir, path))) is var mine && open.Contains(mine) ? CsvTree.Read(Files[mine]) : null)));
             return (book, threw, dir);
         }
 
@@ -309,6 +325,9 @@ public class RandomEditTests
         {
             var mine = kept ?? Try(() => _last = new Workbook(Book, Dir, _sources, default, _last));
             var fresh = Timed("anew", Fresh);
+            // (A book that cannot be made is not a book that is the same: one that fell over however it was opened was seen
+            // as "the same" each time, by what it threw. Random edits, number 1152; DESIGN.md §11.374.)
+            if (fresh.Threw != null) return $"opened anew, it {fresh.Threw}";
             string a = Timed("anew seen", () => Seen(fresh, probe, Dir));
             string b = Timed("kept seen", () => Seen(mine, probe, Dir));
             // (Two that part where a large table is seen by its hashes are seen again written out, to say where.)
@@ -723,6 +742,11 @@ public class RandomEditTests
             // (The tables of the book as it was last calculated, with the names of their columns: what the new lines speak of.)
             var tables = wb?.Tables.Where(t => t.Columns.Count > 0 && Regex.IsMatch(t.Name, @"^[\p{L}_][\p{L}\p{N}_]*$")).ToList() ?? [];
             string Name(string of) => of + "_" + ++_made;
+            // (A column of numbers, one of days or times, where the table has one: what is asked of either says nothing of others.)
+            string Kept(TableData t, params TypeKind[] kinds) => t.Columns.Where(x => kinds.Contains(x.Type.Kind)).ToList() is { Count: > 0 } of ? of[rng.Next(of.Count)].Name : Col(t);
+            string Number(TableData t) => Kept(t, TypeKind.Int, TypeKind.Number, TypeKind.Unit, TypeKind.Percent);
+            string Day(TableData t) => Kept(t, TypeKind.Date, TypeKind.DateTime);
+            string Of(TableData t, string column) => t.RowCount > 0 && t.Find(column) is { } found ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), found)) : "1";
             string Col(TableData t) => t.Columns.Count == 0 ? "nothing" : t.Columns[rng.Next(t.Columns.Count)].Name;
 
             for (int tries = 0; ; tries++)
@@ -805,7 +829,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 29) switch
+                    string line = rng.Next(pivot ? 6 : 36) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
@@ -843,6 +867,12 @@ public class RandomEditTests
                         // (An aggregate in the order of a formula of its rows, DESIGN.md §11.342.)
                         27 => $"  col {Name("f")} = cumsum(1 sort text({c}))",
                         28 => $"  col {Name("f")} = largest({u.Name}, len(text({d}))).{d}",
+                        29 => $"  exclude {c} where {c2} = {(t.RowCount > 0 && t.Find(c2) is { } other ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), other)) : "1")} \"left out\"",
+                        30 => $"  col {Name("f")} = rank({(rng.Next(2) == 0 ? $"by {c} " : "")}sort {Number(t)}{(rng.Next(2) == 0 ? " desc" : "")})",
+                        31 => $"  col {Name("f")} = avg({Number(t)} {(rng.Next(2) == 0 ? $"by {c} " : "")}sort {c2} last {1 + rng.Next(4)})",
+                        32 => $"  col {Name("f")} = {(rng.Next(2) == 0 ? $"workday({Day(t)}, {rng.Next(12) - 3})" : $"workdays({Day(t)}, {Day(t)})")}",
+                        33 => $"  col {Name("f")} = runs({Day(t)} gap {(rng.Next(3) == 0 ? "usual" : "1h")}{(rng.Next(2) == 0 ? $" by {c}" : "")})",
+                        34 => $"  col {Name("f")} = count({u.Name} where {d} is not empty during this.{Day(t)} to this.{Day(t)})",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
@@ -851,7 +881,41 @@ public class RandomEditTests
                 }
                 // The first line of a table of several sources, the lines under it as they were: its sources the other way
                 // round, their names changed about, one less, one more. (None in the book yet: such a table is written.)
-                int more = rng.Next(17);
+                int more = rng.Next(30);
+                // The days off that working days are counted by, said at the margin, changed and taken out.
+                if (more == 17)
+                {
+                    int said = lines.FindIndex(l => Regex.IsMatch(l, "^(holidays|weekend) "));
+                    if (said >= 0 && rng.Next(3) == 0) { what = $"line {said + 1} taken out: {lines[said]}"; lines.RemoveAt(said); return Joined(); }
+                    string off = rng.Next(2) == 0 ? $"holidays {t.Name}" : new[] { "weekend Fri, Sat", "weekend Sun", "weekend Sat, Sun" }[rng.Next(3)];
+                    said = lines.FindIndex(l => l.StartsWith(off.Split(' ')[0] + " ", StringComparison.Ordinal));
+                    if (said >= 0) { what = $"line {said + 1}: {lines[said]} now {off}"; lines[said] = off; return Joined(); }
+                    what = "at the end: " + off;
+                    return text.TrimEnd('\n') + "\n\n" + off + "\n";
+                }
+                // A book this one uses, edited on the disk; where it uses none, a table of this one moved to a book beside
+                // it, and used from there.
+                if (more is 18 or 19)
+                {
+                    if (UsedBooks().ToList() is { Count: > 0 } books && rng.Next(4) != 0)
+                    {
+                        string file = books[rng.Next(books.Count)];
+                        string now = UsedEdit(File.ReadAllText(file), _usedAtFirst.TryGetValue(file, out var first) ? first : _usedAtFirst[file] = File.ReadAllText(file), rng, out string did);
+                        WriteBook(file, now);
+                        what = $"{Path.GetFileName(file)}, used: {did}";
+                        return Book;
+                    }
+                    int head = lines.FindIndex(l => Regex.IsMatch(l, $@"^(table|pivot|pair|compare) {Regex.Escape(t.Name)}(\s|$)"));
+                    if (head < 0) continue;
+                    int end = head + 1;
+                    while (end < lines.Count && lines[end].Length > 0 && char.IsWhiteSpace(lines[end][0])) end++;
+                    string beside = Name("used") + ".soro";
+                    WriteBook(Path.Combine(Dir, beside), string.Join("\n", lines.GetRange(head, end - head)) + "\n");
+                    lines.RemoveRange(head, end - head);
+                    lines.Insert(head, $"use \"{beside}\"");
+                    what = $"{t.Name} moved to {beside}, and used from there";
+                    return Joined();
+                }
                 if (more == 13)
                 {
                     var heads = Enumerable.Range(0, lines.Count).Where(i => Regex.IsMatch(lines[i], @"^table \S+ from \S+ as \S+(, \S+ as \S+)+$")).ToList();
@@ -900,11 +964,83 @@ public class RandomEditTests
                     14 => Name("t") is var kept && Name("s") is var subset
                         ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\nvalue {Name("v")} = count({subset} where {c2} is not empty)"
                         : "",
+                    // (Two tables held against each other: by a column both have, when there is one.)
+                    20 => t.Columns.Select(x => x.Name).Where(x => u.Find(x) != null).ToList() is { Count: > 0 } both && both[rng.Next(both.Count)] is var on
+                        ? $"compare {Name("m")} from {t.Name} with {u.Name} on {on}{(rng.Next(2) == 0 ? $"\n  except {both[rng.Next(both.Count)]}" : "")}{(rng.Next(3) == 0 ? "\n  where state != \"same\"" : "")}"
+                        : $"compare {Name("m")} from {t.Name} with {u.Name} on {c} = {d}\n  same {c2} = {Col(u)}",
+                    21 => Name("j") is var pair
+                        ? $"pair {pair} from {t.Name}\n{(rng.Next(3) != 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  start 始 = {c2} {(rng.Next(2) == 0 ? "is not empty" : $"= {Of(t, c2)}")}\n  end 終 = {(rng.Next(2) == 0 ? "next" : $"{c2} = {Of(t, c2)}")}\n  col 長さ = 終 - 始\n  col 間 = count({t.Name} during this)\n\nvalue {Name("v")} = count({pair} where 終 is empty)"
+                        : "",
+                    22 => $"pair {Name("j")} from {t.Name}\n{(rng.Next(2) == 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  gap 前 to 後 over {(rng.Next(2) == 0 ? "usual" : "2h")}\n  col 長さ = 後 - 前",
+                    23 => Name("l") is var line && Number(t) is var y
+                        ? $"fit {line} from {t.Name}\n  y {y}\n  x {Number(t)}{rng.Next(4) switch { 0 => "\n  through origin", 1 => $"\n  where {c} is not empty", _ => "" }}\n\nvalue {Name("v")} = {line}.slope\nvalue {Name("v")} = {line}.n + {line}.skipped\n\nabout\n  {{{{ {line} }}}}\n\ntable {Name("t")} from {t.Name}\n  col 残り = {y} - {line}.at({Number(t)})"
+                        : "",
+                    24 => Name("l") is var lineOf
+                        ? $"fit {lineOf} from {t.Name}\n  y {Number(t)}\n  x {Number(t)}\n  by {c}\n\ntable {Name("t")} from {t.Name}\n  col 傾き = {lineOf}[{c}].slope"
+                        : "",
+                    25 => Given(lines, rng) is var (value, written, other) && Name("s") is var scenario
+                        ? $"scenario {scenario}\n  given {value} = {other}{(rng.Next(3) == 0 ? "" : $"\n\nabout\n  {{{{ {value} in {scenario} }}}}, {{{{ {value} }}}}")}\n\ntest {Name("w")}\n  given {value} = {other}\n  expect {value} = {written}"
+                        : $"value {Name("v")} = {1 + rng.Next(9)}",
+                    26 => rng.Next(2) == 0
+                        ? $"scenario {Name("s")}\n  given {t.Name} show {c}, {c2}\n    - 1, 2\n    - 2027-03-01, abc"
+                        : $"test {Name("w")}\n  given {t.Name} show {c}\n    - 1\n    - 2\n  expect count({t.Name}.{c}) = 2",
+                    27 => Given(lines, rng) is var (vary, _, bound)
+                        ? $"solve {Name("z")}\n  vary {vary}\n  {(rng.Next(2) == 0 ? "maximize" : "minimize")} {vary} * 2\n  subject to {vary} <= {bound}\n  subject to {vary} >= count({t.Name}.{c})"
+                        : $"value {Name("v")} = {1 + rng.Next(9)}",
+                    // (The slots none is in, a row each.)
+                    28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",
                     _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at {place}" : $"check count({t.Name}.{c}) > 0",
                 };
                 what = "a block more: " + block.Replace("\n", " ⏎ ");
                 return rng.Next(4) == 0 ? block + "\n\n" + text : text.TrimEnd('\n') + "\n\n" + block + "\n";
             }
+        }
+
+        // ---- the books this one uses ----
+
+        readonly Dictionary<string, string> _usedAtFirst = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The books the book says it uses, by their path, that are there.</summary>
+        public IEnumerable<string> UsedBooks() =>
+            Regex.Matches(Book, "^use \"([^\"]+)\"", RegexOptions.Multiline).Select(m => At(m.Groups[1].Value)).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+
+        // (Always on the disk, as another program writes it: this book is the one that is edited.)
+        void WriteBook(string file, string text)
+        {
+            File.WriteAllText(file, text);
+            File.SetLastWriteTimeUtc(file, _written = _written.AddSeconds(1));
+        }
+
+        static string UsedEdit(string text, string atFirst, Random rng, out string what)
+        {
+            var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+            int line = rng.Next(lines.Count);
+            switch (rng.Next(6))
+            {
+                case 0: what = "as it was at first"; return atFirst;
+                case 1: what = $"line {line + 1} taken out: {lines[line]}"; lines.RemoveAt(line); break;
+                case 2: what = $"line {line + 1} twice: {lines[line]}"; lines.Insert(line, lines[line]); break;
+                case 3: what = "a comment at the top"; lines.Insert(0, "// probe"); break;
+                case 4: what = "a value more at the top"; lines.InsertRange(0, [$"value more_{rng.Next(100)} = {rng.Next(9)}", ""]); break;
+                default:
+                    var digits = Enumerable.Range(0, lines[line].Length).Where(i => char.IsAsciiDigit(lines[line][i])).ToList();
+                    if (digits.Count == 0) goto case 1;
+                    int at = digits[rng.Next(digits.Count)];
+                    what = $"line {line + 1}: a digit changed in: {lines[line]}";
+                    lines[line] = lines[line][..at] + (char)('0' + (lines[line][at] - '0' + 1 + rng.Next(8)) % 10) + lines[line][(at + 1)..];
+                    break;
+            }
+            return string.Join("\n", lines);
+        }
+
+        // A value of the book that is a number written there: its name, the number, and another with one digit changed.
+        static (string Name, string Written, string Other)? Given(List<string> lines, Random rng)
+        {
+            var written = lines.Select(l => Regex.Match(l, @"^value ([\p{L}_][\p{L}\p{N}_]*) = ([0-9][^\s/]*)$")).Where(m => m.Success).ToList();
+            if (written.Count == 0) return null;
+            var one = written[rng.Next(written.Count)];
+            string number = one.Groups[2].Value;
+            return (one.Groups[1].Value, number, (char)('1' + (number[0] - '0' + rng.Next(8)) % 9) + number[1..]);
         }
 
         // The table a pivot is made from, when it can be told.

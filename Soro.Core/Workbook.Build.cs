@@ -1119,7 +1119,10 @@ public sealed partial class Workbook
         // the two, without a name: what `where` and `sort` are said of, and what this table shows the columns of.
         if (t.Decl.Joins.Count > 0) t.Source = source = Join(t, source);
         Choose(t, source);
-        if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+        // (Keyed as its source is, by the columns of its key. A pair with a column of its own by the name of one, `col 長さ =
+        // 後 - 前` of rows keyed by 長さ, has the row's only as 前.長さ, and no key: it was keyed by a column that is not
+        // there, and the book fell over. DESIGN.md §11.374.)
+        if (t.Decl.Keys.Count == 0 && source.Keys.Select(k => t.Find(k.Name)).ToList() is var keys && !keys.Contains(null)) t.Keys.AddRange(keys!);
     }
 
     // The rows of a table made from another: the same as the source's (or those `where` keeps, in the order `sort` gives,
