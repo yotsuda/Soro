@@ -3500,11 +3500,26 @@
         bringIntoView(next.r1, next.c1);
     }
 
-    view.addEventListener('keydown', e => {
+    view.addEventListener('keydown', gridKey);
+    // The keys are the grid's too when nothing on the page has them: VS Code, bringing the grid to the front (a tab gone to,
+    // Ctrl+PageDown with one tab), gives them to the page and not to the grid, and no key moved the cell until it was
+    // pressed. (Not from under a menu or a dialog; and text marked with the mouse is copied, or marked further, as text.)
+    // DESIGN.md §11.387.
+    document.body.addEventListener('keydown', e => {
+        if (e.target !== document.body || e.defaultPrevented) return;
+        if (document.querySelector('#menu:not([hidden]), #context:not([hidden]), #dialog:not([hidden]), #tabsMenu:not([hidden]), #files:not([hidden])')) return;
+        if ((e.shiftKey || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') && !window.getSelection().isCollapsed) return;
+        view.focus();
+        if (document.activeElement === view) gridKey(e);       // (else no grid is shown: a chart, a page)
+    });
+
+    function gridKey(e) {
         // (A key held down moves the cell as fast as it repeats: there the frame jumps, as gliding it would lag behind.)
         glideOff = e.repeat;
         const command = e.ctrlKey || e.metaKey;
         const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        // Ctrl+PageUp and Ctrl+PageDown go to the editor beside, in VS Code, which hears them as well: not a page of rows too.
+        if (command && (key === 'PageUp' || key === 'PageDown')) return;
         if (detailAt && !command && !e.altKey && !e.shiftKey && detailKey(e)) { e.preventDefault(); return; }
         if (!selection) {
             if (command && key === 'a') { select(0, 0, rows - 1, columns - 1); e.preventDefault(); return; }
@@ -3582,7 +3597,7 @@
             return;
         }
         e.preventDefault();
-    });
+    }
 
     // ---- showing only some rows ----
 
