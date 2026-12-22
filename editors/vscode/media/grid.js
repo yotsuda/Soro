@@ -684,6 +684,8 @@
             kinds = types = lines = formulas = [];
             totals = null;
             adding = null;
+            onlyStart = !!m.layout.reading;
+            endWaiting = null;
             counted(rows);
             rebuild();
             fresh();
@@ -693,6 +695,7 @@
             // What is shown stays until they arrive, so the grid does not flash while a cell is typed.
             // Other columns, or other names for them: the names are written anew.
             const grew = m.columns !== columns || m.header.some((name, i) => name !== header[i]);
+            const [spread, top] = [scale(), view.scrollTop * scale() / ROW];
             ({ rows, columns, header } = m);
             fileRows = m.total ?? rows;
             counted(rows);
@@ -701,7 +704,18 @@
             // Other rows are shown now (a filter): nothing of what was shown is at its place any more.
             if (m.reset) { cache.clear(); selection = null; view.scrollTop = 0; }
             stale();
-            if (grew) { layout(); if (!book) drawWhere(); } else { resize(); draw(); }
+            if (grew) { layout(); if (!book) drawWhere(); }
+            else {
+                resize();
+                // So many rows more that they are spread over the page otherwise: the rows in view stay in view.
+                if (!m.reset && scale() !== spread) view.scrollTop = scale() === 1 ? top * ROW : (Math.floor(top) + 0.5) * ROW / scale();
+                draw();
+            }
+            // (All of a large file is read, and the cell is still where Ctrl+End took it: on to the end.)
+            const w = endWaiting;
+            onlyStart = false;
+            endWaiting = null;
+            if (w && !typing && selection && selection.r1 === w.r && selection.c1 === w.c) moveTo(lastRow(), w.c, w.extend);
         } else if (m.type === 'book') {
             words = m.words || words;
             showBook(m.book);
@@ -3444,6 +3458,11 @@
         return end;
     }
     let edgeAsked = 0, edgeWaiting = null;
+    // Only the start of a large file is here, the rest still being read; and where Ctrl+End went meanwhile, the last row
+    // of the start: gone on from, to the last row of all, when all of it is read (DESIGN.md §11.382).
+    let onlyStart = false, endWaiting = null;
+    // The table's last row: not the empty row under it to type a new one into.
+    function lastRow() { return rows - 1 - (isNewRow(rows - 1) ? 1 : 0); }
     // The active cell moved to a cell (with Shift, the block grown to it from where it started).
     function moveTo(r, c, extend) {
         const next = clamp({ r0: 0, c0: 0, r1: r, c1: c });
@@ -3495,7 +3514,7 @@
         } else if (move) {
             // The keys that jump (PageDown, Ctrl+End, Ctrl+↓ where it goes to the last row) stop at the table's last row,
             // not at the empty row under it to type a new one into, over the totals (DESIGN.md §11.86). ↓ goes on to it.
-            const held = rows - 1 - (isNewRow(rows - 1) ? 1 : 0);
+            const held = lastRow();
             const jumps = key === 'PageDown' || command && (key === 'End' || key === 'ArrowDown');
             const r1 = jumps && selection.r1 <= held ? Math.min(selection.r1 + move[0], held) : selection.r1 + move[0];
             const next = clamp({ r0: 0, c0: 0, r1, c1: selection.c1 + move[1] });
@@ -3503,6 +3522,7 @@
             if (e.shiftKey) select(selection.r0, selection.c0, next.r1, next.c1);
             else select(next.r1, next.c1, next.r1, next.c1);
             bringIntoView(next.r1, next.c1);
+            if (onlyStart && jumps && command) endWaiting = { r: next.r1, c: next.c1, extend: e.shiftKey };
         } else if (command && key === 'a') {
             select(0, 0, rows - 1, columns - 1);
         } else if (command && (key === 'c' || key === 'x')) {

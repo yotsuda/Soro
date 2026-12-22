@@ -31,7 +31,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   cell is typed too; and in a pivot laid out as an outline the next marked row is the one gone to.
 - `[editor]` **Ctrl+↓ goes to the end of a large CSV file at once** (DESIGN §11.382): down sixteen million rows it took eight
   seconds, with the grid answering nothing meanwhile; now under half a second. Pressed while the file is still being read,
-  it goes to the last row once all of it is, not to the last of the rows shown first.
+  it goes to the last row once all of it is, not to the last of the rows shown first; so does Ctrl+End. And the rows in
+  view stay in view when all of the file is read.
 - `[files]` A CSV file that is saved keeps who may read it (it took what its folder gives). On Linux `Data.csv` and
   `data.csv` are two files to the editor and to `soro_editRows` too.
 - `[mcp]` A client whose roots are no folders of this machine (`vscode-vfs:`) gets no file written; the pictures of an
