@@ -1715,25 +1715,27 @@ public sealed partial class Workbook
     (TableData Part, int Row)? FromPart(Ctx ctx, string alias)
     {
         for (var c = ctx; c != null; c = c.Outer)
-            if (HasPart(c.Table, alias) && PartOf(c.Table!, c.Row, alias) is { } found) return found;
+            if (c.Row >= 0 && HasPart(c.Table, alias) && PartOf(c.Table!, c.Row, alias) is { } found) return found;
         return null;
     }
 
     // The source of that name of the table of several sources a table's row is of (followed up through the tables made
-    // from it), and the row there (-1: the row is of another source). Null: the table is of no such table.
+    // from it), and the row there (-1: the row is of another source, or of none: one a `full join` added of the table
+    // joined, which has no row in the table it is made from. DESIGN.md §11.379). Null: the table is of no such table.
     (TableData Part, int Row)? PartOf(TableData t, int row, string alias)
     {
-        while (row >= 0 && row < t.RowCount)
+        if (row >= t.RowCount) return null;
+        for (int depth = 0; depth < 64; depth++)
         {
             foreach (var col in t.Columns)
             {
                 if (col.Joined == null) continue;
                 foreach (var part in col.Joined)
-                    if (part.Table?.PartAlias == alias) { Note(t.Rows); return (part.Table, part.Rows[row]); }
+                    if (part.Table?.PartAlias == alias) { Note(t.Rows); return (part.Table, row < 0 ? -1 : part.Rows[row]); }
                 break;
             }
             if (t.Source is not { } from) break;
-            (t, row) = (from, t.SourceRow(row));
+            (t, row) = (from, row < 0 ? -1 : t.SourceRow(row));
         }
         return null;
     }

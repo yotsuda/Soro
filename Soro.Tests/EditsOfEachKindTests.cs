@@ -1178,4 +1178,29 @@ public class EditsOfEachKindTests
             .Book("places 率 2", "places 率 4")
             .Book("  sig v 2\n", "")
             .Book("places 率 4\n", "");
+
+    // (The column of a source of the table a `full join` is made from, of a row that came of the table joined alone: it
+    // has no row there, and is empty. The aggregate made the book fall over, and the row said the source was not known.
+    // Random edits, number 1350; DESIGN.md §11.379.)
+    [Theory, MemberData(nameof(Hows))]
+    public void Of_a_row_a_full_join_added_the_column_of_a_source_is_empty(string how) =>
+        new Edited(how, """
+            table 全体 from a.csv as 甲, b.csv as 乙
+              col 番
+                of 甲 = k
+                of 乙 = k
+
+            table 突合 from 全体
+              full join 相手 on 番 = 相手番
+              col 品 = 甲.m
+
+            table 相手 from c.csv
+              col 相手番 from "k"
+
+            value 数 = count(突合.甲.m)
+            value 乙の数 = count(突合.乙.n)
+            """, ("a.csv", "k,m\n1,x\n2,y\n"), ("b.csv", "k,n\n3,z\n"), ("c.csv", "k,w\n1,p\n9,q\n"))
+            .Clean().Is("突合", 0, "品", "x").Is("突合", 3, "品", "")
+            .File("c.csv", "9,q", "2,q").Clean()
+            .File("a.csv", "1,x", "4,x").Clean().Is("突合", 3, "品", "");
 }

@@ -33,6 +33,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   is marked was emptied by it (it is told, and its rows stay). The row selected stays selected and in sight when ★ is
   pressed (§11.377): a marked row chosen, then every row shown again, is seen with the rows round it. So it is when a
   column's filter is changed or taken away, in the preview and in the grid of a CSV file.
+- `[books]` **A column of a source, of a table with a `full join`** (DESIGN §11.379): of a table of several sources
+  (`from a as x, b as y`) joined in full, `count(T.x.col)` made the book fall over where the table joined had rows of its
+  own, and `col c = x.col` was a mistake (SR201) on those rows. They are empty there.
 - `[editor]` **What an export to Excel says** (DESIGN §11.378): the columns written as values were told a note to a column,
   273 of them of a book of a log with eleven subsets, all in one notice that hid its buttons. A note to a reason now, and
   the notice says how many there are, with `Details` to read them. `soro export` and `soro_export` say them so too.
