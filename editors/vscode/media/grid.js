@@ -3165,6 +3165,8 @@
     // with the mouse, nor to a block (Shift, a row's number, all: they are marked at once; a column's name grows its own).
     // (`from`: where it was, taken by the caller before it scrolled the grid across, which takes it out of sight.)
     function select(r0, c0, r1, c1, from = markedBox()) {
+        // (A frame still on its way stops: the line of the cell gone to was hidden until it was done, though it was far off.)
+        if (gliding) gliding.done();
         selection = clamp({ r0, c0, r1, c1 });
         detailAt = null;
         paint();
@@ -3505,9 +3507,13 @@
         const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (detailAt && !command && !e.altKey && !e.shiftKey && detailKey(e)) { e.preventDefault(); return; }
         if (!selection) {
-            if (rows > 0 && columns > 0 && (key.startsWith('Arrow') || key === 'Tab')) { select(firstVisible(), 0, firstVisible(), 0); e.preventDefault(); }
-            if (command && key === 'a') { select(0, 0, rows - 1, columns - 1); e.preventDefault(); }
-            return;
+            if (command && key === 'a') { select(0, 0, rows - 1, columns - 1); e.preventDefault(); return; }
+            const arrow = key.startsWith('Arrow'), jump = ['Home', 'End', 'PageUp', 'PageDown'].includes(key) || arrow && command;
+            if (rows === 0 || columns === 0 || !(arrow || jump || key === 'Tab')) return;
+            select(firstVisible(), 0, firstVisible(), 0);
+            // (A key that jumps goes on from there. Left to the browser, Ctrl+End scrolled to the last row and no cell
+            // had the frame. DESIGN.md §11.386.)
+            if (!jump) { e.preventDefault(); return; }
         }
 
         const page = Math.max(Math.floor(view.clientHeight / ROW) - 2, 1);

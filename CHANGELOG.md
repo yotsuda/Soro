@@ -36,6 +36,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[editor]` **A table of more than some 330,000 rows was scrolled past its end** (DESIGN §11.383): at the bottom of the scroll
   nothing was seen. And ↓ and ↑, a row at a time, could take the cell out of sight there, and the frame of the cell went a
   row too far before it stood on its cell (DESIGN §11.384).
+- `[editor]` **Ctrl+Home, Ctrl+End and the other keys that jump, with no cell selected** (a file just opened, or a filter just put on)
+  go there with the frame of the active cell; the grid was scrolled and no cell had it (DESIGN §11.386).
 - `[files]` A CSV file that is saved keeps who may read it (it took what its folder gives). On Linux `Data.csv` and
   `data.csv` are two files to the editor and to `soro_editRows` too.
 - `[mcp]` A client whose roots are no folders of this machine (`vscode-vfs:`) gets no file written; the pictures of an
