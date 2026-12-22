@@ -1244,18 +1244,20 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             return undefined;
         },
         // A table of the book filtered and sorted by hand: a way of looking at it, kept by the server; the book is not changed.
-        filter: async (filters, table) => {
-            const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/filter', { uri: of(), table, filters });
+        filter: async (filters, table, row) => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string; at?: number | null } | null>('soro/table/filter', { uri: of(), table, filters, row });
             if (!answer) return undefined;
             if (!answer.ok) {
                 self.panel.post({ type: 'filterRefused' });
                 return { message: answer.message, bad: true };
             }
             self.panel.post({ type: 'filtered', columns: filters.map(f => f.column) });
+            if (typeof answer.at === 'number') self.panel.post({ type: 'lookedAt', table, row: answer.at });
             return undefined;
         },
-        sort: async (column, descending, table, all) => {
-            await client!.sendRequest('soro/table/sort', { uri: of(), table, column, descending, all: !!all });
+        sort: async (column, descending, table, all, row) => {
+            const answer = await client!.sendRequest<{ at?: number | null } | null>('soro/table/sort', { uri: of(), table, column, descending, all: !!all, row });
+            if (typeof answer?.at === 'number') self.panel.post({ type: 'lookedAt', table, row: answer.at });
             return undefined;
         },
         // The order sorted in here made the book's own: its sort line written, as one step Undo takes back.

@@ -39,9 +39,10 @@ export interface GridHandlers {
     /** Reads the file again in an encoding and with a sign between fields that the reader says (null: found from the file). */
     readAs?(encoding: string | null, delimiter: string | null): Promise<Said | undefined>;
     /** Shows only the rows whose columns hold what is asked (none: every row). */
-    filter?(filters: ColumnFilter[], table?: string): Promise<Said | undefined>;
+    // (`row`: the selected row, as it is shown: the page is told where it is shown then, `lookedAt`. DESIGN.md §11.377.)
+    filter?(filters: ColumnFilter[], table?: string, row?: number): Promise<Said | undefined>;
     /** Shows the rows in the order of a column (null: the file's order); the file itself is not changed. */
-    sort?(column: number | null, descending: boolean, table?: string, all?: boolean): Promise<Said | undefined>;
+    sort?(column: number | null, descending: boolean, table?: string, all?: boolean, row?: number): Promise<Said | undefined>;
     /** Writes the order a table of the book is sorted in here into its sort line, first (the filters are not written). */
     sortToBook?(table?: string): Promise<Said | undefined>;
     /** What a column holds, each value with how many rows have it, for the list of the column's menu. */
@@ -140,9 +141,9 @@ type FromPage =
     | { type: 'paste'; row: number; column: number; rows: number; columns: number; table?: string }
     | { type: 'clear'; block: Block; table?: string }
     | { type: 'set'; row: number; column: number; value: string; table?: string; at?: { file: string; row: number; read: number | null } }
-    | { type: 'filter'; filters: ColumnFilter[]; table?: string }
+    | { type: 'filter'; filters: ColumnFilter[]; table?: string; row?: number }
     | { type: 'values'; id: number; column: number; table?: string }
-    | { type: 'sort'; column: number | null; descending: boolean; table?: string; all?: boolean }
+    | { type: 'sort'; column: number | null; descending: boolean; table?: string; all?: boolean; row?: number }
     | { type: 'sortToBook'; table?: string }
     | { type: 'readAs'; encoding: string | null; delimiter: string | null }
     | ({ type: 'shape'; what: string } & Record<string, unknown>)
@@ -391,8 +392,9 @@ export class GridPanel {
             case 'set': say(await this.handlers.set?.(m.row, m.column, m.value, m.table, m.at)); break;
             case 'readAs': say(await this.handlers.readAs?.(m.encoding, m.delimiter)); break;
             case 'shape': { const { type: _, what, ...more } = m; say(await this.handlers.shape?.(what, more)); break; }
-            case 'filter': say(await this.handlers.filter?.(m.filters, m.table)); break;
-            case 'sort': say(await this.handlers.sort?.(m.column, m.descending, m.table, !!m.all)); break;
+            // (The page is told that the answer came, whatever became of it: until then it does not say which row is selected.)
+            case 'filter': try { say(await this.handlers.filter?.(m.filters, m.table, m.row)); } finally { this.post({ type: 'lookedDone' }); } break;
+            case 'sort': try { say(await this.handlers.sort?.(m.column, m.descending, m.table, !!m.all, m.row)); } finally { this.post({ type: 'lookedDone' }); } break;
             case 'sortToBook': say(await this.handlers.sortToBook?.(m.table)); break;
             case 'values': this.post({ type: 'values', id: m.id, ...(await this.handlers.values?.(m.column, m.table) ?? { values: [], complete: true }) }); break;
             case 'find': say(await this.handlers.find?.(m.text, m.row, m.column, m.backward, m.regex)); break;

@@ -7,7 +7,7 @@ import { booksOf } from './pivot';
 import { openInPane, Pane } from './panes';
 
 /** What the server says after something was done to a file: whether it was, and the file's size and header now. */
-interface Answer { ok: boolean; message: string; rows: number; total: number; columns: number; header: string[]; changed: boolean }
+interface Answer { ok: boolean; message: string; rows: number; total: number; columns: number; header: string[]; changed: boolean; at?: number | null }
 
 /** Reads and writes the clipboard (the tests put a stand-in here when the system's does not work). */
 export interface Clipboard { readText(): Thenable<string>; writeText(value: string): Thenable<void> }
@@ -285,8 +285,8 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
             clear: async block => done(await this.ask<Answer | null>('clear', document, { ...block }), t('Clear')),
             set: async (row, column, value) => done(await this.ask<Answer | null>('set', document, { row, column, value }), t('Type')),
             mark: async (_row, _table, line) => line === undefined ? undefined : this.markRow(document, line),
-            filter: async filters => {
-                const answer = await this.ask<Answer | null>('filter', document, { filters });
+            filter: async (filters, _table, row) => {
+                const answer = await this.ask<Answer | null>('filter', document, { filters, row });
                 if (!answer) return undefined;
                 if (!answer.ok) {
                     // A condition that cannot be read: the rows stay as they were filtered, and the page puts its conditions back.
@@ -296,6 +296,8 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 // Other rows are shown: the page starts from the top of them, and marks the columns that are filtered now.
                 this.tell(document, answer, true);
                 for (const one of document.panels) one.post({ type: 'filtered', columns: filters.map(f => f.column) });
+                // (But the row selected in the grid that asked is gone to, when it is among them.)
+                if (typeof answer.at === 'number') panel?.post({ type: 'lookedAt', row: answer.at });
                 return filters.length === 0 ? undefined
                     : { message: t('{0} of {1} rows are shown.', answer.rows.toLocaleString(), answer.total.toLocaleString()), bad: false };
             },

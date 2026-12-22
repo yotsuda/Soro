@@ -1117,6 +1117,16 @@ public class LspTests
         Assert.Equal(3, await At(null, 1));
         Assert.Equal(0, await At(0, 0));
         Assert.Null(await At(null, 99));
+        // Filtered, the same, but a row that is not let through is not gone to another for; let go whole, the row is where
+        // it was; and put in an order, nothing is gone to.
+        async Task<int?> Asked(string what, object more) =>
+            (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/" + what, more)).TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Number ? at.GetInt32() : null;
+        object Filter(string text, int row) => new { uri, table = "m", filters = new[] { new { column = 1, text } }, row };
+        Assert.Equal(2, await Asked("filter", Filter(">1", 3)));
+        Assert.Equal(3, await Asked("filter", Filter("", 2)));
+        Assert.Null(await Asked("filter", Filter(">1", 0)));
+        Assert.Null(await Asked("sort", new { uri, table = "m", column = 1, descending = true, row = 2 }));
+        Assert.Equal(3, await Asked("sort", new { uri, table = "m", column = (int?)null, descending = false, all = true, row = 0 }));
         rpc.Dispose();
     }
 
@@ -2143,6 +2153,12 @@ public class LspTests
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/filter", new { uri, filters = new[] { new { column = 0, text = ">=4990" } } });
         Assert.Equal(9, await Edge(0, 1));                     // 4,990-4,999 are the rows 0-9 shown, then 8,000 is the row 3,010
         Assert.Equal(3010, await Edge(9, 1));
+        // The row selected (the fourth shown) is said where it is shown when every row is; and not, when it is let out.
+        async Task<int?> At(string text, int row) =>
+            (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/filter", new { uri, filters = text == "" ? [] : new[] { new { column = 0, text } }, row })).TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Number ? at.GetInt32() : null;
+        int all = (await At("", 3))!.Value;
+        Assert.Equal(3, await At(">=4990", all));
+        Assert.Null(await At("<10", 3));
         rpc.Dispose();
 
         // A table of the book, as it is shown: sorted in the preview, its cells in that order.

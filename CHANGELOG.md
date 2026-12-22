@@ -31,7 +31,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[editor]` **★ Marks in the preview** (DESIGN §11.376): the marked rows alone stayed those of the marks before when a mark
   was written, changed or taken away; in a pivot laid out as an outline ★ changed nothing; and a table none of whose rows
   is marked was emptied by it (it is told, and its rows stay). The row selected stays selected and in sight when ★ is
-  pressed (§11.377): a marked row chosen, then every row shown again, is seen with the rows round it.
+  pressed (§11.377): a marked row chosen, then every row shown again, is seen with the rows round it. So it is when a
+  column's filter is changed or taken away, in the preview and in the grid of a CSV file.
 - `[book]` **`after this` of a table of several files** (DESIGN §11.363): of a table that reads several files and puts
   their rows in the order of their times, `after this` and `before this` read the time of another row (the row was named
   by its place in the order of the files): `any(logs where … after this within 5s by 元)` held of 4 rows of 244. `this`

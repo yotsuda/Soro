@@ -172,14 +172,14 @@ public sealed partial class Server
     }
 
     // What a change came to, and the size and the header the file has after it.
-    static object Changed(CsvStore store, bool ok, string message)
+    static object Changed(CsvStore store, bool ok, string message, int? at = null)
     {
         var head = store.Rows(0, 0).Sheet.Header;
         return new
         {
             ok, message, rows = store.ShownCount, total = store.RowCount, columns = store.ColumnCount,
             header = head.Concat(Enumerable.Repeat("", store.ColumnCount)).Take(store.ColumnCount).ToArray(),
-            changed = store.IsChanged,
+            changed = store.IsChanged, at,
         };
     }
 
@@ -283,9 +283,11 @@ public sealed partial class Server
     {
         try
         {
+            // (`row`: the row selected, as it was shown. `at`: where it is shown now, null when it is not. DESIGN.md §11.377.)
+            int selected = p.TryGetProperty("row", out var r) && r.ValueKind == JsonValueKind.Number && r.GetInt32() is >= 0 and var shown && shown < store.ShownCount ? store.Actual(shown) : -1;
             store.Filter([.. p.GetProperty("filters").EnumerateArray().Select(f => new ColumnFilter(f.GetProperty("column").GetInt32(), f.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
                 f.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array ? [.. values.EnumerateArray().Select(v => v.GetString() ?? "")] : null))]);
-            return Changed(store, true, "");
+            return Changed(store, true, "", selected >= 0 && store.ShownOf(selected) is >= 0 and var at ? at : null);
         }
         catch (Exception e) when (e is ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
         {

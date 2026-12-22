@@ -160,10 +160,29 @@ public sealed partial class Server
         doc.Views.TryGetValue(table.Name, out var before);
         try { book.Viewed(table, filters); }
         catch (ArgumentException e) { return new { ok = false, message = e.Message }; }
+        int selected = Selected(doc, book, table, p);
         Look(doc, table, new TableFilter(table.RowCount, filters, before?.SortColumn, before?.Descending ?? false, before?.Around));
         await Republish(doc);
         var shown = doc.Looked(book, table);
-        return new { ok = true, message = filters.Count == 0 ? "" : $"{shown.RowCount:N0} of {table.RowCount:N0} rows", rows = shown.RowCount, total = table.RowCount };
+        return new { ok = true, message = filters.Count == 0 ? "" : $"{shown.RowCount:N0} of {table.RowCount:N0} rows", rows = shown.RowCount, total = table.RowCount, at = ShownAt(doc, book, table, selected) };
+    }
+
+    // The row of the table that is selected in its preview (`row` of a message, as it is shown); -1: none is said.
+    static int Selected(Document doc, Workbook book, TableData table, JsonElement p) =>
+        p.TryGetProperty("row", out var row) && row.ValueKind == JsonValueKind.Number ? TableRow(doc, book, table, row.GetInt32()) : -1;
+
+    // Where a row of a table is shown, as the reader looks at it now, for the preview to keep it selected (DESIGN.md
+    // §11.377). Not among the rows shown: null, or with `nearest` the row nearest to it in the table. (Of an outline, the
+    // row itself: the page knows where it stands, or what stands over it when it is left out.)
+    static int? ShownAt(Document doc, Workbook book, TableData table, int row, bool nearest = false)
+    {
+        if (row < 0 || row >= table.RowCount) return null;
+        if (doc.Outlined(book, table) is { } outline) return nearest || !outline.Hidden.Contains(row) ? row : null;
+        var looked = doc.Looked(book, table);
+        if (ReferenceEquals(looked, table)) return row;
+        if (looked.RowCount == 0) return null;
+        int at = Enumerable.Range(0, looked.RowCount).MinBy(i => Math.Abs(looked.SourceRow(i) - row));
+        return nearest || looked.SourceRow(at) == row ? at : null;
     }
 
     /// <summary>Puts the rows of a table of the book, in its preview, in the order of a column (`column` null: the table's own order).</summary>
@@ -175,9 +194,11 @@ public sealed partial class Server
         int? column = p.TryGetProperty("column", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null;
         // (`all`: the look let go as a whole, the filters and the marked rows too: as the book has it.)
         bool all = p.TryGetProperty("all", out var a) && a.ValueKind == JsonValueKind.True;
+        int selected = Selected(doc, book, table, p);
         Look(doc, table, new TableFilter(table.RowCount, all ? [] : before?.Filters ?? [], column, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True, all ? null : before?.Around));
         await Republish(doc);
-        return new { ok = true };
+        // (Let go, the row selected is still looked at. Put in an order, what is looked for is at the top: nothing is gone to.)
+        return new { ok = true, at = all ? ShownAt(doc, book, table, selected) : null };
     }
 
     /// <summary>
@@ -631,14 +652,12 @@ public sealed partial class Server
         if (around != null && before?.Around == null && book.MarkedRows(table).Length == 0) return new { ok = false, message = $"No row of '{table.Name}' is marked: the rows shown stay as they are." };
         // (`row`: the row selected, as it was shown. `at`: where it is shown then, or, when it is not among them, the row
         // nearest to it in the table; none: null. DESIGN.md §11.377.)
-        int selected = p.TryGetProperty("row", out var r) && r.ValueKind == JsonValueKind.Number ? TableRow(doc, book, table, r.GetInt32()) : -1;
+        int selected = Selected(doc, book, table, p);
         Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], before?.SortColumn, before?.Descending ?? false, around));
         await Republish(doc);
         // (An outline is shown as the pivot itself, with rows left out.)
-        var looked = doc.Looked(book, table);
-        int shown = doc.Outlined(book, table) is { } outline ? table.RowCount - outline.Hidden.Length : looked.RowCount;
-        int? at = selected < 0 || selected >= table.RowCount || looked.RowCount == 0 ? null
-            : ReferenceEquals(looked, table) ? selected : Enumerable.Range(0, looked.RowCount).MinBy(i => Math.Abs(looked.SourceRow(i) - selected));
+        int shown = doc.Outlined(book, table) is { } outline ? table.RowCount - outline.Hidden.Length : doc.Looked(book, table).RowCount;
+        int? at = ShownAt(doc, book, table, selected, nearest: true);
         return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown:N0} of {table.RowCount:N0} rows are shown", rows = shown, total = table.RowCount, at };
     }
 

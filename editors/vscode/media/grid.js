@@ -750,16 +750,12 @@
         } else if (m.type === 'markedDone') {
             // (Asked again before the first answer came: the bar runs on until the last is answered.)
             if (--marksAsked <= 0) { marksAsked = 0; marksBusy.hidden = true; marksBox.classList.remove('busy'); }
-            // The row that was selected stays selected, and in sight, wherever it is among the rows shown now (or the one
-            // nearest to it): a marked row chosen, and then the rows round it looked at with every row shown again. What
-            // was said of the marks stays in the status bar (toldRow). DESIGN.md §11.377.
-            if (typeof m.row === 'number' && m.table === table && selection) {
-                const r = shownOf(m.row), c = selection.c1;
-                selection = clamp({ r0: r, c0: c, r1: r, c1: c });
-                toldRow = r;
-                bringIntoView(r, -1, MARK_MARGIN);
-                draw();
-            }
+            if (looking > 0) looking--;
+            if (typeof m.row === 'number' && m.table === table) keepRow(m.row);
+        } else if (m.type === 'lookedDone') {
+            if (looking > 0) looking--;
+        } else if (m.type === 'lookedAt') {
+            if (table === null || m.table === table) keepRow(m.row);
         } else if (m.type === 'markAt') {
             // None further that way: the row stays, and how many there are is said (the order has two ends, so that the
             // reader knows where in it the row is). Else the row is gone to, and which of how many it is.
@@ -835,6 +831,25 @@
         selection = null;
         cursorRow = -1;
         view.scrollTop = view.scrollLeft = 0;
+    }
+
+    // The row that was selected stays selected, and in sight, wherever it is among the rows shown now: a row chosen among
+    // the marked ones, or those a filter lets through, and then the rows round it looked at with every row shown again.
+    // What asks for other rows says which row it is (`withRow`), and its column is kept here: a file's grid starts from
+    // the top of them, with nothing selected. Asked again before the answer came, it is not said: its place is that among
+    // rows no longer shown. What was said of the rows stays in the status bar (toldRow). DESIGN.md §11.377.
+    let looking = 0, keptColumn = 0;
+    function withRow(message) {
+        if (looking++ > 0 || !selection) return message;
+        keptColumn = selection.c1;
+        return { ...message, row: selection.r1 };
+    }
+    function keepRow(row) {
+        const r = shownOf(row);
+        selection = clamp({ r0: r, c0: keptColumn, r1: r, c1: keptColumn });
+        toldRow = r;
+        bringIntoView(r, -1, MARK_MARGIN);
+        draw();
     }
 
     // The same thing is shown, changed: its rows are asked for again, and those past its end are dropped.
@@ -1000,7 +1015,7 @@
                     where.append(el('span', 'looked', say('whereLooked', parts.join(', '))));
                     const back = el('a', 'unlook', say('lookedClear'));
                     back.href = '#';
-                    back.addEventListener('click', e => { e.preventDefault(); sorted = null; markFilters(); send('sort', { column: null, descending: false, all: true }); view.focus(); });
+                    back.addEventListener('click', e => { e.preventDefault(); sorted = null; markFilters(); send('sort', withRow({ column: null, descending: false, all: true })); view.focus(); });
                     where.append(back);
                     // (Sorted: the order can be written into the book's sort. The filters are not: DESIGN.md §11.64.)
                     if (asked.sortColumn !== null && asked.sortColumn !== undefined) {
@@ -3555,7 +3570,7 @@
                 const text = filterTexts[column] || '', values = filterValues[column];
                 if (text.trim() || values) filters.push({ column, text, values });
             }
-            send('filter', { filters });       // the marks follow when the extension says which columns are filtered now
+            send('filter', withRow({ filters }));       // the marks follow when the extension says which columns are filtered now
         }, wait);
     }
 
@@ -3570,7 +3585,7 @@
     function sortBy(column, descending) {
         sorted = column === null ? null : { column, descending };
         closeMenu();
-        send('sort', { column, descending });
+        send('sort', withRow({ column, descending }));
         markFilters();
         view.focus();
     }
@@ -4350,7 +4365,7 @@
         marksAsked++;
         marksBusy.hidden = false;
         marksBox.classList.add('busy');
-        send('marked', selection ? { around, row: selection.r1 } : { around });
+        send('marked', withRow({ around }));
     }
     marksLink.addEventListener('click', () => askMarked(marksOn() ? null : aroundNow()));
     aroundBox.addEventListener('change', () => { if (marksOn()) askMarked(aroundNow()); });
