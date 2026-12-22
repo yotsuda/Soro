@@ -12,6 +12,8 @@
     const view = document.getElementById('view');
     const head = document.getElementById('head');
     const body = document.getElementById('body');
+    const pane = document.getElementById('pane');   // what the rows are drawn in: it stays in the window (see topOf)
+    const room = document.getElementById('room');   // as high as all the rows: the length of the scroll
     const foot = document.getElementById('foot');
     const summary = document.getElementById('summary');
     const tabs = document.getElementById('tabs');
@@ -2700,7 +2702,10 @@
         // (The scroll may be where it was, a row further: then nothing else says to draw.)
         schedule();
     }
-    function topOf(row) { return scale() === 1 ? row * ROW : view.scrollTop + (row - firstVisible()) * ROW; }
+    // The place at the top of what is drawn, while other rows stand in for those scrolled to (see toShow); else null.
+    let standIn = null;
+    // Where a row is drawn in the pane, which stays in the window: from the top of the rows' part of it.
+    function topOf(row) { return (row - (standIn ?? topPlace())) * ROW; }
 
     function resize() {
         // Wide enough for the last line's number: with a filter, or only the marked rows, the rows shown still carry the
@@ -2712,10 +2717,10 @@
         // The corner, the filter's first box and the totals' label stand over the row numbers: as wide as they are.
         for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
         const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
-        body.style.height = Math.min(total(), MAX_HEIGHT) + 'px';
+        room.style.height = Math.min(total(), MAX_HEIGHT) + 'px';
         head.style.width = foot.style.width = filterBar.style.width = width + 'px';
         // The rows shown under a pivot's row have the source's columns: they may reach further than the pivot's own.
-        body.style.width = Math.max(width, ...[...opened.values()].map(d => gutter + INSET + d.widths.reduce((a, b) => a + b, 0))) + 'px';
+        room.style.width = Math.max(width, ...[...opened.values()].map(d => gutter + INSET + d.widths.reduce((a, b) => a + b, 0))) + 'px';
         // (The row under the last, to type a new one into, is no row of the table yet.)
         const held = rows - (isNewRow(tableRows) ? 1 : 0);
         sizeText.textContent = columns === 0 ? '' : filterable && !vis && held !== fileRows
@@ -3001,10 +3006,64 @@
         setTimeout(run, 80);
     }
 
+    // The rows drawn when a place is at the top: those in the window, and a few over and under it.
+    function drawnFor(top) {
+        const first = Math.max(Math.floor(top) - 4, 0);
+        return [first, Math.min(first + Math.ceil(view.clientHeight / ROW) + 8, rows - 1)];
+    }
+
+    // Asks for the rows drawn there that are not here. (Only a pivot with rows opened has rows on the page that are not
+    // rows of the table.)
+    function askFor(top) {
+        const [first, last] = drawnFor(top);
+        if (!vis) { fetch(first, last); return; }
+        let low = Infinity, high = -1;
+        for (let r = first; r <= last; r++) {
+            const at = place(r);
+            if (at.d === -1) { low = Math.min(low, at.g); high = Math.max(high, at.g); }
+        }
+        if (high >= low) fetch(low, high);
+    }
+
+    // Whether every row in the window is here, with a place at the top.
+    function isHere(top) {
+        const last = Math.min(Math.ceil(top + view.clientHeight / ROW), rows - 1);
+        for (let r = Math.max(Math.floor(top), 0); r <= last; r++) {
+            const at = place(r);
+            if (at.d === -1 && !isNewRow(r) && !cache.has(at.g)) return false;
+        }
+        return true;
+    }
+
+    // Which place to draw: the one scrolled to, when its rows are here. Else the last one scrolled over whose rows have come
+    // since, or what is drawn, stays in the window meanwhile. (The rows come in a few milliseconds, but not before the
+    // next frame: drawn at once they were empty, and dragged by the scroll bar the grid was empty all the way.) Not for
+    // longer than a moment: a grid that does not follow the hand looks stuck. DESIGN.md §11.388.
+    const WAIT = 250;
+    let drawnAt = null, awaited = [], waitingSince = 0;
+    function toShow(here) {
+        askFor(here);
+        if (isHere(here)) { awaited = []; waitingSince = 0; return here; }
+        for (let i = awaited.length - 1; i >= 0; i--) {
+            if (!isHere(awaited[i])) continue;
+            const come = awaited[i];
+            awaited = [...awaited.slice(i + 1), here];
+            waitingSince = performance.now();
+            setTimeout(schedule, WAIT + 10);
+            return come;
+        }
+        if (awaited.at(-1) !== here) awaited = [...awaited.slice(-30), here];
+        if (waitingSince === 0) { waitingSince = performance.now(); setTimeout(schedule, WAIT + 10); }
+        return drawnAt !== null && performance.now() - waitingSince < WAIT && isHere(drawnAt) ? drawnAt : here;
+    }
+
     function draw() {
         hideTip();
-        const first = Math.max(firstVisible() - 4, 0);
-        const last = Math.min(first + Math.ceil(view.clientHeight / ROW) + 8, rows - 1);
+        const here = topPlace(), shown = toShow(here);
+        standIn = shown === here ? null : shown;
+        drawnAt = shown;
+        pane.style.top = head.offsetHeight + filterBar.offsetHeight + 'px';
+        const [first, last] = drawnFor(shown);
 
         // Which columns are in view. A table of few columns has them all: nothing is then made again for a scroll sideways.
         let before = 0;
@@ -3022,7 +3081,6 @@
         }
 
         const fragment = document.createDocumentFragment();
-        let low = Infinity, high = -1;          // the rows of the table among those drawn, when the page has other rows too
         for (let r = first; r <= last; r++) {
             const at = place(r);
             if (at.d >= 0) { fragment.append(detailRow(r, at)); continue; }
@@ -3030,7 +3088,6 @@
             const node = at.d === -2;
             // (The row under the last holds nothing: not what a row that stood there held, before rows were deleted.)
             const data = node ? nodeOf(at.level, at.p) : isNewRow(r) ? null : cache.get(at.g);
-            if (!node && vis) { low = Math.min(low, at.g); high = Math.max(high, at.g); }
             // Every other row of a table is a shade darker, to keep the eye on its row across many columns. Not in a
             // pivot: there the bands are those of the groups, and stripes would be read as more of them.
             const row = el('div', 'row' + (node ? ' node n' + Math.min(at.level, 3) : '') + (!canOpen && r % 2 === 1 ? ' alt' : '') + (data && data.state ? ' ' + data.state : ''));
@@ -3091,8 +3148,6 @@
         drawnBase = topOf(0);
         if (gliding) gliding.follow();
         if (typing) placeBox();         // the box typed into stays, over the rows drawn anew
-        // (Only a pivot with rows opened has rows on the page that are not rows of the table.)
-        if (!vis) fetch(first, last); else if (high >= low) fetch(low, high);
         paint();
     }
 
@@ -3246,7 +3301,7 @@
         return a && z ? { left: a.left, top: a.top, width: z.left + z.width - a.left, height: z.top + z.height - a.top } : null;
     }
 
-    // Where a cell is drawn, in the pixels of the grid's rows (the scroll and the zoom do not change them). Null: it is not drawn.
+    // Where a cell is drawn in the pane, in the grid's own pixels (whatever it is zoomed to). Null: it is not drawn.
     function cellBox(r, c) {
         const row = body.querySelector(`.row[data-r="${r}"]:not(.detail)`);
         const cell = row && row.querySelector(`.cell[data-c="${c}"]`);
@@ -3258,8 +3313,7 @@
     // seen. (Not while the reader asks the system for less motion; not to a cell that is not drawn.)
     // To a block (a column pressed by its name: `to` the part of it in sight), the frame grows over it, filled as what is
     // marked is, and the cells are marked when it is there.
-    // (Where the first row is drawn, or would be: 0, but in a table whose rows are spread over the page, where the rows are
-    // put anew at each scroll. The frame then follows them: it went on to where the row had been, a row past the bottom of
+    // (Where the first row is drawn in the pane, or would be: the rows are put anew at each scroll. The frame follows them: it went on to where the row had been, a row past the bottom of
     // the window, and the cell was seen a row above. DESIGN.md §11.384.)
     let gliding = null, growing = false, glideOff = false, drawnBase = 0;
     window.addEventListener('keyup', () => { glideOff = false; });
@@ -3270,10 +3324,10 @@
         const frame = el('div', 'glide' + (block ? ' block' : ''));
         if (block) { growing = true; paint(); }
         // (Beside the rows, not among them: the rows are put anew as the grid scrolls, and each child of theirs is a row.
-        // Placed from where the rows start in the grid, which scrolls it with them.)
-        const put = box => { frame.style.left = body.offsetLeft + box.left + 'px'; frame.style.top = body.offsetTop + box.top + 'px'; frame.style.width = box.width + 'px'; frame.style.height = box.height + 'px'; };
+        // In the pane the rows are drawn in, which does not scroll: follow() moves it as they are.)
+        const put = box => { frame.style.left = box.left + 'px'; frame.style.top = box.top + 'px'; frame.style.width = box.width + 'px'; frame.style.height = box.height + 'px'; };
         put(from);
-        view.append(frame);
+        pane.append(frame);
         view.classList.add('gliding');
         void frame.offsetWidth;
         put(to);
