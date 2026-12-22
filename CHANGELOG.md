@@ -34,7 +34,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   it goes to the last row once all of it is, not to the last of the rows shown first; so does Ctrl+End. And the rows in
   view stay in view when all of the file is read.
 - `[editor]` **A table of more than some 330,000 rows was scrolled past its end** (DESIGN §11.383): at the bottom of the scroll
-  nothing was seen. And ↓ and ↑, a row at a time, could take the cell out of sight there.
+  nothing was seen. And ↓ and ↑, a row at a time, could take the cell out of sight there, and the frame of the cell went a
+  row too far before it stood on its cell (DESIGN §11.384).
 - `[files]` A CSV file that is saved keeps who may read it (it took what its folder gives). On Linux `Data.csv` and
   `data.csv` are two files to the editor and to `soro_editRows` too.
 - `[mcp]` A client whose roots are no folders of this machine (`vscode-vfs:`) gets no file written; the pictures of an

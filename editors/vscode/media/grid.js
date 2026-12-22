@@ -3088,6 +3088,8 @@
             fragment.append(row);
         }
         body.replaceChildren(fragment);
+        drawnBase = topOf(0);
+        if (gliding) gliding.follow();
         if (typing) placeBox();         // the box typed into stays, over the rows drawn anew
         // (Only a pivot with rows opened has rows on the page that are not rows of the table.)
         if (!vis) fetch(first, last); else if (high >= low) fetch(low, high);
@@ -3254,7 +3256,10 @@
     // seen. (Not while the reader asks the system for less motion; not to a cell that is not drawn.)
     // To a block (a column pressed by its name: `to` the part of it in sight), the frame grows over it, filled as what is
     // marked is, and the cells are marked when it is there.
-    let gliding = null, growing = false, glideOff = false;
+    // (Where the first row is drawn, or would be: 0, but in a table whose rows are spread over the page, where the rows are
+    // put anew at each scroll. The frame then follows them: it went on to where the row had been, a row past the bottom of
+    // the window, and the cell was seen a row above. DESIGN.md §11.384.)
+    let gliding = null, growing = false, glideOff = false, drawnBase = 0;
     window.addEventListener('keyup', () => { glideOff = false; });
     function glide(from, to = selection && cellBox(selection.r1, selection.c1), block = false) {
         if (!selection || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -3271,7 +3276,8 @@
         void frame.offsetWidth;
         put(to);
         const done = () => { if (gliding !== state) return; gliding = null; frame.remove(); view.classList.remove('gliding'); if (growing) { growing = false; paint(); } };
-        const state = { done };
+        const base = drawnBase;
+        const state = { done, follow: () => { frame.style.marginTop = drawnBase - base + 'px'; } };
         gliding = state;
         frame.addEventListener('transitionend', done, { once: true });
         setTimeout(done, 400);
