@@ -40,10 +40,10 @@ public class SixtySixthTimeTests
         var told = wb.Diagnostics.Where(d => d.Code == "SR289").ToList();
         Assert.Equal(2, told.Count);
         Assert.All(told, d => Assert.Contains("leaves out 1 row of 't' that `内容 has \"fail\"` keeps, written in other files at the very time of '最初' (2026-11-18 08:15:58)", d.Message));
-        Assert.All(told, d => Assert.Contains("`around 最初 before 0s after 30min`", d.Message));
+        Assert.All(told, d => Assert.Contains("`around 最初 after 30min`", d.Message));
         // (What it says is so: counted in, it is there, with the line of the mark itself.)
         Assert.Contains("=> 4", Asked(wb, "count(t where 内容 has \"fail\" after 最初 within 30min)"));
-        Assert.Contains("=> 6", Asked(wb, "count(t where 内容 has \"fail\" around 最初 before 0s after 30min)"));
+        Assert.Contains("=> 6", Asked(wb, "count(t where 内容 has \"fail\" around 最初 after 30min)"));
         // (Asked, the answer says it too.)
         Assert.Contains("leaves out 1 row", Asked(wb, "count(t where 内容 has \"fail\" after 最初 within 30min)"));
         // (Nothing of a condition no line of another file of that second holds.)

@@ -91,7 +91,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                 Texts: TextsOf(wb, table.Decl.Texts)));
         }
 
-        var checks = wb.Checks.Select(c => new CheckModel(wb.LineShown(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Label)).ToList();
+        var checks = wb.Checks.Select(c => new CheckModel(wb.LineShown(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Shown)).ToList();
         // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
         // (The scenarios side by side are shown as one more: a tab of the preview.)
         foreach (var v in Variants.Views(wb))

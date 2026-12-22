@@ -7,8 +7,8 @@ namespace Soro.Mcp;
 
 /// <summary>An edit to a book: <see cref="Old"/> copied from the book as it stands, replaced by <see cref="New"/>.</summary>
 public sealed record BookEdit(
-    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty with `block` or `rename`. Empty, without them: `new` is added to the book: a table at its end, a `page` before its tables.")] string? Old,
     [property: Description("What replaces it. Empty with `block`: the block is taken out.")] string New,
+    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Left out with `block` or `rename`. Left out, without them: `new` is added to the book: a table at its end, a `page` before its tables.")] string? Old = null,
     [property: Description("Replace every occurrence instead of exactly one.")] bool All = false,
     [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`, `check 名前`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it, or putting a line before or after one at the margin (`new` is that line and the new one). A section of a page by the start of its heading, `page 所見 ## 2.`: the heading and what is under it, as far as the next heading (`new` written at the margin is set in as the page is).")] string? Block = null,
     [property: Description("Instead of `old`: a name of the book (a value, a mark, a named check, a table, pivot or pair, a chart, a fit), renamed to `new` on its own line and wherever the book says it, in formulas and in a page's `{{ }}`: not in quotes, comments, the words of a page, nor another name it is part of. Refused if a column has that name too.")] string? Rename = null);

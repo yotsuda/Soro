@@ -2542,8 +2542,8 @@ public static partial class BookParser
         // `"a" - x`) begins the formula, as it always did.
         // A name before the label: `check omni無し "Omnivocal は一度も通っていない" count(…) = 0`, and a page says
         // `{{ check omni無し }}`. (The label was the only way to say which check: a sentence, written twice, letter
-        // for letter. As §11.88 left it to be added when something would point at a check. DESIGN.md §11.166.) A name
-        // goes with a label: a name alone before a formula would be the formula's first word.
+        // for letter. As §11.88 left it to be added when something would point at a check. DESIGN.md §11.166.)
+        // A name alone, `check 残り無し count(残り) = 0`: what is shown is the name (§11.390, below).
         string? name = null;
         if (CheckName().Match(rest) is { Success: true } named && named.Groups[1].Value is not ("not" or "if"))
         {
@@ -2566,8 +2566,35 @@ public static partial class BookParser
                 rest = after;
             }
         }
-        return new CheckDecl(ExprParser.Parse(rest), warn, s, label, name);
+        if (label != null || NameAlone(rest) is not var (alone, formula)) return new CheckDecl(ExprParser.Parse(rest), warn, s, label, name);
+        return new CheckDecl(ExprParser.Parse(formula), warn, s, null, alone);
     }
+
+    /// <summary>
+    /// The name of a check without a label and the formula after it, `残り無し` and `count(残り) = 0`. What reads as a
+    /// formula whole is one (`check 件数 - 1 = 0`, `check 合計(…) = 3`): two names, or a name and a number, stand side by
+    /// side in none, so a name before what begins a formula is the check's. Null: no name stands there. The label, the
+    /// name and the sentence of the page said one thing three times over. Soro-Lab r100, DESIGN.md §11.390.
+    /// </summary>
+    public static (string Name, string Formula)? NameAlone(string rest)
+    {
+        if (NameThenMore().Match(rest) is not { Success: true } m || m.Groups[1].Value == "if" || ExprParser.Words.Contains(m.Groups[1].Value)) return null;
+        string then = rest[m.Length..];
+        Token first;
+        try { first = Lexer.Tokenize(then)[0]; }
+        catch (SyntaxException) { return null; }
+        // (A word that goes on from a name, `重さ in (…)`, `x is empty`, begins no formula; `not`, `any`, `all` do.)
+        if (first.Kind is Tok.Sym or Tok.End || first.Kind == Tok.Name && (ExprParser.GoesOn.Contains(first.Text)
+            || first.Text is "in" or "is" or "starts" or "ends" or "line" or "after" or "before" or "during" or "at" or "around" or "within")) return null;
+        try { ExprParser.Parse(rest); return null; }
+        catch (SyntaxException) { }
+        // (A label with no formula after it, `check 残り無し "残りは無い"`: a text alone is no claim, and that is what is wrong.)
+        if (first.Kind == Tok.String && Lexer.ReadText(then, 0) is { Wrong: null, End: var shut } && then[shut..].Trim().Length == 0) return null;
+        return (m.Groups[1].Value, then);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(?=\S)")]
+    private static partial System.Text.RegularExpressions.Regex NameThenMore();
 
     // `check NAME "…`: a name, and the quote that opens its label.
     [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+[""`]")]

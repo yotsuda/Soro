@@ -158,7 +158,7 @@ public sealed partial class Workbook
 
     static string OneLine(string text) => System.Text.RegularExpressions.Regex.Replace(text.Replace('`', '\''), @"\s+", " ").Trim();
 
-    static string CheckSaid(CheckResult c) => c.Decl.Label is { } label ? $"{label} (`{OneLine(c.Decl.Formula.Text)}`)" : $"`{OneLine(c.Decl.Formula.Text)}`";
+    static string CheckSaid(CheckResult c) => c.Decl.Shown is { } label ? $"{label} (`{OneLine(c.Decl.Formula.Text)}`)" : $"`{OneLine(c.Decl.Formula.Text)}`";
 
     // A row shown by its line of the file: of a file of lines (not a sheet of Excel), whose table masks no column.
     (string File, int Line, TableData Table)? Raw(EvidenceRow e) =>

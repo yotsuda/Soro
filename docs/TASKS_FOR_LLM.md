@@ -382,7 +382,7 @@ pivot 稼働 from 全体
   so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). A long claim reads
   better with its inner part a column of the rows it is of, which shows it row by row: `col
   Designerの起動直後 = any(designer where runStart(時刻 gap usual) before this.開始 within 窓)` under the
-  pivot, and `check 起動はDesignerから "…" all(稼働, Designerの起動直後)` (the finding reads the column as
+  pivot, and `check 起動はDesignerから all(稼働, Designerの起動直後)` (the finding reads the column as
   it reads the claim). **Where more than one claim is of the starts, they have a name**, and no
   claim can leave `runStart` out: `mark Designer起動 = 全体 where 元 in ("designer", "tray") and
   runStart(時刻 gap usual by 元)` at the margin (those lines are starred), then `any(Designer起動 before
@@ -631,9 +631,9 @@ table 全体 from "C:/Logs/**/*.log"
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
    and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
-   it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name before
-   the label is what the page says; the label is what a reader is shown. (A check is said by its
-   name alone: one a page says is given one.)
+   it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name is
+   what the page says; the label, what a reader is shown in its place: where the name says it all,
+   leave the label out, `check 残り無し count(残り) = 0`. (One a page says is given a name.)
    A quote is a question, with all a question takes: rows that say one thing many times over are
    quoted as their count, `{{ 行 show 行数 = count() by 装置 top 5 }}`, and a few of many as
    `{{ 行 show 時刻, 内容 top 5 }}`, not as the table whole.

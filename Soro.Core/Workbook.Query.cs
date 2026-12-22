@@ -1970,10 +1970,18 @@ public sealed partial class Workbook
             // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
             // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
             var asked = new HashSet<long>();
+            // (And of a check the page says by its name, `{{ check 直後 }}`, those of its formula: written whole in the page
+            // they are the page's. A window the check has changed is another length then, and the one typed is said.
+            // Soro-Lab r100, DESIGN.md §11.390.)
             foreach (var text in page.Texts)
                 foreach (Match quote in Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
-                    foreach (Match length in LengthWritten().Matches(quote.Groups[1].Value))
+                {
+                    string quoted = quote.Groups[1].Value;
+                    if (CheckSaidByName().Match(quoted) is { Success: true } byName)
+                        quoted = string.Join("\n", AllChecks().Where(c => c.Check.Name == byName.Groups[1].Value).Select(c => c.Check.Formula.Text));
+                    foreach (Match length in LengthWritten().Matches(quoted))
                         if (TrySpan(length.Value, out var span)) asked.Add(span.Ticks);
+                }
             foreach (var text in page.Texts)
             {
                 bool block = false;
@@ -2137,6 +2145,25 @@ public sealed partial class Workbook
             }
         }
     }
+
+    // A check of a name alone (`check NAME FORMULA`, no label) whose name the book has already, a value, a table or a
+    // column of the table it stands under: read so, `check 売上 合計 > 3` with an operator left out would be the claim
+    // 合計 > 3 by the name of 売上, and hold with nothing said. Refused; a label says which is meant. DESIGN.md §11.390.
+    void SayChecksNamed()
+    {
+        foreach (var (c, of) in AllChecks())
+        {
+            if (c is not { Label: null, Name: { } name }) continue;
+            string? what = Decl.Values.FirstOrDefault(v => v.Name == name) is { } value ? value.OfMark ? "a mark" : "a value"
+                : _tables.ContainsKey(name) ? "a table" : of != null && FindTable(of)?.Find(name) != null ? $"a column of '{of}'" : null;
+            if (what != null)
+                Error("SR111", $"`check {name} {c.Formula.Text}`: '{name}' is {what}, and a formula has an operator after it (`and`, `=`, `-`, …). As the name of the check, another name, or a label with it: check {name} \"LABEL\" {c.Formula.Text}", c.At, of);
+        }
+    }
+
+    // `check NAME`, `check NAME show`, `check NAME show label` between the braces of a page.
+    [GeneratedRegex(@"^\s*check\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*(?:show\b.*)?$")]
+    private static partial Regex CheckSaidByName();
 
     // A day as a label writes it: `2026-12-04`, `2026/12/04`, `12-04` (a month and a day of two figures each), `12月4日`.
     [GeneratedRegex(@"(?<![\p{Nd}\-/.:])(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|(?:\d{4}\s?年\s?)?\d{1,2}\s?月\s?\d{1,2}\s?日)(?![\p{Nd}\-/.:])")]
@@ -2688,7 +2715,7 @@ public sealed partial class Workbook
             // is an expression, as it was: a value that is true or false.)
             var byName = Lexer.IsName(claimed) ? Checks.Where(c => c.Decl.Name == claimed).ToList() : [];
             if (labelIt && byName.Count == 0)
-                return Failed($"`show label` is of a check of the book by its name, `check NAME \"LABEL\" EXPRESSION` and {{{{ check NAME show label }}}}: '{claimed}' is no check's name{(Lexer.IsName(claimed) ? Meant(claimed, Checks.Select(c => c.Decl.Name)) : "")}");
+                return Failed($"`show label` is of a check of the book by its name, `check NAME EXPRESSION` and {{{{ check NAME show label }}}}: '{claimed}' is no check's name{(Lexer.IsName(claimed) ? Meant(claimed, Checks.Select(c => c.Decl.Name)) : "")}");
             if (byName.Count > 0)
             {
                 var named = byName;
@@ -2722,6 +2749,9 @@ public sealed partial class Workbook
                         ? $"the book has the check '{whole.Groups[1].Value}' already, and the page says it by its name: {{{{ check {whole.Groups[1].Value} show label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign)"
                         : $"a check with a name and a label is a line of the book, at the margin: check {whole.Groups[1].Value} {whole.Groups[2].Value} {whole.Groups[3].Value.Trim()}; and the page says it by its name, {{{{ check {whole.Groups[1].Value} show label }}}} (its label and its sign) or {{{{ check {whole.Groups[1].Value} }}}} (its sign). What only this sentence claims needs no name: {{{{ check {whole.Groups[3].Value.Trim()} }}}}");
                 }
+                // (The same without a label, `{{ check 残り無し count(残り) = 0 }}`.)
+                if (BookParser.NameAlone(claimed) is var (aName, itsFormula))
+                    return Failed($"a check with a name is a line of the book, at the margin: check {aName} {itsFormula}; and the page says it by its name, {{{{ check {aName} }}}} (its sign). Without a name it is written here: {{{{ check {itsFormula} }}}}");
                 try { holding = ExprParser.Parse(claimed); }
                 catch (SyntaxException ex) { return Failed(ex.Message); }
                 var came = Eval(holding.Root, new Ctx(null, 0, null, holding, null));
@@ -2740,7 +2770,7 @@ public sealed partial class Workbook
         // {{ check only(…) }}" was told only that a date is no claim. Soro-Lab r97, DESIGN.md §11.360.)
         if (came is not BoolValue && Regex.IsMatch(claimed, @"^\s*only\s*\(") && Balanced(claimed.Trim()) && claimed.Trim().EndsWith(')'))
             return Failed($"`{claimed}` is a claim as it is quoted, {{{{ {claimed.Trim()} }}}}: its one value, or no answer and the values it has (SR307). `check` is of what comes to true or false");
-        if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME \"LABEL\" EXPRESSION`)");
+        if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME EXPRESSION`)");
                 holds = so;
                 // (What it came to, where it does not hold: `✗ (3)`. A ✗ alone said that a claim failed,
                 // and not by how much. DESIGN.md §11.158.)
@@ -2777,8 +2807,8 @@ public sealed partial class Workbook
             string held = tells == Telling.Nothing ? NotTold : tells == Telling.Less ? Doubted : "✓";
             if (labelIt)
             {
-                var labels = byName.Select(c => c.Decl.Label).Distinct().ToList();
-                if (labels is not [{ Length: > 0 } label]) return Failed(labels.Count > 1 ? $"the checks named '{claimed}' have {labels.Count} labels: which one is said is not known" : $"the check '{claimed}' has no label: `check {claimed} \"LABEL\" EXPRESSION`");
+                var labels = byName.Select(c => c.Decl.Shown).Distinct().ToList();
+                if (labels is not [{ Length: > 0 } label]) return Failed($"the checks named '{claimed}' have {labels.Count} labels: which one is said is not known");
                 string labelSaid = code ? label : Regex.Replace(label, @"[\\`*_\[\]<|]", @"\$0");
                 return $"{labelSaid} {(holds ? held : "✗" + fell)}";
             }
@@ -3658,29 +3688,75 @@ public sealed partial class Workbook
         }
         if (Known(table, 0) is not { } columns) return null;
         // (`at`: where a row is written, in a condition as `show at` shows it.)
-        var other = new HashSet<string>(decl.Values.Select(v => v.Name).Concat(decl.Tables.Select(t => t.Name))) { "empty", "true", "false", "at" };
+        var other = new HashSet<string>(decl.Values.Select(v => v.Name).Concat(decl.Tables.Select(t => t.Name)).Concat(decl.Fits.Select(f => f.Name))) { "empty", "true", "false", "at" };
+        var known = new Dictionary<TableDecl, HashSet<string>?> { [table] = columns };
+        bool Has(TableDecl? t, string name)
+        {
+            if (t == null || other.Contains(name) || BookParser.Worked(name)) return true;
+            if (!known.TryGetValue(t, out var its)) known[t] = its = Known(t, 0);
+            return its == null || its.Contains(name);
+        }
+
+        // The first name its rows do not have, and the table of those rows. Each name is held against the rows it is read
+        // of: `of`, the rows gone over (those of the question; within an aggregate, those of the table it names), and after
+        // `this.`, the row that asks (`asking`; null: none known). Every name of a question was held against the columns
+        // of its own table: `this` alone, and a column of another table an aggregate of the condition goes over
+        // (`logs where any(実行 where 拒否数 > 0)`), were refused before the book was asked, as no column. Soro-Lab r100,
+        // DESIGN.md §11.390. (`here`: the row an aggregate written here is asked by.)
+        (TableDecl Of, string Name)? Missing(Expr? e, TableDecl? of, TableDecl? asking, TableDecl? here)
+        {
+            switch (e)
+            {
+                case PathExpr { Segs: [NameSeg { Name: This }, ..] } own:
+                    return own.Segs.Count > 1 && own.Segs[1] is NameSeg { Name: not This and var its } && !Has(asking, its) ? (asking!, its) : null;
+                case PathExpr p:
+                    if (p.Segs[0] is NameSeg { Name: var head } && !Has(of, head)) return (of!, head);
+                    foreach (var key in p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys))
+                        if (Missing(key, of, asking, here) is { } inKey) return inKey;
+                    return null;
+                case UnaryExpr u: return Missing(u.Operand, of, asking, here);
+                case MemberExpr m: return Missing(m.Of, of, asking, here);
+                case BinaryExpr b: return Missing(b.Left, of, asking, here) ?? Missing(b.Right, of, asking, here);
+                case CallExpr c when c.IsAggregate || c.Name == ExprParser.RowsKept:
+                    // (Of the rows of a table it names, `any(実行 where …)`, `max(実行.最初)`; else of those it stands among.)
+                    string? named = c.OfTable ?? (c.Arg is PathExpr { Segs: [NameSeg first1, ..] } ? first1.Name : null);
+                    var its1 = named == null ? null : decl.Tables.FirstOrDefault(t => t.Name == named);
+                    var rows = its1 ?? of;
+                    if (its1 == null && Missing(c.Arg, rows, here, rows) is { } inArg) return inArg;
+                    if (Missing(c.Where, rows, here, rows) is { } inWhere) return inWhere;
+                    foreach (var name in c.Sort == null ? c.By : [.. c.By, c.Sort])
+                        if (!Has(rows, name)) return (rows!, name);
+                    return null;
+                case CallExpr c:
+                    foreach (var a in c.Args)
+                        if (Missing(a, of, asking, here) is { } inArgs) return inArgs;
+                    return null;
+                default: return null;
+            }
+        }
 
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
-        var formulas = new List<string>();
+        // (`OfRow`: read of a row of the table, which an aggregate in it is asked by; what is shown of a group is not.)
+        var formulas = new List<(string Text, bool OfRow)>();
         if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _, _, _))
         {
             NamedInShow(what, keys, columns.Contains);
-            if (condition.Length > 0) formulas.Add(condition);
+            if (condition.Length > 0) formulas.Add((condition, true));
             foreach (var item in keys.Concat(what))
-                formulas.Add(Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item);
+                formulas.Add((Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item, false));
         }
         else if (TopLevel(" " + SortTop(query).Asked[first.Length..].Trim(), " where ") is >= 0 and var w)
-            formulas.Add((" " + SortTop(query).Asked[first.Length..].Trim())[(w + 7)..]);
-        foreach (var f in formulas)
+            formulas.Add(((" " + SortTop(query).Asked[first.Length..].Trim())[(w + 7)..], true));
+        foreach (var (f, ofRow) in formulas)
         {
             Formula parsed;
             try { parsed = ExprParser.Parse(f); } catch (SyntaxException) { continue; }
-            if (Names(parsed.Root).FirstOrDefault(n => !columns.Contains(n) && !other.Contains(n)) is { } unknown)
+            if (Missing(parsed.Root, table, null, ofRow ? table : null) is var (of, unknown))
             {
                 // (A table made of this one that has it, as MadeOf says of the book calculated.)
-                var having = decl.Tables.Where(t => t != table && (t.SourceTable == table.Name || t.Parts.Any(p => !p.IsFile && p.Source == table.Name)) && t.Cols.Any(c => c.Name == unknown)).Select(t => $"'{t.Name}'").ToList();
-                return $"'{table.Name}' has no column '{unknown}' (columns: {string.Join(", ", columns)})"
-                    + (having.Count == 0 ? "" : $"; '{unknown}' is a column of {string.Join(", ", having)}, made of '{table.Name}': ask of {(having.Count == 1 ? "it" : "one of them")}");
+                var having = decl.Tables.Where(t => t != of && (t.SourceTable == of.Name || t.Parts.Any(p => !p.IsFile && p.Source == of.Name)) && t.Cols.Any(c => c.Name == unknown)).Select(t => $"'{t.Name}'").ToList();
+                return $"'{of.Name}' has no column '{unknown}' (columns: {string.Join(", ", known[of]!)})"
+                    + (having.Count == 0 ? "" : $"; '{unknown}' is a column of {string.Join(", ", having)}, made of '{of.Name}': ask of {(having.Count == 1 ? "it" : "one of them")}");
             }
         }
         return null;

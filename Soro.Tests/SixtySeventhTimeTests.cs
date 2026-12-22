@@ -111,7 +111,7 @@ public class SixtySeventhTimeTests
         var dir = Dir(("app.log", string.Join("\n", lines) + "\n"));
         var wb = new Workbook("table t from \"app.log\"\n  format \"[{時刻:datetime}] [{誰}] {内容}\"\n", dir);
         string said = Asked(wb, "t overview");
-        Assert.Contains("Nobody wrote (1 times; 2 of the silences above are of these, every writer silent at once), the longest:\n  1h, from 2026-12-01 09:04:59", said);
+        Assert.Contains("Nobody wrote (1 time, every writer silent at once: 2 of the silences above), the longest:\n  1h, from 2026-12-01 09:04:59", said);
         Assert.Contains("The longest silences while others wrote (of 1):\n  a: 10min 1s", said);
     }
 }

@@ -817,6 +817,7 @@ public sealed partial class Workbook
         SayMarkNowhere();
         SayTypedTimes();
         SayTypedInLabels();
+        SayChecksNamed();
         SayConditionsAgain();
         SayAskedAgain();
         SayRowsNamedAsColumns();

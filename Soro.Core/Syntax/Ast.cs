@@ -121,9 +121,13 @@ public sealed record ValueDecl(string Name, Formula Formula, Statement At)
 public sealed record TextDecl(string Text, Statement At);
 /// <summary>
 /// A check: what must hold. <paramref name="Label"/>: what it is called where it is shown (`check "…" FORMULA`, DESIGN.md §11.88).
-/// <paramref name="Name"/>: what a page says it by (`check NAME "…" FORMULA`, `{{ check NAME }}`, §11.166).
+/// <paramref name="Name"/>: what a page says it by (`check NAME "…" FORMULA`, `check NAME FORMULA`, `{{ check NAME }}`, §11.166).
 /// </summary>
-public sealed record CheckDecl(Formula Formula, bool Warn, Statement At, string? Label = null, string? Name = null);
+public sealed record CheckDecl(Formula Formula, bool Warn, Statement At, string? Label = null, string? Name = null)
+{
+    /// <summary>What it is shown by: its label, or its name when it has no label (`check NAME FORMULA`, §11.390). Null: its formula alone.</summary>
+    public string? Shown => Label ?? Name;
+}
 
 /// <summary>A column a table says (`col 金額 = 単価 * 数量`). One the book makes of another (of a source of a table of several) stands at that one's line.</summary>
 public sealed class ColDecl(string name, Statement at)

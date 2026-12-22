@@ -317,7 +317,8 @@ public sealed partial class Workbook
                 long median = between.Count % 2 == 1 ? between[between.Count / 2] : (between[between.Count / 2 - 1] + between[between.Count / 2]) / 2;
                 var widest = apart.MaxBy(q => q.To - q.From);
                 sb.AppendLine();
-                sb.AppendLine($"Between files ({apart.Count:#,0} times; {fileIds.Count:#,0} files): every file before had ended and the next had not begun. Each file may be one run of what wrote it, and these the time it was not running: no silence above ({ofRuns:#,0} of the writers' are of these). "
+                // (That they are counted out of the silences, by how many, was read twice and not understood. Soro-Lab r100.)
+                sb.AppendLine($"Between files ({apart.Count:#,0} {(apart.Count == 1 ? "time" : "times")}; {fileIds.Count:#,0} files): one file had ended and the next had not begun. If a file is one run, nothing was running then: not counted as a silence. "
                     + $"The usual time between files {SpanSaid(new TimeSpan(median))}, from {SpanSaid(new TimeSpan(between[0]))} to {SpanSaid(new TimeSpan(between[^1]))}; the longest from {At(widest.From)} at {Place(rows[widest.FromAt])} to {At(widest.To)} at {Place(rows[widest.ToAt])}.");
             }
             if (silences.Count > 0)
@@ -351,8 +352,8 @@ public sealed partial class Workbook
                     int ofThem = silences.Count - alone.Count, betweenFiles = ofRuns > 0 ? quiet.Count(q => q.Between) : 0;
                     sb.AppendLine();
                     sb.AppendLine(betweenFiles > 0
-                        ? $"Nobody wrote within a file ({together.Count:#,0} times, besides the {betweenFiles:#,0} between files above; {ofThem:#,0} of the silences above are of these or of those, every writer silent at once), the longest:"
-                        : $"Nobody wrote ({together.Count:#,0} times; {ofThem:#,0} of the silences above are of these, every writer silent at once), the longest:");
+                        ? $"Nobody wrote within a file ({together.Count:#,0} {(together.Count == 1 ? "time" : "times")}, every writer silent at once, not counting the {betweenFiles:#,0} between files), the longest:"
+                        : $"Nobody wrote ({together.Count:#,0} {(together.Count == 1 ? "time" : "times")}, every writer silent at once: {ofThem:#,0} of the silences above), the longest:");
                     foreach (var q in together.OrderByDescending(q => q.Gap).Take(3))
                         sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
                 }

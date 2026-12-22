@@ -654,7 +654,7 @@ public static class Inspector
         int table = lines.FindIndex(l => l.StartsWith("table ", StringComparison.Ordinal));
         // (A start of a folder's kind is the lines under its `table` line: at its head.)
         if (lines.Any(l => l.StartsWith("  filename ", StringComparison.Ordinal))) return said;
-        lines.Insert(table + 1, $"  filename \"{shape}\"   // what the name of each file says: columns of its rows (check the names)");
+        lines.Insert(table + 1, $"  filename \"{shape}\"   // what the name of each file says: columns of its rows{(shape.Contains("{番号", StringComparison.Ordinal) ? ". 番号 stands for a name not known here: write what the number is (pid, …)" : " (check the names)")}");
         return string.Join("\n", lines);
     }
 

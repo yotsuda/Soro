@@ -21,6 +21,11 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A check is given a name without a label** (DESIGN §11.390): `check NAME EXPRESSION`, shown and quoted by its name. A claim
+  of every row that fails for several says the question that lists them. SR270 leaves alone a length that is in the check the
+  page says by its name.
+- `[mcp]` **A question whose `where` has `this`, or an aggregate of another table, was refused** ("no column 'this'", DESIGN §11.390).
+  An edit by `block` or `rename` leaves `old` out.
 - `[books]` **What the code review of 2026-12-22 found** (DESIGN §11.380). **Answers change**: under a condition of time, or
   among some of the rows, the first column of `by` had an empty cell and the text "" as one group, as nowhere else; and in a
   pivot, an aggregate with both a time and `by` counted the rows of the whole table, not those of the group. `終了.id` of a

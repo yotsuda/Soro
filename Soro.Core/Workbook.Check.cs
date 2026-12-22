@@ -617,7 +617,7 @@ public sealed partial class Workbook
             details = [$"{agreement} (the table '{compare.Name}' has the rows: {compare.Name} where {BookParser.CompareState} != \"same\")"];
 
         // (With a label, it is named by it, and the formula is said after it: DESIGN.md §11.88.)
-        var text = check.Label is { } label ? $"\"{label}\" (`{check.Formula.Text}`)" : $"`{check.Formula.Text}`";
+        var text = check.Label is { } label ? $"\"{label}\" (`{check.Formula.Text}`)" : check.Name is { } itsName ? $"{itsName} (`{check.Formula.Text}`)" : $"`{check.Formula.Text}`";
         if (failed > 0)
         {
             var more = failed > details.Count ? $"; and {failed - details.Count} more" : "";

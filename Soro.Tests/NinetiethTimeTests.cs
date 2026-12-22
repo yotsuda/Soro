@@ -125,8 +125,8 @@ public class NinetiethTimeTests
         File.WriteAllText(Path.Combine(dir, "run2.log"), Lines(new DateTime(2026, 12, 2, 9, 0, 0), 120));
         var wb = new Workbook("table 全体 from \"*.log\"\n  format \"{時刻:datetime} {発信}: {内容}\"\n", dir);
         var said = wb.Query("全体 overview");
-        Assert.Contains("Between files (1 times; 2 files)", said);
-        Assert.Contains("Nobody wrote within a file (1 times, besides the 1 between files above;", said);
+        Assert.Contains("Between files (1 time; 2 files)", said);
+        Assert.Contains("Nobody wrote within a file (1 time, every writer silent at once, not counting the 1 between files), the longest", said);
         var nobody = said[said.IndexOf("Nobody wrote", StringComparison.Ordinal)..];
         Assert.Contains("1h, from 2026-12-01 09:04:55", nobody);
         Assert.DoesNotContain("to 2026-12-02 09:00:00", nobody[..nobody.IndexOf('\n', nobody.IndexOf('\n') + 1)]);

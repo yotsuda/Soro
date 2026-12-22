@@ -1008,6 +1008,11 @@
   - 実物の画面を見る手: 別プロファイルの VS Code を `--extensionDevelopmentPath`・`--remote-debugging-port` で起こし、`/json` の `iframe`（webview）に CDP でつないで `#view` のある実行環境を探す。キーもホイールも送れ、絵も撮れる。`*.csv` は `workbench.editorAssociations` で `soro.sheet` に結び付ける。
   - **見ていないもの**: 利用者の VS Code での実物（VSIX を入れ直すまで前のまま）。ランダム編集（増分の作りは触っていない。**次は 1390 から**のまま）。
   - `test/grid-harness.html` は Ctrl+↑/↓ に答えるようになった（`?rows=15985522`。読んでいる間は `&head=42726&read=5000`）。headless の Edge の `--virtual-time-budget` では、動いた後の行が描かれない: 実時間で撮る。
+- **2026-12-23、次のセッション: r100 を受けた（DESIGN §11.390）**。`soro_query` が問いの `where` の `this` を断っていた不具合を直し、`check NAME 式`（ラベル無し）、SR270 の例外（名前で引いた check の長さ）、外れた主張が行を出す問いを言うこと、「Between files」の文、`edits` の `old` を省けること、手引きと下書きの一言を入れた。`by` を印の行と読むのは見送り（理由は DESIGN の表）。
+  - **確かめたこと**: 全テスト 2,493 件が Release と、Debug の 2 回目で通った（1 回目は下の 1 件）。ランダム編集 1390〜1395 は 468 回すべて一致（**次は 1396 から**）。実物のログ 45 本で、CLI と MCP（Debug）の両方。CI は `51114993064`（§11.389 まで）が成功。
+  - **たまに落ちるテスト**: Debug の全テストの 1 回目で `LspTests.A_cell_typed_in_a_filtered_preview_goes_to_its_row_after_the_book_filtered_it_away` が落ちた。単独では 8 回とも通った。落ちた文を残していなかったので、原因は確かめていない。また落ちたら、文を残して見る。
+  - **見ていないもの**: e2e と VSIX（拡張側の変更は LSP の補完の 1 か所だけで、テストは足していない）。
+  - **次の候補**: 試用なら、`check NAME 式` と外れた主張の問いが使われるかを見る。
 
 
 

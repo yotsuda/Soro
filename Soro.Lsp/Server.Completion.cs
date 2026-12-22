@@ -620,6 +620,9 @@ public sealed partial class Server
         {
             string starts = written.Groups[1].Success ? written.Groups[1].Value : written.Groups[3].Value;
             string text = written.Groups[1].Success ? written.Groups[2].Value : written.Groups[4].Value;
+            // (`check 残り無し count(…`: the check's name, and then its formula. Not a name of the book, which a formula begins with.)
+            if (starts is "check" or "warn" && Soro.Syntax.BookParser.NameAlone(text) is var (checkName, claim)
+                && book?.FindTable(checkName) == null && book?.Decl.Values.Any(v => v.Name == checkName) != true && table?.Find(checkName) == null) text = claim;
             // After `:` at the end of a column's line: its type.
             if (starts == "col" && System.Text.RegularExpressions.Regex.IsMatch(text, @":\s*[^\s:]*$") || System.Text.RegularExpressions.Regex.IsMatch(line, @"^col\s+[\p{L}_][\p{L}\p{N}_]*\s*:\s*[^\s:=]*$"))
                 return Types();

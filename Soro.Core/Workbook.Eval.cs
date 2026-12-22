@@ -4119,8 +4119,35 @@ public sealed partial class Workbook
         if (Eval(count, ctx) is not NumberValue { N: > 0 and var n }) return null;
         string rowsSaid = $"{n:#,0} {(n == 1 ? "row" : "rows")}";
         string? firstSaid = FirstCounted(count, ctx);
-        if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is { } byKey) return byKey;
-        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}", rowsSaid);
+        // (More than the first of them: the question that lists them all. It was written anew from the check, with its
+        // condition turned about. Soro-Lab r100, DESIGN.md §11.390.)
+        string all1 = n > 1 && ThoseNotSo(f, count) is { } asked ? $"; all of them: {asked}" : "";
+        if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is var (bySaid, byBrief)) return (bySaid + all1, byBrief);
+        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{all1}", rowsSaid);
+    }
+
+    // The question that lists the rows an `all(TABLE where A, CONDITION)` is not so of: `TABLE where not (CONDITION) and A`
+    // (A last: it may end with a time, `after 印`, which nothing goes on from). Null: it cannot be written so.
+    static string? ThoseNotSo(Formula f, CallExpr count)
+    {
+        if (count is not { Arg: PathExpr { Segs: [NameSeg table] }, Where: { } where, By.Count: 0, OfTable: null }) return null;
+        var (kept, fails) = where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } both ? (both.Left, not) : (null, where as UnaryExpr);
+        if (fails is not { Op: "not", Grouped: true, Operand: var condition }) return null;
+        string so = f.Slice(condition).Trim();
+        if (so.Length == 0) return null;
+        string question = $"{table.Name} where not ({so})";
+        if (kept != null)
+        {
+            // (Not between brackets of its own: it begins where its left side does.)
+            static bool Bare(Expr e) => e is BinaryExpr b && b.Start == b.Left.Start;
+            static bool Or(Expr e) => Bare(e) && e is BinaryExpr b && (b.Op == "or" || b.Op == "and" && (Or(b.Left) || Or(b.Right)));
+            static bool Timed(Expr e) => e is CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "at" or "around" } || Bare(e) && e is BinaryExpr { Op: "and" } b && (Timed(b.Left) || Timed(b.Right));
+            string rest = f.Slice(kept).Trim();
+            if (rest.Length == 0 || Or(kept) && Timed(kept)) return null;
+            question += Regex.IsMatch(rest, @"^(?:after|before|during|at|around)\b") ? " " + rest : Or(kept) ? $" and ({rest})" : " and " + rest;
+        }
+        question = Regex.Replace(question, @"\s*\n\s*", " ");
+        return Unreadable(question) == null ? question : null;
     }
 
     // Of `all(T where A, C)` whose condition reads the row it is asked of only by one key, `by K` (`any(失敗 by 元)`: every
@@ -4649,7 +4676,7 @@ public sealed partial class Workbook
                 string within = said.Args is [_, var span] ? Said(f, span) : "";
                 string with = within.Length == 0
                     ? $"they are `at {name}`: `{(kept.Length == 0 ? $"count({among.Name} at {name})" : $"count({among.Name} where {kept} at {name})")}` counts them"
-                    : said.Name == "after" ? $"to count them in, `around {name} before 0s after {within}`" : $"to count them in, `around {name} before {within} after 0s`";
+                    : said.Name == "after" ? $"to count them in, `around {name} after {within}`" : $"to count them in, `around {name} before {within}`";
                 told.Add($"`{Said(f, agg)}` leaves out {n:#,0} {(n == 1 ? "row" : "rows")} of '{looked.Name}'{(kept.Length == 0 ? "" : $" that {string.Join(" and ", rest.Select(c => $"`{Said(f, c)}`"))} keeps")}, written in other files at the very time of '{name}' ({at}): "
                     + $"which was written first is not known, and {(n == 1 ? "it is" : "they are")} neither before it nor after it (the rows of its own file are, by their lines); {with}");
             }
