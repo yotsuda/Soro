@@ -469,6 +469,13 @@ public static partial class XlsxExport
         readonly TextWriter _rows = rows;
         public int Count { get; private set; }
 
+        // The formulas as the file has them: a column's is the one text on every row of it. (Escaped anew on each row, a
+        // table of 300 columns took half as long again to write. In the text of an element a " is itself: DESIGN.md §11.381.)
+        readonly Dictionary<string, string> _formulas = new(ReferenceEqualityComparer.Instance);
+
+        string Formula(string formula) =>
+            _formulas.TryGetValue(formula, out var known) ? known : _formulas[formula] = Escaped(formula.TrimStart(ArrayMark)).Replace("&quot;", "\"");
+
         /// <summary>Rows not written, past the last a sheet holds; cells whose text was cut to what a cell holds.</summary>
         public int Dropped { get; private set; }
         public int Cut { get; private set; }
@@ -499,7 +506,7 @@ public static partial class XlsxExport
                     // An array formula says so, and which cells it fills: its own.
                     bool array = formula.StartsWith(ArrayMark);
                     _rows.Write(array ? $"<f t=\"array\" ref=\"{ColumnName(c)}{Count}\">" : "<f>");
-                    _rows.Write(Escaped(array ? formula[1..] : formula));
+                    _rows.Write(Formula(formula));
                     _rows.Write("</f>");
                 }
                 if (cell.Value is { } value)
@@ -673,7 +680,7 @@ public static partial class XlsxExport
     // the file by dropping what it could not read.)
     internal static string Escaped(string s)
     {
-        if (s.Length == 0) return s;
+        if (!s.AsSpan().ContainsAny(ToEscape)) return s;
         var sb = new StringBuilder(s.Length + 16);
         for (int i = 0; i < s.Length; i++)
         {
@@ -689,6 +696,10 @@ public static partial class XlsxExport
         }
         return sb.ToString();
     }
+
+    // (What a text may hold that is not written as it is; most hold none of it.)
+    static readonly System.Buffers.SearchValues<char> ToEscape =
+        System.Buffers.SearchValues.Create([.. Enumerable.Range(0, 0x20).Select(i => (char)i), '&', '<', '>', '"', '\'', '_', '￾', '￿']);
 
     static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFabcdef");
 

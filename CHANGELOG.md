@@ -41,7 +41,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   one text (`by`, `=`, a row found by its key, the keys of a pivot), and `*` `?` `~` in a key were wildcards. A column that
   names a row of a table keyed by a number or a date found nothing (`#N/A`), and `count(t where 品.単価 > 15)` was of one
   price for every row. Where a column holds such cells the formula tells them apart now, and texts compared with `<` are
-  exported as values, with a note. Books exported before are worth exporting again.
+  exported as values, with a note. Books exported before are worth exporting again. (Writing the file is quicker; one of
+  many columns with empty cells, shown again in another table, is larger.)
 - `[release]` `SHA256SUMS` and the attestation are of the files the run made, not of all the Release holds.
 - `[books]` **`exclude` in a book that is edited** (DESIGN §11.374): an `exclude` line written under a table left what
   read the column (`col 倍 = v * 2`) as it was before the line, and a sum stayed what it was when only a `value` its
