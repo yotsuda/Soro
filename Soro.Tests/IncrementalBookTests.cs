@@ -1005,6 +1005,37 @@ public class IncrementalBookTests
         Assert.Equal(desk.Fresh().Embed(quoting), last.Embed(quoting));
     }
 
+    /// <summary>A version given up while it was made, having made what the test is about. Given up later and later until one is
+    /// made to the end; then between the last given up and that one, as what is wanted may be made only there (the CI, 2026-12-22:
+    /// given up at one time with nothing made, made to the end at twice that).</summary>
+    static Workbook GivenUp(Func<CancellationToken, Action<Workbook>, Workbook> make, Func<Workbook, bool> enough)
+    {
+        double early = 0, late = 2;
+        bool ended = false;
+        Workbook? most = null;
+        for (int i = 0; i < 60; i++)
+        {
+            double ms = ended ? (early + late) / 2 : late;
+            Workbook? begun = null;
+            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
+            try
+            {
+                make(soon.Token, b => begun = b);
+                (ended, late) = (true, ms);
+            }
+            catch (OperationCanceledException)
+            {
+                if (begun is not null && enough(begun)) most = begun;
+                early = ms;
+                if (!ended) late = ms * 2;
+            }
+            if (ended && most is not null) return most;
+            // (How long it takes is not the same each time: closed in on nothing, look again more widely.)
+            if (ended && late - early < 1) (early, late) = (early / 2, late * 2);
+        }
+        throw new InvalidOperationException("no version given up had made what is wanted");
+    }
+
     [Fact]
     public void What_a_version_given_up_made_to_the_end_is_taken_by_the_next()
     {
@@ -1013,19 +1044,11 @@ public class IncrementalBookTests
         var desk = new Desk(Csv(50_000));
         var first = desk.Calculate();
         string book = Book.Replace("value rate = 10%", "value rate = 11%");
-        // Given up later and later, until it is made to the end: the latest one given up, with the most made.
-        Workbook? most = null;
-        for (int ms = 2; ms <= 4096; ms *= 2)
-        {
-            Workbook? begun = null;
-            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
-            try { _ = new Workbook(book, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }      // (made to the end: too late)
-            catch (OperationCanceledException) { most = begun; }
-        }
-        Assert.NotNull(most);
         // What it made to the end that the first had not: taken by the next, which is as a book made from nothing.
-        var made = most!.Units.Where(u => u.Value.Done && !(first.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).ToList();
-        Assert.NotEmpty(made);
+        List<KeyValuePair<object, Calc>> Made(Workbook w) =>
+            w.Units.Where(u => u.Value.Done && !(first.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).ToList();
+        var most = GivenUp((soon, begun) => new Workbook(book, desk.Dir, desk.Sources, soon, first, begun), w => Made(w).Count > 0);
+        var made = Made(most);
         var next = new Workbook(book, desk.Dir, desk.Sources, default, most);
         Assert.All(made, u => Assert.Same(u.Value, next.Units[u.Key]));
         Same(next, desk.Fresh(book));
@@ -1042,16 +1065,9 @@ public class IncrementalBookTests
             .Replace("col taxed = price * (1 + rate)", "col taxed = if(price > 60000円, price * (1 + rate2), price * (1 + rate))");
         var first = desk.Calculate();
         string book = Of("5%");
-        // Given up later and later, until it is made to the end: the latest one given up.
-        Workbook? most = null;
-        for (int ms = 2; ms <= 8192; ms *= 2)
-        {
-            Workbook? begun = null;
-            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
-            try { _ = new Workbook(book, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }
-            catch (OperationCanceledException) { most = begun; }
-        }
-        Assert.NotNull(most);
+        var most = GivenUp((soon, begun) => new Workbook(book, desk.Dir, desk.Sources, soon, first, begun),
+            w => w.FindTable("items") is { } t && t.Find("taxed") is { } taxed
+                && t.Segments.Select(s => s.Cells).Distinct().Any(chunk => taxed.Cells.BlockOf(chunk) is not null));
         object? BlockOf(Workbook w, ChunkCells chunk) => w.FindTable("items")!.Find("taxed")!.Cells.BlockOf(chunk);
         int Taken(Workbook next) =>
             next.FindTable("items")!.Segments.Select(s => s.Cells).Distinct().Count(chunk => BlockOf(next, chunk) is { } b && ReferenceEquals(b, BlockOf(most!, chunk)));
@@ -1077,15 +1093,9 @@ public class IncrementalBookTests
         var desk = new Desk(Csv(100_000));
         var first = desk.Calculate();
         string book = Book.Replace("value rate = 10%", "value rate = 11%");
-        Workbook? most = null;
-        for (int ms = 2; ms <= 8192; ms *= 2)
-        {
-            Workbook? begun = null;
-            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
-            try { _ = new Workbook(book, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }
-            catch (OperationCanceledException) { if (begun!.FindTable("items")!.Find("taxed")!.Cells.Taken(0) is false) most = begun; }
-        }
-        Assert.NotNull(most);
+        var most = GivenUp((soon, begun) => new Workbook(book, desk.Dir, desk.Sources, soon, first, begun),
+            w => w.FindTable("items") is { } t && t.Find("taxed") is { } taxed && !taxed.Cells.Taken(0)
+                && t.Segments.Select(s => s.Cells).Distinct().Any(chunk => taxed.Cells.BlockOf(chunk) is not null));
         // Given up once more, at once: the one after takes the blocks from the first given up, through the second.
         Workbook? again = null;
         try { _ = new Workbook(book, desk.Dir, desk.Sources, new CancellationToken(true), most, b => again = b); } catch (OperationCanceledException) { }
