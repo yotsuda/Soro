@@ -57,6 +57,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>The text <see cref="Book"/> was calculated from, and what it read as it was then: asked again with
         /// neither changed (the window came back to the front), the book is not calculated again.</summary>
         public string? BookText { get; set; }
+
+        /// <summary>The version of the text <see cref="Book"/> was calculated from: what is said of the book is said of it.</summary>
+        public int BookVersion { get; set; }
         public BookInputs? Inputs { get; set; }
 
         /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.
@@ -91,6 +94,10 @@ public sealed partial class Server(JsonRpc rpc)
         // The tables as looked at, of the book as it was last calculated.
         Workbook? _viewedOf;
         readonly Dictionary<string, TableData> _viewed = [];
+
+        // Each look as the reader asked for it, with the names the table's columns had then: a look says its columns by
+        // their places, and the places change when the book has a column more or fewer (see Rewritten).
+        readonly Dictionary<string, (TableFilter View, string[] Columns)> _asked = [];
 
         // What the reader's look holds of the book (Views, Held and the tables made of them) is asked of and changed from
         // more than one thread: a calculation that settles goes on to the preview on the pool while a sort or the rows
@@ -130,10 +137,12 @@ public sealed partial class Server(JsonRpc rpc)
         /// is kept, at once. (In three steps, a table asked for between them was made of the look before, and kept.)
         /// A look with no filter and in the table's own order is the table: nothing is kept of it.
         /// </summary>
-        public void Look(string table, TableFilter view)
+        public void Look(TableData looked, TableFilter view)
         {
+            string table = looked.Name;
             lock (_gate)
             {
+                _asked[table] = (view, NamesOf(looked));
                 _viewed.Remove(table);
                 _outlined.Remove(table);
                 Held.TryRemove(table, out _);
@@ -144,22 +153,69 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>
         /// The book calculated anew: a table whose own order or rows were written otherwise (its `sort`, `where` or `top`)
         /// is shown as the book has it again. The reader who rewrote them wants to see what the book does now, and a look
-        /// left over it hid that (DESIGN.md §11.63). Other lines rewritten leave the look as it is.
+        /// left over it hid that (DESIGN.md §11.63). Other lines rewritten leave the look as it is: its filters and its sort
+        /// stay with the columns they were asked of, wherever those stand now. (Kept by their places alone, a column
+        /// written before one filtered handed its filter to the column beside it. A column that is not there now, as while
+        /// its line is typed, has none, and has it again when it is back. Code review of 2026-12-22, 9. DESIGN.md §11.380.)
+        /// <paramref name="was"/>, <paramref name="now"/>: the text of the book before and now.
         /// </summary>
-        public void Rewritten(Workbook? before, Workbook book)
+        public void Rewritten(Workbook? before, Workbook book, string? was, string now)
         {
             if (before == null) return;
             lock (_gate)
             {
-                foreach (var name in Views.Keys.ToList())
-                    if (before.FindTable(name)?.Decl is { } was && book.FindTable(name)?.Decl is { } now && Ordering(was) != Ordering(now))
+                foreach (var name in _asked.Keys.ToList())
+                {
+                    if (book.FindTable(name) is not { } table) continue;
+                    var had = before.FindTable(name);
+                    if (had != null && Ordering(had.Decl) != Ordering(table.Decl))
                     {
+                        _asked.Remove(name);
                         Views.TryRemove(name, out _);
                         Held.TryRemove(name, out _);
                         Forget(name);
+                        continue;
+                    }
+                    var columns = NamesOf(table);
+                    if (had != null && NamesOf(had).SequenceEqual(columns)) continue;
+                    var view = Fitted(name, columns);
+                    if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) Views.TryRemove(name, out _); else Views[name] = view;
+                    Forget(name);
+                }
+                // The rows held since a cell was typed are held against that typing alone: with a line of the book written
+                // otherwise (a condition, a formula a filter reads) they are looked for again; a mark, where the look is of
+                // the marked rows. (They stayed the rows of the marks before. Code review of 2026-12-22, 8.)
+                if (was != now)
+                    foreach (var name in Held.Keys.ToList())
+                    {
+                        bool marks = Views.TryGetValue(name, out var view) && view.Around != null;
+                        if (!Said(was, marks).SequenceEqual(Said(now, marks))) Held.TryRemove(name, out _);
                     }
             }
         }
+
+        static string[] NamesOf(TableData table) => [.. table.Shown.Select(c => c.Name)];
+
+        // A look, its columns at the places they have now. (One name another at its place and the rest the same: the column
+        // was renamed, and is the same.)
+        TableFilter Fitted(string table, string[] columns)
+        {
+            var (view, had) = _asked[table];
+            bool renamed = had.Length == columns.Length && Enumerable.Range(0, had.Length).Count(i => had[i] != columns[i]) == 1;
+            int? At(int column) => renamed ? column : column >= 0 && column < had.Length && Array.IndexOf(columns, had[column]) is >= 0 and var at ? at : null;
+            var fitted = view with
+            {
+                Filters = [.. view.Filters.Where(f => At(f.Column) != null).Select(f => f with { Column = At(f.Column)!.Value })],
+                SortColumn = view.SortColumn is { } sort ? At(sort) : null,
+            };
+            // (All of it found: said of the columns as they are now, from which the next change is told. One gone: kept as asked.)
+            if (fitted.Filters.Count == view.Filters.Count && fitted.SortColumn == null == (view.SortColumn == null)) _asked[table] = (fitted, columns);
+            return fitted;
+        }
+
+        // The lines of a book but those of its rows (`- a, 1`), which are what is typed into, and, unless asked for, its marks.
+        static IEnumerable<string> Said(string? text, bool marks) => (text ?? "").Split('\n').Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith("- ", StringComparison.Ordinal) && !l.StartsWith("//", StringComparison.Ordinal) && (marks || !l.StartsWith("mark ", StringComparison.Ordinal)));
 
         static string Ordering(TableDecl d) => $"{d.SortAt?.Text}\n{string.Join("\n", d.WhereLines.Select(w => w.Text))}\n{d.TopAt?.Text}";
 
@@ -223,13 +279,13 @@ public sealed partial class Server(JsonRpc rpc)
     // as text (its text is the editor's); then a file open in the grid without changes.
     CsvTree? OpenTree(string path)
     {
-        var store = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase));
+        var store = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, path, Workbook.PathComparison));
         // A large file is not handed over as it stands in the grid: that would be all of it in memory. A book reads
         // it from the disk, in outline (BookSources), and sees what was changed in the grid once it is saved.
         if (store != null && store.Size > _large) store = null;
         if (store is { IsChanged: true }) return TreeOf(store);
         foreach (var sheet in _sheets.Values)
-            if (string.Equals(sheet.Path, path, StringComparison.OrdinalIgnoreCase)) return sheet.Tree;
+            if (string.Equals(sheet.Path, path, Workbook.PathComparison)) return sheet.Tree;
         return store == null ? null : TreeOf(store);
     }
 
@@ -237,7 +293,7 @@ public sealed partial class Server(JsonRpc rpc)
     string? OpenBook(string path)
     {
         foreach (var doc in _documents.Values)
-            if (!doc.Closed && string.Equals(doc.Path, path, StringComparison.OrdinalIgnoreCase))
+            if (!doc.Closed && string.Equals(doc.Path, path, Workbook.PathComparison))
                 lock (doc) return doc.Text;
         return null;
     }
@@ -245,8 +301,8 @@ public sealed partial class Server(JsonRpc rpc)
     // The books open here that use this one (or that tried to, and it was not there): calculated again when it changes.
     Task UsersOf(string path)
     {
-        var users = _documents.Values.Where(d => !string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase) && d.Book is { } b
-            && (b.UsedBooks.Any(u => string.Equals(u.Path, path, StringComparison.OrdinalIgnoreCase)) || b.UsedBooksUnread.Contains(path, StringComparer.OrdinalIgnoreCase))).ToList();
+        var users = _documents.Values.Where(d => !string.Equals(d.Path, path, Workbook.PathComparison) && d.Book is { } b
+            && (b.UsedBooks.Any(u => string.Equals(u.Path, path, Workbook.PathComparison)) || b.UsedBooksUnread.Contains(path, Workbook.PathComparer))).ToList();
         return users.Count == 0 ? Task.CompletedTask : Task.WhenAll(users.Select(u => Update(u)));
     }
 
@@ -589,7 +645,7 @@ public sealed partial class Server(JsonRpc rpc)
             foreach (var (table, row, column, error) in book.DataErrors)
             {
                 var (file, line, field) = book.Locate(table, row, column);
-                if (file == null || field < 0 || !string.Equals(file, sheet.Path, StringComparison.OrdinalIgnoreCase)) continue;
+                if (file == null || field < 0 || !string.Equals(file, sheet.Path, Workbook.PathComparison)) continue;
                 // The book may be a moment behind the file: a cell it names that is not there any more is left out.
                 var (record, _) = sheet.Tree.RecordAtLine(line);
                 if (record < 1 || view.Locate(record - 1, field) is not { } place) continue;
@@ -633,7 +689,7 @@ public sealed partial class Server(JsonRpc rpc)
     const long MaxCopyBytes = 64_000_000;
     const string ReadOnly = "This file is shown as it is on the disk, to be read: it is not in an editor that Soro can change (VS Code keeps a file over 50 MB to itself). Nothing was changed.";
 
-    readonly ConcurrentDictionary<string, CsvFile> _files = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, CsvFile> _files = new(Workbook.PathComparer);
 
     // The file of a request, gone over once and again when it has changed on the disk. Null for a file that cannot be read.
     CsvFile? FileOf(JsonElement p)

@@ -985,7 +985,7 @@ public sealed partial class CsvStore
     public void SaveCopy(string path)
     {
         var target = System.IO.Path.GetFullPath(path);
-        if (string.Equals(target, _file.Path, StringComparison.OrdinalIgnoreCase)) throw new IOException("A copy cannot be written over the file that is being read.");
+        if (string.Equals(target, _file.Path, Workbook.PathComparison)) throw new IOException("A copy cannot be written over the file that is being read.");
         StillThere(target);
         Write(target);
     }
@@ -1018,7 +1018,7 @@ public sealed partial class CsvStore
     // its end (a log), they are still there; but saved over itself, what was written on would be lost.
     void StillThere(string target)
     {
-        if (!_file.IsCurrent() && (string.Equals(target, Path, StringComparison.OrdinalIgnoreCase) || !_file.OnlyGrew()))
+        if (!_file.IsCurrent() && (string.Equals(target, Path, Workbook.PathComparison) || !_file.OnlyGrew()))
             throw new IOException(Changed);
     }
 
@@ -1037,6 +1037,7 @@ public sealed partial class CsvStore
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
             using (var apart = aside == null ? null : new FileStream(aside, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             {
+                PutInPlace.Alike(temp, target);
                 Stream output = written == null ? file : new Counted(file, written);
                 _file.CopyTo(output, 0, 0, mark: true);
                 for (int p = 0; p < _pieces.Count; p++)

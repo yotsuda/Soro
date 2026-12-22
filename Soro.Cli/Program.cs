@@ -282,7 +282,7 @@ static int Check(List<string> given, Dictionary<string, string?> said)
         var full = Path.GetFullPath(each);
         string[] found = Workbook.ReadAsPattern(full) ? Workbook.Glob(full) : File.Exists(full) ? [full] : [];
         if (found.Length == 0) { Console.Error.WriteLine(full.IndexOfAny(['*', '?']) >= 0 ? $"no book matches: {each}" : $"no such file: {each}"); return 2; }
-        // (Two books whose names differ only in capitals are two on Linux and macOS: one was left out unread. The
+        // (Two books whose names differ only in capitals are two on Linux: one was left out unread. The
         // machine's way of telling paths apart, as everywhere: Workbook.PathComparer. Code review of 2026-12-21, 16.)
         foreach (var book in found) if (!books.Contains(book, Workbook.PathComparer)) books.Add(book);
     }
@@ -315,6 +315,8 @@ static int Check(List<string> given, Dictionary<string, string?> said)
             // wrong with it, where there are others. One book of a folder stopped the rest of a night's run.)
             Console.Error.WriteLine($"soro check {Shown(path)}: {(Said(e) ? e.Message : e.ToString())}");
             failed.Add((path, "not read"));
+            // (In the JSON too: a book left out of it was missed by what reads the JSON alone. Code review of 2026-12-22, 12.)
+            if (json && many) jsons.Add($"{{\"path\":{System.Text.Json.JsonSerializer.Serialize(Shown(path))},\"error\":{System.Text.Json.JsonSerializer.Serialize(e.Message)}}}");
         }
     }
     if (json && many) Console.Write("[" + string.Join(",", jsons) + "]");

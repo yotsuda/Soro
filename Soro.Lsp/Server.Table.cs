@@ -69,7 +69,7 @@ public sealed partial class Server
         foreach (var byFile in _fileMarks.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value))
             foreach (var (path, lines) in byFile)
             {
-                if (!string.Equals(path, file, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(path, file, Workbook.PathComparison)) continue;
                 all ??= [];
                 foreach (var (line, mark) in lines) all[line] = all.TryGetValue(line, out var before) ? before.With(mark) : mark;
             }
@@ -78,7 +78,7 @@ public sealed partial class Server
 
     Task MarksChanged(IEnumerable<string> files)
     {
-        var uris = _stores.Where(s => files.Contains(s.Value.Path, StringComparer.OrdinalIgnoreCase)).Select(s => s.Key).ToArray();
+        var uris = _stores.Where(s => files.Contains(s.Value.Path, Workbook.PathComparer)).Select(s => s.Key).ToArray();
         return uris.Length == 0 ? Task.CompletedTask : rpc.NotifyWithParameterObjectAsync("soro/store/marks", new { uris });
     }
 
@@ -88,15 +88,15 @@ public sealed partial class Server
         {
             _fileMarks.TryGetValue(doc.Uri, out var before);
             // Only for files that are open in a grid of their own, and tables that mark rows.
-            var open = _stores.Values.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var open = _stores.Values.Select(s => s.Path).ToHashSet(Workbook.PathComparer);
             var marking = book.Tables.Where(t => book.MarksUnder(t).Count > 0 && !t.Decl.IsPivot && t.FilesRead.Count + (t.Source == null ? 0 : 1) > 0).ToList();
-            var found = new Dictionary<string, Dictionary<int, FileMark>>(StringComparer.OrdinalIgnoreCase);
+            var found = new Dictionary<string, Dictionary<int, FileMark>>(Workbook.PathComparer);
             if (open.Count > 0)
                 foreach (var t in marking)
                 {
                     string who = $"{Path.GetFileName(doc.Path)}: {t.Name}";
                     await Task.Yield();
-                    if (!ReferenceEquals(doc.Book, book)) return;       // calculated anew meanwhile: that book finds its own
+                    if (doc.Closed || !ReferenceEquals(doc.Book, book)) return;       // calculated anew meanwhile: that book finds its own
                     // (The marked rows are a unit of the book: of a version whose marks and rows stayed, those of the one before.)
                     var marked = book.MarkedRows(t);
                     for (int i = 0; i < marked.Length; i++)
@@ -104,7 +104,7 @@ public sealed partial class Server
                         if (i > 0 && i % Math.Max(MarkStretch, 1) == 0)
                         {
                             await Task.Yield();
-                            if (!ReferenceEquals(doc.Book, book)) return;
+                            if (doc.Closed || !ReferenceEquals(doc.Book, book)) return;
                         }
                         if (book.PlaceOf(t, marked[i]) is not var (file, line) || !open.Contains(file)) continue;
                         if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
@@ -124,8 +124,14 @@ public sealed partial class Server
                 var mark = new FileMark(Path.GetFileName(doc.Path), true, false, name == null ? null : [name]);
                 lines[line] = lines.TryGetValue(line, out var had) ? had.With(mark) : mark;
             }
-            if (found.Count == 0) _fileMarks.TryRemove(doc.Uri, out _); else _fileMarks[doc.Uri] = found;
-            await MarksChanged((before?.Keys ?? Enumerable.Empty<string>()).Concat(found.Keys).Distinct(StringComparer.OrdinalIgnoreCase));
+            // (With the closing, which takes them away: one that came between was undone, and the marks of a book that was
+            // closed stayed in the grids of its files. Code review of 2026-12-22, 12.)
+            lock (doc)
+            {
+                if (doc.Closed) return;
+                if (found.Count == 0) _fileMarks.TryRemove(doc.Uri, out _); else _fileMarks[doc.Uri] = found;
+            }
+            await MarksChanged((before?.Keys ?? Enumerable.Empty<string>()).Concat(found.Keys).Distinct(Workbook.PathComparer));
         }
         catch (Exception e) when (e is OperationCanceledException or StreamJsonRpc.ConnectionLostException or ObjectDisposedException) { }
     }
@@ -201,6 +207,8 @@ public sealed partial class Server
         return new { ok = true, at = all ? ShownAt(doc, book, table, selected) : null };
     }
 
+    static object No(string message) => new { ok = false, message, edits = Array.Empty<object>() };
+
     /// <summary>
     /// The edit of the book that makes the order a table is sorted in here its own: the column it is sorted by is put
     /// first in its `sort` (taken out of where it stood there), the other keys after it, so rows alike in it stay in
@@ -210,12 +218,11 @@ public sealed partial class Server
     [JsonRpcMethod("soro/table/sortToBook")]
     public object? TableSortToBook(JsonElement p)
     {
-        static object No(string message) => new { ok = false, message, edits = Array.Empty<object>() };
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
         if (!doc.Views.TryGetValue(table.Name, out var view) || view.SortColumn is not { } c || c < 0 || c >= table.Shown.Count)
             return No($"'{table.Name}' is not sorted here: sort it by a column first");
         // (The lines are those of the book that was calculated: one typed since is waited for.)
-        if (doc.Text != doc.BookText) return No("the book is being calculated: try again in a moment");
+        if (Behind(doc) is { } behind) return No(behind);
         string name = table.Shown[c].Name;
         if (name.Length == 0 || name.Any(ch => char.IsWhiteSpace(ch) || ch == ',')) return No($"the column '{name}' cannot be named in a `sort` line");
         if (GridEditor.Elsewhere(book, table) is { } elsewhere) return No(elsewhere);
@@ -239,7 +246,7 @@ public sealed partial class Server
         return new { ok = true, message = "", edits = new object[] { new { startLine = head, endLine = head, text = indent + sort + "\n" } } };
     }
 
-    static void Look(Document doc, TableData table, TableFilter view) => doc.Look(table.Name, view);
+    static void Look(Document doc, TableData table, TableFilter view) => doc.Look(table, view);
 
     /// <summary>What a column of a table of the book holds, for the list its filter chooses from: of the rows the other columns' filters let through.</summary>
     [JsonRpcMethod("soro/table/values")]
@@ -514,16 +521,16 @@ public sealed partial class Server
     // the file from the disk (no grid had it, or it was too large to be handed over).
     int? ReadIn(TableOp op) => op.Of == null ? null : ReadIn(op.File, op.Of);
 
-    int? ReadIn(string file, CsvTree tree) => _stores.Values.FirstOrDefault(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase)) is { } store
+    int? ReadIn(string file, CsvTree tree) => _stores.Values.FirstOrDefault(s => string.Equals(s.Path, file, Workbook.PathComparison)) is { } store
         ? store.VersionOf(tree) : null;
 
     // Whether a file is open as text, and not in a grid: a change of it is an edit of its text.
-    bool AsText(string file) => _sheets.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))
-        && !_stores.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
+    bool AsText(string file) => _sheets.Values.Any(s => string.Equals(s.Path, file, Workbook.PathComparison))
+        && !_stores.Values.Any(s => string.Equals(s.Path, file, Workbook.PathComparison));
 
     bool TooLargeToHand(string file)
     {
-        long size = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))?.Size
+        long size = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, file, Workbook.PathComparison))?.Size
             ?? (File.Exists(file) ? new FileInfo(file).Length : 0);
         return size > _large;
     }
@@ -532,7 +539,7 @@ public sealed partial class Server
 
     object Answer(GridChange change)
     {
-        var inGrid = change.Ops.Select(o => o.File).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !AsText(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var inGrid = change.Ops.Select(o => o.File).Distinct(Workbook.PathComparer).Where(f => !AsText(f)).ToHashSet(Workbook.PathComparer);
         // A file the book reads from the disk, not from its grid (too large to be handed over: see OpenTree), would take
         // a change into its grid and not show it here until it is saved: it is changed in its own grid, where it shows.
         if (change.Ok && inGrid.FirstOrDefault(TooLargeToHand) is { } large) return Answer(GridChange.Refuse(string.Format(TooLarge, Path.GetFileName(large))));
@@ -547,12 +554,12 @@ public sealed partial class Server
             files = change.Edits.Select(e => (e.File, Edit: new { startLine = e.Line, startCharacter = e.Start, endLine = e.Line, endCharacter = e.End, text = e.Text }))
                 .Concat(change.Cuts.Select(c => (c.File, Edit: new { startLine = c.First, startCharacter = 0, endLine = c.Last + 1, endCharacter = 0, text = "" })))
                 .Where(e => !inGrid.Contains(e.File))
-                .GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).Select(g => new
+                .GroupBy(e => e.File, Workbook.PathComparer).Select(g => new
                 {
                     uri = new Uri(g.Key).AbsoluteUri,
                     edits = g.Select(e => e.Edit).ToArray(),
                 }).ToArray(),
-            stores = change.Ops.Where(o => inGrid.Contains(o.File)).GroupBy(o => o.File, StringComparer.OrdinalIgnoreCase).Select(g => new
+            stores = change.Ops.Where(o => inGrid.Contains(o.File)).GroupBy(o => o.File, Workbook.PathComparer).Select(g => new
             {
                 uri = new Uri(g.Key).AbsoluteUri,
                 // (The version of the file's grid the book read the rows in, told by the tree it read: see TableOp.Read.)
@@ -573,6 +580,7 @@ public sealed partial class Server
         int column = p.GetProperty("column").GetInt32();
         if (column < 0 || column >= t.Shown.Count) return null;
         if (!ReferenceEquals(t, book.FindTable(t.Name))) return Answer(GridChange.Refuse(Filtered));
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         return Answer(GridEditor.Paste(book, doc.Text, t.Name, p.GetProperty("row").GetInt32(), t.Shown[column].Name,
             p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
     }
@@ -594,6 +602,8 @@ public sealed partial class Server
             && Path.GetFullPath(at.GetProperty("file").GetString() ?? "") is var file && !AsText(file))
             return Held(GridEditor.SetAt(book, own, file, at.GetProperty("row").GetInt32(),
                 at.TryGetProperty("read", out var read) && read.ValueKind == JsonValueKind.Number ? read.GetInt32() : null, t.Shown[column].Name, value));
+        // (By the row of the file, above, a cell is typed whatever the book is at; here by the lines of the book.)
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         return Held(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, value));
         // (What is typed in a table filtered or sorted leaves its rows where they are: see Document.Held.)
         object? Held(GridChange change)
@@ -608,6 +618,7 @@ public sealed partial class Server
     public object? TableAddColumn(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t) return null;
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         return Answer(GridEditor.AddColumn(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("text").GetString() ?? ""));
     }
 
@@ -620,6 +631,7 @@ public sealed partial class Server
     public object? TableColumn(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t) return null;
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         int column = p.GetProperty("column").GetInt32();
         string what = p.GetProperty("what").GetString() ?? "";
         if (what != "show" && (column < 0 || column >= t.Shown.Count)) return null;
@@ -669,6 +681,7 @@ public sealed partial class Server
     public object? TableMark(JsonElement p)
     {
         if (TableOf(p) is not var (book, t, doc) || book.FindTable(t.Name) is not { } named) return null;
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         // `whole`: the row is of the table itself, not as the reader looks at it (a row under an opened row of a pivot,
         // which counts the rows of its source so, filtered in its own tab or not).
         bool whole = p.TryGetProperty("whole", out var w) && w.ValueKind == JsonValueKind.True;
@@ -691,15 +704,16 @@ public sealed partial class Server
         // (The grid says the line of the file; of rows of JSON, the line of the CSV made of them is one more: see StoreRows.)
         int line = p.GetProperty("line").GetInt32() + (store.OfJson ? 1 : 0);
         string? asked = p.TryGetProperty("book", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
-        var reading = _documents.Values.Where(d => d.Book is { } book && book.DataFiles.Contains(store.Path, StringComparer.OrdinalIgnoreCase)).ToList();
+        var reading = _documents.Values.Where(d => d.Book is { } book && book.DataFiles.Contains(store.Path, Workbook.PathComparer)).ToList();
         if (reading.Count == 0)
             return new { ok = false, message = $"No book that is open reads {Path.GetFileName(store.Path)}: a bookmark is a line of a book. Open its book (or make one: the Σ at the top right), then mark the row." };
         // A row that is marked: of the books that mark it. One that is not: of those that read the file.
-        var marking = reading.Where(d => _fileMarks.TryGetValue(d.Uri, out var byFile) && byFile.Any(f => string.Equals(f.Key, store.Path, StringComparison.OrdinalIgnoreCase) && f.Value.ContainsKey(line))).ToList();
+        var marking = reading.Where(d => _fileMarks.TryGetValue(d.Uri, out var byFile) && byFile.Any(f => string.Equals(f.Key, store.Path, Workbook.PathComparison) && f.Value.ContainsKey(line))).ToList();
         var among = marking.Count > 0 ? marking : reading;
         var doc = asked != null ? among.FirstOrDefault(d => d.Uri == asked) : among.Count == 1 ? among[0] : null;
         if (doc == null)
             return new { ok = true, message = "", choose = among.Select(d => new { uri = d.Uri, name = Path.GetFileName(d.Path) }).ToArray() };
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         return Answer(GridEditor.MarkFile(doc.Book!, PathOf(doc.Uri), doc.Text, store.Path, line));
     }
 
@@ -710,13 +724,13 @@ public sealed partial class Server
     [JsonRpcMethod("soro/table/nextMark")]
     public object? TableNextMark(JsonElement p)
     {
-        if (TableOf(p) is not var (book, t, _)) return null;
+        if (TableOf(p) is not var (book, t, doc)) return null;
         int from = p.GetProperty("row").GetInt32();
         bool back = p.TryGetProperty("back", out var b) && b.ValueKind == JsonValueKind.True;
         bool named = p.TryGetProperty("named", out var n) && n.ValueKind == JsonValueKind.True;
         // With the marked rows, which of how many the row gone to is, for the preview to say (`3 / 12`); none further
         // that way: the row stays, and the count is said.
-        int[] marked = named ? NamedAsLooked(book, t) : MarkedAsLooked(book, t);
+        int[] marked = InSight(doc, book, t, named ? NamedAsLooked(book, t) : MarkedAsLooked(book, t));
         int at = Array.BinarySearch(marked, from);
         int next = at >= 0 ? at + (back ? -1 : 1) : back ? ~at - 1 : ~at;
         // (And of the row gone to, what the status bar says of it: its names, where it is written, the conditions that mark it.)
@@ -736,6 +750,11 @@ public sealed partial class Server
     static int? NamedLine(Workbook book, TableData t, int row, bool named) =>
         named && book.MarksNaming(t, row) is [var first, ..] ? book.LineShown(first.At) : null;
 
+    // Of a pivot laid out as an outline, the rows are those of the pivot itself, and those the look leaves out are not gone
+    // to: they are not on the page. (Code review of 2026-12-22, 10.)
+    static int[] InSight(Document doc, Workbook book, TableData t, int[] rows) =>
+        doc.Outlined(book, t) is { Hidden: { Length: > 0 } hidden } && hidden.ToHashSet() is var left ? [.. rows.Where(r => !left.Contains(r))] : rows;
+
     static int[] MarkedAsLooked(Workbook book, TableData t) => book.FindTable(t.Name) == t ? book.MarkedRows(t)
         : [.. Enumerable.Range(0, t.RowCount).Where(r => book.IsMarked(t, r))];
 
@@ -752,11 +771,11 @@ public sealed partial class Server
     [JsonRpcMethod("soro/table/markedRows")]
     public object? TableMarkedRows(JsonElement p)
     {
-        if (TableOf(p) is not var (book, t, _)) return null;
+        if (TableOf(p) is not var (book, t, doc)) return null;
         const int most = 1000;
-        int[] marked = MarkedAsLooked(book, t);
+        int[] marked = InSight(doc, book, t, MarkedAsLooked(book, t));
         // (`named`: those of them a `mark at` names, drawn in their own color. Few, as they are each written by hand.)
-        int[] named = NamedAsLooked(book, t);
+        int[] named = InSight(doc, book, t, NamedAsLooked(book, t));
         if (named.Length > most) named = named[..most];
         // (`names`: of each of those, the names it is bookmarked by, for the line of it to say.)
         var names = named.Select(r => book.MarkNames(t, r)).ToArray();
@@ -776,6 +795,7 @@ public sealed partial class Server
     public object? TableDeleteRows(JsonElement p)
     {
         if (TableOf(p) is not var (book, t, doc)) return null;
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         return Answer(GridEditor.DeleteRows(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("firstRow").GetInt32(), p.GetProperty("lastRow").GetInt32()));
     }
 
@@ -784,7 +804,7 @@ public sealed partial class Server
     public object? TableNew(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc) return null;
-        var (change, create) = GridEditor.NewTable(book, PathOf(doc.Uri), doc.Text, p.GetProperty("name").GetString() ?? "");
+        var (change, create) = Behind(doc) is { } behind ? (GridChange.Refuse(behind), null) : GridEditor.NewTable(book, PathOf(doc.Uri), doc.Text, p.GetProperty("name").GetString() ?? "");
         var answer = Answer(change);
         return new { ok = change.Ok, message = change.Message, files = ((dynamic)answer).files, create = create == null ? null : new Uri(create).AbsoluteUri };
     }
@@ -794,6 +814,7 @@ public sealed partial class Server
     public object? TableStripes(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc) return null;
+        if (Behind(doc) is { } behind) return No(behind);
         var edit = StripesEditor.Set(book, doc.Text, p.GetProperty("table").GetString() ?? "", p.TryGetProperty("shade", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null);
         return new { ok = edit.Ok, message = edit.Message, edits = edit.Ok && edit.EndLine > edit.StartLine || edit.Text.Length > 0 ? new[] { new { startLine = edit.StartLine, endLine = edit.EndLine, text = edit.Text } } : [] };
     }
@@ -941,6 +962,7 @@ public sealed partial class Server
     public object? PivotSet(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc) return null;
+        if (Behind(doc) is { } behind) return No(behind);
         string? Text(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         var rows = p.GetProperty("rows").EnumerateArray().Select(r => r.GetString() ?? "").ToList();
         var edit = PivotEditor.Set(book, doc.Text, p.GetProperty("table").GetString() ?? "", rows, Text("cols"), Text("fn"), Text("column"));
@@ -960,7 +982,8 @@ public sealed partial class Server
     [JsonRpcMethod("soro/table/clear")]
     public object? TableClear(JsonElement p)
     {
-        if (TableOf(p) is not var (book, t, _)) return null;
+        if (TableOf(p) is not var (book, t, doc)) return null;
+        if (Behind(doc) is { } behind) return Answer(GridChange.Refuse(behind));
         var (r0, c0, r1, c1) = Block(p);
         var columns = t.Shown.Skip(Math.Max(c0, 0)).Take(c1 - Math.Max(c0, 0) + 1).Select(c => c.Name).ToList();
         if (!ReferenceEquals(t, book.FindTable(t.Name))) return Answer(GridChange.Refuse(Filtered));

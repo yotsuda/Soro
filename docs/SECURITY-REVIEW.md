@@ -96,9 +96,11 @@ and updates the extension) and the AI client are programs of their own, with the
 
 The MCP server writes a book, an export or a CSV file only inside the folders its client declares as
 the user's (MCP "roots"), when the client declares any: by where the file is on the disk, a link in
-the path (a junction, a symbolic link) followed to where it leads. A client that says it has roots and
-fails to name them when asked gets every write refused. A client that declares none (as Claude Code
-run in a terminal may) is not limited: the server is the user's own, run where they chose.
+the path (a junction, a symbolic link) followed to where it leads; of a page exported, each picture
+beside it too. A client that says it has roots and fails to name them when asked, or names only places
+that are no folders of this machine (`vscode-vfs:`), gets every write refused. A client that declares
+none (as Claude Code run in a terminal may), or names an empty list (an editor with no folder open), is
+not limited: the server is the user's own, run where they chose.
 
 What the MCP server **reads** is not limited to those folders: `soro_inspectFile`, `soro_readBook`,
 `soro_query` and `soro_explain` read any file the user's account can read, by its absolute path. This

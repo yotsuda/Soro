@@ -40,7 +40,7 @@ public static class MadeFiles
     const long MostBytes = 4L << 30;
 
     // Of what this process was given: the length and the time of the file each was made of (see IsOf).
-    static readonly ConcurrentDictionary<string, (long Length, DateTime Written)> Given = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written)> Given = new(Workbook.PathComparer);
 
     /// <summary>
     /// The file made of <paramref name="source"/> as it stands, by <paramref name="kind"/> (the maker) and
@@ -86,7 +86,7 @@ public static class MadeFiles
         return made;
     }
 
-    static readonly ConcurrentDictionary<string, object> Making = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, object> Making = new(Workbook.PathComparer);
 
     /// <summary>A file to write beside the made files (a piece of one being made): swept if left.</summary>
     public static string Temp(string near) => $"{near}.{Environment.ProcessId}-{Guid.NewGuid():N}.tmp";
@@ -130,7 +130,7 @@ public static class MadeFiles
     }
 
     // The made files this process has seen, each with the time it was last said to be used then.
-    static readonly ConcurrentDictionary<string, DateTime> Seen = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, DateTime> Seen = new(Workbook.PathComparer);
 
     /// <summary>As a process that starts: nothing seen yet. (A test, of what happens on another day.)</summary>
     internal static void Forget() => Seen.Clear();

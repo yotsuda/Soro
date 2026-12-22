@@ -23,7 +23,7 @@ public static class Exported
         var full = Path.GetFullPath(path);
         var info = new FileInfo(full);
         if (!info.Exists) return true;
-        return Read().Any(e => string.Equals(e.Path, full, StringComparison.OrdinalIgnoreCase)
+        return Read().Any(e => string.Equals(e.Path, full, Workbook.PathComparison)
             && e.Length == info.Length && e.Written == info.LastWriteTimeUtc.Ticks);
     }
 
@@ -106,7 +106,7 @@ public static class Exported
             using (stream)
             {
                 var entries = Parse(new StreamReader(stream, leaveOpen: true).ReadToEnd());
-                entries.RemoveAll(e => string.Equals(e.Path, full, StringComparison.OrdinalIgnoreCase));
+                entries.RemoveAll(e => string.Equals(e.Path, full, Workbook.PathComparison));
                 entries.Add(new Entry(full, info.Length, info.LastWriteTimeUtc.Ticks));
                 if (entries.Count > Kept) entries.RemoveRange(0, entries.Count - Kept);
                 stream.SetLength(0);

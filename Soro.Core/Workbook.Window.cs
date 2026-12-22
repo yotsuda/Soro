@@ -172,10 +172,11 @@ public sealed partial class Workbook
     // As Aggregate matches them (DESIGN.md §11.52): the first column by its index (Matching), where an empty cell is not
     // the empty text; the others row by row (Equal), where it is. A number by its amount, whatever its digits after the
     // point; a date by the moment it starts, as a date and time is. Kinds that cannot be matched with one another are
-    // said by the index (KindsMatch), as Aggregate would say them.
+    // said by the index (KindsMatch), as Aggregate would say them. (A text without the letter the columns are joined by,
+    // Escaped: ("a␟tb", "c") and ("a", "b␟tc") were one group. Code review of 2026-12-22, 2.)
     static (string Group, string? Kind)? GroupOf(Value v, bool first) => v switch
     {
-        TextValue text => ("t" + text.S, "text"),
+        TextValue text => ("t" + Escaped(text.S), "text"),
         EmptyValue => (first ? "e" : "t", null),
         NumberValue n => ("n" + Amount(n.N), MatchKind(n, n)),
         DateValue or DateTimeValue => ("T" + Moment(v)!.Value.Ticks, "moment"),

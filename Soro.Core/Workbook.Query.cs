@@ -153,11 +153,11 @@ public sealed partial class Workbook
             if (t == null) continue;
             int crossed = 0;
             string? before = null;
-            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var files = new HashSet<string>(Workbook.PathComparer);
             for (int r = 0; r < t.RowCount; r++)
             {
                 if (RowPlace(t, r) is not var (file, _)) continue;
-                if (before != null && !string.Equals(file, before, StringComparison.OrdinalIgnoreCase)) crossed++;
+                if (before != null && !string.Equals(file, before, Workbook.PathComparison)) crossed++;
                 files.Add(file);
                 before = file;
             }
@@ -830,7 +830,7 @@ public sealed partial class Workbook
             return whole.ToString().TrimEnd();
         }
         // (A row begins at a line the table reading the file reads as one; a file read so by none: its rows are a line each.)
-        var readBy = _keyed.Values.Concat(Tables).FirstOrDefault(t => t.Decl.Pattern != null && t.Files.Contains(file, StringComparer.OrdinalIgnoreCase));
+        var readBy = _keyed.Values.Concat(Tables).FirstOrDefault(t => t.Decl.Pattern != null && t.Files.Contains(file, Workbook.PathComparer));
         // (Every line up to the one asked is matched: the compiled pattern the file was read with.)
         var begins = readBy == null ? null : PatternRows.Reading(readBy.Decl.Pattern!);
         var lines = new List<string>();
@@ -885,7 +885,7 @@ public sealed partial class Workbook
         if (last < line || line < 1) return No($"{FileName(file)} has no line {line}");
         while (lines.Count > 1 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
         // (A column the table masks whole is somewhere in the line: where, only the pattern tells. It is not shown.)
-        if (Tables.Concat(_keyed.Values).FirstOrDefault(t => t.Files.Contains(file, StringComparer.OrdinalIgnoreCase) && MaskOf(t).Columns.Count > 0) is { } masking)
+        if (Tables.Concat(_keyed.Values).FirstOrDefault(t => t.Files.Contains(file, Workbook.PathComparer) && MaskOf(t).Columns.Count > 0) is { } masking)
             return No($"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …");
         var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
         all = lines.Count;

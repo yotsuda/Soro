@@ -616,4 +616,84 @@ public class ToolTests
         Assert.Contains("SR401", text);
         Assert.Contains("```soro\n", text);
     }
+
+    // Code review of 2026-12-22, 3 (DESIGN.md §11.380): roots that are no folders of this machine were dropped, and with none
+    // left anything could be written anywhere.
+    [Fact]
+    public void Roots_that_are_no_folders_of_this_machine_leave_nowhere_to_write()
+    {
+        var root = TestDirs.New();
+        Assert.Equal([root], BookTools.FoldersOf([new Uri(root).AbsoluteUri, "vscode-vfs://github/a/b"]).Folders!);
+        var (folders, unknown) = BookTools.FoldersOf(["vscode-vfs://github/a/b"]);
+        Assert.Null(folders);
+        Assert.Contains("vscode-vfs://github/a/b", unknown);
+        // (None named: no folder is open there, and it is as a client that names none.)
+        Assert.Equal((null, null), BookTools.FoldersOf([]));
+    }
+
+    // Code review of 2026-12-22, 5: the page was in the client's folders, and the folder of its pictures a link out of them.
+    [Fact]
+    public void The_pictures_of_a_page_are_not_written_nor_taken_away_through_a_link()
+    {
+        const string text = "table items from items.csv\n  key id\n\nchart 値段 from items\n  y price\n\npage 所見\n  {{ 値段 }}\n";
+        var dir = Folder(("book.soro", text), ("items.csv", ItemsCsv));
+        string book = Path.Combine(dir, "book.soro"), elsewhere = TestDirs.New();
+        Func<string, string?> refused = file => BookTools.Outside(file, [dir]);
+        Assert.StartsWith("Written:", BookTools.ExportTab(book, "所見", null, false, refused: refused));
+        string files = Path.Combine(dir, "book-所見.files");
+        Directory.Move(files, Path.Combine(elsewhere, "pictures"));
+        string outside = Path.Combine(elsewhere, "pictures", "値段.png");
+        Linked(files, Path.Combine(elsewhere, "pictures"));
+        var before = File.GetLastWriteTimeUtc(outside);
+        string said = BookTools.ExportTab(book, "所見", null, true, refused: refused);
+        Assert.StartsWith("Not written:", said);
+        Assert.Contains("through a link", said);
+        Assert.Equal(before, File.GetLastWriteTimeUtc(outside));
+        // The chart taken out of the page: the page is written, and nothing is taken away out there.
+        Exported.Write(Path.Combine(files, "古い.png"), stream => stream.WriteByte(1));
+        File.WriteAllText(book, text.Replace("{{ 値段 }}", "本文"));
+        Assert.StartsWith("Written:", BookTools.ExportTab(book, "所見", null, true, refused: refused));
+        Assert.True(File.Exists(Path.Combine(elsewhere, "pictures", "古い.png")));
+    }
+
+    // Code review of 2026-12-22, 12: a file saved was a new one, open to whoever its folder says.
+    [Fact]
+    public void A_file_saved_is_still_only_for_those_it_was_for()
+    {
+        var dir = Folder(("items.csv", ItemsCsv));
+        string csv = Path.Combine(dir, "items.csv");
+        string Rights()
+        {
+            if (!OperatingSystem.IsWindows()) return File.GetUnixFileMode(csv).ToString();
+            var had = new FileInfo(csv).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            return had.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            var own = new System.Security.AccessControl.FileSecurity();
+            own.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            own.AddAccessRule(new(System.Security.Principal.WindowsIdentity.GetCurrent().User!, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+            new FileInfo(csv).SetAccessControl(own);
+        }
+        else File.SetUnixFileMode(csv, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        string before = Rights();
+        var store = CsvStore.Open(csv);
+        Assert.True(store.Table([new TableOp(csv, TableOp.Set) { Row = 0, Field = 1, Value = "777" }]).Ok);
+        store.Save();
+        store.Close();
+        Assert.Contains("777", File.ReadAllText(csv));
+        Assert.Equal(before, Rights());
+    }
+
+    // Code review of 2026-12-22, 6: `Data.csv` and `data.csv` are two files on Linux, and the change of one went to the other.
+    [Fact]
+    public void Two_files_whose_names_differ_only_in_capitals_are_two_where_the_system_says_so()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var dir = Folder(("Data.csv", "id,v\na,1\n"), ("data.csv", "id,v\nb,2\n"));
+        var (done, message) = RowEditor.Apply("table t from \"*.csv\"\n  key id\n  col v : int\n", dir, "t", [new RowOp("set", "a", "v", "5"), new RowOp("set", "b", "v", "6")]);
+        Assert.True(done, message);
+        Assert.Equal("id,v\na,5\n", File.ReadAllText(Path.Combine(dir, "Data.csv")));
+        Assert.Equal("id,v\nb,6\n", File.ReadAllText(Path.Combine(dir, "data.csv")));
+    }
 }

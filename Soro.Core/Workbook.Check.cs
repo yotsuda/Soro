@@ -874,7 +874,7 @@ public sealed partial class Workbook
         while (!data.Decl.IsPivot && data.Source != null) { over.Add(data); data = data.Source; }
         foreach (var s in data.Segments)
         {
-            if (!string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(s.File, file, Workbook.PathComparison)) continue;
             var (record, _) = s.Tree.RecordAtLine(line);
             if (record < s.FirstRecord || record >= s.FirstRecord + s.Chunk.Length) continue;
             int at = Array.IndexOf(s.Cells.Rows, s.Chunk[record - s.FirstRecord]);

@@ -134,11 +134,11 @@ public sealed partial class Server
                 }
             }
             if (doc.Closed) return;
-            doc.Rewritten(doc.Book, book);
+            doc.Rewritten(doc.Book, book, doc.BookText, text);
             doc.Book = book;
             doc.Unfinished = null;
             doc.Afresh = false;
-            doc.BookText = text;
+            (doc.BookText, doc.BookVersion) = (text, asOf);
             // (What it read, as its tables' units keep it: the disk is asked only when the editor asks whether it changed.)
             doc.Inputs = BookInputs.Of(book);
             // (Calculated: one who asks for the book from here on is shown this one. Left until the end, a preview that
@@ -197,7 +197,7 @@ public sealed partial class Server
 
     // The preview of a book as it is now.
     Task SendPreview(Document doc, Workbook book) =>
-        rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
+        rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.BookVersion, book = Model(doc, book) });
 
     public const string CalculateAgain = "Calculate again, no time limit";
 
@@ -261,6 +261,28 @@ public sealed partial class Server
         // (And until what reads the whole book away from here is done, an export: see Long.)
         while (doc.Busy is { IsCompleted: false } busy) await Task.WhenAny(busy).ConfigureAwait(false);
         return doc;
+    }
+
+    // What writes the book out waits until it is calculated as it stands, however long that is: nothing else waits with it,
+    // and what is written is what the reader typed. (Past `Patience` the book of before was written out, without a word.
+    // Code review of 2026-12-22, 7. DESIGN.md §11.380.)
+    async Task<Document?> Whole(JsonElement p)
+    {
+        if (!p.TryGetProperty("uri", out var uri) || !_documents.TryGetValue(uri.GetString() ?? "", out var doc)) return null;
+        while (!doc.Closed && doc.Calculating is { Settled: { IsCompleted: false } going }) await going.ConfigureAwait(false);
+        while (doc.Busy is { IsCompleted: false } busy) await Task.WhenAny(busy).ConfigureAwait(false);
+        return doc;
+    }
+
+    // Why nothing is made of the book as it was calculated: its text has been typed on since, and is not calculated yet, or
+    // could not be. An edit found in the book of before and made in the text of now would be made on other lines. Null: it
+    // is the book of the text.
+    static string? Behind(Document doc)
+    {
+        lock (doc)
+            return doc.Text == doc.BookText ? null
+                : doc.Calculating is { Settled.IsCompleted: false } ? "the book is being calculated: try again in a moment"
+                : "the book as it is typed now could not be calculated (the finding on its first line says why): what is shown is the book as it was before";
     }
 
     /// <summary>The client asks for the book again: a preview panel just opened, or a CSV file changed on disk.</summary>
@@ -380,7 +402,7 @@ public sealed partial class Server
 
     // Whether a table has changes that are not saved: its file is open in a grid and changed there.
     bool Unsaved(TableData table) => FilesOf(table).Any(Changed);
-    bool Changed(string file) => _stores.Values.Any(s => s.IsChanged && string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
+    bool Changed(string file) => _stores.Values.Any(s => s.IsChanged && string.Equals(s.Path, file, Workbook.PathComparison));
 
     // The row of a table that a row of the preview is: another, while the reader has the table filtered or sorted there.
     static int TableRow(Document doc, Workbook book, TableData? table, int shown)
@@ -437,7 +459,8 @@ public sealed partial class Server
     [JsonRpcMethod("soro/export")]
     public async Task<object> Export(JsonElement p)
     {
-        if (await Asked(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (await Whole(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (Behind(doc) is { } behind) return new { error = $"Not exported: {behind}." };
         if (Exported.NotRead(book) is { } notRead) return new { error = notRead };
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
         if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
@@ -487,7 +510,8 @@ public sealed partial class Server
     [JsonRpcMethod("soro/exportTab")]
     public async Task<object> ExportTab(JsonElement p)
     {
-        if (await Asked(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (await Whole(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (Behind(doc) is { } behind) return new { error = $"Not exported: {behind}." };
         var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
         if (string.IsNullOrEmpty(asked)) return new { tabs = TabExport.Tabs(book) };
         if (Exported.NotRead(book) is { } notRead) return new { error = notRead };

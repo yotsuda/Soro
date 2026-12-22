@@ -587,7 +587,7 @@ public sealed partial class Workbook
             {
                 if (earlier++ == 0) firstAt = s.FirstRow;
                 // (Where a file begins: it was written over the hours of the one before.)
-                files |= lastFile != null && !string.Equals(lastFile, s.File, StringComparison.OrdinalIgnoreCase);
+                files |= lastFile != null && !string.Equals(lastFile, s.File, Workbook.PathComparison);
             }
             lastFile = s.File;
             if (order.Earlier > 0 && firstAt < 0) firstAt = s.FirstRow + order.FirstEarlier;

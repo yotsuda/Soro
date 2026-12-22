@@ -63,8 +63,10 @@ public static class TabExport
     /// <paramref name="sources"/>: of a page, each number it quotes has a footnote that says what it was worked out from
     /// (DESIGN.md §11.230). <paramref name="evidence"/>: of a page, after it the rows it rests on, as their files have
     /// them (DESIGN.md §11.231).
+    /// <paramref name="refused"/>: why a file may not be written where it is said (null: it may), as soro-mcp keeps to the
+    /// folders its client works in: asked of the file and of each picture beside it, before anything is written.
     /// </summary>
-    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null, bool attachCharts = false, bool sources = false, bool evidence = false)
+    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null, bool attachCharts = false, bool sources = false, bool evidence = false, Func<string, string?>? refused = null)
     {
         var table = book.FindTable(tab);
         var view = table == null ? Variants.Views(book).FirstOrDefault(v => v.Name == tab) : null;
@@ -77,8 +79,9 @@ public static class TabExport
         try
         {
             // Never over a file the book reads: that would be its data written over with what was made of it.
-            if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), path, StringComparison.OrdinalIgnoreCase)))
+            if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), path, Workbook.PathComparison)))
                 return new Written(null, Error: $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name.");
+            if (refused?.Invoke(path) is { } outside) return new Written(null, Error: outside);
             if (!overwrite && !Exported.MayWrite(path)) return new Written(null, Exists: path);
             // (What the page quotes that is said in its place, a `⚠` or a `✗` among its lines: told with the page, to
             // the one who sends it on.)
@@ -114,15 +117,21 @@ public static class TabExport
                 string markdown = CsvExport.Page(book, page, sources, evidence);
                 var pictures = new List<string>();
                 var charts = new List<(string, string)>();
+                string folder = System.IO.Path.ChangeExtension(path, null) + ".files", said = System.IO.Path.GetFileName(folder);
                 if (painter != null)
                 {
-                    string folder = System.IO.Path.ChangeExtension(path, null) + ".files", said = System.IO.Path.GetFileName(folder);
                     var quoted = ChartLine.Matches(markdown).Select(m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1")).Distinct()
                         .Select(name => book.Charts.FirstOrDefault(c => c.Name == name)).OfType<Chart>().ToList();
                     // (Asked before anything is written: a picture there that is not Soro's stops the page too.)
+                    // (And where each would be on the disk: a folder of pictures that is a link led them out of the folders
+                    // the page itself had to be in. Code review of 2026-12-22, 5.)
                     foreach (var chart in quoted)
                         foreach (var kind in new[] { ".png", ".svg" })
-                            if (!overwrite && !Exported.MayWrite(System.IO.Path.Combine(folder, FileName(chart.Name) + kind))) return new Written(null, Exists: System.IO.Path.Combine(folder, FileName(chart.Name) + kind));
+                        {
+                            string picture = System.IO.Path.Combine(folder, FileName(chart.Name) + kind);
+                            if (refused?.Invoke(picture) is { } elsewhere) return new Written(null, Error: elsewhere);
+                            if (!overwrite && !Exported.MayWrite(picture)) return new Written(null, Exists: picture);
+                        }
                     if (quoted.Count > 0) Directory.CreateDirectory(folder);
                     foreach (var chart in quoted)
                     {
@@ -146,14 +155,14 @@ public static class TabExport
                 // The pictures of charts the page quotes no more, as Soro wrote them: taken away once the page is written,
                 // and the folder when nothing is left in it. (A chart taken out of the book left its old picture, a
                 // calibration line bent at 1.0, beside the page. Soro-Lab F0038.) A file changed since, or not Soro's,
-                // stays; what cannot be taken away now stays too, and the page is not failed for it.
-                string pictureFolder = System.IO.Path.ChangeExtension(path, null) + ".files";
-                if (painter != null && Directory.Exists(pictureFolder))
+                // stays; what cannot be taken away now stays too, and the page is not failed for it. Nor is anything taken
+                // away where nothing may be written.
+                if (painter != null && Directory.Exists(folder) && refused?.Invoke(folder) == null)
                     try
                     {
-                        foreach (var old in Directory.EnumerateFiles(pictureFolder).Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)).ToList())
-                            if (!pictures.Contains(old, StringComparer.OrdinalIgnoreCase) && Exported.Ours(old)) File.Delete(old);
-                        if (!Directory.EnumerateFileSystemEntries(pictureFolder).Any()) Directory.Delete(pictureFolder);
+                        foreach (var old in Directory.EnumerateFiles(folder).Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)).ToList())
+                            if (!pictures.Contains(old, Workbook.PathComparer) && Exported.Ours(old)) File.Delete(old);
+                        if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 return new Written(path, Page: true, Markdown: markdown, Findings: Findings()) { Pictures = pictures, Charts = charts };

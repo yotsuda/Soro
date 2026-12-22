@@ -346,7 +346,7 @@ public static partial class GridEditor
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
         if (wb.Hides(value) is { } masked) return GridChange.Refuse(masked);
         int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
-        if (field < 0 || !t.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse("The cell is not in the table any more.");
+        if (field < 0 || !t.Files.Contains(file, Workbook.PathComparer)) return GridChange.Refuse("The cell is not in the table any more.");
         string written = value;
         return new GridChange(true, "", []) { Ops = [new TableOp(file, TableOp.Set) { Row = fileRow, Read = read, Field = field, Value = written }] };
     }
@@ -1045,7 +1045,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange MarkFile(Workbook wb, string bookPath, string bookText, string file, int line)
     {
-        if (!wb.DataFiles.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse($"The book does not read {Path.GetFileName(file)}.");
+        if (!wb.DataFiles.Contains(file, Workbook.PathComparer)) return GridChange.Refuse($"The book does not read {Path.GetFileName(file)}.");
         // (A name under a table is taken out too: every table's lines are looked through.)
         // (Rows of JSON: the first row is the first line of the file, though its grid counts a line of names over it.)
         // (Of a sheet of Excel, its row of the sheet.)
@@ -1245,8 +1245,8 @@ public static partial class GridEditor
     /// <summary>The files as they will be once the edits are made: full path to the new text.</summary>
     public static Dictionary<string, string> Apply(Workbook wb, IReadOnlyList<LineEdit> edits)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in edits.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase))
+        var result = new Dictionary<string, string>(Workbook.PathComparer);
+        foreach (var file in edits.GroupBy(e => e.File, Workbook.PathComparer))
         {
             var original = wb.ReadFile(file.Key);
             var newline = original.Contains("\r\n") ? "\r\n" : "\n";

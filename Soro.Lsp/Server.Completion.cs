@@ -492,7 +492,7 @@ public sealed partial class Server
             try
             {
                 var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
-                items.AddRange(Directory.EnumerateFiles(folder, "*.soro").Where(f => !string.Equals(f, doc.Path, StringComparison.OrdinalIgnoreCase)).Order()
+                items.AddRange(Directory.EnumerateFiles(folder, "*.soro").Where(f => !string.Equals(f, doc.Path, Workbook.PathComparison)).Order()
                     .Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, "a book: its tables, values and checks are this one's too", order: i)));
                 items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                     .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the books in it", again: true, order: 300 + i)));

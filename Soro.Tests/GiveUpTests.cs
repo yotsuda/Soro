@@ -242,4 +242,57 @@ public class GiveUpTests
         }
         finally { Server.CalculationLimit = before; }
     }
+
+    // Code review of 2026-12-22, 7 (DESIGN.md §11.380): past a second, what was asked was done with the book of before.
+    [Fact]
+    public async Task While_the_book_is_calculated_an_export_waits_for_it_and_an_edit_of_its_lines_is_refused()
+    {
+        var patience = Server.Patience;
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            Server.Patience = TimeSpan.FromMilliseconds(50);
+            Server.BeforeCalculating = text => { if (text.Contains("held up")) release.Wait(); };
+            var (a, b) = FullDuplexStream.CreatePair();
+            Server.Listen(a, a);
+            var client = new Client();
+            var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+            rpc.AddLocalRpcTarget(client, new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+            rpc.StartListening();
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+            var dir = TestDirs.New();
+            string uri = UriOf(Path.Combine(dir, "book.soro"));
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table t\n  key a\n  col b : int\n  - x, 1\n" } });
+            Assert.True(client.Previews.TryTake(out _, TimeSpan.FromSeconds(20)));
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = "// held up\ntable t\n  key a\n  col b : int\n  - y, 0\n  - x, 2\n" } } });
+
+            // An edit found in the book of before would be made on the lines of now: the row of `x` is another line.
+            foreach (var (method, p) in new (string, object)[]
+            {
+                ("soro/table/set", new { uri, table = "t", row = 0, column = 1, value = "9" }),
+                ("soro/table/deleteRows", new { uri, table = "t", firstRow = 0, lastRow = 0 }),
+                ("soro/table/column", new { uri, table = "t", what = "rename", column = 1, text = "c" }),
+                ("soro/table/mark", new { uri, table = "t", row = 0 }),
+                ("soro/table/stripes", new { uri, table = "t", shade = "gray" }),
+            })
+            {
+                var refused = await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, p);
+                Assert.False(refused.GetProperty("ok").GetBoolean(), method);
+                Assert.Contains("being calculated", refused.GetProperty("message").GetString());
+            }
+
+            var export = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab = "t" });
+            await Task.Delay(300);
+            Assert.False(export.IsCompleted);
+            release.Set();
+            var written = await export.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal("a,b\ny,0\nx,2\n", File.ReadAllText(written.GetProperty("path").GetString()!).Replace("\r\n", "\n").TrimStart('﻿'));
+        }
+        finally
+        {
+            release.Set();
+            Server.BeforeCalculating = null;
+            Server.Patience = patience;
+        }
+    }
 }

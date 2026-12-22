@@ -19,6 +19,7 @@ static class PutInPlace
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
             {
+                Alike(temp, target);
                 write(stream);
                 stream.Flush(true);
             }
@@ -74,6 +75,29 @@ static class PutInPlace
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
         catch (System.ComponentModel.Win32Exception) { return true; }   // there, and not ours to look at
+    }
+
+    /// <summary>
+    /// Gives the file written beside the target who may read and write the target, when the target is there: a customer's
+    /// log only its owner could read was open to everyone on the machine once a cell of it was saved. Called before
+    /// anything is written into it. On Windows a file has what its folder gives, and only what the target has of its own
+    /// is carried over. What cannot be carried over (a disk that has none of this) does not stop the save.
+    /// </summary>
+    public static void Alike(string temp, string target)
+    {
+        try
+        {
+            var full = new FileInfo(target);
+            if (!full.Exists) return;
+            if (!OperatingSystem.IsWindows()) { File.SetUnixFileMode(temp, File.GetUnixFileMode(full.FullName)); return; }
+            const System.Security.AccessControl.AccessControlSections access = System.Security.AccessControl.AccessControlSections.Access;
+            var had = full.GetAccessControl(access);
+            if (!had.AreAccessRulesProtected && had.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)).Count == 0) return;
+            var given = new System.Security.AccessControl.FileSecurity();
+            given.SetSecurityDescriptorSddlForm(had.GetSecurityDescriptorSddlForm(access), access);
+            new FileInfo(temp).SetAccessControl(given);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException or System.Security.SecurityException) { }
     }
 
     /// <summary>

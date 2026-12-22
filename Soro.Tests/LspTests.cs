@@ -2693,4 +2693,78 @@ public class LspTests
         }
         finally { Server.MarkStretch = 20_000; }
     }
+
+    // The look of a table in its preview, while the book is written otherwise (code review of 2026-12-22, 8 and 9; DESIGN.md
+    // §11.380): what is shown is by the names of the columns, and the rows held since a cell was typed are held against that alone.
+    static async Task<int[]> Numbers(JsonRpc rpc, string uri, string table) =>
+        [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table, from = 0, count = 100 }))
+            .GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("number").GetInt32())];
+
+    static async Task Retyped(JsonRpc rpc, Client client, string uri, int version, string text)
+    {
+        while (client.Previews.TryTake(out _)) { }
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version }, contentChanges = new[] { new { text } } });
+        Assert.Equal(version, Take(client.Previews).GetProperty("version").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_filter_and_a_sort_stay_with_their_columns_when_the_book_has_a_column_more_or_fewer()
+    {
+        const string q = "  col q = v * 3\n", head = "table m\n  key k\n  col v : int\n  col p = v * 2\n", rows = "  - a, 1\n  - b, 5\n  - c, 2\n  - d, 7\n";
+        var (rpc, client, uri, _) = await Open(head + q + rows);
+        Take(client.Previews);
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 3, text = ">10" } } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/sort", new { uri, table = "m", column = 3, descending = true });
+        Assert.Equal([4, 2], await Numbers(rpc, uri, "m"));
+        // A column before it: the filter and the sort are of `q` still, the fifth now.
+        await Retyped(rpc, client, uri, 2, head + "  col n = 0\n" + q + rows);
+        Assert.Equal([4, 2], await Numbers(rpc, uri, "m"));
+        // Renamed: the same column.
+        await Retyped(rpc, client, uri, 3, head + "  col n = 0\n" + q.Replace("q", "r") + rows);
+        Assert.Equal([4, 2], await Numbers(rpc, uri, "m"));
+        // Gone: every row, and the preview says no filter; and back again, as it was asked for.
+        await Retyped(rpc, client, uri, 4, head + rows);
+        Assert.Equal([1, 2, 3, 4], await Numbers(rpc, uri, "m"));
+        await Retyped(rpc, client, uri, 5, head + q.Replace("q", "r") + rows);
+        Assert.Equal([4, 2], await Numbers(rpc, uri, "m"));
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task The_rows_held_since_a_cell_was_typed_follow_a_mark_written_otherwise()
+    {
+        const string book = "table m\n  key k\n  col v : int\n  mark where v >= 5\n  - a, 1\n  - b, 5\n  - c, 2\n  - d, 7\n";
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table = "m", around = 0 });
+        Assert.Equal([2, 4], await Numbers(rpc, uri, "m"));
+        var set = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri, table = "m", row = 0, column = 1, value = "3" });
+        Assert.True(set.GetProperty("ok").GetBoolean(), set.GetProperty("message").GetString());
+        // (Typed: the row stays where it is, though it is marked no more: §11.62.)
+        string typed = book.Replace("b, 5", "b, 3");
+        await Retyped(rpc, client, uri, 2, typed);
+        Assert.Equal([2, 4], await Numbers(rpc, uri, "m"));
+        await Retyped(rpc, client, uri, 3, typed.Replace("v >= 5", "v < 3"));
+        Assert.Equal([1, 3], await Numbers(rpc, uri, "m"));
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task A_marked_row_left_out_of_an_outline_is_not_gone_to()
+    {
+        const string book = "table m\n  key k\n  col a : text\n  col b : text\n  col v : int\n  - 1, x, p, 1\n  - 2, x, q, 5\n  - 3, y, p, 2\n  - 4, y, q, 7\n\n"
+            + "pivot g from m\n  rows a, b\n  col 計 = sum(v)\n  total 計\n\nmark 最大 = first(g where 計 = 7)\nmark 次 = first(g where 計 = 5)\n";
+        var (rpc, _, uri, _) = await Open(book);
+        async Task<(int, int)> Step(int row, bool back = false)
+        {
+            var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/nextMark", new { uri, table = "g", row, back });
+            return (at.GetProperty("row").GetInt32(), at.GetProperty("count").GetInt32());
+        }
+        Assert.Equal((3, 2), await Step(1));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/filter", new { uri, table = "g", filters = new[] { new { column = 2, text = "<7" } } });
+        Assert.Equal((-1, 1), await Step(1));
+        Assert.Equal((1, 1), await Step(-1));
+        Assert.Equal(1, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/markedRows", new { uri, table = "g" })).GetProperty("count").GetInt32());
+        rpc.Dispose();
+    }
 }

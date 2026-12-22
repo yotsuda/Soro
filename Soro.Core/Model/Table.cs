@@ -318,7 +318,7 @@ public sealed class TableData(TableDecl decl)
     public IReadOnlyList<string> FilesRead => Files;
 
     /// <summary>Of a table that reads text files in a way of its own (a pattern, widths): for each file, the CSV file made of it.</summary>
-    internal System.Collections.Concurrent.ConcurrentDictionary<string, string> Made { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, string> Made { get; } = new(Workbook.PathComparer);
 
     /// <summary>For a table that reads CSV files: the pieces of the files' trees the rows come from, in order.</summary>
     internal List<Segment> Segments = [];

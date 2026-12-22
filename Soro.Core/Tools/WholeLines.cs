@@ -21,7 +21,7 @@ static class WholeLines
 
     sealed record Index(long Length, DateTime Written, long[] Starts, Encoding Encoding);
 
-    static readonly ConcurrentDictionary<string, Index?> Indexes = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, Index?> Indexes = new(Workbook.PathComparer);
 
     sealed class Open(SafeFileHandle handle)
     {
@@ -30,7 +30,7 @@ static class WholeLines
         public long Used;
     }
 
-    static readonly Dictionary<string, Open> Opened = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, Open> Opened = new(Workbook.PathComparer);
     static Timer? _closing;
 
     /// <summary>The time a file not asked any more stays open.</summary>

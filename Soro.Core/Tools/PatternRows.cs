@@ -699,7 +699,7 @@ public static partial class PatternRows
         try { return File.Exists(path + MadeFiles.Beside) ? LinesRead.Parse(File.ReadAllText(path + MadeFiles.Beside)) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     });
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LinesRead?> _read = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LinesRead?> _read = new(Workbook.PathComparer);
 
     // A line that begins as the rows of a log do: 1 with a day and a time, 2 with a time of day, 0 otherwise.
     [GeneratedRegex(@"^[ \t]*\[?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")]

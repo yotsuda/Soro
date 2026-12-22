@@ -314,11 +314,11 @@ public sealed partial class Server
         if (!change.Ok) throw new LocalRpcException(change.Message.Length > 0 ? change.Message : "Nothing is renamed.") { ErrorCode = -32803 };
         // (A file open as a text, or not open, is changed by the edit; one held in its own grid is not: there it is the
         // grid's, and is changed there, as `soro/rename` says.)
-        if (change.Ops.FirstOrDefault(o => _stores.Values.Any(s => string.Equals(s.Path, o.File, StringComparison.OrdinalIgnoreCase))) is { } held)
+        if (change.Ops.FirstOrDefault(o => _stores.Values.Any(s => string.Equals(s.Path, o.File, Workbook.PathComparison))) is { } held)
             throw new LocalRpcException($"{Path.GetFileName(held.File)} is open in its own grid: rename the column from the book's preview.") { ErrorCode = -32803 };
         return new
         {
-            changes = change.Edits.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).ToDictionary(g => new Uri(g.Key).AbsoluteUri,
+            changes = change.Edits.GroupBy(e => e.File, Workbook.PathComparer).ToDictionary(g => new Uri(g.Key).AbsoluteUri,
                 g => g.Select(e => new { range = new { start = new { line = e.Line, character = e.Start }, end = new { line = e.Line, character = e.End } }, newText = e.Text }).ToArray()),
         };
     }
@@ -331,6 +331,7 @@ public sealed partial class Server
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
+        if (Behind(doc) is { } behind) return GridChange.Refuse(behind);
         var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
         if (named is not { Of: { } of } || book.FindTable(of.Name) is not { } table) return GridChange.Refuse("Only the name of a column can be renamed here.");
         return GridEditor.Rename(book, PathOf(doc.Uri), doc.Text, table, named.Word, p.GetProperty("newName").GetString() ?? "");

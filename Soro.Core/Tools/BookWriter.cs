@@ -419,7 +419,7 @@ public static partial class BookWriter
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         // (Once for a book and what there is to say of it: it was said at each of five edits of one book. And not of a
         // folder among the temporary files, which another's PC has none of. Soro-Lab F0019.)
-        var advice = wb.OneFolder() is { } folder && !(wb.Decl.Folder is { } said && Path.GetFullPath(said).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
+        var advice = wb.OneFolder() is { } folder && !(wb.Decl.Folder is { } said && Path.GetFullPath(said).StartsWith(Path.GetFullPath(Path.GetTempPath()), Workbook.PathComparison))
             && !(FolderSaid.TryGetValue(full, out var before0) && before0 == folder) ? $"\n\nOne folder: {folder}." : "";
         if (advice.Length > 0) FolderSaid[full] = wb.OneFolder()!;
         if (!brief && wb.PageAdvice() is { } page) advice += "\n\n" + page;

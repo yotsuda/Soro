@@ -109,19 +109,41 @@ public static class BookTools
     public static string Unknown(string path, string why) =>
         Failed($"Not written: {Path.GetFullPath(path)}: this client works in folders it did not name when asked ({why}), and so whether the file is in one of them cannot be told. Ask again, or ask the user to write it.");
 
+    // Whether a file may be written, asked of each file a call writes: why not, or null.
+    static Func<string, string?>? Keeping((List<string>? Folders, string? Unknown) roots) => roots switch
+    {
+        (_, { } unknown) => file => $"Not written: {Path.GetFullPath(file)}: this client works in folders it did not name when asked ({unknown}).",
+        ({ } folders, _) => file => Outside(file, folders),
+        _ => null,
+    };
+
     // The folders the client works in; null when it names none. `Unknown`: it says it has them, and did not answer
-    // which (what went wrong).
+    // which (what went wrong), or named only places that are no folders of this machine.
     static async Task<(List<string>? Folders, string? Unknown)> Roots(McpServer server, CancellationToken cancel)
     {
         if (server.ClientCapabilities?.Roots == null) return (null, null);
         try
         {
             var listed = await server.RequestRootsAsync(new ModelContextProtocol.Protocol.ListRootsRequestParams(), cancel);
-            return ([.. listed.Roots.Select(r => Uri.TryCreate(r.Uri, UriKind.Absolute, out var u) && u.IsFile ? Path.GetFullPath(u.LocalPath) : null).OfType<string>()], null);
+            return FoldersOf([.. listed.Roots.Select(r => r.Uri)]);
         }
         catch (Exception e) when (e is not OperationCanceledException) { return (null, e.Message); }
     }
 #pragma warning restore MCP9005
+
+    /// <summary>
+    /// The folders among the roots a client names. None at all (an editor with no folder open): it works in no folder, and
+    /// is as one that names none, not limited; refused, a book opened by itself could never be written. But where it
+    /// names some and none of them is a folder of this machine (`vscode-vfs:`, another's), it does work somewhere, and
+    /// nowhere this server can write: `Unknown`, and nothing is written. (They were dropped, and what was left, nothing,
+    /// was taken for "anywhere". Code review of 2026-12-22, 3.)
+    /// </summary>
+    public static (List<string>? Folders, string? Unknown) FoldersOf(IReadOnlyList<string> roots)
+    {
+        if (roots.Count == 0) return (null, null);
+        List<string> folders = [.. roots.Select(r => Uri.TryCreate(r, UriKind.Absolute, out var u) && u.IsFile ? Path.GetFullPath(u.LocalPath) : null).OfType<string>()];
+        return folders.Count > 0 ? (folders, null) : (null, $"it named {string.Join(", ", roots)}, no folder of this machine");
+    }
 
     /// <summary>
     /// Why a path may not be written, when it is in none of the folders (none: anywhere); else null. It only says: the
@@ -426,6 +448,7 @@ public static class BookTools
             if (one == null) return Failed($"Nothing was written. Edit {i + 1}: {wrong}");
             made.Add(one);
         }
+        cancel.ThrowIfCancellationRequested();       // (given up before it was begun: nothing is written)
         var (written, message) = BookWriter.Propose(path, text, edits == null ? null : made, Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
         if (!written) return Failed(message);
@@ -529,16 +552,21 @@ public static class BookTools
         [Description("Of a page: each number, table and claim it quotes gets a footnote that says what it was worked out from: the formula as the book writes it, the values, columns and fits that formula names, and the tables to the files they read, with their rows. For a reader without Soro who wants to see where a number came from (a manager, a reviewer). Of Markdown, HTML, PDF and Word.")] bool sources = false,
         [Description("Of a page: after it, a section `## Evidence` with the rows it rests on, for one who reads it without the book (a developer a case is escalated to): the files read and their rows, how the checks stand, and each row the book marks (`mark`) and each a check does not hold for, as its file has it, with its place (`app.log:10`), why it is there, and 2 lines before and after; a row of a pair from where it began to where it ended. Mark the rows that matter before exporting.")] bool evidence = false,
         CancellationToken cancel = default)
-        => await OutsideRoots(server, output ?? Path.ChangeExtension(path, ".xlsx"), cancel) ?? Reported("soro_export", () =>
     {
+        // (Each file it writes is asked about, the pictures of a page too: see TabExport.Write.)
+        var refused = Keeping(await Roots(server, cancel));
+        return Reported("soro_export", () =>
+    {
+        if (refused?.Invoke(output ?? Path.ChangeExtension(path, ".xlsx")) is { } outside) return Failed(outside);
         if (!File.Exists(path)) return Failed($"No book at {path}.");
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
-        if (tab != null || attachCharts || sources || evidence || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, overwrite, attachCharts, sources, evidence);
+        if (tab != null || attachCharts || sources || evidence || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, overwrite, attachCharts, sources, evidence, refused, cancel);
         var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return Failed($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md, .html, .pdf or .docx, or a table as .csv: say which with `tab`).");
         if (!overwrite && !Exported.MayWrite(target)) return Failed($"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
         var book = Workbook.Load(path);
         if (Exported.NotRead(book) is { } notRead) return Failed(notRead);
+        cancel.ThrowIfCancellationRequested();       // (given up while the book was calculated: nothing is written)
         try
         {
             var result = XlsxExport.Write(book, target);
@@ -550,10 +578,12 @@ public static class BookTools
         }
         catch (OutOfMemoryException) { return Failed($"Not exported: {XlsxExport.TooLarge}"); }
     });
+    }
 
     // One tab written alone: a page as Markdown, with the Markdown in the answer (it is what is sent on); a table or a
     // view as a CSV file. (Soro-Lab F0009.)
-    public static string ExportTab(string path, string? tab, string? output, bool overwrite, bool attachCharts = false, bool sources = false, bool evidence = false)
+    public static string ExportTab(string path, string? tab, string? output, bool overwrite, bool attachCharts = false, bool sources = false, bool evidence = false,
+        Func<string, string?>? refused = null, CancellationToken cancel = default)
     {
         var book = Workbook.Load(path);
         if (Exported.NotRead(book) is { } notRead) return Failed(notRead);
@@ -568,9 +598,10 @@ public static class BookTools
         var target = Path.GetFullPath(output ?? TabExport.PathOf(book, path, tab));
         if (!(page ? TabExport.PageKinds : [".csv"]).Any(k => target.EndsWith(k, StringComparison.OrdinalIgnoreCase)))
             return Failed($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file (Markdown), .html (one HTML file), .pdf or .docx (a Word document)" : "table, written as its values: the output must be a .csv file")}, not {Path.GetFileName(target)}.");
-        var written = TabExport.Write(book, path, tab, target, overwrite, painter: Soro.Charts.ChartPicture.Paint, attachCharts: attachCharts, sources: sources, evidence: evidence);
+        cancel.ThrowIfCancellationRequested();
+        var written = TabExport.Write(book, path, tab, target, overwrite, painter: Soro.Charts.ChartPicture.Paint, attachCharts: attachCharts, sources: sources, evidence: evidence, refused: refused);
         if (written.Exists != null) return Failed($"Not exported: {Exported.NotOurs(written.Exists)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
-        if (written.Path == null) return Failed($"Not exported: {written.Error}");
+        if (written.Path == null) return Failed(written.Error?.StartsWith("Not written", StringComparison.Ordinal) == true ? written.Error : $"Not exported: {written.Error}");
         if (!written.Page) return $"Written: {written.Path} ({written.Rows:N0} rows of '{tab}', as values)";
         string kind = Path.GetExtension(target).ToLowerInvariant() switch { ".pdf" => "PDF", ".docx" => "a Word document, its charts pictures in it", ".html" or ".htm" => "one HTML file, its charts drawn in it", _ => "Markdown" };
         var said = new System.Text.StringBuilder($"Written: {written.Path} (the page '{tab}' as {kind}, what it quotes put in{(sources ? ", each with a footnote of what it was worked out from" : "")}{(evidence ? ", and after it the rows it rests on" : "")})");
@@ -596,13 +627,11 @@ public static class BookTools
     {
         // (What is written is the file the table reads, which the book's `from` may put anywhere: each file is asked
         // about, not the book. A book in the client's folders wrote a CSV outside them.)
-        var (folders, unknown) = await Roots(server, cancel);
+        var refused = Keeping(await Roots(server, cancel));
         return Reported("soro_editRows", () =>
         {
             if (!File.Exists(path)) return Failed($"No book at {path}.");
-            var (done, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))],
-                unknown != null ? file => $"Not written: {Path.GetFullPath(file)}: this client works in folders it did not name when asked ({unknown})."
-                : folders == null ? null : file => Outside(file, folders));
+            var (done, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))], refused, cancel);
             return done ? message : Failed(message);
         });
     }

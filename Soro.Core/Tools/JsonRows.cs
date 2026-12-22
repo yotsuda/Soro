@@ -58,7 +58,7 @@ public static class JsonRows
     sealed record Seen(long Length, DateTime Written, Fields? Fields, string? Failed = null);
 
     // The keys of each file, as it stood when they were asked for: a file read with others is asked for the keys of all.
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Seen> KeysOf = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Seen> KeysOf = new(Workbook.PathComparer);
 
     // The names of an object kept, at most: enough to tell a record from a dictionary.
     const int Named = 256;
@@ -96,7 +96,7 @@ public static class JsonRows
             // (Another file that cannot be read is said when it is read itself, once: not by each of the others, who then
             // were not read either. DESIGN.md §11.237.)
             try { all.Add(Keys(file, each)); }
-            catch (InvalidDataException) when (!string.Equals(file, path, StringComparison.OrdinalIgnoreCase)) { }
+            catch (InvalidDataException) when (!string.Equals(file, path, Workbook.PathComparison)) { }
         }
         // (Of files read together, worked out once for them all while none has changed: each of 428 files is asked.)
         Together? made = null;
@@ -255,12 +255,12 @@ public static class JsonRows
         public int Line(int place) => Row(place) is >= 0 and var k ? Starts[k] : -1;
     }
 
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, Layout? Layout)> Layouts = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, Layout? Layout)> Layouts = new(Workbook.PathComparer);
 
     /// <summary>How the CSV made of a file of JSON was set out; null: it is none, or its lines are the file's.</summary>
     public static Layout? Laid(string csv)
     {
-        if (!csv.StartsWith(MadeFiles.Root, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!csv.StartsWith(MadeFiles.Root, Workbook.PathComparison)) return null;
         DateTime written;
         try { written = File.GetLastWriteTimeUtc(csv); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         if (Layouts.TryGetValue(csv, out var kept) && kept.Written == written) return kept.Layout;

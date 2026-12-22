@@ -244,6 +244,12 @@
         return whereOf && row < whereOf.length ? whereOf[row] : row;
     }
 
+    // Where a row of the table to be gone to is on the page: the rows it stands under, when closed, are opened for it.
+    function seenAt(row) {
+        for (let at = place(shownOf(row)); at.d === -2 && closed.delete(at.level + ':' + at.p); at = place(shownOf(row))) reshow();
+        return shownOf(row);
+    }
+
     // A row that stands over others, when it is known; asked for when it is not.
     function nodeOf(level, at) {
         const known = overOf(level), page = Math.floor(at / PAGE);
@@ -594,6 +600,10 @@
                 // A row that stands over others is no row of the table: there is no cell of it to show or to explain.
                 if (at.d === -2 && (type === 'jump' || type === 'explain')) return;
                 payload.row = at.g;
+                // (Of a row that stands over others, the marked row after it may be the first under it; of a line under an
+                // opened row, the one before it may be that row.)
+                if (type === 'nextMark' && at.d === -2 && !payload.back) payload.row = at.g - 1;
+                if (type === 'nextMark' && at.d >= 0 && payload.back) payload.row = at.g + 1;
             }
             if (payload.block) {
                 const first = place(payload.block.firstRow), last = place(payload.block.lastRow);
@@ -762,14 +772,15 @@
             // (Of the rows bookmarked by their line: the count of all the marked ones stays as it was, and only what was gone to is said.)
             if (m.row < 0) { if (!m.named) markCount.textContent = m.count ? '– / ' + m.count.toLocaleString() : ''; showMessage(say(m.named ? (m.back ? 'noNamedBefore' : 'noNamedAfter') : m.back ? 'noMarkBefore' : 'noMarkAfter', (m.count ?? 0).toLocaleString()), false); return; }
             markCount.textContent = m.count ? (m.named ? '★ ' : '') + m.index.toLocaleString() + ' / ' + m.count.toLocaleString() : '';
-            const c = selection ? selection.c1 : 0;
+            // (The row is one of the table: in a pivot laid out as an outline, it stands further down the page.)
+            const c = selection ? selection.c1 : 0, r = seenAt(m.row);
             // The status bar says what the row is bookmarked as, and which of how many: `★ 最後の心拍 · Robot0.log:37245 · 2 / 5`.
             // (Said here, not when the row is selected: the row may come only after it is drawn, and the count is known here.)
-            toldRow = m.row;
+            toldRow = r;
             showMessage(['★', ...markLines({ names: m.names || [], where: m.place || '', by: m.by || [] }), m.index.toLocaleString() + ' / ' + m.count.toLocaleString()].join(' · ').replace('★ · ', '★ '), false);
-            select(m.row, c, m.row, c);
+            select(r, c, r, c);
             // (With the rows round it: what comes before a marked row is often what tells why it is.)
-            bringIntoView(m.row, c, MARK_MARGIN);
+            bringIntoView(r, c, MARK_MARGIN);
             draw();
         } else if (m.type === 'filtered') {
             // The columns that have a filter now. A filter that was refused (a condition that cannot be
@@ -4338,9 +4349,9 @@
             tick.addEventListener('mousedown', e => {
                 e.preventDefault();
                 e.stopPropagation();
-                const c = selection ? selection.c1 : 0;
-                select(at, c, at, c);
-                bringIntoView(at, c, MARK_MARGIN);
+                const c = selection ? selection.c1 : 0, r = seenAt(row);
+                select(r, c, r, c);
+                bringIntoView(r, c, MARK_MARGIN);
                 draw();
             });
             markRuler.append(tick);

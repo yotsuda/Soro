@@ -338,7 +338,8 @@ public sealed partial class Workbook
     /// <summary>A length of time as its seconds, a number in s: what it is where it is multiplied with or divided by numbers of other units (m / 2s is in m/s).</summary>
     static NumberValue Seconds(SpanValue span) => new((decimal)span.S.Ticks / TimeSpan.TicksPerSecond, Second);
 
-    // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked.
+    // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked; and how it is
+    // shown: `col x : int = 100%` is 1, not 100% (code review of 2026-12-22, 4).
     static Value ApplyType(Value v, Column c)
     {
         // (A length of time under `: s` is its seconds, under `: ms` its milliseconds; a number in s under `: timespan` the length it is.)
@@ -367,14 +368,14 @@ public sealed partial class Workbook
                 return n.Unit.IsNone || n.Unit.IsAny ? n with { Percent = true }
                     : Err("SR302", $"'{name}' is declared %, but its formula gives {Kind(n)}");
             case TypeKind.Unit:
-                return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit! }
+                return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit!, Percent = false }
                     : Err("SR302", $"'{name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}{Converted(n.Unit, c.Type.Unit!, c.Decl?.Formula?.Text)}");
             case TypeKind.Int or TypeKind.Number:
                 if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
                 // (`: int` says a whole number, of a formula as of a column a file holds: 合計 / 3 is no count of people.)
                 if (c.Type.Kind == TypeKind.Int && n.N != decimal.Truncate(n.N))
                     return Err("SR320", $"'{name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceil(…), or declare it a number");
-                return n with { Unit = Unit.None };
+                return n with { Unit = Unit.None, Percent = false };
             default:
                 return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
         }
@@ -1168,6 +1169,7 @@ public sealed partial class Workbook
                 bool gap = pair.Decl.PairGap != null;
                 var open = new Dictionary<string, int>();
                 var untold = new Dictionary<int, ErrorValue>();
+                var kinds = by.Select(_ => new HashSet<string>()).ToArray();
                 for (int r = 0; r < of.Length; r++)
                 {
                     Alive();
@@ -1175,15 +1177,25 @@ public sealed partial class Workbook
                     ErrorValue? apart = null;
                     for (int b = 0; b < by.Length && group != null; b++)
                     {
+                        // (A row of a table stands for its key, as `by` matches it: refused, what ended a row of a pair `by
+                        // 機械`, a column of rows, was not known where its time was.)
                         var cell = Read(source, r, by[b]!);
-                        if (GroupOf(cell, b == 0) is not { } g)
+                        var joins = cell is RowValue row ? KeyOfRow(row) : cell;
+                        if ((joins is RowValue apart1 ? ("r" + Escaped(apart1.Table) + "\u001d" + apart1.Row, MatchKind(apart1, apart1)) : GroupOf(joins, b == 0)) is not { } g)
                         {
                             var wrong = Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}'");
                             // (A kind that cannot be matched is so of every row; a cell that failed, of the rows it may end.)
                             if (cell is not ErrorValue) return new EndRows(of, [], wrong);
                             (group, apart) = (null, wrong);
                         }
-                        else group = b == 0 ? g.Group : group + "\u001f" + g.Group;
+                        else
+                        {
+                            group = b == 0 ? g.Group : group + "\u001f" + g.Group;
+                            // (Kinds that cannot be matched with one another, 1 m and 1 s: nothing says which row ends which,
+                            // as the time of the end says of every row. The number alone joined them. Code review of 2026-12-22, 2.)
+                            if (g.Kind != null && kinds[b].Add(g.Kind) && !KindsMatch(kinds[b]))
+                                return new EndRows(of, [], Err("SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}', which cannot be matched with what it is on the rows before"));
+                        }
                     }
                     bool ended = true, begins = true;
                     if (!gap)
@@ -1940,14 +1952,14 @@ public sealed partial class Workbook
         {
             if (!_rowsBegun.TryGetValue(of, out begun!))
             {
-                var by = new Dictionary<string, List<(int Line, int Row)>>(StringComparer.OrdinalIgnoreCase);
+                var by = new Dictionary<string, List<(int Line, int Row)>>(Workbook.PathComparer);
                 for (int row = 0; row < of.RowCount; row++)
                 {
                     if (RowPlace(of, row) is not var (theirs, at)) continue;
                     if (!by.TryGetValue(theirs, out var list)) by[theirs] = list = [];
                     list.Add((at, row));
                 }
-                begun = by.ToDictionary(f => f.Key, f => f.Value.OrderBy(x => x.Line).ToList() is var sorted ? (sorted.Select(x => x.Line).ToArray(), sorted.Select(x => x.Row).ToArray()) : default, StringComparer.OrdinalIgnoreCase);
+                begun = by.ToDictionary(f => f.Key, f => f.Value.OrderBy(x => x.Line).ToList() is var sorted ? (sorted.Select(x => x.Line).ToArray(), sorted.Select(x => x.Row).ToArray()) : default, Workbook.PathComparer);
                 _rowsBegun[of] = begun;
             }
         }
@@ -1991,7 +2003,7 @@ public sealed partial class Workbook
         foreach (var sections in Tables)
         {
             if (!sections.Decl.Sections.Contains("\tstart") || !sections.Built || ReferenceEquals(sections, t)) continue;
-            if (!sections.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) continue;
+            if (!sections.Files.Contains(file, Workbook.PathComparer)) continue;
             Note(sections.Rows);
             if (Begun(sections).TryGetValue(file, out var rows))
             {
@@ -2025,14 +2037,14 @@ public sealed partial class Workbook
         lock (_rowsBegun)
         {
             if (_rowsBegun.TryGetValue(of, out var known)) return known;
-            var by = new Dictionary<string, List<(int Line, int Row)>>(StringComparer.OrdinalIgnoreCase);
+            var by = new Dictionary<string, List<(int Line, int Row)>>(Workbook.PathComparer);
             for (int row = 0; row < of.RowCount; row++)
             {
                 if (RowPlace(of, row) is not var (theirs, at)) continue;
                 if (!by.TryGetValue(theirs, out var list)) by[theirs] = list = [];
                 list.Add((at, row));
             }
-            var begun = by.ToDictionary(f => f.Key, f => f.Value.OrderBy(x => x.Line).ToList() is var sorted ? (sorted.Select(x => x.Line).ToArray(), sorted.Select(x => x.Row).ToArray()) : default, StringComparer.OrdinalIgnoreCase);
+            var begun = by.ToDictionary(f => f.Key, f => f.Value.OrderBy(x => x.Line).ToList() is var sorted ? (sorted.Select(x => x.Line).ToArray(), sorted.Select(x => x.Row).ToArray()) : default, Workbook.PathComparer);
             return _rowsBegun[of] = begun;
         }
     }
@@ -5140,7 +5152,7 @@ public sealed partial class Workbook
     {
         // (Of the rows read: a file written on is read again, and what this came to with it.)
         foreach (var t in Tables) if (t.Files.Count > 0) Note(t.Rows);
-        var files = Tables.SelectMany(t => t.Files).Concat(_keyed.Values.SelectMany(t => t.Files)).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
+        var files = Tables.SelectMany(t => t.Files).Concat(_keyed.Values.SelectMany(t => t.Files)).Distinct(Workbook.PathComparer).Where(File.Exists).ToList();
         return files.Count == 0 ? EmptyValue.Instance : new DateTimeValue(files.Max(File.GetLastWriteTime));
     }
 
@@ -5528,7 +5540,7 @@ public sealed partial class Workbook
         else
         {
             // (Of a whole table, or of the rows it is narrowed to: what a group of them comes to is the same on each row that asks.)
-            bool all = entire || rows is AllRows || among != null;
+            bool everyRow = rows is AllRows, all = entire || everyRow || among != null;
             if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
             // (All the rows a table is narrowed to: kept with them however few, once for the rows of a group that ask it,
             // `count(where 金額 > avg(金額))` in a pivot of many small groups.)
@@ -5537,7 +5549,7 @@ public sealed partial class Workbook
             // seconds. A plain column alone is kept below, as a whole column. DESIGN.md §11.173.)
             bool together = here.Length > 0 ? rows.Count > FewRows : among != null || rows.Count > FewRows && (call.Where != null || direct == null);
             if (all && together && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
-            if (!(among == null && KeptOfGroup(call, ctx, source, here, ref rows)) && KeptWhere(call, ctx, source, ref rows) is { } told) return told;
+            if (!(everyRow && KeptOfGroup(call, ctx, source, here, ref rows)) && KeptWhere(call, ctx, source, ref rows) is { } told) return told;
             ctx = AlongKept(call, ctx, source, ref rows);
         }
 
@@ -5569,9 +5581,11 @@ public sealed partial class Workbook
     // Of `by K` with a condition the ways over the whole table tell (`any(logs where 発信 = "X" before this within 1s by
     // 元)`): the rows they find, those of them whose K is this row's. `by` kept the rows of the group first, and none of
     // those ways is of some rows of a table: each row that asked went over the rows of its group, a file of a log, the
-    // rows times the rows (16,000 rows took 8 seconds; DESIGN.md §11.363). Matched as the index of the groups matches
-    // them (GroupKey). False: not told so, and the rows of the group are asked as ever: no such way, a row where the
-    // condition or a cell of K fails, or more rows found than the group has.
+    // rows times the rows (16,000 rows took 8 seconds; DESIGN.md §11.363). Matched as `by` matches them (SameBy). False:
+    // not told so, and the rows of the group are asked as ever: no such way, a row where the condition or a cell of K
+    // fails, or more rows found than the group has.
+    // (Asked only where the group is of every row of the table: what the ways find is of them all. Of the rows behind a
+    // row of a pivot, or of a question's group, the rows of the others came in with them. DESIGN.md §11.380.)
     bool KeptOfGroup(CallExpr call, Ctx ctx, TableData source, Value[] here, ref IReadOnlyList<int> group)
     {
         if (here.Length == 0 || call.Where == null || WrongMoment(call.Where, ctx.Quiet(), source) != null) return false;
@@ -5583,21 +5597,17 @@ public sealed partial class Workbook
         }
         if (found == null || found.Count > group.Count || FailedBefore(call.Where, ctx, source) != null) return false;
         var columns = call.By.Select(name => source.Find(name)!).ToArray();
-        var wanted = GroupKey(here);
-        var same = new SameValues();
         var kept = new List<int>();
         foreach (int r in found)
         {
-            var key = new Value[columns.Length];
-            for (int b = 0; b < key.Length; b++) if ((key[b] = Read(source, r, columns[b])) is ErrorValue) return false;
-            // (Of one column, as MatchedOn holds them, `=`; what cannot be held so is the mistake the rows of the group say.
-            // Of several, as the index of them, IndexOfGroups.)
-            if (key.Length == 1)
+            // (What cannot be held against this row's is the mistake the rows of the group say.)
+            bool mine = true;
+            for (int b = 0; b < columns.Length; b++)
             {
-                if (Equal(key[0], here[0]) is not { } eq) return false;
-                if (eq) kept.Add(r);
+                if (SameBy(Read(source, r, columns[b]), here[b], b == 0) is not { } same) return false;
+                mine &= same;
             }
-            else if (same.Equals(GroupKey(key), wanted)) kept.Add(r);
+            if (mine) kept.Add(r);
         }
         group = kept;
         return true;
@@ -5609,7 +5619,7 @@ public sealed partial class Workbook
         if (ByHere(call, ctx, source, out here) is { } wrong) return wrong;
         if (rows is AllRows) return GroupRows(call, source, here, ref rows);
         for (int b = 0; b < here.Length; b++)
-            if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
+            if (MatchedOn(call.By[b], here[b], source, b == 0, ref rows) is { } unmatched) return unmatched;
         return null;
     }
 
@@ -5658,7 +5668,7 @@ public sealed partial class Workbook
     Value? GroupRows(CallExpr call, TableData source, Value[] here, ref IReadOnlyList<int> rows)
     {
         if (here.Length == 0) return null;
-        if (here.Length == 1) return MatchedOn(call.By[0], here[0], source, ref rows);
+        if (here.Length == 1) return MatchedOn(call.By[0], here[0], source, true, ref rows);
         bool told = true;      // (no column in which the search would stop)
         for (int b = 0; b < here.Length && told; b++) told = Matching(source, source.Find(call.By[b])!, here[b]) is { Rows: not null };
         if (told)
@@ -5677,7 +5687,7 @@ public sealed partial class Workbook
             {
                 IReadOnlyList<int> matched = new AllRows(source.RowCount);
                 for (int b = 0; b < here.Length; b++)
-                    if (MatchedOn(call.By[b], here[b], source, ref matched) is { } unmatched) return unmatched;
+                    if (MatchedOn(call.By[b], here[b], source, b == 0, ref matched) is { } unmatched) return unmatched;
                 return matched;
             });
             lock (_groupsSearched) _groupsSearched[at] = known;
@@ -5945,8 +5955,15 @@ public sealed partial class Workbook
 
     readonly Dictionary<(TableData Table, Column Column), Calc> _full = new();
 
-    // Of these rows, those whose column holds a value. An error: what was wrong.
-    Value? MatchedOn(string name, Value here, TableData source, ref IReadOnlyList<int> rows)
+    // Whether a cell of a column of `by` holds what this row's does, wherever a row is held against another so and not
+    // looked up: as `=` has it, but of the first column (`first`) an empty cell is not the empty text, as the index has it
+    // (Matching, GroupKey, GroupOf; DESIGN.md §11.52). Null: a cell that failed, or kinds that cannot be compared. (By `=`
+    // alone, the way the rows were found decided which rows a group had. Code review of 2026-12-22, 1.)
+    bool? SameBy(Value there, Value here, bool first) =>
+        there is ErrorValue ? null : first && (there is EmptyValue) != (here is EmptyValue) ? false : Equal(there, here);
+
+    // Of these rows, those whose column (the first of its `by` or not) holds a value. An error: what was wrong.
+    Value? MatchedOn(string name, Value here, TableData source, bool first, ref IReadOnlyList<int> rows)
     {
         var col = source.Find(name)!;
         // Over a whole table, the rows that match are looked up, not searched for: each row of this table asks the
@@ -5964,7 +5981,7 @@ public sealed partial class Workbook
         {
             var there = Read(source, r, col);
             if (there is ErrorValue) return there;
-            var eq = Equal(there, here);
+            var eq = SameBy(there, here, first);
             if (eq == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
             if (eq.Value) kept.Add(r);
         }
@@ -6088,7 +6105,7 @@ public sealed partial class Workbook
                 if (among == null) { if (GroupRows(call, source, here, ref rows) is { } unmatched) return unmatched; }
                 else
                     for (int b = 0; b < here.Length; b++)
-                        if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
+                        if (MatchedOn(call.By[b], here[b], source, b == 0, ref rows) is { } unmatched) return unmatched;
                 var keys = new List<Value>(rows.Count);
                 for (int i = 0; i < rows.Count; i++)
                 {
@@ -6268,7 +6285,7 @@ public sealed partial class Workbook
                     {
                         var there = Read(source, r, source.Find(call.By[b])!);
                         if (there is ErrorValue failed) { untold[r] = failed; mine = false; }
-                        else if (Equal(there, here[b]) is not { } eq) return Err("SR303", $"cannot match by '{BookParser.Said(call.By[b])}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
+                        else if (SameBy(there, here[b], b == 0) is not { } eq) return Err("SR303", $"cannot match by '{BookParser.Said(call.By[b])}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
                         else mine = eq;
                     }
                     if (mine || untold.ContainsKey(r)) kept.Add(r);

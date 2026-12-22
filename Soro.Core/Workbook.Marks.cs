@@ -71,7 +71,7 @@ public sealed partial class Workbook
             bool named = other == m.Groups["n"].Value;
             if (other == name || named && formula.AsSpan(m.Groups["n"].Index + other.Length).TrimStart() is [ '.' or '(' or '[', ..]) continue;
             if ((named ? valueOf(other) : Evaluate(other)) is not RowValue theirs || FindTable(theirs.Table) is not { } ot || RowPlace(ot, theirs.Row) is not var (theirFile, _)) continue;
-            if (string.Equals(file, theirFile, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(file, theirFile, Workbook.PathComparison)) continue;
             if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){System.Text.RegularExpressions.Regex.Escape(other)}\s*\.")) continue;
             string? ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name;
             string col = ofFile ?? "元", made = ofFile == null ? $", with `col 元 = file()` under '{t.Name}'" : "";
@@ -246,7 +246,7 @@ public sealed partial class Workbook
             if (under != null && RowPlace(under, at) is var (path, _) && Names(file, path)) found.Add((rows[k], path));
         }
         found.Sort((a, b) => a.Row.CompareTo(b.Row));
-        return found.Select(f => f.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() switch
+        return found.Select(f => f.File).Distinct(Workbook.PathComparer).Count() switch
         {
             0 => (-1, $"no row of '{table.Name}' is at {said}: a row is named by its place as `at` gives it (a question lists it)"),
             1 => (found[0].Row, null),
@@ -377,7 +377,7 @@ public sealed partial class Workbook
     // The name of each file, kept once the book knows all the files it reads (CheckMarks), and worked out when it is
     // first asked: a place is named on every row the preview or a report shows, which is no time to go through the others.
     volatile IReadOnlyList<string>? _allFiles;
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _fileNames = new(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _fileNames = new(Workbook.PathComparer);
 
     string FileName(string file, IReadOnlyList<string> files)
     {
@@ -389,7 +389,7 @@ public sealed partial class Workbook
             var tail = string.Join('/', parts[k..]);
             bool other = false;
             foreach (var f in files)
-                if (!string.Equals(f, file, StringComparison.OrdinalIgnoreCase) && Names(tail, f)) { other = true; break; }
+                if (!string.Equals(f, file, Workbook.PathComparison) && Names(tail, f)) { other = true; break; }
             if (!other) return tail;
         }
         // (No end of its path tells it from the others: the whole of it.)
@@ -714,7 +714,7 @@ public sealed partial class Workbook
         if (System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"\.\w+\.(\d{1,3})$") is not { Success: true } numbered) return null;
         int mine = int.Parse(numbered.Groups[1].Value);
         foreach (var other in files)
-            if (string.Equals(Path.GetDirectoryName(other), Path.GetDirectoryName(file), StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(Path.GetDirectoryName(other), Path.GetDirectoryName(file), Workbook.PathComparison)
                 && string.Equals(SeriesOf(Path.GetFileNameWithoutExtension(other)), series, StringComparison.OrdinalIgnoreCase)
                 && System.Text.RegularExpressions.Regex.Match(Path.GetFileName(other), @"\.\w+\.(\d{1,3})$") is { Success: true } n && int.Parse(n.Groups[1].Value) > mine)
                 return null;
@@ -758,7 +758,7 @@ public sealed partial class Workbook
                 // (Turned: beside it a file a log is renamed to when it turns over, `stats_log.previous.txt`, `app.log.1`,
                 // of its own log first: `connection_log.txt` had not yet been, and would be. A file of a day,
                 // `2026-12-01_x.log`, is never renamed, and its lines stay where they are.)
-                && files.Where(f => !string.Equals(f, file, StringComparison.OrdinalIgnoreCase) && string.Equals(Path.GetDirectoryName(f), Path.GetDirectoryName(file), StringComparison.OrdinalIgnoreCase))
+                && files.Where(f => !string.Equals(f, file, Workbook.PathComparison) && string.Equals(Path.GetDirectoryName(f), Path.GetDirectoryName(file), Workbook.PathComparison))
                     .OrderBy(f => string.Equals(SeriesOf(Path.GetFileNameWithoutExtension(f)), SeriesOf(Path.GetFileNameWithoutExtension(file)), StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                     .FirstOrDefault(f => TurnedOver().IsMatch(Path.GetFileNameWithoutExtension(f)) || System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\.\w+\.\d{1,3}$")) is { } sibling)
             {
@@ -794,7 +794,7 @@ public sealed partial class Workbook
                 if (named.Count == 0 && m.Condition == null && BookMarks.Contains(m))
                     Say(new Diagnostic("SR254", Severity.Warning, $"'{place[..colon]}' names no file the book reads: the mark marks nothing. Copy the place as a question's `at` gives it", 0), m.At);
                 // (Asked as the rows are marked, so what is said and what is marked never differ.)
-                else if (named.Count == 1 && BookMarks.Contains(m) && !_keyed.Values.Concat(Tables).Any(t => t.Files.Contains(named[0], StringComparer.OrdinalIgnoreCase) && NamedRows(t, [place.Replace('\\', '/')]).Count > 0))
+                else if (named.Count == 1 && BookMarks.Contains(m) && !_keyed.Values.Concat(Tables).Any(t => t.Files.Contains(named[0], Workbook.PathComparer) && NamedRows(t, [place.Replace('\\', '/')]).Count > 0))
                     Say(new Diagnostic("SR254", Severity.Warning, $"no row begins at line {place[(colon + 1)..]} of {FileName(named[0])}: the mark marks nothing (a line under a row's first, or past the end). Copy the place as a question's `at` gives it", 0), m.At);
                 if (named.Count > 1)
                     Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at {FileName(named[0])}:{place[(colon + 1)..]}", 0), m.At);

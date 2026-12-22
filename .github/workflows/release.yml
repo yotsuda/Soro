@@ -102,6 +102,13 @@ jobs:
         with:
           body_path: RELEASE_NOTES.md
           files: editors/vscode/*.vsix
+      - name: Keep it for the sums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: built-vsix-${{ matrix.target }}
+          path: editors/vscode/*.vsix
+          if-no-files-found: error
+          overwrite: true
       - name: Publish to the VS Code Marketplace
         # The PAT is a Marketplace token of the Microsoft account that owns the publisher "yotsuda".
         # (vsce reads it from VSCE_PAT itself: not given with -p, where it would stand in the command line, which
@@ -154,13 +161,27 @@ jobs:
           files: |
             soro-*.zip
             soro-*.tar.gz
+      - name: Keep it for the sums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: built-cli-${{ matrix.rid }}
+          path: |
+            soro-*.zip
+            soro-*.tar.gz
+          if-no-files-found: error
+          overwrite: true
 
   sums:
     # What was attached, said so it can be checked: SHA256SUMS of every file, a provenance attestation of each of them
     # (signed by GitHub with Sigstore: `gh attestation verify FILE --repo yotsuda/soro` tells that this workflow, at
     # this tag, made it), and the SBOM, the packages they are made of (the NuGet packages packages.lock.json names and
     # the npm ones package-lock.json names; not the .NET runtime each carries). Code review of 2026-12-21, low.
-    needs: [ vsix, cli ]
+    # Of the files this run made, as the jobs above handed them over, not of what the Release holds: a file added to it by
+    # hand was attested as made here, and the SBOM of a run before was summed and then written over. And of those that were
+    # made when one job failed: the others are attached and published all the same. (Run again, the job that failed adds its
+    # own, and this is done again.) Code review of 2026-12-22, 11.
+    needs: [ test, vsix, cli ]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write       # upload the sums and the SBOM to the GitHub Release
@@ -170,10 +191,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
           persist-credentials: false
-      - name: Download what the Release holds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets" --pattern 'soro*'
+      - name: Take what this run made
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: built-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/assets
       - name: SHA256SUMS
         # (Outside the checkout, which the SBOM is made of: the files are not packages of their own.)
         run: (cd "$RUNNER_TEMP/assets" && sha256sum soro*) > SHA256SUMS && cat SHA256SUMS

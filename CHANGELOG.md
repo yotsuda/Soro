@@ -21,6 +21,20 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **What the code review of 2026-12-22 found** (DESIGN §11.380). **Answers change**: under a condition of time, or
+  among some of the rows, the first column of `by` had an empty cell and the text "" as one group, as nowhere else; and in a
+  pivot, an aggregate with both a time and `by` counted the rows of the whole table, not those of the group. `終了.id` of a
+  pair `by` a column of rows of a table was a mistake (SR303). `= 100% : int` is shown as `1`, not `100%`.
+- `[editor]` **An edit or an export while the book is calculated** (DESIGN §11.380): past a second, an export wrote the book of
+  before and an edit was made on its lines. The export waits; the edit is refused with why. In the preview, a filter and a
+  sort stay with their column when the book has a column more or fewer; the marked rows alone follow the marks after a
+  cell is typed too; and in a pivot laid out as an outline the next marked row is the one gone to.
+- `[files]` A CSV file that is saved keeps who may read it (it took what its folder gives). On Linux `Data.csv` and
+  `data.csv` are two files to the editor and to `soro_editRows` too.
+- `[mcp]` A client whose roots are no folders of this machine (`vscode-vfs:`) gets no file written; the pictures of an
+  exported page are not written, nor taken away, through a link that leads out of its folders.
+- `[cli]` `soro check --json` of several books has one that cannot be read, with `error`.
+- `[release]` `SHA256SUMS` and the attestation are of the files the run made, not of all the Release holds.
 - `[books]` **`exclude` in a book that is edited** (DESIGN §11.374): an `exclude` line written under a table left what
   read the column (`col 倍 = v * 2`) as it was before the line, and a sum stayed what it was when only a `value` its
   condition reads was changed, until the book was opened anew. What a cell is left out by is read with the cell now.
@@ -82,7 +96,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   and of a pair whose answer it may stand in alone: one unreadable line of a log made every row of a pair by its
   writer a mistake. `runStart` and `runEnd` say a text in the column of times on the first and the last row too. The
   rows of a pivot by numbers or days are in their order with an empty value and a mistake among them (after them).
-- `[cli]` `soro check` tells apart books whose names differ only in capitals where the system does (Linux, macOS).
+- `[cli]` `soro check` tells apart books whose names differ only in capitals where the system does (Linux).
   `soro query --rows N`; after `--`, all is the command's own (a question that begins with `--`).
 - `[lsp]` The language server says it counts places in UTF-16 (`positionEncoding`), and ends with 1 when told to end without `shutdown`.
 - `[mcp]` A client that says it has roots and does not name them when asked gets no file written (it was written

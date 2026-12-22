@@ -41,7 +41,7 @@ public sealed partial class Workbook
         var slashed = path.Replace('\\', '/');
         foreach (var name in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE" })
             if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } at && at.Replace('\\', '/').TrimEnd('/') is var root
-                && (slashed.Equals(root, StringComparison.OrdinalIgnoreCase) || slashed.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase)))
+                && (slashed.Equals(root, Workbook.PathComparison) || slashed.StartsWith(root + "/", Workbook.PathComparison)))
                 return $"%{name}%" + slashed[root.Length..];
         return slashed;
     }
@@ -345,7 +345,7 @@ public sealed partial class Workbook
     /// <summary>The book calculated again with some files changed: what it would be if they held this text.</summary>
     public Workbook With(string bookText, IReadOnlyDictionary<string, string> files)
     {
-        var changed = files.ToDictionary(f => f.Key, f => CsvTree.Parse(f.Value), StringComparer.OrdinalIgnoreCase);
+        var changed = files.ToDictionary(f => f.Key, f => CsvTree.Parse(f.Value), Workbook.PathComparer);
         return new Workbook(bookText, BaseDir, _sources.Over(path => changed.GetValueOrDefault(path) ?? _sources.Tree(path)), previous: this);
     }
 
@@ -389,11 +389,11 @@ public sealed partial class Workbook
         // (A path under a named folder, `from nv "nvtopps.log"`, is written once already: it was counted, and the book
         // that named its folder to read a file beside it too was told to write the folder once. Soro-Lab r74.)
         var named = Decl.Folders.Values.Select(f => f.Replace('\\', '/').TrimEnd('/') + "/").ToList();
-        var whole = files.Where(f => Path.IsPathRooted(f.Item1!) && !named.Any(n => f.Item1!.Replace('\\', '/').StartsWith(n, StringComparison.OrdinalIgnoreCase)))
+        var whole = files.Where(f => Path.IsPathRooted(f.Item1!) && !named.Any(n => f.Item1!.Replace('\\', '/').StartsWith(n, Workbook.PathComparison)))
             .Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
         if (whole.Count < 3) return null;
         int common = 0;
-        while (whole.All(w => common < w.Parts.Length - 1 && string.Equals(w.Parts[common], whole[0].Parts[common], StringComparison.OrdinalIgnoreCase))) common++;
+        while (whole.All(w => common < w.Parts.Length - 1 && string.Equals(w.Parts[common], whole[0].Parts[common], Workbook.PathComparison))) common++;
         if (common < 3) return null;
         var folder = Portable(string.Join("/", whole[0].Parts.Take(common)));
         var rest = string.Join("/", whole[0].Parts.Skip(common));
@@ -508,7 +508,7 @@ public sealed partial class Workbook
         var unset = new List<int>();
         foreach (var s in reads.Segments)
         {
-            if (!string.Equals(file, s.File, StringComparison.OrdinalIgnoreCase)) { foreach (int u in unset) keys[u] = running; unset.Clear(); file = s.File; running = long.MinValue; }
+            if (!string.Equals(file, s.File, Workbook.PathComparison)) { foreach (int u in unset) keys[u] = running; unset.Clear(); file = s.File; running = long.MinValue; }
             for (int i = 0; i < s.Cells.Rows.Length; i++)
             {
                 int r = s.FirstRow + i;
@@ -1011,7 +1011,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The CSV files the book reads (full paths), each once, in the order its tables name them.</summary>
-    public IReadOnlyList<string> DataFiles => [.. Tables.SelectMany(t => t.Files).Distinct(StringComparer.OrdinalIgnoreCase)];
+    public IReadOnlyList<string> DataFiles => [.. Tables.SelectMany(t => t.Files).Distinct(Workbook.PathComparer)];
 
     /// <summary>
     /// Where a cell is written, to show it there. A cell of the data is in a CSV file (or, for a
@@ -1053,7 +1053,7 @@ public sealed partial class Workbook
     {
         foreach (var t in Tables)
             foreach (var s in t.Own.Segments)
-                if (string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)) return s.Tree;
+                if (string.Equals(s.File, file, Workbook.PathComparison)) return s.Tree;
         return null;
     }
 
@@ -1234,7 +1234,7 @@ public sealed partial class Workbook
                 part.PartAlias = p.Alias;
                 LoadCsv(part);
                 part.Rows ??= Stand(new RowsKey(part.Key!), new Green(p.At), []);
-                var had = t.Files.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var had = t.Files.ToHashSet(Workbook.PathComparer);
                 t.Files.AddRange(part.Files.Where(had.Add));
             }
             else

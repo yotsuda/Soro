@@ -21,14 +21,14 @@ public static class RowEditor
     [ThreadStatic] internal static Action<string>? BeforeSaving;
 
     /// <param name="refused">Asked of each file before any is written: why it may not be (then nothing is written), or null.</param>
-    public static (bool Written, string Message) Apply(string bookPath, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null)
+    public static (bool Written, string Message) Apply(string bookPath, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null, CancellationToken cancel = default)
     {
         var full = Path.GetFullPath(bookPath);
-        return Apply(File.ReadAllText(full), Path.GetDirectoryName(full)!, tableName, ops, refused);
+        return Apply(File.ReadAllText(full), Path.GetDirectoryName(full)!, tableName, ops, refused, cancel);
     }
 
     /// <summary>The same for a book that is open in an editor: its text as it stands there, and its folder.</summary>
-    public static (bool Written, string Message) Apply(string bookText, string baseDir, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null)
+    public static (bool Written, string Message) Apply(string bookText, string baseDir, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null, CancellationToken cancel = default)
     {
         var wb = new Workbook(bookText, baseDir);
         var t = wb.FindTable(tableName)?.Own;       // (its rows are changed in the table that reads its file: §11.47)
@@ -46,7 +46,7 @@ public static class RowEditor
         // The files are changed as the grid changes them (CsvStore): read in their own encoding and delimiter, quoted as
         // the book reads them, and each written to a new file beside it that then takes its place.
         var fields = t.Columns.Where(c => c.Raw != null).ToList();
-        var changes = new Dictionary<string, List<TableOp>>(StringComparer.OrdinalIgnoreCase);
+        var changes = new Dictionary<string, List<TableOp>>(Workbook.PathComparer);
         void Add(TableOp op) => (changes.TryGetValue(op.File, out var l) ? l : changes[op.File] = []).Add(op);
 
         // Every change is found before any is made, so a row keeps its name while the others move.
@@ -98,10 +98,11 @@ public static class RowEditor
         if (changes.Keys.FirstOrDefault(Packed.IsUnpacked) is { } packed)
             return (false, $"Nothing was written: {Packed.NotWritten(packed)}");
 
+        cancel.ThrowIfCancellationRequested();       // (given up while the book was calculated: nothing is written)
         // Each file as it was, read just before it is opened; put back only where this call wrote it: a save refused because
         // another program wrote the file since (CsvStore.Save) leaves that program's writing as it is.
-        var before = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        var saved = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var before = new Dictionary<string, byte[]>(Workbook.PathComparer);
+        var saved = new Dictionary<string, byte[]>(Workbook.PathComparer);
         var stores = new List<(string File, CsvStore Store)>();
         try
         {

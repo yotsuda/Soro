@@ -72,7 +72,7 @@ public static class Variants
             foreach (var exclude in wb.Decl.Tables.SelectMany(t => t.Excludes)) { var lines = LinesOf(exclude.At, out int at); lines[at] = lines[at][..(lines[at].Length - lines[at].TrimStart().Length)] + "// " + lines[at].TrimStart(); }
         // The rows a table is given: it has these and no others. Of a table that reads a CSV file, the file is taken to
         // hold them (the file on the disk is not touched); of one written in the book, its `- ` lines are.
-        var files = new Dictionary<string, CsvTree>(StringComparer.OrdinalIgnoreCase);
+        var files = new Dictionary<string, CsvTree>(Workbook.PathComparer);
         foreach (var given in tables ?? [])
         {
             if (wb.FindTable(given.Table)?.Own is not { } table) return (null, $"'{given.Table}' is not a table of the book (rows are given as TABLE show COLUMN, COLUMN)");
