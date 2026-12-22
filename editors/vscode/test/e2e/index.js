@@ -943,8 +943,9 @@ async function run(clipboardWorks) {
         await until('the rows of the table', async () => await keys() === '1,2,3,4');
         // As the page asks: where the marks are, beside the scroll bar, and then ★ is pressed.
         assert.deepStrictEqual((await shown.markedRows('m')).rows, [1, 3]);
-        const said = await shown.marked(0, 'm');
-        assert.ok(said && !said.bad, JSON.stringify(said));
+        const answer = await shown.marked(0, 'm', 3);
+        assert.ok(answer && answer.said && !answer.said.bad, JSON.stringify(answer));
+        assert.strictEqual(answer.row, 1, 'the row selected, the fourth, is the second of the marked ones');
         assert.strictEqual(await keys(), '2,4');
         // The mark changed in the text: the rows shown follow it.
         const at = doc.getText().indexOf('v > 4');

@@ -1107,6 +1107,16 @@ public class LspTests
         Assert.True(only.GetProperty("ok").GetBoolean());
         var shown = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "m", from = 0, count = 10 });
         Assert.Equal([2, 4], shown.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("number").GetInt32()));
+
+        // The row selected is said where it is shown then: d, the second of the two, is the fourth of all; and the marked
+        // rows alone again with a selected, which is not among them: b, the nearest. DESIGN.md §11.377.
+        async Task<int?> At(int? around, int row) =>
+            (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table = "m", around, row })).TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Number ? at.GetInt32() : null;
+        Assert.Equal(3, await At(null, 1));
+        Assert.Equal(1, await At(0, 3));
+        Assert.Equal(3, await At(null, 1));
+        Assert.Equal(0, await At(0, 0));
+        Assert.Null(await At(null, 99));
         rpc.Dispose();
     }
 

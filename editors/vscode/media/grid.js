@@ -750,6 +750,16 @@
         } else if (m.type === 'markedDone') {
             // (Asked again before the first answer came: the bar runs on until the last is answered.)
             if (--marksAsked <= 0) { marksAsked = 0; marksBusy.hidden = true; marksBox.classList.remove('busy'); }
+            // The row that was selected stays selected, and in sight, wherever it is among the rows shown now (or the one
+            // nearest to it): a marked row chosen, and then the rows round it looked at with every row shown again. What
+            // was said of the marks stays in the status bar (toldRow). DESIGN.md §11.377.
+            if (typeof m.row === 'number' && m.table === table && selection) {
+                const r = shownOf(m.row), c = selection.c1;
+                selection = clamp({ r0: r, c0: c, r1: r, c1: c });
+                toldRow = r;
+                bringIntoView(r, -1, MARK_MARGIN);
+                draw();
+            }
         } else if (m.type === 'markAt') {
             // None further that way: the row stays, and how many there are is said (the order has two ends, so that the
             // reader knows where in it the row is). Else the row is gone to, and which of how many it is.
@@ -4340,7 +4350,7 @@
         marksAsked++;
         marksBusy.hidden = false;
         marksBox.classList.add('busy');
-        send('marked', { around });
+        send('marked', selection ? { around, row: selection.r1 } : { around });
     }
     marksLink.addEventListener('click', () => askMarked(marksOn() ? null : aroundNow()));
     aroundBox.addEventListener('change', () => { if (marksOn()) askMarked(aroundNow()); });

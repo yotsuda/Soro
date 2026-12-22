@@ -40,7 +40,7 @@ export const SHAPES = {
     solve: { name: 's' },
     addColumn: { text: 's', table: 'sz?' },
     newTable: { name: 's' },
-    marked: { around: 'nz?', table: 'sz?' },
+    marked: { around: 'nz?', table: 'sz?', row: 'n?' },
     mark: { row: 'n', table: 'sz?', line: 'n?', whole: 'b?', name: 's?' },
     nextMark: { row: 'n', back: 'b', table: 'sz?', named: 'b?' },
     markedRows: { table: 's', asked: 'n' },

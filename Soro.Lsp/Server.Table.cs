@@ -629,11 +629,17 @@ public sealed partial class Server
         if (around != null && !book.HasMarks(table)) return new { ok = false, message = $"'{table.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it, or mark a row here (the right button on it)." };
         // (The book marks rows, none of them of this table: shown alone they are an empty grid, which says nothing.)
         if (around != null && before?.Around == null && book.MarkedRows(table).Length == 0) return new { ok = false, message = $"No row of '{table.Name}' is marked: the rows shown stay as they are." };
+        // (`row`: the row selected, as it was shown. `at`: where it is shown then, or, when it is not among them, the row
+        // nearest to it in the table; none: null. DESIGN.md §11.377.)
+        int selected = p.TryGetProperty("row", out var r) && r.ValueKind == JsonValueKind.Number ? TableRow(doc, book, table, r.GetInt32()) : -1;
         Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], before?.SortColumn, before?.Descending ?? false, around));
         await Republish(doc);
         // (An outline is shown as the pivot itself, with rows left out.)
-        int shown = doc.Outlined(book, table) is { } outline ? table.RowCount - outline.Hidden.Length : doc.Looked(book, table).RowCount;
-        return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown:N0} of {table.RowCount:N0} rows are shown", rows = shown, total = table.RowCount };
+        var looked = doc.Looked(book, table);
+        int shown = doc.Outlined(book, table) is { } outline ? table.RowCount - outline.Hidden.Length : looked.RowCount;
+        int? at = selected < 0 || selected >= table.RowCount || looked.RowCount == 0 ? null
+            : ReferenceEquals(looked, table) ? selected : Enumerable.Range(0, looked.RowCount).MinBy(i => Math.Abs(looked.SourceRow(i) - selected));
+        return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown:N0} of {table.RowCount:N0} rows are shown", rows = shown, total = table.RowCount, at };
     }
 
     /// <summary>

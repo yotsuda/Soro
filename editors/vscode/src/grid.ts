@@ -68,7 +68,8 @@ export interface GridHandlers {
     addColumn?(text: string, table: string): Promise<Said | undefined>;
     newTable?(name: string): Promise<Said | undefined>;
     /** The rows a table marks: shown alone or with rows about them, a row marked or unmarked, the next marked row. */
-    marked?(around: number | null, table: string): Promise<Said | undefined>;
+    /** (`row`: the selected row, as it is shown; answered with where it, or the row nearest to it, is shown then.) */
+    marked?(around: number | null, table: string, row?: number): Promise<{ said?: Said; row?: number } | undefined>;
     /** `whole`: the row is of the table itself, not of it as the reader looks at it (a row under an opened row of a pivot). `name`: bookmarked with that name. */
     mark?(row: number, table: string, line?: number, whole?: boolean, name?: string): Promise<Said | undefined>;
     /** The marked row after (or before) a row: which it is of how many (row -1: none further that way). */
@@ -165,7 +166,7 @@ type FromPage =
     | { type: 'solve'; name: string }
     | { type: 'addColumn'; text: string; table: string }
     | { type: 'newTable'; name: string }
-    | { type: 'marked'; around: number | null; table: string }
+    | { type: 'marked'; around: number | null; table: string; row?: number }
     | { type: 'mark'; row: number; table: string; line?: number; whole?: boolean; name?: string }
     | { type: 'nextMark'; row: number; back: boolean; table: string; named?: boolean }
     | { type: 'markedRows'; table: string; asked: number }
@@ -407,7 +408,15 @@ export class GridPanel {
             case 'addColumn': say(await this.handlers.addColumn?.(m.text, m.table)); break;
             case 'newTable': say(await this.handlers.newTable?.(m.name)); break;
             // (The grid runs a bar until it is told the answer came: told whatever became of the question.)
-            case 'marked': try { say(await this.handlers.marked?.(m.around, m.table)); } finally { this.post({ type: 'markedDone' }); } break;
+            case 'marked': {
+                let row: number | undefined;
+                try {
+                    const answer = await this.handlers.marked?.(m.around, m.table, m.row);
+                    say(answer?.said);
+                    row = answer?.row;
+                } finally { this.post({ type: 'markedDone', table: m.table, row }); }
+                break;
+            }
             case 'mark': say(await this.handlers.mark?.(m.row, m.table, m.line, m.whole === true, m.name)); break;
             case 'nextMark': { const at = await this.handlers.nextMark?.(m.row, m.back, m.table, m.named); if (at) this.post({ type: 'markAt', ...at, back: m.back, named: !!m.named }); break; }
             case 'markedRows': { const where = await this.handlers.markedRows?.(m.table); if (where) this.post({ type: 'markedRows', table: m.table, asked: m.asked, ...where }); break; }

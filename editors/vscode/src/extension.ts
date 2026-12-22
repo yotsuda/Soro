@@ -1271,9 +1271,9 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             return undefined;
         },
         values: (column, table) => client!.sendRequest('soro/table/values', { uri: of(), table, column }),
-        marked: async (around, table) => {
-            const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/marked', { uri: of(), table, around });
-            return answer?.message ? { message: answer.message, bad: !answer.ok } : undefined;
+        marked: async (around, table, row) => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string; at?: number | null } | null>('soro/table/marked', { uri: of(), table, around, row });
+            return answer ? { said: answer.message ? { message: answer.message, bad: !answer.ok } : undefined, row: answer.at ?? undefined } : undefined;
         },
         mark: (row, table, _line, whole, name) => change('soro/table/mark', { uri: of(), table, row, whole: whole === true, ...(name === undefined ? {} : { name }) }, beside()),
         markedRows: async table => (await client!.sendRequest<{ rows: number[]; count: number; total: number; named?: number[]; names?: string[][] } | null>('soro/table/markedRows', { uri: of(), table })) ?? { rows: [], count: 0, total: 0 },
