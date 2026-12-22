@@ -12809,3 +12809,11 @@ Soro-Lab の `trials/r99_20261221`（OneDrive の setup ログ 45 本、16,196 �
 - **直し**: 事実 `FactKey.MadeOf`（`MadeOfSaid`・`NoteMadeOf`）。案内が読むもの（その表から作る表の、名前・pair かピボットか・pair の端・下に書いた列・ピボットの行）を 1 つの文字にし、案内を作った単位が記録する。表が足される・消えるのも変わる。§11.350 の `FactKey.Columns` の記録は、これが含むので外した。
 - **確かめたこと**: `EditsOfEachKindTests.A_column_written_under_a_pivot_of_no_rows_is_told_of_a_name_of_its_source`（3 通り。直す前の版で落ちた）。§11.350 のテストも通る。全テストとランダム編集は HANDOFF。
 
+### 11.371 鍵の重複は、鍵を元から通す表では元だけが言う（ランダム編集 1003 番、前からの不具合、2026-12-22）
+
+`where` のあるファイルの表は、ファイルの行を読む表と、残した行の表の 2 つで、どちらも鍵の索引を持ち、それぞれが自分の行の重複を SR210 で言っていた（同じ表の名前・同じ行）。残した行の重複は必ずファイルの行の重複でもあるので、同じ鍵が 2 度言われた。所見は同じ行の中では見つけた順に並ぶ（`Diagnostics` の安定な並べ替え）。2 つの索引の単位を作る順は前の版から作ると変わるので、所見の順が入れ替わった。1003 番（many rows、"open"）は手順 1・10・11・17 で、shops.csv に `where size = 2` を書き、重複のある行を 2 度足した。
+
+- **直し**: 読んだ行から残した行の表（元と同じ名前・同じ行: `where` のあるファイルの表）で、鍵が読んだ表の鍵をそのまま通す（`IsThrough` で結ばれた、同じ数の鍵）とき、読んだ表の索引が重複を言っていれば、自分の重複を言わない（`SaidBySource`。読んだ表の索引を `Note` で読む）。言うのが 1 つの単位だけになるので、順は作る順に左右されない。**別の名前で作る表（`table big from t` の `where`）は今までどおり自分の名前で言う**（`WorkbookTests.A_table_of_some_rows_of_another_finds_its_rows_by_the_keys_it_took` の決まり: `big` の鍵が重複することは、`big` を型に使う列への別の知らせ）。最初は鍵を通す表すべてで黙らせ、このテストで落ちて狭めた。
+- **変わること**: `where` のあるファイルの表の鍵の重複は、ファイルの行の重複として 1 度ずつ言われる（前は残した行の分がもう 1 度）。
+- **確かめたこと**: `EditsOfEachKindTests.A_key_twice_in_a_file_table_with_a_where_is_said_by_the_file_rows_alone`（3 通り。直す前の版で落ちた。`join` で shops を引く表が要った）。1003 番の 4 手は通った。全テストとランダム編集は HANDOFF。
+

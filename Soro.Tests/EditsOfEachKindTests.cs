@@ -947,6 +947,31 @@ public class EditsOfEachKindTests
         Assert.Equal("2", before.Format(before.GetCell(items, 0, items.Find("qty")!)).Trim());
     }
 
+    // (A key twice in a file's table with a `where`: the file's rows and the rows kept each said it, in the order their
+    // keys were looked at, which a version made from the one before changed. The source says it alone. Random edits,
+    // number 1003; DESIGN.md §11.371.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_key_twice_in_a_file_table_with_a_where_is_said_by_the_file_rows_alone(string how) =>
+        new Edited(how, """
+            table shops from shops.csv
+              key shop
+
+            table items from items.csv
+              key id
+              col shop : shops
+              col town = shop.town
+
+            table withShop from items
+              join shops on shop
+              col weighted = size * 2
+            """,
+            ("shops.csv", "shop,town,size\ns0,Kyoto,1\ns1,Osaka,2\ns2,Nara,3\n"),
+            ("items.csv", "id,shop\nr1,s0\nr2,s1\nr3,s2\nr4,s9\n"))
+            .File("shops.csv", "s0,Kyoto,1", "s0,Kyoto,2")
+            .Book("  key shop\n", "  key shop\n  where size = 2\n")
+            .File("shops.csv", "", "s9,Osaka,2\ns2,Nara,3\n")
+            .File("shops.csv", "", "s9,Osaka,2\ns1,Osaka,2\n");
+
     // (A name of no row of 売上 is told to be a column of the pivot made of its rows, by what the book writes under the
     // pivot. The pivot has no `rows`, and so no columns, with the line under it or without: what was noted of it did not
     // change, and the message was taken from the version before. Random edits, number 866; DESIGN.md §11.370.)

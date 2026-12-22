@@ -3034,6 +3034,19 @@ public sealed partial class Workbook
         return ((KeyIndex)index.Made!).Find(key, t.CellLayout);
     }
 
+    // Whether the table is the rows a table keeps of those it reads (one name, one line: a file's table with a `where`),
+    // its keys the ones read, and what it reads says a key twice (which it says: SR210 of its rows). A table made from
+    // another by its own name says it of itself (`big` keeps both rows of a key: that is said of `big`).
+    bool SaidBySource(TableData t)
+    {
+        if (t.Source is not { } source || source.Name != t.Name || t.Keys.Count != source.Keys.Count) return false;
+        for (int k = 0; k < t.Keys.Count; k++)
+            if (!IsThrough(t.Keys[k]) || !ReferenceEquals(t.Keys[k].LinkedTo, source.Keys[k])) return false;
+        var index = IndexOf(source);
+        Note(index);
+        return index.Made is KeyIndex { Twice: true };
+    }
+
     TableData? KeyedAsSource(TableData t)
     {
         if (t.Source is not { } source || t.Segments.Count > 0 || t.Keys.Count != source.Keys.Count || !t.InSourceOrder) return null;
@@ -3062,7 +3075,12 @@ public sealed partial class Workbook
             // (Which rows the table has is read, whatever it is made of: of a table of no rows no key is read, and the
             // index of none was taken as it was once the table had rows, a key among them twice.)
             Note(t.Rows);
-            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, Twice);
+            // (Of the rows a table keeps of those it reads, a key it has twice the rows read have twice too: when those say
+            // so, it is not said again, of the same table at the same line. Said by both, the two units said it in the order they were made, which
+            // is not the same in a version made from the one before: `where size = 2` under a file's table, the keys of
+            // the file's rows and of the rows kept changed places. Random edits, number 1003; DESIGN.md §11.371.)
+            Action<string> twice = SaidBySource(t) ? _ => { } : Twice;
+            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, twice);
             var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
             var chunks = new List<(ChunkCells, string[])>(t.Segments.Count);
             foreach (var s in t.Segments)
@@ -3077,7 +3095,7 @@ public sealed partial class Workbook
                     return made;
                 })));
             return (t.Key != null && _before?.GetValueOrDefault(new IndexKey(t.Key))?.FirstOrDefault(u => u.Done)?.Made is KeyIndex before ? before.Then(chunks) : null)
-                ?? KeyIndex.All(chunks, Twice);
+                ?? KeyIndex.All(chunks, twice);
         }
         // (Of a table made to look at another after the book: no unit of the book, and nobody to say it to.)
         if (t.Key == null || t.Rows == null) return t.Index = new Calc("index", green) { Made = Index(), Done = true, Loose = true };
