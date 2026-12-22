@@ -35,23 +35,70 @@ public class CsvStoreViewTests
         string[] kinds = ["{0},x,y\n", "{0},,y\n", "{0},\"\",y\n", "{0}, ,y\n", "{0}\n", "\n", "{0},\"a\nb\",\r\n", "{0},\"\"\"\",\"\"\r\n", "{0},x,\r\n"];
         var text = "id,note,end\n" + string.Concat(Enumerable.Range(0, 90_000).Select(i => string.Format(kinds[(i * 7 + i / 11) % kinds.Length], i))) + "z,,";
         var (store, path) = Open(text);
+        // From places here and there, up and down: where a look at every cell goes. The first time as it is, then with the
+        // empty cells of the whole file known.
         void Same()
         {
-            var rows = store.Rows(0, store.RowCount).Sheet.Window(0, store.RowCount);
+            var rows = store.Shown(0, store.ShownCount);
             for (int c = 0; c < 4; c++)
-                Assert.Equal(rows.Select(r => c >= r.Cells.Length || r.Cells[c].Length == 0), store.EmptyCells(c));
+            {
+                bool Empty(int r) => c >= rows[r].Cells.Length || rows[r].Cells[c].Length == 0;
+                for (int from = 0; from < rows.Count; from += from < 200 || from > rows.Count - 200 || from is > 49_900 and < 50_100 ? 1 : 997)
+                    foreach (int step in new[] { 1, -1 })
+                        Assert.Equal((c, from, step, GridMoves.Edge(from, step, rows.Count, Empty)), (c, from, step, store.Edge(from, c, step)));
+            }
         }
         Same();
-        for (int c = 0; c < 3; c++) Assert.Equal(store.EmptyCells(c), CsvStore.EmptyCells(CsvFile.Open(path), c));
-        // What was found of a column is not kept over a change, nor over its undoing.
-        bool was = store.EmptyCells(1)[50_000];
-        Assert.True(store.SetCell(50_000, 1, was ? "typed" : "").Ok);
-        Assert.Equal(!was, store.EmptyCells(1)[50_000]);
+        Assert.False(store.File_.KnowsEmpty());         // (every move ended near)
+        store.FindEmpty();
+        Assert.True(store.File_.KnowsEmpty());
+        Same();
+        // Typed over, a block emptied, rows put in and taken out, taken back: what was found of the file still holds.
+        Assert.True(store.SetCell(50_000, 1, "typed").Ok);
+        Assert.True(store.Clear(50_010, 1, 50_050, 1).Ok);
+        Assert.True(store.InsertRows(49_950, 3).Ok);
+        Assert.True(store.DeleteRows(49_990, 49_995).Ok);
+        Assert.True(store.File_.KnowsEmpty());
         Same();
         Assert.True(store.Undo());
-        Assert.Equal(was, store.EmptyCells(1)[50_000]);
+        Same();
+        store.Filter([new ColumnFilter(2, "=y")]);
+        Same();
+        store.Sort(0, descending: true);
+        Same();
+        store.Sort(null);
+        store.Filter([]);
+        // Saved, it is known of the new file at once.
+        store.Save();
+        Assert.True(store.File_.KnowsEmpty());
         Same();
     }
+
+    [Fact]
+    public void The_end_of_a_long_run_of_cells_is_found_across_the_file_and_what_was_typed()
+    {
+        // 200,000 rows: full, but for the note empty from 70,000 to 70,129 and at the last row.
+        const int count = 200_000;
+        var (store, path) = Open("id,note\n" + string.Concat(Enumerable.Range(0, count).Select(i => $"{i},{(i is >= 70_000 and < 70_130 || i == count - 1 ? "" : "x")}\n")));
+        foreach (bool known in new[] { false, true })
+        {
+            if (known) store.FindEmpty();
+            Assert.Equal(count - 1, store.Edge(0, 0, 1));
+            Assert.Equal(0, store.Edge(count - 1, 0, -1));
+            Assert.Equal(69_999, store.Edge(0, 1, 1));
+            Assert.Equal(70_130, store.Edge(69_999, 1, 1));
+            Assert.Equal(count - 2, store.Edge(70_130, 1, 1));
+            Assert.Equal(count - 1, store.Edge(count - 2, 1, 1));
+            Assert.Equal(70_130, store.Edge(count - 2, 1, -1));
+            Assert.Equal(69_999, store.Edge(70_130, 1, -1));
+            Assert.Equal(count - 1, store.Edge(0, 5, 1));       // a column the file does not have
+        }
+        Assert.True(store.SetCell(150_000, 0, "").Ok);
+        Assert.Equal(149_999, store.Edge(0, 0, 1));
+        Assert.Equal(150_001, store.Edge(149_999, 0, 1));
+        Assert.Equal(150_001, store.Edge(count - 1, 0, -1));
+    }
+
 
     [Fact]
     public void Rows_here_and_there_under_a_filter_are_cleared_taken_out_and_put_back_as_one_and_quickly()

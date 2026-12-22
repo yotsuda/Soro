@@ -44,6 +44,8 @@ public sealed partial class Server
                 Interlocked.Exchange(ref reading.Told, now);
                 _ = rpc.NotifyWithParameterObjectAsync("soro/store/reading", new { uri, read = at, length = reading.Length, rows = reading.Head.RowCount });
             });
+            // (Now, not at the first Ctrl+↓: there it was waited for, a third of a second for every column. DESIGN.md §11.385.)
+            store.FindEmpty();
         }
         // Whatever stops it is said to the editor (a reading that threw anything else was never taken off `_reading`,
         // and the grid said "reading" for good: the review of 0.2.0).
@@ -256,9 +258,7 @@ public sealed partial class Server
     public Task<object?> StoreEdge(JsonElement p) => InTurn(p, store =>
     {
         int column = p.GetProperty("column").GetInt32();
-        var empty = GridMoves.Blocks((from, count) => [.. store.Shown(from, count).Select(r => column < r.Cells.Length ? r.Cells[column] : null)],
-            whole: () => { var cells = store.EmptyCells(column); return shown => cells[store.Actual(shown)]; });
-        int row = GridMoves.Edge(p.GetProperty("row").GetInt32(), Step(p), store.ShownCount, empty);
+        int row = store.Edge(p.GetProperty("row").GetInt32(), column, Step(p));
         // (`reading`: the last row of the start of a large file is no end of the column: to be asked again when all of it is read.)
         return new { row, reading = store.Partial && Step(p) > 0 && row == store.ShownCount - 1 };
     }, whileRead: true);

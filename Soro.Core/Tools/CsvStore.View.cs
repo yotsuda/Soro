@@ -669,46 +669,55 @@ public sealed partial class CsvStore
 
     // ---- which cells of a column are empty ----
 
-    // Not a test: notes whether a column holds nothing in each row. (As the grid shows it: blanks alone are something.)
-    sealed class Blanks(int column, int row, bool[] empty) : Test(new ColumnFilter(column, ""))
+    /// <summary>Finds which cells of the file are empty, before it is asked (see <see cref="Edge"/>).</summary>
+    public void FindEmpty() => _file.FindEmpty();
+
+    bool IsEmpty(int record, int column)
     {
-        public override bool Holds(ReadOnlySpan<char> field)
+        int p = PieceOf(record), offset = record - _recordsBefore[p];
+        var piece = _pieces[p];
+        return piece.Added == null ? _file.IsEmpty(piece.From + offset, column) : CsvFile.IsEmptyIn(piece.Added[offset], column, Delimiter);
+    }
+
+    // The first of the rows shown, from a place on, up or down, whose cell is empty, or is not; -1 when there is none.
+    int Seek(int place, int step, int column, bool empty)
+    {
+        if (_view != null)
         {
-            empty[row++] = field is "" or "\"\"";
-            return true;
+            for (int at = place; at >= 0 && at < _view.Length; at += step) if (IsEmpty(_view[at] + 1, column) == empty) return at;
+            return -1;
         }
-    }
-
-    static bool[] Empty(int rows, int column, char delimiter, List<(int Record, Action<CsvFile.Reader> Read)> parts)
-    {
-        var empty = new bool[rows];
-        Parallel.For(0, parts.Count, i =>
+        int record = place + 1;
+        for (int p = PieceOf(record); p >= 0 && p < _pieces.Count; p += step)
         {
-            var blanks = new Blanks(column, parts[i].Record - 1, empty);
-            parts[i].Read(text => Scan(text, parts[i].Record, [blanks], [], delimiter));
-        });
-        return empty;
+            var piece = _pieces[p];
+            int before = _recordsBefore[p], low = Math.Max(before, 1), high = before + piece.Count - 1;      // (the header is not a row)
+            if (high < low) continue;
+            int from = Math.Clamp(record, low, high), to = step > 0 ? high : low;
+            if (piece.Added == null)
+            {
+                int found = _file.SeekEmpty(piece.From + from - before, piece.From + to - before, column, empty);
+                if (found >= 0) return found - piece.From + before - 1;
+            }
+            else for (int at = from; step > 0 ? at <= to : at >= to; at += step)
+                if (CsvFile.IsEmptyIn(piece.Added[at - before], column, Delimiter) == empty) return at - 1;
+        }
+        return -1;
     }
 
-    /// <summary>Of each row of a file only read, whether a column holds nothing in it.</summary>
-    public static bool[] EmptyCells(CsvFile file, int column)
+    /// <summary>
+    /// Where Ctrl and ↑ or ↓ go from a row shown, down (+1) or up (-1) a column (see <see cref="GridMoves.Edge"/>). As long as
+    /// it is not known which cells of the file are empty, the rows near are read, and the whole column when it is not among them.
+    /// </summary>
+    public int Edge(int row, int column, int step)
     {
-        using var open = file.Held();
-        return Empty(file.RowCount, column, file.Delimiter, [.. file.Parts(1).Select(p => (p.From, (Action<CsvFile.Reader>)(reader => file.Read(p.From, p.To, reader))))]);
-    }
-
-    // The column asked about last, as long as nothing is changed: Ctrl+↓ is pressed again and again down one column.
-    (int Version, int Column, bool[] Empty)? _empty;
-
-    /// <summary>Of each row of the file (by its place in it, whatever is shown), whether a column holds nothing in it.</summary>
-    public bool[] EmptyCells(int column)
-    {
-        if (_empty is { } known && known.Version == Version && known.Column == column) return known.Empty;
         using var open = _file.Held();
-        var empty = Empty(RowCount, column, _file.Delimiter, Parts());
-        _empty = (Version, column, empty);
-        return empty;
+        bool Empty(int r) => IsEmpty(Actual(r) + 1, column);
+        return _file.KnowsEmpty(column)
+            ? GridMoves.Edge(row, step, ShownCount, Empty, (from, empty) => Seek(from, step, column, empty))
+            : GridMoves.Edge(row, step, ShownCount, GridMoves.Blocks((from, count) => [.. Shown(from, count).Select(r => column < r.Cells.Length ? r.Cells[column] : null)], whole: () => Empty));
     }
+
 
     // ---- find ----
 

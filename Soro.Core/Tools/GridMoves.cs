@@ -9,27 +9,25 @@ public static class GridMoves
     /// something in it; and to the first or the last cell when there is none. `place`: the cell's place along the line
     /// (from 0); `step`: +1 or -1; `count`: how many cells the line has; `empty`: whether the cell at a place is empty.
     /// The cells are asked one after another from the cell on: no more are read than the move goes over, and one.
+    /// `seek`: the first place from one on, in the direction of the step, whose cell is empty (or, false, is not), -1 when
+    /// there is none: for a line that knows it without asking each cell.
     /// </summary>
-    public static int Edge(int place, int step, int count, Func<int, bool> empty)
+    public static int Edge(int place, int step, int count, Func<int, bool> empty, Func<int, bool, int>? seek = null)
     {
         if (count <= 0) return 0;
         place = Math.Clamp(place, 0, count - 1);
         int end = step > 0 ? count - 1 : 0;
-        int next = place + step;
-        if (place == end || next < 0 || next >= count) return end;
-        if (!empty(place) && !empty(next))
+        if (place == end) return end;
+        seek ??= (from, wanted) =>
         {
-            // Along a run of cells with something in them: to its last.
-            for (int at = next; ; at += step)
-            {
-                int after = at + step;
-                if (after < 0 || after >= count || empty(after)) return at;
-            }
-        }
+            for (int at = from; at >= 0 && at < count; at += step) if (empty(at) == wanted) return at;
+            return -1;
+        };
+        int next = place + step;
+        // Along a run of cells with something in them: to its last.
+        if (!empty(place) && !empty(next)) return seek(next, true) is >= 0 and var after ? after - step : end;
         // To the next cell with something in it, over the empty ones (or out of a run that ends here).
-        for (int at = next; at >= 0 && at < count; at += step)
-            if (!empty(at)) return at;
-        return end;
+        return seek(next, false) is >= 0 and var found ? found : end;
     }
 
     /// <summary>How many blocks a move goes over before the whole column is asked for (see <see cref="Blocks"/>).</summary>

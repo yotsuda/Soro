@@ -30,7 +30,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   sort stay with their column when the book has a column more or fewer; the marked rows alone follow the marks after a
   cell is typed too; and in a pivot laid out as an outline the next marked row is the one gone to.
 - `[editor]` **Ctrl+↓ goes to the end of a large CSV file at once** (DESIGN §11.382): down sixteen million rows it took eight
-  seconds, with the grid answering nothing meanwhile; now under half a second. Pressed while the file is still being read,
+  seconds, with the grid answering nothing meanwhile; now it takes no time to be seen, in any column (DESIGN §11.385). Pressed while the file is still being read,
   it goes to the last row once all of it is, not to the last of the rows shown first; so does Ctrl+End. And the rows in
   view stay in view when all of the file is read.
 - `[editor]` **A table of more than some 330,000 rows was scrolled past its end** (DESIGN §11.383): at the bottom of the scroll

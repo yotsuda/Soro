@@ -762,11 +762,12 @@ public sealed partial class Server(JsonRpc rpc)
         if (SheetOf(p) is { } sheet)
             return new { row = GridMoves.Edge(row, Step(p), sheet.RowCount, GridMoves.Blocks((from, count) => [.. sheet.Window(from, count).Select(r => Of(r.Cells, column))])) };
         if (FileOf(p) is not { } file) return null;
-        return new { row = GridMoves.Edge(row, Step(p), file.RowCount, GridMoves.Blocks((from, count) =>
+        bool Empty(int r) => file.IsEmpty(r + 1, column);
+        return new { row = GridMoves.Edge(row, Step(p), file.RowCount, file.KnowsEmpty(column) ? Empty : GridMoves.Blocks((from, count) =>
         {
             var (part, _) = file.Rows(from, count);
             return [.. part.Window(0, count).Select(r => Of(r.Cells, column))];
-        }, whole: () => { var cells = CsvStore.EmptyCells(file, column); return r => cells[r]; })) };
+        }, whole: () => Empty)) };
     }
     static (int, int, int, int) Block(JsonElement p) =>
         (p.GetProperty("firstRow").GetInt32(), p.GetProperty("firstColumn").GetInt32(), p.GetProperty("lastRow").GetInt32(), p.GetProperty("lastColumn").GetInt32());

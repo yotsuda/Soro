@@ -862,6 +862,7 @@ public sealed partial class CsvStore
 
         // The new file is the file now, and all of it one run. (Gone over, when it could not be worked out.)
         WorkedOut = known != null;
+        bool empties = _file.KnowsEmpty();
         _file = known ?? CsvFile.Open(target, _saidEncoding, _saidDelimiter, progress: progress == null ? null : read => progress(size + read, size * 2));
         _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
         Count();
@@ -874,6 +875,7 @@ public sealed partial class CsvStore
         // The file tells how many columns there are again.
         (_columns, _addedColumns) = (null, 0);
         Forget();
+        if (empties) _file.FindEmpty();
     }
 
     // ---- what was changed, alone ----
