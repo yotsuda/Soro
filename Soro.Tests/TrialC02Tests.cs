@@ -87,7 +87,7 @@ public class TrialC02Tests
         Assert.Equal(["2", "1"], Column(wb, "停止", "補う"));
         Assert.Equal(["2", ""], Column(wb, "停止", "断る"));
         Assert.Equal("", Column(wb, "停止", "最初")[1]);
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("`before this.次` says no time on this row, where 'this.次' is empty") && d.Message.Contains("`after this to next`"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("`before this.次` says no time on this row, where 'this.次' is empty") && d.Message.Contains("`if(次 is empty, empty, …)`") && d.Message.Contains("`after this to next`"));
         // A mark that finds nothing is said as ever, and a count by it is 0.
         var marked = new Workbook(Read + "\nmark 無い = first(全部 where 種類 = \"none\")\n", Dir(("app.log", Log)));
         Assert.Equal("0", Asked(marked, "count(全部 after 無い)"));

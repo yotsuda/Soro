@@ -4092,8 +4092,10 @@ public sealed partial class Workbook
         var asked = ctx.Asked();
         var empty = said.Args.FirstOrDefault(a => a is not TextLit && SaysThis(a) && Eval(a, asked) is EmptyValue) ?? said.Args[0];
         string which = ctx.Formula.Slice(empty).Trim();
+        // (Around the aggregate, where the `if` stands, the row is the one the formula is on: no `this` there.)
+        string outside = Regex.Replace(which, @"\bthis\.", "");
         return Err("SR306", $"`{time}` says no time on this row, where '{which}' is empty: which rows those are is not known, and not known is not 0. "
-            + $"Say what stands for it (`{which} ?? TIME`), or that there is no answer (`if({which} is empty, empty, …)`); up to the next row of the table that asks, with no end after its last, is `after this to next`");
+            + $"Say what stands for it (`{which} ?? TIME`), or that there is no answer (`if({outside} is empty, empty, …)`); up to the next row of the table that asks, with no end after its last, is `after this to next`");
     }
 
     // `none`: nothing is wrong, and there is no such time (it is empty, a row that is not there).
