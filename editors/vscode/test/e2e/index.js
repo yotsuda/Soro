@@ -930,6 +930,42 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('★ shows the marked rows alone, those of the marks as they are now, in a table and in an outline (DESIGN.md §11.376)', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-marks-'));
+        const file = path.join(place, 'marks.soro');
+        fs.writeFileSync(file, 'table m\n  key k\n  col a : text\n  col b : text\n  col v : int\n  - 1, x, p, 1\n  - 2, x, q, 5\n  - 3, y, p, 2\n  - 4, y, q, 7\n  mark where v > 4\n\n'
+            + 'pivot g from m\n  rows a, b\n  col 計 = sum(v)\n\nmark 最大 = first(g where 計 = 7)\n');
+        const doc = await vscode.workspace.openTextDocument(file);
+        await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        const shown = await until('the preview of the book', () => api.preview(doc.uri.toString()));
+        const keys = async () => (await shown.rows(0, 50, 'm')).rows.map(r => r.cells[0]).join();
+        await until('the rows of the table', async () => await keys() === '1,2,3,4');
+        // As the page asks: where the marks are, beside the scroll bar, and then ★ is pressed.
+        assert.deepStrictEqual((await shown.markedRows('m')).rows, [1, 3]);
+        const said = await shown.marked(0, 'm');
+        assert.ok(said && !said.bad, JSON.stringify(said));
+        assert.strictEqual(await keys(), '2,4');
+        // The mark changed in the text: the rows shown follow it.
+        const at = doc.getText().indexOf('v > 4');
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(doc.uri, new vscode.Range(doc.positionAt(at), doc.positionAt(at + 5)), 'v < 3');
+        assert.ok(await vscode.workspace.applyEdit(edit));
+        await until('the marked rows of the mark as it is now', async () => await keys() === '1,3');
+        await shown.marked(null, 'm');
+        assert.strictEqual(await keys(), '1,2,3,4');
+        await shown.marked(0, 'g');
+        await until('the outline with its marked row alone', () => {
+            const t = (api.shown(doc.uri.toString()) || { tables: [] }).tables.find(one => one.name === 'g');
+            return t && t.filter && t.hollow && t.hollow.join() === '0,1,2';
+        });
+        await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
     await step('what a book masks is not shown by its preview, in the rows or in what a filter chooses from; and the sign is not typed into the file', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-mask-'));
         const csvText = 'id,note\na,password=hunter2hunter2\nb,plain\n';
