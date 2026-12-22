@@ -50,9 +50,33 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (The cells of a pivot of `every day` are empty before the first row of their column and after its last, where a
         // formula of Excel says 0: written as values.)
         c.CellIndex >= 0 && t.Decl.PivotEvery.Count > 0 ? throw No("the cells of a pivot of `every` are empty outside the days their column has rows of, which a formula does not say")
-        : Fits(Typed(c, Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null)));
+        : Fits(Typed(c, Result(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null)));
 
-    public string ForValue(Formula f) => Fits(Start(f.Root, new Scope(null, false)));
+    public string ForValue(Formula f) => Fits(Result(f.Root, new Scope(null, false)));
+
+    /// <summary>The cell of another table a column shows, `""` where it is empty (a formula that comes to an empty cell gives 0).</summary>
+    public string ForLinked(string cell, TableData of, Column column) => Empties(of, column) ? $"IF({cell}=\"\",\"\",{cell})" : cell;
+
+    string Result(Expr root, Scope scope)
+    {
+        AsArray = false;
+        return Given(root, scope);
+    }
+
+    // What a cell is given: as an expression, but where it comes to an empty cell the text "", as every formula here says
+    // an empty cell. (`col 写 = 量` of an empty 量 was 0.)
+    string Given(Expr e, Scope s)
+    {
+        Deep();
+        switch (e)
+        {
+            case PathExpr p when Reach(p, s) is { Column: { } column, Of: { } of } cell: return ForLinked(cell.Text, of, column);
+            case CallExpr { IsAggregate: false, Name: "if", Args: { Count: >= 3 } args } when args.Count % 2 == 1:
+                return Enumerable.Range(0, args.Count / 2).Reverse().Aggregate(Given(args[^1], s), (rest, i) => $"IF({Expr(args[2 * i], s)},{Given(args[2 * i + 1], s)},{rest})");
+            case BinaryExpr { Op: "??" } b when Expr(b.Left, s) is var left: return $"IF({left}=\"\",{Given(b.Right, s)},{left})";
+            default: return Expr(e, s);
+        }
+    }
 
     // (Excel takes a formula of 8,192 characters at most, and does not open a workbook with a longer one: a list of
     // hundreds of values in `in (…)` comes to that. Written as values, and said.)
@@ -93,6 +117,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     public static Value InUnit(Value v, Unit unit) =>
         v is SpanValue span && Workbook.SecondsPer(unit) is { } per ? new NumberValue(Workbook.OfDouble(span.S.Ticks / (double)TimeSpan.TicksPerSecond / (double)per), unit) : v;
 
+    /// <summary>
+    /// A cell as the workbook holds it: one that names a row holds that row's key, a number or a date where the key is one
+    /// (as text, `番.名` was MATCH("1", …) over the numbers of the key column, and #N/A). DESIGN.md §11.381.
+    /// </summary>
+    public static Value Written(Workbook wb, Value v) => v is RowValue row ? wb.KeyOfRow(row) : v;
+
+    Value Cell(TableData t, int r, Column c) => Written(wb, wb.GetCell(t, r, c));
+
     readonly Dictionary<(TableData, Column), (Time Kind, decimal Per, Unit? Counted)> _holds = [];
 
     // What a column holds, as its first value says; of lengths of time and numbers of seconds, every row's, as they may
@@ -117,7 +149,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             for (int i = open.Count - 1; i >= 0; i--)
             {
                 var s = open[i];
-                var v = wb.GetCell(t, r, s.Column);
+                var v = Cell(t, r, s.Column);
                 if (v is EmptyValue or ErrorValue) continue;
                 var k = KindOf(v);
                 s.First ??= k;
@@ -182,7 +214,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (column == null && rest is [NameSeg fitPart] && wb.Fits.FirstOrDefault(f => f.Name == head.Name) is { Wrong: null, By.Count: 0 } fit)
                     return KindOf(new NumberValue(0, fitPart.Name switch { "slope" or "slopeError" => fit.SlopeUnit, "intercept" or "interceptError" => fit.YUnit, "xMin" or "xMax" => fit.XUnit, _ => Unit.None }));
                 if (column != null) kind = KindOf(of!, column);
-                else if (wb.Values.FirstOrDefault(v => v.Name == head.Name) is { } value) kind = KindOf(value.Value);
+                else if (wb.Values.FirstOrDefault(v => v.Name == head.Name) is { } value) kind = KindOf(Written(wb, value.Value));
                 else return (Time.Unknown, 0);
                 if (rest.Count == 0) return kind;
                 // (所要.seconds, 時刻.date, 時刻.hour: a part of a time is a number, its day a day.)
@@ -381,7 +413,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         DateTimeValue t => Moment(t.T),
         SpanValue span => Days(span.S),
         BoolValue b => b.B ? "TRUE" : "FALSE",
-        RowValue r => Text(wb.KeyText(r)),
+        RowValue r => wb.KeyOfRow(r) is var key && key is not RowValue ? Literal(key) : Text(wb.KeyText(r)),
         EmptyValue => "\"\"",
         _ => throw No("a failed cell cannot be written in a formula"),
     };
@@ -413,7 +445,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case MonthLit m: return Text($"{m.Year:0000}-{m.Month:00}");
             case BoolLit b: return b.Value ? "TRUE" : "FALSE";
             case EmptyLit: return "\"\"";
-            case UnaryExpr u: return u.Op == "not" ? $"NOT({Expr(u.Operand, s)})" : $"(-{Expr(u.Operand, s)})";
+            // (Over a whole column, `not 量 < 3` is `量 >= 3`: of an empty cell neither holds.)
+            case UnaryExpr { Op: "not", Operand: var denied }: return s.Array && Denied(denied) is { } said ? Expr(said, s) : $"NOT({Truth(denied, s)})";
+            case UnaryExpr u: return $"(-{Expr(u.Operand, s)})";
 
             // (終了 - 開始).minutes, max(時刻).date: what it comes to is a date, a time or a length of time (a row is
             // named by a column, not by a bracket).
@@ -457,7 +491,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     void Gather(Expr e)
                     {
                         if (e is BinaryExpr { Op: var op } inner && op == b.Op) { Gather(inner.Left); Gather(inner.Right); }
-                        else parts.Add(Expr(e, s));
+                        else parts.Add(Truth(e, s));
                     }
                     Gather(b);
                     string fn = b.Op == "or" ? "OR" : "AND";
@@ -468,15 +502,23 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // time and the row's place, and `沈黙[後]=最初の失敗` was 0 of a silence the row ended. Written as values.)
                 if (b.Op is "=" or "!=" && (RowAgainstTime(b.Left, b.Right, s) || RowAgainstTime(b.Right, b.Left, s)))
                     throw No("an end of a pair held against a row is that row, which a formula of Excel does not tell (it has the time of the one and where the other is written)");
-                var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
+                var (l, r) = b.Op is "and" or "or" ? (Truth(b.Left, s), Truth(b.Right, s)) : (Expr(b.Left, s), Expr(b.Right, s));
+                var (left, right) = b.Op is "=" or "!=" or "<" or "<=" or ">" or ">=" ? (SideOf(b.Left, s), SideOf(b.Right, s)) : (null, null);
+                // (An empty cell is neither less nor more than anything: over a whole column its row is left out, and on
+                // one row the book says what is wrong.)
+                string there = !s.Array || b.Op is "=" or "!=" ? "" : (left is { Empty: true } ? $"*({l}<>\"\")" : "") + (right is { Empty: true } ? $"*({r}<>\"\")" : "");
+                var (cellLeft, cellRight) = (l, r);
                 (l, r) = Timed(b, l, r, s);
                 // (Days of the week in the order of the week, `時刻.weekday >= "Sat"`: Excel compares their letters, and Mon came
                 // after Fri. Each by where it stands in the week. Found by Excel itself, DESIGN.md §11.297.)
                 if (b.Op is "<" or "<=" or ">" or ">=" && (IsWeekday(b.Left) || IsWeekday(b.Right)))
                 {
                     string week = $"{{{string.Join(",", Workbook.Weekdays.Select(d => $"\"{d}\""))}}}";
-                    (l, r) = ($"MATCH({l},{week},0)", $"MATCH({r},{week},0)");
+                    string Placed(string day) => there.Length > 0 ? $"IFERROR(MATCH({day},{week},0),0)" : $"MATCH({day},{week},0)";
+                    (l, r) = (Placed(l), Placed(r));
                 }
+                else if (b.Op is "<" or "<=" or ">" or ">=" && (left is { Texts: true } || right is { Texts: true }))
+                    throw No("texts are compared in the order of their letters, where Excel puts them in an order of its own");
                 return b.Op switch
                 {
                     "??" when s.Array => throw No("`??` over a whole column at once has no plain formula"),
@@ -484,7 +526,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     // Over whole columns AND and OR would take everything at once: there, true is 1 and they are a product and a sum.
                     "and" => s.Array ? $"(({l})*({r})>0)" : $"AND({l},{r})",
                     "or" => s.Array ? $"(({l})+({r})>0)" : $"OR({l},{r})",
-                    "!=" => $"({l}<>{r})",
+                    "=" or "!=" => Same(l, r, left, right, s.Array, b.Op == "!=", (cellLeft, cellRight)),
+                    "<" or "<=" or ">" or ">=" when there.Length > 0 => $"(({l}{b.Op}{r}){there})",
                     // (The text anywhere in it, large and small letters alike. Not SEARCH: there * ? ~ are wildcards, and
                     // `has "*"` would hold of every text.)
                     "has" => $"ISNUMBER(FIND(UPPER({r}),UPPER({l})))",
@@ -636,12 +679,147 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         }
     }
 
-    string Path(PathExpr p, Scope s)
+    // ---- what Excel takes for the same, and the book does not (DESIGN.md §11.381) ----
+
+    // Whether one is the other: `=`, but EXACT where it would take two texts of theirs for one (a and A), and with the
+    // empty cells told where it would take one for 0. (`cells`: the two before their units were made the same. Over whole
+    // columns, `array`, AND and OR are a product and a sum: see Expr.)
+    static string Same(string l, string r, ExcelSide? left, ExcelSide? right, bool array, bool not = false, (string Left, string Right)? cells = null)
     {
+        if (ExcelSide.Mistaken(left, right)) return not ? $"NOT(EXACT({l},{r}))" : $"EXACT({l},{r})";
+        string same = $"{l}{(not ? "<>" : "=")}{r}";
+        if (!ExcelSide.EmptyForNought(left, right)) return $"({same})";
+        var (cl, cr) = cells ?? (l, r);
+        string told = left is null or { Empty: true } && right is null or { Empty: true } ? $"({cl}=\"\"){(not ? "<>" : "=")}({cr}=\"\")"
+            : $"{(left is { Empty: true } ? cl : cr)}{(not ? "=" : "<>")}\"\"";
+        return not ? array ? $"((({told})+({same}))>0)" : $"OR({told},{same})" : array ? $"(({told})*({same}))" : $"AND({told},{same})";
+    }
+
+    // What says that a comparison does not hold, where an empty cell makes neither it nor its opposite hold; null of what
+    // is true or false alone.
+    static Expr? Denied(Expr e) => e switch
+    {
+        UnaryExpr { Op: "not" } u => u.Operand,
+        BinaryExpr { Op: "<" } b => b with { Op = ">=" },
+        BinaryExpr { Op: "<=" } b => b with { Op = ">" },
+        BinaryExpr { Op: ">" } b => b with { Op = "<=" },
+        BinaryExpr { Op: ">=" } b => b with { Op = "<" },
+        BinaryExpr { Op: "and" or "or" } b => b with
+        {
+            Op = b.Op == "and" ? "or" : "and",
+            Left = new UnaryExpr("not", b.Left, b.Left.Start, b.Left.End), Right = new UnaryExpr("not", b.Right, b.Right.Start, b.Right.End),
+        },
+        _ => null,
+    };
+
+    // A condition. (A cell of a whole column that is empty may be a "", which is no condition to Excel.)
+    string Truth(Expr e, Scope s) => Expr(e, s) is var text && s.Array && e is PathExpr && SideOf(e, s) is { Empty: true } ? $"({text}=TRUE)" : text;
+
+    // Where in a table's one key column a value is. (MATCH takes a for A as `=` does, and reads wildcards in what it looks for.)
+    string Place(string wanted, ExcelSide? texts, TableData table, Scope s)
+    {
+        var (keys, held) = (Whole(table, table.Keys[0].Name), SideOf(table, table.Keys[0]));
+        if (!held.Texts || !ExcelSide.Mistaken(texts, held) && texts is { Wild: false }) return $"MATCH({wanted},{keys},0)";
+        if (s.Array) throw No($"a row of '{table.Name}' for each row at once, by a key Excel does not tell from another (capitals, or * ? ~ in it)");
+        return $"MATCH(TRUE,INDEX(EXACT({keys},{wanted}),0),0)";
+    }
+
+    // The cell of a column at a place; over a whole column at once, those at each of its places. (INDEX given many places
+    // gives the cell at the first alone, and `count(t where 品.単価 > 15)` was of one price for every row: N(IF(1,…))
+    // has it take them all, in a formula entered as an array's.)
+    string Picked(TableData table, string column, string place, Scope s) =>
+        s.Array ? Entered($"INDEX({Whole(table, column)},N(IF(1,{place})))") : $"INDEX({Whole(table, column)},{place})";
+
+    // The rows of a table whose column holds what the row asking does.
+    string Matched(TableData source, string name, Scope s)
+    {
+        var here = new PathExpr([new NameSeg(name)], 0, 0);
+        return Same(Whole(source, name), Path(here, s), SideOf(source, source.Find(name)!), SideOf(here, s), array: true);
+    }
+
+    readonly Dictionary<(TableData, Column), ExcelSide> _sides = [];
+
+    // What the cells of a column hold, as they are written in the workbook (a row by its key).
+    ExcelSide SideOf(TableData t, Column c)
+    {
+        if (_sides.TryGetValue((t, c), out var known)) return known;
+        var made = new ExcelSide();
+        for (int r = 0; r < t.RowCount; r++)
+            made.Add(Cell(t, r, c), wb);
+        return _sides[(t, c)] = made;
+    }
+
+    readonly Dictionary<(TableData, Column), bool> _empties = [];
+
+    // Whether a cell of a column is empty.
+    bool Empties(TableData t, Column c)
+    {
+        if (!_empties.ContainsKey((t, c))) EmptiesAll(t, [c]);
+        return _empties[(t, c)];
+    }
+
+    /// <summary>Which of the columns have an empty cell, found row by row, each row's cells together (as HoldsAll does, and why).</summary>
+    public void EmptiesAll(TableData t, IEnumerable<Column> columns)
+    {
+        var open = columns.Distinct().Where(c => !_empties.ContainsKey((t, c))).ToList();
+        for (int r = 0; r < t.RowCount && open.Count > 0; r++)
+            for (int i = open.Count - 1; i >= 0; i--)
+                if (wb.GetCell(t, r, open[i]) is EmptyValue) { _empties[(t, open[i])] = true; open.RemoveAt(i); }
+        foreach (var c in open) _empties[(t, c)] = false;
+    }
+
+    ExcelSide SideOf(Value v) => new ExcelSide().Add(Written(wb, v), wb);
+
+    // What an expression may come to. Null: not known as it is written, nor that it is text.
+    ExcelSide? SideOf(Expr e, Scope s)
+    {
+        Deep();
+        if (IsWeekday(e))
+            return ExcelSide.Of(Workbook.Weekdays) is var days && e is PathExpr day && Reach(day, s).PartOfEmpty ? ExcelSide.Either(days, ExcelSide.PartOfEmpty) : days;
+        switch (e)
+        {
+            case TextLit t: return ExcelSide.Of(t.Value);
+            case NumberLit n: return SideOf(new NumberValue(n.Value, n.Unit));
+            case SpanLit span: return SideOf(new SpanValue(span.Value));
+            case BoolLit b: return SideOf(BoolValue.Of(b.Value));
+            // (`empty` is written "", which is no 0.)
+            case DateLit or DateTimeLit or MonthLit or EmptyLit: return new ExcelSide();
+            case PathExpr p:
+                var reached = Reach(p, s);
+                if (reached is { Column: { } column, Of: { } of }) return SideOf(of, column);
+                if (reached.PartOfEmpty) return ExcelSide.PartOfEmpty;
+                return p.Segs is [NameSeg only] && wb.Values.FirstOrDefault(v => v.Name == only.Name).Value is { } value ? SideOf(value) : null;
+            case BinaryExpr { Op: "??" or "+" } b:
+                var either = ExcelSide.Either(SideOf(b.Left, s), SideOf(b.Right, s));
+                return b.Op == "+" && either is { Texts: true } ? ExcelSide.Any : either;
+            case CallExpr { IsAggregate: false, Name: "if", Args: { Count: >= 3 } args } when args.Count % 2 == 1:
+                return Enumerable.Range(0, args.Count / 2).Select(i => SideOf(args[2 * i + 1], s)).Append(SideOf(args[^1], s)).Aggregate(ExcelSide.Either);
+            case CallExpr { IsAggregate: false, Name: "left" or "right" or "mid" or "lower" or "upper" or "trim" or "replace" or "level" or "firstLine" or "body" }:
+                return ExcelSide.Any;
+            default: return null;
+        }
+    }
+
+    string Path(PathExpr p, Scope s) => Reach(p, s).Text;
+
+    // What a path is in a formula; and the column it ends on, when it ends on one.
+    (string Text, TableData? Of, Column? Column, bool PartOfEmpty) Reach(PathExpr p, Scope s)
+    {
+        TableData? of = null;
+
         var head = ((NameSeg)p.Segs[0]).Name;
         int next = 1;
         string text;
         Column? column = null;
+
+        // (A part of an empty cell is empty: Excel takes it for the day 0, whose month is 1.)
+        bool partOfEmpty = false;
+        string Part(string cell, string part)
+        {
+            if (!partOfEmpty && (column == null || of == null || !Empties(of, column))) return part;
+            partOfEmpty = true;
+            return $"IF({cell}=\"\",\"\",{part})" is var told && s.Array ? Entered(told) : told;
+        }
 
         // A column of the row the formula stands on; of the row that asks, `this.列` (as Workbook.EvalPath reads them).
         Scope? found = null;
@@ -666,6 +844,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         if (found != null)
         {
             text = Ref(found, column!);
+            of = found.Table;
         }
         else if (wb.Decl.Values.Any(v => v.Name == head))
         {
@@ -678,11 +857,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (index.Keys.Count != table.Keys.Count || table.Keys.Count == 0) throw No($"'{head}[…]' does not name one row of '{head}'");
                 var keys = index.Keys.Select(k => Expr(k, s)).ToList();
                 var match = keys.Count == 1
-                    ? $"MATCH({keys[0]},{Whole(table, table.Keys[0].Name)},0)"
+                    ? Place(keys[0], SideOf(index.Keys[0], s), table, s)
                     // Several key columns: the row where all of them match, without an array formula.
-                    : $"MATCH(1,INDEX({string.Join("*", keys.Select((k, i) => $"({Whole(table, table.Keys[i].Name)}={k})"))},0),0)";
+                    : $"MATCH(1,INDEX({string.Join("*", keys.Select((k, i) => Same(Whole(table, table.Keys[i].Name), k, SideOf(table, table.Keys[i]), SideOf(index.Keys[i], s), array: true)))},0),0)";
                 column = table.Find(cell.Name) ?? throw No($"'{head}' has no column '{cell.Name}'");
-                text = $"INDEX({Whole(table, cell.Name)},{match})";
+                text = Picked(table, cell.Name, match, s);
+                of = table;
                 next = 3;
             }
             else if (p.Segs is [_, NameSeg name, ..])
@@ -693,6 +873,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 column = table.Find(name.Name);
                 if (at == null || column == null) throw No($"'{head}.{name.Name}' is a whole column outside an aggregate");
                 text = Ref(at, column);
+                of = table;
                 next = 2;
             }
             else throw No($"'{head}' is a table");
@@ -701,7 +882,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         else if (wb.Fits.FirstOrDefault(f => f.Name == head) is { } fit)
         {
             if (p.Segs is not [_, NameSeg part]) throw No($"'{head}' is a fit: one of its parts is written in a formula (`{head}.slope`)");
-            return FitPart(fit, part.Name);
+            return (FitPart(fit, part.Name), null, null, false);
         }
         else throw No($"the name '{head}' is not known");
 
@@ -712,7 +893,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             // 所要.minutes: a length of time as a number. In Excel it is days, so its hours are 24 times it.
             if (p.Segs[next] is NameSeg span && column?.Type.Kind != TypeKind.Ref && span.Name is "days" or "hours" or "minutes" or "seconds" or "milliseconds")
             {
-                text = span.Name switch { "days" => text, "hours" => $"({text}*24)", "minutes" => $"({text}*1440)", "seconds" => $"({text}*86400)", _ => $"({text}*86400000)" };
+                text = Part(text, span.Name switch { "days" => text, "hours" => $"({text}*24)", "minutes" => $"({text}*1440)", "seconds" => $"({text}*86400)", _ => $"({text}*86400000)" });
                 column = null;
                 continue;
             }
@@ -720,7 +901,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             if (p.Segs[next] is NameSeg part && column?.Type.Kind != TypeKind.Ref && Workbook.DateParts.Contains(part.Name))
             {
                 // (The year of a month is read from its text; of a date, from the date.)
-                text = monthText || column?.Type.Kind == TypeKind.Month
+                text = Part(text, monthText || column?.Type.Kind == TypeKind.Month
                     ? part.Name switch { "year" => $"VALUE(LEFT({text},4))", "month" => $"VALUE(RIGHT({text},2))", _ => throw No($"a month has .year and .month, not .{part.Name}") }
                     : part.Name switch
                     {
@@ -728,7 +909,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                         "week" => $"(INT({text})-WEEKDAY({text},3))",
                         "weekday" => Weekday(text),
                         "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", _ => $"SECOND({text})",
-                    };
+                    });
                 // What a part is, for a part of it: 日付.yearMonth.year.
                 monthText = part.Name == "yearMonth";
                 column = null;
@@ -737,10 +918,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             if (p.Segs[next] is not NameSeg seg || column?.Type is not { Kind: TypeKind.Ref, Table: { Keys.Count: 1 } target })
                 throw No("a column can be followed by `.name` only when its type is a table with one key column");
             var to = target.Find(seg.Name) ?? throw No($"'{target.Name}' has no column '{seg.Name}'");
-            text = $"INDEX({Whole(target, to.Name)},MATCH({text},{Whole(target, target.Keys[0].Name)},0))";
-            column = to;
+            // (A cell that names no row has nothing of it, where MATCH finds nothing and says #N/A.)
+            bool empties = Empties(of!, column);
+            if (empties && s.Array) throw No($"some cells of '{of!.Name}.{column.Name}' are empty and name no row of '{target.Name}', which a formula over all of them at once does not leave out");
+            var picked = Picked(target, to.Name, Place(text, SideOf(of!, column), target, s), s);
+            text = empties ? $"IF({text}=\"\",\"\",{picked})" : picked;
+            (of, column) = (target, to);
         }
-        return text;
+        return (text, of, column, partOfEmpty);
     }
 
     // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 by 月).
@@ -763,7 +948,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     Unit? Held(TableData t, Column c)
     {
         for (int r = 0; r < t.RowCount; r++)
-            if (wb.GetCell(t, r, c) is NumberValue n) return n.Unit;
+            if (Cell(t, r, c) is NumberValue n) return n.Unit;
         return null;
     }
 
@@ -786,9 +971,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         {
             if (table.Find(name) == null) throw No($"'{table.Name}' has no column '{name}' to match by");
             if (name == c.By[0]) TellsNothing(table, s, name);
-            conditions.Add($"({Whole(table, name)}={Path(new PathExpr([new NameSeg(name)], 0, 0), s)})");
+            conditions.Add(Matched(table, name, s));
         }
-        if (c.Where != null) conditions.Add($"({Expr(c.Where, new Scope(table, true, s))})");
+        if (c.Where != null) conditions.Add($"({Truth(c.Where, new Scope(table, true, s))})");
         conditions.Add($"({range}<>\"\")");
         conditions.Add($"({range}{(c.Desc ? ">" : "<")}{mine})");
         return $"IF({mine}=\"\",\"\",SUMPRODUCT({string.Join("*", conditions)}*1)+1)";
@@ -848,9 +1033,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             if (s.Array) throw No("an aggregate over the rows behind a pivot's row, asked for all rows at once");
             // In a pivot: the rows whose keys are this row's, and in a cell those of its spread value.
             source = behind;
+            string Grouped(string key, string here, ExcelSide texts) =>
+                wb.InSource(pivot, key) is var name && behind.Find(name) is { } column ? Same(Whole(behind, name), here, SideOf(behind, column), texts, array: true) : throw No($"'{behind.Name}' has no column '{name}'");
             foreach (var key in pivot.Decl.PivotRows)
-                conditions.Add($"({Whole(source, wb.InSource(pivot, key))}={Ref(s, pivot.Find(key)!)})");
-            if (s.Cell != null) conditions.Add($"({Whole(source, wb.InSource(pivot, pivot.Decl.PivotCols!))}={Literal(pivot.Groups!.Across!.Value.Values[s.Cell.CellIndex])})");
+                conditions.Add(Grouped(key, Ref(s, pivot.Find(key)!), SideOf(pivot, pivot.Find(key)!)));
+            if (s.Cell != null && pivot.Groups!.Across!.Value.Values[s.Cell.CellIndex] is var across)
+                conditions.Add(Grouped(pivot.Decl.PivotCols!, Literal(across), SideOf(across)));
         }
         // (Within an aggregate of a pivot's row, one without a table's name is of the rows behind that row, as the first is
         // (DESIGN.md §11.124): `count(where 金額 > avg(金額))`. Over the whole column it would be of every row.)
@@ -864,11 +1052,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             if (source.Find(name) == null) throw No($"'{source.Name}' has no column '{name}' to match by");
             if (s.Array && s.Table?.Find(name) != null) throw No("`by` asked for all rows at once");
             if (name == c.By[0]) TellsNothing(source, s, name);
-            conditions.Add($"({Whole(source, name)}={Path(new PathExpr([new NameSeg(name)], 0, 0), s)})");
+            conditions.Add(Matched(source, name, s));
         }
-        if (c.Where != null) conditions.Add($"({Expr(c.Where, inner)})");
+        if (c.Where != null) conditions.Add($"({Truth(c.Where, inner)})");
 
         string? range = null;
+        bool read = false, empties = false;
         if (c.Arg != null)
         {
             var column = c.Arg switch
@@ -879,8 +1068,18 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             };
             if (column == null) throw No($"'{c.Name}' of a formula: give the formula a column of its own, then aggregate that column");
             range = Whole(source, column.Name);
+            empties = c.Name is "sum" or "avg" or "count" && Empties(source, column);
+            if (c.Name == "countDistinct")
+            {
+                var texts = SideOf(source, column);
+                if (texts.Blurred || texts.Wild) throw No($"'{source.Name}.{column.Name}' holds texts Excel does not count apart: some differ in capitals alone, have * ? or ~ in them, or are longer than 255 letters");
+                read = texts.Read;
+            }
         }
         else if (c.Name != "count") throw No($"'{c.Name}' needs a column");
+
+        // (COUNTIF reads what it looks for, "01" as the number 1 and ">5" as a condition: of such texts, the way of a condition.)
+        if (read && conditions.Count == 0) conditions.Add($"({range}<>\"\")");
 
         var table = tableName(source);
         if (conditions.Count == 0)
@@ -888,7 +1087,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             return c.Name switch
             {
                 "sum" => $"SUM({range})",
-                "count" => range == null ? $"ROWS({table}[])" : $"COUNTA({range})",
+                // (COUNTA counts the "" a formula gives for an empty cell.)
+                "count" => range == null ? $"ROWS({table}[])" : empties ? $"SUMPRODUCT(({range}<>\"\")*1)" : $"COUNTA({range})",
                 "avg" => $"IFERROR(AVERAGE({range}),\"\")",
                 "min" => $"MIN({range})",
                 "max" => $"MAX({range})",
@@ -906,11 +1106,13 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         }
 
         var when = string.Join("*", conditions);
+        // (Apart from the conditions, a "" among the numbers is left out; multiplied, it is an error.)
+        string added = empties ? $"SUMPRODUCT({when}*1,{range})" : $"SUMPRODUCT({when}*{range})";
         return c.Name switch
         {
-            "sum" => $"SUMPRODUCT({when}*{range})",
+            "sum" => added,
             "count" => range == null ? $"SUMPRODUCT({when}*1)" : $"SUMPRODUCT({when}*({range}<>\"\"))",
-            "avg" => $"IFERROR(SUMPRODUCT({when}*{range})/SUMPRODUCT({when}*({range}<>\"\")),\"\")",
+            "avg" => $"IFERROR({added}/SUMPRODUCT({when}*({range}<>\"\")),\"\")",
             // The smallest, largest and middle of the rows that match have no function that takes a
             // condition: IF picks the matching cells (and leaves out empty ones, which it would read
             // as zero), and the cell is entered as an array formula. (AGGREGATE would do without

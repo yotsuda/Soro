@@ -67,7 +67,7 @@ try {
                 $same = if ($excelSays -is [double] -and $bookSays -is [double]) {
                     # Excel calculates in binary floating point, the book in decimal: equal to twelve digits is equal.
                     [Math]::Abs($excelSays - $bookSays) -le 1e-9 * [Math]::Max(1.0, [double][Math]::Abs($bookSays))
-                } else { "$excelSays" -eq "$bookSays" }
+                } else { "$excelSays" -ceq "$bookSays" }
                 if (-not $same) {
                     $differ++
                     if ($differ -le 8) { Write-Host "   ! $($cell.Sheet)!$($cell.Address): Excel $excelSays, the book $bookSays   =$($cell.Formula)" }

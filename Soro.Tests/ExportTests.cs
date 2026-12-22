@@ -87,6 +87,121 @@ public class ExportTests
         Assert.Equal(asValues, result.Notes.Any(n => n.Contains("'t.件'") && n.Contains("empty cell")));
     }
 
+    // What Excel takes for the same and the book does not (DESIGN.md §11.381): the formulas, as Excel itself was seen to
+    // calculate them as the book does (tools/Check-Xlsx.ps1).
+    const string Capitals = """
+        table 単価表
+          key 品
+          col 単価 : number
+          - a, 10
+          - A, 20
+          - "x*", 30
+
+        table t
+          key id
+          col 組
+          col 品 : 単価表
+          col 番 = left(組, 1)
+          col 件 = count(t by 組)
+          col 同 = if(組 = "a", 1, 0)
+          col 違 = if(組 != "a", 1, 0)
+          col 別 = if(組 = "b", 1, 0)
+          col 頭 = if(left(組, 1) = "a", 1, 0)
+          col 単 = 品.単価
+          col 順 = if(組 < "b", 1, 0)
+          - 1, a, a
+          - 2, A, A
+          - 3, b, "x*"
+
+        value 組の数 = countDistinct(t.組)
+        """;
+
+    [Fact]
+    public void Texts_that_differ_in_capitals_alone_are_told_apart_with_EXACT()
+    {
+        var (result, parts) = ExportBook(Capitals);
+        var formulas = Formulas(Sheet(parts, "t"));
+        Assert.Equal("SUMPRODUCT(EXACT(t[組],t[[#This Row],[組]])*1)", formulas["E2"]);
+        Assert.Equal("IF(EXACT(t[[#This Row],[組]],\"a\"),1,0)", formulas["F2"]);
+        Assert.Equal("IF(NOT(EXACT(t[[#This Row],[組]],\"a\")),1,0)", formulas["G2"]);
+        Assert.Equal("IF((t[[#This Row],[組]]=\"b\"),1,0)", formulas["H2"]);          // (as it always was: nothing to mistake)
+        Assert.Equal("IF(EXACT(LEFT(t[[#This Row],[組]],1),\"a\"),1,0)", formulas["I2"]);
+        Assert.Equal("INDEX(単価表[単価],MATCH(TRUE,INDEX(EXACT(単価表[品],t[[#This Row],[品]]),0),0))", formulas["J2"]);
+        Assert.False(formulas.ContainsKey("K2"));
+        Assert.Contains(result.Notes, n => n.Contains("'t.順'") && n.Contains("an order of its own"));
+        Assert.Contains(result.Notes, n => n.Contains("組の数") && n.Contains("differ in capitals alone"));
+    }
+
+    [Theory]
+    [InlineData("a", "A", true)]
+    [InlineData("é", "é", true)]                 // one letter, and two
+    [InlineData("co­op", "coop", true)]           // a soft hyphen
+    [InlineData("straße", "STRASSE", true)]
+    [InlineData("\uD800a", "\uD800A", true)]           // half a pair of surrogates is no text to normalize
+    [InlineData("ア", "ｱ", false)]
+    [InlineData("a", "b", false)]
+    public void Which_texts_Excel_may_take_for_one(string a, string b, bool mistaken)
+    {
+        if (a != "ア") Assert.Equal(mistaken, ExcelSide.Mistaken(ExcelSide.Of(a), ExcelSide.Of(b)));
+        Assert.Equal(mistaken || a == "ア", ExcelSide.Of(a, b).Blurred);              // (kana of two widths: more than Excel does, and no harm)
+        Assert.False(ExcelSide.Mistaken(ExcelSide.Of(a), ExcelSide.Of(a)));
+    }
+
+    [Fact]
+    public void Codes_that_COUNTIF_would_read_as_numbers_are_counted_by_their_places()
+    {
+        var (_, parts) = ExportBook("table t\n  key id\n  col 版 : text\n  col 名\n  - 1, 1, あ\n  - 2, 01, い\n\nvalue 版の数 = countDistinct(t.版)\nvalue 名の数 = countDistinct(t.名)\n");
+        var formulas = Formulas(Sheet(parts, "values"));
+        Assert.Contains("FREQUENCY", formulas["B2"]);
+        Assert.Contains("COUNTIF", formulas["B3"]);
+    }
+
+    [Fact]
+    public void A_cell_that_names_a_row_holds_its_key_as_the_key_column_does()
+    {
+        var (_, parts) = ExportBook("table 番号\n  key 番\n  col 番 : int\n  col 値 : number\n  - 1, 10\n  - 2, 20\n\ntable t\n  key id\n  col 番 : 番号\n  col 値 = 番.値\n  - 1, 2\n\nvalue 高い数 = count(t where 番.値 > 15)\n");
+        var cell = Sheet(parts, "t").Descendants(Main + "c").Single(c => c.Attribute("r")!.Value == "B2");
+        Assert.Null(cell.Attribute("t"));                                             // a number: as text MATCH did not find it
+        Assert.Equal("2", cell.Element(Main + "v")!.Value);
+        Assert.Contains("N(IF(1,MATCH(", Formulas(Sheet(parts, "values"))["B2"]);     // (INDEX of many places gives the first alone)
+    }
+
+    [Fact]
+    public void An_empty_cell_is_neither_0_nor_false_nor_less_than_anything()
+    {
+        var (_, parts) = ExportBook("""
+            table t
+              key id
+              col 量 : number
+              col 日 : date
+              col 零 = if(量 = 0, 1, 0)
+              col 非零 = if(量 != 0, 1, 0)
+              col 五 = if(量 = 5, 1, 0)
+              col 写 = 量
+              col 月 = 日.month
+              - 1, 0, 2027-01-01
+              - 2, ,
+
+            value 小 = count(t where 量 < 10)
+            value 小さくない = count(t where not 量 < 10)
+            value 零 = count(t where 量 = 0)
+            value 和 = sum(t.写 where 写 is not empty)
+            value 数 = count(t.写)
+            """);
+        var t = Formulas(Sheet(parts, "t"));
+        Assert.Equal("IF(AND(t[[#This Row],[量]]<>\"\",t[[#This Row],[量]]=0),1,0)", t["D2"]);
+        Assert.Equal("IF(OR(t[[#This Row],[量]]=\"\",t[[#This Row],[量]]<>0),1,0)", t["E2"]);
+        Assert.Equal("IF((t[[#This Row],[量]]=5),1,0)", t["F2"]);
+        Assert.Equal("IF(t[[#This Row],[量]]=\"\",\"\",t[[#This Row],[量]])", t["G2"]);
+        Assert.Equal("IF(t[[#This Row],[日]]=\"\",\"\",MONTH(t[[#This Row],[日]]))", t["H2"]);
+        var values = Formulas(Sheet(parts, "values"));
+        Assert.Equal("SUMPRODUCT((((t[量]<10)*(t[量]<>\"\")))*1)", values["B2"]);
+        Assert.Equal("SUMPRODUCT((((t[量]>=10)*(t[量]<>\"\")))*1)", values["B3"]);
+        Assert.Equal("SUMPRODUCT((((t[量]<>\"\")*(t[量]=0)))*1)", values["B4"]);
+        Assert.Equal("SUMPRODUCT(((t[写]<>\"\"))*1,t[写])", values["B5"]);
+        Assert.Equal("SUMPRODUCT((t[写]<>\"\")*1)", values["B6"]);
+    }
+
     const string Fitted = """
         table 点
           col x : m

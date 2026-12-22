@@ -97,6 +97,8 @@ public static partial class XlsxExport
 
             // What each column's cells are: a formula for every row, or values.
             var columnFormulas = new string?[t.Columns.Count];
+            if (!masking && t is { Source: { } shown, RowMap: null } && t.Decl.Joins.Count == 0 && tableNames.ContainsKey(shown))
+                formulas.EmptiesAll(shown, t.Columns.Where(c => c.Kind == ColumnKind.Linked).Select(c => c.LinkedTo!));
             for (int c = 0; c < t.Columns.Count; c++)
             {
                 var column = t.Columns[c];
@@ -117,7 +119,7 @@ public static partial class XlsxExport
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && !tableNames.ContainsKey(t.Source))
                         throw new NotSupportedException("the table puts together the rows of several sources, which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null)
-                        columnFormulas[c] = $"INDEX({tableNames[t.Source]}[{ExcelFormula.Name(ColumnName(t.Source, column.LinkedTo!.Name))}],ROW()-ROW({tableNames[t]}[[#Headers],[{ExcelFormula.Name(ColumnName(t, column.Name))}]]))";
+                        columnFormulas[c] = formulas.ForLinked($"INDEX({tableNames[t.Source]}[{ExcelFormula.Name(ColumnName(t.Source, column.LinkedTo!.Name))}],ROW()-ROW({tableNames[t]}[[#Headers],[{ExcelFormula.Name(ColumnName(t, column.Name))}]]))", t.Source, column.LinkedTo!);
                 }
                 catch (NotSupportedException e)
                 {
@@ -128,7 +130,7 @@ public static partial class XlsxExport
             // formula over such a column makes them. DESIGN.md §11.205.)
             formulas.HoldsAll(t, t.Columns);
             var inUnit = t.Columns.Select(column => formulas.CountedUnit(t, column)).ToList();
-            Value Written(int c, Value v) => inUnit[c] is { } unit ? ExcelFormula.InUnit(v, unit) : v;
+            Value Written(int c, Value v) => ExcelFormula.Written(wb, v) is var held && inUnit[c] is { } unit ? ExcelFormula.InUnit(held, unit) : held;
             var formats = t.Columns.Select((column, c) => styles.For(Format(wb, t, column, v => Written(c, v)))).ToList();
             for (int c = 0; c < t.Columns.Count; c++)
                 if (inUnit[c] is { } unit && columnFormulas[c] == null)
@@ -273,7 +275,7 @@ public static partial class XlsxExport
             var seen = new HashSet<string>();
             foreach (var v in wb.Decl.Values.Where(v => seen.Add(v.Name)))
             {
-                var value = wb.Values.First(x => x.Name == v.Name).Value;
+                var value = ExcelFormula.Written(wb, wb.Values.First(x => x.Name == v.Name).Value);
                 string? formula = null;
                 try { if (!masking) { formula = Entered(formulas, formulas.ForValue(v.Formula)); formulaCount++; } }
                 catch (NotSupportedException e) { notes.Add($"The value '{v.Name}' is written as a value, not as a formula: {e.Message}."); }

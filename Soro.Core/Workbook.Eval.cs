@@ -6515,7 +6515,7 @@ public sealed partial class Workbook
     // a row met already (a table's key of the type of a table whose key is of its own type), the first row met again
     // stands for itself: the chain was followed for ever, and the process ended in a stack overflow (random edits, run
     // 612 of orders.soro: two lines of the book changed about). DESIGN.md §11.356.
-    Value KeyOfRow(RowValue r)
+    internal Value KeyOfRow(RowValue r)
     {
         Value at = r;
         List<(TableData, int)>? met = null;

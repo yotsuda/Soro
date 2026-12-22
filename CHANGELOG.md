@@ -36,6 +36,12 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[cli]` `soro check --json` of several books has one that cannot be read, with `error`.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
   has the two as the same, and its formula counted them together.
+- `[excel]` **Formulas that Excel calculated otherwise than the book, without a word** (DESIGN §11.381). An empty cell was 0
+  and false to them (`count(t where 量 = 0)`, `where 量 < 10`, `col 写 = 量`, the month of an empty date). `a` and `A` were
+  one text (`by`, `=`, a row found by its key, the keys of a pivot), and `*` `?` `~` in a key were wildcards. A column that
+  names a row of a table keyed by a number or a date found nothing (`#N/A`), and `count(t where 品.単価 > 15)` was of one
+  price for every row. Where a column holds such cells the formula tells them apart now, and texts compared with `<` are
+  exported as values, with a note. Books exported before are worth exporting again.
 - `[release]` `SHA256SUMS` and the attestation are of the files the run made, not of all the Release holds.
 - `[books]` **`exclude` in a book that is edited** (DESIGN §11.374): an `exclude` line written under a table left what
   read the column (`col 倍 = v * 2`) as it was before the line, and a sum stayed what it was when only a `value` its
