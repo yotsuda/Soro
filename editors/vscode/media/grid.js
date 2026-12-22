@@ -3147,8 +3147,9 @@
         body.replaceChildren(fragment);
         drawnBase = topOf(0);
         if (gliding) gliding.follow();
-        if (typing) placeBox();         // the box typed into stays, over the rows drawn anew
+        if (typing && selection) placeBox();         // the box typed into stays, over the rows drawn anew
         paint();
+        if (typing && !selection) finish(true, 0, 0, false);        // (other rows are shown now, or another table)
     }
 
     // Marks the selection and the editor's row on the cells that are there, without making them
@@ -4543,6 +4544,8 @@
 
         box.addEventListener('keydown', e => {
             e.stopPropagation();        // the keys are the box's: arrows move in the text, not in the grid
+            // (Scrolled away from, and typed on into: the cell is brought back, and the box with it.)
+            if (!['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) { bringIntoView(r, c); placeBox(); }
             if (e.isComposing || e.keyCode === 229) return;         // an input method is at work: Enter chooses a word
             if (e.key === 'Escape') { finish(false); e.preventDefault(); }
             else if (e.key === 'Enter' && e.altKey) { box.setRangeText('\n', box.selectionStart, box.selectionEnd, 'end'); e.preventDefault(); }
@@ -4550,21 +4553,20 @@
             else if (e.key === 'Tab') { finish(true, 0, e.shiftKey ? -1 : 1); e.preventDefault(); }
         });
         // A click elsewhere: what was typed stays.
-        box.addEventListener('blur', () => { if (typing && typing.box === box) finish(true); });
+        box.addEventListener('blur', () => { if (typing && typing.box === box) finish(true, 0, 0, false); });
         box.addEventListener('mousedown', e => e.stopPropagation());
     }
 
     // Puts the box where its cell is (the rows are placed anew with every scroll).
     function placeBox() {
         const { r, c, box } = typing;
-        box.style.top = topOf(r) + 'px';
+        // (Scrolled away from, it waits just out of sight: millions of pixels off, it would be so much more to scroll.)
+        box.style.top = Math.max(-ROW, Math.min(topOf(r), view.clientHeight)) + 'px';
         box.style.left = gutter + widths.slice(0, c).reduce((a, b) => a + b, 0) + 'px';
         box.style.minWidth = widths[c] + 'px';
-        if (box.parentNode !== body) {
-            const had = document.activeElement === box;
-            body.append(box);
-            if (had) box.focus();
-        }
+        // (In the pane, beside the rows. Among them, it was taken out each time they were drawn, which ended the typing: at
+        // the first scroll. DESIGN.md §11.389.)
+        if (box.parentNode !== pane) pane.append(box);
     }
 
     // Tab as in a spreadsheet's table: to the cell on the right, from the last cell of a row to the first of the next
@@ -4598,7 +4600,9 @@
     }
 
     // Ends the typing: the value goes to the file (or not), and the active cell moves on as in a spreadsheet.
-    function finish(keep, down = 0, right = 0) {
+    // (`back`: the cell is brought into view. Not after a press elsewhere: the grid may have been scrolled since, and what was
+    // pressed would go out of sight.)
+    function finish(keep, down = 0, right = 0, back = true) {
         const { r, c, box, before, typed } = typing;
         typing = null;
         const value = box.value;
@@ -4621,7 +4625,7 @@
         const [nr, nc] = right ? tab(r, c, right < 0) : [r + down, down ? entered(r, c) : c];
         const next = clamp({ r0: 0, c0: 0, r1: nr, c1: nc });
         selection = { r0: next.r1, c0: next.c1, r1: next.r1, c1: next.c1 };
-        bringIntoView(next.r1, next.c1);
+        if (back) bringIntoView(next.r1, next.c1);
         draw();
         view.focus();
     }

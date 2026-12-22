@@ -39,6 +39,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[editor]` **Ctrl+Home, Ctrl+End and the other keys that jump, with no cell selected** (a file just opened, or a filter just put on)
   go there with the frame of the active cell; the grid was scrolled and no cell had it (DESIGN §11.386).
 - `[editor]` **The grid does not flicker as it is dragged by its scroll bar** (DESIGN §11.388): its cells were empty nearly all the way.
+- `[editor]` **The box a cell is typed in stays as the grid is scrolled** (DESIGN §11.389): the first scroll closed it and wrote what was
+  in it. Typed on into, the cell comes back into view.
 - `[editor]` **The keys move the cell after Ctrl+PageUp and Ctrl+PageDown, and after another tab** (DESIGN §11.387): they did nothing until
   the grid was pressed. Ctrl+PageUp and Ctrl+PageDown go to the tab beside, and no longer a page of rows as well.
 - `[files]` A CSV file that is saved keeps who may read it (it took what its folder gives). On Linux `Data.csv` and

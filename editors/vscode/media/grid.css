@@ -526,9 +526,9 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #status .tools a:hover { color: var(--accent); }
 
 /* The box a cell's value is typed in: over the cell, as wide as it needs. */
-#body .typing {
+#pane .typing {
     position: absolute;
-    z-index: 5;
+    z-index: 1;                 /* under the row numbers, as the cell goes when the grid is scrolled sideways */
     box-sizing: border-box;
     height: var(--row);
     min-height: var(--row);
@@ -547,7 +547,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
     max-width: 60vw;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
-#body .typing.num { text-align: right; }
+#pane .typing.num { text-align: right; }
 
 /* The row the editor's cursor is on in the file. */
 .row.at .num-cell { color: var(--vscode-editor-background); background: var(--accent); font-weight: 600; }
