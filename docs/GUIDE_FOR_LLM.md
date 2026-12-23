@@ -475,7 +475,7 @@ number, a time or a length copied from a table.
 - **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time or a date typed
   in a page is a finding (SR260), and so is any number typed (SR268; not 0 and 1, a section's `2.`, the length of the list
-  under the line, one a formula of the page is written with): quote it, `{{ count(…) }}`, `{{ g }}`,
+  under the line, one a formula of its sentence is written with): quote it, `{{ count(…) }}`, `{{ g }}`,
   `{{ B.時刻 - A.時刻 }}` of two marks, `{{ countDistinct(表.時刻.date) }}` days. One that is none of the
   data: a code in backticks, `` `200` ``, or a text, `{{ "20 倍" }}`; `{{ 21 }}` is typed.
 - A value of part of the files (a book checked on some of them) is marked `≈`.
@@ -569,7 +569,7 @@ Of a few marks or moments, the rows of each come under it.
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty; on no row at all: SR267) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
 | `bracket(t, 2)` | what the second `[ ]` of the text holds, from 1: of `[0x0][type:9] done`, `type:9`. Empty where it has fewer. For a log of `[a][b][c]…`: the format reads those every line writes, this the rest |
-| `hex(t)` | the number a text writes in hex (`0x103`, `103h`: 259), to sort by or calculate with. A code stays a text, and is compared as a number with one written in hex: `コード = 0x103`, `コード in (0x0, 0x103)`, `コード >= 0xe0000000` (`コード != 0`, and a code in quotes, `"0x103"`, are refused) |
+| `hex(t)` | the number a text writes in hex (`0x103`, `103h`: 259), to sort by or calculate with. A code stays a text, and is compared as a number with one written in hex: `コード = 0x103`, `コード in (0x0, 0x103)`, `コード >= 0xe0000000`, or with `0`, `コード != 0` (another number, `103`, and quotes, `"0x103"`, are refused) |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
 | `exception(t)`, `exceptionType(t)` | the first exception a text names, with what it says on its line, `System.TimeoutException: Connect timed out` (an assembly by its name, no `Version=…`); and alone, `System.TimeoutException` |

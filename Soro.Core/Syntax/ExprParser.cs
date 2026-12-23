@@ -532,8 +532,9 @@ public sealed class ExprParser
 
     // What is held against a number written in hex, `コード = 0x80070005`, `0x0 != hr`, `hr in (0x0, 0x103)`, is read as the
     // number it writes: a log's code is a text, and the number beside it says how it is read. Told by what is written alone,
-    // whatever the column is (hex() of a number is that number). A number written as others are, `hr != 0`, says nothing of
-    // the kind, and is told how it is written (Workbook.UnitHint): a text of digits, "103", is another number in hex.
+    // whatever the column is (hex() of a number is that number). A number written as others are, `hr = 103`, says nothing of
+    // the kind, and is told how it is written (Workbook.UnitHint): a text of digits, "103", is another number in hex. But
+    // `hr != 0`: nought is the same in both, and the text is read as the code it is (Workbook.Operate, §11.412).
     // (`hex(コード) = 0x103` was the one way, and session after session wrote `コード = "0x00000103"`. Soro-Lab r102, r103,
     // DESIGN.md §11.395.)
     readonly HashSet<Expr> _inHex = new(ReferenceEqualityComparer.Instance);

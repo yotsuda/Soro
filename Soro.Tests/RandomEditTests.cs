@@ -1037,7 +1037,8 @@ public class RandomEditTests
                     // (Or a `!=` of what a pattern reads, empty in most rows, and a subset's condition as a part: §11.396.)
                     5 => rng.Next(2) == 0 ? $"check count({t.Name}.{c}) >= {rng.Next(4)}"
                         : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n    marked subset 内{parted} where {c2} is not empty and prev({c2}) is not empty\n    others 外{parted}\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")\nvalue {Name("v")} = count({parted} where {c2} is not empty and any({parted} where {c} is not empty same 読み))" : "",
-                    6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
+                    // (And of a code against nought, whose cells may be texts of hex, numbers or neither: §11.412.)
+                    6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})\nvalue {Name("v")} = count({t.Name} where {c2} != 0)",
                     // (A question of groups within an aggregate: a table of the book's own, of no line of it. DESIGN.md §11.399.)
                     7 when rng.Next(2) == 0 => $"value {Name("v")} = max({t.Name} show count() where {c2} is not empty by {c})\nvalue {Name("v")} = count({t.Name} show n = count(), 大 = max({c2}) by k = text({c}) having n > {rng.Next(4)})\n\ntable {Name("t")} from {t.Name}\n  col 率 = count({t.Name} same {c}) / max({t.Name} show count() by {c})",
                     // (A row a group holds, sorted by a column of it, in a pivot and in such a question; and keys that run by
@@ -1055,6 +1056,8 @@ public class RandomEditTests
                         ? $"table {near} from {t.Name}\n  where {c} is not empty around ({t.Name} where {c2} is not empty).{time.Name}, last({t.Name}) within 1h\n  subset {close} where {c} is not empty around {near} within 1min\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty around {near}, first({t.Name}) before 0s after 1d)"
                             // (And so many rows about them, along the table and among those alike. DESIGN.md §11.409.)
                             + $"\n\ntable {Name("t")} from {t.Name}\n  where {c} is not empty around ({t.Name} where {c2} is not empty) within {rng.Next(3)} rows same {c}\n  col 次 = count({t.Name} where {c2} is not empty after this within {1 + rng.Next(3)} rows)\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty around {near}, first({t.Name}) before 1 rows after 2 rows)"
+                            // (A claim of so long after a row, which says how far the farthest is where it is not so. §11.412.)
+                            + $"\n\ncheck all({t.Name} where {c} is not empty, any({t.Name} where {c2} is not empty after this within 1min))"
                         : $"check count({t.Name}.{c}) >= 0",
                     14 => Name("t") is var kept && Name("s") is var subset
                         ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\nvalue {Name("v")} = count({subset} where {c2} is not empty)\nvalue {Name("v")} = count({subset} where prev({kept}.{c2} by {c}) is not empty)"

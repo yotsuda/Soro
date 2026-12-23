@@ -2089,15 +2089,15 @@ public sealed partial class Workbook
     // of two languages, which grew with every trial and was silent in a third. DESIGN.md §11.411.)
     // Not said: 0 and 1, which a sentence uses as words (none, one of them, for each one); the number of a section of the
     // page as it is written there, `2.`, or several of them, `1〜3`; one written with a nought before it, `0412`, which
-    // counts nothing; a number of `known`, which a formula beside it is written with.
-    static IEnumerable<(int At, string Written)> NumbersTyped(string plain, IReadOnlySet<decimal> known, IReadOnlySet<string>? sections = null)
+    // counts nothing. (Who asks leaves out the numbers a formula beside it is written with.)
+    static IEnumerable<(int At, string Written, decimal N)> NumbersTyped(string plain, IReadOnlySet<string>? sections = null)
     {
         if (sections != null) plain = NumbersJoined().Replace(plain, m => Regex.Split(m.Value, @"\P{Nd}+").All(sections.Contains) ? new string(' ', m.Length) : m.Value);
         foreach (Match run in WrittenTogether().Matches(plain))
         {
             string said = run.Value.TrimEnd('.', ',', ':', '-', '/');
             if (sections != null && run.Value == said + "." && sections.Contains(said)) continue;
-            if (NumberWhole().Match(said) is { Success: true } m && NumberOf(m.Groups["n"].Value) is { } n && n is not (0 or 1) && !(m.Groups["n"].Value is ['0', >= '0' and <= '9', ..]) && !known.Contains(n)) yield return (run.Index, said);
+            if (NumberWhole().Match(said) is { Success: true } m && NumberOf(m.Groups["n"].Value) is { } n && n is not (0 or 1) && !(m.Groups["n"].Value is ['0', >= '0' and <= '9', ..])) yield return (run.Index, said, n);
         }
     }
 
@@ -2142,6 +2142,70 @@ public sealed partial class Workbook
         return items;
     }
 
+    // A line of a page that is what it quotes and no more, `{{ 回 show 開始, 終了 }}`: a table, a chart.
+    [GeneratedRegex(@"^\s*(?:\{\{[^{}]*\}\}\s*)+$")]
+    private static partial Regex QuoteAlone();
+
+    // One sentence of a page: what it says, the line it begins on, where it stands (a paragraph goes on from line to line),
+    // and what is quoted on lines of its own beside its paragraph.
+    sealed record Sentence(string Said, int Line, List<(int Line, int From, int To)> Parts, bool Heading, string Beside);
+
+    // The sentences of a text of a page, outside its blocks of code: of a heading, an item of a list, or a paragraph.
+    // `namesASection`: whether a text ends with the number of a section, whose full stop ends no sentence.
+    static List<Sentence> SentencesOf(string[] lines, Func<string, bool> namesASection)
+    {
+        static bool Fence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal) || line.TrimStart().StartsWith("~~~", StringComparison.Ordinal);
+        static bool Heading(string line) => line.TrimStart().StartsWith('#');
+        var found = new List<Sentence>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (Fence(lines[i])) { do i++; while (i < lines.Length && !Fence(lines[i])); continue; }
+            if (lines[i].Trim().Length == 0) continue;
+            int top = i, bottom = i;
+            bool heading = Heading(lines[i]);
+            while (!heading && bottom + 1 < lines.Length && lines[bottom + 1].Trim().Length > 0 && !Heading(lines[bottom + 1]) && !ListItem().IsMatch(lines[bottom + 1]) && !Fence(lines[bottom + 1])) bottom++;
+            // (The tables under the paragraph and over it, or on lines of their own within it, are of each of its sentences.)
+            var beside = new List<string>();
+            for (int k = top; k <= bottom; k++) if (QuoteAlone().IsMatch(lines[k])) beside.Add(lines[k]);
+            foreach (int step in new[] { -1, 1 })
+                for (int k = step < 0 ? top - 1 : bottom + 1; k >= 0 && k < lines.Length && (lines[k].Trim().Length == 0 || QuoteAlone().IsMatch(lines[k])); k += step) beside.Add(lines[k]);
+            var own = new List<(string Said, List<(int Line, int From, int To)> Parts)>();
+            var now = new System.Text.StringBuilder();
+            var parts = new List<(int Line, int From, int To)>();
+            void Ends()
+            {
+                if (now.Length > 0) own.Add((now.ToString(), parts));
+                now.Clear();
+                parts = [];
+            }
+            for (int k = top; k <= bottom; k++)
+            {
+                // (Not cut within a quote or code, `!ERROR! (0x80070005) Failed …`, nor after the number of a section.)
+                string masked = Regex.Replace(lines[k], @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string('\u0001', m.Length));
+                int from = 0;
+                foreach (int to in Regex.Matches(masked, @"[。！？]|[.!?](?=\s|$)").Select(m => m.Index + 1).Append(lines[k].Length))
+                {
+                    bool ends = to > from && masked[to - 1] is '。' or '！' or '？' or '.' or '!' or '?';
+                    if (ends && namesASection(masked[..to])) { if (to < lines[k].Length) continue; ends = false; }
+                    if (lines[k][from..to].Trim() is { Length: > 0 } piece)
+                    {
+                        now.Append(now.Length > 0 ? " " : "").Append(piece);
+                        parts.Add((k, from, to));
+                    }
+                    from = to;
+                    if (ends) Ends();
+                }
+            }
+            Ends();
+            // (And a quote after the full stop of a sentence, `前後 30 秒。{{ … }}`: no sentence of its own.)
+            beside.AddRange(own.Select(o => o.Said).Where(o => QuoteAlone().IsMatch(o)));
+            string tables = string.Join("\n", beside);
+            found.AddRange(own.Select(o => new Sentence(o.Said, o.Parts[0].Line, o.Parts, heading, tables)));
+            i = bottom;
+        }
+        return found;
+    }
+
     void SayTypedTimes()
     {
         if (Decl.Pages.Count == 0) return;
@@ -2169,16 +2233,18 @@ public sealed partial class Workbook
             bool NamesASection(string upTo) => EndsInNumber().Match(upTo) is { Success: true } m && sections.Contains(m.Groups["n"].Value);
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             bool bracedSo = false;
-            // The numbers and the days the page's own formulas are written with (`within 30s`, `>= 3`): the same number
+            // The numbers and the days the formulas of a sentence are written with (`within 30s`, `>= 3`): the same number
             // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
             // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
             // (And of a check the page says by its name, `{{ check 直後 }}`, those of its formula: written whole in the page
             // they are the page's. A window the check has changed is another length then, and the one typed is said.
             // Soro-Lab r100, DESIGN.md §11.390.)
-            var asked = new HashSet<decimal>();
-            var askedDays = new HashSet<DateOnly>();
-            foreach (var text in page.Texts)
-                foreach (Match quote in Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
+            // (Of its own sentence, and of what stands on lines of its own beside its paragraph, the table it leads in: not
+            // of the whole page, where the 2 of a `within 2min` let a "2 行ずつ" of another paragraph by. Soro-Lab r115,
+            // DESIGN.md §11.412.)
+            void Asked(string of, HashSet<decimal> asked, HashSet<DateOnly> days)
+            {
+                foreach (Match quote in Regex.Matches(of, @"\{\{(.*?)\}\}"))
                 {
                     string quoted = quote.Groups[1].Value;
                     // (`{{ 30s }}`, `{{ "20 倍" }}`: typed itself, or a text, and no formula the page asks.)
@@ -2187,20 +2253,36 @@ public sealed partial class Workbook
                         quoted = string.Join("\n", AllChecks().Where(c => c.Check.Name == byName.Groups[1].Value).Select(c => c.Check.Formula.Text));
                     asked.UnionWith(NumbersOf(quoted));
                     foreach (Match written in Regex.Matches(quoted, @"\d{4}-\d{2}-\d{2}"))
-                        if (DayFrom(written.Value) is { } day) askedDays.Add(day);
+                        if (DayFrom(written.Value) is { } day) days.Add(day);
                 }
+            }
             foreach (var text in page.Texts)
             {
                 bool block = false;
                 var lines = text.Text.Split('\n');
+                var sentences = SentencesOf(lines, NamesASection);
+                var known = new (HashSet<decimal> Numbers, HashSet<DateOnly> Days)?[sentences.Count];
+                // (The sentence a place of a line is in, and what its formulas are written with.)
+                (HashSet<decimal> Numbers, HashSet<DateOnly> Days) AskedAt(int line, int at)
+                {
+                    int s = sentences.FindIndex(one => one.Parts.Any(p => p.Line == line && at >= p.From && at < p.To));
+                    if (s < 0) return ([], []);
+                    if (known[s] is { } before) return before;
+                    var (asked, days) = (new HashSet<decimal>(), new HashSet<DateOnly>());
+                    Asked(sentences[s].Said + "\n" + sentences[s].Beside, asked, days);
+                    known[s] = (asked, days);
+                    return (asked, days);
+                }
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
                     if (block) continue;
                     // (What is quoted, put as a sign that is no letter: `{{ n }} 回` is not a number before 回, nor part of one.)
-                    string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", "\u0001"), "`[^`]*`", "\u0001");
+                    // (Each as long as it was: where a number stands says which sentence it is of.)
+                    int row = i;
+                    string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", m => new string('\u0001', m.Length)), "`[^`]*`", m => new string('\u0001', m.Length));
                     string[] times = [.. TimeTyped().Matches(plain).Select(m => m.Value),
-                        .. DayWritten().Matches(plain).Select(m => m.Groups["day"].Value).Where(d => DayFrom(d) is { } day && !askedDays.Contains(day))];
+                        .. DayWritten().Matches(plain).Select(m => m.Groups["day"]).Where(d => DayFrom(d.Value) is { } day && !AskedAt(row, d.Index).Days.Contains(day)).Select(d => d.Value)];
                     if (times.Length > 0) typed.Add((text, i, times));
                     // (A number typed between the braces, `各 {{ 21 }} 個`: as typed as without them. It went by as a quote.
                     // Soro-Lab r101, DESIGN.md §11.393.)
@@ -2208,48 +2290,13 @@ public sealed partial class Workbook
                     bracedSo |= braced.Length > 0;
                     // (Without the number of its own section, the tags of HTML, and the days, said above.)
                     string words = Regex.Replace(SectionNumbered().Replace(plain, m => new string(' ', m.Length)), @"<[^<>]*>", m => new string(' ', m.Length));
-                    var here = ItemsUnder(lines, i) is > 0 and var items ? new HashSet<decimal>(asked) { items } : asked;
-                    string[] numbers = [.. NumbersTyped(words, here, sections).Where(n => !NamesARow(words, n.At)).Select(n => n.Written)];
+                    int under = ItemsUnder(lines, i);
+                    string[] numbers = [.. NumbersTyped(words, sections).Where(n => n.N != under && !AskedAt(row, n.At).Numbers.Contains(n.N) && !NamesARow(words, n.At)).Select(n => n.Written)];
                     if (numbers.Length + braced.Length > 0) counted.Add((text, i, [.. numbers, .. braced]));
-                    // (The sentences of a paragraph, which may go on from line to line: what one quotes is held together. SR300.)
-                    if (!lines[i].TrimStart().StartsWith('#') && lines[i].Trim().Length > 0 && (i == 0 || lines[i - 1].Trim().Length == 0 || lines[i - 1].TrimStart().StartsWith('#') || lines[i - 1].TrimStart().StartsWith("```", StringComparison.Ordinal) || lines[i - 1].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || ListItem().IsMatch(lines[i])))
-                    {
-                        int bottom = i;
-                        while (bottom + 1 < lines.Length && lines[bottom + 1].Trim().Length > 0 && !lines[bottom + 1].TrimStart().StartsWith('#') && !ListItem().IsMatch(lines[bottom + 1])
-                            && !lines[bottom + 1].TrimStart().StartsWith("```", StringComparison.Ordinal) && !lines[bottom + 1].TrimStart().StartsWith("~~~", StringComparison.Ordinal)) bottom++;
-                        // (Each sentence of the paragraph, with the line it begins on.)
-                        var sentences = new List<(string Said, int Line)>();
-                        var now = new System.Text.StringBuilder();
-                        int begun = i;
-                        // (Not cut within a quote or code, `!ERROR! (0x80070005) Failed …`, nor after the number of a section.)
-                        IEnumerable<string> Pieces(string line)
-                        {
-                            string masked = Regex.Replace(line, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string('\u0001', m.Length));
-                            int from = 0;
-                            foreach (Match end in Regex.Matches(masked, @"[。！？]|[.!?](?=\s)"))
-                            {
-                                if (NamesASection(masked[..(end.Index + 1)])) continue;
-                                yield return line[from..(end.Index + 1)].Trim();
-                                from = end.Index + 1;
-                            }
-                            yield return line[from..].Trim();
-                        }
-                        for (int k = i; k <= bottom; k++)
-                            foreach (var piece in Pieces(lines[k].Trim()))
-                            {
-                                if (piece.Length == 0) continue;
-                                if (now.Length == 0) begun = k;
-                                now.Append(now.Length > 0 ? " " : "").Append(piece);
-                                if (Regex.IsMatch(piece, @"[。！？.!?]$") && !NamesASection(piece)) { sentences.Add((now.ToString(), begun)); now.Clear(); }
-                            }
-                        if (now.Length > 0) sentences.Add((now.ToString(), begun));
-                        for (int s = 0; s < sentences.Count; s++)
-                        {
-                            string sentence = sentences[s].Said;
-                            if (ExampleOutside(sentence) is { } outside)
-                                lock (_said) _said.Add((text.At, 1 + sentences[s].Line, new Diagnostic("SR300", Severity.Info, $"The page '{page.Name}' (line {LineOf(text.At) + 1 + sentences[s].Line}): {outside}", 0)));
-                        }
-                    }
+                    // (What one sentence quotes is held together, SR300.)
+                    foreach (var sentence in sentences)
+                        if (sentence.Line == i && !sentence.Heading && ExampleOutside(sentence.Said) is { } outside)
+                            lock (_said) _said.Add((text.At, 1 + i, new Diagnostic("SR300", Severity.Info, $"The page '{page.Name}' (line {LineOf(text.At) + 1 + i}): {outside}", 0)));
                     // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
                     if (lines[i].Contains(" and ", StringComparison.Ordinal))
                         foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
@@ -2280,7 +2327,7 @@ public sealed partial class Workbook
                 var said = new Diagnostic("SR260", Severity.Info, $"{(written.Count == 1 ? days ? "A date is" : "A time of day is" : $"{written.Count} {(!days ? "times of day" : !ofDay ? "dates" : "dates and times of day")} are")} typed in the page '{page.Name}' ({Lines(typed, t => (t.Text, t.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}"
                     + (days ? "; its day, {{ 印.時刻.date }}; the one day all of some rows are of, {{ only(TABLE.時刻.date where …) }}" : "")
                     + (ofDay ? "; how long after another, {{ first(TABLE where … after 印).時刻 - 印.時刻 }}" : "")
-                    + (days ? $". (A day that is none of the data, when a version came out: a text quoted, {{{{ \"{written.First(w => !w.Contains(':'))}\" }}}}, which stands as it is and is not said. Nor is a day that a formula of the page asks by.)" : ""), 0);
+                    + (days ? $". (A day that is none of the data, when a version came out: a text quoted, {{{{ \"{written.First(w => !w.Contains(':'))}\" }}}}, which stands as it is and is not said. Nor is a day that a formula of its own sentence, or of a table beside it, asks by.)" : ""), 0);
                 lock (_said) _said.Add((typed[0].Text.At, 1 + typed[0].Line, said));
             }
             if (counted.Count > 0)
@@ -2291,7 +2338,7 @@ public sealed partial class Workbook
                     + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + Within()
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
                     + "one written in a line of the data, `value 上限 = number(find(first(TABLE where …).COLUMN, \"(max {})\"))` and {{ 上限 }}";
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, and a number that a formula of the page is written with.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
         }
@@ -2341,7 +2388,8 @@ public sealed partial class Workbook
             string plain = Regex.Replace(label, "`[^`]*`", "\u0001");
             var typed = new List<(int At, string Written)>();
             var moments = DayTyped().Matches(plain).Concat(TimeTyped().Matches(plain)).Where(m => !formula.Contains(m.Value, StringComparison.Ordinal)).Select(m => (m.Index, m.Value)).ToList();
-            var amounts = NumbersTyped(plain, NumbersOf(formula).ToHashSet()).ToList();
+            var held = NumbersOf(formula).ToHashSet();
+            var amounts = NumbersTyped(plain).Where(n => !held.Contains(n.N)).Select(n => (n.At, n.Written)).ToList();
             typed.AddRange(amounts);
             typed.AddRange(moments);
             var said = typed.OrderBy(m => m.At).Select(m => m.Written).ToList();

@@ -1469,6 +1469,9 @@ public sealed partial class Workbook
     static ErrorValue LooksForNothing(string op, Expr of, Ctx ctx) =>
         Err("SR303", $"`{op}` looks for a text, but in '{ctx.Formula.Slice(of)}' what it is to look for is empty: every text would hold it (where that may be, say the rows it is asked of: 語 is not empty and 内容 {op} 語)");
 
+    /// <summary>`0` as it is written in a formula, a number of nothing: the one number that is the same in hex and otherwise.</summary>
+    internal static bool Nought(Expr e) => e is NumberLit { Value: 0, Percent: false, Unit: var unit } && (unit.IsNone || unit.IsAny);
+
     // What an operator comes to of the two values. (Apart from what evaluates them, which calls itself as deep as the
     // formula is: this one's frame is large, and is on the stack once, not once for each operator of a long formula.)
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -1479,6 +1482,14 @@ public sealed partial class Workbook
         if (l is TextValue { S: var lday } && r is TextValue { S: var rday } && b.Op is "=" or "!=" or "<" or "<=" or ">" or ">="
             && (WeekdayRank(lday) == null) != (WeekdayRank(rday) == null) && (SaysWeekday(b.Left) || SaysWeekday(b.Right)))
             return Err("SR303", $"'{ctx.Formula.Slice(WeekdayRank(lday) == null ? b.Left : b.Right)}' is no day of the week: .weekday is one of {string.Join(", ", Weekdays.Select(d => $"\"{d}\""))}");
+        // (A code against nought, `hr != 0`: nought is one number however its digits are read, so the text is the number it
+        // writes, as beside `0x0`. Any other number written so, `hr = 80070005`, says nothing of how it is read, and is told.
+        // Soro-Lab r115, DESIGN.md §11.412.)
+        if (b.Op is "=" or "!=" or "<" or "<=" or ">" or ">=")
+        {
+            if (l is TextValue { S: var lcoded } && Nought(b.Right) && HexOf(lcoded) is { } lwrites) l = new NumberValue(lwrites, Unit.None);
+            else if (r is TextValue { S: var rcoded } && Nought(b.Left) && HexOf(rcoded) is { } rwrites) r = new NumberValue(rwrites, Unit.None);
+        }
         // A number in s (ms, min, h, d) is a length of time where it meets one or a day: compared, added, taken away,
         // divided (`所要 > 2s` of a column in ms; `開始 + 待ち` of one in s). And a length of time is its seconds, a number
         // in s, where it is multiplied with or divided by a number of a unit, or by another length, or raised: 距離 / 2s
@@ -4401,7 +4412,57 @@ public sealed partial class Workbook
         if (asked != null && Evaluate($"count({asked})") is NumberValue { N: var told } && told < n)
             all1 = $"; of {(told == 0 ? "each of them" : $"{n - told:#,0} of them")} an empty cell leaves it untold (keep the rows that hold something, `where … is not empty`, or say what an empty one counts as){(told > 0 ? $"; the others: {asked}" : "")}";
         if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is var (bySaid, byBrief)) return (bySaid + all1, byBrief);
-        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{AtTheirVeryTime(f, count, n)}{all1}", rowsSaid);
+        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{(AtTheirVeryTime(f, count, n) is { Length: > 0 } beside1 ? beside1 : HowFar(f, count, n))}{all1}", rowsSaid);
+    }
+
+    // Of an `all(T where A, any(U where C after this within W same K))` that is not so of some rows: how far from each the
+    // nearest such row is, the length left out, and how many have none at any distance. The length is a guess until the data
+    // are asked, and the answer to it was only that the guess was wrong: a session read the lines about the first of them to
+    // find that 2min was to be 2min 25s. Soro-Lab r115, DESIGN.md §11.412. Empty: the claim is no such one.
+    string HowFar(Formula f, CallExpr count, decimal failing)
+    {
+        if (count is not { Arg: PathExpr { Segs: [NameSeg over] }, Where: { } where, By.Count: 0 } || FindTable(over.Name) is not { } asking
+            || (where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } ? not : where as UnaryExpr) is not { Op: "not", Grouped: true, Operand: var condition }
+            || condition is not BinaryExpr { Op: ">", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: { } looking } any, Right: NumberLit { Value: 0 } }
+            || FindTable(among.Name) is not { } looked || TimeOf(looked) is not { } theirs || TimeOf(asking) is not { } its) return "";
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        if (Each(looking).OfType<CallExpr>().Where(ExprParser.OfTime).ToList() is not [{ Name: "after" or "before" or "around", Args: [PathExpr { Segs: [NameSeg { Name: This }] } asks, _] } moment]) return "";
+        string written = f.Slice(any), within = Regex.Replace(f.Text[asks.End..moment.End], @"\s+", " ").Trim();
+        if (!written.StartsWith("any(", StringComparison.Ordinal) || !within.StartsWith("within ", StringComparison.Ordinal)) return "";
+        // (`this` of a pair: what is after it is after it ended, what is before it before it began.)
+        string Own(string side) => side == "after" && asking.Decl is { IsPair: true } pair ? pair.PairRun?.End ?? pair.PairEnd?.Name ?? its.Name : its.Name;
+        string Nearest(string side) =>
+            $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{f.Text[moment.End..any.End]}.{theirs.Name}";
+        string Away(string side) => side == "after" ? $"{Nearest(side)} - {Own(side)}" : $"{Own(side)} - {Nearest(side)}";
+        string away = moment.Name == "around" ? $"min({Away("after")}, {Away("before")})" : Away(moment.Name);
+        try
+        {
+            var measure = ExprParser.Parse(away);
+            var ctx = new Ctx(null, 0, null, f, null);
+            Note(asking.Rows);
+            var (measured, none, farthest, at) = (0, 0, TimeSpan.MinValue, -1);
+            for (int r = 0; r < asking.RowCount; r++)
+            {
+                Alive();
+                if (Eval(where, ctx.Inner(asking, r)) is not BoolValue { B: true }) continue;
+                switch (Eval(measure.Root, new Ctx(asking, r, null, measure, null)))
+                {
+                    case SpanValue { S: var span }:
+                        measured++;
+                        if (span > farthest) (farthest, at) = (span, r);
+                        break;
+                    case EmptyValue: none++; break;
+                    default: return "";
+                }
+            }
+            // (A row an empty cell leaves untold is counted too, and not measured here.)
+            if (measured + none != failing) return "";
+            if (measured == 0) return $"; {(failing == 1 ? "it has none" : "none of them has one")} without `{within}` either";
+            string side = moment.Name == "around" ? "from" : moment.Name, length = Format(new SpanValue(farthest));
+            return failing == 1 ? $"; the nearest is {length} {side} it"
+                : $"; without `{within}`, {(none == 0 ? "each of them has one" : $"{measured:#,0} of them {(measured == 1 ? "has" : "have")} one and {none:#,0} {(none == 1 ? "has" : "have")} none")}, the farthest {length} {side} its row{(PlaceName(asking, at) is { } place ? $" ({place})" : "")}";
+        }
+        catch (SyntaxException) { return ""; }
     }
 
     // Of an `all(T where A, … any(U where C before this within 1s) …)` that is not so of some rows: of how many of them it
@@ -7131,7 +7192,8 @@ public sealed partial class Workbook
         static string Sort(string kind) => kind.StartsWith("number", StringComparison.Ordinal) ? "number"
             : kind is nameof(TextValue) or nameof(DateTimeValue) or nameof(DateValue) or nameof(SpanValue) or nameof(MonthValue) or nameof(BoolValue) ? kind : "";
         string mine = here switch { NumberValue => "number", TextValue { S.Length: > 0 } => nameof(TextValue), DateValue or DateTimeValue => nameof(DateTimeValue), SpanValue => nameof(SpanValue), MonthValue => nameof(MonthValue), BoolValue => nameof(BoolValue), _ => "" };
-        if (mine.Length == 0) return false;
+        // (Nought may be held against a code: Operate.)
+        if (mine.Length == 0 || here is NumberValue { N: 0 }) return false;
         var index = IndexOfColumn(table, column);
         if (index.Empties > 0 || index.Tables.Count > 0 || index.Kinds.Count == 0) return false;
         foreach (string kind in index.Kinds.Keys)

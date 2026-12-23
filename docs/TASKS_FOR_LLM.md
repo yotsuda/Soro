@@ -99,6 +99,10 @@ pair 回 from 接続失敗
   While `count(残り)` is not 0, look at them: `残り show 時刻, 内容, at`.
 - A condition reads `has`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file.
+- A part of a text: `find 内容 "Client/{版} ("` under the table, a column; in a formula, `find(内容, "Client/{} (")`. A code read
+  `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
+- How many times a value changed: `count(logs where changed(版))` (each file apart, `changed(版 by 元)`). `count(版別)`
+  of a pivot by 版 is how many versions there are, not how often it changed.
 - Each number of a sentence is quoted, `{{ … }}`; each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
   `all(T by 元, any(where C))`: of every file. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
@@ -164,7 +168,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `コード = 0x80070005`, `コード in (0x80070005, 0x80070002)` |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `コード = 0x80070005`, `コード in (0x80070005, 0x80070002)`, `コード != 0` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |

@@ -27,6 +27,7 @@ public class OneMeaningTests
           col 累 = cumsum(桁)
           col 平均 = avg(値 same 元)
           col 後 = first(T where 種 = "成" after this.時刻 same 元)
+          col 符 = if(種 = "失", "0x00000000", 種 = "成", "0x80070005", "0")
           subset 失 where 種 = "失"
 
         pair 組 from T
@@ -76,7 +77,7 @@ public class OneMeaningTests
         "prev(値) > 2", "prev(T.値) > 2", "next(種 by 元) = \"成\"", "changed(元)", "changed(種 by 元)", "runs(時刻 gap 1h) = 1", "rank(sort 値) <= 3", "cumsum(値) > 10",
         "after 札", "before 札", "at 札", "around 札 within 3d", "after 2026-01-02", "after 札.時刻", "種 = \"失\" after 札", "during 2026-01-01 to 2026-01-02", "during first(組)", "after last(失)", "at \"t.csv:4\"", "at = \"t.csv:4\"", "after \"t.csv:4\"",
         "any(組 at this.時刻)", "時刻 = max(T.時刻 where 種 = \"失\")", "時刻 > max(失.時刻)", "時刻 = max(時刻)", "時刻 = max(時刻 same 元)", "値 = 元別[元].n", "部表[\"A\"].限 < 値", "only(T.全) = \"x\"", "全 = only(全)",
-        "if(旗, 値 > 2, false)", "true", "値 > 1 or 値 is empty", 
+        "if(旗, 値 > 2, false)", "true", "値 > 1 or 値 is empty", "符 = 0", "符 != 0", "0 < 符", "符 in (0, 0x80070005)", "符 = 0x0",
         "this.値 > 3", "this.this = 札", "len(種) = 1", "値 / 0 > 1", "値 = 9 ", "prev(旗 by 元)", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3", "any(T where 種 = \"成\" after this same 元)", "after 札 same 元", "種 = \"失\" or before 札 same 元", "around 札 within 3d same 元", "around 札 within 2 rows", "after 札 within 1 rows", "before 札 within 2 rows same 元", "around 失 within 1 rows", "around (T where 種 = \"再\") within 1 rows same 元", "around 札 before 1 rows after 2 rows or 番 = 1", "after \"t.csv:4\" within 2 rows", "any(T where 種 = \"成\" after this within 2 rows)", "any(T after this within 1 rows same 元)", "count(T same 元, 種) > 1", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "count() > 3", "source() = \"t.csv\"", "line() = 3",
     ];
 

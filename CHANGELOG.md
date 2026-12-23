@@ -21,6 +21,13 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A code is compared with `0` as it is written** (DESIGN §11.412): `hr != 0`, `hr = 0`, `hr in (0, 0x103)`, as with
+  `0x0`; nought is one number in hex and otherwise. Any other number, `hr = 80070005`, is refused as before.
+- `[books]` **A claim of so long after a row says how far it is, where it is not so** (DESIGN §11.412): `all(失敗, any(回復 after
+  this within 2min))` that fails says the farthest of them all, `0:02:25.498 after its row`, and how many have none at any
+  distance (SR264, SR401; `before` and `around` too).
+- `[books]` A number typed in a page (SR268), and a day (SR260), is let by for a formula of its own sentence, or of a table on
+  a line of its own beside its paragraph, that is written with the same: not for one anywhere in the page (DESIGN §11.412).
 - `[books]` **A page is told of the numbers typed in it by the figures alone, alike in every language** (DESIGN §11.411): SR268
   is any number that is not quoted, whatever word stands after it. Not said: 0 and 1, the number of a section of the page
   (`2.`, `1〜3`), how many items the list under the line has, a number a formula of the page is written with, and what stands
@@ -124,7 +131,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[books]` **A code in hex is compared as a number, never in quotes** (DESIGN §11.398): `hr = "0x00000000"` is refused, with
   `hr = 0x00000000` to write; so in `!=`, `<`, `in (…)`. In quotes it was
   right only where the log writes the very same digits, and of no row or of every row where it does not (`"0x0"`,
-  `"0xC025006e"`). `hr != 0` says how the number is written too. A key stays the text its cell holds, `内訳["0x80070005"]`.
+  `"0xC025006e"`). A key stays the text its cell holds, `内訳["0x80070005"]`.
 - `[books]` **What looks for "" is refused** (DESIGN §11.398): `内容 has ""`, `has any ("a", "")`, `starts ""`, `line has ""` were
   true of every row with nothing said. A text worked out to be empty is SR303 there.
 - `[mcp]` `[cli]` A question whose row is found after a mark and is of another file than the mark says so, and how to keep to

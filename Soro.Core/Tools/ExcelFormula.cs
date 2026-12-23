@@ -514,6 +514,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // (An empty cell is neither less nor more than anything: over a whole column its row is left out, and on
                 // one row the book says what is wrong.)
                 string there = !s.Array || b.Op is "=" or "!=" ? "" : (left is { Empty: true } ? $"*({l}<>\"\")" : "") + (right is { Empty: true } ? $"*({r}<>\"\")" : "");
+                // (`hr != 0` of a code is the number it writes, as beside `0x0`; Excel holds a text never equal to a number.)
+                if (left is { Texts: true } && Workbook.Nought(b.Right) || right is { Texts: true } && Workbook.Nought(b.Left))
+                    throw No("a code in hex is compared as the number it writes, which a plain formula does not read");
                 var (cellLeft, cellRight) = (l, r);
                 (l, r) = Timed(b, l, r, s);
                 // (Days of the week in the order of the week, `時刻.weekday >= "Sat"`: Excel compares their letters, and Mon came
