@@ -330,7 +330,34 @@ public static partial class BookWriter
             string theirs = first + k < lines.Length ? $" (`{lines[first + k].TrimEnd()}`)" : " (the book ends there)";
             return $" Its first line is at line {first + 1}; its line {k + 1} is not the book's line {first + k + 1}{theirs}.";
         }
-        return "";
+        return PartsAt(book, old.Trim());
+    }
+
+    // Where an `old` that is nearly in the book parts from it: how far it is there from its start, and what each has next;
+    // or, when it parts near its start, how much of its end is there. (A bracket too many at the end of a line was "not in
+    // the book" and no more. Soro-Lab r114, DESIGN.md §11.410.)
+    static string PartsAt(string book, string old)
+    {
+        // (A few letters are in any book.)
+        int least = Math.Max(8, old.Length / 3);
+        int Longest(Func<int, bool> there)
+        {
+            int low = 0, high = old.Length;
+            while (low < high) { int half = (low + high + 1) / 2; if (there(half)) low = half; else high = half - 1; }
+            return low;
+        }
+        static string Some(string text) => text.Length == 0 ? "nothing" : $"`{(text.Split('\n')[0] is var line && line.Length > 40 ? line[..40] + "…" : line)}`";
+        int LineAt(int at) => book.AsSpan(0, at).Count('\n') + 1;
+        int head = Longest(n => book.Contains(old[..n], StringComparison.Ordinal)), tail = Longest(n => book.Contains(old[^n..], StringComparison.Ordinal));
+        if (Math.Max(head, tail) < least) return "";
+        if (head >= tail)
+        {
+            int at = book.IndexOf(old[..head], StringComparison.Ordinal);
+            return $" It is there as far as `{(head > 40 ? "…" + old[(head - 40)..head] : old[..head])}` (line {LineAt(at + head)}): after that `old` has {Some(old[head..])}, and the book {Some(book[(at + head)..].Split('\n')[0])}.";
+        }
+        int end = book.IndexOf(old[^tail..], StringComparison.Ordinal);
+        string before = book[..end].Split('\n')[^1];
+        return $" Its end is there, from {Some(old[^tail..])} (line {LineAt(end)}): before that `old` has {Some(old[..^tail].Split('\n')[^1])}, and the book {Some(before.Length > 40 ? before[^40..] : before)}.";
     }
 
     // Whether a text of the book reads its files as the book kept does: every table of it that reads files is in that

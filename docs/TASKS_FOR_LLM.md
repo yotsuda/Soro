@@ -108,6 +108,11 @@ pair 回 from 接続失敗
 - The page of what was found is the first tab of the preview wherever in the book it is written
   (several pages: in the order written, before every table). Added to a book that has its tables:
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
+- **"It is followed by …"**: name the row that follows, `subset 完了 where 内容 has "finished"`, and it is one short form
+  everywhere (a `subset`, a `count`, a `check`): `any(完了 after this within 窓 same 元)`, "a 完了 comes within 窓, in the
+  same file"; `not any(…)`, none does; `before this`, one came before. Those it is not so of:
+  `subset 未完 where not any(完了 after this within 窓 same 元)`.
+- The rows about some rows need no mark: `logs show 時刻, 内容 around (logs where CONDITION) within 3 rows` (what to show first).
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`. "Straight after" (直後) is said in rows,
   `any(成功 after this within 1 rows same 元)`: minutes hold with other rows between (SR317).
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: a folder of its tables (`from "state.db/jobs"`); `soro_inspectFile` on it lists them.
@@ -964,7 +969,7 @@ are and where to look.
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and an `about` text at the margin saying in a line what it is.
    **Before the reply, read the page once more**:
-   - a number, a share, a time or a place written by hand: quote it (a time, a count and a length of time typed are
+   - a number, a share, a time or a place written by hand: quote it (a time, a date, a count and a length of time typed are
      findings, SR260, SR268 and SR270; "on 2 days" is `{{ countDistinct(表.時刻.date) }}`);
    - a sentence that claims something of all the rows ("none after that day"): a `{{ check … }}`
      beside it, with `show` where its number is part of the sentence (`0 ✓`);

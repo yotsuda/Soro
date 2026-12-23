@@ -41,7 +41,11 @@ public sealed partial class Workbook
         string named = best.Name[..^1], close = best.Name[^1] == '(' ? ")" : "]", column = "id";
         for (int n = 2; t.Find(column) != null; n++) column = "id" + n;
         string file = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "path()")?.Name is { } own ? own + ", " : "";
-        return $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. What one of them did is its rows together: "
+        // (One of them to read whole, of as many rows as they mostly have: the steps they all go through filled the kinds of
+        // row above, and how one ends was not seen. Soro-Lab r114, DESIGN.md §11.410.)
+        var usual = best.Rows.OrderBy(x => x.Value).ElementAt(best.Rows.Count / 2);
+        return $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. One of them from its start to its end, the usual {usual.Value:#,0} rows: "
+            + $"`{t.Name} show {(TimeOf(t) is { } time ? time.Name + ", " : "")}{message.Name} where {message.Name} has {Syntax.Lexer.Literal(best.Name + usual.Key + close)}`. What one of them did is its rows together: "
             + $"`find {message.Name} \"{best.Name}{{{column}{(best.Guid ? "" : ":hex")}}}{close}\"` under {t.Name}, then a row for each, `pivot {named.Replace('.', '_').Replace(':', '_')}別 from {t.Name}` with `where {column} is not empty` and `rows {file}{column}`.";
     }
 }

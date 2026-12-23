@@ -129,8 +129,8 @@ public class TwentyFirstTimeTests
         // (Five numbers and times typed in a page, of three sessions each: the quote was more trouble than the number.)
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR260");
         Assert.Equal((Severity.Info, 6), (said.Severity, said.Line));
-        Assert.StartsWith("3 times of day are typed in the page '所見' (lines 6, 8): typed, a time does not follow the data.", said.Message);
-        Assert.DoesNotContain(Calc("page 所見\n  At {{ last(robot).時刻 }}, 2026-12-01, 3 rows of 1:30.\n").Diagnostics, d => d.Code == "SR260");
+        Assert.StartsWith("3 times of day are typed in the page '所見' (lines 6, 8: `10:56:00`, `12:05:34`, `12:05:40`): typed, a time does not follow the data.", said.Message);
+        Assert.DoesNotContain(Calc("page 所見\n  At {{ last(robot).時刻 }}, 3 rows of 1:30.\n").Diagnostics, d => d.Code == "SR260");
     }
 
     // ---- every day, of each column across ----

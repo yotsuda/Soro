@@ -527,9 +527,26 @@ public sealed partial class Workbook
     }
     const string WindowHow = "a length of time: `within 30s` (or 5min, 2h), or `before 10s after 3min`; or so many rows, `within 3 rows`";
 
+    // Of a table that marks nothing: how it would, and the rows about those of a condition, which need no mark. (Asked
+    // `logs where C marked within 6 rows`, "write a mark" was all that was said, and the times of the rows were copied by
+    // hand into another question. Soro-Lab r114, DESIGN.md §11.410.)
+    static string NoMarks(TableData t, string? show, string? where, string? window)
+    {
+        string first = show == null ? t.Name : $"{t.Name} show {show.Trim()}", how = window != null && WindowSaid.IsMatch(window.Trim()) || window != null && InRowsAbout(window) != null ? window.Trim() : "within 5 rows";
+        return $"'{t.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it. The rows of a condition need no mark: "
+            + (where == null ? "" : $"`{first} where {where.Trim()}` lists them, ")
+            + $"`{first} around ({t.Name} where {where?.Trim() ?? "CONDITION"}) {how}` each among those beside it";
+    }
+
+    // What a table shows is said first of a question, where it is written last (`… around X within 1s show 時刻, 内容`,
+    // which was "cannot read the length: unexpected 'show'"). Soro-Lab r114, DESIGN.md §11.410.
+    static string? ShowFirst(string table, string asked) =>
+        TopLevel(asked, " show ") is >= 0 and var at
+            ? $"what to show comes first in a question, right after the table: `{table} show {asked[(at + 6)..].Trim()} … {asked[..at].Trim()}`" : null;
+
     // What is wrong with a window after `marked`.
-    static string MarkedHow(string table, string window) =>
-        window.All(char.IsAsciiDigit) ? $"so many rows about each is `within {window} rows`: {table} marked within {window} rows" : $"after `marked`, {WindowHow}: {table} marked within 5 rows";
+    static string MarkedHow(string table, string window) => ShowFirst(table, "marked " + window) ??
+        (window.All(char.IsAsciiDigit) ? $"so many rows about each is `within {window} rows`: {table} marked within {window} rows" : $"after `marked`, {WindowHow}: {table} marked within 5 rows");
     static readonly Regex DottedLines = new(@"^\S+\s+at\s+"".+?:\d+""\s+lines\s+(\d+)\s*\.\.\s*(\d+)$", RegexOptions.CultureInvariant);
     static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+""([^""]+?):(\d+)""(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s+to\s+(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
 
@@ -657,6 +674,7 @@ public sealed partial class Workbook
         told.AppendLine($"{t.Name}{narrowed}: {about.Count} rows {windowSaid.Trim()} of {moments.Count} moments, by {time.Name}" + (once != null ? "; of them together:" : ""));
         if (once != null) { Together(told, t, made, once); return told.ToString().TrimEnd(); }
         if (about.Count == 0) return told.ToString().TrimEnd();
+        if (ThoseColumns(t, show, $"around {momentsSaid.Trim()} {windowSaid.Trim()}") is { Length: > 0 } those) told.AppendLine(those);
         // (Of several moments, the rows of each under it, so many of each: of four moments, 185 rows, and the 60 shown were
         // of the first two alone. Of very many, the rows in order, and where they stop is said. DESIGN.md §11.109.)
         if (moments.Count > 1 && Meeting(moments, window).Count <= MostMomentsApart)
@@ -743,7 +761,8 @@ public sealed partial class Workbook
         told.AppendLine($"{t.Name}{(condition != null ? $" where {condition}" : "")}: {about.Count} rows {windowSaid.Trim()} of {(found.Of == 1 ? "1 row" : $"{found.Of} rows")}"
             + (once != null ? "; of them together:" : about.Any(found.From.Contains) ? $" (* marks {(found.Of == 1 ? "it" : "those")})" : ""));
         if (once != null) Together(told, t, made, once);
-        else if (about.Count > 0) Signed(told, t, [.. about.Take(maxRows)], about.Count, only, r => found.From.Contains(r) ? "*" : " ");
+        if (once == null && about.Count > 0 && ThoseColumns(t, show, $"around … {windowSaid.Trim()}") is { Length: > 0 } those) told.AppendLine(those);
+        if (once == null && about.Count > 0) Signed(told, t, [.. about.Take(maxRows)], about.Count, only, r => found.From.Contains(r) ? "*" : " ");
         return told.ToString().TrimEnd();
     }
 
@@ -828,6 +847,7 @@ public sealed partial class Workbook
             said = $"`where` comes before `around`, as it narrows the table looked in: {t.Name} where {where} around {momentsSaid.Trim()} {windowSaid[..windowSaid.IndexOf(" where ", StringComparison.Ordinal)].Trim()}";
             return null;
         }
+        if (ShowFirst(t.Name, $"around {momentsSaid.Trim()} {windowSaid.Trim()}") is { } showFirst) { said = showFirst; return null; }
         // (`… around X within 0s top 1` was "cannot read the length: unexpected 'top'", which said nothing of what to
         // write. Soro-Lab r97, DESIGN.md §11.360.)
         if (Regex.Match(windowSaid, @"\s(top|sort)\b") is { Success: true } order && TopLevel(windowSaid, order.Value) >= 0)
@@ -879,6 +899,16 @@ public sealed partial class Workbook
 
     // `… around … within 30s where 元 != "uia"`: the condition written after the window, for it to be said where it goes.
     static string? WhereAfter(string window) => Regex.Match(window, @"\swhere\s+(.+)$") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+
+    // (Of rows about moments with every column of a table of many: that `show` chooses them. Soro-Lab r114.)
+    const int ManyColumns = 8;
+    string ThoseColumns(TableData t, string? show, string about)
+    {
+        if (show != null || t.Shown.Count < ManyColumns) return "";
+        var some = t.Shown.Take(3).ToList();
+        if (TimeOf(t) is { } time && !some.Contains(time)) some[^1] = time;
+        return $"(all {t.Shown.Count} columns; of some alone, what to show comes first: `{t.Name} show {string.Join(", ", some.Select(c => c.Name))}, at … {about}`)";
+    }
 
     // Of a condition that met a word of the question's order (`where … top 1 by 発信`: what follows `where` is read as the
     // condition up to `by`), that order. ("unexpected 'top'" alone, and the parts were put in order by guess. DESIGN.md §11.329.)
@@ -1138,7 +1168,7 @@ public sealed partial class Workbook
         // lines a second beside one of a few a day: so many rows says nothing there. DESIGN.md §11.105).
         if (MarkedParts(text) is var (markedOf, show, narrow, windowAsked) && FindTable(markedOf) is { } marking)
         {
-            if (!HasMarks(marking)) return No($"'{marking.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it.");
+            if (!HasMarks(marking)) return No(NoMarks(marking, show, narrow, windowAsked));
             string? within = null;
             List<int> about;
             (TimeSpan Before, TimeSpan After) window = default;
@@ -2031,6 +2061,24 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![\d:.])\d{1,2}:\d{2}:\d{2}(?![\d:])")]
     private static partial Regex TimeTyped();
 
+    // A day written out in a page by its figures, `2026-10-24` (one with a time of day after it is that time, above). "On
+    // the same day (2026-10-24 and 2026-12-23)" went by beside the counts and the lengths that were said. By its figures
+    // alone, whatever the language of the page; not one within a name (`Update_2026-10-24_022853.log`). Soro-Lab r114,
+    // DESIGN.md §11.410.
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}_\-/.:])(?<day>\d{4}([-/])\d{1,2}\1\d{1,2})(?![\p{Nd}_\-/:]|\.\p{L}|[T ]\d{1,2}:\d{2}:\d{2})")]
+    private static partial Regex DayWritten();
+
+    static DateOnly? DayFrom(string written) =>
+        DateOnly.TryParseExact(written.Replace('/', '-'), "yyyy-M-d", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) ? day : null;
+
+    // The number of a section of a page at the start of its line, `2. ` of a list or `## 2. ` of a heading.
+    [GeneratedRegex(@"^\s*(?:#+\s*)?(?<n>\d{1,2})[.)]\s")]
+    private static partial Regex SectionNumbered();
+
+    // The number a text ends with, with its full stop: `… of 2.`.
+    [GeneratedRegex(@"(?<![\p{Nd}.,:/_\-])(?<n>\d{1,2})\.$")]
+    private static partial Regex EndsInNumber();
+
     // How many of something, written by hand in a page, outside what it quotes: `2 回`, `5 件`, `93%`, `3 times`. Counted
     // once and typed, it does not follow the data, and nothing said so: a session wrote "on 2 days" for want of
     // `countDistinct`, and "updated 5 times" beside counts it quoted, and found them only by reading the page again
@@ -2163,17 +2211,30 @@ public sealed partial class Workbook
             && rowNames.Contains($"{n.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture)} {m.Groups["u"].Value.Replace('2', '²').Replace('3', '³')}");
         foreach (var page in Decl.Pages)
         {
-            var typed = new List<(TextDecl Text, int Line, int Count)>();
+            var typed = new List<(TextDecl Text, int Line, string[] Written)>();
+            // The numbers of the page's own sections. "The failures of 2. below" names one: its full stop ends no
+            // sentence. (Cut there, a sentence was told that no claim stands in it, its claim being after the number, and
+            // was written three ways to no avail. Soro-Lab r114, DESIGN.md §11.410.)
+            var sections = new HashSet<string>();
+            foreach (var text in page.Texts)
+            {
+                bool code = false;
+                foreach (var line in text.Text.Split('\n'))
+                    if (line.TrimStart().StartsWith("```", StringComparison.Ordinal) || line.TrimStart().StartsWith("~~~", StringComparison.Ordinal)) code = !code;
+                    else if (!code && SectionNumbered().Match(line) is { Success: true } numbered) sections.Add(numbered.Groups["n"].Value);
+            }
+            bool NamesASection(string upTo) => EndsInNumber().Match(upTo) is { Success: true } m && sections.Contains(m.Groups["n"].Value);
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             bool eachSo = false, bracedSo = false;
             var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
             var measures = new List<(TextDecl Text, int Line, string[] Written)>();
-            var everyOne = new List<(TextDecl Text, int Line, string Word)>();
+            var everyOne = new List<(TextDecl Text, int Line, string Word, string Sentence)>();
             var straight = new List<(TextDecl Text, int Line, string Word, string Window)>();
             // The lengths the page's own formulas are written with (`within 30s`, `長さ >= 10min`): the same length
             // typed beside them, "the rows 30 秒 about it", is what was asked and nothing taken from the data by eye.
             // (It was said of every page that told its reader the window it quotes. DESIGN.md §11.279.)
             var asked = new HashSet<long>();
+            var askedDays = new HashSet<DateOnly>();
             // (And of a check the page says by its name, `{{ check 直後 }}`, those of its formula: written whole in the page
             // they are the page's. A window the check has changed is another length then, and the one typed is said.
             // Soro-Lab r100, DESIGN.md §11.390.)
@@ -2187,6 +2248,8 @@ public sealed partial class Workbook
                         quoted = string.Join("\n", AllChecks().Where(c => c.Check.Name == byName.Groups[1].Value).Select(c => c.Check.Formula.Text));
                     foreach (Match length in LengthWritten().Matches(quoted))
                         if (TrySpan(length.Value, out var span)) asked.Add(span.Ticks);
+                    foreach (Match written in Regex.Matches(quoted, @"\d{4}-\d{2}-\d{2}"))
+                        if (DayFrom(written.Value) is { } day) askedDays.Add(day);
                 }
             foreach (var text in page.Texts)
             {
@@ -2198,7 +2261,9 @@ public sealed partial class Workbook
                     if (block) continue;
                     // (What is quoted, put as a sign that is no letter: `{{ n }} 回` is not a number before 回, nor part of one.)
                     string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", "\u0001"), "`[^`]*`", "\u0001");
-                    if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
+                    string[] times = [.. TimeTyped().Matches(plain).Select(m => m.Value),
+                        .. DayWritten().Matches(plain).Select(m => m.Groups["day"].Value).Where(d => DayFrom(d) is { } day && !askedDays.Contains(day))];
+                    if (times.Length > 0) typed.Add((text, i, times));
                     var counts = CountTyped().Matches(plain);
                     // (A number typed between the braces, `各 {{ 21 }} 個`: as typed as without them, a count or a length by what
                     // stands there. It went by as a quote. Soro-Lab r101, DESIGN.md §11.393.)
@@ -2241,12 +2306,13 @@ public sealed partial class Workbook
                         int begun = i;
                         // (Not cut within a quote or code: "`!ERROR! (0x80070005) Failed …` で失敗している {{ check … }}" was
                         // cut after `!ERROR!`, and its claim taken for another sentence's.)
-                        static IEnumerable<string> Pieces(string line)
+                        IEnumerable<string> Pieces(string line)
                         {
                             string masked = Regex.Replace(line, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string('\u0001', m.Length));
                             int from = 0;
                             foreach (Match end in Regex.Matches(masked, @"[。！？]|[.!?](?=\s)"))
                             {
+                                if (NamesASection(masked[..(end.Index + 1)])) continue;
                                 yield return line[from..(end.Index + 1)].Trim();
                                 from = end.Index + 1;
                             }
@@ -2258,7 +2324,7 @@ public sealed partial class Workbook
                                 if (piece.Length == 0) continue;
                                 if (now.Length == 0) begun = k;
                                 now.Append(now.Length > 0 ? " " : "").Append(piece);
-                                if (Regex.IsMatch(piece, @"[。！？.!?]$")) { sentences.Add((now.ToString(), begun)); now.Clear(); }
+                                if (Regex.IsMatch(piece, @"[。！？.!?]$") && !NamesASection(piece)) { sentences.Add((now.ToString(), begun)); now.Clear(); }
                             }
                         if (now.Length > 0) sentences.Add((now.ToString(), begun));
                         for (int s = 0; s < sentences.Count; s++)
@@ -2274,7 +2340,7 @@ public sealed partial class Workbook
                             if (!sentence.Contains("{{", StringComparison.Ordinal) || Regex.IsMatch(sentence, @"\{\{\s*(?:check\b|only\s*\()") || NotSure().IsMatch(sentence)) continue;
                             if (s + 1 < sentences.Count && Regex.IsMatch(sentences[s + 1].Said, @"^\{\{\s*check\b[^{}]*\}\}\s*[。.！!]?$")) continue;
                             if (EveryOneSaid().Match(Regex.Replace(sentence, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", "\u0001")) is { Success: true } word)
-                                everyOne.Add((text, sentences[s].Line, word.Value));
+                                everyOne.Add((text, sentences[s].Line, word.Value, sentence));
                         }
                     }
                     // (Two times of one row held against, where `during` the row says it: SR280, BetweenEnds.)
@@ -2343,7 +2409,7 @@ public sealed partial class Workbook
             {
                 var first = everyOne[0];
                 string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
-                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim stands in {(everyOne.Count == 1 ? "it" : "each")}: a number typed is said, and this goes by. (A claim written in the next sentence is of that sentence.) "
+                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim stands in {(everyOne.Count == 1 ? "it" : "each")}, as {(everyOne.Count == 1 ? "it is" : "the first is")} read: \"{(first.Sentence.Length > 160 ? first.Sentence[..80].TrimEnd() + " … " + first.Sentence[^70..].TrimStart() : first.Sentence)}\". (A claim written in the next sentence is of that sentence.) "
                     + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE by 元, any(where …)); of each day, all(TABLE by 日 = 時刻.date every day, any(where …))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
                 lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
             }
@@ -2355,8 +2421,12 @@ public sealed partial class Workbook
             }
             if (typed.Count > 0)
             {
-                int times = typed.Sum(t => t.Count);
-                var said = new Diagnostic("SR260", Severity.Info, $"{(times == 1 ? "A time of day is" : $"{times} times of day are")} typed in the page '{page.Name}' ({Lines(typed, t => (t.Text, t.Line))}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}; how long after another, {{{{ first(TABLE where … after 印).時刻 - 印.時刻 }}}}", 0);
+                var written = typed.SelectMany(t => t.Written).ToList();
+                bool days = written.Any(w => !w.Contains(':')), ofDay = written.Any(w => w.Contains(':'));
+                var said = new Diagnostic("SR260", Severity.Info, $"{(written.Count == 1 ? days ? "A date is" : "A time of day is" : $"{written.Count} {(!days ? "times of day" : !ofDay ? "dates" : "dates and times of day")} are")} typed in the page '{page.Name}' ({Lines(typed, t => (t.Text, t.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}"
+                    + (days ? "; its day, {{ 印.時刻.date }}; the one day all of some rows are of, {{ only(TABLE.時刻.date where …) }}" : "")
+                    + (ofDay ? "; how long after another, {{ first(TABLE where … after 印).時刻 - 印.時刻 }}" : "")
+                    + (days ? $". (A day that is none of the data, when a version came out: a text quoted, {{{{ \"{written.First(w => !w.Contains(':'))}\" }}}}, which stands as it is and is not said. Nor is a day that a formula of the page asks by.)" : ""), 0);
                 lock (_said) _said.Add((typed[0].Text.At, 1 + typed[0].Line, said));
             }
             if (counted.Count > 0)
@@ -3275,7 +3345,7 @@ public sealed partial class Workbook
         if (MarkedParts(text) is var (markedOf, shown, narrow, windowAsked) && FindTable(markedOf) is { } marking)
         {
             Note(marking.Rows);
-            if (!HasMarks(marking)) { said = $"'{marking.Name}' marks no rows: write `mark where CONDITION` or `mark at FILE:LINE` under it."; return null; }
+            if (!HasMarks(marking)) { said = NoMarks(marking, shown, narrow, windowAsked); return null; }
             List<int> about;
             (TimeSpan Before, TimeSpan After) window = default;
             Column? time = null;

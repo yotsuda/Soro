@@ -21,6 +21,10 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` What a page and a question are told (DESIGN §11.410): "the failures of 2. below" does not end a sentence at the
+  number of a section, so its claim is found, and SR298 gives the sentence as it was read; a date typed in a page
+  (`2026-10-24`) is told as a time of day is (SR260); a question with `show` at its end, and one of marked rows of a table
+  that marks none, say how it is written; an `old` of an edit that is nearly in the book, where the two part.
 - `[books]` **How far, in rows** (DESIGN §11.409): `after ROW within 3 rows`, `before …`, `around ROW within 3 rows` (or `before
   1 rows after 5 rows`), wherever a length of time stands: the very next line of a log, which no length of time says.
   `same 元` after it counts among the rows of that file: `all(検査, any(転送 after this within 1 rows same 元))`.

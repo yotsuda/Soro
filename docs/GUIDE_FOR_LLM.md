@@ -473,7 +473,7 @@ number, a time or a length copied from a table.
   `5min 24s`, `6d 14h`. `spans "d日h時間m分s秒"` at the margin gives the words (`5分24秒`; `"d 日 h 時間 m 分 s 秒"`: `5 分 24 秒`).
   `text(x, "…")` says one another way, to the nearest of the smallest part written.
 - **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
-  `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time typed to its second
+  `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time or a date typed
   in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268)
   and a length of time (`21 秒`, `約 5 分`, `19s`: SR270; `{{ B.時刻 - A.時刻 }}` of two marks):
   quote them; and a number in a unit the book's data is in (`9.80 m/s²` where `g` is in m/s²: SR272),
