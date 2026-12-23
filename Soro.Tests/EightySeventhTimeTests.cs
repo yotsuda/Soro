@@ -116,6 +116,7 @@ public class EightySeventhTimeTests
         Assert.Contains("They are read alike", pattern);
         Assert.Contains("level \"!ERROR!\" Error, \"!WARNING!\" Warn", pattern);
         Assert.Contains("filename \"{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", pattern);
+        Assert.Contains("a process and its thread: pid, tid", pattern);
         var folder = Inspector.Describe(dir);
         Assert.Contains("filename \"{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", folder);
         // (What the draft says is read: the time of the name of each file is a column.)

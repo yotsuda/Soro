@@ -902,6 +902,8 @@ public sealed partial class Workbook
             catch (NotMadeYet) { memo.Again = make; throw; }
             finally { Leave(before); }
         }
+        // (Asked for again while it is still being found: what asks is of what is so only meanwhile too, and is not kept.)
+        else if (memo.Again != null) t_foundMeanwhile++;
         if (_making is not { } making) return;
         foreach (var read in memo.Reads.Keys) making.Read(read, false);
         if (memo.Loose) making.Loose = true;

@@ -74,12 +74,12 @@ public sealed partial class Workbook
             lock (_kept) return _kept.TryGetValue((call, group, what), out var kept) ? (T)kept : null;
         }
 
-        /// <summary>Keeps it, unless another came first: the one kept is returned.</summary>
-        public T Keep<T>(CallExpr call, string group, char what, T made) where T : class
+        /// <summary>Keeps it, unless another came first (`anew`: in its place): the one kept is returned.</summary>
+        public T Keep<T>(CallExpr call, string group, char what, T made, bool anew = false) where T : class
         {
             lock (_kept)
             {
-                if (_kept.TryGetValue((call, group, what), out var kept)) return (T)kept;
+                if (!anew && _kept.TryGetValue((call, group, what), out var kept)) return (T)kept;
                 _kept[(call, group, what)] = made;
                 return made;
             }
@@ -5627,8 +5627,14 @@ public sealed partial class Workbook
         BinaryExpr b => OfItsRows(t, b.Left, ctx) && OfItsRows(t, b.Right, ctx),
         // (Or a value of the book, the same whatever row asks. `this.列`, the row that asks, is none of these.)
         PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null || _values.Has(name.Name),
-        PathExpr { Segs: [NameSeg table, NameSeg name] } => table.Name == t.Name && t.Find(table.Name) == null && t.Find(name.Name) != null
+        PathExpr { Segs: [NameSeg table, NameSeg name] } when table.Name == t.Name && t.Find(table.Name) == null => t.Find(name.Name) != null
             && !IsPartHere(table.Name, ctx),
+        // (A part of what its column holds, `時刻.date`, a column of the row its column names, `役割.単価`, and a column of
+        // the row a mark or a value of the book is, `印.時刻`. Not seen so, `元 = first(logs where 時刻.date = 2026-12-22).元`
+        // went through the log again for every row that asked: 25 seconds of 16,541 lines. Not a column called as a table
+        // is, whose name may be the table's: see EvalPath. Soro-Lab r110, DESIGN.md §11.404.)
+        PathExpr { Segs: [NameSeg column, ..] } p when p.Segs.All(s => s is NameSeg) && t.Find(column.Name) != null => !_tables.ContainsKey(column.Name),
+        PathExpr p when OfAValue(p) => true,
         // (`after this.開始`: what it is after is of the row asking. Found once for all, every row was told the first
         // row after the first of them. A time written, or a value or a mark of the book by its name, `after 印`, is the
         // same whatever row asks. So with `within`: `within this.猶予` is another length for each row; found once, every
@@ -5648,9 +5654,32 @@ public sealed partial class Workbook
         // rows times the rows: 4,000 rows were not done in 25 seconds. DESIGN.md §11.175.)
         CallExpr { IsAggregate: true, Name: not ("first" or "last") } inner =>
             (inner.Arg == null || OfItsRows(t, inner.Arg, ctx)) && (inner.Where == null || OfItsRows(t, inner.Where, ctx))
-            && inner.By.All(by => t.Lookup(by) != null) && (inner.Sort == null || t.Lookup(inner.Sort) != null) && inner.Args.All(a => OfItsRows(t, a, ctx)),
+            && inner.By.All(by => t.Lookup(by) != null) && (inner.Sort == null || t.Lookup(inner.Sort) != null) && inner.Args.All(a => OfItsRows(t, a, ctx))
+            || OfTheRowsNamed(t, inner, ctx),
+        CallExpr { IsAggregate: true } inner => OfTheRowsNamed(t, inner, ctx),
         _ => false,
     };
+
+    // Whether an aggregate in a condition on the rows of `t` names a table, and reads nothing but that table's own rows:
+    // `元 = first(失敗).元`, `数 > max(上限.数 where 種類 = "a")`. It comes to one value, the same on every row of `t` and
+    // whatever row asks. (No `by`: it reads the row of `t`. That a table it names may read, in turn, the cell being
+    // worked out is so of a column of `t` read by its name too, and is said by that cell. DESIGN.md §11.404.)
+    bool OfTheRowsNamed(TableData t, CallExpr inner, Ctx ctx)
+    {
+        if (inner.IsWindow || inner.By.Count > 0 || inner.Last != null) return false;
+        var on = ctx.Inner(t, 0);
+        bool row = AsksRow(inner, on);
+        if (row && inner.Arg == null) return false;
+        var named = row ? _tables[((NameSeg)((PathExpr)inner.Arg!).Segs[0]).Name] : CountedTable(inner, on);
+        bool whole = named != null;
+        named ??= QualifiedTable(inner, on);
+        return named != null && (whole || inner.Arg != null && OfItsRows(named, inner.Arg, on)) && (inner.Where == null || OfItsRows(named, inner.Where, on))
+            && (inner.Sort == null || named.Lookup(inner.Sort) != null) && inner.Args.All(SameForEveryRow);
+    }
+
+    // A column of the row a mark or a value of the book is, `印.時刻`, or a part of the value, `基準.date`: the same
+    // whatever row asks, as the name alone is.
+    bool OfAValue(PathExpr p) => p.Segs[0] is NameSeg { Name: not This } head && _values.Has(head.Name) && p.Segs.All(s => s is NameSeg);
 
     // What an aggregate reads once that is the same whatever row asks: written in it, or a value of the book (a name
     // alone there is no column: the row that asks is `this`).
@@ -5659,7 +5688,7 @@ public sealed partial class Workbook
         NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
         UnaryExpr u => SameForEveryRow(u.Operand),
         BinaryExpr b => SameForEveryRow(b.Left) && SameForEveryRow(b.Right),
-        PathExpr { Segs: [NameSeg { Name: not This } name] } => _values.Has(name.Name),
+        PathExpr p => OfAValue(p),
         _ => false,
     };
 
@@ -6767,6 +6796,10 @@ public sealed partial class Workbook
         public readonly Calc Memo = new("memo", "") { Done = true };   // what was read to add them up
         public readonly List<Value?> Sums = [];   // [k]: the sum of the first k rows that count; null: not told here
         public bool Filling;
+        // Added up while a column of times was being found, of what is so only meanwhile (t_foundMeanwhile): added up
+        // anew once it is found. Kept, the sums went on saying that the column added up "depends on itself", when they
+        // were asked for before it. Random edits, number 1459; DESIGN.md §11.404.
+        public bool Meanwhile;
         public Value? Wrong;                       // the first that failed: the sum of each place from it on
         public int Empties, FirstEmpty = -1, Count;
         public bool Spans = true, Percent = true, Overflowed, UnitLooked;
@@ -6784,18 +6817,23 @@ public sealed partial class Workbook
     {
         if (t_beside != null) Alone("adding up the rows before this one");
         CumsumRows? s;
-        if (among != null) s = among.Kept<CumsumRows>(call, group, 'c') ?? among.Keep(call, group, 'c', new CumsumRows());
+        bool Stands(CumsumRows? had) => had != null && (!had.Meanwhile || had.Filling || FindingTime);
+        if (among != null) s = among.Kept<CumsumRows>(call, group, 'c') is var kept && Stands(kept) ? kept! : among.Keep(call, group, 'c', new CumsumRows(), anew: kept != null);
         else lock (_cumsums)
-            if (!_cumsums.TryGetValue((call, source, group), out s)) _cumsums[(call, source, group)] = s = new CumsumRows();
+            if (!_cumsums.TryGetValue((call, source, group), out s) || !Stands(s)) _cumsums[(call, source, group)] = s = new CumsumRows();
         lock (s)
         {
             if (s.Sums.Count <= upTo && !s.Filling && !s.Overflowed)
             {
                 s.Filling = true;
+                int meanwhile = t_foundMeanwhile;
                 var before = Enter(s.Memo, null, -1);
                 try { AddUp(s, call, ctx, source, w, direct, upTo); }
                 finally { Leave(before); s.Filling = false; }
+                if (t_foundMeanwhile != meanwhile && FindingTime) s.Meanwhile = true;
             }
+            // (Of what is so only meanwhile, whoever asks again: its cell is not to be kept either.)
+            else if (s.Meanwhile && FindingTime) t_foundMeanwhile++;
             Recall(s.Memo);
             return upTo < s.Sums.Count ? s.Sums[upTo] : null;
         }
@@ -7370,29 +7408,49 @@ public sealed partial class Workbook
     // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 by 月).
     TableData? QualifiedTable(CallExpr call, Ctx ctx)
     {
-        TableData? Visit(Expr? e)
+        var here = new TablesHere(this, ctx, false);
+        return TableNamedIn(call.Arg, ref here) ?? TableNamedIn(call.Where, ref here);
+    }
+
+    // Which table a name in an aggregate says, where it stands: null, none, or a column of the row there (`path`: written
+    // with a column after it, `取引.金額`).
+    internal interface ITableNames { TableData? Table(string name, bool path); }
+
+    // (`noted`: of a formula looked at before it is worked out, where what is known of a column is told or not, see Named.)
+    struct TablesHere(Workbook wb, Ctx ctx, bool noted) : ITableNames
+    {
+        public bool Untold;
+
+        public TableData? Table(string name, bool path) =>
+            wb._tables.TryGetValue(name, out var t)
+            && !(noted ? ctx.Table != null && Valued(wb.Named(ctx.Table, name, ref Untold)) : IsColumnHere(name, ctx))
+            && !(path && wb.IsPartHere(name, ctx)) ? t : null;
+    }
+
+    // The table named in what an aggregate works on or in its condition. One reading for the calculation, for the names
+    // looked at before it and for the formula of Excel: written three times, what was put right in the first, §11.293,
+    // was wrong in the others, and `count(where 数 != sum(上限.数))` was refused as rows of 上限. DESIGN.md §11.404.
+    internal static TableData? TableNamedIn<T>(Expr? e, ref T names) where T : struct, ITableNames
+    {
+        switch (e)
         {
-            switch (e)
-            {
-                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && !IsColumnHere(head.Name, ctx) && !IsPartHere(head.Name, ctx):
-                    return t;
-                case UnaryExpr u: return Visit(u.Operand);
-                case MemberExpr m: return Visit(m.Of);
-                case BinaryExpr b: return Visit(b.Left) ?? Visit(b.Right);
-                // (Not what an aggregate within it names: that one goes over its own rows. `count(where 金額 >
-                // avg(取引.金額))` in a pivot counted every row of 取引 in each group, not the group's rows above the
-                // average of all: the table the inner one named was taken for the outer one's. DESIGN.md §11.293.)
-                // (A window is of the rows the aggregate counts, of the table its column is of: `max(runs(logs.時刻 gap
-                // 1s) where 失敗)`, `max(cumsum(logs.件数) where …)`. Its table was looked for outside it alone, and the
-                // aggregate had "no table here" unless the column was written again beside it. Soro-Lab r83, §11.337.)
-                case CallExpr { OfTable: { } of } when _tables.TryGetValue(of, out var placed) && !IsColumnHere(of, ctx): return placed;
-                case CallExpr c when c.IsWindow: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg);
-                case CallExpr c when c.IsAggregate || c.Where != null: return null;
-                case CallExpr c: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg) ?? Visit(c.Where);
-                default: return null;
-            }
+            case PathExpr { Segs: [NameSeg head, NameSeg, ..] }: return names.Table(head.Name, true);
+            case UnaryExpr u: return TableNamedIn(u.Operand, ref names);
+            case MemberExpr m: return TableNamedIn(m.Of, ref names);
+            case BinaryExpr b: return TableNamedIn(b.Left, ref names) ?? TableNamedIn(b.Right, ref names);
+            // (Not what an aggregate within it names: that one goes over its own rows. `count(where 金額 >
+            // avg(取引.金額))` in a pivot counted every row of 取引 in each group, not the group's rows above the
+            // average of all: the table the inner one named was taken for the outer one's. DESIGN.md §11.293.)
+            // (A window is of the rows the aggregate counts, of the table its column is of: `max(runs(logs.時刻 gap
+            // 1s) where 失敗)`, `max(cumsum(logs.件数) where …)`. Its table was looked for outside it alone, and the
+            // aggregate had "no table here" unless the column was written again beside it. Soro-Lab r83, §11.337.)
+            case CallExpr { OfTable: { } of } when names.Table(of, false) is { } placed: return placed;
+            case CallExpr c when !c.IsWindow && (c.IsAggregate || c.Where != null): return null;
+            case CallExpr c:
+                foreach (var a in c.Args) if (TableNamedIn(a, ref names) is { } inArgs) return inArgs;
+                return TableNamedIn(c.Arg, ref names);
+            default: return null;
         }
-        return Visit(call.Arg) ?? Visit(call.Where);
     }
 
     TableData? CountedTable(CallExpr call, Ctx ctx) =>

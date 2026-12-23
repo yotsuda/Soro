@@ -938,18 +938,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         return (text, of, column, partOfEmpty);
     }
 
-    // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 by 月).
-    TableData? Qualified(Expr? e, Scope s)
+    // The table an aggregate names with one of its columns, as the book reads it: 取引 in sum(取引.金額 by 月).
+    TableData? Qualified(CallExpr c, Scope s)
     {
-        switch (e)
-        {
-            case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when wb.FindTable(head.Name) is { } t && !InScope(head.Name, s): return t;
-            case UnaryExpr u: return Qualified(u.Operand, s);
-            case MemberExpr m: return Qualified(m.Of, s);
-            case BinaryExpr b: return Qualified(b.Left, s) ?? Qualified(b.Right, s);
-            case CallExpr c: return c.Args.Select(a => Qualified(a, s)).FirstOrDefault(t => t != null) ?? Qualified(c.Arg, s) ?? Qualified(c.Where, s);
-            default: return null;
-        }
+        var here = new NamedInScope(wb, s);
+        return Workbook.TableNamedIn(c.Arg, ref here) ?? Workbook.TableNamedIn(c.Where, ref here);
+    }
+
+    readonly struct NamedInScope(Workbook wb, Scope s) : Workbook.ITableNames
+    {
+        public TableData? Table(string name, bool path) => wb.FindTable(name) is { } t && !InScope(name, s) ? t : null;
     }
 
     // (Of the row the formula stands on alone: a column of a row asking around it is `this.`, not its name.)
@@ -1037,7 +1035,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (`count(TABLE where …)`: the rows of that table.)
         var counted = c is { Name: "count", Arg: PathExpr { Segs: [NameSeg whole] } } && wb.FindTable(whole.Name) is { } named && !InScope(whole.Name, s) ? named : null;
         if (counted != null) c = c with { Arg = null };
-        var source = counted ?? Qualified(c.Arg, s) ?? Qualified(c.Where, s);
+        var source = counted ?? Qualified(c, s);
         if (source == null && s.Table is { Decl.IsPivot: true, Source: { } behind } pivot)
         {
             if (s.Array) throw No("an aggregate over the rows behind a pivot's row, asked for all rows at once");

@@ -111,7 +111,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `コード = 0x80070005` |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `コード = 0x80070005`, `コード in (0x80070005, 0x80070002)` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
@@ -267,6 +267,7 @@ table 全体 from designer, agent, auth, 実行
 | the n-th, "5 回目で回復" | `{{ count(試行 before 回復 by 元 of 回復) + 1 }} 回目` (`回復` a mark; the attempts of its file). Where the lines number themselves, that number and no count: `find 内容 "attempt #{試行:int}"`, `{{ 回復.試行 }} 回目` (`+ 1` where they begin at 0) |
 | that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s by 元))` (before it, `before this within 1s`): by time, not by the row next to it (`prev(内容 by 元) has …`: a log writes some lines out of their order, and others between) |
 | the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | a subset of them, `subset 警告以上 where 重さ >= "Warn"`, `subset 残り where 警告以上 and not (BITS検査 or 拒否 or DL失敗)`, then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
+| the errors known already, each with what it means (a list that grows, of a product read case after case) | rows, not conditions: `table 既知 from "known.csv"` (発信, コード, 語, 意味; a cell left empty: any), `col 意味 = first(既知 where 発信 = this.発信 and (コード is empty or コード = this.コード) and (語 is empty or this.内容 has 語)).意味` under the log, `subset 未知 where 重さ >= "Warn" and 意味 is empty`; how many of each, a pivot `rows 意味`. One more is a row (`soro_editRows`); in the common book, every case has it |
 | how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |
 | of every row but the first, with the row before it | `all(更新先 after first(更新先), 元版 = prev(先版))` (not `where prev(先版) is not empty`, which reads as rows that left 先版 empty) |
 
@@ -315,7 +316,7 @@ table 全体 from designer, agent, auth, 実行
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300 (or the tool's `width`).
 - **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
   table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
-  `find 内容 "result hr={結果:hex}"`, a text; as a number, `結果 > 0x0`). In a formula, the value,
+  `find 内容 "result hr={結果:hex}"`, a text; as a number, `結果 > 0x0`; a `?` in it is the letter, `"Client/{版}?"`: only `[{x}]?` may be missing). In a formula, the value,
   `{}` and no name: `find(内容, "result hr={:hex}")`; two parts of one text are the line with a name each
   (`find 内容 "/Win/Patch/{元版}/{先版}/"`), not `find(…)` twice with `{_}`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:
@@ -603,7 +604,7 @@ table 全体 from "C:/Logs/**/*.log"
    before it; where it fails, for how many rows and where the first is), `{{ check not any(agent
    where 内容 has "Shutdown" after 最後の心拍) }}`. With `show` at its end it is the number and the
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
-   (`show "（失敗のまま {} 件）"`: the number at the `{}`; `show` alone: `0 ✓`. A ✓ alone is no sentence, and the 0 is not typed beside it).
+    (`show "（失敗のまま {} 件）"`: the number at the `{}`, where `0 行が残る ✓` would read wrong; `show` alone: `0 ✓`. The 0 is not typed beside it).
    Where the sentence itself says "none" (「1 行もない」, "not one"), leave `show` out: `…には 1 行もない
    {{ check count(…) = 0 }}。` → `…には 1 行もない ✓。` (the full stop last), and ✗ with the number where it comes not to hold
    (`✓?`: it holds, and a finding says it may say less than the sentence, SR282; `–`: it holds
@@ -635,7 +636,7 @@ table 全体 from "C:/Logs/**/*.log"
    check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != 0x0) = 0
    ```
    and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
-   it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name is
+   it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓`. The name is
    what the page says; the label, what a reader is shown in its place: where the name says it all,
    leave the label out, `check 残り無し count(残り) = 0`.
    A quote is a question, with all a question takes: rows that say one thing many times over are

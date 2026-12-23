@@ -90,7 +90,7 @@ public class HundredFifthTimeTests
 
     [Theory]
     [InlineData("show \"件\"", "0 件 ✓")]
-    [InlineData("show \"（残り {} 件）\"", "（残り 0 件） ✓")]
+    [InlineData("show \"（残り {} 件）\"", "（残り 0 件）✓")]
     [InlineData("show", "0 ✓")]
     public void The_number_of_a_claim_goes_where_the_braces_are(string show, string said)
     {

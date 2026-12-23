@@ -1078,8 +1078,9 @@ public class RandomEditTests
                         : $"value {Name("v")} = {1 + rng.Next(9)}",
                     29 => $"table {Name("t")} from {t.Name}\n  full join {u.Name} on {c} = {d}",
                     32 => $"mask secrets\n\npivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
+                    // (And conditions the same whatever row asks, by a mark's column, another table's row and a part of a time. DESIGN.md §11.404.)
                     33 => Name("m") is var named
-                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = count({t.Name} by {c2} of {named})\nvalue {Name("v")} = max({t.Name}.{c} by ({c2}, {c}) of last({t.Name} where {c2} is not empty))\nvalue {Name("v")} = {named}.{c2}"
+                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = count({t.Name} by {c2} of {named})\nvalue {Name("v")} = max({t.Name}.{c} by ({c2}, {c}) of last({t.Name} where {c2} is not empty))\nvalue {Name("v")} = {named}.{c2}\n\ntable {Name("t")} from {t.Name}\n  col 同じ = first({t.Name} where {c} = {named}.{c} and {c2} != first({u.Name} where {d} is not empty).{d}).{c2}\n  col 数 = count(where {c2} != max({u.Name}.{d}) and {c} is not empty)\n  col 日 = count({t.Name} where {Day(t)}.date = max({t.Name}.{Day(t)}).date)"
                         : "",
                     // (The slots none is in, a row each.)
                     28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",

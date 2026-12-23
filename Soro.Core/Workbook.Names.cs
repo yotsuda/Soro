@@ -405,25 +405,13 @@ public sealed partial class Workbook
         _ => null,
     };
 
-    // The table an aggregate names with one of its columns, as QualifiedTable finds it.
+    // The table an aggregate names with one of its columns, as QualifiedTable finds it (by the same reading: see TableNamedIn).
     TableData? QualifiedHere(CallExpr call, Ctx s, ref bool untold)
     {
-        TableData? Visit(Expr? e, ref bool untold)
-        {
-            switch (e)
-            {
-                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && (s.Table == null || !Valued(Named(s.Table, head.Name, ref untold))) && !IsPartHere(head.Name, s):
-                    return t;
-                case UnaryExpr u: return Visit(u.Operand, ref untold);
-                case MemberExpr m: return Visit(m.Of, ref untold);
-                case BinaryExpr b: return Visit(b.Left, ref untold) ?? Visit(b.Right, ref untold);
-                case CallExpr c:
-                    foreach (var a in c.Args) if (Visit(a, ref untold) is { } inArgs) return inArgs;
-                    return Visit(c.Arg, ref untold) ?? Visit(c.Where, ref untold);
-                default: return null;
-            }
-        }
-        return Visit(call.Arg, ref untold) ?? Visit(call.Where, ref untold);
+        var here = new TablesHere(this, s, true);
+        var named = TableNamedIn(call.Arg, ref here) ?? TableNamedIn(call.Where, ref here);
+        untold |= here.Untold;
+        return named;
     }
 
     // The functions whose arguments are each worked out where the function stands, whatever they come to.

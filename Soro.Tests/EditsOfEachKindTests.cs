@@ -1084,6 +1084,20 @@ public class EditsOfEachKindTests
             .Book("2026-12-31", "2026-12-91")
             .Book("  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n", "  col f_1 = count(工程.余裕 where 余裕 > this.名前)\n  col f_2 = cumsum(日付)\n");
 
+    // (A window over a column whose formula looks for the times of its table, which has none: the cells looked at to find
+    // them were the window's too. Random edits, number 1459; DESIGN.md §11.404.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_window_over_a_column_that_looks_for_the_times_of_a_table_of_none(string how) =>
+        new Edited(how, """
+            table t from app.csv as app, db.csv as db
+              col what
+              col file = file()
+              col f_1 = count(t where what is not empty during this.what to this.file)
+              col f_2 = cumsum(f_1)
+            """, ("app.csv", "what\none\ntwo\n"), ("db.csv", "what\nthree\nfour\n"))
+            .Book("  col f_2 = cumsum(f_1)", "  col f_2 = cumsum(f_1)\n\npivot p from t\n  rows f_2\n  across f_1\n  cell count()\n  col n = count()\n  total cell, n");
+
+
     // (A cell of the file that is no number, left out: the column took its cells from the version before, where it was
     // read, and its error was said still. Random edits, number 1150; DESIGN.md §11.374.)
     [Theory, MemberData(nameof(Hows))]

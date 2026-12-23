@@ -21,6 +21,14 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A row found by a condition that is the same whatever row asks is found once** (DESIGN §11.404): `元 =
+  first(logs where 時刻.date = 2026-12-22).元`, a condition with a column of a mark, of another table's row or of what
+  another table adds up to. A question of 16,541 lines took 32 seconds and takes 1.2, most of it reading them.
+- `[books]` `count(where 量 != sum(上限.数))`, an aggregate of another table in the condition of one that names none, is of
+  the rows of its own table, in Excel too: it was refused as a name `上限` has not. And a `cumsum` of a column that looks
+  for the times of a table without any no longer says "depends on itself" by the order its cells are asked for (DESIGN §11.404).
+- `[books]` The sign of a claim stands right after a full-width bracket, `（残り 0 件）✓`; the guide to logs has the errors
+  known already as the rows of a table, each with what it means, that every case reads (DESIGN §11.404).
 - `[books]` `check only(X) = min(X)` (or `max`, `first`, `last` of the same) is told as a claim of nothing, SR275, with
   `countDistinct(X) = 1` to write for it; and a subset that takes out several kinds by name and one more by a bare
   condition, `not (A or B) and コード != 0x…`, is told that one has no name, SR315 (DESIGN §11.403).

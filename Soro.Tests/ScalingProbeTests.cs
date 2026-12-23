@@ -69,6 +69,13 @@ public class ScalingProbeTests
         ("next where", "  col a = next(at where kind = \"a\")\n  col b = prev(price where qty > 4)\n", ""),
         ("next where by who", "  col a = next(at where kind = \"a\" by who)\n", ""),
         ("next minus own", "  col a = next(at) - at\n  col b = at - prev(at by who)\n", ""),
+        // (A condition the same whatever row asks: found once, not once a row. A part of a column, a column of a mark, of
+        // the row a column names, and what is found or added up of another table. Soro-Lab r110, DESIGN.md §11.404.)
+        ("same for every row: a part of a column", "  col a = count(where id = first(t where at.date = 2027-01-01 and qty = 3).id)\n  col b = count(where price > avg(price where at.date = 2027-01-01))\n", ""),
+        ("same for every row: a column of a mark", "  col a = first(t where price = one.price and at > one.at).id\n  col b = count(where at > one.at and qty != one.qty)\n  col c = count(where kind = \"b\" after one.at)\n", "value one = first(t where kind = \"b\")\n"),
+        ("same for every row: a column of the row a column names", "  col kind : kinds\n  col a = first(t where kind.weight = 3 and qty = 4).id\n  col b = count(where kind.weight > 3)\n", ""),
+        ("same for every row: a row found in a condition", "  col a = first(t where kind != first(kinds where weight = 1).kind and price != first(t where qty = 5).price).id\n  col b = count(where qty != first(kinds where weight = 3).weight)\n", ""),
+        ("same for every row: another table added up in a condition", "  col a = last(t where qty != max(kinds.weight) and price != count(kinds)).id\n  col b = count(where qty != sum(kinds.weight where label has \"r\") and price != 3)\n", ""),
         ("whole column aggregates", "  col a = price / sum(price)\n  col b = avg(price)\n  col c = median(price)\n  col d = max(at)\n", ""),
         ("countDistinct percentile", "  col a = countDistinct(who)\n  col b = percentile(price, 95%)\n", ""),
         ("aggregates by kind", "  col a = sum(price by kind)\n  col b = avg(price by kind)\n  col c = median(price by kind)\n", ""),

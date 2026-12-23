@@ -2789,6 +2789,11 @@ public sealed partial class Workbook
     /// <summary>The sign of a claim that holds and may say less than its sentence (SR282): it holds, and that is not all a ✓ would say.</summary>
     internal const string Doubted = "✓?";
 
+    // What a claim came to, then its sign. (No space after a full-width mark that closes, `（残り 0 行）✓`: the mark holds
+    // its own. Soro-Lab r110, DESIGN.md §11.404.)
+    static string Signed(string said, string sign) => said.Length > 0 && "）」』】〕》〉］｝。、".Contains(said[^1]) ? said + sign : $"{said} {sign}";
+
+
     // (`NoLog`: of a claim that holds of tables whose files this folder has none of, which: Workbook.OfNoLog.)
     sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null, string? Weak = null, string? NoLog = null);
 
@@ -2977,14 +2982,14 @@ public sealed partial class Workbook
                 var labels = byName.Select(c => c.Decl.Shown).Distinct().ToList();
                 if (labels is not [{ Length: > 0 } label]) return Failed($"the checks named '{claimed}' have {labels.Count} labels: which one is said is not known");
                 string labelSaid = code ? label : AsWritten(label);
-                return $"{labelSaid} {(holds ? held : "✗" + fell)}";
+                return Signed(labelSaid, holds ? held : "✗" + fell);
             }
             // (`show "失敗のまま {} 件"`: the number where `{}` stands, as `find` has it for what it reads. After it alone,
             // `0 件が失敗のまま ✓`, no sentence with the number within its words could be said. Soro-Lab r105, DESIGN.md §11.397.)
             string beside = unit is not { Length: > 0 } ? shownValue ?? ""
                 : unit.Contains("{}", StringComparison.Ordinal) ? string.Join(shownValue, unit.Split("{}").Select(part => part.Length == 0 ? "" : Plain(part)))
                 : $"{shownValue} {Plain(unit)}";
-            return shownValue != null ? $"{beside} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;
+            return shownValue != null ? Signed(beside, holds ? held : "✗") : holds ? held : "✗" + fell;
         }
         // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it
         // is read, the numbers it draws, as a chart is read anywhere (no more of them than of a table quoted), under
