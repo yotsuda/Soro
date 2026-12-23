@@ -55,7 +55,7 @@ public class CompletionGrammarTests
     // The words of a formula: right after a value only the grammar's, where a name stands those beside the names.
     [Theory]
     [InlineData("price ", "and or not in is has starts ends line after before during at")]
-    [InlineData("count(items ", "where by sort last and or not in is has starts ends line after before during at around")]
+    [InlineData("count(items ", "where by show sort last and or not in is has starts ends line after before during at around")]
     [InlineData("count(items where kind is ", "not empty")]
     [InlineData("count(items where kind is not ", "empty")]
     [InlineData("count(items where kind has ", "word")]

@@ -56,13 +56,13 @@ public class NinetyFifthTimeTests
     public void A_count_typed_of_each_group_is_told_to_only()
     {
         string Said(string sentence) => new Workbook(Read + "page 所見\n  " + sentence + "\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message;
-        Assert.Contains("{{ only(回数.回) }}", Said("取得がそれぞれ 2 回失敗した。"));
-        Assert.Contains("{{ only(回数.回) }}", Said("各ファイル 2 回失敗した。"));
-        Assert.Contains("{{ only(回数.回) }}", Said("取得が 2 回ずつ失敗した。"));
+        Assert.Contains("{{ only(TABLE show count() where … by 元) }}", Said("取得がそれぞれ 2 回失敗した。"));
+        Assert.Contains("{{ only(TABLE show count() where … by 元) }}", Said("各ファイル 2 回失敗した。"));
+        Assert.Contains("{{ only(TABLE show count() where … by 元) }}", Said("取得が 2 回ずつ失敗した。"));
         Assert.DoesNotContain("only(", Said("取得が 2 回失敗した。"));
-        // (As it tells: a pivot by the files and `only` of its count; a file of another count would be said, SR307.)
-        var wb = new Workbook(Read + "pivot 回数 from logs\n  where 重さ = \"Warn\"\n  rows 元\n  col 回 = count()\n", Folder());
-        Assert.Equal("2", wb.Embed("{{ only(回数.回) }}").Trim());
+        // (As it tells; a file of another count would be said, SR307.)
+        const string Each = "{{ only(logs show count() where 重さ = \"Warn\" by 元) }}";
+        Assert.Equal("2", new Workbook(Read + "page 所見\n  " + Each + "\n", Folder()).Embed(Each).Trim());
     }
 
     // r95: `{{ check 名前 label }}` read as one name, `名前 label`. What stands beside the sign is said by `show`: `show`,

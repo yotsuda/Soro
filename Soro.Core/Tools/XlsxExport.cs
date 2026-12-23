@@ -48,11 +48,11 @@ public static partial class XlsxExport
         // (The columns written as values, each with why: said together at the end, a note to a reason. DESIGN.md §11.378.)
         var asValues = new List<(TableData Table, string Column, string Why)>();
         var names = new Names();
-        var tableNames = wb.Tables.ToDictionary(t => t, t => names.Defined(t.Name));
+        var tableNames = wb.EveryTable.ToDictionary(t => t, t => names.Defined(t.Name));
         var valueNames = wb.Decl.Values.Select(v => v.Name).Distinct().ToDictionary(n => n, n => names.Defined(n));
         // The name of each column in its table of the workbook: its own, but where another of the table has it in other
         // capitals (t2 and T2), which Excel takes for one and so does not open the file: then `T2 (2)`.
-        var columnNames = wb.Tables.ToDictionary(t => t, t =>
+        var columnNames = wb.EveryTable.ToDictionary(t => t, t =>
         {
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var named = new Dictionary<string, string>();
@@ -85,7 +85,7 @@ public static partial class XlsxExport
 
         // ---- a sheet for each table ----
 
-        foreach (var t in wb.Tables)
+        foreach (var t in wb.EveryTable)
         {
             if (t.Columns.Count == 0) { notes.Add($"'{t.Name}' has no columns (its file was not read): it is left out."); continue; }
             var sheetName = names.Sheet(t.Name);

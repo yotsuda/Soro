@@ -45,7 +45,13 @@ public sealed partial class Workbook
                 return $"%{name}%" + slashed[root.Length..];
         return slashed;
     }
+    /// <summary>The tables of the book, in the order it writes them.</summary>
     public List<TableData> Tables { get; } = [];
+    // Those, and after them the tables made of the questions of groups its formulas ask (GroupsAsked): what is made and
+    // calculated. A question's table is in no list of the book's: FindTable finds it, by the question.
+    readonly List<TableData> _everyTable = [];
+    /// <summary>The tables of the book and those of the questions within its formulas (the workbook of Excel has a sheet for each: its formulas read them).</summary>
+    internal IReadOnlyList<TableData> EveryTable => _everyTable;
     public List<CheckResult> Checks { get; } = [];
 
     /// <summary>The line (from 1) where a statement of the book stands; 0: it is in none.</summary>
@@ -80,7 +86,7 @@ public sealed partial class Workbook
                 // Random edits, number 818; DESIGN.md §11.369.)
                 var said = _said.Where(s => !FollowsUnread(s.Said)).ToList();
                 var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(s.Said.Message) }, s.At, s.Inner)
-                    : QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 ? s.At?.Text : null)).ToList();
+                    : QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found. Those of a book used all stand at
                 // its `use` line: in the order of the lines they are of there, which is not when each was found. The
                 // keys of a table were looked at earlier in a version made from the one before, to see whether what
@@ -654,14 +660,15 @@ public sealed partial class Workbook
         foreach (var v in Decl.Values)
             if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("SR202", $"value '{v.Name}' is defined twice{AlsoAt(_values.GetValueOrDefault(v.Name)?.Decl.At, v.At)}", v.At);
 
-        foreach (var d in Decl.Tables)
+        foreach (var d in Decl.Tables.Concat(Decl.TablesAsked))
         {
             if (_tables.ContainsKey(d.Name)) { Error("SR202", $"table '{d.Name}' is defined twice{AlsoAt(_tables.GetValueOrDefault(d.Name)?.Decl.At, d.At)}", d.At); continue; }
             if (_values.ContainsKey(d.Name)) Error("SR203", $"'{d.Name}' names both a value and a table; rename one", d.At);
             var t = new TableData(d);
             Keyed(t, d.Name);
             _tables[d.Name] = t;
-            Tables.Add(t);
+            _everyTable.Add(t);
+            if (!d.Asked) Tables.Add(t);
         }
 
         // A fit is read by its name, as a value and a table are: its name is its own.
@@ -703,6 +710,7 @@ public sealed partial class Workbook
             Keyed(named, read.Name + "/in time");
             _tables[read.Name] = named;
             Tables[Tables.IndexOf(read)] = named;
+            _everyTable[_everyTable.IndexOf(read)] = named;
             _loaded[named] = read;
         }
 
@@ -713,11 +721,11 @@ public sealed partial class Workbook
         while (true)
         {
             bool progress = false;
-            foreach (var t in Tables.Where(t => !t.Built)) progress |= Make(t, waits: true);
-            if (!progress && !Tables.Where(t => !t.Built).Any(t => Make(t, waits: false))) break;
+            foreach (var t in _everyTable.Where(t => !t.Built)) progress |= Make(t, waits: true);
+            if (!progress && !_everyTable.Where(t => !t.Built).Any(t => Make(t, waits: false))) break;
         }
 
-        foreach (var t in Tables.Where(t => !t.Built))
+        foreach (var t in _everyTable.Where(t => !t.Built))
         {
             Error("SR215", t.Decl.Parts.Count > 0 ? $"table '{t.Name}' is made from a table that is made from '{t.Name}'"
                 : $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.At, t.Name);
@@ -731,7 +739,7 @@ public sealed partial class Workbook
 
         // `show A, B`: which columns a table shows, and in what order; `hide A, B`: columns it does not show.
         // A name, or a pattern (* stands for any letters). In a pivot, `cell` stands for the columns its `across` makes.
-        foreach (var t in Tables.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count + t.Decl.ForPivots.Count > 0 && t.Columns.Count > 0))
+        foreach (var t in _everyTable.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count + t.Decl.ForPivots.Count > 0 && t.Columns.Count > 0))
         {
             // The columns a name or a pattern stands for; none is a mistake, said with the columns there are.
             List<Column> Meant(string name, string what, Statement? line)

@@ -21,6 +21,16 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **What fails in a table that reads a file and has `where`, `sort` or `top` under it is said** (DESIGN §11.399): a
+  column of it that came to `#SR…`, on every row even, was in no list of errors, and `soro check` ended with 0. So were
+  the keys of a pivot made from such a table, and of files put in the order of time.
+- `[books]` **An aggregate goes over the groups of a question** (DESIGN §11.399): `only(失敗 show count() by 元)`, "4 times each";
+  `max(失敗 show count() by 元)`; `count(失敗 show n = count() by 元 having n > 2)`; `all(…, n = 4)`, `largest(…, n)`: written as
+  the question is asked, with no pivot made for one sentence.
+- `[mcp]` `[cli]` Formulas and, last, a question of a table are asked together: `count(失敗), max(失敗.時刻), 全体 show 時刻 where …`
+  (DESIGN §11.399). What a question shows of a group may ask as the group's row, `first(全体 where 成功 after max(時刻) by 元)`.
+- `[mcp]` `[cli]` A silence (a row of a `pair` by `gap`) no longer than twice what its writer is silent as a rule is said to be
+  its rhythm, where a mark, a question or a page names it (DESIGN §11.399).
 - `[books]` **A code in hex is compared as a number, never in quotes** (DESIGN §11.398): `hr = "0x00000000"` is refused, with
   `hr = 0x00000000` to write; so in `!=`, `<`, `in (…)`. In quotes it was
   right only where the log writes the very same digits, and of no row or of every row where it does not (`"0x0"`,

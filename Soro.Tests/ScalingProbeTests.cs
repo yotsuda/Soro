@@ -171,6 +171,7 @@ public class ScalingProbeTests
         ("what is held against a column is of another sort than its cells", "  col a = sum(qty where qty >= this.at and price = this.kind)\n  col b = count(where price = this.msg and kind = this.kind)\n  col c = first(t where qty > this.who and msg has \"nothing\").id\n", ""),
         ("a time that is none", "  col a = count(where kind = this.kind after this.msg)\n  col b = first(t where kind = \"b\" during this.at).id\n  col c = count(where who = this.who before this.at within this.msg)\n", ""),
         ("value over the table","","value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
+        ("the groups of a question within an aggregate, on every row", "  col a = max(t show count() by gid)\n  col b = count(t show n = count(), p = max(price) by gid, kind having n > 2)\n  col c = largest(t show n = count() by who, n).who\n", "value v = only(t show count() by k = id)\n"),
     ];
 
     static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3"];

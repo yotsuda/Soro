@@ -52,7 +52,7 @@ public sealed class ExprParser
 
     /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
     public static readonly string[] Words =
-        ["where", "by", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
+        ["where", "by", "show", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
          "of", "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class ExprParser
             if (!parser.IsWord("around")) throw parser.Here("write: around MOMENTS within 30s");
             var around = parser.InTime(null);
             if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
-            return new Formula(around, text);
+            return new Formula(around, text) { Groups = parser._groups };
         }
         catch (OverflowException) { throw new SyntaxException(Lexer.TooLarge) { Formula = text }; }
         catch (SyntaxException e) when (e.Formula == null) { throw new SyntaxException(e.Message, e.Inner) { Formula = text, From = e.From, To = e.To }; }
@@ -175,7 +175,7 @@ public sealed class ExprParser
                 // Here it is where it cannot stand. It was "unexpected 'around'".)
                 if (parser.IsWord("around") && read != null && !around) throw parser.Here("`around MOMENTS within 30s` ends the `where` of a table, a pivot or a subset (`subset NAME where … around …`) and the conditions of an aggregate (count(TABLE where … around ROW within 30s)); in a question, a clause beside the `where`");
                 if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
-                return new Formula(root, text);
+                return new Formula(root, text) { Groups = parser._groups };
             }
             catch (OverflowException) { throw new SyntaxException(Lexer.TooLarge); }
         }
@@ -798,6 +798,7 @@ public sealed class ExprParser
                     ? $"within {name.Text}(…), what is said of the rows is written after them: {name.Text}({table.Text} where {said}), or of a column, {name.Text}({table.Text}.COLUMN where {said})"
                     : $"within {name.Text}(…), what is said of the rows is written after the column: {name.Text}({table.Text}.{string.Join('.', columns)} where {said})", start, end0);
             }
+            else if (Cur.Kind == Tok.Name && At(1, "show")) arg = Groups(name.Text);
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, after the column and all that is said of its rows, as the condition
             // of `all` and the column of `largest` are: what an aggregate goes over and its clauses come first, then a
@@ -849,6 +850,10 @@ public sealed class ExprParser
                 // (A comma after the keys goes on with another key, but for the comma before what `all`, `largest` and
                 // `percentile` take last: there the name after it is not followed by a comma or the end of the keys.)
                 while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(KeyedBy(name.Text)); }
+                // (`only(count(失敗 by 名 = match(…)))`: a key made there and named, as a question and a pivot name theirs. This
+                // `by` makes no groups; what does is said, with the table and the key as written.)
+                if (IsSym("=") && arg is PathExpr { Segs: [NameSeg groupsOf] })
+                    throw Here($"`by` within {name.Text}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them within the aggregate, only({groupsOf.Name} show {(name.Text == "count" ? "count()" : $"{name.Text}(COLUMN)")} by {_text[_tokens[keysAt + 1].Start.._tokens[_pos - 1].End]} = …)");
                 if (IsWord("of"))
                 {
                     where = AlikeRow(name.Text, by, keysAt, where);
@@ -941,6 +946,38 @@ public sealed class ExprParser
             while (IsSym(",")) { _pos++; args.Add(Coalesce()); }
         }
         return Called(name, args, arg, where, by, sort, some, every, turnedAround, aggregate);
+    }
+
+    readonly List<GroupsAsked> _groups = [];
+
+    // `max(T show count() where … by K)`, where the parser stands at the T of `T show`: the aggregate goes over what a
+    // question of groups comes to, written as the question is asked alone. What it gathers is the one thing shown of each
+    // group; `count`, `any`, `all`, `first`, `largest` go over the groups. The `by` is the question's (a `show` before it),
+    // where an aggregate's own `by` is of the row that asks: `count(T by K)` was asked for as this many times over (Soro-Lab
+    // r96, r107), and refused, as the word would mean two things in one place. What `all`, `largest`, `smallest` and
+    // `percentile` take last stands after the last comma, as ever. DESIGN.md §11.399.
+    Expr Groups(string call)
+    {
+        int start = _pos, depth = 0, close = -1, comma = -1;
+        for (int i = _pos; i < _tokens.Count && close < 0; i++)
+        {
+            if (_tokens[i] is not { Kind: Tok.Sym, Text: var sign }) continue;
+            if (sign is "(" or "[") depth++;
+            else if (depth == 0 && sign == ")") close = i;
+            else if (sign is ")" or "]") depth--;
+            else if (depth == 0 && sign == ",") comma = i;
+        }
+        if (close < 0) throw SyntaxException.At($"expected ')' of {call}(… but found the end of the line", Math.Max(0, _text.Length - 1), _text.Length);
+        int end = call is "all" or "largest" or "smallest" or "percentile" && comma > 0 ? comma : close;
+        var (from, to) = (_tokens[start].Start, _tokens[end - 1].End);
+        if (call is "cumsum" or "prev" or "next" or "rank")
+            throw SyntaxException.At($"{call}(…) goes along the rows from the row that asks, and groups have none: a pivot, and `col NAME = {call}(…)` under it", from, to);
+        GroupsAsked asked;
+        try { asked = Workbook.GroupsWithin(call, _text[from..to]); }
+        catch (SyntaxException e) { throw SyntaxException.At(e.Message, from, to); }
+        _groups.Add(asked);
+        _pos = end;
+        return new PathExpr(Workbook.TakesRows(call) ? [new NameSeg(asked.Text)] : [new NameSeg(asked.Text), new NameSeg(asked.Columns[0].Name)], from, to);
     }
 
     // Whether the parser stands at a word that says more of the rows an aggregate goes over.

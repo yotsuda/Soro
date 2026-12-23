@@ -36,7 +36,7 @@ public sealed partial class Workbook
             if (ReadFit(slot).Fit is { } fit) Fits.Add(fit);
 
         var told = Progress.Value;
-        foreach (var t in Tables)
+        foreach (var t in _everyTable)
         {
             if (t.Keys.Count > 0) FindRow(t, "");
             // (Of a large table, each column is told as it is calculated: a log of a million rows takes a while.)
@@ -49,12 +49,12 @@ public sealed partial class Workbook
         }
         // The tables the book makes of its own (between a table and those it joins, the rows a pivot's `where` keeps): their
         // cells too, so that each of their units is whole, for the next version to take.
-        foreach (var t in _keyed.Values.Where(t => !Tables.Contains(t)))
+        foreach (var t in _keyed.Values.Where(t => !_everyTable.Contains(t)))
             foreach (var c in t.Columns.Where(c => !IsAside(t, c))) AllCells(t, c);
         foreach (var t in _keyed.Values)
             foreach (var c in t.Columns) Finish(t, c);
 
-        foreach (var t in Tables) Failed(t);
+        foreach (var t in _everyTable) Failed(t);
         foreach (var t in Tables) NamesOfNoRows(t);
         foreach (var t in Tables) OddLevels(t);
         ZonesApart();
@@ -256,6 +256,37 @@ public sealed partial class Workbook
                     Error(code.Key, $"{cells.Values.FailedAt(first)!.Message} [{rows}]", t.Decl.At, t.Name, c.Name);
                 }
             }
+        // (A table that reads a file and chooses or orders its rows, `where`, `sort`, `top`, or files put in the order of
+        // time: what it calculates is calculated in the table under it that reads them, which has no name, and its own
+        // columns are those of that one. What failed there was said nowhere, a column all #SR201 under a `sort` with "0
+        // errors" beside it: of the rows this table has. Found while Soro-Lab r107 was looked into, DESIGN.md §11.399.)
+        if (t.Reads != null)
+            foreach (var c in t.Columns)
+            {
+                if (c.Decl is { OfEndRow: true } || !FailedUnder(c)) continue;
+                var failing = new List<int>();
+                for (int r = 0; r < t.RowCount; r++) if (GetCell(t, r, c) is ErrorValue) failing.Add(r);
+                foreach (var code in failing.GroupBy(r => ((ErrorValue)GetCell(t, r, c)).Code))
+                {
+                    int first = code.First(), count = code.Count();
+                    var label = LabelShown(t, first);
+                    var rows = count == 1 ? $"row {Quote(label)}" : $"{count} rows, first {Quote(label)}";
+                    Error(code.Key, $"{MaskedIn(((ErrorValue)GetCell(t, first, c)).Message, t, first, c)} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
+                }
+                if (Written(c))
+                    foreach (int r in failing.Take(MaxDataErrors - DataErrors.Count)) DataErrors.Add((t, r, c, (ErrorValue)GetCell(t, r, c)));
+            }
+        static bool Written(Column c)
+        {
+            for (var of = c; of != null; of = of.LinkedTo) if (of.Raw is FieldColumn) return true;
+            return false;
+        }
+        static bool FailedUnder(Column c)
+        {
+            for (var of = c.LinkedTo; of != null; of = of.LinkedTo)
+                if (of.Calc?.Made is Cells { Failed.Length: > 0 }) return true;
+            return false;
+        }
         foreach (var c in t.Columns)
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;

@@ -490,7 +490,7 @@ public sealed partial class Workbook
         FactKey.Columns => _keyed.TryGetValue(fact.Of, out var t) && ColumnsSaid(t) == fact.Said,
         FactKey.Shown => _keyed.TryGetValue(fact.Of, out var t) && ShownSaid(t) == fact.Said,
         FactKey.Keys => _keyed.TryGetValue(fact.Of, out var t) && KeysSaid(t) == fact.Said,
-        FactKey.Tables => string.Join('\u001f', _tables.Keys) == fact.Said,
+        FactKey.Tables => string.Join('\u001f', NamedTables) == fact.Said,
         FactKey.Values => string.Join('\u001f', _values.Keys) == fact.Said,
         FactKey.Calendar => CalendarSaid() == fact.Said,
         FactKey.Times => _keyed.TryGetValue(fact.Of, out var t) && TimesSaid(t) == fact.Said,
@@ -767,7 +767,7 @@ public sealed partial class Workbook
     // they are is noted by what lists them, so that a table that comes to be made later (a `where` written under it) makes
     // it again. Random edits, runs 98 and 102.
     static bool IsMadeFirst(TableData t) => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && !Chooses(t);
-    string MadeFirstSaid() => string.Join('\u001f', _tables.Values.Where(IsMadeFirst).Select(t => t.Name));
+    string MadeFirstSaid() => string.Join('\u001f', _tables.Values.Where(t => !t.Decl.Asked && IsMadeFirst(t)).Select(t => t.Name));
 
     string InOthers(TableData? here, string name)
     {
@@ -780,18 +780,21 @@ public sealed partial class Workbook
             // of the others were made when a cell said it hung on the order the cells were worked out in, and a book
             // changed said "of '商品表'" where the same book opened anew said "of '商品表', '商品別'". Random edits, run 96.
             // The column of a table made from another is that one's, which is among these.)
-            if (other == here || !other.Built || !IsMadeFirst(other)) continue;
+            if (other == here || other.Decl.Asked || !other.Built || !IsMadeFirst(other)) continue;
             Listed(FactKey.Columns, other);
             if (other.Columns.Any(c => c.Name == name)) having.Add($"'{other.Name}'");
         }
         return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having.Take(4))}{(having.Count > 4 ? $" and {having.Count - 4} more" : "")}";
     }
 
+    // The names of the tables the book writes (not of those made of a question within a formula, whose name nobody can write).
+    IEnumerable<string> NamedTables => _tables.Values.Where(t => !t.Decl.Asked).Select(t => t.Name);
+
     /// <summary>The names of the book's tables, as a finding lists them.</summary>
     string TableNames()
     {
-        if (_making is { } making) making.Read(Fact(FactKey.Tables, "", string.Join('\u001f', _tables.Keys)), false);
-        return string.Join(", ", _tables.Keys);
+        if (_making is { } making) making.Read(Fact(FactKey.Tables, "", string.Join('\u001f', NamedTables)), false);
+        return string.Join(", ", NamedTables);
     }
 
     /// <summary>The names of the book's values, as a finding lists them.</summary>

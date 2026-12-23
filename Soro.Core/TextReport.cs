@@ -64,7 +64,8 @@ public static partial class TextReport
             var byName = values.GroupBy(v => v.Item1).ToDictionary(g => g.Key, g => g.First().Item2);
             foreach (var (name, value) in values)
                 rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : "")
-                    + (value is RowValue found && wb.MarkOfAnotherFile(name, found, n => byName.GetValueOrDefault(n)) is { } apart ? $" ({apart})" : ""));
+                    + (value is RowValue found && wb.MarkOfAnotherFile(name, found, n => byName.GetValueOrDefault(n)) is { } apart ? $" ({apart})" : "")
+                    + (value is RowValue silent && wb.SilenceAsEver(silent) is { } ever ? $" ({ever})" : ""));
         }
 
         // A fit: its line as it is read, and under it what a report quotes of it, each with its error.
@@ -217,10 +218,17 @@ public static partial class TextReport
                 }
                 sb.AppendLine(given == 0 ? $"page {p.Name}: lines were taken out; the rest is as it was (soro_readBook gives it)" : $"page {p.Name}: the lines that are new; the rest is as it was (soro_readBook gives it)");
                 sb.Append(said);
+                if (given > 0) Notes(p);
                 continue;
             }
             sb.AppendLine($"page {p.Name}");
             Texts(sb, wb, p.Texts);
+            Notes(p);
+        }
+        // (A silence a page quotes that is its writer's rhythm: said under the page, as beside a mark. DESIGN.md §11.399.)
+        void Notes(Soro.Syntax.PageDecl p)
+        {
+            foreach (var note in p.Texts.SelectMany(t => wb.SilencesQuoted(t.Text)).Distinct()) sb.AppendLine($"  ({note})");
         }
 
         // A chart in words: what a reader of the picture sees, as numbers.

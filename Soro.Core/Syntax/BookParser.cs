@@ -65,11 +65,15 @@ public static partial class BookParser
             order.Add((s, null));
             if (open != null && UseOf(s.Text) is { } written) Use(written, null, s, []);
         }
-        var reader = new Reader();
+        var reader = new Reader { AskedBefore = previous?.Book.TablesAsked.GroupBy(t => t.At.Text).ToDictionary(g => g.Key, g => g.First().At) ?? [] };
         foreach (var (s, home) in order) reader.Read(s, home);
         reader.Finish();
+        // (A table made of a question within a formula stands where the first formula that asks it does.)
+        foreach (var (made, asker, inner) in reader.AskedAt)
+            if (at.TryGetValue(asker, out int line)) at[made] = line + inner;
+            else if (from.TryGetValue(asker, out var there)) from[made] = there with { Line = there.Line + inner };
         reader.Said.InsertRange(0, unopened);
-        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo) { Used = used, From = from };
+        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo) { Used = used, From = from, Asked = [.. reader.AskedAt.Select(a => a.Made)] };
     }
 
     // The book a `use` line at the margin names, as written (null: the line is none). DESIGN.md §11.232.
@@ -365,7 +369,109 @@ public static partial class BookParser
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
         public void Finish()
         {
+            PutTogether();
+            // (Read as the others all the way, then apart from them: they are in no list of the book's tables.)
+            Book.TablesAsked.AddRange(Book.Tables.Where(t => t.Asked));
+            Book.Tables.RemoveAll(t => t.Asked);
+        }
+
+        /// <summary>The statements the version before made for questions of groups within formulas, by the question: the same one is that table again.</summary>
+        public IReadOnlyDictionary<string, Statement> AskedBefore { get; init; } = new Dictionary<string, Statement>();
+        /// <summary>The statements made for those questions, each with the one that asks it (and how many lines into it).</summary>
+        public readonly List<(Statement Made, Statement At, int Inner)> AskedAt = [];
+
+        // The questions of groups the book's aggregates go over (`only(失敗 show count() by 名)`): each made the pivot the
+        // same lines written in the book would be, by the question's words for a name (GroupsAsked), once however many
+        // ask it. Those of the texts' quotes, of a question asked of the book (`AlsoGroups`), and those within one
+        // another too. DESIGN.md §11.399.
+        void AskedTables()
+        {
+            var known = new HashSet<string>();
+            var asked = new Queue<(GroupsAsked Groups, Statement At, int Inner)>();
+            void Of(Formula? f, Statement at, int inner = 0)
+            {
+                foreach (var g in f?.Groups ?? []) if (known.Add(g.Text)) asked.Enqueue((g, at, inner));
+            }
+            void Text(string? said, Statement at, int inner = 0)
+            {
+                if (said != null) foreach (var f in CallsIn(said, HoldsGroups)) Of(f, at, inner);
+            }
+            void Under(TableDecl t)
+            {
+                foreach (var c in t.Cols.Concat(t.PivotRowsMade))
+                {
+                    Of(c.Formula, c.At);
+                    foreach (var f in c.ByPart ?? []) Of(f, c.At);
+                }
+                if (t.Cell != null) Of(t.Cell.Formula, t.Cell.At);
+                Of(t.Where, t.WhereAt ?? t.At);
+                if (t.Around is var (around, aroundAt)) Of(around, aroundAt);
+                foreach (var c in t.Checks) Of(c.Formula, c.At);
+                foreach (var m in t.Marks) Of(m.Condition, m.At);
+                foreach (var x in t.Excludes) Of(x.Condition, x.At);
+                foreach (var s in t.CompareSame) Of(s.Near, s.At);
+                if (t.PairStart is var (_, starts, startAt)) Of(starts, startAt);
+                if (t.PairEnd is var (_, ends, endAt)) Of(ends, endAt);
+            }
+            foreach (var v in Book.Values) Of(v.Formula, v.At);
+            foreach (var c in Book.Checks) Of(c.Formula, c.At);
+            foreach (var t in Book.Tables) Under(t);
+            foreach (var fit in Book.Fits) foreach (var f in new[] { fit.Y, fit.X, fit.Where, fit.Weight }) Of(f, fit.At);
+            foreach (var solve in Book.Solves)
+            {
+                Text(solve.Objective, solve.ObjectiveAt ?? solve.At);
+                foreach (var c in solve.Conditions) Text(c.Text, c.At);
+            }
+            foreach (var e in Book.Tests.SelectMany(t => t.Expect)) Text(e.Text, e.At);
+            foreach (var text in Book.Texts.Concat(Book.Tables.SelectMany(t => t.Texts)).Concat(Book.Views.SelectMany(v => v.Texts)).Concat(Book.Charts.SelectMany(c => c.Texts)).Concat(Book.Pages.SelectMany(p => p.Texts)))
+                if (HoldsGroups(text.Text))
+                    foreach (System.Text.RegularExpressions.Match quote in System.Text.RegularExpressions.Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
+                        Text(quote.Groups[1].Value, text.At, 1 + text.Text.AsSpan(0, quote.Index).Count('\n'));
+            foreach (var g in AlsoGroups.Value ?? []) if (known.Add(g.Text)) asked.Enqueue((g, new Statement(g.Text), 0));
+
+            while (asked.TryDequeue(out var one))
+            {
+                var (groups, by, inner) = one;
+                var at = AskedBefore.GetValueOrDefault(groups.Text) ?? new Statement(groups.Text);
+                Statement Line(string line)
+                {
+                    var made = at.Read("asked: " + line, () => new Statement(line));
+                    AskedAt.Add((made, by, inner));
+                    return made;
+                }
+                AskedAt.Add((at, by, inner));
+                TableDecl Made(string name, string source, bool pivot)
+                {
+                    var t = new TableDecl(name, at) { IsPivot = pivot, SourceTable = source, Asked = true };
+                    t.Shape.Add(at);
+                    Book.Tables.Add(t);
+                    return t;
+                }
+                void Put(TableDecl t, string keyword, string rest) => Child(t, Line($"  {keyword} {rest}"), keyword, rest, 2);
+                try
+                {
+                    var its = Made(groups.Pivot, groups.Table, pivot: true);
+                    if (groups.Where.Length > 0) Put(its, "where", groups.Where);
+                    Put(its, "rows", string.Join(", ", groups.Keys.Select(k => k.Name == k.Formula ? k.Name : $"{k.Name} = {k.Formula}")));
+                    foreach (var (name, formula) in groups.Columns) Put(its, "col", $"{name} = {formula}");
+                    Under(its);
+                    if (groups.Having != null)
+                    {
+                        its = Made(groups.Text, groups.Pivot, pivot: false);
+                        Put(its, "where", groups.Having);
+                        Under(its);
+                    }
+                    if (groups.Sort != null) Put(its, "sort", groups.Sort);
+                    if (groups.Top is { } top) Put(its, "top", $"{top}");
+                }
+                catch (SyntaxException e) { Say(at, "SR111", e.Message); }
+            }
+        }
+
+        void PutTogether()
+        {
             TakeDefaults();
+            AskedTables();
             SortColumns();
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
             // A compare shows how its rows agree first, and is a check of the book: that they all do (DESIGN.md §11.248).
@@ -2751,26 +2857,45 @@ public static partial class BookParser
         bool IsTable(string n) => book.Tables.Any(t => t.Name == n);
         string? asked = System.Text.RegularExpressions.Regex.Match(question.Trim(), @"^([\p{L}_][\p{L}\p{Nd}_]*)\s") is { Success: true } head && IsTable(head.Groups[1].Value) ? head.Groups[1].Value : null;
         string? over = asked != null && book.Tables.First(t => t.Name == asked) is { IsPivot: true, SourceTable: { } under } ? under : asked;
+        foreach (var f in CallsIn(question, Sorting))
+            SortsOf(f.Root, over, asked, IsTable, (t, s) => { if (!found.Contains((t, s))) found.Add((t, s)); });
+        return found;
+    }
+
+    // The outermost calls written in a question or a quote, each read on its own, its brackets whole (one inside it is
+    // read with it), of those worth reading. One that cannot be read is left out: what reads the question says it.
+    static IEnumerable<Formula> CallsIn(string question, Func<string, bool> worth)
+    {
         int covered = -1;
         foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(question, @"(?<![\p{L}\p{Nd}_.])[\p{L}_][\p{L}\p{Nd}_]*\("))
         {
-            // (The outermost alone: one inside it is read with it, of the table it goes over.)
             if (call.Index <= covered) continue;
             int depth = 0, close = -1;
+            char quoted = '\0';
             for (int i = call.Index + call.Length - 1; i < question.Length && close < 0; i++)
-                if (question[i] == '(') depth++;
+                if (Lexer.Step(ref quoted, question[i])) continue;
+                else if (question[i] == '(') depth++;
                 else if (question[i] == ')' && --depth == 0) close = i;
             if (close < 0) continue;
             covered = close;
             string said = question[call.Index..(close + 1)];
-            if (!Sorting(said)) continue;
+            if (!worth(said)) continue;
             Formula f;
             try { f = ExprParser.Parse(said); }
             catch (SyntaxException) { continue; }
-            SortsOf(f.Root, over, asked, IsTable, (t, s) => { if (!found.Contains((t, s))) found.Add((t, s)); });
+            yield return f;
         }
-        return found;
     }
+
+    // Whether a text may hold an aggregate over a question of groups, `max(T show … by …)`: looked at before it is read.
+    static bool HoldsGroups(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s+show\s");
+
+    /// <summary>The questions of groups the aggregates of a question (or a quote) go over, `max(T show count() by K) * 2`.</summary>
+    public static List<GroupsAsked> GroupsIn(string question) =>
+        HoldsGroups(question) ? [.. CallsIn(question, HoldsGroups).SelectMany(f => f.Groups).DistinctBy(g => g.Text)] : [];
+
+    /// <summary>The questions of groups a question asked of the book goes over, which the book is to make as it is read for it (as <see cref="Also"/>). Null: none.</summary>
+    public static readonly AsyncLocal<IReadOnlyList<GroupsAsked>?> AlsoGroups = new();
 
     /// <summary>
     /// What the name of a column a `sort` works out begins with: `sort count() desc` sorts by the column `sort: count()`.

@@ -1038,6 +1038,8 @@ public class RandomEditTests
                     5 => rng.Next(2) == 0 ? $"check count({t.Name}.{c}) >= {rng.Next(4)}"
                         : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")\nvalue {Name("v")} = count({parted} where {c2} is not empty and any({parted} where {c} is not empty by 読み))" : "",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
+                    // (A question of groups within an aggregate: a table of the book's own, of no line of it. DESIGN.md §11.399.)
+                    7 when rng.Next(2) == 0 => $"value {Name("v")} = max({t.Name} show count() where {c2} is not empty by {c})\nvalue {Name("v")} = count({t.Name} show n = count(), 大 = max({c2}) by k = text({c}) having n > {rng.Next(4)})\n\ntable {Name("t")} from {t.Name}\n  col 率 = count({t.Name} by {c}) / max({t.Name} show count() by {c})",
                     7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
                     8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",

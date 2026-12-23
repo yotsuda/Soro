@@ -70,7 +70,24 @@ public sealed record CallExpr(
 
 public sealed record Formula(Expr Root, string Text)
 {
+    /// <summary>The questions of groups its aggregates go over, `max(T show count() by K)`: each a table the book makes for it (<see cref="GroupsAsked"/>).</summary>
+    public IReadOnlyList<GroupsAsked> Groups { get; init; } = [];
+
     public string Slice(Expr e) => e.End > e.Start ? Text[e.Start..e.End] : "";
+}
+
+/// <summary>
+/// A question of groups that stands within an aggregate, where a table does: `only(失敗 show count() by 名)`, `count(T show
+/// n = count() by K having n > 1)`. It is the question as it is asked alone, and what it comes to is a table: the book
+/// makes a pivot of it that is in no list and has no tab (of one with `having`, a table of that pivot's rows), by the
+/// question's own words for a name, which nobody can write as one. DESIGN.md §11.399.
+/// </summary>
+/// <param name="Text">The question as written: the name of the table made.</param>
+public sealed record GroupsAsked(string Text, string Table, string Where, IReadOnlyList<(string Name, string Formula)> Keys,
+    IReadOnlyList<(string Name, string Formula)> Columns, string? Having, string? Sort, int? Top)
+{
+    /// <summary>The name of the pivot the groups are, before `having` chooses among them.</summary>
+    public string Pivot => Having == null ? Text : Text + " (before having)";
 }
 
 /// <summary>
@@ -339,6 +356,9 @@ public sealed class TableDecl(string name, Statement at)
     /// star (`mark where 切断` stars them). DESIGN.md §11.349 (§11.259 made it a mark at the margin).
     /// </summary>
     public bool Subset { get; set; }
+
+    /// <summary>Made of a question of groups within a formula (<see cref="GroupsAsked"/>), whose words are its name: in <see cref="BookDecl.TablesAsked"/>, not among the book's tables.</summary>
+    public bool Asked { get; init; }
 
     /// <summary>
     /// A `pair`: a row for each row of its source that begins something (`start 開始 = CONDITION`), with the time of the
@@ -757,6 +777,8 @@ public sealed class BookDecl
     public string? Style { get; set; }
     public List<ValueDecl> Values { get; } = [];
     public List<TableDecl> Tables { get; } = [];
+    /// <summary>The tables made of the questions of groups its aggregates go over (<see cref="GroupsAsked"/>): calculated as the others, and in no list of the book's tables.</summary>
+    public List<TableDecl> TablesAsked { get; } = [];
     public List<CheckDecl> Checks { get; } = [];
 
     public List<ViewDecl> Views { get; } = [];

@@ -932,7 +932,7 @@ public sealed partial class Workbook
         // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
         if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"whether a cell holds nothing is `A is empty` in Soro (A is not empty; a value in its place, A ?? 0)");
         // (The name that was meant, a letter or two from it: among the names the finding lists.)
-        string meant = Meant(head, [.. ctx.Table?.Sayable.Select(c => c.Name) ?? [], .. _values.Keys, .. _tables.Keys]);
+        string meant = Meant(head, [.. ctx.Table?.Sayable.Select(c => c.Name) ?? [], .. _values.Keys, .. NamedTables]);
         return Err("SR201", $"unknown name '{head}'{meant} ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
     }
 
@@ -5759,7 +5759,7 @@ public sealed partial class Workbook
                 + $"the rows a condition keeps, by a name: `subset NAME where CONDITION` under '{Of(marked).Name}', then {call.Name}(NAME)");
         // (A table's name a letter wrong, `count(ジョフ)` where no row asks: the name is what is wrong, and is said as
         // any name nothing is called by, with the one that was meant.)
-        else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, _tables.Keys).Length > 0) return UnknownName(alone, ctx);
+        else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, NamedTables).Length > 0) return UnknownName(alone, ctx);
         // (A window where no row asks, `{{ next(稼働.開始 where 開始 = 中断.開始) }}` in a page: it was told to write
         // next(TABLE.column), which it had. A window goes along the rows of the table its column is of; the row after
         // another, where no row asks, is `first(… after …)`. DESIGN.md §11.329.)
@@ -5773,6 +5773,9 @@ public sealed partial class Workbook
                 });
         else if (call.Arg is CallExpr { OfTable: null } placeFn && PlaceFunctions.Contains(placeFn.Name))
             return Err("SR212", $"'{call.Name}' has no table here: of the rows of a table, write {call.Name}(TABLE.{placeFn.Name}(){(call.Where != null ? " where …" : "")}) (tables: {TableNames()})");
+        // (`max(count(失敗 by 元))`, the most of any 元: over groups, which an aggregate's own `by` makes none of. §11.399.)
+        else if (call.Arg is CallExpr { IsAggregate: true, By.Count: > 0, Arg: PathExpr { Segs: [NameSeg { Name: var grouped }, ..] over } } of && _tables.ContainsKey(grouped))
+            return Err("SR212", $"`by` within {of.Name}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them, {call.Name}({grouped} show {of.Name}({string.Join(".", over.Skip(1).OfType<NameSeg>().Select(s => s.Name))}){(of.Where != null ? $" where {ctx.Formula.Slice(of.Where).Trim()}" : "")} by {string.Join(", ", of.By.Select(BookParser.Said))})");
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
@@ -5925,7 +5928,7 @@ public sealed partial class Workbook
         bool formula = name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal);
         name = BookParser.Said(name);
         string pivot = formula ? $"`rows NAME = {name}`" : $"`rows {name}`";
-        return Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row named, say which, `by {name} of 印` (a mark, a value, or `last(…)`); of each {name} apart, a pivot of '{source.Name}' with {pivot}");
+        return Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row named, say which, `by {name} of 印` (a mark, a value, or `last(…)`); of each {name} apart, an aggregate over the groups, max({source.Name} show count() by {name}), or a pivot of '{source.Name}' with {pivot}");
     }
 
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.

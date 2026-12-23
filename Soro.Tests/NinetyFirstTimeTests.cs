@@ -4,7 +4,7 @@ namespace Soro.Tests;
 /// The 91st trial (DESIGN.md §11.348): a product's setup logs. An aggregate of a row under a question's `where` that asks
 /// about that row, of the table asked, goes over the rows kept, and the answer says so, as of a `prev`; a name a question
 /// gives a formula that a column of the table has too is said; a `?` that ends a `find`'s format is a letter; a question of
-/// rows among formulas after commas is said to be asked alone.
+/// rows after formulas and commas is answered with them (§11.399).
 /// </summary>
 public class NinetyFirstTimeTests
 {
@@ -61,12 +61,12 @@ public class NinetyFirstTimeTests
         Assert.Contains(refused.Diagnostics, d => d.Message.Contains("a `?` goes after a bracket"));
     }
 
-    // r91: `count(…), logs show …` was "unexpected 'show'".
+    // r91: `count(…), logs show …` was "unexpected 'show'", then said to be asked alone; r107, answered.
     [Fact]
-    public void A_question_of_rows_among_formulas_is_said_to_be_asked_alone()
+    public void A_question_of_rows_after_formulas_is_answered_with_them()
     {
-        var wb = new Workbook(Lines, TestDirs.New());
-        Assert.Contains("'logs show 時刻 where changed(版)' is a question of the rows of 'logs', which is asked alone",
-            wb.Query("count(logs), logs show 時刻 where changed(版)"));
+        var said = new Workbook(Lines, TestDirs.New()).Query("count(logs), logs show 時刻 where changed(版)");
+        Assert.Contains("=> 4", said);
+        Assert.Contains("logs: 2 of 4 rows", said);
     }
 }

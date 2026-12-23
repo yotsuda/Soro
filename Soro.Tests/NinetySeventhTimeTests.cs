@@ -41,9 +41,9 @@ public class NinetySeventhTimeTests
             .Split('\n').Single(l => l.StartsWith("mark 復帰 ", StringComparison.Ordinal));
         Assert.Contains("Update_1.log:2", said);
         Assert.Contains("of another file than last(失敗), Install_1.log, which it is after", said);
-        Assert.Contains("`value 最後 = last(失敗)`, and `after 最後 by 元 of 最後`", said);
+        Assert.Contains("`after last(失敗) by 元 of last(失敗)`", said);
         // (Of the same file, as it says: nothing more.)
-        var chosen = new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" and 元 = last(失敗).元 after last(失敗))\n", Folder());
+        var chosen = new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" after last(失敗) by 元 of last(失敗))\n", Folder());
         Assert.DoesNotContain("another file", TextReport.Render(chosen));
         // (After a time of the row, not the row: a time is of no file.)
         Assert.DoesNotContain("another file", TextReport.Render(new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" after last(失敗).時刻)\n", Folder())));

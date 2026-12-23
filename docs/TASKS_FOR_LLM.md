@@ -82,7 +82,9 @@ and `write` 4 for conditions (`has`, `not has`, `is empty`, `this`).
 - A book need not stand beside its data: `folder "…"` once at the margin, or a path in quotes
   (`from "C:/Data/Logs/**/*.log"`); a book of two folders or more names each (`write` 3.1; the starts
   `soro_inspectFile` gives of two folders go into one book so). Write the book in a folder the
-  client works in: `soro_proposeBook` refuses to write outside them, and says so.
+  client works in: `soro_proposeBook` refuses to write outside them, and says so. No place said: the
+  folder of the work in hand (the case's, the project's), not the one the program writes its logs in,
+  nor a temporary one; and tell the user where it is.
 - **A product's logs read case after case**: when a book that reads them already stands beside the
   cases (`common/acme.soro`, its logs by a named folder, `from logs "Agent*.log"`), a case's book is
   `use "../common/acme.soro"`, `folder logs "Logs"` and its page: the tables, checks and pairs are
@@ -231,14 +233,14 @@ table 全体 from designer, agent, auth, 実行
 | each writer and version over time | `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版` |
 | the longest of something worked out | `agent show 時刻, 所要 = timespan(match(内容, "Duration:([\d:.]+)")) sort 所要 desc top 3` |
 | each writer's longest silence | `全体 show 最長 = max(next(時刻) - 時刻) by 発信` |
-| the busiest second (minute) of some rows, how many at most in one | `全体 show n = count() where 在庫失敗 by 秒 = floor(時刻, 1s) sort n desc top 1` (`floor(時刻, 1min)`); in the book, that pivot and `max(PIVOT.n)` |
+| the busiest second (minute) of some rows, how many at most in one | `全体 show n = count() where 在庫失敗 by 秒 = floor(時刻, 1s) sort n desc top 1` (`floor(時刻, 1min)`); as a value, `max(全体 show count() where 在庫失敗 by 秒 = floor(時刻, 1s))` |
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307); named as the column, `col 版 = only(版)` |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)`; so long before it, `first(全体 where … before 印 within 1min)`; of another table than the mark's, by the times of the two: `last(designer before 再開)` (not `where 時刻 <= 再開.時刻`) |
 | the job before a line, and whether it had ended by then | `col 前のジョブ = last(ジョブ before this.時刻)` under the log, then `前のジョブ.終了 is empty` (it never ended), `前のジョブ.終了 < 時刻` (it was over); whether any was running at the line, `count(ジョブ at this.時刻) > 0`. One way for one question: not the count in one place and `last(…)` in another |
 | a value written on some lines, kept for the lines after it (the version a run was of, written once at its start) | `col 実行の版 = 版 ?? last(版 before this.時刻 by 元)` under the log: its own, else the last one written before it in its file (`last` of a column passes over its empty cells); then `by 実行の版` |
 | the row before or after, in the same file | `prev(内容 by 元)`, `next(時刻 by 元) - 時刻` (`col 元 = file()`): without `by`, the rows of all the files go on in time, and the row before the first of a file is another file's (a question says so). Under a `where` (a question's, a pivot's) and on the rows of a subset (`all(失敗, …)`) say which rows: the line before in the file, `prev(logs.内容 by 元)`; among those kept, `prev(内容 where … by 元)` |
-| what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files, any writer's: of the same writer as the mark, say so, `mark 最後の失敗 = last(失敗行)`, `first(全体 where 成功 after 最後の失敗 by 元, wc of 最後の失敗)` (`by` alone is of the row that asks, and a mark has none). Each recovery, as rows by a name: of the attempts alone, `table 試行 from 全体` with `where 結果 is not empty` under it, then `subset 復旧 where 成功 and (prev(失敗 by 元) ?? false)` under it (a success whose attempt before, of the same writer, failed; the first of a writer has none before it) |
+| what came next after a row, in each file (each writer) apart | a pivot of the rows, `rows 元`, `col 最後の失敗 = max(時刻)`, `col 復旧 = first(全体 where 成功 after this.最後の失敗 by 元)`: a row each. A mark, `first(全体 where 成功 after last(失敗行))`, is one row of all the files, any writer's: of the same writer as the mark, say so, `first(全体 where 成功 after last(失敗行) by 元, wc of last(失敗行))` (`by` alone is of the row that asks, and a mark has none). The latest of the files' recoveries, `max(失敗行 show first(全体 where 成功 after max(時刻) by 元).時刻 by 元)`. Each recovery, as rows by a name: of the attempts alone, `table 試行 from 全体` with `where 結果 is not empty` under it, then `subset 復旧 where 成功 and (prev(失敗 by 元) ?? false)` under it (a success whose attempt before, of the same writer, failed; the first of a writer has none before it) |
 | that every file (id) of a kind has some line | `all(全体 where 種類 = "Setup", any(全体 where 拒否 by 元))`, as it is said: of every line of the kind, the file it is of (`by 元`, the lines of the same file as that line) has a line of 拒否; not so, it says of files: `not so of 2 元 of 15`, and the first without one. Of the files that have some line, the same: `all(全体 where 版 is not empty, any(全体 where 拒否 by 元))`. Of the files as rows (the overview says it of names `filename` reads): `pivot 実行 from 全体`, `rows 元, 種類`, `col 拒否数 = count(where 拒否)`, `all(実行 where 種類 = "Setup", 拒否数 > 0)` |
 | a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
 | the row of another table that goes with this one, kept in a column | `col 元の行 = first(agent where 一行目 starts this.本文 around this.timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
@@ -261,12 +263,15 @@ table 全体 from designer, agent, auth, 実行
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have, "すべて同じ日" | `only(失敗.機器)`, `only(失敗.時刻.date)` (more than one: said, SR307): the quote is the claim |
-| the same in each group, "それぞれ 4 回" | a pivot by the groups and `only` of its column: `pivot 回数 from 失敗` · `rows 元` · `col 回 = count()`, then `{{ only(回数.回) }}` (a group of another count: said, SR307). Not the count of one group, `count(失敗 where 元 = first(失敗).元)` |
+| the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. Not the count of one group, `count(失敗 where 元 = first(失敗).元)` |
+| the n-th, "5 回目で回復" | `{{ count(試行 before 回復 by 元 of 回復) + 1 }} 回目` (`回復` a mark; the attempts of its file) |
 | that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s by 元))` (before it, `before this within 1s`): by time, not by the row next to it (`prev(内容 by 元) has …`: a log writes some lines out of their order, and others between) |
 | the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | a subset of them, `subset 警告以上 where 重さ >= "Warn"`, `subset 残り where 警告以上 and not (BITS検査 or 拒否 or DL失敗)`, then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
 | how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |
 | of every row but the first, with the row before it | `all(更新先 after first(更新先), 元版 = prev(先版))` (not `where prev(先版) is not empty`, which reads as rows that left 先版 empty) |
 
+- **Several at once, with commas**: formulas, and last one question of a table, `count(失敗),
+  max(失敗.時刻), 全体 show 時刻, 版 where changed(版)`.
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
   `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW`, `during ROW` and `at MOMENT` are conditions
   of the rows as `where` is, written as an aggregate writes them (`count(agent where … after 再起動

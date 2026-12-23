@@ -75,6 +75,56 @@ public sealed partial class Workbook
         }
     }
 
+    /// <summary>
+    /// Of a row of a pair by `gap`, a silence, that is about as long as its writer's silences are as a rule (no longer
+    /// than twice their median): the words that say so. A writer in bursts is silent between them, and the last silence
+    /// before a failure was taken for a machine asleep, "silent for 12 hours before it", of a writer that comes every
+    /// 12 hours: the column `普段` the overview's draft has was left out as the pair was copied. In the answer, where the
+    /// silence is named or quoted: not a finding, as a book may mean that silence. Null: not such a row.
+    /// Soro-Lab r102, r107, DESIGN.md §11.399.
+    /// </summary>
+    public string? SilenceAsEver(RowValue row)
+    {
+        if (FindTable(row.Table) is not { Decl: { PairGap: not null, PairStart: var (from, _, _), PairEnd: var (to, _, _) } decl } pair
+            || pair.Find(from) is not { } start || pair.Find(to) is not { } end) return null;
+        long? Long(int r) => GetCell(pair, r, start) is DateTimeValue { T: var a } && GetCell(pair, r, end) is DateTimeValue { T: var b } ? (b - a).Ticks : null;
+        if (Long(row.Row) is not { } its) return null;
+        var by = decl.PairBy.Select(pair.Find).OfType<Column>().ToList();
+        string Whose(int r) => Identity([.. by.Select(c => GetCell(pair, r, c))]);
+        string whose = Whose(row.Row);
+        var all = Enumerable.Range(0, pair.RowCount).Where(r => Whose(r) == whose).Select(Long).OfType<long>().Order().ToList();
+        if (all.Count < FewestSilences) return null;
+        long usual = (all[(all.Count - 1) / 2] + all[all.Count / 2]) / 2;
+        if (its > usual * 2) return null;
+        string writer = by.Count == 0 ? "the log" : string.Join(", ", by.Select(c => Shown(pair, row.Row, c)));
+        string keys = by.Count == 0 ? "" : $" by {string.Join(", ", by.Select(c => c.Name))}";
+        return $"a silence as long as {writer} is silent as a rule: {SpanSaid(new TimeSpan(its))}, and the median of its {all.Count:#,0} silences is {SpanSaid(new TimeSpan(usual))}. It is the writer's rhythm, and tells of no stop. Those that are none: under '{pair.Name}', `col 普段 = median({to} - {from}{keys})`, and `where {to} - {from} > 普段 * 2`";
+    }
+    const int FewestSilences = 5;
+
+    // The same of the silences a formula finds, `last(沈黙 where …).長さ`.
+    IEnumerable<string> SilencesAsEver(Formula f)
+    {
+        foreach (var found in AggregatesIn(f.Root).Where(c => c is { Name: "first" or "last" or "largest" or "smallest", Arg: PathExpr { Segs: [NameSeg { Name: var of }] } } && FindTable(of) is { Decl.PairGap: not null }))
+        {
+            string said = f.Slice(found).Trim();
+            if (!SaysThis(found) && Evaluate(said) is RowValue row && SilenceAsEver(row) is { } ever) yield return $"`{said}` is {ever}";
+        }
+    }
+
+    /// <summary>The same of those a text quotes, `{{ last(沈黙 where …).長さ }}`.</summary>
+    public IEnumerable<string> SilencesQuoted(string text)
+    {
+        if (!Tables.Any(t => t.Decl.PairGap != null)) yield break;
+        foreach (System.Text.RegularExpressions.Match quote in System.Text.RegularExpressions.Regex.Matches(text, @"\{\{(.*?)\}\}"))
+        {
+            Formula f;
+            try { f = ExprParser.Parse(quote.Groups[1].Value.Trim()); }
+            catch (SyntaxException) { continue; }
+            foreach (var note in SilencesAsEver(f)) yield return note;
+        }
+    }
+
     string? OfAnotherFile(string formula, string name, RowValue row, Func<string, Value?> valueOf)
     {
         if (FindTable(row.Table) is not { } t || RowPlace(t, row.Row) is not var (file, _)) return null;
@@ -93,10 +143,9 @@ public sealed partial class Workbook
             if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){theirName}\s*\.|\bof\s+{theirName}(?![\p{{L}}\p{{Nd}}_])")) continue;
             string? ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name;
             string col = ofFile ?? "元", made = ofFile == null ? $", with `col 元 = file()` under '{t.Name}'" : "";
-            // (Of a formula of a row, a name for it: the row is said twice in the condition, and SR287 would ask for one.)
-            string how = named
-                ? $"`{m.Groups["w"].Value} {other} by {col} of {other}`{made}"
-                : $"a name for that row, `value 最後 = {other}`, and `{m.Groups["w"].Value} 最後 by {col} of 最後`{made}";
+            // (Of a formula of a row alike, `after last(DL失敗) by 元 of last(DL失敗)`: a name for that row was asked for here,
+            // and a line of the book written for it that nothing needed. Soro-Lab r107.)
+            string how = $"`{m.Groups["w"].Value} {other} by {col} of {other}`{made}";
             return $"of another file than {other}, {Path.GetFileName(theirFile)}, which it is {m.Groups["w"].Value}: found among the rows of every file. Of the same file, {how}";
         }
         return null;

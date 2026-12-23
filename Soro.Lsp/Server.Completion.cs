@@ -233,6 +233,7 @@ public sealed partial class Server
     // The words of a formula's grammar (ExprParser.Words), as completion says them.
     static readonly Dictionary<string, string> WordSays = new()
     {
+        ["show"] = "over the groups of a question: only(T show count() by 元), max(T show count() by 元)",
         ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["by"] = "of the rows that have this row's value of a column: sum(金額 by 部門)", ["of"] = "whose value, where it is another row's than this one's: first(logs after 印 by 元 of 印)",
         ["sort"] = "the order of the rows: first(T sort 時刻), rank(sort 金額 desc)", ["desc"] = "the other way: the largest first",
         ["last"] = "the last N rows up to this one: avg(売上 sort 月 last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",

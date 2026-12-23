@@ -48,6 +48,9 @@ public sealed class BookTree
 
     internal IReadOnlyDictionary<Statement, (Statement Use, string Path, int Line)> From { get; init; } = new Dictionary<Statement, (Statement, string, int)>();
 
+    /// <summary>The statements of the tables made of the questions within formulas (<see cref="GroupsAsked"/>): no lines of the book, each at the line of the formula that asks it (of a question asked of the book, at none).</summary>
+    internal HashSet<Statement> Asked { get; init; } = [];
+
     /// <summary>
     /// Of a statement of a book this one uses: the `use` line of this book it was read by (of a book used by one it uses,
     /// that one's), the used book's whole path, and the line it stands on there. Null: a statement of this book (or none).

@@ -79,11 +79,15 @@ public sealed partial class Workbook
             var (there, wrong) = Variants.BookOf(this, scenario);
             return there == null ? No(wrong!) : there.Query(asked, maxRows, places);
         }
+        // (`all(…), count(…), logs show … where …`: each answered in turn, the question of rows with the commas after it.)
+        if (WithQuestion(text, name => _tables.ContainsKey(name)) is var (formulas, question, apart))
+            return apart != null ? No(apart) : string.Join("\n\n", formulas.Append(question).Select(one => Query(one, maxRows, places)));
         // (`order by` and `limit` of SQL, wherever in a question they stand: said with how Soro writes them. After a
         // condition or a `sort` they were "unexpected 'desc'", "write the columns to sort by". DESIGN.md §11.293.)
         if (AsSqlOrders(text) is { } sql) return No(sql);
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
-        if (SortedAsked(text) is { } sorting) return sorting.Query(text, maxRows, places);
+        if (GroupsOfPart(text) is { } ofPart) return No(ofPart);
+        if (SortedAsked(text) is { } sorting) return sorting.WrongAsked() is { } wrongAsked ? No(wrongAsked) : sorting.Query(text, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
         var (before, counted) = (_notWhole.Value, new long[1]);
@@ -122,6 +126,26 @@ public sealed partial class Workbook
         // masks secrets.)
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
+
+    // What is asked with commas between, formulas and then a question of a table's rows or groups, `all(…), count(…), logs
+    // col 版 = … show 時刻, 版 where …`: the formulas, and the question. A comma after the question's table is the
+    // question's (its columns, its keys), so there is one of them, the last: where it stands among them, what goes with
+    // which can be read one way. It was refused, "a question of rows is a call of its own", and of a `col` in words that
+    // did not say so: what is to be made sure of together was asked in as many calls. Soro-Lab r91, r107, DESIGN.md
+    // §11.399. Null: no such list (`Wrong`: a second question after the first).
+    static (List<string> Formulas, string Question, string? Wrong)? WithQuestion(string text, Func<string, bool> isTable)
+    {
+        if (!text.Contains(',')) return null;
+        var parts = Syntax.BookParser.SplitOutside(text, ',');
+        int first = parts.FindIndex(p => QuestionHead().Match(p) is { Success: true } head && isTable(head.Groups[1].Value));
+        if (first < 0 || parts.Take(first).Any(p => p.Trim().Length == 0)) return null;
+        // (Of the words that begin no column of the first: `logs show A, 失敗 show B`.)
+        if (parts.Skip(first + 1).FirstOrDefault(p => QuestionHead().Match(p) is { Success: true } next && next.Groups[2].Value is "show" or "col" or "overview" or "marked" && isTable(QuestionHead().Match(p).Groups[1].Value)) is { } second)
+            return ([], "", $"'{second.Trim()}' is a second question of rows: the commas after the first ('{parts[first].Trim()}') are its own, so one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`)");
+        return first == 0 ? null : ([.. parts.Take(first).Select(p => p.Trim())], string.Join(",", parts.Skip(first)).Trim(), null);
+    }
+    [GeneratedRegex(@"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+(show|col|where|by|sort|top|around|marked|at|overview)\b")]
+    private static partial Regex QuestionHead();
 
     const string TimeByHand = @"\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?";
 
@@ -331,25 +355,46 @@ public sealed partial class Workbook
     Workbook? SortedAsked(string text)
     {
         var wanted = BookParser.SortsAsked(text, Decl).Where(s => FindTable(s.Table) is { } t && t.Find(s.Sort) == null).ToList();
-        if (wanted.Count == 0 || Sampled.Count > 0) return null;
-        var all = (BookParser.Also.Value ?? []).Concat(wanted).Distinct().ToList();
-        string key = string.Join("\n", all.Select(s => s.Table + "\u001f" + s.Sort));
+        var groups = BookParser.GroupsIn(text).Where(g => FindTable(g.Text) == null).ToList();
+        if (wanted.Count + groups.Count == 0 || Sampled.Count > 0) return null;
+        // (What this version was itself made for goes with it: a question that needs both is asked again of the one made.)
+        var (sorts, asks) = (_madeWith.Sorts.Concat(wanted).Distinct().ToList(), _madeWith.Groups.Concat(groups).DistinctBy(g => g.Text).ToList());
+        string key = string.Join("\n", sorts.Select(s => s.Table + "\u001f" + s.Sort).Concat(asks.Select(g => g.Text)));
         lock (_widening)
         {
-            if (_sortedFor is var (asked, known) && asked == key) return known;
-            var before = BookParser.Also.Value;
-            BookParser.Also.Value = all;
+            if (_askedFor is var (asked, known) && asked == key) return known;
+            var before = (BookParser.Also.Value, BookParser.AlsoGroups.Value);
+            (BookParser.Also.Value, BookParser.AlsoGroups.Value) = (sorts, asks);
             try
             {
-                var with = new Workbook(Text, BaseDir, _sources, default, this, null, _spoken);
-                _sortedFor = (key, with);
+                var with = new Workbook(Text, BaseDir, _sources, default, this, null, _spoken) { _madeWith = (sorts, asks) };
+                _askedFor = (key, with);
                 return with;
             }
-            finally { BookParser.Also.Value = before; }
+            finally { (BookParser.Also.Value, BookParser.AlsoGroups.Value) = before; }
         }
     }
 
-    (string Key, Workbook Book)? _sortedFor;
+    // What is wrong with the tables made for a question (a name in it that is not there): said of the question, whose
+    // aggregate over a table of no rows came to `empty` with nothing said. Null: nothing.
+    string? WrongAsked()
+    {
+        List<string> said;
+        lock (_said) said = [.. _said.Where(s => s.Said.Severity == Severity.Error && s.At != null && _tree.Asked.Contains(s.At) && LineShown(s.At) == 0).Select(s => $"{s.Said.Code}: {Hidden(s.Said.Message)}").Distinct()];
+        return said.Count == 0 ? null : string.Join("\n", said);
+    }
+
+    // The columns and the tables this version was made with for a question (none: it is the book's own version).
+    (IReadOnlyList<(string Table, string Sort)> Sorts, IReadOnlyList<GroupsAsked> Groups) _madeWith = ([], []);
+
+    // A question over groups asked of a book calculated on part of its files: it makes no table for it (the whole would be read).
+    string? GroupsOfPart(string text)
+    {
+        if (Sampled.Count == 0 || BookParser.GroupsIn(text).FirstOrDefault(g => FindTable(g.Text) == null) is not { } g) return null;
+        return $"the book was calculated on part of its files, and makes no table of groups for a question: ask `{g.Text}` alone, or write the formula in the book";
+    }
+
+    (string Key, Workbook Book)? _askedFor;
 
     /// <summary>What an aggregate is put in order by, as it is written: a column's name, or the formula (`sort: len(名前)` is `len(名前)`).</summary>
     internal static string? SortSaid(string? sort) =>
@@ -1119,10 +1164,6 @@ public sealed partial class Workbook
                 foreach (var one in each)
                     try { ExprParser.Parse(one); read++; }
                     catch (SyntaxException wrong) { unread ??= (one, wrong.Message); }
-                // (A question of a table's rows among them, `count(…), logs show …`: "unexpected 'show'" said only what the
-                // reader stopped at. Commas put formulas together; a question of rows is asked alone. Soro-Lab r91.)
-                if (unread is var (rowsAsked, _) && Regex.Match(rowsAsked, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(?:show|where|by|sort|around|marked|at)\b") is { Success: true } asked && _tables.ContainsKey(asked.Groups[1].Value))
-                    return No($"'{rowsAsked}' is a question of the rows of '{asked.Groups[1].Value}', which is asked alone: commas put formulas together (`count(…), max(…)`), and a question of rows is a call of its own");
                 if (unread is var (part, why)) return No(read > 0 ? $"cannot read '{part}': {why}" : $"cannot read '{text}': {ex.Message}");
                 // (One of them asked of a scenario, `g, g in 外れ値も入れた場合`: that one there, as it is asked alone.)
                 return string.Join("\n\n", each.Select(one => InScenario(one) != null ? Query(one, maxRows, places) : Asked(one, maxRows, places)));
@@ -1143,7 +1184,7 @@ public sealed partial class Workbook
         if (result is BoolValue { B: false } && (Failing(formula) ?? FirstOfCounted(formula)) is { } fell) answer.Append($"\n  ({fell})");
         // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
         if (result is not ErrorValue)
-            foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula))) answer.Append($"\n  ({note})");
+            foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(SilencesAsEver(formula))) answer.Append($"\n  ({note})");
         // (A name that is not there, a formula that cannot be read as the book reads it: not answered. An error of the
         // data, `#SR301` of a division by zero, is the answer.)
         if (result is ErrorValue { Code: var code } && (code.StartsWith("SR1", StringComparison.Ordinal) || code.StartsWith("SR2", StringComparison.Ordinal))) No("");
@@ -2162,10 +2203,10 @@ public sealed partial class Workbook
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
                 string inBraces = InBraces(bracedSo);
-                string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: a pivot by them (`pivot 回数 from TABLE`, `where …`, `rows 元`, `col 回 = count()`) and {{ only(回数.回) }}, the one value they all have, an error when they have not; " : "") + (timed
+                string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: {{ only(TABLE show count() where … by 元) }}, the one value they all have, an error when they have not; " : "") + (timed
                     ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
                     : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data.{inBraces} One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). How many sections the page itself has, the 4 種類 of \"they are of 4 種類\" over the headings 1. to 4.: no number, \"they are of the kinds below\" (下の 1.〜4. に分かれる), or the kinds in the data counted, {{{{ countDistinct(TABLE.COLUMN where …) }}}}. A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目. (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data.{inBraces} One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). How many sections the page itself has, the 4 種類 of \"they are of 4 種類\" over the headings 1. to 4.: no number, \"they are of the kinds below\" (下の 1.〜4. に分かれる), or the kinds in the data counted, {{{{ countDistinct(TABLE.COLUMN where …) }}}}. A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目 (of its own file, `before 印 by 元 of 印`). (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)
@@ -3234,7 +3275,7 @@ public sealed partial class Workbook
     // `Having`: `having CONDITION` after the keys, before `sort` and `top`: the groups it holds of, said of what is shown
     // of each by its name, `robot show 件数 = count() by 発信 having 件数 > 1000` (SQL's HAVING, where SQL has it: a
     // `where` there could be of the rows, and is not read. DESIGN.md §11.127).
-    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort, (string Moments, string Window)? Around, string? Having, string? Named)? GroupParts(string text)
+    internal static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort, (string Moments, string Window)? Around, string? Having, string? Named)? GroupParts(string text)
     {
         text = text.Trim();
         int by = TopLevel(text, " by ");
@@ -3364,6 +3405,102 @@ public sealed partial class Workbook
         }
     }
 
+    // A key or a thing asked of a question that groups: `name = formula`, or a name made from the formula (count() is
+    // `count`, max(ms) `max_ms`, 日時.date `日時_date`). A key may be any formula of a row: `日 = 日時.date`, `text(日時, "yyyy-MM-dd HH")`.
+    static (string Name, Formula Formula)? GroupItem(string item, HashSet<string> taken, out string? wrong)
+    {
+        wrong = null;
+        // (A heading in quotes is of rows listed: a group's is a name, which `sort` and `having` say, and the pivot
+        // the answer gives is written with.)
+        if (Regex.IsMatch(item, @"^\s*""[^""]*""\s*=(?!=)")) { wrong = $"`{item.Trim()}`: a heading in quotes is for rows listed, `TABLE show \"…\" = FORMULA`; of groups, write a name, `件数 = count()`"; return null; }
+        var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
+        string formula = named.Success ? named.Groups[2].Value : item;
+        // (`by 実行.jobId`: jobId, the name a book gives it too, `rows jobId = 実行.jobId`. DESIGN.md §11.108.)
+        // (Runs without a name are `run`: `runs_時刻_gap_usual` headed the answer. Soro-Lab r56.)
+        string name = named.Success ? named.Groups[1].Value
+            : Regex.Match(item.Trim(), @"^(?:[\p{L}_][\p{L}\p{Nd}_]*\.)+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } path ? path.Groups[1].Value
+            : Regex.IsMatch(item, @"^\s*runs\s*\(") ? "run"
+            : Regex.Replace(Regex.Replace(item, @"[^\p{L}\p{Nd}_]+", "_"), "^_+|_+$", "") is { Length: > 0 } made ? made : "value";
+        if (char.IsDigit(name[0])) name = "v" + name;
+        while (!taken.Add(name)) name += "_";
+        try { return (name, ExprParser.Parse(formula)); }
+        catch (SyntaxException e) { wrong = $"cannot read `{item}`: {e.Message}"; return null; }
+    }
+
+    /// <summary>
+    /// A question of groups written within an aggregate, `max(T show count() where … by K)`, read into its parts: as the
+    /// same question is read when it is asked alone. <paramref name="call"/>: the aggregate. Thrown: what is wrong with it.
+    /// DESIGN.md §11.399.
+    /// </summary>
+    internal static GroupsAsked GroupsWithin(string call, string question)
+    {
+        string table = Regex.Match(question, @"^\S+").Value;
+        if (GroupParts(ShowFirst(question)) is not var (of, shown, condition, keys, top, wrong, sort, around, having, named))
+            throw new SyntaxException($"within {call}(…), `{table} show …` is a question of groups, and says them with `by`: {call}({table} show count() by COLUMN). Of the rows as they are, without `show`: {call}({(TakesRows(call) ? table : $"{table}.COLUMN")} where …)");
+        if (wrong != null) throw new SyntaxException(wrong);
+        if (named != null) throw new SyntaxException($"within {call}(…) the groups have no name: `as {named}` is for a pivot to copy into the book");
+        NamedInShow(shown, keys, _ => false);
+        shown = [.. shown.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)")))];
+        if (shown.Count == 0) shown = ["count()"];
+        if (!TakesRows(call) && shown.Count > 1)
+            throw new SyntaxException($"{call}(…) gathers one thing of each group, and `show` says {shown.Count}: {call}({table} show {shown[0]} by {string.Join(", ", keys)})");
+        // (`any(T show n = count() by K, n > 5)`, as `all` takes its condition: a key by what stands there, of a name the
+        // rows have not.)
+        var given = shown.Select(s => Regex.Match(s, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet();
+        foreach (var key in keys)
+        {
+            bool asKey = Regex.Match(key, @"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } m && given.Contains(m.Groups[1].Value);
+            Formula? said = null;
+            try { said = ExprParser.Parse(key); } catch (SyntaxException) { }
+            if (asKey || said?.Root is BinaryExpr { Op: ">" or "<" or ">=" or "<=" or "!=" } && Names(said.Root).Any(given.Contains))
+                throw new SyntaxException($"`{key.Trim()}` stands among the keys of `by`: a condition of the groups is `having`, {call}({table} show {string.Join(", ", shown)} by {string.Join(", ", keys.Where(k => k != key))} having {key.Trim()})");
+        }
+        // (`first` and `last` of groups: of which order, said. Alone the question lists the largest first and a pivot goes
+        // by its keys, and which of the two was meant could not be told.)
+        if (call is "first" or "last" && sort == null)
+            throw new SyntaxException($"the {call} of groups is by an order, said with `sort`: {call}({table} show n = count() by {string.Join(", ", keys)} sort n); the group with the most is largest({table} show n = count() by {string.Join(", ", keys)}, n)");
+        var taken = new HashSet<string>();
+        // (`this`, but for one within an aggregate of the question's own, which is the question's row: the groups are the
+        // same whatever row asks, and as each row's own it would be its own cell held against itself.)
+        void NoRowAsks(Formula f)
+        {
+            if (AsksOutside(f.Root))
+                throw new SyntaxException($"`{f.Text.Trim()}`: the groups within {call}(…) are those of the whole table, the same whatever row asks: no `this.` there. Of the rows of the row that asks, a pivot with a column of it (`rows`), read by its key");
+        }
+        List<(string, string)> Items(List<string> items)
+        {
+            var read = new List<(string, string)>();
+            foreach (var item in items)
+            {
+                if (GroupItem(item, taken, out var bad) is not var (name, formula)) throw new SyntaxException(bad!);
+                NoRowAsks(formula);
+                read.Add((name, formula.Text.Trim()));
+            }
+            return read;
+        }
+        var (rows, columns) = (Items(keys), Items(shown));
+        if (condition.Length > 0) NoRowAsks(ExprParser.Parse(condition));
+        if (having != null) ExprParser.Parse(having);
+        // (`top` without `sort`: the largest, as the question alone takes them.)
+        if (top != null && sort == null) sort = columns[Math.Max(0, columns.FindIndex(c => c.Item2 == "count()"))].Item1 + " desc";
+        string where = around is var (moments, window) ? $"{condition} around {moments.Trim()} {window.Trim()}".Trim() : condition;
+        return new GroupsAsked(question, of, where, rows, columns, having, sort, top);
+    }
+
+    /// <summary>Whether an aggregate of groups goes over the groups themselves (count, any, first, …), and not over the one thing shown of each (max, only, …).</summary>
+    internal static bool TakesRows(string call) => call is "count" or "any" or "all" or "first" or "last" or "largest" or "smallest";
+
+    // Whether a formula of a row says `this` of its own row: not within an aggregate, where it is the row that asks it.
+    static bool AsksOutside(Expr? e) => e switch
+    {
+        PathExpr { Segs: [NameSeg { Name: This }, ..] } => true,
+        MemberExpr m => AsksOutside(m.Of),
+        UnaryExpr u => AsksOutside(u.Operand),
+        BinaryExpr b => AsksOutside(b.Left) || AsksOutside(b.Right),
+        CallExpr { IsAggregate: false } c => c.Args.Any(AsksOutside),
+        _ => false,
+    };
+
     string? Grouped(string text, int maxRows, GroupsShown? into = null)
     {
         if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having, named)) return null;
@@ -3390,28 +3527,8 @@ public sealed partial class Workbook
         var asked = what.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
         if (asked.Count == 0) asked = ["count()"];
 
-        // A key or a thing asked: `name = formula`, or a name made from the formula (count() is `count`, max(ms) `max_ms`,
-        // 日時.date `日時_date`). A key may be any formula of a row: `日 = 日時.date`, `text(日時, "yyyy-MM-dd HH")`.
         var taken = new HashSet<string>();
-        (string Name, Formula Formula)? Named(string item, out string? wrong)
-        {
-            wrong = null;
-            // (A heading in quotes is of rows listed: a group's is a name, which `sort` and `having` say, and the pivot
-            // the answer gives is written with.)
-            if (Regex.IsMatch(item, @"^\s*""[^""]*""\s*=(?!=)")) { wrong = $"`{item.Trim()}`: a heading in quotes is for rows listed, `TABLE show \"…\" = FORMULA`; of groups, write a name, `件数 = count()`"; return null; }
-            var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
-            string formula = named.Success ? named.Groups[2].Value : item;
-            // (`by 実行.jobId`: jobId, the name a book gives it too, `rows jobId = 実行.jobId`. DESIGN.md §11.108.)
-            // (Runs without a name are `run`: `runs_時刻_gap_usual` headed the answer. Soro-Lab r56.)
-            string name = named.Success ? named.Groups[1].Value
-                : Regex.Match(item.Trim(), @"^(?:[\p{L}_][\p{L}\p{Nd}_]*\.)+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } path ? path.Groups[1].Value
-                : Regex.IsMatch(item, @"^\s*runs\s*\(") ? "run"
-                : Regex.Replace(Regex.Replace(item, @"[^\p{L}\p{Nd}_]+", "_"), "^_+|_+$", "") is { Length: > 0 } made ? made : "value";
-            if (char.IsDigit(name[0])) name = "v" + name;
-            while (!taken.Add(name)) name += "_";
-            try { return (name, ExprParser.Parse(formula)); }
-            catch (SyntaxException e) { wrong = $"cannot read `{item}`: {e.Message}"; return null; }
-        }
+        (string Name, Formula Formula)? Named(string item, out string? wrong) => GroupItem(item, taken, out wrong);
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
             return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)");
@@ -3439,6 +3556,36 @@ public sealed partial class Workbook
             try { keep = ExprParser.Parse(condition); }
             catch (SyntaxException e) { return No($"cannot group so: cannot read the condition: {e.Message}{OutOfOrder(e)}"); }
         }
+
+        // The keys of a group, as the one row of a table: what an aggregate that asks as a row is asked by.
+        TableData KeysOf(Value[] keys)
+        {
+            var one = new TableData(new TableDecl(table.Name, table.Decl.At)) { RowCount = 1 };
+            for (int k = 0; k < keyed.Count; k++)
+            {
+                var cells = new CellStore(1);
+                cells.Set(0, keys[k]);
+                one.Columns.Add(new Column(keyed[k].Name, ColumnKind.Data) { Cells = cells, Calc = table.Rows });
+            }
+            return one;
+        }
+        static bool AsksAsARow(Expr? e) => e switch
+        {
+            CallExpr c => c.IsAggregate && !c.IsWindow && !c.OfARun && (c.By.Count > 0 || SaysThis(c.Where)) || AsksAsARow(c.Arg) || AsksAsARow(c.Where) || c.Args.Any(AsksAsARow),
+            UnaryExpr u => AsksAsARow(u.Operand),
+            BinaryExpr b => AsksAsARow(b.Left) || AsksAsARow(b.Right),
+            MemberExpr m => AsksAsARow(m.Of),
+            _ => false,
+        };
+        static bool SaysThis(Expr? e) => e switch
+        {
+            PathExpr { Segs: [NameSeg { Name: This }, ..] } => true,
+            CallExpr c => SaysThis(c.Arg) || SaysThis(c.Where) || c.Args.Any(SaysThis),
+            UnaryExpr u => SaysThis(u.Operand),
+            BinaryExpr b => SaysThis(b.Left) || SaysThis(b.Right),
+            MemberExpr m => SaysThis(m.Of),
+            _ => false,
+        };
 
         // The rows the condition keeps, each into the group of its keys; then what is asked, over each group's rows. (Of the
         // table as it is calculated: the book is not calculated again.)
@@ -3471,7 +3618,10 @@ public sealed partial class Workbook
             // (Of the rows of the group: what is added up of them, and what a window reads on each of them, as a pivot of
             // the group alone would say it. DESIGN.md §11.124.)
             var group = new RowSet(table, InOrder(rows));
-            var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(null, 0, null, c.Formula, null) { Group = group })).ToArray();
+            // (One that goes over the rows of a table alike the group, `first(logs where … after max(時刻) by 元)`: the row that
+            // asks is the group's, with its keys, as a pivot's row is. Refused here, while the pivot the answer gives read
+            // it. Soro-Lab r107, DESIGN.md §11.399.)
+            var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(AsksAsARow(c.Formula.Root) ? KeysOf(values) : null, 0, null, c.Formula, null) { Group = group })).ToArray();
             results.Add((values, asking));
             rowsOf[values] = group;
         }
@@ -3684,6 +3834,9 @@ public sealed partial class Workbook
     public static string? Unreadable(string text)
     {
         if (AsSqlOrders(text) is { } sql) return sql;
+        // (Formulas, and a question of rows after them: each. Which names are tables is not known here.)
+        if (WithQuestion(text, _ => true) is var (formulas, question, _) && formulas.Count > 0)
+            return formulas.Append(question).Select(Unreadable).FirstOrDefault(bad => bad != null);
         // (The columns of a question, each a formula; then the question that is left.)
         if (ColParts(text) is var (onTable, added, rest, badCols))
         {
@@ -3754,6 +3907,7 @@ public sealed partial class Workbook
     /// </summary>
     public static string? UnknownNames(string bookText, string query)
     {
+        if (WithQuestion(query, _ => true) is var (before, question, _) && before.Count > 0) return UnknownNames(bookText, question);
         // (A question with columns of its own: its names are known once the book has those columns.)
         if (ColParts(query) != null) return null;
         BookDecl decl;
@@ -3812,6 +3966,8 @@ public sealed partial class Workbook
                 case CallExpr c when c.IsAggregate || c.Name == ExprParser.RowsKept:
                     // (Of the rows of a table it names, `any(実行 where …)`, `max(実行.最初)`; else of those it stands among.)
                     string? named = c.OfTable ?? (c.Arg is PathExpr { Segs: [NameSeg first1, ..] } ? first1.Name : null);
+                    // (The groups of a question: read as it is, once the book is.)
+                    if (named != null && named.Contains(" show ", StringComparison.Ordinal)) return null;
                     var its1 = named == null ? null : decl.Tables.FirstOrDefault(t => t.Name == named);
                     var rows = its1 ?? of;
                     if (its1 == null && Missing(c.Arg, rows, here, rows) is { } inArg) return inArg;
