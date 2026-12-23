@@ -494,6 +494,137 @@ public class LspTests
         Assert.Equal(11, await From("in ", "予備"));
     }
 
+    // Every word of a book that names something of it leads to where that is written: each word below is led from, by the
+    // text before it on its line, to the line that starts so ("": nowhere). DESIGN.md §11.401.
+    [Fact]
+    public async Task Every_name_a_book_says_leads_to_where_it_is_written()
+    {
+        const string book = """
+            page 所見
+              最初は {{ first(失敗).時刻 }}、{{ 最初の失敗.時刻.date }}、{{ count(行 where 組 = "a") }}、組の中 明細
+              {{ 行 show 件数 = count(), 時刻 by 種 = lower(組) having 件数 > 0 sort 件数 desc }}
+              {{ first(items where price > 0円).price }} {{ all(失敗, any(行 where 組 = this.組 after this within 1h)) }}
+
+            folder ログ "logs"
+
+            table items from items.csv
+              key id
+              col double = price * 2
+
+            table 行
+              col 時刻 : datetime
+              col 組 : text
+              - 2026-12-01 10:00:00, a
+              - 2026-12-01 11:00:00, b
+              subset 失敗 where 組 = "a"
+              check 組あり 組 is not empty
+
+            table 明細
+              key 番
+              col 品 : items
+              col 額 = 品.price
+              col 時 : text
+              - 1, a, x
+
+            pivot 日別 from 行
+              rows 日 = 時刻.date
+              col 数 = count()
+              sort 日
+
+            pair 区間 from 行
+              by 組
+              start 開始 = 組 = "a"
+              end 終了 = 組 = "b"
+              col 長さ = 終了 - 開始
+
+            table 両方 from 明細
+              join 行 on 時 = 組
+
+            mark 最初の失敗 = first(行 where 組 = "a")
+            value 上限 = 3
+            check 数は足りる count(行 where 時刻 > 最初の失敗.時刻) <= 上限
+
+            scenario 予備
+              given 上限 = 4
+
+            solve 配分
+              vary 上限
+              maximize 上限
+              subject to 上限 <= 5
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        var wrong = new List<string>();
+        async Task Leads(string line, string before, string word, string to)
+        {
+            int row = Array.FindIndex(lines, l => l.TrimStart().StartsWith(line, StringComparison.Ordinal));
+            int at = lines[row].IndexOf(before + word, StringComparison.Ordinal) + before.Length;
+            Assert.True(row >= 0 && at >= before.Length, $"no '{before}{word}' on '{line}'");
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = row, character = at + 1 } });
+            string got = answer.ValueKind == JsonValueKind.Object ? lines[answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()].Trim() : "";
+            if (to.Length == 0 ? got.Length > 0 : !got.StartsWith(to, StringComparison.Ordinal)) wrong.Add($"{line} … {before}[{word}] leads to '{got}', not '{to}'");
+        }
+        // A page: of a row, of a mark's row, a part of a time, within a count's brackets; and its words are words.
+        await Leads("最初は", "first(失敗).", "時刻", "col 時刻");
+        await Leads("最初は", "最初の失敗.", "時刻", "col 時刻");
+        await Leads("最初は", "時刻.", "date", "");
+        await Leads("最初は", "where ", "組", "col 組");
+        await Leads("最初は", "", "明細", "");
+        // A question: the columns of its table, and the names it gives.
+        await Leads("{{ 行 show", "count(), ", "時刻", "col 時刻");
+        await Leads("{{ 行 show", "lower(", "組", "col 組");
+        await Leads("{{ 行 show", "having ", "件数", "{{ 行 show");
+        await Leads("{{ 行 show", "sort ", "件数", "{{ 行 show");
+        // A column of a file, which no line writes: the table's own line, that says the file.
+        await Leads("{{ first(items", "where ", "price", "table items");
+        await Leads("{{ first(items", ").", "price", "table items");
+        await Leads("{{ first(items", "this.", "組", "col 組");
+        await Leads("col double", "= ", "price", "table items");
+        // Through a column that names a row of another table.
+        await Leads("col 品", ": ", "items", "table items");
+        await Leads("col 額", "= ", "品", "col 品");
+        await Leads("col 額", "品.", "price", "table items");
+        // What a pivot and a pair make on their lines.
+        await Leads("rows 日", "", "日", "rows 日");
+        await Leads("rows 日", "= ", "時刻", "col 時刻");
+        await Leads("sort 日", "", "日", "rows 日");
+        await Leads("col 長さ", "- ", "開始", "start 開始");
+        await Leads("col 長さ", "= ", "終了", "end 終了");
+        // The two sides of a join.
+        await Leads("join 行", "on ", "時", "col 時 ");
+        await Leads("join 行", "= ", "組", "col 組");
+        // At the margin.
+        await Leads("mark 最初の失敗", "where ", "組", "col 組");
+        await Leads("check 数は足りる", "where ", "時刻", "col 時刻");
+        await Leads("check 数は足りる", "失敗.", "時刻", "col 時刻");
+        await Leads("given 上限", "", "上限", "value 上限");
+        await Leads("vary 上限", "", "上限", "value 上限");
+        // The names themselves, as a table's leads to itself.
+        foreach (var (line, name) in new[] { ("page 所見", "所見"), ("folder ログ", "ログ"), ("check 組あり", "組あり"), ("check 数は足りる", "数は足りる"), ("scenario 予備", "予備"), ("solve 配分", "配分") })
+            await Leads(line, "", name, line);
+        // Nor a word in quotes.
+        await Leads("subset 失敗", "\"", "a", "");
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    // While a line cannot be read there is no such table, and its name is where one goes to put it right.
+    [Fact]
+    public async Task A_name_leads_to_its_line_though_the_line_cannot_be_read()
+    {
+        const string book = """
+            page 所見
+              {{ count(失敗) }}
+
+            table 行
+              col 組 : text
+              - a
+              subset 失敗 where 組 = = "a"
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = 1, character = 12 } });
+        Assert.Equal(6, answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+    }
+
     [Fact]
     public async Task A_name_on_a_line_of_a_source_is_that_sources_column_to_go_to_and_to_rename()
     {

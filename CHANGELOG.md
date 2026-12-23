@@ -21,8 +21,10 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
-- `[vscode]` Ctrl+click goes from the name of a check in a page, `{{ check 残り無し }}`, to its line, and from a scenario's,
-  `{{ g in 予備 }}`.
+- `[vscode]` Ctrl+click goes from every name a book says to where it is written: a check (`{{ check 残り無し }}`), a
+  scenario, a folder; a column after a point behind a row (`first(失敗).時刻`, `最初の失敗.時刻`, `this.元`, `商品.定価`) and
+  within the brackets of what counts its rows; what a pivot, a pair and a question name. A column of a file no line
+  writes leads to its table's line. Words of a page's text lead nowhere.
 - `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) by 元 of last(失敗))`, says beside it
   that those rows are of several 元, and the formula that is of each (DESIGN §11.400).
 - `[mcp]` `[cli]` A question of groups that shows `prev(…)` or `next(…)` is refused with the question of the rows, without its
