@@ -18,30 +18,30 @@ public class NinetySecondTimeTests
         + "  subset 単独 where 種類 = \"StandaloneUpdate\"\n"
         + "  subset 失敗 where 内容 has \"Failed to copy\"\n";
 
-    // r92: `all(logs where 単独, any(失敗 by 元))` was refused (SR216) as a count of a column of true and false over every
+    // r92: `all(logs where 単独, any(失敗 same 元))` was refused (SR216) as a count of a column of true and false over every
     // row, which it was not: on a row of logs, the table the subset is of, its name was read as its hidden column, where on
     // a row of any other table (`all(単独, …)`) and in the evaluation it was the subset's rows.
     [Fact]
     public void A_subset_at_the_head_of_an_aggregate_is_its_rows_on_a_row_of_its_own_table()
     {
         var wb = new Workbook(Lines, TestDirs.New());
-        Assert.EndsWith("=> true", wb.Query("all(logs where 単独, any(失敗 by 元))"));
-        Assert.EndsWith("=> true", wb.Query("all(単独, any(失敗 by 元))"));
-        Assert.EndsWith("=> true", wb.Query("all(logs where 単独, count(失敗 by 元) = 1)"));
-        Assert.Contains("=> false\n  (not so of ", wb.Query("all(logs, any(失敗 by 元))"));
-        Assert.DoesNotContain("SR216", wb.Query("all(logs where 単独, any(失敗 by 元))"));
+        Assert.EndsWith("=> true", wb.Query("all(logs where 単独, any(失敗 same 元))"));
+        Assert.EndsWith("=> true", wb.Query("all(単独, any(失敗 same 元))"));
+        Assert.EndsWith("=> true", wb.Query("all(logs where 単独, count(失敗 same 元) = 1)"));
+        Assert.Contains("=> false\n  (not so of ", wb.Query("all(logs, any(失敗 same 元))"));
+        Assert.DoesNotContain("SR216", wb.Query("all(logs where 単独, any(失敗 same 元))"));
         // (A column of the table that counts them: the same.)
-        var book = new Workbook(Lines + "  col n = count(失敗 by 元)\n  col f = first(失敗 by 元).時刻\n", TestDirs.New());
+        var book = new Workbook(Lines + "  col n = count(失敗 same 元)\n  col f = first(失敗 same 元).時刻\n", TestDirs.New());
         Assert.DoesNotContain(book.Diagnostics, d => d.Code == "SR216");
         Assert.Matches(@"a\.log\s+1", book.Query("logs show 元, n"));
         Assert.Matches(@"c\.log\s+0", book.Query("logs show 元, n"));
         // (On a row of another subset of the table, which has the hidden column too, linked to logs': its rows all the same.
-        // `count(失敗 by 元)` there counted every row of the file, true and false alike, and a file with no failure held.)
+        // `count(失敗 same 元)` there counted every row of the file, true and false alike, and a file with no failure held.)
         var lacking = new Workbook(Lines.Replace("\"b.log\", \"StandaloneUpdate\", \"Failed to copy 0x80070005\"", "\"b.log\", \"StandaloneUpdate\", \"done\""), TestDirs.New());
-        Assert.Contains("=> false\n  (not so of ", lacking.Query("all(単独, any(失敗 by 元))"));
-        Assert.Contains("=> false\n  (not so of ", lacking.Query("all(logs where 単独, any(失敗 by 元))"));
-        Assert.Matches(@"b\.log\s+false\s+0", lacking.Query("単独 show 元, a = any(失敗 by 元), n = count(失敗 by 元)"));
-        Assert.Matches(@"a\.log\s+true\s+1", lacking.Query("単独 show 元, a = any(失敗 by 元), n = count(失敗 by 元)"));
+        Assert.Contains("=> false\n  (not so of ", lacking.Query("all(単独, any(失敗 same 元))"));
+        Assert.Contains("=> false\n  (not so of ", lacking.Query("all(logs where 単独, any(失敗 same 元))"));
+        Assert.Matches(@"b\.log\s+false\s+0", lacking.Query("単独 show 元, a = any(失敗 same 元), n = count(失敗 same 元)"));
+        Assert.Matches(@"a\.log\s+true\s+1", lacking.Query("単独 show 元, a = any(失敗 same 元), n = count(失敗 same 元)"));
         // (Of each group of a pivot of the table, still refused: there it is all of them, not the group's.)
         var pivot = new Workbook(Lines + "\npivot p from logs\n  rows 元\n  col k = count(失敗)\n", TestDirs.New());
         Assert.Contains(pivot.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where 失敗)"));
@@ -59,12 +59,12 @@ public class NinetySecondTimeTests
             var wb = new Workbook(lacking + "\ncheck " + claim + "\n", TestDirs.New());
             return wb.Diagnostics.Single(d => d.Code == "SR401").Message;
         }
-        Assert.Contains("not so of 1 元 of 2 (2 rows); the first, 元 \"b.log\", row ", Said("all(単独, any(失敗 by 元))"));
-        Assert.Contains("not so of 1 元 of 2 (2 rows); the first, 元 \"b.log\", row ", Said("all(logs where 種類 = \"StandaloneUpdate\", any(logs where 内容 has \"Failed\" by 元))"));
-        Assert.Contains("not so of 1 元 of 3 (2 rows); the first, 元 \"b.log\"", Said("all(logs, count(失敗 by 元) = 1 or any(logs where 内容 has \"0xC0250078\" by 元))"));
+        Assert.Contains("not so of 1 元 of 2 (2 rows); the first, 元 \"b.log\", row ", Said("all(単独, any(失敗 same 元))"));
+        Assert.Contains("not so of 1 元 of 2 (2 rows); the first, 元 \"b.log\", row ", Said("all(logs where 種類 = \"StandaloneUpdate\", any(logs where 内容 has \"Failed\" same 元))"));
+        Assert.Contains("not so of 1 元 of 3 (2 rows); the first, 元 \"b.log\"", Said("all(logs, count(失敗 same 元) = 1 or any(logs where 内容 has \"0xC0250078\" same 元))"));
         // (A condition that reads the row otherwise, or by no key: of rows, as before.)
         Assert.Contains("not so of 3 rows, the first row ", Said("all(単独, 内容 has \"Failed\")"));
-        Assert.Contains("not so of 5 rows, the first row ", Said("all(logs where 元 != \"a.log\", any(失敗 by 元) or 内容 = \"x\")"));
+        Assert.Contains("not so of 5 rows, the first row ", Said("all(logs where 元 != \"a.log\", any(失敗 same 元) or 内容 = \"x\")"));
     }
 
     // r92: under `top 8`, "0x80070005" 0 was the count of the eight shown, and was read as a word `has` had missed, where

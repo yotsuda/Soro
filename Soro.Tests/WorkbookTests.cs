@@ -477,19 +477,19 @@ public class WorkbookTests
               - dev, 2027-02, 3
               - ops, 2027-01, 1
             table byRole from rates
-              col hours = sum(work.hours by role)
-              col january = sum(work.hours where month = 2027-01 by role)
-              col wrongOrder = sum(work.hours by role where month = 2027-01)
+              col hours = sum(work.hours same role)
+              col january = sum(work.hours where month = 2027-01 same role)
+              col eitherOrder = sum(work.hours same role where month = 2027-01)
             table plan
               key role, month
               col planned : hr
-              col done = sum(work.hours by role, month)
+              col done = sum(work.hours same role, month)
               - dev, 2027-02, 4
               - ops, 2027-02, 1
             """);
-        // The clauses have one order; the other one is refused with the order to write.
-        var refused = Assert.Single(wb.Diagnostics);
-        Assert.Contains("the clauses go in this order: where, by, sort", refused.Message);
+        // What is said of the rows stands in either order, each one condition more.
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal([2m, 1m, 0m], Enumerable.Range(0, 3).Select(r => Number(wb, "byRole", r, "eitherOrder")));
         Assert.Equal([5m, 1m, 0m], Enumerable.Range(0, 3).Select(r => Number(wb, "byRole", r, "hours")));
         Assert.Equal([2m, 1m, 0m], Enumerable.Range(0, 3).Select(r => Number(wb, "byRole", r, "january")));
         Assert.Equal([3m, 0m], Enumerable.Range(0, 2).Select(r => Number(wb, "plan", r, "done")));
@@ -506,7 +506,7 @@ public class WorkbookTests
               - 2027-01, 1
             table b
               col k : text
-              col s = sum(a.v by k)
+              col s = sum(a.v same k)
               - x
             """);
         Assert.Equal(["SR303"], Codes(wb));
@@ -524,7 +524,7 @@ public class WorkbookTests
               col amount : 円
             table orders from orders.csv
               key id
-              col amount = sum(lines.amount by id)
+              col amount = sum(lines.amount same id)
             """, dir);
         Assert.Empty(Codes(wb));
         Assert.Equal(7 + 10_007, Number(wb, "orders", 7, "amount"));

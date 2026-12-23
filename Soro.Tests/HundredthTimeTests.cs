@@ -22,8 +22,8 @@ public class HundredthTimeTests
 
     // r100: "'BITS確認' has no column 'this'", of a question whose formula a check of the book said and held.
     [Theory]
-    [InlineData("検査 show 時刻, at where not any(logs where 内容 = \"done\" before this within 1s by 元)")]
-    [InlineData("logs where any(logs where 内容 = \"done\" after this.時刻 within 1s by 元)")]
+    [InlineData("検査 show 時刻, at where not any(logs where 内容 = \"done\" before this within 1s same 元)")]
+    [InlineData("logs where any(logs where 内容 = \"done\" after this.時刻 within 1s same 元)")]
     [InlineData("logs where any(実行 where 拒否数 > 0)")]
     [InlineData("logs where any(実行 where 最初 = this.時刻 and 元 = this.元)")]
     [InlineData("logs show count() by 元 where any(実行 where 拒否数 > 0)")]
@@ -42,7 +42,7 @@ public class HundredthTimeTests
         Assert.Single(new Workbook(Read + "mark 印 = first(logs)\ncheck " + formula + "\n", Dir()).Diagnostics, d => d.Code == "SR401").Message;
 
     [Theory]
-    [InlineData("all(検査, any(logs where 内容 = \"done\" after this within 1s by 元))", 2)]
+    [InlineData("all(検査, any(logs where 内容 = \"done\" after this within 1s same 元))", 2)]
     [InlineData("all(logs where 発信 = \"X\", 内容 = \"done\")", 4)]
     [InlineData("all(logs where 発信 = \"X\" or 発信 = \"Y\", 内容 = \"done\" or 内容 = \"denied\")", 4)]
     [InlineData("all(logs where 発信 = \"X\" after 印, 内容 = \"done\")", 3)]
@@ -101,7 +101,7 @@ public class HundredthTimeTests
     public void A_length_of_the_check_a_page_says_is_not_said_to_be_typed()
     {
         static IEnumerable<Diagnostic> Of(string window, string page) =>
-            new Workbook(Read + $"check 直後 all(実行, any(logs where 内容 = \"done\" around this.最初 within {window} by 元))\n" + Pivoted + "\npage 所見\n  " + page + "\n", Dir()).Diagnostics.Where(d => d.Code == "SR270");
+            new Workbook(Read + $"check 直後 all(実行, any(logs where 内容 = \"done\" around this.最初 within {window} same 元))\n" + Pivoted + "\npage 所見\n  " + page + "\n", Dir()).Diagnostics.Where(d => d.Code == "SR270");
         Assert.Empty(Of("1s", "どれも 1 秒以内に済む {{ check 直後 }}。"));
         // The check says another length now, or the page does not say the check.
         Assert.Single(Of("2s", "どれも 1 秒以内に済む {{ check 直後 }}。"));

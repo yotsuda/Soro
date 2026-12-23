@@ -912,7 +912,7 @@ public class RandomEditTests
                         11 => $"  col {Name("f")} = cumsum({c})",
                         12 => $"  col {Name("f")} = sum({c})",
                         13 => $"  col {Name("f")} = count(where {c} = {value})",
-                        14 => $"  col {Name("f")} = sum({u.Name}.{d} by {c})",
+                        14 => $"  col {Name("f")} = sum({u.Name}.{d} same {c})",
                         15 => $"  col {Name("f")} = count({u.Name}.{d} where {d} is not empty)",
                         16 => $"  col {Name("f")} = if({c} = {value}, {c2}, empty)",
                         17 => $"  mark where {c} = {value}",
@@ -1036,18 +1036,18 @@ public class RandomEditTests
                     4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
                     // (Or a `!=` of what a pattern reads, empty in most rows, and a subset's condition as a part: §11.396.)
                     5 => rng.Next(2) == 0 ? $"check count({t.Name}.{c}) >= {rng.Next(4)}"
-                        : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")\nvalue {Name("v")} = count({parted} where {c2} is not empty and any({parted} where {c} is not empty by 読み))" : "",
+                        : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n    marked subset 内{parted} where {c2} is not empty and prev({c2}) is not empty\n    others 外{parted}\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")\nvalue {Name("v")} = count({parted} where {c2} is not empty and any({parted} where {c} is not empty same 読み))" : "",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
                     // (A question of groups within an aggregate: a table of the book's own, of no line of it. DESIGN.md §11.399.)
-                    7 when rng.Next(2) == 0 => $"value {Name("v")} = max({t.Name} show count() where {c2} is not empty by {c})\nvalue {Name("v")} = count({t.Name} show n = count(), 大 = max({c2}) by k = text({c}) having n > {rng.Next(4)})\n\ntable {Name("t")} from {t.Name}\n  col 率 = count({t.Name} by {c}) / max({t.Name} show count() by {c})",
+                    7 when rng.Next(2) == 0 => $"value {Name("v")} = max({t.Name} show count() where {c2} is not empty by {c})\nvalue {Name("v")} = count({t.Name} show n = count(), 大 = max({c2}) by k = text({c}) having n > {rng.Next(4)})\n\ntable {Name("t")} from {t.Name}\n  col 率 = count({t.Name} same {c}) / max({t.Name} show count() by {c})",
                     // (A row a group holds, sorted by a column of it, in a pivot and in such a question; and keys that run by
                     // steps. DESIGN.md §11.405.)
-                    7 when rng.Next(2) == 0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  col 行 = first({t.Name} by {c})\n  sort 行.{c2} desc\n\nvalue {Name("v")} = first({t.Name} show 行 = last({t.Name} by {c}), n = count() by {c} sort 行.{c2}).n\nvalue {Name("v")} = largest({t.Name} show 行 = first({t.Name} by {c}) by {c}, 行.{c2}).行.{c}"
+                    7 when rng.Next(2) == 0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  col 行 = first({t.Name} same {c})\n  sort 行.{c2} desc\n\nvalue {Name("v")} = first({t.Name} show 行 = last({t.Name} same {c}), n = count() by {c} sort 行.{c2}).n\nvalue {Name("v")} = largest({t.Name} show 行 = first({t.Name} same {c}) by {c}, 行.{c2}).行.{c}"
                         + (wb!.TimesOf(t) is { } runs ? $"\nvalue {Name("v")} = count({t.Name} show n = count() by 日 = {runs.Name}.date every day having n = 0)\n\nabout\n  {{{{ {t.Name} show n = count() by 日 = {runs.Name}.date every day top 3 }}}}" : ""),
                     7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
                     8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
-                    10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} by {c})\n  col running = cumsum({c2})",
+                    10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} same {c})\n  col running = cumsum({c2})",
                     // (A subset: a condition of each row and the rows it keeps, read both ways. DESIGN.md §11.349.)
                     // (`around` of several moments, read one way wherever it stands: a table's `where` with a list and the
                     // rows a condition keeps, a subset about that table's rows, an aggregate's. DESIGN.md §11.350.)
@@ -1084,7 +1084,7 @@ public class RandomEditTests
                     32 => $"mask secrets\n\npivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
                     // (And conditions the same whatever row asks, by a mark's column, another table's row and a part of a time. DESIGN.md §11.404.)
                     33 => Name("m") is var named
-                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = count({t.Name} by {c2} of {named})\nvalue {Name("v")} = max({t.Name}.{c} by ({c2}, {c}) of last({t.Name} where {c2} is not empty))\nvalue {Name("v")} = {named}.{c2}\n\ntable {Name("t")} from {t.Name}\n  col 同じ = first({t.Name} where {c} = {named}.{c} and {c2} != first({u.Name} where {d} is not empty).{d}).{c2}\n  col 数 = count(where {c2} != max({u.Name}.{d}) and {c} is not empty)\n  col 日 = count({t.Name} where {Day(t)}.date = max({t.Name}.{Day(t)}).date)"
+                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = count({t.Name} after {named} same {c2})\nvalue {Name("v")} = max({t.Name}.{c} where {c2} = last({t.Name} where {c2} is not empty).{c2} and {c} = last({t.Name} where {c2} is not empty).{c})\nvalue {Name("v")} = {named}.{c2}\n\ntable {Name("t")} from {t.Name}\n  col 同じ = first({t.Name} where {c} = {named}.{c} and {c2} != first({u.Name} where {d} is not empty).{d}).{c2}\n  col 数 = count(where {c2} != max({u.Name}.{d}) and {c} is not empty)\n  col 日 = count({t.Name} where {Day(t)}.date = max({t.Name}.{Day(t)}).date)"
                         : "",
                     // (The slots none is in, a row each.)
                     28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",
@@ -1206,12 +1206,12 @@ public class RandomEditTests
               col running = cumsum(qty)
               col runningByKind = cumsum(qty by kind)
               col share = amount / sum(amount) : %
-              col ofKind = sum(amount by kind)
+              col ofKind = sum(amount same kind)
               col rank = count(where price > floor)
               col nextDear = first(items where dear after this.at).id
               col earlier = count(items before this.at within 30min)
               col soonSum = sum(qty after this.at within 2h)
-              col above = count(where price > avg(price by kind))
+              col above = count(where price > avg(price same kind))
               col dearSum = sum(amount where dear)
               col spanOf = first(spans at this.at).began
               col ownSpans = count(spans where kind = this.kind at this.at)
@@ -1283,9 +1283,9 @@ public class RandomEditTests
               col upTo = cumsum(total)
 
             table perKind from kinds
-              col n = count(items.id by kind)
-              col total = sum(items.amount by kind)
-              col dearest = max(items.price by kind)
+              col n = count(items.id same kind)
+              col total = sum(items.amount same kind)
+              col dearest = max(items.price same kind)
               col heavier = count(items.id where qty > this.weight)
               col heavySum = sum(items.amount where qty >= this.weight)
               col ofLabel = count(items.id where label = this.label2 and qty > this.weight)

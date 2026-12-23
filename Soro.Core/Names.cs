@@ -13,7 +13,7 @@ public static class Names
     /// <summary>
     /// A name at a place of the book: the word (Line from 0, Start..End), where it is written (Place), and, when it is
     /// a column, the table that has it (Of: the one it is written under, of the tables it is made from). Guessed: nothing says
-    /// which column it is, and one table only has one so named. Both: a name two tables are matched by (`sum(取引.金額 by 月)`,
+    /// which column it is, and one table only has one so named. Both: a name two tables are matched by (`sum(取引.金額 same 月)`,
     /// `join 顧客 on 顧客ID`) is a column of each: the other one's.
     /// </summary>
     public sealed record Named(int Line, int Start, int End, string Word, Place Place, TableDecl? Of, bool Guessed = false, (Place Place, TableDecl Of)? Both = null);
@@ -169,8 +169,8 @@ public static class Names
         if (made.Any(m => head + m.Index == start) || Regex.IsMatch(Unnested(bare[head..start]), @"\b(?:having|sort)\b(?!.*\b(?:show|where)\b)"))
             if (Made() is { } own) return own;
 
-        // `by 月` within the brackets of another table's rows, `sum(取引.金額 by 月)`: a column of those, and of the row asking.
-        bool matched = Regex.Matches(Unnested(bare[head..start]), @"\b(?:by|where|sort|after|before|around|within|during|at)\b").LastOrDefault()?.Value == "by";
+        // `by 月` within the brackets of another table's rows, `sum(取引.金額 same 月)`: a column of those, and of the row asking.
+        bool matched = Regex.Matches(Unnested(bare[head..start]), @"\b(?:same|by|where|sort|after|before|around|within|during|at)\b").LastOrDefault()?.Value is "same" or "by";
         Named Matched((Place Place, TableDecl Of) of, IEnumerable<TableDecl?> others) =>
             Is(of) with { Both = !matched ? null : others.Select(o => Column(o, word)).FirstOrDefault(o => o != null) is { } both && both != of ? both : null };
         for (int i = 0; i < among.Count; i++)
@@ -215,7 +215,7 @@ public static class Names
         if (some.Count > 0) return some is [var only] ? Is(only) with { Guessed = true } : null;
         // A line that could not be read made nothing, and its name stands there all the same: a mistake in a line is when one
         // goes to it.
-        return Array.FindIndex(mine, l => Regex.IsMatch(l, $@"^\s*(?:table|pivot|pair|compare|view|chart|fit|subset|mark|value|check|warn|(?:hidden\s+)?col)\s+{Regex.Escape(word)}(?![\p{{L}}\p{{Nd}}_.(\[])")) is >= 0 and var unread
+        return Array.FindIndex(mine, l => Regex.IsMatch(l, $@"^\s*(?:table|pivot|pair|compare|view|chart|fit|(?:marked\s+)?(?:subset|others)|mark|value|check|warn|(?:hidden\s+)?col)\s+{Regex.Escape(word)}(?![\p{{L}}\p{{Nd}}_.(\[])")) is >= 0 and var unread
             ? Is((new Place(unread + 1), null)) : null;
     }
 

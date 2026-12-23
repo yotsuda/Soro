@@ -14,7 +14,7 @@ public class SeventySecondTimeTests
         table t from t.csv
           col 時刻 : datetime
           subset a where 種類 = "a"
-          col 次の同じ種類まで = max(next(時刻) - 時刻 by 種類)
+          col 次の同じ種類まで = max(next(時刻) - 時刻 same 種類)
 
         value 間のa = max(next(t.時刻) - t.時刻 where a)
         value 間のaの中央 = median(next(t.時刻) - t.時刻 where a)

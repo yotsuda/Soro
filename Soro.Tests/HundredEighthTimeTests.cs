@@ -44,29 +44,27 @@ public class HundredEighthTimeTests
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ", 2)[^1].Trim();
 
     [Theory]
-    [InlineData("count(logs by 元, wc of 印)", "`by (元, wc) of 印`")]
-    [InlineData("first(成功 after last(失敗) by 元, wc of last(失敗))", "`by (元, wc) of last(失敗)`")]
-    [InlineData("all(成功 by 元, wc of 印, wc is not empty)", "`by (元, wc) of 印`")]
-    [InlineData("count(logs by (元, wc))", "without them, `by 元, wc`")]
-    [InlineData("count(logs by 元 of 印, wc)", "by (A, B) of ROW")]
-    public void Keys_more_than_one_stand_in_brackets_before_of(string asked, string said) =>
+    [InlineData("count(logs by (元, wc) of 印)", "`by 元, wc`")]
+    [InlineData("count(logs same (元, wc))", "`same 元, wc`")]
+    [InlineData("count(logs after 印 same (元, wc))", "`same 元, wc`")]
+    public void Keys_more_than_one_stand_with_commas_between(string asked, string said) =>
         Assert.Contains(said, Book("\nmark 印 = last(失敗)\n").Query(asked));
 
     [Fact]
-    public void Keys_in_brackets_are_all_of_the_row_named()
+    public void Keys_after_same_are_all_of_the_row_named()
     {
         var wb = Book("\nmark 印 = last(失敗)\n");
-        Assert.Equal("2", Answer(wb, "count(logs by (元, wc) of 印)"));
-        Assert.Equal("true", Answer(wb, "all(成功 by (元, wc) of 印, 時刻 > 印.時刻)"));
+        Assert.Equal("2", Answer(wb, "count(logs around 印 within 1h same 元, wc)"));
+        Assert.Equal("true", Answer(wb, "all(成功 after 印 same 元, wc, 時刻 > 印.時刻)"));
         // (One key in brackets is a formula as any.)
-        Assert.Equal("3", Answer(wb, "count(logs by (元) of 印)"));
-        Assert.Equal("true", Answer(wb, "count(logs by (wc ?? \"-\") of 印) > 0"));
+        Assert.Equal("3", Answer(wb, "count(logs around 印 within 1h same (元))"));
+        Assert.Equal("true", Answer(wb, "count(logs around 印 within 1h same (wc ?? \"-\")) > 0"));
     }
 
     [Fact]
     public void A_row_alike_to_the_last_of_several_says_so_and_what_is_of_each()
     {
-        const string One = "first(成功 after last(失敗) by (元, wc) of last(失敗))", Each = "largest(失敗 show r = first(成功 after max(時刻) by 元, wc) by 元, wc, r.時刻).r";
+        const string One = "first(成功 after last(失敗) same 元, wc)", Each = "largest(失敗 show r = first(成功 same 元, wc after max(時刻)) by 元, wc, r.時刻).r";
         var wb = Book($"\nmark 回復 = {One}\n");
         string book = TextReport.Render(wb);
         Assert.Contains("those rows are of 2 元 and 2 wc", book);
@@ -75,15 +73,15 @@ public class HundredEighthTimeTests
         // What it says to write is so.
         Assert.Contains("10:00:05", Answer(wb, $"{One}.時刻"));
         Assert.Contains("10:00:09", Answer(wb, Each + ".時刻"));
-        Assert.Contains("`check all(失敗, any(成功 after this by 元, wc))`", book);
-        Assert.Equal("true", Answer(wb, "all(失敗, any(成功 after this by 元, wc))"));
+        Assert.Contains("`check all(失敗, any(成功 after this same 元, wc))`", book);
+        Assert.Equal("true", Answer(wb, "all(失敗, any(成功 after this same 元, wc))"));
         // Under a condition, that condition too.
-        string some = wb.Query("first(成功 after last(失敗 where 元 = \"a.log\") by (元, wc) of last(失敗 where 元 = \"a.log\"))");
+        string some = wb.Query("first(成功 after last(失敗 where 元 = \"a.log\") same 元, wc)");
         Assert.Contains("are of 2 wc:", some);
-        Assert.Contains("`largest(失敗 show r = first(成功 after max(時刻) by 元, wc) where 元 = \"a.log\" by 元, wc, r.時刻).r`; that each has one: `check all(失敗 where 元 = \"a.log\", any(成功 after this by 元, wc))`", some);
+        Assert.Contains("`largest(失敗 show r = first(成功 same 元, wc after max(時刻)) where 元 = \"a.log\" by 元, wc, r.時刻).r`; that each has one: `check all(失敗 where 元 = \"a.log\", any(成功 after this same 元, wc))`", some);
         // A row chosen by a name, and rows that are of one: nothing.
-        Assert.DoesNotContain("goes by one row", TextReport.Render(Book("\nvalue 最後 = last(失敗)\nmark 回復 = first(成功 after 最後 by (元, wc) of 最後)\n")));
-        Assert.DoesNotContain("goes by one row", wb.Query("first(成功 after last(失敗 where 元 = \"b.log\") by (元, wc) of last(失敗 where 元 = \"b.log\"))"));
+        Assert.DoesNotContain("goes by one row", TextReport.Render(Book("\nvalue 最後 = last(失敗)\nmark 回復 = first(成功 after 最後 same 元, wc)\n")));
+        Assert.DoesNotContain("goes by one row", wb.Query("first(成功 after last(失敗 where 元 = \"b.log\") same 元, wc)"));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
     }
 
@@ -104,8 +102,8 @@ public class HundredEighthTimeTests
     public void A_value_kept_for_the_lines_after_it_takes_those_of_its_very_time()
     {
         var wb = Book();
-        Assert.Equal("0", Answer(wb, "count(logs where (版 ?? last(logs.版 before this by 元)) is empty)"));
-        Assert.Equal("1", Answer(wb, "count(logs where (版 ?? last(logs.版 before this.時刻 by 元)) is empty)"));
+        Assert.Equal("0", Answer(wb, "count(logs where (版 ?? last(logs.版 before this same 元)) is empty)"));
+        Assert.Equal("1", Answer(wb, "count(logs where (版 ?? last(logs.版 before this.時刻 same 元)) is empty)"));
     }
 
     [Fact]

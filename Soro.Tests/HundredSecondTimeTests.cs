@@ -130,7 +130,7 @@ public class HundredSecondTimeTests
         Assert.Contains("bursts 12h apart", told);
         int at = told.IndexOf("pair 沈黙 from logs", StringComparison.Ordinal);
         string pair = told[at..told.IndexOf("Then the row", at, StringComparison.Ordinal)];
-        Assert.Contains("  col 普段 = median(長さ by 発信)\n", pair);
+        Assert.Contains("  col 普段 = median(長さ same 発信)\n", pair);
         // (What it writes is read as it stands, and the one stop among nine waits is found.)
         var wb = new Workbook(read + "\n" + pair, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);

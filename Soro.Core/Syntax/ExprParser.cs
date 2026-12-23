@@ -19,7 +19,7 @@ public sealed class ExprParser
     /// <summary>The aggregates that, given two values or more, are of those values of the row: avg(a, b, c).</summary>
     public static readonly string[] AcrossTheRow = ["sum", "avg", "min", "max", "median", "stdev", "stdevp", "var", "varp", "product", "countn"];
     /// <summary>The words a formula goes on with after what it has read (`a and b`, `明細 where …`): not `not`, which only begins one.</summary>
-    public static readonly string[] GoesOn = ["where", "by", "sort", "and", "or", "has"];
+    public static readonly string[] GoesOn = ["where", "same", "by", "sort", "and", "or", "has"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 
     readonly List<Token> _tokens;
@@ -52,8 +52,8 @@ public sealed class ExprParser
 
     /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
     public static readonly string[] Words =
-        ["where", "by", "show", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
-         "of", "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
+        ["where", "same", "by", "show", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
+         "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
 
     /// <summary>
     /// The words of <see cref="Words"/> that the parser takes after <paramref name="text"/> (a formula up to the cursor, at a
@@ -254,6 +254,8 @@ public sealed class ExprParser
     // Soro-Lab r93, DESIGN.md §11.356.
     string KeyedBy(string of)
     {
+        if (IsSym("(") && System.Text.RegularExpressions.Regex.Match(_text[Cur.Start..], @"^\(\s*([\p{L}_][\p{L}\p{Nd}_.]*(?:\s*,\s*[\p{L}_][\p{L}\p{Nd}_.]*)+)\s*\)") is { Success: true } several)
+            throw Here($"keys more than one stand with commas between them, in no brackets: `{(_pos > 0 && _tokens[_pos - 1].Text == "by" ? "by" : "same")} {several.Groups[1].Value}`");
         if (Cur.Kind != Tok.Name && !IsSym("(") && !IsSym("-") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to match by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
         if (Cur.Kind == Tok.Name && Reserved.Contains(Cur.Text)) throw Here($"expected what to match by, a column or a formula, but found '{Cur.Text}'");
         // (`値 > 3`, a comparison, as a question's `by` takes one: the rows it comes to the same of. After a name, `=` is not
@@ -271,8 +273,8 @@ public sealed class ExprParser
             CallExpr c => SaysThis(c.Arg) || SaysThis(c.Where) || c.Args.Any(SaysThis),
             _ => false,
         };
-        if (SaysThis(e)) throw SyntaxException.At($"within {of}(…), `by` is read of the row that asks and of each row gone over alike: no `this.` there (by {_text[e.Start..e.End].Replace("this.", "")})", e.Start, e.End);
-        if (e is CallExpr { IsAggregate: true }) throw SyntaxException.At($"within {of}(…), `by` is a formula of each row, not an aggregate of them all", e.Start, e.End);
+        if (SaysThis(e)) throw SyntaxException.At($"within {of}(…), a key is read of the row that asks and of each row gone over alike: no `this.` there ({_text[e.Start..e.End].Replace("this.", "")})", e.Start, e.End);
+        if (e is CallExpr { IsAggregate: true }) throw SyntaxException.At($"within {of}(…), a key is a formula of each row, not an aggregate of them all", e.Start, e.End);
         return BookParser.KeyedBy + System.Text.RegularExpressions.Regex.Replace(_text[e.Start..e.End], @"\s+", " ").Trim();
     }
 
@@ -428,7 +430,7 @@ public sealed class ExprParser
                 && l.Zip(r).All(p => p is (NameSeg a, NameSeg b) && a.Name == b.Name))
             {
                 string name = string.Join('.', l.Select(s => ((NameSeg)s).Name)), column = ((NameSeg)l[^1]).Name;
-                throw new SyntaxException($"`{name} {op} {name}` holds a thing against itself: both are of the same row (within first(TABLE where …) or count(TABLE where …), a name alone is a column of the row looked at). The rows that hold in {column} what this row holds are said with `by`, after the conditions: first(TABLE where … by {column}), count(TABLE where … by {column}); held another way against the row that asks, its column is `{Workbook.This}.{column}` ({column} {(op == "=" ? "<=" : op)} {Workbook.This}.{column})");
+                throw new SyntaxException($"`{name} {op} {name}` holds a thing against itself: both are of the same row (within first(TABLE where …) or count(TABLE where …), a name alone is a column of the row looked at). The rows that hold in {column} what this row holds are said with `same`: first(TABLE where … same {column}), count(TABLE where … same {column}); held another way against the row that asks, its column is `{Workbook.This}.{column}` ({column} {(op == "=" ? "<=" : op)} {Workbook.This}.{column})");
             }
             if (CodeInQuotes(right) is { } code) throw InQuotes((TextLit)right, code, $"{Said(left, "コード")} {op} {code}");
             if (CodeInQuotes(left) is { } first) throw InQuotes((TextLit)left, first, $"{first} {op} {Said(right, "コード")}");
@@ -762,6 +764,14 @@ public sealed class ExprParser
 
     Expr Call(Token name)
     {
+        string? outer = _call;
+        _call = name.Text is "any" or "all" or "first" or "last" or "largest" or "smallest" || Aggregates.Contains(name.Text) || Along(name.Text) ? name.Text : "";
+        try { return CallOf(name); }
+        finally { _call = outer; }
+    }
+
+    Expr CallOf(Token name)
+    {
         if (!_made && Inner.TryGetValue(name.Text, out var instead))
             throw SyntaxException.At($"there is no function {name.Text}(…): {instead}", name.Start, name.End);
         if (name.Text is "runs" or "runStart" or "runEnd") return Runs(name);
@@ -816,7 +826,8 @@ public sealed class ExprParser
                     : $"within {name.Text}(…), what is said of the rows is written after the column: {name.Text}({table.Text}.{string.Join('.', columns)} where {said})", start, end0);
             }
             else if (Cur.Kind == Tok.Name && At(1, "show")) arg = Groups(name.Text);
-            else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
+            else if (name.Text == "all" && EachGroup(name) is { } ofGroups) return ofGroups;
+            else if (!IsSym(")") && !IsWord("where") && !AtSame() && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, after the column and all that is said of its rows, as the condition
             // of `all` and the column of `largest` are: what an aggregate goes over and its clauses come first, then a
             // comma and what else it takes. (It stood before the clauses, `percentile(ms, 95% where …)`, alone of the three.)
@@ -832,7 +843,7 @@ public sealed class ExprParser
             {
                 var across = new List<Expr> { arg };
                 while (IsSym(",")) { _pos++; across.Add(Coalesce()); }
-                if (IsWord("where") || IsWord("by") || IsWord("sort"))
+                if (IsWord("where") || IsWord("same") || IsWord("by") || IsWord("sort"))
                     throw new SyntaxException($"{name.Text}(A, B, …) is of the values written, on the row: no `{Cur.Text}` after them (over the rows of a column, {name.Text}(COLUMN {Cur.Text} …))");
                 int closed = Cur.End;
                 Expect(")");
@@ -854,39 +865,41 @@ public sealed class ExprParser
             // twice, `any(… after 時刻 within 100ms) or any(… before 時刻 within 100ms)`, in three columns. Here alone:
             // a table and a question have `around` of their own, after their `where`. DESIGN.md §11.177.)
             // (`at MOMENT`: the rows that time is in, the row of a pair or a pivot by what was going on then. DESIGN.md §11.260.)
-            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at") || IsWord("where"))
+            // (`sum(取引.金額 same 科目)`, `any(成功 same 元 after 時刻)`: with no row named before it, alike the row that asks.
+            // Straight after a row, `after 印 same 元`, it is read with that row: Phrase.)
+            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at") || IsWord("where") || IsWord("same"))
             {
+                if (IsWord("same"))
+                {
+                    if (Along(name.Text)) throw Apart(name.Text);
+                    _pos++;
+                    foreach (var key in Keys()) if (!by.Contains(key)) by.Add(key);
+                    continue;
+                }
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 where = InTime(where);
             }
-            if (name.Text == "any" && arg == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
+            if (name.Text == "any" && arg == null && where == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
+            // (`any(成功 after this within 1s same 元)`: the 元 of the row that `after` names; held against the row that asks,
+            // they are matched as `same 元` alone is, by the index of the groups.)
+            where = SameAsThis(where, by);
+            // What tells the rows apart by a column is one word, `by`, wherever it stands: a question's groups, a pivot's
+            // rows, what goes along the rows of each (`prev(時刻 by 発信)`, `avg(売上 by 科目 sort 月 last 3)`). To keep the rows
+            // alike one is another, `same`. The two were one word within an aggregate, and what it was refused for,
+            // meaning two things, it did: DESIGN.md §11.407.
+            int byAt = _pos;
+            bool alike = by.Count > 0;
             if (IsWord("by"))
             {
-                int keysAt = _pos++;
-                bool bracketed = KeysInBrackets();
-                if (bracketed) _pos++;
+                if (by.Count > 0) throw Here($"`same {string.Join(", ", by.Select(BookParser.Said))}` keeps the rows alike the row that asks, and `by` makes groups: one of the two within {name.Text}(…)");
+                _pos++;
                 by.Add(KeyedBy(name.Text));
-                // (A comma after the keys goes on with another key, but for the comma before what `all`, `largest` and
-                // `percentile` take last: there the name after it is not followed by a comma or the end of the keys.)
-                while (IsSym(",") && (bracketed || !LastOfACall(name.Text))) { _pos++; by.Add(KeyedBy(name.Text)); }
-                if (bracketed)
-                {
-                    Expect(")");
-                    if (!IsWord("of")) throw SyntaxException.At($"the keys of `by` stand in brackets where `of ROW` says whose they are, `by ({string.Join(", ", by.Select(BookParser.Said))}) of 印`: of the row that asks, without them, `by {string.Join(", ", by.Select(BookParser.Said))}`", _tokens[keysAt + 1].Start, _tokens[_pos - 1].End);
-                }
-                // (`only(count(失敗 by 名 = match(…)))`: a key made there and named, as a question and a pivot name theirs. This
-                // `by` makes no groups; what does is said, with the table and the key as written.)
-                if (IsSym("=") && arg is PathExpr { Segs: [NameSeg groupsOf] })
-                    throw Here($"`by` within {name.Text}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them within the aggregate, only({groupsOf.Name} show {(name.Text == "count" ? "count()" : $"{name.Text}(COLUMN)")} by {_text[_tokens[keysAt + 1].Start.._tokens[_pos - 1].End]} = …)");
-                if (IsWord("of"))
-                {
-                    where = AlikeRow(name.Text, by, keysAt, where, bracketed);
-                    by = [];
-                }
+                while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(KeyedBy(name.Text)); }
+                if (!(IsWord("last") || IsWord("sort")) && !Along(name.Text)) throw NoGroups(name.Text, arg, byAt, by);
             }
             if (name.Text == "all")
             {
-                if (arg == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
+                if (arg == null && where == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
                 _pos++;
                 every = Coalesce();
                 if (GoesOnInAggregate()) throw new SyntaxException($"in all(…) what is said of the rows comes before the comma, and the condition that must hold after it: all(TABLE where … {Cur.Text} …, CONDITION)");
@@ -933,11 +946,11 @@ public sealed class ExprParser
             }
             if (name.Text == "percentile" && args.Count == 0 && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
-            if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme
-                ? $"in {name.Text}(…) the conditions come first, then by, then the comma and the column: {name.Text}(TABLE where … after … by …, COLUMN)"
+            if (IsWord("where") || IsWord("same") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme
+                ? $"in {name.Text}(…) the conditions come first, then the comma and the column: {name.Text}(TABLE where … after … same …, COLUMN)"
                 : name.Text is "first" or "last"
-                ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`), then by, then sort: {name.Text}(TABLE where … after … by … sort …)"
-                : $"in {name.Text}(…) the clauses go in this order: where, by, sort, last");
+                ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`, same …), then sort: {name.Text}(TABLE where … after … same … sort …)"
+                : $"in {name.Text}(…) the clauses go in this order: where, same (or, with `last N`, by), sort, last");
             // `max(studio where 不通, 時刻)`, as `largest(T where …, COLUMN)` is written: the value is said by the column of
             // the rows, before the conditions, `max(studio.時刻 where 不通)`; a table first and a column after the comma is
             // the row of largest and smallest. Said so, not "expected ')' but found ','". Soro-Lab r71, DESIGN.md §11.315.
@@ -957,6 +970,11 @@ public sealed class ExprParser
                 // (Where a row stands by a column: what it is ranked by is the order, so it is written as the order is.)
                 if (arg != null) throw new SyntaxException($"rank goes by an order: rank(by … sort {(arg is PathExpr { Segs: [NameSeg one] } ? one.Name : "COLUMN")} desc), 1 the largest (without desc, 1 the smallest)");
                 if (sort == null) throw new SyntaxException("rank needs the order it ranks by: rank(sort 金額 desc), 1 the largest; rank(by 部門 sort 金額 desc), within each 部門");
+            }
+            if (by.Count > 0 && !Along(name.Text))
+            {
+                if (alike && lastRows != null) throw Here($"`last N` goes along the rows, of each {string.Join(", ", by.Select(BookParser.Said))} apart: {name.Text}(… by {string.Join(", ", by.Select(BookParser.Said))} sort … last N)");
+                if (!alike && lastRows == null) throw NoGroups(name.Text, arg, byAt, by);
             }
             if (lastRows != null)
             {
@@ -1006,64 +1024,145 @@ public sealed class ExprParser
     }
 
     // Whether the parser stands at a word that says more of the rows an aggregate goes over.
-    bool GoesOnInAggregate() => IsWord("where") || IsWord("by") || IsWord("sort") || IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at");
+    bool GoesOnInAggregate() => IsWord("where") || IsWord("same") || IsWord("by") || IsWord("sort") || IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at");
 
-    // Whether the comma the parser stands at, after a key of `by`, is the one before what the call takes last (the
+    // Whether the comma the parser stands at, after a key of `by` or `same`, is the one before what the call takes last (the
     // condition of `all`, the column of `largest` and `smallest`, which percentile): what follows is then not
-    // a name with another comma, `sort` or `last` after it, as a key before the last thing is.
-    bool LastOfACall(string call) => call is "all" or "largest" or "smallest" or "percentile"
-        && !(_pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && _tokens[_pos + 2] is { Kind: Tok.Sym, Text: "," } or { Kind: Tok.Name, Text: "sort" or "last" or "of" });
+    // a name with another comma, `sort` or `last` after it, as a key before the last thing is. In a call that is no
+    // aggregate, `if(after 印 same 元, …)`, the comma is the call's.
+    bool LastOfACall(string? call) => call == "" || call is "all" or "largest" or "smallest" or "percentile"
+        && !(_pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && _tokens[_pos + 2] is { Kind: Tok.Sym, Text: "," } or { Kind: Tok.Name, Text: "sort" or "last" or "after" or "before" or "during" or "around" or "at" or "where" });
 
-    // Whether the parser stands at keys of `by` written in brackets, `(元, wc) of 印`: a bracket with a comma of its own.
-    // (One key in brackets, `(a ?? b)`, is a formula as any.)
-    bool KeysInBrackets()
+    // The call whose brackets the parser is in: the name of an aggregate, "" of another; null outside any.
+    string? _call;
+
+    // What goes along the rows from the row that asks, each `by` apart.
+    static bool Along(string call) => call is "cumsum" or "prev" or "next" or "rank" or "runs" or "runStart" or "runEnd" or "changed";
+
+    // `prev(時刻 same 発信)`: what goes along the rows takes each group of them apart, which is `by`.
+    SyntaxException Apart(string call) => Here($"{call}(…) goes along the rows, those of each COLUMN apart: `by`, as a question's groups are, {call}(… by {(_tokens[_pos + 1].Kind == Tok.Name ? _tokens[_pos + 1].Text : "COLUMN")} …). `same` is of what adds rows up or finds one");
+
+    // The keys after `same`, as `by` takes its own: columns, or formulas of the row.
+    List<string> Keys()
     {
-        if (!IsSym("(")) return false;
-        for (int i = _pos + 1, depth = 1; i < _tokens.Count && depth > 0; i++)
-        {
-            if (_tokens[i] is not { Kind: Tok.Sym, Text: var sign }) continue;
-            if (sign is "(" or "[") depth++;
-            else if (sign is ")" or "]") depth--;
-            else if (sign == "," && depth == 1) return true;
-        }
-        return false;
+        var keys = new List<string> { KeyedBy(_call is null or "" ? "same" : _call) };
+        while (IsSym(",") && !LastOfACall(_call)) { _pos++; keys.Add(KeyedBy(_call is null or "" ? "same" : _call)); }
+        return keys;
     }
 
-    // `by (元, wc) of 最後の失敗`, where the parser stands at the `of`: the rows whose 元 and wc are those of that row. `by` alone is
-    // of the row that asks, `this`; a mark, a value, a page has none, and there the row was to be held against column by
-    // column, `元 = 最後の失敗.元 and wc = 最後の失敗.wc`. That is what it is read as: conditions of the rows, with `and`. So the word
-    // has one meaning, the same as a row, and `of` says which row where it is another than `this`. Asked for by eleven
-    // readings (Soro-Lab r87 to r105), and refused ten times as a second way to write the conditions; `by 元` is as much
-    // one of `元 = this.元`. DESIGN.md §11.397.
-    // (Two keys or more stand in brackets: `by 元, wc of 印` reads as well as `元` of the row that asks and `wc` of 印, and
-    // who read a book could not tell which of the two its writer had meant. Soro-Lab r108, DESIGN.md §11.400.)
-    Expr AlikeRow(string call, List<string> keys, int keysAt, Expr? where, bool bracketed = false)
+    // Whether the parser stands at `same 元`, and not at a column of that name.
+    bool AtSame() => IsWord("same") && (_tokens[_pos + 1] is { Kind: Tok.Sym, Text: "(" } || _tokens[_pos + 1] is { Kind: Tok.Name } next && !Reserved.Contains(next.Text) && !(next.Text == "same" && _tokens[_pos + 2] is { Kind: Tok.Name }) && next.Text is not ("in" or "is" or "starts" or "ends" or "line" or "after" or "before" or "during" or "around" or "at" or "last"));
+
+    // `count(T by 元)`: `by` makes groups, and an aggregate alone comes to one thing. What may have been meant, each as it is written.
+    SyntaxException NoGroups(string call, Expr? arg, int byAt, List<string> by)
     {
-        if (call is "cumsum" or "prev" or "next" or "rank" or "runs" or "runStart" or "runEnd" or "changed")
-            throw Here($"{call}(…) goes along the rows from the row that asks, and its `by` is of that row: no `of ROW` (the rows of another row's: `where {BookParser.Said(keys[0])} = ROW.{BookParser.Said(keys[0])}`)");
-        _pos++;
-        var row = Deeper(Add);
-        if (row is PathExpr { Segs: [NameSeg { Name: "this" }] })
-            throw SyntaxException.At($"`by {BookParser.Said(keys[0])}` is of the row that asks as it is: no `of this`", row.Start, row.End);
-        if (row is not (PathExpr or CallExpr or MemberExpr))
-            throw SyntaxException.At("after `by COLUMN of`, a row: a mark or a value that names one (`by 元 of 最後の失敗`), or `first(…)`, `last(…)`", row.Start, row.End);
-        if (IsSym(",") && call is not ("all" or "largest" or "smallest" or "percentile"))
-            throw Here($"`of ROW` ends the keys of `by`, and keys more than one stand in brackets before it: {call}(… by (A, B) of ROW)");
-        int at = _tokens[keysAt + 1].Start;
-        if (keys.Count > 1 && !bracketed)
+        string keys = string.Join(", ", by.Select(BookParser.Said));
+        string what = arg == null ? "" : _text[arg.Start..arg.End] + " ";
+        string table = arg is PathExpr { Segs: [NameSeg t, ..] } ? t.Name : "TABLE";
+        string shown = call == "count" ? "count()" : arg is PathExpr { Segs: [_, NameSeg c] } ? $"{call}({c.Name})" : "count()";
+        if (IsWord("of")) return Here($"whose {keys} it is follows the row named: `after ROW same {keys}`, {call}({what}… after 印 same {keys}); with no time, `where {BookParser.Said(by[0])} = ROW.{BookParser.Said(by[0])}`");
+        if (IsSym("=")) keys += " = …";
+        return SyntaxException.At($"`by` makes groups, one of each {keys}, and {call}(…) comes to one thing: of the rows alike the row that asks, `same`, {call}({what}… same {keys}); over the groups, only({table} show {shown} by {keys}), max(…), all({table} by {keys}, CONDITION OF A GROUP)", _tokens[byAt].Start, _tokens[_pos - 1].End);
+    }
+
+    // `all(logs where 種類 = "X" by 元, any(where 拒否))`, where the parser stands at the `logs`: whether a condition holds for every group,
+    // each 元 of those rows, written of a group as a pivot's columns are (`any(where 拒否)`, `count() > 5`). "In every file of
+    // that kind this is written" was said of the rows, each asking its file, or as two counts of files held to be the
+    // same: asked for by nine readings (Soro-Lab r75 to r106). It is the question `all(logs show CONDITION … by 元, …)`.
+    // Null: there is no `by` before the last comma. DESIGN.md §11.407.
+    Expr? EachGroup(Token name)
+    {
+        if (Cur.Kind != Tok.Name) return null;
+        int depth = 0, close = -1, comma = -1, by = -1;
+        for (int i = _pos; i < _tokens.Count && close < 0; i++)
         {
-            string whose = _text[row.Start..row.End];
-            string last = BookParser.Said(keys[^1]);
-            throw SyntaxException.At($"`of {whose}` could be read of `{last}` alone: keys more than one stand in brackets before it, `by ({string.Join(", ", keys.Select(BookParser.Said))}) of {whose}`"
-                + (call is "all" or "largest" or "smallest" or "percentile" ? "" : $" ({string.Join(", ", keys.SkipLast(1).Select(BookParser.Said))} of the row that asks and {last} of the other: `where {last} = ROW.{last}`, then `by {string.Join(", ", keys.SkipLast(1).Select(BookParser.Said))}`)"), at, row.End);
+            var t = _tokens[i];
+            if (depth == 0 && by < 0 && i > _pos && t is { Kind: Tok.Name, Text: "by" }) by = i;
+            if (t.Kind != Tok.Sym) continue;
+            if (t.Text is "(" or "[") depth++;
+            else if (depth == 0 && t.Text == ")") close = i;
+            else if (t.Text is ")" or "]") depth--;
+            else if (depth == 0 && t.Text == ",") comma = i;
         }
-        foreach (var key in keys)
+        if (by < 0 || close < 0) return null;
+        if (comma < by) throw SyntaxException.At("write all(TABLE where … by COLUMN, CONDITION): whether the condition holds for every group, each COLUMN of those rows, `any(where …)`, `count() > 5`", _tokens[by].Start, _tokens[by].End);
+        var table = _tokens[_pos];
+        var (from, to) = (_tokens[comma].End, _tokens[close].Start);
+        string condition = _text[from..to].Trim();
+        Expr each;
+        try { each = Parse(condition).Root; }
+        catch (SyntaxException e) { throw SyntaxException.At(e.Message, from, to); }
+        // (`any(拒否)`, a table there: the whole of it, the same for every group, and so true of all or of none.)
+        if (OfNoGroup(each) is { } whole)
         {
-            Expr its = row is PathExpr path ? new PathExpr([.. path.Segs, new NameSeg(key)], row.Start, row.End) : new MemberExpr(row, [key], row.Start, row.End);
-            Expr alike = Binary("=", new PathExpr([new NameSeg(key)], at, row.End), its) with { Grouped = true };
-            where = where == null ? alike : Binary("and", where, alike);
+            string said = condition[whole.Start..whole.End], kept = ((NameSeg)((PathExpr)whole.Arg!).Segs[0]).Name;
+            string own = System.Text.RegularExpressions.Regex.Replace(said, $@"^(\w+\(\s*){System.Text.RegularExpressions.Regex.Escape(kept)}(?:\s+where\b)?", m => $"{m.Groups[1].Value}where {kept}{(m.Value.EndsWith("where", StringComparison.Ordinal) ? " and" : "")}");
+            throw SyntaxException.At($"`{said}` is of the whole table, the same for every group: of a group's own rows, no table before the `where`, `{own}`", from, to);
         }
-        return where!;
+        string asked = $"{table.Text} show {condition} {_text[table.End.._tokens[comma].Start].Trim()}";
+        GroupsAsked groups;
+        try { groups = Workbook.GroupsWithin("all", asked); }
+        catch (SyntaxException e) { throw SyntaxException.At(e.Message, table.Start, to); }
+        _groups.Add(groups);
+        _pos = close;
+        return Called(name, [], new PathExpr([new NameSeg(groups.Text)], table.Start, _tokens[comma].Start), null, [], null, true,
+            new PathExpr([new NameSeg(groups.Columns[0].Name)], from, to), false, true);
+    }
+
+    // An aggregate of a table named, with nothing that ties it to the row that asks.
+    static CallExpr? OfNoGroup(Expr e) => e switch
+    {
+        CallExpr { Name: "count" or "first" or "last", Arg: PathExpr { Segs: [NameSeg] }, By.Count: 0, IsAggregate: true } c when !Asks(c.Where) => c,
+        CallExpr c => c.Args.Select(OfNoGroup).FirstOrDefault(x => x != null),
+        BinaryExpr b => OfNoGroup(b.Left) ?? OfNoGroup(b.Right),
+        UnaryExpr u => OfNoGroup(u.Operand),
+        MemberExpr m => OfNoGroup(m.Of),
+        _ => null,
+    };
+
+    static bool Asks(Expr? e) => e switch
+    {
+        PathExpr { Segs: [NameSeg { Name: "this" }, ..] } => true,
+        CallExpr { IsAggregate: true } => true,
+        CallExpr c => c.Args.Any(Asks) || Asks(c.Where),
+        BinaryExpr { SameAs: not null } => true,
+        BinaryExpr b => Asks(b.Left) || Asks(b.Right),
+        UnaryExpr u => Asks(u.Operand),
+        MemberExpr m => Asks(m.Of),
+        _ => false,
+    };
+
+    // `first(成功 after 最後の失敗 same 元, wc)`, where the parser stands at `same`, after a word of time and the row it names: the rows whose 元
+    // and wc are those of that row. The row is said once, and its keys beside it: `by (元, wc) of 最後の失敗` named it a second
+    // time, and left out, the row found was of another file with nothing said (Soro-Lab r83 to r111, eighteen readings).
+    // Read as the conditions it is, `元 = 最後の失敗.元 and wc = 最後の失敗.wc`; of `this` (or a time of it, `after this.時刻`), marked, for
+    // an aggregate to match them as its own. DESIGN.md §11.407.
+    Expr Alike(Expr time, Expr row)
+    {
+        int at = Take().Start;
+        if (row is CallExpr { Name: Moments or RowsKept })
+            throw SyntaxException.At("`same COLUMN` is of the one row named before it, and here are several: `where` says whose the rows are", at, _tokens[_pos - 1].End);
+        if (row is not (PathExpr or CallExpr { Name: "first" or "last" } or MemberExpr))
+            throw SyntaxException.At("`same COLUMN` is of the row named before it, and here is a time: a mark or a value that names a row, `first(…)`, `last(…)`, or `this` (after 最後の失敗 same 元)", row.Start, row.End);
+        bool mine = row is PathExpr { Segs: [NameSeg { Name: "this" }] or [NameSeg { Name: "this" }, NameSeg] };
+        foreach (var key in Keys())
+        {
+            int end = _tokens[_pos - 1].End;
+            Expr its = mine ? new PathExpr([new NameSeg("this"), new NameSeg(key)], row.Start, end)
+                : row is PathExpr path ? new PathExpr([.. path.Segs, new NameSeg(key)], row.Start, end) : new MemberExpr(row, [key], row.Start, end);
+            var alike = (BinaryExpr)Binary("=", new PathExpr([new NameSeg(key)], at, end), its) with { Grouped = true };
+            time = Binary("and", time, mine ? alike with { SameAs = key } : alike);
+        }
+        return time;
+    }
+
+    // The conditions `K = this.K` of `after this same K`, among those that hold together, put into the keys the aggregate matches by.
+    static Expr? SameAsThis(Expr? where, List<string> keys)
+    {
+        if (where is BinaryExpr { SameAs: { } key }) { if (!keys.Contains(key)) keys.Add(key); return null; }
+        if (where is not BinaryExpr { Op: "and" } both || both.Grouped) return where;
+        var (left, right) = (SameAsThis(both.Left, keys), SameAsThis(both.Right, keys));
+        return left == null ? right : right == null ? left : ReferenceEquals(left, both.Left) && ReferenceEquals(right, both.Right) ? both : both with { Left = left, Right = right };
     }
 
     // Whether the parser stands at `after`, `before` or `during` said of a row's time. `alone`: nothing was read before
@@ -1177,11 +1276,13 @@ public sealed class ExprParser
             else within = Moment();
         }
         else if (word.Text == "after" && within != null && IsWord("to")) throw new SyntaxException("`after ROW to next` is the whole time from when the row was over until the next of its pair begins: no `within` in it (so long after it, and before the next: `after ROW within 1min and during ROW to next`)");
-        return about ?? (afterToNext
+        Expr time = about ?? (afterToNext
             ? new BinaryExpr("and",
                 new CallExpr("after", false, [of], null, null, [], null, word.Start, of.End),
                 new CallExpr("during", false, [of, within!], null, null, [], null, word.Start, within!.End), word.Start, within.End)
             : new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End));
+        // (`during A to B same 元`: of the row named last.)
+        return IsWord("same") ? Alike(time, word.Text == "during" && within is not null and not TextLit ? within : of) : time;
     }
 
     // The time `after`, `before`, `during`, `around` and `at` say, and the length after `within`: a value, or what is
@@ -1220,7 +1321,7 @@ public sealed class ExprParser
         {
             if (every != null)
             {
-                Expr fails = new UnaryExpr("not", every with { Grouped = true }, every.Start, every.End) { Grouped = true };
+                Expr fails = new UnaryExpr("not", every with { Grouped = true }, every.Start, every.End) { Grouped = true, OfAll = true };
                 where = where == null ? fails : new BinaryExpr("and", where with { Grouped = true }, fails, where.Start, fails.End) { Grouped = true };
             }
             var count = new CallExpr("count", true, args, arg, where, by, sort, name.Start, end);
@@ -1263,12 +1364,12 @@ public sealed class ExprParser
         Expr? where = null;
         if (IsWord("where")) { _pos++; where = Condition(); }
         var by = new List<string>();
+        if (IsWord("same")) throw Apart(name.Text);
         if (IsWord("by"))
         {
             _pos++;
             by.Add(KeyedBy(name.Text));
             while (IsSym(",")) { _pos++; by.Add(KeyedBy(name.Text)); }
-            if (IsWord("of")) AlikeRow(name.Text, by, _pos, null);
         }
         int end = Cur.End;
         Expect(")");
@@ -1314,12 +1415,12 @@ public sealed class ExprParser
         Expr? among = null;
         if (IsWord("where")) { _pos++; var said = Condition(); among = said with { Grouped = true }; where = new BinaryExpr("and", among, filled, said.Start, said.End) { Grouped = true }; }
         var by = new List<string>();
+        if (IsWord("same")) throw Apart(name.Text);
         if (IsWord("by"))
         {
             _pos++;
             by.Add(KeyedBy(name.Text));
             while (IsSym(",")) { _pos++; by.Add(KeyedBy("changed")); }
-            if (IsWord("of")) AlikeRow("changed", by, _pos, null);
         }
         if (!IsSym(")")) throw new SyntaxException(how);
         int end = Cur.End;

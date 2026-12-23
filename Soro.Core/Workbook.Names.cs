@@ -221,7 +221,7 @@ public sealed partial class Workbook
         var arg = c.Arg;
         // (A name that is a table, and here a column too, is the column; but a subset's hidden column is no value, and its
         // name is the subset's rows at the head of an aggregate, as Eval reads it (`Valued`). On a row of the very table the
-        // subset is of, `any(失敗 by 元)` was read here as that column, a count of true and false, and refused. Soro-Lab r92.)
+        // subset is of, `any(失敗 same 元)` was read here as that column, a count of true and false, and refused. Soro-Lab r92.)
         if (c.Name is "first" or "last" && (c.Arg == null
             || c.Arg is PathExpr { Segs: [NameSeg rowOf] } && _tables.ContainsKey(rowOf.Name) && (s.Table == null || !Valued(Named(s.Table, rowOf.Name, ref untold)))
                 && (s.Table?.Source is not { } under || !Valued(Named(under, rowOf.Name, ref untold))) && (s.Group?.Source is not { } grouped || !Valued(Named(grouped, rowOf.Name, ref untold)))))
@@ -240,7 +240,7 @@ public sealed partial class Workbook
                 // it too. `true or avg(金額 sort k last this.金額) > 0` went by with nothing said. Code review of 2026-12-17.)
                 if (s.Table == null) return null;
                 if (ReadsAsking(c))
-                    return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+                    return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
                 if (c.Last != null && !SameForEveryRow(c.Last))
                     return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{s.Formula.Slice(c.Last)}'");
                 // (On a row of a subset, of the table its column is said of: AlongNamed.)
@@ -284,7 +284,7 @@ public sealed partial class Workbook
                 return Err("SR213", $"'{source.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(source)})");
             return null;
         }
-        // (`by`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
+        // (`same`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
         foreach (var by in c.By)
         {
             if (Named(source, by, ref untold) == null) return untold ? null : Err("SR213", $"'{source.Name}' has no column '{Syntax.BookParser.Said(by)}' to match by (columns: {ColumnNames(source)})");

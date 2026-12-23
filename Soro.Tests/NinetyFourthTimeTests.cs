@@ -42,7 +42,7 @@ public class NinetyFourthTimeTests
         var said = TextReport.Render(wb).Split('\n').Single(l => l.StartsWith("mark 復帰 ", StringComparison.Ordinal));
         Assert.Contains("Update_1.log:2", said);
         Assert.Contains("of another file than 最後の失敗, Install_1.log, which it is after", said);
-        Assert.Contains("Of the same file, `after 最後の失敗 by 元 of 最後の失敗`", said);
+        Assert.Contains("Of the same file, `after 最後の失敗 same 元`", said);
         // (Of the same file, as it says: nothing more. And one that says another file on purpose chose it.)
         foreach (var condition in new[] { "and 元 = 最後の失敗.元", "and 元 != 最後の失敗.元" })
         {

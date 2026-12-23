@@ -16,8 +16,8 @@ public class ReviewOf1222Tests
     {
         var wb = new Workbook("table logs\n  key id\n  col 時刻 : datetime\n  col 種 : text\n  col 内容 : text\n"
             + "  col 元 = if(種 = \"a\", \"\", if(種 = \"b\", empty, \"x\"))\n"
-            + "  col 近い = count(logs where 内容 = \"done\" after this within 5s by 元)\n"
-            + "  col 全部 = count(logs where 内容 = \"done\" by 元)\n"
+            + "  col 近い = count(logs where 内容 = \"done\" after this within 5s same 元)\n"
+            + "  col 全部 = count(logs where 内容 = \"done\" same 元)\n"
             + "  - 1, 2027-01-01 10:00:00, a, check\n  - 2, 2027-01-01 10:00:01, b, done\n  - 3, 2027-01-01 10:00:02, a, other\n  - 4, 2027-01-01 10:00:03, a, other\n", TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("0", Cell(wb, "logs", 0, "全部"));
@@ -30,11 +30,11 @@ public class ReviewOf1222Tests
     {
         const string Rows = "  - 1, a, 1\n  - 2, b, 1\n  - 3, a, 1\n  - 4, c, x\n";
         string Book(string col) => "table t\n  key id\n  col 種 : text\n  col 数 : number\n  col 元 = if(種 = \"a\", \"\", if(種 = \"b\", empty, \"x\"))\n" + col + Rows;
-        var several = new Workbook(Book("  col 件 = count(t.id by 元, 数)\n"), TestDirs.New());
+        var several = new Workbook(Book("  col 件 = count(t.id same 元, 数)\n"), TestDirs.New());
         Assert.Equal(["2", "1", "2"], Column(several, "t", "件")[..3]);
         var narrowed = new Workbook(Book("  subset 組 where id <= 3\n  col 前 = prev(id by 元)\n"), TestDirs.New());
         Assert.Equal(["", "", "1"], Column(narrowed, "t", "前")[..3]);
-        string listed = Asked(narrowed, "t where id <= 3 show id, \"同じ\" = count(t.id by 元, 数)");
+        string listed = Asked(narrowed, "t where id <= 3 show id, \"同じ\" = count(t.id same 元, 数)");
         Assert.Contains("\n 3 2", System.Text.RegularExpressions.Regex.Replace(listed, @" +", " "));
         Assert.Contains("\n 2 1", System.Text.RegularExpressions.Regex.Replace(listed, @" +", " "));
     }
@@ -47,7 +47,7 @@ public class ReviewOf1222Tests
         var wb = new Workbook("table logs\n  key id\n  col 時刻 : datetime\n  col 種 : text\n  col 元 : text\n"
             + "  - 1, 2027-01-01 10:00:00, a, x\n  - 2, 2027-01-01 10:00:01, a, x\n  - 3, 2027-01-01 10:00:02, a, x\n"
             + "  - 4, 2027-01-01 10:00:03, b, x\n  - 5, 2027-01-01 10:00:04, b, x\n"
-            + "pivot p from logs\n  rows 種, 元\n  col 後 = count(where id > 0 after 2027-01-01 10:00:01 by 元)\n  col 後も = count(where 時刻 > 2027-01-01 10:00:01 by 元)\n", TestDirs.New());
+            + "pivot p from logs\n  rows 種, 元\n  col 後 = count(where id > 0 same 元 after 2027-01-01 10:00:01)\n  col 後も = count(where 時刻 > 2027-01-01 10:00:01 same 元)\n", TestDirs.New());
         Assert.Equal(Column(wb, "p", "後も"), Column(wb, "p", "後"));
     }
 

@@ -112,7 +112,7 @@ public class GroupRowsTests
         Assert.Contains("| 3 | 2026-12-01 01:00:10 |", quoted);
         Assert.Equal(3, quoted.Split('\n').Count(l => l.StartsWith('|')));
         // What reads the row is of the row: a count by the row's own writer, a table named that reads it.
-        Assert.StartsWith("t: 3 of 5 rows\n", Asked(wb, "t show n = count(t by 発信) where 発信 = \"B\""));
+        Assert.StartsWith("t: 3 of 5 rows\n", Asked(wb, "t show n = count(t same 発信) where 発信 = \"B\""));
         Assert.StartsWith("u: 2 of 2 rows\n", Asked(wb, "u show n = count(t where t.時刻 > this.時刻)"));
     }
 

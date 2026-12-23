@@ -92,6 +92,6 @@ public class RankAndLastTests
         Assert.Contains("rank needs the order it ranks by", Sales("  col r = rank(by 部門)\n").Diagnostics.Select(d => d.Message).First());
         Assert.Contains("has no window of so many rows", Sales("  col r = cumsum(売上 last 3)\n").Diagnostics.Select(d => d.Message).First());
         Assert.Contains("a whole number of 1 or more", Sales("  col r = sum(売上 ?? 0 last 0)\n").Diagnostics.Select(d => d.Message).First());
-        Assert.Contains("the clauses go in this order: where, by, sort, last", Sales("  col r = sum(売上 ?? 0 last 2 by 部門)\n").Diagnostics.Select(d => d.Message).First());
+        Assert.Contains("the clauses go in this order: where, same (or, with `last N`, by), sort, last", Sales("  col r = sum(売上 ?? 0 last 2 by 部門)\n").Diagnostics.Select(d => d.Message).First());
     }
 }

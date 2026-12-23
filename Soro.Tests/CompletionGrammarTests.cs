@@ -55,14 +55,14 @@ public class CompletionGrammarTests
     // The words of a formula: right after a value only the grammar's, where a name stands those beside the names.
     [Theory]
     [InlineData("price ", "and or not in is has starts ends line after before during at around")]
-    [InlineData("count(items ", "where by show sort last and or not in is has starts ends line after before during at around")]
+    [InlineData("count(items ", "where same by show sort last and or not in is has starts ends line after before during at around")]
     [InlineData("count(items where kind is ", "not empty")]
     [InlineData("count(items where kind is not ", "empty")]
     [InlineData("count(items where kind has ", "word")]
-    [InlineData("count(items sort price ", "where by sort desc last not in is has starts ends line")]
-    [InlineData("count(items after bought ", "where by sort last and after before during at around within to")]
+    [InlineData("count(items sort price ", "where same by sort desc last not in is has starts ends line")]
+    [InlineData("count(items after bought ", "where same by sort last and after before during at around within to")]
     [InlineData("count(items sort ", "")]
-    [InlineData("sum(price by ", "")]
+    [InlineData("sum(price same ", "")]
     [InlineData("price in ", "")]                       // a unit: any name
     [InlineData("runs(bought ", "and or is has starts ends gap")]
     [InlineData("", "not after before during at around")]      // a `where`: a time alone ends a condition of rows

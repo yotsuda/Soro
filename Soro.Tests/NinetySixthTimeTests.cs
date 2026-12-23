@@ -53,9 +53,9 @@ public class NinetySixthTimeTests
         Assert.Matches(@"failed\s+3", subset.Query("Chk show n = count() by 直前 = prev(内容 by 元)"));
         // (The same of a row listed, and of an aggregate that asks about its row and names no table.)
         Assert.Contains("All of them, `next(logs.時刻)`", wb.Query("logs show 時刻, 後 = next(時刻) where 発信 = \"Chk\""));
-        Assert.Contains("All of them, `count(logs by 元)`", wb.Query("logs show 時刻, n = count(by 元) where 発信 = \"Chk\""));
+        Assert.Contains("All of them, `count(logs same 元)`", wb.Query("logs show 時刻, n = count(same 元) where 発信 = \"Chk\""));
         Assert.Contains("those the condition keeps, `last(内容 where 発信 = \"Chk\" before this.時刻)`", wb.Query("logs show 時刻, 前 = last(内容 before this.時刻) where 発信 = \"Chk\""));
-        Assert.Matches(@"02:01:00\S*\s+5\s", wb.Query("logs show 時刻, n = count(logs by 元) where 発信 = \"Chk\" top 1"));
+        Assert.Matches(@"02:01:00\S*\s+5\s", wb.Query("logs show 時刻, n = count(logs same 元) where 発信 = \"Chk\" top 1"));
         // (Runs, read as formulas of `prev`, are said as written.)
         Assert.Contains("All of them, `runs(logs.時刻 gap 10min)`; those the condition keeps, `runs(時刻 gap 10min where 発信 = \"Chk\")`",
             wb.Query("logs show n = count() where 発信 = \"Chk\" by 区間 = runs(時刻 gap 10min)"));

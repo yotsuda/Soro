@@ -39,7 +39,7 @@ public class HundredSeventhTimeTests
     [InlineData("any(logs show n = count() by 元 having n > 5)", "false")]
     [InlineData("largest(logs show 最後 = max(時刻) by 元, 最後).元", "\"Install_1.log\"")]
     [InlineData("first(logs show 最後 = max(時刻) by 元 sort 最後).元", "\"Update_1.log\"")]
-    [InlineData("max(失敗 show first(logs where 内容 starts \"done\" after max(時刻) by 元).時刻 by 元)", "2026-12-01 10:05:02")]
+    [InlineData("max(失敗 show first(logs where 内容 starts \"done\" same 元 after max(時刻)).時刻 by 元)", "2026-12-01 10:05:02")]
     [InlineData("max(失敗 show count() by 元) + only(logs show count() by 元)", "9")]
     public void An_aggregate_goes_over_the_groups_of_a_question(string formula, string comes)
     {
@@ -88,7 +88,7 @@ public class HundredSeventhTimeTests
     [InlineData("rank(logs show n = count() by 元)", "goes along the rows")]
     [InlineData("only(count(失敗 by 名 = match(内容, \"x\")))", "only(失敗 show count() by 名 = …)")]
     [InlineData("only(count(失敗 by 元))", "only(失敗 show count() by 元)")]
-    [InlineData("count(失敗 by 元)", "max(失敗 show count() by 元)")]
+    [InlineData("count(失敗 by 元)", "only(失敗 show count() by 元), max(…)")]
     public void What_makes_no_groups_is_said_with_what_does(string asked, string said) => Assert.Contains(said, Book().Query(asked));
 
     [Fact]
@@ -112,7 +112,7 @@ public class HundredSeventhTimeTests
     [Fact]
     public void What_a_question_shows_of_a_group_asks_as_the_row_of_its_keys()
     {
-        var said = Book().Query("失敗 show 次 = first(logs where 内容 starts \"done\" after max(時刻) by 元).時刻, 率 = count() / count(logs where 元 = this.元) by 元");
+        var said = Book().Query("失敗 show 次 = first(logs where 内容 starts \"done\" same 元 after max(時刻)).時刻, 率 = count() / count(logs where 元 = this.元) by 元");
         Assert.Matches(@"Install_1\.log\s+2026-12-01 10:05:02\s+0\.8", said);
         Assert.Matches(@"Update_1\.log\s+2026-12-01 10:05:01\s+0\.8", said);
     }
@@ -166,11 +166,11 @@ public class HundredSeventhTimeTests
         Assert.DoesNotContain(Note, wb.Query("max(沈黙.長さ)"));
         // (What it says to write is read, and holds what is no rhythm.)
         var kept = Bursts("");
-        Assert.Contains("`col 普段 = median(後 - 前 by 発信)`", kept.Query("last(沈黙)"));
-        Assert.EndsWith("=> 1", new Workbook(kept.Text.Replace("  col 長さ = 後 - 前\n", "  col 普段 = median(後 - 前 by 発信)\n"), kept.BaseDir).Query("count(沈黙 where 後 - 前 > 普段 * 2)"));
+        Assert.Contains("`col 普段 = median(後 - 前 same 発信)`", kept.Query("last(沈黙)"));
+        Assert.EndsWith("=> 1", new Workbook(kept.Text.Replace("  col 長さ = 後 - 前\n", "  col 普段 = median(後 - 前 same 発信)\n"), kept.BaseDir).Query("count(沈黙 where 後 - 前 > 普段 * 2)"));
     }
 
     [Fact]
     public void Of_a_formula_of_a_row_stands_after_by()
-        => Assert.Contains("=> \"Install_1.log\"\n", Book().Query("first(logs where 内容 starts \"done\" after last(失敗) by 元 of last(失敗)).元"));
+        => Assert.Contains("=> \"Install_1.log\"\n", Book().Query("first(logs where 内容 starts \"done\" after last(失敗) same 元).元"));
 }

@@ -18,8 +18,16 @@ public sealed record SpanLit(TimeSpan Value, int Start, int End) : Expr(Start, E
 public sealed record MonthLit(int Year, int Month, int Start, int End) : Expr(Start, End);
 public sealed record BoolLit(bool Value, int Start, int End) : Expr(Start, End);
 public sealed record EmptyLit(int Start, int End) : Expr(Start, End);
-public sealed record UnaryExpr(string Op, Expr Operand, int Start, int End) : Expr(Start, End);
-public sealed record BinaryExpr(string Op, Expr Left, Expr Right, int Start, int End) : Expr(Start, End);
+public sealed record UnaryExpr(string Op, Expr Operand, int Start, int End) : Expr(Start, End)
+{
+    /// <summary>The `not` an `all(T where A, CONDITION)` is read with, written nowhere: true too of a row whose CONDITION an empty cell leaves untold, which is no row it holds for (DESIGN.md §11.407).</summary>
+    public bool OfAll { get; init; }
+}
+public sealed record BinaryExpr(string Op, Expr Left, Expr Right, int Start, int End) : Expr(Start, End)
+{
+    /// <summary>`after this same 元`: the comparison `元 = this.元` it is read as, by this key (DESIGN.md §11.407).</summary>
+    public string? SameAs { get; init; }
+}
 
 /// <summary>A name with what follows it: `単価`, `役割.単価`, `明細["設計"].金額`, `取引.金額`.</summary>
 public sealed record PathExpr(IReadOnlyList<PathSeg> Segs, int Start, int End) : Expr(Start, End);

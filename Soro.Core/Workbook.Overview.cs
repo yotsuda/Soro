@@ -465,7 +465,7 @@ public sealed partial class Workbook
                     // (Of a writer in bursts every wait is a row, its rhythm among the stops: a session took the twelve
                     // hours before a failure, its usual wait, for a sleep. The median of its silences is what `bursts …
                     // apart` said above. Soro-Lab r102, DESIGN.md §11.394.)
-                    if (bursts.Count > 0) sb.AppendLine($"  col 普段 = median(長さ{(writing.Count > 0 ? $" by {string.Join(", ", writing.Select(k => k.Name))}" : "")})");
+                    if (bursts.Count > 0) sb.AppendLine($"  col 普段 = median(長さ{(writing.Count > 0 ? $" same {string.Join(", ", writing.Select(k => k.Name))}" : "")})");
                     // (Where the row that ended it is written: it was a mark of its own, `first(… after 途絶)`, then a
                     // column added under the pair, to have its place on a page. Soro-Lab r54, r57.)
                     bool placed = t.Find("at") == null;

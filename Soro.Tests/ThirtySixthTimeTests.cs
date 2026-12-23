@@ -34,8 +34,8 @@ public class ThirtySixthTimeTests
     {
         // (The name of an app is on the line that installs it, its id on every line: the names of four ids were written
         // by hand, in an `if` four deep, for want of a way to say "of this row's id".)
-        string book = Edge + "  col アプリ = first(edge where 関数 = \"Installing\" by アプリID).表示名\n  col 最後 = last(edge where 関数 = \"Installing\" by アプリID).表示名\n"
-            + "table 更新 from edge\n  where 関数 = \"Purge version\"\n  col 名 = first(edge where 関数 = \"Installing\" by アプリID).表示名\n  col 前 = last(edge where 関数 = \"Installing\" before this.時刻 by アプリID).表示名\n";
+        string book = Edge + "  col アプリ = first(edge where 関数 = \"Installing\" same アプリID).表示名\n  col 最後 = last(edge where 関数 = \"Installing\" same アプリID).表示名\n"
+            + "table 更新 from edge\n  where 関数 = \"Purge version\"\n  col 名 = first(edge where 関数 = \"Installing\" same アプリID).表示名\n  col 前 = last(edge where 関数 = \"Installing\" before this.時刻 same アプリID).表示名\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         // On a row of the same table, and of a table made of it; none of that id: empty.
@@ -53,7 +53,7 @@ public class ThirtySixthTimeTests
         var wb = new Workbook(Edge + "  col アプリ = first(edge where 関数 = \"Installing\" and アプリID = アプリID).表示名\n", Dir());
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("`アプリID = アプリID` holds a thing against itself", said.Message);
-        Assert.Contains("first(TABLE where … by アプリID)", said.Message);
+        Assert.Contains("first(TABLE where … same アプリID)", said.Message);
         // A question alike.
         string book = Edge;
         Assert.Contains("holds a thing against itself", Asked(new Workbook(book, Dir()), book, "count(edge where 時刻 = 時刻)"));

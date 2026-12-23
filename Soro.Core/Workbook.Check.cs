@@ -713,7 +713,7 @@ public sealed partial class Workbook
         // (Of a column of a table, as it is said: of each row where the one holds, a row of the same value where the other
         // does, `by` its column. Whether the one is of the thing itself or of some of its rows. Soro-Lab r90, §11.347.)
         if (la is PathExpr { Segs: [NameSeg { Name: var ofTable }, NameSeg { Name: var ofColumn }] })
-            return $"{said}: that each {ofColumn} with a row where `{all}` has a row where `{only}` is all({ofTable} where {all}, any({ofTable} where {only} by {ofColumn}))";
+            return $"{said}: that each {ofColumn} with a row where `{all}` has a row where `{only}` is all({ofTable} where {all}, any({ofTable} where {only} same {ofColumn}))";
         // (Both conditions on one side say it where `all` is of the thing itself, as a kind of file is of every row of
         // the file: no value of it is of rows where it holds and of rows where it does not. Where it is of some rows
         // only (the line that says the version, and another that is the error), no row is of both, and the count

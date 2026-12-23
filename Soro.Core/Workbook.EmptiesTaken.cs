@@ -129,11 +129,11 @@ public sealed partial class Workbook
     string? EmptiesTaken(string table, string condition)
     {
         if (!MayTakeEmpties(condition) || !_tables.TryGetValue(table, out var t) || t.Groups != null || t.Decl.IsCompare) return null;
-        foreach (var word in new[] { " by ", " sort ", " last " })
+        foreach (var word in new[] { " same ", " by ", " sort ", " last " })
             if (TopLevel(condition + " ", word) is >= 0 and var cut)
             {
-                // (`by 元 of ROW`: a condition of the rows too, which the count here would leave out.)
-                if (word == " by " && TopLevel(condition[cut..] + " ", " of ") >= 0) return null;
+                // (`after ROW same 元`: a condition of the rows too, which the count here would leave out.)
+                if (word == " same " && InTimeAt(condition) is >= 0 and var timed && timed < cut) return null;
                 condition = condition[..cut];
             }
         condition = Regex.Replace(condition, @"\s+", " ").Trim();

@@ -85,13 +85,13 @@ public class EditsOfEachKindTests
           col total = sum(amount)
 
         table perKind from kinds
-          col n = count(items.id by kind)
+          col n = count(items.id same kind)
           col first = items["r1"].price
 
         table targets
           key month, kind
           col target : int
-          col sold = sum(items.amount by month, kind)
+          col sold = sum(items.amount same month, kind)
           - 2027-01, a, 100
           - 2027-01, b, 200
           - 2027-02, a, 150
@@ -630,7 +630,7 @@ public class EditsOfEachKindTests
             table months from budget.csv
               key month
               col budget : int
-              col spent = sum(rows.amount by month)
+              col spent = sum(rows.amount same month)
               check spent <= budget * 2
             """, ("actual.csv", "month,amount\n2027-01,280\n2027-01,260\n2027-02,450\n"), ("budget.csv", "month,budget\n2027-01,500\n2027-02,500\n")).Clean()
             .Book("  check spent <= budget * 2", "  check spent <= budget * 2\n\ntable twice from months\n  join months on budget = spent")

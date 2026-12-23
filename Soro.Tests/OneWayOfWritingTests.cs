@@ -60,10 +60,10 @@ public class OneWayOfWritingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,組,量,上限\n1,a,10,20\n2,a,30,20\n3,b,50,60\n4,b,70,60\n5,b,90,60\n");
         var wb = new Workbook("table t from t.csv\n  key id\n"
-            + "  col 中 = percentile(量 by 組, 50%)\n"
-            + "  col 上 = percentile(量 where 量 >= 30 by 組, 100%)\n"
-            + "  col 皆 = all(t where 量 > 0 by 組, 量 <= this.上限)\n"
-            + "  col 大 = largest(t where 量 > 0 by 組, 量).id\n", dir);
+            + "  col 中 = percentile(量 same 組, 50%)\n"
+            + "  col 上 = percentile(量 where 量 >= 30 same 組, 100%)\n"
+            + "  col 皆 = all(t where 量 > 0 same 組, 量 <= this.上限)\n"
+            + "  col 大 = largest(t where 量 > 0 same 組, 量).id\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("t")!;
         string Cell(int row, string col) => wb.Format(wb.GetCell(t, row, t.Find(col)!));
@@ -74,8 +74,8 @@ public class OneWayOfWritingTests
         Assert.Equal(["2", "5"], new[] { Cell(1, "大"), Cell(3, "大") });
         // (Which percentile stood before the clauses, alone of the three; the condition of `all` before `by`.)
         Assert.Contains("percentile(COLUMN where …, 95%)", Refused("percentile(ms, 95% where ok)"));
-        Assert.Contains("percentile(COLUMN by …, 95%)", Refused("percentile(ms, 50% by a)"));
-        Assert.Contains("all(TABLE where … by …, CONDITION)", Refused("all(t where a > 1, b > 2 by c)"));
+        Assert.Contains("percentile(COLUMN same …, 95%)", Refused("percentile(ms, 50% same a)"));
+        Assert.Contains("all(TABLE where … same …, CONDITION)", Refused("all(t where a > 1, b > 2 same c)"));
         // (With nothing said of the rows, as ever.)
         Assert.IsType<CallExpr>(ExprParser.Parse("percentile(ms, 95%)").Root);
         Assert.IsType<CallExpr>(ExprParser.Parse("percentile(ms by a, b sort t last 3, 95%)").Root);

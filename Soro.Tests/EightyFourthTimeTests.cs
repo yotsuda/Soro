@@ -5,7 +5,7 @@ namespace Soro.Tests;
 /// <summary>
 /// The 84th trial (DESIGN.md §11.338): a product's setup logs, a file to each run. `count(条件)` counted every row (true
 /// and false are both values) and is refused for `count(where 条件)`; days typed after 約 are a length (SR270); a value
-/// written once in a file is kept for the lines after it with `last(… before this.時刻 by 元)`; the draft names the
+/// written once in a file is kept for the lines after it with `last(… before this.時刻 same 元)`; the draft names the
 /// columns of a database's tables.
 /// </summary>
 public class EightyFourthTimeTests
@@ -83,7 +83,7 @@ public class EightyFourthTimeTests
     [Fact]
     public void A_value_written_once_in_a_file_is_kept_for_the_lines_after_it()
     {
-        var wb = new Workbook(Read + "  col 実行の版 = 版 ?? last(版 before this.時刻 by 元)\n", Folder());
+        var wb = new Workbook(Read + "  col 実行の版 = 版 ?? last(版 before this.時刻 same 元)\n", Folder());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("0", Answer(wb, "count(logs where 実行の版 is empty)"));
         Assert.Equal("3", Answer(wb, "count(logs where エラー and 実行の版 = \"26.201.0001\")"));

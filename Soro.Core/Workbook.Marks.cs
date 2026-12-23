@@ -97,7 +97,7 @@ public sealed partial class Workbook
         long usual = (all[(all.Count - 1) / 2] + all[all.Count / 2]) / 2;
         if (its > usual * 2) return null;
         string writer = by.Count == 0 ? "the log" : string.Join(", ", by.Select(c => Shown(pair, row.Row, c)));
-        string keys = by.Count == 0 ? "" : $" by {string.Join(", ", by.Select(c => c.Name))}";
+        string keys = by.Count == 0 ? "" : $" same {string.Join(", ", by.Select(c => c.Name))}";
         return $"a silence as long as {writer} is silent as a rule: {SpanSaid(new TimeSpan(its))}, and the median of its {all.Count:#,0} silences is {SpanSaid(new TimeSpan(usual))}. It is the writer's rhythm, and tells of no stop. Those that are none: under '{pair.Name}', `col 普段 = median({to} - {from}{keys})`, and `where {to} - {from} > 普段 * 2`";
     }
     const int FewestSilences = 5;
@@ -129,7 +129,7 @@ public sealed partial class Workbook
     public IEnumerable<string> OneOfSeveral(string name) => Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula is { } formula ? OneOfSeveral(formula) : [];
 
     /// <summary>
-    /// Of a row found alike to the last (the first) of some rows, `first(成功 after last(失敗) by (元, wc) of last(失敗))`, where
+    /// Of a row found alike to the last (the first) of some rows, `first(成功 after last(失敗) same 元, wc)`, where
     /// those rows are of more than one 元 or wc: that it is of one of them, how many there are, and the formula that is of
     /// each. Two downloads failed together and each recovered; the mark followed the later failure, and the page said
     /// "it recovered at" of both. Beside the answer, not a finding: the one of the last row may be what is meant.
@@ -140,8 +140,10 @@ public sealed partial class Workbook
         foreach (var found in AggregatesIn(f.Root).Where(c => c.Name is "first" or "last" && !SaysThis(c.Where)))
         {
             string said = f.Slice(found).Trim();
-            if (AlikeToOne().Match(said) is not { Success: true } alike) continue;
-            string whose = Anchor(said, alike.Groups["row"].Index);
+            if (ToOne().Match(said) is not { Success: true } toOne) continue;
+            string whose = Anchor(said, toOne.Groups["row"].Index);
+            int past = toOne.Groups["row"].Index + whose.Length;
+            if (AlikeIt().Match(said[past..]) is not { Success: true } alike) continue;
             Formula one;
             try { one = ExprParser.Parse(whose); }
             catch (SyntaxException) { continue; }
@@ -149,7 +151,7 @@ public sealed partial class Workbook
             string kept = whose[(whose.IndexOf(of, StringComparison.Ordinal) + of.Length)..^1].Trim();
             if (kept.Length > 0 && !kept.StartsWith("where ", StringComparison.Ordinal)) continue;
             kept = kept.Length > 0 ? " " + kept : "";
-            string keys = alike.Groups["keys"].Value.Trim('(', ')').Trim();
+            string keys = alike.Groups["keys"].Value.Trim();
             var several = new List<string>();
             foreach (var key in keys.Split(',', StringSplitOptions.TrimEntries))
                 if (Evaluate($"countDistinct({of}.{key}{kept})") is NumberValue { N: > 1 and var n }) several.Add($"{n:#,0} {key}");
@@ -161,21 +163,25 @@ public sealed partial class Workbook
             if (TimeOf(among)?.Name is { } time && FindTable(found.Arg is PathExpr { Segs: [NameSeg { Name: var looked }] } ? looked : "") is { } @in && TimeOf(@in)?.Name is { } its
                 && System.Text.RegularExpressions.Regex.IsMatch(said, after))
             {
-                string each = said[..alike.Index] + $"by {keys}" + said[(alike.Groups["row"].Index + whose.Length)..];
-                each = System.Text.RegularExpressions.Regex.Replace(each, after, m => $"{m.Groups["w"].Value} {which}({time})");
+                // (`same 元` before the time: of the group the question shows, the row that asks. The time is of no row.)
+                string each = $"{said[..toOne.Index]}same {keys} {toOne.Groups["w"].Value} {which}({time}){alike.Groups["within"].Value}{said[(past + alike.Length)..]}";
                 // (The row, not its time alone: starred, quoted by `at`, and its time `.時刻` all the same. One that has no
                 // such row is passed over by `largest`, so what says that each has one goes beside it. Soro-Lab r111,
                 // DESIGN.md §11.405.)
-                string any = "any" + each[found.Name.Length..].Replace($"{which}({time})", "this", StringComparison.Ordinal);
+                string any = $"any{said[found.Name.Length..toOne.Index]}{toOne.Groups["w"].Value} this{alike.Groups["within"].Value} same {keys}{said[(past + alike.Length)..]}";
                 note += $". Of each of them, the last, a row: `largest({of} show r = {each}{kept} by {keys}, r.{its}).r`; that each has one: `check all({of}{kept}, {any})`";
             }
             yield return note;
         }
     }
 
-    // `by 元 of last(失敗)`, `by (元, wc) of first(失敗)`: keys that are columns, and the row a formula of the last or the first.
-    [System.Text.RegularExpressions.GeneratedRegex(@"\bby\s*(?<keys>\([\p{L}\p{Nd}_., ]+\)|\s[\p{L}_][\p{L}\p{Nd}_.]*)\s+of\s+(?<row>(?:first|last)\s*\()")]
-    private static partial System.Text.RegularExpressions.Regex AlikeToOne();
+    // `after last(失敗) same 元`, `before first(失敗) within 5min same 元, wc`: the row a formula of the last or the first, and what
+    // follows it, keys that are columns.
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?<w>after|before)\s+(?<row>(?:first|last)\s*\()")]
+    private static partial System.Text.RegularExpressions.Regex ToOne();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<within>\s+within\s+[^\s(),]+)?\s+same\s+(?<keys>[\p{L}_][\p{L}\p{Nd}_.]*(?:\s*,\s*[\p{L}_][\p{L}\p{Nd}_.]*)*)")]
+    private static partial System.Text.RegularExpressions.Regex AlikeIt();
 
     string? OfAnotherFile(string formula, string name, RowValue row, Func<string, Value?> valueOf)
     {
@@ -190,14 +196,14 @@ public sealed partial class Workbook
             if (other == name || named && formula.AsSpan(m.Groups["n"].Index + other.Length).TrimStart() is [ '.' or '(' or '[', ..]) continue;
             if ((named ? valueOf(other) : Evaluate(other)) is not RowValue theirs || FindTable(theirs.Table) is not { } ot || RowPlace(ot, theirs.Row) is not var (theirFile, _)) continue;
             if (string.Equals(file, theirFile, Workbook.PathComparison)) continue;
-            // (Or `by 発信 of 最後の失敗`: the rows alike to it, by what was chosen.)
+            // (Or `after 最後の失敗 same 発信`: the rows alike to it, by what was chosen.)
             string theirName = System.Text.RegularExpressions.Regex.Escape(other);
-            if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){theirName}\s*\.|\bof\s+{theirName}(?![\p{{L}}\p{{Nd}}_])")) continue;
+            if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){theirName}\s*\.|(?<![\p{{L}}\p{{Nd}}_]){theirName}(?:\s+within\s+\S+)?\s+same\s")) continue;
             string? ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name;
             string col = ofFile ?? "元", made = ofFile == null ? $", with `col 元 = file()` under '{t.Name}'" : "";
-            // (Of a formula of a row alike, `after last(DL失敗) by 元 of last(DL失敗)`: a name for that row was asked for here,
+            // (Of a formula of a row alike, `after last(DL失敗) same 元`: a name for that row was asked for here,
             // and a line of the book written for it that nothing needed. Soro-Lab r107.)
-            string how = $"`{m.Groups["w"].Value} {other} by {col} of {other}`{made}";
+            string how = $"`{m.Groups["w"].Value} {other} same {col}`{made}";
             return $"of another file than {other}, {Path.GetFileName(theirFile)}, which it is {m.Groups["w"].Value}: found among the rows of every file. Of the same file, {how}";
         }
         return null;
@@ -418,6 +424,10 @@ public sealed partial class Workbook
     {
         (int row, wrong) = RowAt(t, place);
         if (row >= 0) return new RowValue(t.Name, row);
+        // (Which tables the book has is noted by nothing read here: worked out again in the next version, not taken. A row
+        // that found its place in no table went on saying so after a table that reads it was added. Random edits, number
+        // 1497; DESIGN.md §11.407.)
+        if (_making is { } making) making.Loose = true;
         foreach (var other in _tables.Values)
         {
             if (ReferenceEquals(other, t) || !other.Built || other.Decl.IsPivot || other.Keys.Count > 0) continue;

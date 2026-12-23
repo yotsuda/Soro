@@ -24,7 +24,7 @@ public class NinetyThirdTimeTests
     {
         string by = "find(内容, \"WebClient({})\")";
         var wb = new Workbook(Lines
-            + $"  col 結果 = first(logs where hr is not empty after this.時刻 by {by}).hr\n"
+            + $"  col 結果 = first(logs where hr is not empty after this.時刻 same {by}).hr\n"
             + $"  col 回 = cumsum(1 by {by})\n"
             + $"  col 前 = prev(時刻 by {by})\n", TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -33,31 +33,31 @@ public class NinetyThirdTimeTests
         Assert.Matches(@"WebClient\(B2\): BeginDownloadAttempt\s+0x00000000\s+1", answer);
         Assert.Matches(@"WebClient\(A1\): result hr=0x00000000\s+4", answer.Split('\n').Single(l => l.Contains("A1): result hr=0x00000000")));
         // (The same as of a column of the id, by its name.)
-        var named = new Workbook(Lines + $"  col wc = {by}\n  col 結果 = first(logs where hr is not empty after this.時刻 by wc).hr\n  col 回 = cumsum(1 by wc)\n", TestDirs.New());
+        var named = new Workbook(Lines + $"  col wc = {by}\n  col 結果 = first(logs where hr is not empty after this.時刻 same wc).hr\n  col 回 = cumsum(1 by wc)\n", TestDirs.New());
         Assert.Equal(named.Query("logs show 結果, 回"), wb.Query("logs show 結果, 回"));
         // (Not shown, nor said among the columns.)
         Assert.DoesNotContain(wb.FindTable("logs")!.Shown, c => c.Name.StartsWith("by: ", StringComparison.Ordinal));
         Assert.DoesNotContain("by: ", wb.Query("logs"));
         // (Of another table's rows, the row that asks of its own: the formula is read of both.)
         var other = new Workbook(Lines + "\ntable 試行 from logs\n  where 内容 has \"Begin\"\n"
-            + $"  col 結果 = first(logs where hr is not empty after this.時刻 by {by}).hr\n", TestDirs.New());
+            + $"  col 結果 = first(logs where hr is not empty after this.時刻 same {by}).hr\n", TestDirs.New());
         Assert.DoesNotContain(other.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Matches(@"0x8020006F[\s\S]*0x00000000[\s\S]*0x00000000", other.Query("試行 show 結果"));
         // (In a question, as in the book.)
-        Assert.Contains("0x8020006F", wb.Query($"logs show r = first(logs where hr is not empty after this.時刻 by {by}).hr where 内容 has \"Begin\""));
+        Assert.Contains("0x8020006F", wb.Query($"logs show r = first(logs where hr is not empty after this.時刻 same {by}).hr where 内容 has \"Begin\""));
     }
 
     [Fact]
     public void By_a_formula_is_refused_where_no_row_asks_and_of_this_or_an_aggregate()
     {
-        var margin = new Workbook(Lines + "\nvalue n = count(logs where hr is not empty by find(内容, \"WebClient({})\"))\n", TestDirs.New());
+        var margin = new Workbook(Lines + "\nvalue n = count(logs where hr is not empty same find(内容, \"WebClient({})\"))\n", TestDirs.New());
         var said = margin.Diagnostics.Single(d => d.Code == "SR212").Message;
-        Assert.Contains("`by find(内容, \"WebClient({})\")`", said);
+        Assert.Contains("`same find(内容, \"WebClient({})\")`", said);
         Assert.Contains("`rows NAME = find(内容, \"WebClient({})\")`", said);
         Assert.DoesNotContain("by: ", said);
-        var self = new Workbook(Lines + "  col x = count(logs by this.元)\n", TestDirs.New());
+        var self = new Workbook(Lines + "  col x = count(logs same this.元)\n", TestDirs.New());
         Assert.Contains(self.Diagnostics, d => d.Code == "SR111" && d.Message.Contains("no `this.` there"));
-        var whole = new Workbook(Lines + "  col x = count(logs by max(時刻))\n", TestDirs.New());
+        var whole = new Workbook(Lines + "  col x = count(logs same max(時刻))\n", TestDirs.New());
         Assert.Contains(whole.Diagnostics, d => d.Code == "SR111" && d.Message.Contains("not an aggregate"));
     }
 

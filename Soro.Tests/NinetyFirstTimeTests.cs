@@ -28,7 +28,7 @@ public class NinetyFirstTimeTests
         Assert.Matches(@"10:00:01\s+1\.0", wb.Query("logs show 時刻, 前版 = last(logs.版 before this.時刻) where changed(版)"));
         Assert.DoesNotContain("say which", wb.Query("logs show 時刻, 前版 = last(版 where changed(版) before this.時刻) where changed(版)"));
         // (Of `by`, and of no column: the table put in.)
-        Assert.Contains("`count(logs by 元)`", wb.Query("logs show 時刻, n = count(by 元) where 内容 = \"done\""));
+        Assert.Contains("`count(logs same 元)`", wb.Query("logs show 時刻, n = count(same 元) where 内容 = \"done\""));
         // (An aggregate of the rows kept together asks about no row, and is not refused; nor anything without a condition.)
         Assert.DoesNotContain("say which", wb.Query("logs show n = count() where changed(版)"));
         Assert.DoesNotContain("say which", wb.Query("logs show 時刻, 前版 = last(版 before this.時刻)"));

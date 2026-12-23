@@ -175,11 +175,11 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "about"];
-    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "about"];
-    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "about"];
+    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "about"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "about"];
 
-    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "about"];
-    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "subset", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "about"];
+    internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "about"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "about"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -192,6 +192,15 @@ public static partial class BookParser
         Statement? _afterText;
         object? _current;
         ColDecl? _lastCol;
+        // The subsets the line read stands under, the outermost first, each with the names at its level so far (`Beside`), by
+        // how far in they stand; the first is the table itself. DESIGN.md §11.407.
+        readonly List<SubsetLevel> _levels = [];
+        sealed record SubsetLevel(int Indent, string? Of)
+        {
+            public List<string> Named { get; } = [];
+            public string? Others { get; set; }
+            public string? Last { get; set; }
+        }
         // What a column of a table of several sources is in each of them, said on lines under it (`web = ts`): the column
         // line they are of, and each source's formula by its name (DESIGN.md §11.97).
         Statement? _bySourceAt;
@@ -794,13 +803,15 @@ public static partial class BookParser
             if (pair.PairGap is var (_, _, over, _))
             {
                 string gap = $"{pair.Name}_{startName}_gap", long_ = $"{pair.Name}_{startName}_over";
+                // (What goes along the rows takes each `by` apart; what adds them up, the rows of the `same`.)
+                string alike = by.Length > 0 ? " same " + by[" by ".Length..] : "";
                 pair.PairLost = null;
                 starts = ExprParser.Parse(long_);
                 made =
                 [
                     (gap, $"next({time}{by}) - {time}", startAt, null),
                     (long_, over != null ? $"{gap} is not empty and {gap} >= ({over})"
-                        : $"{gap} is not empty and {gap} >= 20 * median({gap}{by}) and {gap} >= 1min and count({by.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt, null),
+                        : $"{gap} is not empty and {gap} >= 20 * median({gap}{alike}) and {gap} >= 1min and count({alike.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt, null),
                     (Made(pair.Name, startName), $"if({long_}, {time}, empty)", startAt, startName),
                     (Made(pair.Name, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
                 ];
@@ -983,6 +994,7 @@ public static partial class BookParser
                     // If this line cannot be read, the lines under it belong to nothing: they are
                     // skipped, so one mistake is one finding and they do not land in the table above.
                     _lastCol = null;
+                    _levels.Clear();
                     _current = Unread;
                     _current = Top(s, keyword, rest);
                     if (_current is TableDecl made) made.Home = _home;
@@ -1514,16 +1526,59 @@ public static partial class BookParser
             // condition was named as a column, `hidden col 失敗 = 状態 = "FAILURE"` (two `=` and a word of how it is shown,
             // where what is meant is a name for some rows), and its rows as a mark at the margin, `mark 失敗行 = T where …`,
             // each read where the other was not: asked for 19 times. Soro-Lab r60–r91, DESIGN.md §11.349.
-            if (keyword == "subset")
+            // (`marked subset 拒否 where …`: starred too, as `mark where 拒否` stars them. One line said the condition and another
+            // the star, of six readings; as `hidden` before `col`, it is a word of how the thing is shown. DESIGN.md §11.407.)
+            bool marked = keyword == "marked";
+            if (marked)
             {
+                if (System.Text.RegularExpressions.Regex.Match(rest, @"^(subset|others)(?:\s+(\S.*))?$") is not { Success: true } said)
+                    throw new SyntaxException("`marked` goes before `subset` (or `others`): `marked subset NAME where CONDITION`, the rows the condition keeps, by a name, starred in the preview and quoted by a finding as those of a `mark`");
+                (keyword, rest) = (said.Groups[1].Value, said.Groups[2].Value);
+                if (table.IsPivot) throw new SyntaxException("a pivot's rows stand for many: a subset of them has no star (`marked` goes under the table it is made from)");
+            }
+            if (keyword is not ("subset" or "others"))
+            {
+                // (What stands further in than a subset is of its rows, and only more of them by a name is said there.)
+                if (_levels.LastOrDefault(l => l.Last != null) is { } under && indent > under.Indent && keyword is not ("note" or "about"))
+                    throw new SyntaxException($"further in than the subset '{under.Last}' stand the subsets of its rows (`subset NAME where …`, `others NAME`): `{keyword}` is of the table, as far in as '{under.Last}'");
+            }
+            // Further in than a subset, of its rows: `subset 拒否 where コード = 0x80070005` under `subset 警告以上 where …` keeps
+            // those of 警告以上. `others 残り`, after some beside one another: the rows of what they are under that none of them
+            // keeps. "Each error is of one of these kinds" was written `subset 残り where 警告以上 and not (拒否 or 更新なし or …)`,
+            // each kind with `警告以上 and` before it, and a kind added to the kinds and not to the list (SR315 was for one of
+            // these). Soro-Lab r84 to r111, DESIGN.md §11.407.
+            if (keyword is "subset" or "others")
+            {
+                while (_levels.Count > 0 && _levels[^1].Indent > indent) _levels.RemoveAt(_levels.Count - 1);
+                if (_levels.Count == 0 || _levels[^1].Indent < indent)
+                    _levels.Add(new SubsetLevel(indent, _levels.Count == 0 ? null : _levels[^1].Last));
+                var level = _levels[^1];
+                string within = level.Of is { } outer ? $"'{outer}'" : $"'{table.Name}'";
+                if (level.Others is { } closed) throw new SyntaxException($"`others {closed}` is what the subsets above it leave of {within}, and stands after the last of them: `{keyword}` goes above it");
+                if (keyword == "others")
+                {
+                    var left = RequireName(rest.Trim());
+                    if (level.Named.Count == 0) throw new SyntaxException($"`others {left}` is the rows of {within} that none of the subsets beside it keeps, and stands after them, as far in: no `subset NAME where …` is there");
+                    level.Others = level.Last = left;
+                    return Subset(left, $"not ({string.Join(" or ", level.Named)})", level.Of);
+                }
                 const string how = "write: subset NAME where CONDITION (the rows of the table the condition keeps, by a name: count(NAME), first(NAME), and `where NAME` of the table's rows)";
                 if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+where\s+(\S.*)$") is not { Success: true } said)
                     throw new SyntaxException(rest.Contains('=') && System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+?)\s*=\s*(\S.*)$") is { Success: true } assigned
                         ? $"a subset says the condition its rows keep after `where`: subset {assigned.Groups[1].Value} where {assigned.Groups[2].Value.Trim()}"
                         : how);
                 var name = RequireName(said.Groups[1].Value);
-                string condition = said.Groups[2].Value.Trim();
-                var col = s.Read("subset", () => new ColDecl(name, s) { Formula = ExprParser.Parse(condition) });
+                level.Last = name;
+                level.Named.Add(name);
+                return Subset(name, said.Groups[2].Value.Trim(), level.Of);
+            }
+            ColDecl Subset(string name, string condition, string? of)
+            {
+                var col = s.Read("subset", () =>
+                {
+                    var own = ExprParser.Parse(condition);
+                    return new ColDecl(name, s) { Formula = of == null ? own : ExprParser.Parse(condition.StartsWith("not (", StringComparison.Ordinal) && keyword == "others" ? $"{of} and {condition}" : $"{of} and ({condition})") };
+                });
                 var placed = Sourced(table, col);
                 (col.Hidden, placed.Hidden, col.Subset, placed.Subset) = (true, true, true, true);
                 table.Cols.Add(placed);
@@ -1532,6 +1587,7 @@ public static partial class BookParser
                 Narrow(rows, name, s);
                 rows.Shape.Add(s);
                 Book.Tables.Add(rows);
+                if (marked) table.Marks.Add(new MarkDecl(ExprParser.Parse(name), [], s));
                 return col;
             }
             string pivotWords = string.Join(", ", PivotWords);
@@ -2607,7 +2663,8 @@ public static partial class BookParser
 
     /// <summary>What a condition says before its `around`, without the word that goes on with it (`where around …`, `A and around …`). Null where the `around` is one part of the condition, and is read with it: after `or` and `not`, with an `or` before its `and`, which `and` binds closer than, and where the condition goes on after it.</summary>
     internal static string? BeforeAround(string before, string from) =>
-        (WordAt(from, "or") ?? WordAt(from, "and")) != null ? null
+        // (With `same K` after the window it is a condition of each row beside its own: read as a part of the condition too.)
+        (WordAt(from, "or") ?? WordAt(from, "and") ?? WordAt(from, "same")) != null ? null
         : System.Text.RegularExpressions.Regex.Match(before, @"(?:^|\s)(where|and|or|not)\s*$") is not { Success: true } word ? before.Trim()
         : word.Groups[1].Value is "or" or "not" || word.Groups[1].Value == "and" && WordAt(before, "or") != null ? null : before[..word.Index].Trim();
 
@@ -2880,7 +2937,7 @@ public static partial class BookParser
     /// </summary>
     public static readonly AsyncLocal<IReadOnlyList<(string Table, string Sort)>?> Also = new();
 
-    static bool Sorting(string text) => text.Contains("sort", StringComparison.Ordinal) || text.Contains("largest", StringComparison.Ordinal) || text.Contains("smallest", StringComparison.Ordinal) || text.Contains("by", StringComparison.Ordinal);
+    static bool Sorting(string text) => text.Contains("sort", StringComparison.Ordinal) || text.Contains("largest", StringComparison.Ordinal) || text.Contains("smallest", StringComparison.Ordinal) || text.Contains("by", StringComparison.Ordinal) || text.Contains("same", StringComparison.Ordinal);
 
     // Of the aggregates in a formula that put their rows in order by a formula (`sort: …`), the table each goes over:
     // one named in it (`first(T …)`), else the one the formula is of: `over` of an aggregate, `along` of a window (of a
@@ -2970,8 +3027,8 @@ public static partial class BookParser
         }
     }
 
-    // Whether a text may hold an aggregate over a question of groups, `max(T show … by …)`: looked at before it is read.
-    static bool HoldsGroups(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s+show\s");
+    // Whether a text may hold an aggregate over a question of groups, `max(T show … by …)`, `all(T by …, …)`: looked at before it is read.
+    static bool HoldsGroups(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s+show\s|\ball\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s(?:.*\s)?by\b");
 
     /// <summary>The questions of groups the aggregates of a question (or a quote) go over, `max(T show count() by K) * 2`.</summary>
     public static List<GroupsAsked> GroupsIn(string question) =>

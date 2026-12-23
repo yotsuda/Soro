@@ -602,20 +602,26 @@ public sealed partial class Workbook
     {
         var under = new HashSet<TableDecl>();
         var named = new HashSet<string>();
+        // (Those named as rows, `count(拒否)`, `last(拒否)`: alone in a condition a subset is a column of true and false of
+        // the table it is of. Taken for its rows, two subsets that name each other beside a third waited for each other, a
+        // ring there was none of, and what they read of another table was told to be read before it is made: `others 残り`
+        // names all those beside it. DESIGN.md §11.407.)
+        var asRows = new HashSet<string>();
+        void Reads(Expr e) { named.UnionWith(Names(e)); asRows.UnionWith(NamedAsRows(e, false)); }
         for (var d = t.Decl; d != null && under.Add(d); d = d.SourceTable is { } s && _tables.TryGetValue(s, out var from) ? from.Decl : null)
         {
-            if (d.Where != null) named.UnionWith(Names(d.Where.Root));
+            if (d.Where != null) Reads(d.Where.Root);
             // (The tables whose times an `around` looks about: of a column, `終わらない.開始`, or by its name, a mark of rows.)
-            if (d.Around is var (about, _)) named.UnionWith(Names(about.Root));
+            if (d.Around is var (about, _)) { Reads(about.Root); asRows.UnionWith(Names(about.Root)); }
             foreach (var c in d.Cols)
             {
-                if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
-                foreach (var f in c.ByPart ?? []) named.UnionWith(Names(f.Root));
+                if (c.Formula != null) Reads(c.Formula.Root);
+                foreach (var f in c.ByPart ?? []) Reads(f.Root);
                 // (A column typed as a table, `col 役割 : 単価表`: a cell of it is a row of that table, read as the cell is.
                 // Not followed, a pivot by it was made before 単価表 when 単価表 waited for the pivot (a column of it read
                 // the pivot), and said of the rows it grouped that 単価表 was read before it was made, of a ring there was
                 // none of. Random edits 520; DESIGN.md §11.351.)
-                if (c.TypeText is { } type && _tables.ContainsKey(type)) named.Add(type);
+                if (c.TypeText is { } type && _tables.ContainsKey(type)) { named.Add(type); asRows.Add(type); }
             }
             foreach (var p in d.Parts.Where(p => !p.IsFile)) if (_tables.TryGetValue(p.Source, out var part)) under.Add(part.Decl);
             foreach (var j in d.Joins) if (_tables.TryGetValue(j.Table, out var joined)) under.Add(joined.Decl);
@@ -645,15 +651,27 @@ public sealed partial class Workbook
                 }
                 IEnumerable<string> reads = _values.TryGetValue(one, out var slot) ? Names(slot.Decl.Formula.Root)
                     : _fits.Quietly(one) is { Decl: var fit } ? new[] { fit.Y, fit.X, fit.Where, fit.Weight }.OfType<Formula>().SelectMany(f => Names(f.Root)).Append(fit.Source) : [];
-                foreach (var name in reads) { named.Add(name); through.Enqueue(name); }
+                foreach (var name in reads) { named.Add(name); asRows.Add(name); through.Enqueue(name); }
             }
             foreach (var d in reached)
                 foreach (var c in d.Cols)
                     if (c.Formula != null && named.Contains(c.Name) && followed.Add(c))
-                        foreach (var name in Names(c.Formula.Root).Concat((c.ByPart ?? []).SelectMany(f => Names(f.Root)))) { named.Add(name); through.Enqueue(name); }
+                        foreach (var name in Names(c.Formula.Root).Concat((c.ByPart ?? []).SelectMany(f => Names(f.Root)))) { named.Add(name); asRows.Add(name); through.Enqueue(name); }
         }
-        return [.. named.Select(n => _tables.GetValueOrDefault(n)).OfType<TableData>().Where(r => !under.Contains(r.Decl)).Distinct()];
+        return [.. named.Where(n => asRows.Contains(n) || !under.Any(d => d.Cols.Any(c => c.Subset && c.Name == n)))
+            .Select(n => _tables.GetValueOrDefault(n)).OfType<TableData>().Where(r => !under.Contains(r.Decl)).Distinct()];
     }
+
+    // The names an expression says where the rows of a table can be meant: all of them (Names) but those that stand alone as
+    // a condition or a part of one.
+    static IEnumerable<string> NamedAsRows(Expr e, bool rows) => e switch
+    {
+        PathExpr { Segs: [NameSeg] } when !rows => [],
+        UnaryExpr { Op: "not" } u => NamedAsRows(u.Operand, false),
+        BinaryExpr { Op: "and" or "or" } b => NamedAsRows(b.Left, false).Concat(NamedAsRows(b.Right, false)),
+        CallExpr c => c.Args.Concat(new[] { c.Arg, c.Last }.OfType<Expr>()).SelectMany(a => NamedAsRows(a, true)).Concat(c.Where == null ? [] : NamedAsRows(c.Where, false)),
+        _ => Names(e),
+    };
 
     void Build()
     {
@@ -1927,7 +1945,7 @@ public sealed partial class Workbook
                     : "";
                 Error("SR233", failed.Error is { } e
                     ? $"`where {where.Text}` cannot be told for {which}: {e}{after}"
-                    : $"`where {where.Text}` must come to true or false for each row, but it is {failed.Kind} for {which}{EmptyOfOthers(where, source, failed.Kind)}", t.Decl.WhereAt, t.Name);
+                    : $"`where {where.Text}` must come to true or false for each row, but it is {failed.Kind} for {which}", t.Decl.WhereAt, t.Name);
             }
         }
         else for (int r = 0; r < source.RowCount; r++) rows.Add(r);
@@ -2728,27 +2746,6 @@ public sealed partial class Workbook
     }
 
 
-
-    // `where combined.失敗` over a table of several sources: a column of one source is empty in the rows of the others,
-    // and an empty cell is neither true nor false. What to write is said (four columns `= combined.失敗 ?? false` were
-    // made to get round it); that it is not so there is for the book to say, not read into it.
-    string EmptyOfOthers(Formula where, TableData source, string? kind)
-    {
-        if (kind != "empty") return "";
-        string? found = null;
-        void Visit(Expr? e)
-        {
-            switch (e)
-            {
-                case PathExpr { Segs: [NameSeg alias, NameSeg column] } when found == null && source.Decl.Parts.Any(p => p.Alias == alias.Name): found = $"{alias.Name}.{column.Name}"; break;
-                case UnaryExpr u: Visit(u.Operand); break;
-                case BinaryExpr b: Visit(b.Left); Visit(b.Right); break;
-            }
-        }
-        Visit(where.Root);
-        return found == null ? ": to count an empty one as not so, `A ?? false`"
-            : $": '{found}' is empty in the rows of the other sources of '{source.Name}'; to count those as not so, `{found} ?? false`";
-    }
 
     // Of a table of several sources, the sources that have a column it has not, said with how it is named: `版` of
     // robot alone is `robot.版` there (DESIGN.md §11.108). Empty when none has (or the table has no sources).

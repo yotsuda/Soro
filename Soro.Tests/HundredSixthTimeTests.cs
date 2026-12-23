@@ -107,12 +107,12 @@ public class HundredSixthTimeTests
     {
         var said = Book().Query(asked);
         Assert.Contains("(`first(logs where hr = 0x0 after 失敗)` is of another file than 失敗, Install_1.log, which it is after", said);
-        Assert.Contains("Of the same file, `after 失敗 by 元 of 失敗`", said);
+        Assert.Contains("Of the same file, `after 失敗 same 元`", said);
     }
 
     [Theory]
-    [InlineData("first(logs where hr = 0x0 after 失敗 by 元 of 失敗)")]     // (what it says to write)
-    [InlineData("first(logs where hr = 0x0 after 失敗 by 発信 of 失敗)")]   // (chosen by another thing of that row)
+    [InlineData("first(logs where hr = 0x0 after 失敗 same 元)")]     // (what it says to write)
+    [InlineData("first(logs where hr = 0x0 after 失敗 same 発信)")]   // (chosen by another thing of that row)
     [InlineData("first(logs where 内容 has \"idle\" after 失敗)")]          // (of the same file as it is)
     [InlineData("count(logs where hr = 0x0 after 失敗)")]
     public void And_not_where_it_chose_or_is_of_the_same_file(string asked) => Assert.DoesNotContain("another file", Book().Query(asked));

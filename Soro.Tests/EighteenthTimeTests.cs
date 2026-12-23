@@ -105,7 +105,7 @@ public class EighteenthTimeTests
     [Fact]
     public void They_are_aggregates_wherever_one_is_and_first_of_a_table_is_a_row_still()
     {
-        var wb = Calc("  col 初版 = first(版 by 発信)\n  col 版は = only(版 by 発信)\nvalue 最後の版 = last(robot.版)\nvalue 行 = first(robot where 発信 = \"Js\").版\nvalue 一つ = only(robot.発信 where 版 = \"1.0\")\n");
+        var wb = Calc("  col 初版 = first(版 same 発信)\n  col 版は = only(版 same 発信)\nvalue 最後の版 = last(robot.版)\nvalue 行 = first(robot where 発信 = \"Js\").版\nvalue 一つ = only(robot.発信 where 版 = \"1.0\")\n");
         Assert.Equal(["25.9.0", "1.0"], [Cell(wb, "robot", 7, "初版"), Cell(wb, "robot", 2, "初版")]);
         Assert.Equal(["#SR307", "1.0"], [Cell(wb, "robot", 0, "版は"), Cell(wb, "robot", 2, "版は")]);
         Assert.Contains("=> \"25.10.0\"", Asked(wb, "最後の版"));
@@ -181,7 +181,7 @@ public class EighteenthTimeTests
         Assert.Contains("  #SR307, v of Svc: only(版) is of rows that hold one value, and these 6 of 'robot' hold 2", groups);
         Assert.True(groups.IndexOf("#SR307, v of Svc", StringComparison.Ordinal) < groups.IndexOf("In the book, as a pivot", StringComparison.Ordinal));
         // Of rows listed: once for the rows of the same mistake, with the first.
-        var rows = Asked(wb, "robot show 時刻, v = if(発信 = \"Js\", 版, only(版 where 重さ = \"Info\" by 発信)) where 重さ = \"Info\" sort 発信");
+        var rows = Asked(wb, "robot show 時刻, v = if(発信 = \"Js\", 版, only(版 where 重さ = \"Info\" same 発信)) where 重さ = \"Info\" sort 発信");
         Assert.Contains("#SR307, v of row 'Robot.log:1' and of 4 more: only(版) is of rows", rows);
         // Nothing wrong, nothing said.
         Assert.DoesNotContain("#SR", Asked(wb, "robot show v = first(版), n = count() by 発信"));

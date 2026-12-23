@@ -2,8 +2,8 @@ using Soro.Syntax;
 
 namespace Soro;
 
-// A condition whose `by` asks with an empty key: `all(BITS検査, any(成功DL after this within 5s by 元, wc))`, wc a column
-// `find` fills on the lines of another writer alone. `by wc` is "the wc of the row that asks", those rows have none, and
+// A condition whose `by` asks with an empty key: `all(BITS検査, any(成功DL after this within 5s same 元, wc))`, wc a column
+// `find` fills on the lines of another writer alone. `same wc` is "the wc of the row that asks", those rows have none, and
 // the rows it is held against are the ones with none too: the claim came to false of 250 rows of 250 with nothing said.
 // All of them being so, it was seen; of a few, it is a count or a ✗ that looks like any other. Told of what comes to
 // true or false alone (the condition of `all` and `any`, of an aggregate, of a subset): in a column the row stands there
@@ -35,7 +35,7 @@ public sealed partial class Workbook
                     if (told++ < 6) lock (_said) _said.Add((at, line, new Diagnostic("SR314", Severity.Warning, said, 0)));
     }
 
-    static bool MayAskEmpty(string text) => text.Contains(" by ", StringComparison.Ordinal);
+    static bool MayAskEmpty(string text) => text.Contains("same ", StringComparison.Ordinal);
 
     // What is said of a question: of the rows it lists, or of a formula.
     IEnumerable<string> EmptyKeysBy(string question)
@@ -83,7 +83,7 @@ public sealed partial class Workbook
 
         static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
 
-        // The aggregates with a `by` that the row of the condition itself asks: not what one of them asks of its own rows.
+        // The aggregates with a `same` that the row of the condition itself asks: not what one of them asks of its own rows.
         static IEnumerable<CallExpr> Asking(Expr? e) => e switch
         {
             UnaryExpr u => Asking(u.Operand),
@@ -95,7 +95,7 @@ public sealed partial class Workbook
         };
     }
 
-    // How many of the rows a condition is asked of hold nothing in a key of its `by`. (`others`: the parts of the condition
+    // How many of the rows a condition is asked of hold nothing in a key of its `same`. (`others`: the parts of the condition
     // beside the one that asks: a row they do not keep comes to the same whatever is asked of it.)
     string? EmptyKey(Formula f, string table, string key, List<Expr> others)
     {
@@ -118,8 +118,8 @@ public sealed partial class Workbook
                     return Evaluate($"count({table}{(where.Length > 0 ? " where " + where : "")}{when})") is NumberValue { N: var n } ? (long)n : null;
                 }
                 if (Count() is not (> 0 and var all) || Count($"{said} is empty") is not (> 0 and var empty)) return null;
-                return $"`by {said}` holds the rows against the {said} of the row that asks, and of the {all:#,0} rows of '{table}' that ask{(kept.Length > 0 ? $" (`{kept}`)" : "")}, {(empty == all ? "none has" : $"{empty:#,0} have no")} {said}: "
-                    + $"such a row is alike only to rows with no {said} either, so what is asked of it is likely not what is meant. Ask it of the rows that have one, `{said} is not empty`, or leave `{said}` out of the `by`";
+                return $"`same {said}` holds the rows against the {said} of the row that asks, and of the {all:#,0} rows of '{table}' that ask{(kept.Length > 0 ? $" (`{kept}`)" : "")}, {(empty == all ? "none has" : $"{empty:#,0} have no")} {said}: "
+                    + $"such a row is alike only to rows with no {said} either, so what is asked of it is likely not what is meant. Ask it of the rows that have one, `{said} is not empty`, or leave `{said}` out of the `same`";
             });
         }
     }

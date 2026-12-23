@@ -149,7 +149,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   made of that table's rows shows the same, unless it says a `show` or a `hide` of its own.
 - **`subset 失敗 where 状態 = "FAILURE"`** under a table names the rows a condition keeps: `where 失敗`
   of a row, `count(失敗)`, `first(失敗).時刻` and `{{ 失敗 }}` of the rows, in a pivot `count(where 失敗)`.
-  Written once, it is not shown, has no tab of its own and stars none (`mark where 失敗` stars them).
+  Written once, it is not shown, has no tab of its own and stars none (`marked subset 失敗 where …` stars them). A subset further in is of the rows of the one above it, and `others NAME` is what those beside it leave.
 - **`where`** and **`sort`** under a table made from another, or under one that reads a file, take some of its rows, in an order
   (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`), by the source's columns or by
   those the table itself calculates for each row; a cell typed in such a

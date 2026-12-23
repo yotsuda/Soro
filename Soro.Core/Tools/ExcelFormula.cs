@@ -452,8 +452,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case MonthLit m: return Text($"{m.Year:0000}-{m.Month:00}");
             case BoolLit b: return b.Value ? "TRUE" : "FALSE";
             case EmptyLit: return "\"\"";
-            // (Over a whole column, `not 量 < 3` is `量 >= 3`: of an empty cell neither holds.)
-            case UnaryExpr { Op: "not", Operand: var denied }: return s.Array && Denied(denied) is { } said ? Expr(said, s) : $"NOT({Truth(denied, s)})";
+            // (Over a whole column, `not 量 < 3` is `量 >= 3`: of an empty cell neither holds. But of an `all`, whose empty ones are not so.)
+            case UnaryExpr { Op: "not", Operand: var denied } not: return s.Array && !not.OfAll && Denied(denied) is { } said ? Expr(said, s) : $"NOT({Truth(denied, s)})";
             case UnaryExpr u: return $"(-{Expr(u.Operand, s)})";
 
             // (終了 - 開始).minutes, max(時刻).date: what it comes to is a date, a time or a length of time (a row is
@@ -939,7 +939,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         return (text, of, column, partOfEmpty);
     }
 
-    // The table an aggregate names with one of its columns, as the book reads it: 取引 in sum(取引.金額 by 月).
+    // The table an aggregate names with one of its columns, as the book reads it: 取引 in sum(取引.金額 same 月).
     TableData? Qualified(CallExpr c, Scope s)
     {
         var here = new NamedInScope(wb, s);
@@ -998,7 +998,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             var (e, t) = Nothings(asking, name);
             (empty, text) = (empty || e, text || t);
         }
-        if (empty && text) throw No($"`by {name}` tells an empty cell from the text \"\", which are the same to Excel");
+        if (empty && text) throw No($"`same {name}` tells an empty cell from the text \"\", which are the same to Excel");
     }
 
     // (Asked again for every row the formula is written on: read once.)
@@ -1036,6 +1036,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (`count(TABLE where …)`: the rows of that table.)
         var counted = c is { Name: "count", Arg: PathExpr { Segs: [NameSeg whole] } } && wb.FindTable(whole.Name) is { } named && !InScope(whole.Name, s) ? named : null;
         if (counted != null) c = c with { Arg = null };
+        // (`count(失敗)` in a column of the table 失敗 is a subset of: its rows, not the cells of true and false that are there
+        // on every row, which COUNTA counted. DESIGN.md §11.407.)
+        else if (c is { Name: "count", Arg: PathExpr { Segs: [NameSeg kept] } rowsOf } && s.Table is { Decl.IsPivot: false } own && own.Find(kept.Name)?.Decl?.Subset == true)
+            c = c with { Arg = null, Where = c.Where == null ? rowsOf : new BinaryExpr("and", rowsOf, c.Where, c.Start, c.End) };
         var source = counted ?? Qualified(c, s);
         if (source == null && s.Table is { Decl.IsPivot: true, Source: { } behind } pivot)
         {
@@ -1059,7 +1063,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         foreach (var name in c.By)
         {
             if (source.Find(name) == null) throw No($"'{source.Name}' has no column '{name}' to match by");
-            if (s.Array && s.Table?.Find(name) != null) throw No("`by` asked for all rows at once");
+            if (s.Array && s.Table?.Find(name) != null) throw No("`same` asked for all rows at once");
             if (name == c.By[0]) TellsNothing(source, s, name);
             conditions.Add(Matched(source, name, s));
         }

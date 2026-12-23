@@ -28,21 +28,21 @@ public class NinetyNinthTimeTests
         ("a.log", [("00.000", "X: check"), ("01.000", "Y: done"), ("10.000", "X: check"), ("20.000", "X: check"), ("21.000", "Y: done")]),
         ("b.log", [("00.000", "X: check"), ("02.000", "Y: done"), ("30.000", "X: check"), ("31.000", "Y: done")]));
 
-    // r99: `subset 窓 where … any(logs where … after this within 5s by 元)` kept 4 rows of 244; the question with the same
+    // r99: `subset 窓 where … any(logs where … after this within 5s same 元)` kept 4 rows of 244; the question with the same
     // formula, and `after this.時刻`, 244.
     [Fact]
     public void After_this_of_a_table_of_several_files_is_after_that_row()
     {
         var wb = new Workbook(Read
-            + "  col 行 = any(logs where 内容 = \"done\" after this within 5s by 元)\n"
-            + "  col 時 = any(logs where 内容 = \"done\" after this.時刻 within 5s by 元)\n"
+            + "  col 行 = any(logs where 内容 = \"done\" after this within 5s same 元)\n"
+            + "  col 時 = any(logs where 内容 = \"done\" after this.時刻 within 5s same 元)\n"
             + "  col 次 = first(logs where 内容 = \"done\" after this).at\n"
-            + "  subset 窓 where 内容 = \"check\" and any(logs where 内容 = \"done\" after this within 5s by 元)\n", Apart());
+            + "  subset 窓 where 内容 = \"check\" and any(logs where 内容 = \"done\" after this within 5s same 元)\n", Apart());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         Assert.Equal("4", Answer(wb, "count(logs where 行)"));
         Assert.Equal("0", Answer(wb, "count(logs where 行 != 時)"));
         Assert.Equal("4", Answer(wb, "count(窓)"));
-        Assert.Equal("4", Answer(wb, "count(logs where 内容 = \"check\" and any(logs where 内容 = \"done\" after this within 5s by 元))"));
+        Assert.Equal("4", Answer(wb, "count(logs where 内容 = \"check\" and any(logs where 内容 = \"done\" after this within 5s same 元))"));
         Assert.Equal("\"a.log:5\"", Answer(wb, "logs[\"a.log:3\"].次"));
         Assert.Equal("\"a.log:2\"", Answer(wb, "logs[\"b.log:1\"].次"));
         Assert.Equal("\"b.log:2\"", Answer(wb, "logs[\"a.log:2\"].次"));
@@ -59,7 +59,7 @@ public class NinetyNinthTimeTests
     public void Of_the_very_time_of_a_line_the_lines_of_its_file_are_before_or_after_it()
     {
         var wb = new Workbook(Read
-            + "  col 直前 = any(logs where 内容 = \"hresult = 0\" before this within 1s by 元)\n"
+            + "  col 直前 = any(logs where 内容 = \"hresult = 0\" before this within 1s same 元)\n"
             + "  col 直前件 = count(logs where 内容 = \"hresult = 0\" before this within 1s)\n"
             + "  col 後 = count(logs after this)\n"
             + "  col 後同じ = count(logs where 元 = this.元 after this)\n"
@@ -92,7 +92,7 @@ public class NinetyNinthTimeTests
         Assert.Contains("written in other files at the very time of '失敗'", asked);
     }
 
-    // `any(logs where … before this within 1s by 元)`, as the guide writes it, went over the rows of the file for each row
+    // `any(logs where … before this within 1s same 元)`, as the guide writes it, went over the rows of the file for each row
     // that asked: 16,000 rows took 8 seconds. Found by the time over the whole table, and the rows of its file kept of
     // those: the same answers as the condition says it with `元 = this.元`, of one column and of two, and of the rows of
     // the same second.
@@ -105,11 +105,11 @@ public class NinetyNinthTimeTests
             File.WriteAllText(Path.Combine(dir, $"f{f}.log"), string.Concat(Enumerable.Range(0, 300).Select(i =>
                 $"{new DateTime(2027, 1, 1).AddSeconds(i / 4):yyyy-MM-dd HH:mm:ss.fff} {said[(i * 3 + f) % 5]}\n")));
         var wb = new Workbook("table logs from \"*.log\"\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss.fff} {発信}: {内容}\"\n  col 元 = file()\n"
-            + "  col a1 = any(logs where 発信 = \"X\" before this within 1s by 元)\n"
+            + "  col a1 = any(logs where 発信 = \"X\" before this within 1s same 元)\n"
             + "  col a2 = any(logs where 発信 = \"X\" and 元 = this.元 before this within 1s)\n"
-            + "  col b1 = count(logs where 発信 = \"Y\" after this within 2s by 元, 発信)\n"
+            + "  col b1 = count(logs where 発信 = \"Y\" after this within 2s same 元, 発信)\n"
             + "  col b2 = count(logs where 発信 = \"Y\" and 元 = this.元 and 発信 = this.発信 after this within 2s)\n"
-            + "  col c1 = count(logs where 内容 has \"o\" after this.時刻 within 1s by 元)\n"
+            + "  col c1 = count(logs where 内容 has \"o\" after this.時刻 within 1s same 元)\n"
             + "  col c2 = count(logs where 内容 has \"o\" and 元 = this.元 after this.時刻 within 1s)\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         foreach (var (one, other) in new[] { ("a1", "a2"), ("b1", "b2"), ("c1", "c2") })

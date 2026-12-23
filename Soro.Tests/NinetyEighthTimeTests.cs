@@ -43,9 +43,9 @@ public class NinetyEighthTimeTests
         var wb = new Workbook(Read, Folder());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         // Another row of the same file so soon after: the check at :20 has one of another file only.
-        Assert.StartsWith("false\n  (not so of 1 row, ", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s by 元))"));
+        Assert.StartsWith("false\n  (not so of 1 row, ", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s same 元))"));
         Assert.Equal("true", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s))"));
-        Assert.Equal("1", Answer(wb, "count(検査 where any(logs where 内容 has \"BITS temporary file\" after this within 1s by 元))"));
+        Assert.Equal("1", Answer(wb, "count(検査 where any(logs where 内容 has \"BITS temporary file\" after this within 1s same 元))"));
         // What none of the kinds holds: a subset of it, counted and shown.
         Assert.Equal("0", Answer(wb, "count(残り)"));
         // How long it went on: the last less the first.

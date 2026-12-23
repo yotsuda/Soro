@@ -124,8 +124,8 @@ public class GrammarReviewTests
 
     [Theory]
     [InlineData("percentile(ms where ok, 95%)")]
-    [InlineData("percentile(ms by a, b, 50%)")]
-    [InlineData("percentile(ms where ok by a sort t, 95%)")]
+    [InlineData("percentile(ms same a, b, 50%)")]
+    [InlineData("percentile(ms where ok same a sort t, 95%)")]
     public void Which_percentile_is_said_after_the_column_and_all_that_is_said_of_its_rows(string written) =>
         Assert.IsType<CallExpr>(ExprParser.Parse(written).Root);
 

@@ -57,13 +57,13 @@ public class EightyFifthTimeTests
         var wb = new Workbook(read + "check 毎回 \"each Update run has an error\" countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 種類 = \"Update\")\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR282").Message;
         Assert.Contains("not the same ones", said);
-        Assert.Contains("all(logs where 種類 = \"Update\", any(logs where エラー by 元))", said);
+        Assert.Contains("all(logs where 種類 = \"Update\", any(logs where エラー same 元))", said);
         Assert.Equal(Telling.Less, wb.Checks[0].Tells);
         // Of some rows of the file only (the line that says the version is not the error): the same, with no pivot.
         var rows = new Workbook(read + "check countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 版 is not empty)\n", Folder());
         var each = Assert.Single(rows.Diagnostics, d => d.Code == "SR282").Message;
-        Assert.Contains("all(logs where 版 is not empty, any(logs where エラー by 元))", each);
-        var written = new Workbook(read + "check all(logs where 版 is not empty, any(logs where エラー by 元))\n", Folder());
+        Assert.Contains("all(logs where 版 is not empty, any(logs where エラー same 元))", each);
+        var written = new Workbook(read + "check all(logs where 版 is not empty, any(logs where エラー same 元))\n", Folder());
         Assert.DoesNotContain(written.Diagnostics, d => d.Severity != Severity.Info);
         var pivoted = new Workbook(read + "pivot 各 from logs\n  rows 元\n  col あり = count(where 版 is not empty)\n  col 該当 = count(where エラー)\ncheck all(各 where あり > 0, 該当 > 0)\n", Folder());
         Assert.Equal(pivoted.Checks[0].Failed > 0, written.Checks[0].Failed > 0);
@@ -83,7 +83,7 @@ public class EightyFifthTimeTests
         }
         // An `or` beside another condition keeps its brackets in what is said.
         var or = new Workbook(read + "check countDistinct(logs.元 where エラー or 内容 has \"step 3\") = countDistinct(logs.元 where 種類 = \"Update\")\n", Folder());
-        Assert.Contains(or.Diagnostics, d => d.Code == "SR282" && d.Message.Contains("any(logs where (エラー or 内容 has \"step 3\") by 元)"));
+        Assert.Contains(or.Diagnostics, d => d.Code == "SR282" && d.Message.Contains("any(logs where (エラー or 内容 has \"step 3\") same 元)"));
     }
 
     // r85: `col コード : hex = match(…)` was written for a code in hex, and was refused as no type with the types listed.

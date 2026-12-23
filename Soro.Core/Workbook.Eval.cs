@@ -496,6 +496,9 @@ public sealed partial class Workbook
             case UnaryExpr u:
             {
                 var v = Eval(u.Operand, ctx);
+                // (`all(T, 値 > 3)` of a row with no 値: whether it holds there is not known, and "every row" is not so. The
+                // row was passed over, and the claim ✓.)
+                if (u.OfAll && Unsaid(v)) return BoolValue.True;
                 if (v is ErrorValue) return v;
                 if (u.Op == "not") return v is BoolValue b ? BoolValue.Of(!b.B) : v is EmptyValue ? EmptySide(u.Operand, ctx) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(u.Operand, ctx);
@@ -553,8 +556,11 @@ public sealed partial class Workbook
     /// </summary>
     internal static Value Chooses(Value v) => Unsaid(v) ? BoolValue.False : v;
 
-    // Whether a value is what an empty cell left unsaid where it stands (not one read from a cell that failed).
-    static bool Unsaid(Value v) => v is ErrorValue { Code: "SR301", Propagated: false };
+    // Whether a value is what an empty cell left unsaid where it stands (not one read from a cell that failed): a
+    // calculation of it, or a condition that is itself empty, `prev(失敗 by 元)` of the first row of a 元. (That one was an
+    // error, SR303, where `ms >= 1000` of an empty ms was a row not kept: the rows of a recovery, `where 成功 and prev(失敗
+    // by 元)`, were told to say `?? false`, and few readings found the form. DESIGN.md §11.407.)
+    static bool Unsaid(Value v) => v is EmptyValue or ErrorValue { Code: "SR301", Propagated: false };
 
     // Whether an operator is of a row and one that is not there: the difference and the ratio of the two (`-`, `/`), and
     // whatever is calculated of one (`next(時刻) - 時刻`, then `/ 1min`). Not a sum: `prev(残高) + 金額` begins somewhere,
@@ -616,13 +622,13 @@ public sealed partial class Workbook
         return (Of(l) || Of(r)) && (l is not EmptyValue || Of(l)) && (r is not EmptyValue || Of(r));
     }
 
-    // An empty side of `and`, `or`, `not`: neither true nor false, and what it counts as is for the book to say, as of a
-    // `where` that is empty (EmptyOfOthers). An error, which the other side of `and`, `or` decides where it can, as of
-    // any error (§11.261). DESIGN.md §11.345.
+    // An empty side of `and`, `or`, `not`: neither true nor false, and a `where` does not
+    // keep the row (Unsaid); of a column or a check, what it counts as is for the book to say. An error, which the other
+    // side of `and`, `or` decides where it can, as of any error (§11.261). DESIGN.md §11.345, §11.407.
     ErrorValue EmptySide(Expr e, Ctx ctx)
     {
         var text = ctx.Formula.Slice(e);
-        return Err("SR303", $"'{text}' is empty, neither true nor false: write '{text} ?? false' (or true) to say what it counts as");
+        return Err("SR301", $"'{text}' is empty, neither true nor false: write '{text} ?? false' (or true) to say what it counts as");
     }
 
     ErrorValue EmptyOperand(Expr e, Ctx ctx)
@@ -956,7 +962,7 @@ public sealed partial class Workbook
     // of their times (or chooses some, `where`, `sort`) calculates its columns on the table of the files that has no
     // name, row for row as they are written there; a row is named by the table's name and its place in the table that
     // has the name. `after this` on a row of the files' table read the time of the row at that place in the order of
-    // times, another row: `any(logs where … after this within 5s by 元)` held of 4 rows of 244, and `after this.時刻`,
+    // times, another row: `any(logs where … after this within 5s same 元)` held of 4 rows of 244, and `after this.時刻`,
     // which reads the cell where it stands, of all 244. Soro-Lab r99, DESIGN.md §11.363. A row the named table does
     // not keep (`where`) is no row of it: empty, the row of no time.
     Value AsNamed(TableData its, int row)
@@ -2377,11 +2383,11 @@ public sealed partial class Workbook
                     Alive();
                     if (kept != null)
                     {
-                        var holds = Eval(kept, RowCtx(rows, r, f, null));
+                        var holds = Chooses(Eval(kept, RowCtx(rows, r, f, null)));
                         if (holds is ErrorValue failed) return new MomentTicks([], Err(failed.Code, $"`where {f.Slice(kept)}` of the moments cannot be told for the row {Quote(RowLabel(rows, r))} of '{rows.Name}': {failed.Message}"));
                         // (Neither true nor false, of a row: what it says of the row is not known. It was left out with nothing
-                        // said. Empty, as a condition's empty side: not kept. Code review of 2026-12-21, 8.)
-                        if (holds is not (BoolValue or EmptyValue))
+                        // said. Code review of 2026-12-21, 8.)
+                        if (holds is not BoolValue)
                             return new MomentTicks([], Err("SR303", $"`where {f.Slice(kept)}` of the moments is {Kind(holds)} for the row {Quote(RowLabel(rows, r))} of '{rows.Name}': a condition is true or false"));
                         if (holds is not BoolValue { B: true }) continue;
                     }
@@ -4377,7 +4383,11 @@ public sealed partial class Workbook
         string? firstSaid = FirstCounted(count, ctx);
         // (More than the first of them: the question that lists them all. It was written anew from the check, with its
         // condition turned about. Soro-Lab r100, DESIGN.md §11.390.)
-        string all1 = n > 1 && ThoseNotSo(f, count) is { } asked ? $"; all of them: {asked}" : "";
+        string? asked = ThoseNotSo(f, count);
+        string all1 = n > 1 && asked != null ? $"; all of them: {asked}" : "";
+        // (Of a row where an empty cell leaves it untold, neither the condition nor its `not` holds: how many of them.)
+        if (asked != null && Evaluate($"count({asked})") is NumberValue { N: var told } && told < n)
+            all1 = $"; of {(told == 0 ? "each of them" : $"{n - told:#,0} of them")} an empty cell leaves it untold (keep the rows that hold something, `where … is not empty`, or say what an empty one counts as){(told > 0 ? $"; the others: {asked}" : "")}";
         if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is var (bySaid, byBrief)) return (bySaid + all1, byBrief);
         return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{AtTheirVeryTime(f, count, n)}{all1}", rowsSaid);
     }
@@ -4452,7 +4462,7 @@ public sealed partial class Workbook
         return Unreadable(question) == null ? question : null;
     }
 
-    // Of `all(T where A, C)` whose condition reads the row it is asked of only by one key, `by K` (`any(失敗 by 元)`: every
+    // Of `all(T where A, C)` whose condition reads the row it is asked of only by one key, `same K` (`any(失敗 same 元)`: every
     // row of a file holds it or none does): what does not hold is of so many K, not of so many rows, and is said so, with
     // the first of them. "Not so of 3 rows, the first at …" was said of a file with no failure, where every file was meant,
     // and a session wrote twice in five trials that it wanted the claim of each file (Soro-Lab r85 … r92, DESIGN.md
@@ -5576,7 +5586,7 @@ public sealed partial class Workbook
 
     readonly Dictionary<(CallExpr Call, TableData Table), Calc> _rowsOf = new();
 
-    // `first(edge where 関数 = "Installing" by アプリID).表示名`: of the rows that hold in アプリID what the row asking
+    // `first(edge where 関数 = "Installing" same アプリID).表示名`: of the rows that hold in アプリID what the row asking
     // holds, as `by` of an aggregate keeps them: the row of the same id, of the same table or another, with no key to
     // name it by. (Written `where アプリID = アプリID`, both names are the row looked at, and it is the first row for
     // every row that asks; one who saw that asked for a `this.` and wrote the names of four ids by hand instead.
@@ -5667,7 +5677,7 @@ public sealed partial class Workbook
         CallExpr { Name: "after" or "before" or "around", IsAggregate: false } c => c.Args.All(SameForEveryRow),
         CallExpr { Name: "during" or "at", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
-        // (What is added up of the table's own rows, `price > avg(price)`, `avg(price by kind)`, `prev(price)`: of the row
+        // (What is added up of the table's own rows, `price > avg(price)`, `avg(price same kind)`, `prev(price)`: of the row
         // it is asked of and the rows about it, whatever row asks. Not of another table, whose rows may read the row that
         // asks; nor `first(TABLE …)`, which names one. Counted on each row, a condition with an average in it took the
         // rows times the rows: 4,000 rows were not done in 25 seconds. DESIGN.md §11.175.)
@@ -5826,7 +5836,7 @@ public sealed partial class Workbook
     //   sum(取引.金額 …)  a column written with its table: every row of that table
     //   sum(金額)          in a pivot: the rows of the source behind this row (and, in `cell`, this column)
     //   sum(金額)          elsewhere: every row of this table
-    // `by a, b` keeps the rows whose a and b equal this row's; `where` keeps the rows it is true for.
+    // `same a, b` keeps the rows whose a and b equal this row's; `where` keeps the rows it is true for.
     // cumsum and prev run over this table in order (`sort`), up to this row.
     // Where the table is narrowed (Ctx.Among: on a row an aggregate of a group goes over, on a row a question lists),
     // "this table" is those rows, for the windows and for an aggregate without a table's name: DESIGN.md §11.124.
@@ -5836,7 +5846,7 @@ public sealed partial class Workbook
         // (Which rows of a window count, and what is added up along them, is worked out once for all the rows that ask:
         // nothing of the row asking is read there. The rows like it are `by`; held against it, an aggregate. §11.257.)
         if (window && ReadsAsking(call))
-            return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+            return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
         if (window) ctx = AlongNamed(call, ctx);
         // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
         if (SameRowsWrong(call, ctx.Formula) is { } again) return again;
@@ -5895,9 +5905,9 @@ public sealed partial class Workbook
                 });
         else if (call.Arg is CallExpr { OfTable: null } placeFn && PlaceFunctions.Contains(placeFn.Name))
             return Err("SR212", $"'{call.Name}' has no table here: of the rows of a table, write {call.Name}(TABLE.{placeFn.Name}(){(call.Where != null ? " where …" : "")}) (tables: {TableNames()})");
-        // (`max(count(失敗 by 元))`, the most of any 元: over groups, which an aggregate's own `by` makes none of. §11.399.)
+        // (`max(count(失敗 same 元))`, the most of any 元: over groups, which `same` makes none of. §11.399.)
         else if (call.Arg is CallExpr { IsAggregate: true, By.Count: > 0, Arg: PathExpr { Segs: [NameSeg { Name: var grouped }, ..] over } } of && _tables.ContainsKey(grouped))
-            return Err("SR212", $"`by` within {of.Name}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them, {call.Name}({grouped} show {of.Name}({string.Join(".", over.Skip(1).OfType<NameSeg>().Select(s => s.Name))}){(of.Where != null ? $" where {ctx.Formula.Slice(of.Where).Trim()}" : "")} by {string.Join(", ", of.By.Select(BookParser.Said))})");
+            return Err("SR212", $"`same` within {of.Name}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them, {call.Name}({grouped} show {of.Name}({string.Join(".", over.Skip(1).OfType<NameSeg>().Select(s => s.Name))}){(of.Where != null ? $" where {ctx.Formula.Slice(of.Where).Trim()}" : "")} by {string.Join(", ", of.By.Select(BookParser.Said))})");
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
@@ -6087,7 +6097,7 @@ public sealed partial class Workbook
         bool formula = name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal);
         name = BookParser.Said(name);
         string pivot = formula ? $"`rows NAME = {name}`" : $"`rows {name}`";
-        return Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row named, say which, `by {name} of 印` (a mark, a value, or `last(…)`); of each {name} apart, an aggregate over the groups, max({source.Name} show count() by {name}), or a pivot of '{source.Name}' with {pivot}");
+        return Err("SR212", $"`same {name}` with no row named before it keeps the rows whose {name} is that of the row that asks, and here no row asks: straight after a row, it is of that row, `after 印 same {name}` (a mark, a value, or `last(…)`); with no time, `where {name} = 印.{name}`; of each {name} apart, an aggregate over the groups, max({source.Name} show count() by {name}), or a pivot of '{source.Name}' with {pivot}");
     }
 
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.
@@ -6214,7 +6224,7 @@ public sealed partial class Workbook
         && call.Args.All(a => a is NumberLit);
 
     // What an aggregate by columns comes to over a group, worked out once a group: added up again on every row, it was the
-    // rows times the rows of a group (`sum(量 by 発信)` of 16,000 rows of two 発信 took half a minute, DESIGN.md §11.118).
+    // rows times the rows of a group (`sum(量 same 発信)` of 16,000 rows of two 発信 took half a minute, DESIGN.md §11.118).
     // (`among`: of the rows the table is narrowed to, which they are.)
     Value OfGroup(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Value[] here, Column? direct, RowSet? among = null)
     {
@@ -7494,7 +7504,7 @@ public sealed partial class Workbook
         }
     }
 
-    // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 by 月).
+    // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 same 月).
     TableData? QualifiedTable(CallExpr call, Ctx ctx)
     {
         var here = new TablesHere(this, ctx, false);
@@ -7555,8 +7565,8 @@ public sealed partial class Workbook
     static bool Valued(Column? c) => c != null && !OfSubset(c);
 
     // Whether a column is a subset's, or the copy of one in a table made from the subset's table (`subset 単独` of logs
-    // has logs' hidden `失敗` too, linked to it, with no declaration of its own). On a row of 単独, `count(失敗 by 元)`
-    // read that copy as a column of true and false and counted every row of the file, and `all(単独, any(失敗 by 元))`
+    // has logs' hidden `失敗` too, linked to it, with no declaration of its own). On a row of 単独, `count(失敗 same 元)`
+    // read that copy as a column of true and false and counted every row of the file, and `all(単独, any(失敗 same 元))`
     // held of a file with no failure, with nothing said. Soro-Lab r92, DESIGN.md §11.353.
     internal static bool OfSubset(Column? c)
     {

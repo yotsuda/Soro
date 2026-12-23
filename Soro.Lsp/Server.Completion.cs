@@ -12,7 +12,7 @@ public sealed partial class Server
     static readonly (string Word, string For)[] TableWords =
     [
         ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("hidden col", "a column the table reads and does not show (hidden col 所要 = 終了 - 開始)"),
-        ("subset", "the rows a condition keeps, by a name (subset 失敗 where 状態 = \"FAILURE\"): where 失敗, count(失敗), first(失敗)"), ("key", "the columns that name a row"),
+        ("subset", "the rows a condition keeps, by a name (subset 失敗 where 状態 = \"FAILURE\"): where 失敗, count(失敗), first(失敗); further in, of the rows of the one above"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"), ("key", "the columns that name a row"),
         ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("total", "columns to add up in a row at the bottom"),
         ("show", "the columns shown, in this order"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
@@ -52,7 +52,7 @@ public sealed partial class Server
         ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does, and NAME.COLUMN is a column of that row (終了.message, 終了.at), anywhere in the book. `end 終了 = next`: no row ends one, and each lasts until the next begins, which is its end"),
         ("gap", "gap NAME to NAME over usual (or over 10min), in place of start and end: a row for each silence of a `by`, from its last row before to its next"),
         ("time", "the column of times of the source, where its format does not name it"),
-        ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"),
+        ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"),
         ("where", "only the rows this holds for"), ("sort", "the order of the rows"), ("top", "the first so many rows"),
         ("show", "the columns shown (show *: all of the row that begins)"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("total", "columns to add up in a row at the bottom"), ("check", "what must hold for every row"), ("warn", "what should hold"),
@@ -64,7 +64,7 @@ public sealed partial class Server
     [
         ("except", "except COLUMN, …: columns both tables have by one name that are not held against each other (a note, the time a row was written)"),
         ("same", "same COLUMN = COLUMN_OF_THE_OTHER: two columns of different names, held against each other; same COLUMN within 1円: how far apart the two may be (a number of the column's unit, or a length of time, within 3d)"),
-        ("col", "a column calculated for each row (col 差 = 入金額 - 金額: empty in a row of one table alone)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"),
+        ("col", "a column calculated for each row (col 差 = 入金額 - 金額: empty in a row of one table alone)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"),
         ("where", "only the rows this holds for are listed (where state != \"same\"); every row is still held against its other"),
         ("sort", "the order of the rows"), ("top", "the first so many rows"),
         ("show", "the columns shown, in this order (state, differs and the rest when not said)"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
@@ -77,7 +77,7 @@ public sealed partial class Server
     static readonly (string Word, string For)[] PivotWords =
     [
         ("rows", "the columns whose values make the rows"), ("across", "the column whose values become columns"),
-        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"),
+        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"),
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
@@ -234,7 +234,7 @@ public sealed partial class Server
     static readonly Dictionary<string, string> WordSays = new()
     {
         ["show"] = "over the groups of a question: only(T show count() by 元), max(T show count() by 元)",
-        ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["by"] = "of the rows that have this row's value of a column: sum(金額 by 部門)", ["of"] = "whose value, where it is another row's than this one's: first(logs after 印 by 元 of 印)",
+        ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["same"] = "of the rows alike the row named before it, this one where none is: first(logs after 印 same 元), sum(金額 same 部門)", ["by"] = "of each value of a column apart: prev(時刻 by 発信), all(T by 元, any(where 失敗))",
         ["sort"] = "the order of the rows: first(T sort 時刻), rank(sort 金額 desc)", ["desc"] = "the other way: the largest first",
         ["last"] = "the last N rows up to this one: avg(売上 sort 月 last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
         ["in"] = "one of a list: 重さ in (\"Error\", \"Fatal\"); of a unit, the same in another: 長さ in m", ["is"] = "whether a cell holds nothing: is empty, is not empty",
@@ -313,7 +313,7 @@ public sealed partial class Server
 
     // The words whose line says something in words, in quotes: `note "…"`, `book "…"`, `title "…"` (BookParser.Said).
     static readonly HashSet<string> TakesWords = ["note", "book", "title", "xlabel", "ylabel"];
-    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y", "except", "same", "given"];
+    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "same", "x", "y", "except", "same", "given"];
 
     /// <summary>
     /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a

@@ -96,7 +96,7 @@ public class ExportTests
             table t
               key id
               col 元 = {column}
-              col 件 = count(t by 元)
+              col 件 = count(t same 元)
               - 1
               - 2
               - 3
@@ -120,7 +120,7 @@ public class ExportTests
           col 組
           col 品 : 単価表
           col 番 = left(組, 1)
-          col 件 = count(t by 組)
+          col 件 = count(t same 組)
           col 同 = if(組 = "a", 1, 0)
           col 違 = if(組 != "a", 1, 0)
           col 別 = if(組 = "b", 1, 0)

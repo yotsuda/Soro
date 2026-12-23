@@ -65,15 +65,15 @@ pivot 月別 from 受注
   across 担当
   cell sum(金額)
   col 計 = sum(金額)
-  col 目標計 = sum(目標.目標額 by 月)
+  col 目標計 = sum(目標.目標額 same 月)
   col 達成 = 計 / 目標計 : %
   total cell, 計, 目標計
 
 // 元の表と同じ行に、列を足す。
 table 商品別 from 商品表
-  col 数量 = sum(受注.数量 by 商品)
-  col 売上 = sum(受注.金額 by 商品)
-  col 平均値引 = avg(受注.値引 where 値引 is not empty by 商品)
+  col 数量 = sum(受注.数量 same 商品)
+  col 売上 = sum(受注.金額 same 商品)
+  col 平均値引 = avg(受注.値引 where 値引 is not empty same 商品)
 
 check sum(担当別.金額) = sum(受注.金額)
 check sum(月別.計) = sum(受注.金額)

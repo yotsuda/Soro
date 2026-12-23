@@ -168,18 +168,18 @@ public class FormulaEdgeTests
     }
 
     [Fact]
-    public void A_condition_of_one_source_s_column_empty_in_the_rows_of_the_others_is_said_with_what_to_write()
+    public void A_condition_of_one_source_s_column_empty_in_the_rows_of_the_others_keeps_none_of_them()
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "id,bad\n1,true\n2,false\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "id\n3\n");
         const string book = "table a from a.csv\ntable b from b.csv\ntable all from a as a, b as b\ntable those from all\n";
-        var said = new Workbook(book + "  where a.bad\n", dir).Diagnostics.Single(d => d.Code == "SR233").Message;
-        Assert.Contains("'a.bad' is empty in the rows of the other sources of 'all'", said);
-        Assert.Contains("`a.bad ?? false`", said);
-        var so = new Workbook(book + "  where a.bad ?? false\n", dir);
-        Assert.DoesNotContain(so.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal(1, so.FindTable("those")!.RowCount);
+        foreach (var where in new[] { "a.bad", "a.bad ?? false" })
+        {
+            var so = new Workbook(book + $"  where {where}\n", dir);
+            Assert.DoesNotContain(so.Diagnostics, d => d.Severity == Severity.Error);
+            Assert.Equal(1, so.FindTable("those")!.RowCount);
+        }
     }
 
     [Fact]
@@ -534,9 +534,9 @@ public class FormulaEdgeTests
             table ログ from log.csv
               col 日 : text
               col 時 = if(日 has ":", datetime(日), date(日))
-              col 同じ日 = sum(ログ.量 by 時)
+              col 同じ日 = sum(ログ.量 same 時)
               col 壊れ = if(量 = 1 and 日 = "2027-01-02", 1 / 0, 量)
-              col 壊れた日 = sum(ログ.量 by 壊れ)
+              col 壊れた日 = sum(ログ.量 same 壊れ)
             """, dir);
         var t = wb.FindTable("ログ")!;
         // Each day's rows, a day or a time at its midnight: a third of them.

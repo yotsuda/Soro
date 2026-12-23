@@ -59,7 +59,7 @@ public class EightyNinthTimeTests
     }
 
     // r89: each recovery, as rows by a name (a subset), `試行 where 結果 = "ok" and prev(失敗 by 種類)`: the first row of each
-    // writer has no row before it. What that counts as is for the book to say (`?? false`), as of a `where` that is empty;
+    // writer has no row before it, and is not kept, as no row is whose condition an empty cell leaves untold (§11.407);
     // but `and` was an error on the left whatever the right said, and on the right only where the left did not decide.
     [Fact]
     public void An_empty_side_of_and_and_or_is_decided_by_the_other_side_on_either_side()
@@ -70,12 +70,14 @@ public class EightyNinthTimeTests
         // (Where the other side decides, either way round.)
         Assert.Equal("1", Answer(wb, "count(試行 where 失敗 and prev(失敗 by 種類))"));
         Assert.Equal("1", Answer(wb, "count(試行 where prev(失敗 by 種類) and 失敗)"));
-        // (Where it does not, either way round: said, with what to write.)
-        Assert.Contains("'prev(失敗 by 種類)' is empty, neither true nor false: write 'prev(失敗 by 種類) ?? false'", Answer(wb, "count(試行 where prev(失敗 by 種類) or 失敗)"));
-        Assert.Contains("?? false", Answer(wb, "count(試行 where 失敗 or prev(失敗 by 種類))"));
-        Assert.Contains("?? false", Answer(wb, "count(試行 where not prev(失敗 by 種類))"));
-        var unsaid = new Workbook(Attempts + "  subset 復旧 where 結果 = \"ok\" and prev(失敗 by 種類)\n", TestDirs.New());
-        // (Said at the subset's line, once: its rows' table does not say it again. §11.349.)
-        Assert.Single(unsaid.Diagnostics, d => d.Message.Contains("?? false"));
+        // (Where it does not, either way round: untold, and the row is not kept.)
+        Assert.Equal(Answer(wb, "count(試行 where (prev(失敗 by 種類) ?? false) or 失敗)"), Answer(wb, "count(試行 where prev(失敗 by 種類) or 失敗)"));
+        Assert.Equal(Answer(wb, "count(試行 where 失敗 or prev(失敗 by 種類))"), Answer(wb, "count(試行 where prev(失敗 by 種類) or 失敗)"));
+        Assert.Equal(Answer(wb, "count(試行 where not (prev(失敗 by 種類) ?? true))"), Answer(wb, "count(試行 where not prev(失敗 by 種類))"));
+        var untold = new Workbook(Attempts + "  subset 復旧 where 結果 = \"ok\" and prev(失敗 by 種類)\n", TestDirs.New());
+        Assert.DoesNotContain(untold.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("2", Answer(untold, "count(復旧)"));
+        // (A column is a value, and what an empty one counts as is for the book to say.)
+        Assert.Contains(new Workbook(Attempts + "  col 復 = 結果 = \"ok\" and prev(失敗 by 種類)\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("write 'prev(失敗 by 種類) ?? false'"));
     }
 }

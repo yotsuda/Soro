@@ -25,8 +25,8 @@ public class OneMeaningTests
           col 倍 = 値 * 2
           col 次値 = next(値)
           col 累 = cumsum(桁)
-          col 平均 = avg(値 by 元)
-          col 後 = first(T where 種 = "成" after this.時刻 by 元)
+          col 平均 = avg(値 same 元)
+          col 後 = first(T where 種 = "成" after this.時刻 same 元)
           subset 失 where 種 = "失"
 
         pair 組 from T
@@ -38,7 +38,7 @@ public class OneMeaningTests
           rows 元
           col n = count()
           col 最後 = max(時刻)
-          col 終行 = last(T by 元)
+          col 終行 = last(T same 元)
 
         """;
 
@@ -67,34 +67,34 @@ public class OneMeaningTests
         "元 = \"A\"", "元.部 = \"西\"", "値 > 元.限", "部表[元].限 > 2", "元別[元].n > 4", "元.元 = \"A\"",
         "時刻.date = 2026-01-01", "時刻 < 2026-01-02", "時刻.hour = 10", "時刻.weekday = \"Mon\"", "時刻.yearMonth = 2026-02", "時刻 > 札.時刻", "floor(時刻, 1h) = 2026-01-01T10:00",
         "後 is empty", "後.値 > 3", "後.時刻 - 時刻 > 1h", "a.b = 5", "T.a.b = 5",
-        "値 > avg(T.値)", "値 = max(T.値)", "値 > avg(値)", "値 > avg(値 by 元)", "値 = max(値 by 元)", "count(T where 種 = \"再\") > 1", "値 > count(T where 種 = \"再\")",
-        "any(T where 種 = \"成\" after this.時刻 by 元)", "any(T where 種 = \"成\" and 元 = this.元 and 時刻 > this.時刻)", 
+        "値 > avg(T.値)", "値 = max(T.値)", "値 > avg(値)", "値 > avg(値 same 元)", "値 = max(値 same 元)", "count(T where 種 = \"再\") > 1", "値 > count(T where 種 = \"再\")",
+        "any(T where 種 = \"成\" after this.時刻 same 元)", "any(T where 種 = \"成\" and 元 = this.元 and 時刻 > this.時刻)", 
         "prev(値) > 2", "prev(T.値) > 2", "next(種 by 元) = \"成\"", "changed(元)", "changed(種 by 元)", "runs(時刻 gap 1h) = 1", "rank(sort 値) <= 3", "cumsum(値) > 10",
         "after 札", "before 札", "at 札", "around 札 within 3d", "after 2026-01-02", "after 札.時刻", "種 = \"失\" after 札", "during 2026-01-01 to 2026-01-02", "during first(組)", "after last(失)", "at \"t.csv:4\"", "at = \"t.csv:4\"", "after \"t.csv:4\"",
-        "any(組 at this.時刻)", "時刻 = max(T.時刻 where 種 = \"失\")", "時刻 > max(失.時刻)", "時刻 = max(時刻)", "時刻 = max(時刻 by 元)", "値 = 元別[元].n", "部表[\"A\"].限 < 値", "only(T.全) = \"x\"", "全 = only(全)",
+        "any(組 at this.時刻)", "時刻 = max(T.時刻 where 種 = \"失\")", "時刻 > max(失.時刻)", "時刻 = max(時刻)", "時刻 = max(時刻 same 元)", "値 = 元別[元].n", "部表[\"A\"].限 < 値", "only(T.全) = \"x\"", "全 = only(全)",
         "if(旗, 値 > 2, false)", "true", "値 > 1 or 値 is empty", 
-        "this.値 > 3", "this.this = 札", "len(種) = 1", "値 / 0 > 1", "値 = 9 ", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "count() > 3", "source() = \"t.csv\"", "line() = 3",
+        "this.値 > 3", "this.this = 札", "len(種) = 1", "値 / 0 > 1", "値 = 9 ", "prev(旗 by 元)", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3", "any(T where 種 = \"成\" after this same 元)", "after 札 same 元", "種 = \"失\" or before 札 same 元", "around 札 within 3d same 元", "count(T same 元, 種) > 1", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "count() > 3", "source() = \"t.csv\"", "line() = 3",
     ];
 
     static readonly string[] Keys = [
         "元", "種", "旗", "時刻.date", "時刻.yearMonth", "時刻.weekday", "時刻.hour", "floor(時刻, 1h)", "元.部", "倍", "次値", "平均", "失", "空", "値", "値 > 3", "a.b", "T.元", "T.種", "重さ", "後", "後.元", "後.時刻.date", "後.at",
-        "if(値 > 3, \"大\", \"小\")", "部表[元].部", "元別[元].n", "left(種, 1)", "runs(時刻 gap 1h)", "runs(時刻 gap 1h by 元)", "prev(種)", "prev(種 by 元)", "count(T by 元)", "max(値)", "max(値 by 元)", "max(T.値)", "境", "札.値", "nonesuch", "時刻.dat",
-        "時刻.date every day", "時刻.yearMonth every month", "floor(時刻, 1d) every 1d", "at", "値 is empty", "cumsum(値)", "first(T where 種 = \"再\" by 元).番", "any(組 at this.時刻)", "1",
+        "if(値 > 3, \"大\", \"小\")", "部表[元].部", "元別[元].n", "left(種, 1)", "runs(時刻 gap 1h)", "runs(時刻 gap 1h by 元)", "prev(種)", "prev(種 by 元)", "count(T same 元)", "max(値)", "max(値 same 元)", "max(T.値)", "境", "札.値", "nonesuch", "時刻.dat",
+        "時刻.date every day", "時刻.yearMonth every month", "floor(時刻, 1d) every 1d", "at", "値 is empty", "cumsum(値)", "first(T where 種 = \"再\" same 元).番", "any(組 at this.時刻)", "1",
     ];
 
     static readonly string[] Orders = [
         "値", "値 desc", "時刻", "時刻 desc", "時刻.date", "時刻.date desc", "時刻.weekday", "元", "元.部", "元.限", "重さ", "重さ desc", "倍", "空", "空 desc", "a.b", "T.値", "T.時刻", "後", "後.値", "後.時刻", "後.時刻 desc", "後.時刻 - 時刻",
-        "値 * -1", "-値", "値 > 3", "旗", "失", "部表[元].限", "元別[元].n", "元別[元].最後", "種, 値", "種, 値 desc", "種 desc, 値", "prev(値)", "累", "平均", "avg(値 by 元)", "count(T by 元)", "next(値)", "rank(sort 値)", "境", "札.値", "nonesuch", "時刻.dat", "値 is empty", "at",
+        "値 * -1", "-値", "値 > 3", "旗", "失", "部表[元].限", "元別[元].n", "元別[元].最後", "種, 値", "種, 値 desc", "種 desc, 値", "prev(値)", "累", "平均", "avg(値 same 元)", "count(T same 元)", "next(値)", "rank(sort 値)", "境", "札.値", "nonesuch", "時刻.dat", "値 is empty", "at",
         "値 desc 番", "left(種, 1)", "部表.限", "at desc",
     ];
 
     static readonly string[] Values = [
         "count(T)", "sum(T.値)", "avg(T.値)", "max(T.時刻)", "max(T.時刻).date", "first(T).番", "last(T).番", "last(T).時刻", "札.番", "札.at", "札.元.部", "境", "境 * 2", "count(失)", "count(T.失)", "count(失 where 値 > 1)", "sum(失.値)", "sum(失.値 where 値 > 1)", "only(T.全)", "last(失).後.番",
-        "count(T where 値 > 3)", "count(T.値 where 値 > 3)", "count(T where 値 > avg(値))", "count(T where 値 > avg(T.値))", "count(T where 値 > avg(値 by 元))", "largest(T, 値).番", "smallest(T, 時刻).番", "largest(T where 種 = \"失\", 値).番", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "last(T.番 sort 値)", "first(T.番 where 種 = \"再\")",
-        "countDistinct(T.元)", "countDistinct(T.時刻.date)", "countDistinct(T.元.部)", "count(T after 札)", "count(T where after 札)", "count(T where 種 = \"再\" after 札)", "count(T during 札 to last(T))", "sum(T.値 after 札)", "count(T after 札 by 元 of 札)", "count(T by 元 of 札)",
+        "count(T where 値 > 3)", "count(T.値 where 値 > 3)", "count(T where 値 > avg(値))", "count(T where 値 > avg(T.値))", "count(T where 値 > avg(値 same 元))", "largest(T, 値).番", "smallest(T, 時刻).番", "largest(T where 種 = \"失\", 値).番", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "last(T.番 sort 値)", "first(T.番 where 種 = \"再\")",
+        "countDistinct(T.元)", "countDistinct(T.時刻.date)", "countDistinct(T.元.部)", "count(T after 札)", "count(T where after 札)", "count(T where 種 = \"再\" after 札)", "count(T during 札 to last(T))", "sum(T.値 after 札)", "count(T after 札 same 元)", "count(T where 元 = 札.元)", "count(T before 札 same 元, 種)", "all(T by 元, count() > 1)", "all(T where 値 > 1 by 元, any(where 旗))", "all(T, count(T same 元) > 1)",
         "max(T show count() by 元)", "max(T show n = count() by 元)", "count(T show n = count() by 元 having n > 3)", "largest(T show n = count() by 元, n).元", "all(T, 値 > 0)", "all(T where 値 is not empty, 値 > 0)", "any(T where 値 > 8)", "any(T, 値 > 8)", "any(失)", "none(T where 値 > 8)",
         "元別[\"A\"].n", "元別[\"C\"].n", "元別[\"A\"].終行.番", "max(元別.n)", "count(元別)", "count(元別 where n > 3)", "largest(元別, n).元", "first(元別).最後", "sum(元別.n)", "部表[\"A\"].限", "count(組)", "count(組 where 終 is empty)", "first(組).始", "last(組).終", "max(組.終 - 組.始)", "count(T during first(組))", "first(T at first(組).始).番",
-        "count(T where next(値) > 値)", "max(next(T.時刻) - T.時刻)", "max(T.時刻 - prev(T.時刻))", "countDistinct(runs(T.時刻 gap 1h))", "count(T where changed(元))", "count(T where prev(値) > 2)", "percentile(T.値, 50%)", "median(T.値)", "avg(1, 2, 3)", "max(境, 5)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)", "sum(T.nonesuch)", "nonesuch", "count(T.時刻.date)", "sum(T.値 * 2)", "sum(T.値 * T.桁)", "count(T where T.値 > 3)", "min(T.値 where 旗)", "min(T.値 by 元)", "first(T where 番 = 99).値", "first(T where 番 = 99) is empty", "sum(T.a.b)", "max(T.重さ)", "first(T).後.値", "(last(T).時刻 - first(T).時刻).days", "last(T).時刻 - first(T).時刻", "count(T where at = \"t.csv:4\")", "sum(T.値) / count(T) in %", "札", "first(T)", "組", "T", "失",
+        "count(T where next(値) > 値)", "max(next(T.時刻) - T.時刻)", "max(T.時刻 - prev(T.時刻))", "countDistinct(runs(T.時刻 gap 1h))", "count(T where changed(元))", "count(T where prev(値) > 2)", "percentile(T.値, 50%)", "median(T.値)", "avg(1, 2, 3)", "max(境, 5)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)", "sum(T.nonesuch)", "nonesuch", "count(T.時刻.date)", "sum(T.値 * 2)", "sum(T.値 * T.桁)", "count(T where T.値 > 3)", "min(T.値 where 旗)", "min(T.値 same 元)", "first(T where 番 = 99).値", "first(T where 番 = 99) is empty", "sum(T.a.b)", "max(T.重さ)", "first(T).後.値", "(last(T).時刻 - first(T).時刻).days", "last(T).時刻 - first(T).時刻", "count(T where at = \"t.csv:4\")", "sum(T.値) / count(T) in %", "札", "first(T)", "組", "T", "失",
     ];
 
     static string Lf(string s) => s.Replace("\r\n", "\n");
@@ -148,13 +148,15 @@ public class OneMeaningTests
 
     // A condition an empty cell leaves untold on some rows: `where` leaves those rows out, wherever it stands; as a value
     // (a column of true and false, `if`) it is neither, and is said (SR301).
-    static readonly HashSet<string> Untold = ["次値 > 3", "後.値 > 3", "後.時刻 - 時刻 > 1h", "prev(値) > 2", "prev(T.値) > 2"];
+    static readonly HashSet<string> Untold = ["次値 > 3", "後.値 > 3", "後.時刻 - 時刻 > 1h", "prev(値) > 2", "prev(T.値) > 2", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3"];
 
     [Fact]
     public void A_condition_keeps_the_same_rows_wherever_it_stands() => Same(Conditions, c =>
     [
         ("table", () => Of(dir, "", $"\ntable X from T\n  where {c}\n", "sum(X.桁)")),
         ("subset", () => Of(dir, $"  subset X where {c}", "", "sum(X.桁)")),
+        ("nested", () => Of(dir, $"  subset W where true\n    subset X where {c}", "", "sum(X.桁)")),
+        ("others", () => Of(dir, $"  subset W where true\n    subset V where {c}\n    others X", "", "sum(T.桁) - sum(X.桁)")),
         ("col", () => Of(dir, $"  col X = {c}", "", "sum(T.桁 where X)")),
         ("agg", () => Of(dir, "", "", $"sum(T.桁 where {c})")),
         ("value", () => Of(dir, "", $"\nvalue X = sum(T.桁 where {c})\n", "X")),
@@ -173,6 +175,8 @@ public class OneMeaningTests
         _ when Untold.Contains(c) => ["col", "if"],
         // (Of what the aggregate goes over, the same on each of its rows, where the formula it adds up says it: SR216.)
         "値 > avg(値)" or "時刻 = max(時刻)" or "全 = only(全)" => ["if"],
+        // (Empty on a row, and nothing else said with it: a column that is empty there; `if` has to be told.)
+        "prev(旗 by 元)" => ["if"],
         // (Of the groups, where there are some: `having`.)
         "count() > 3" => ["if", "pivot", "groups", "groups before"],
         // (A subset's rows are those of the whole table, of a group's rows it is said otherwise: SR216.)
@@ -216,8 +220,8 @@ public class OneMeaningTests
         ("by", () => Of(dir, "", "", $"sum(T show s = sum(桁) ^ 2 by k = {k})")),
         ("by bare", () => Of(dir, "", "", $"sum(T show s = sum(桁) ^ 2 by {k})")),
         ("col", () => Of(dir, $"  col k = {k}", "\npivot X from T\n  rows k\n  col s = sum(桁)\n", "sum(X.s ^ 2)")),
-        ("agg by", () => Of(dir, $"  col X = sum(桁 by {k})", "", "sum(T.桁 * T.X)")),
-        ("agg by of another", () => Of(dir, "", $"\ntable Y from T\n  col X = sum(T.桁 by {k})\n", "sum(Y.桁 * Y.X)")),
+        ("agg by", () => Of(dir, $"  col X = sum(桁 same {k})", "", "sum(T.桁 * T.X)")),
+        ("agg by of another", () => Of(dir, "", $"\ntable Y from T\n  col X = sum(T.桁 same {k})\n", "sum(Y.桁 * Y.X)")),
         ("cumsum by", () => Of(dir, $"  col X = cumsum(桁 by {k})", "", "2 * sum(T.桁 * T.X) - sum(T.桁 ^ 2)")),
     ],
     k => k switch
@@ -241,7 +245,7 @@ public class OneMeaningTests
     ],
     v => [],
     ["count(T.失)", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "any(T, 値 > 8)", "none(T where 値 > 8)", "max(組.終 - 組.始)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)",
-        "sum(T.nonesuch)", "nonesuch", "min(T.値 by 元)", "sum(T.a.b)", "組", "T", "失"]);
+        "sum(T.nonesuch)", "nonesuch", "min(T.値 same 元)", "sum(T.a.b)", "組", "T", "失"]);
 
     const string Listing = "  col 値 = only(値)\n  col 時刻 = only(時刻)\n  col 元 = only(元)\n  col 後 = only(後)\n  col 種 = only(種)\n  col 旗 = only(旗)\n  col 空 = only(空)\n  col 重さ = only(重さ)\n";
 
@@ -261,7 +265,7 @@ public class OneMeaningTests
         // (Of columns the pivot has not.)
         "倍" or "a.b" or "T.値" or "T.時刻" or "失" or "累" or "平均" => ["pivot", "table of pivot"],
         // (Of a table each row of which is given, over the rows it goes over, `sort` says which rows those are: SR234. A pivot's rows are its groups.)
-        "avg(値 by 元)" or "count(T by 元)" or "rank(sort 値)" => ["table", "table of table", "window"],
+        "avg(値 same 元)" or "count(T same 元)" or "rank(sort 値)" => ["table", "table of table", "window"],
         _ => [],
     },
     ["prev(値)", "next(値)", "境", "nonesuch", "時刻.dat", "at", "at desc", "値 desc 番", "部表.限"]);

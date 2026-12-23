@@ -53,8 +53,8 @@
       }
     },
     {
-      "comment": "col NAME, hidden col NAME, subset NAME",
-      "match": "^\\s+((?:hidden\\s+)?col|subset)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "comment": "col NAME, hidden col NAME, subset NAME, marked subset NAME, others NAME",
+      "match": "^\\s+((?:hidden\\s+)?col|(?:marked\\s+)?(?:subset|others))\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
       "captures": {
         "1": { "name": "keyword.control.soro" },
         "2": { "name": "variable.other.member.soro" }
@@ -88,7 +88,7 @@
         "2": { "name": "keyword.other.unit.soro" }
       }
     },
-    { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|in|is|has|starts|ends|within)\\b" },
+    { "name": "keyword.operator.word.soro", "match": "\\b(where|same|by|sort|and|or|not|in|is|has|starts|ends|within)\\b" },
     { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
     { "comment": "this.列, during this: the row that asks, between the brackets of an aggregate (its column, or the row itself after a word of time)", "name": "variable.language.this.soro", "match": "\\bthis(?=\\.)|(?<=after |before |during |around |at )this\\b" },
     { "name": "support.function.soro", "match": "\\b(sum|count|countDistinct|avg|min|max|median|only|percentile|cumsum|prev|next|changed|runs|runStart|runEnd|rank|largest|smallest|exceptionType|product|countn|stdev|stdevp|var|varp|timespan|int|if|round|floor|ceil|abs|workday|workdays|isWorkday|mod|sqrt|pi|exp|ln|log10|secret|file|stem|ext|path|folder|folderPath|fileDate|line|lineCount|source|formula|asof|first|last|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|matchAll|matchCount|find|leftOf|rightOf|leftOfLast|rightOfLast|bracket|rowOf|above|hex|series|shape|level|exception|firstLine|body)(?=\\()" },

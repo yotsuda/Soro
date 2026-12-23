@@ -21,16 +21,27 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`by` makes groups, `same` keeps the rows alike** (DESIGN §11.407). Within the brackets of an aggregate `by 元`
+  meant "of the 元 of the row that asks", and everywhere else "each 元 apart". Now `count(T same 元)`; straight after a row
+  it is of that row, `first(T where 成功 after 印 same 元, wc)`. `by` stays with what divides: a question, a pivot, a pair,
+  and what goes along the rows (`prev(x by 元)`, `cumsum`, `rank`). `by` in another aggregate is refused with what to write.
+  - `all(T by 元, any(where 拒否))`: a claim of each group.
+- `[books]` **Subsets of a subset, `others`, `marked subset`** (DESIGN §11.407): a `subset` further in is of the rows of the one
+  above it, `others 残り` after them is the rows none of them keeps, and `marked subset 拒否 where …` is starred too.
+- `[books]` **A condition that is empty on a row does not keep it** (DESIGN §11.407), as `prev(失敗 by 元)` on the first row, in
+  `where`, `subset` and `mark where` alike, and on one side of `or` or `not` (it was SR301 or SR303, and `?? false` was
+  written). `all(T, C)` does not hold where a row's C cannot be told for an empty cell: it held, without a word.
+- `[export]` `count(失敗)` in a column of the table 失敗 is a subset of counts its rows in Excel too: it counted every row (DESIGN §11.407).
 - `[books]` **The same words mean the same wherever they stand** (DESIGN §11.406): every condition, key and order was
   written in every place that takes one, and what differed made alike.
   - A pivot's `sort` is the order its rows stand in: `cumsum`, `prev`, `next`, `last N` and a table made from it go
     along it (they went by the key). A `sort` by a column that itself goes along the rows is refused (SR234).
   - `after`, `before`, `during`, `at` and `around` are conditions as any: `not after 落ち`, `after A or before B`,
     `if(around 落ち within 3s, …)`. `A or B and around …` is `A or (B and around …)` under a table as in an aggregate.
-  - A row whose condition an empty cell leaves untold is in no `subset`, as no `where` keeps it (it was SR301).
   - Any window takes `sort … desc`, and puts an empty key last (it was SR303); `by` and `sort` take a comparison and `-x`.
   - `rows 時刻.date` without a name is a column `date` that is shown; `across` takes a formula so too.
-  - `where count() > 3` of a pivot, which reads nothing of a row and kept them all, is refused (SR216). `}`, `]` or `)` is `\?` in a format** (DESIGN §11.405): `find 内容 "Client/{版}\?"`.
+  - `where count() > 3` of a pivot, which reads nothing of a row and kept them all, is refused (SR216).
+- `[books]` **A `?` a line writes after `}`, `]` or `)` is `\?` in a format** (DESIGN §11.405): `find 内容 "Client/{版}\?"`.
   There a `?` says that a tag may be missing, `[{x}]?`, in `format`, `start`, `end`, `find` and `filename` alike, and one
   that says so of nothing is refused with what to write. At the end of a `find` alone it was the letter.
 - `[books]` **`sort r.時刻` under a pivot, of a column that holds a row, puts its rows in that order** (DESIGN §11.405): it was
@@ -67,7 +78,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   and not where another table's column has the name. F2 renames a column of a CSV file with no `col` line, and what a
   pivot's `rows` and a pair's `start` and `end` name. A name two tables are matched by (`by 月`), and one a database or a
   sheet gives, is refused with the reason. A column a page quotes is not deleted from under it.
-- `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) by 元 of last(失敗))`, says beside it
+- `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) same 元)`, says beside it
   that those rows are of several 元, and the formula that is of each (DESIGN §11.400).
 - `[mcp]` `[cli]` A question of groups that shows `prev(…)` or `next(…)` is refused with the question of the rows, without its
   `by`, written out; SR268 says only what is of the numbers typed (DESIGN §11.400).
@@ -78,7 +89,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   `max(失敗 show count() by 元)`; `count(失敗 show n = count() by 元 having n > 2)`; `all(…, n = 4)`, `largest(…, n)`: written as
   the question is asked, with no pivot made for one sentence.
 - `[mcp]` `[cli]` Formulas and, last, a question of a table are asked together: `count(失敗), max(失敗.時刻), 全体 show 時刻 where …`
-  (DESIGN §11.399). What a question shows of a group may ask as the group's row, `first(全体 where 成功 after max(時刻) by 元)`.
+  (DESIGN §11.399). What a question shows of a group may ask as the group's row, `first(全体 where 成功 same 元 after max(時刻))`.
 - `[mcp]` `[cli]` A silence (a row of a `pair` by `gap`) no longer than twice what its writer is silent as a rule is said to be
   its rhythm, where a mark, a question or a page names it (DESIGN §11.399).
 - `[books]` **A code in hex is compared as a number, never in quotes** (DESIGN §11.398): `hr = "0x00000000"` is refused, with
@@ -88,13 +99,10 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[books]` **What looks for "" is refused** (DESIGN §11.398): `内容 has ""`, `has any ("a", "")`, `starts ""`, `line has ""` were
   true of every row with nothing said. A text worked out to be empty is SR303 there.
 - `[mcp]` `[cli]` A question whose row is found after a mark and is of another file than the mark says so, and how to keep to
-  its file, `after 失敗 by 元 of 失敗`: as a mark of the book has said (DESIGN §11.398).
+  its file, `after 失敗 same 元`: as a mark of the book has said (DESIGN §11.398).
 - `[mcp]` `[cli]` The draft of a log whose lines name a code, `result hr=0x80070005`, reads it: `find 内容 " hr={hr:hex}"`
   (DESIGN §11.398).
-- `[books]` **`by 元 of ROW` is the rows alike to a row named** (DESIGN §11.397, §11.400): `first(成功 after 失敗 by 元 of 失敗)`,
-  where no row asks (a mark, a value, a page) or of another row than the one that asks. Keys more than one stand in
-  brackets, `by (元, wc) of 失敗`. `by` alone is of the row that asks.
-- `[books]` **A key of `by` that is empty on the rows that ask is told** (SR314, DESIGN §11.397): `all(検査, any(成功 after this
+- `[books]` **A key of `same` that is empty on the rows that ask is told** (SR314, DESIGN §11.397): `all(検査, any(成功 after this
   by 元, wc))`, the rows of 検査 writing no wc, was false of every row with nothing said; before the answer to a question too.
 - `[books]` A window of a table named goes along that table's rows on a row of its subset too, `all(検査, prev(logs.内容 by 元)
   has "…")`: it was refused there, and read in `where` (DESIGN §11.397).
@@ -218,7 +226,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   the notice says how many there are, with `Details` to read them. `soro export` and `soro_export` say them so too.
 - `[book]` **`after this` of a table of several files** (DESIGN §11.363): of a table that reads several files and puts
   their rows in the order of their times, `after this` and `before this` read the time of another row (the row was named
-  by its place in the order of the files): `any(logs where … after this within 5s by 元)` held of 4 rows of 244. `this`
+  by its place in the order of the files): `any(logs where … after this within 5s same 元)` held of 4 rows of 244. `this`
   is that row now. **Answers change** of books that wrote `after this`, `before this`, `during this` or `at this` over
   such a table.
 - `[grammar]` **`after ROW` and `before ROW` of a line** (DESIGN §11.363): of the very time of the line, the lines of
@@ -226,7 +234,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   how many). `before this within 1s` is "just before", the line of the same millisecond above it too; `after 印.時刻`
   is after the time, in every file alike. **Answers change**: counts `after` and `before` a line of a log take the
   lines of its second written after it (before it) in its file.
-- `[speed]` **`by` with a time within an aggregate** (DESIGN §11.363): `any(logs where … before this within 1s by 元)`
+- `[speed]` **`by` with a time within an aggregate** (DESIGN §11.363): `any(logs where … before this within 1s same 元)`
   went over the rows of the file for each row that asked (16,000 rows: 15 seconds); it is found by the time and then
   the file (0.13 seconds).
 - `[grammar]` **Within an aggregate the condition follows the column** (DESIGN §11.363): `min((T where C).COLUMN)` is
@@ -739,8 +747,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   there alone).
 - `[books]` **One way to write four things** (a book that wrote the other is told the one):
   what an aggregate takes last comes after all that is said of its rows, then a comma:
-  `percentile(所要 where 種別 = "x" by 発信, 95%)` (was `percentile(所要, 95% where …)`), `all(T where … by 月, CONDITION)`,
-  `largest(T where … by 発信, 長さ)` (which was not read with a `by`). The row of a table by a column is
+  `percentile(所要 where 種別 = "x" same 発信, 95%)` (was `percentile(所要, 95% where …)`), `all(T where … by 月, CONDITION)`,
+  `largest(T where … same 発信, 長さ)` (which was not read with a `by`). The row of a table by a column is
   `smallest(T …, COLUMN)` or `largest(…)` alone: `first(T … sort COLUMN)` and `last(…)`, the same rows written another
   way, are refused, and `first`, `last` of a table go by its own order (`last(版 sort 時刻)`, a value of a group, stays).
   `around` says from so long before to so long after inside an aggregate as a question does:

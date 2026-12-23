@@ -108,7 +108,7 @@ public class TwentySeventhTimeTests
         var either = new Workbook("mark 開始 = first(act)\npivot 稼働 from act\n  rows 発信\n  col 開始 = min(時刻)\n  col 後 = count(where 時刻 > 開始.時刻)\n" + table, dir);
         Assert.Contains(either.Diagnostics, d => d.Code == "SR203");
         // And the order that is still one says all of it.
-        var order = new Workbook("mark x = first(act by 発信 where 発信 = \"CSI\")\n" + table, dir);
+        var order = new Workbook("mark x = first(act sort 時刻 where 発信 = \"CSI\")\n" + table, dir);
         Assert.Contains("the conditions come first (where …, after …, before …", string.Join("\n", order.Diagnostics.Select(d => d.Message)));
     }
 

@@ -94,7 +94,7 @@ public class ThisRowTests
         Assert.Contains("is not read in cumsum(…)", Wrong(wb, "誤", "窓"));
         // A thing held against itself is told both ways to say what was meant.
         var same = Assert.Throws<SyntaxException>(() => ExprParser.Parse("count(明細 where 量 = 量)"));
-        Assert.Contains("by 量", same.Message);
+        Assert.Contains("same 量", same.Message);
         Assert.Contains("this.量", same.Message);
     }
 

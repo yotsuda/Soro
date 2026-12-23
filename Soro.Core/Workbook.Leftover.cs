@@ -34,7 +34,7 @@ public sealed partial class Workbook
                 var (written, itsKind) = unnamed[0];
                 lock (_said) _said.Add((left.At, 0, new Diagnostic("SR315", Severity.Info,
                     $"'{left.Name}' takes out the rows of {string.Join(", ", named.Take(4).Select(n => $"'{n}'"))}{(named.Count > 4 ? ", …" : "")} by name, and more of them by `{written}`{(unnamed.Count > 1 ? $" (and {unnamed.Count - 1} more so)" : "")}, a kind with no name: "
-                    + $"where nothing is left, those rows are in none of the kinds, and nothing says so. Name it as the others, `subset NAME where {itsKind}`, and say it with them, `not ({string.Join(" or ", named.Take(4))}{(named.Count > 4 ? " or …" : "")} or NAME)`", 0)));
+                    + $"where nothing is left, those rows are in none of the kinds, and nothing says so. Name it as the others, `subset NAME where {itsKind}`, and say it with them, `others {left.Name}` after them all (of some rows alone, `subset ROWS where …` over them, and the kinds further in under it), or `not ({string.Join(" or ", named.Take(4))}{(named.Count > 4 ? " or …" : "")} or NAME)`", 0)));
             }
         }
 

@@ -66,7 +66,7 @@ public class HundredNinthTimeTests
     [Fact]
     public void A_line_of_the_very_time_under_the_row_is_said_with_the_words_that_take_it()
     {
-        const string Claim = "all(失敗, any(原因 before this within 1s by 元))", Wider = "around this before 1s";
+        const string Claim = "all(失敗, any(原因 before this within 1s same 元))", Wider = "around this before 1s";
         var wb = Book($"\ncheck {Claim}\n");
         string check = Assert.Single(wb.Diagnostics, d => d.Code == "SR401").Message, page = Assert.Single(OfPage(Book($"\npage 所見\n  直前に原因 {{{{ check {Claim} }}}}。\n")), d => d.Code == "SR264").Message;
         foreach (var said in new[] { check, page, wb.Query(Claim) })
@@ -78,13 +78,13 @@ public class HundredNinthTimeTests
         Assert.Contains("=> true", wb.Query(Claim.Replace("before this within 1s", Wider)));
         // With the condition written in place, and `after`, whose line is above.
         Assert.Contains($"`{Wider}`", wb.Query("all(失敗, any(logs where 内容 has \"cause\" before this within 1s))"));
-        Assert.Contains("`around this after 1s`", wb.Query("all(原因, any(失敗 after this within 1s by 元))"));
+        Assert.Contains("`around this after 1s`", wb.Query("all(原因, any(失敗 after this within 1s same 元))"));
     }
 
     [Fact]
     public void Of_some_of_them_it_says_how_many_and_of_none_nothing()
     {
-        Assert.Contains("2 of them have such a row", Book(tail: "2026-12-01 11:00:00.000 Dl fail 4\n").Query("all(失敗, any(原因 before this within 1s by 元))"));
+        Assert.Contains("2 of them have such a row", Book(tail: "2026-12-01 11:00:00.000 Dl fail 4\n").Query("all(失敗, any(原因 before this within 1s same 元))"));
         // No such row at that time; the row itself, which `around` would take; and a claim that holds.
         Assert.DoesNotContain("very time", Book().Query("all(失敗, any(logs where 内容 has \"nothing\" before this within 1s))"));
         Assert.DoesNotContain("very time", Book().Query("all(失敗, any(失敗 before this within 1s))"));

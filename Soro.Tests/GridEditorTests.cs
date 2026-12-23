@@ -416,7 +416,7 @@ public class GridEditorTests
               key 月
               col 月 : int
               - 1
-              col 計 = sum(b.額 by 月)
+              col 計 = sum(b.額 same 月)
 
             table b
               key 番

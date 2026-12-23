@@ -31,7 +31,7 @@ public class HundredEleventhTimeTests
 
     static void NoErrors(Workbook wb) => Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
 
-    const string Over = "first(成功 after max(時刻) by 元)";
+    const string Over = "first(成功 same 元 after max(時刻))";
 
     [Fact]
     public void A_pivot_is_sorted_by_a_column_of_the_row_it_holds()
@@ -98,7 +98,7 @@ public class HundredEleventhTimeTests
         Assert.Contains("10:00:05", Ask(wb, $"smallest(失敗 show r = {Over} by 元, r.時刻 + 1s).r.時刻"));
         Assert.Equal("\"B\"", Ask(wb, "largest(失敗 show n = count() by 元, n * 2).元"));
         Assert.Equal("\"B\"", Ask(wb, "largest(失敗 show n = count() by 元 having n > 1, n * 2).元"));
-        Assert.Equal("true", Ask(wb, "all(失敗, any(成功 after this by 元))"));
+        Assert.Equal("true", Ask(wb, "all(失敗, any(成功 after this same 元))"));
     }
 
     [Fact]

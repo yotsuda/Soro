@@ -87,18 +87,18 @@ public class NinetiethTimeTests
         Assert.Contains(new Workbook(Urls + "  find 内容 \"get {内容}\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("is a column of 'u' already"));
     }
 
-    // r90: `first(logs where … after last(一時失敗) by wc)` was "unknown name 'wc'", of a column the table has.
+    // r90: `first(logs where … same wc after last(一時失敗))` was "unknown name 'wc'", of a column the table has.
     [Fact]
     public void By_where_no_row_asks_is_said_with_the_value_of_a_mark()
     {
         var wb = new Workbook(Lines + "mark 失敗 = last(logs where 発信 = \"Chk\")\n", TestDirs.New());
-        var said = Answer(wb, "first(logs where 内容 = \"done\" after 失敗 by 元)");
-        Assert.Contains("`by 元` keeps the rows whose 元 is that of the row that asks, and here no row asks", said);
-        Assert.Contains("`by 元 of 印`", said);
+        var said = Answer(wb, "first(logs where 内容 = \"done\" same 元 before 失敗)");
+        Assert.Contains("`same 元` with no row named before it keeps the rows whose 元 is that of the row that asks, and here no row asks", said);
+        Assert.Contains("`after 印 same 元`", said);
         Assert.Contains("2026-10-24 02:31:02", Answer(wb, "first(logs where 内容 = \"done\" and 元 = 失敗.元 after 失敗).時刻"));
         // (Where a row asks, as before: of each row of a kind, a row of the same file.)
-        Assert.Equal("true", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"using BITS\" by 元))"));
-        Assert.StartsWith("false\n  (not so of 1 元 of 2 (1 row); ", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"done\" by 元))"));
+        Assert.Equal("true", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"using BITS\" same 元))"));
+        Assert.StartsWith("false\n  (not so of 1 元 of 2 (1 row); ", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"done\" same 元))"));
     }
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();

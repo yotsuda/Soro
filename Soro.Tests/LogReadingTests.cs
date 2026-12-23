@@ -1342,7 +1342,7 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "時刻,発信,版,量\n" + string.Concat(Enumerable.Range(0, Rows).Select(i =>
             $"{new DateTime(2026, 12, 1).AddSeconds(i + (i < Rows / 2 ? 0 : 3600)):yyyy-MM-dd HH:mm:ss},{(i % 8 == 0 ? "Svc" : "Js")},{(i == 8 ? "" : i % 4 < 2 ? "1" : "2")},1\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table t from a.csv\n  col 版 : text\n  col 割 = if(版 is empty, 1 / 0, 1)\n  col 同じ = sum(t.量 by 発信, 版)\n  col 同じ割 = sum(t.量 by 発信, 割)\n", dir);
+        var wb = new Workbook("table t from a.csv\n  col 版 : text\n  col 割 = if(版 is empty, 1 / 0, 1)\n  col 同じ = sum(t.量 same 発信, 版)\n  col 同じ割 = sum(t.量 same 発信, 割)\n", dir);
         var asked = wb.Query("t show 件数 = count(), 終わり = max(時刻) by 発信, 版, 区間 = runs(時刻 gap 10min) sort 発信").Replace("\r\n", "\n");
         Assert.Matches(@"Js\s+1\s+1\s+3,000\s", asked);
         Assert.Matches(@"Js\s+1\s+2\s+3,000\s", asked);
@@ -1368,7 +1368,7 @@ public class LogReadingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "組,区,量\n" + string.Concat(Enumerable.Range(0, 200).Select(i => $"{(i % 2 == 0 ? "甲" : "乙")},x,{i / 2 + 1}\n")));
         File.WriteAllText(Path.Combine(dir, "b.csv"), "番,組,区,上限\n1,甲,x,10\n2,甲,x,20\n3,乙,x,10\n4,丙,x,10\n");
-        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 by 組, 区)\n  col 大 = count(t.量 where 量 > 90 by 組)\n  col 下 = sum(t.量 where 量 <= this.上限 by 組, 区)\n  col 率 = percentile(t.量 by 組, 50%)\n", dir);
+        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 same 組, 区)\n  col 大 = count(t.量 where 量 > 90 same 組)\n  col 下 = sum(t.量 where 量 <= this.上限 same 組, 区)\n  col 率 = percentile(t.量 same 組, 50%)\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code is not ("SR303" or "SR304")));
         var u = wb.FindTable("u")!;
         string[] Cells(string column) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(u, r, u.Find(column)!)).Trim())];

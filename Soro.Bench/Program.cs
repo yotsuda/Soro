@@ -237,7 +237,7 @@ static void Names(string text, int rows)
         value = "  col 税込 = 金額 * (1 + 税率)\n",
         values = "  col 税率込 = 金額 * (1 + 税率) + 金額 * 税率\n  col 大口 = 金額 >= 下限 and 金額 <= 上限\n  col 帯 = if(金額 < 下限, \"小\", if(金額 > 上限, \"大\", \"中\"))\n",
         keyed = "  col 区分 = 科目表[科目].区分\n  col 重み = 金額 * 科目表[科目].係数\n",
-        added = "  col 比 = 金額 / sum(経費.金額)\n  col 科目計 = sum(経費.金額 by 科目)\n",
+        added = "  col 比 = 金額 / sum(経費.金額)\n  col 科目計 = sum(経費.金額 same 科目)\n",
         // (The same on every row: counted once. Counted on each row, it was the rows times the rows. DESIGN.md §11.173.)
         under = "  col 大口の数 = count(where 金額 >= 下限)\n  col 外注の額 = sum(金額 where 科目 = \"外注\")\n";
     static void Cells(Workbook wb)

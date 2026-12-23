@@ -1329,7 +1329,7 @@ public sealed partial class Workbook
     // What a formula of a row says of the other rows it reads, where a `where` outside it (of a question, of a pivot)
     // narrows the table. No `where` outside a formula changes the rows it reads (DESIGN.md §11.359): a window, `prev(内容
     // by 元)`, goes along the rows of its table, and an aggregate
-    // with no table named, `last(版 before this.時刻)`, `count(by 元)`, goes over them, wherever it is written. Where the
+    // with no table named, `last(版 before this.時刻)`, `count(same 元)`, goes over them, wherever it is written. Where the
     // narrowing could have been meant, the formula says which rows: all of them by the table's name (`prev(logs.内容 by
     // 元)`, `last(logs.版 before …)`), the rows kept by a `where` of its own (`prev(内容 where 発信 = "Chk" by 元)`), or
     // the rows are named, a subset, and asked of. Without it, refused: null when it
@@ -1448,13 +1448,13 @@ public sealed partial class Workbook
         {
             if (token.Kind == Tok.Sym && token.Text is "(" or "[") depth++;
             else if (token.Kind == Tok.Sym && token.Text is ")" or "]" && --depth == 0
-                || depth == 1 && token.Kind == Tok.Name && token.Text is "by" or "sort" or "after" or "before" or "during" or "around" or "at")
+                || depth == 1 && token.Kind == Tok.Name && token.Text is "same" or "by" or "sort" or "after" or "before" or "during" or "around" or "at")
                 return call[..token.Start].TrimEnd() + $" where {condition} " + call[token.Start..];
         }
         return call;
     }
 
-    // The aggregate over the whole table, the table named: `last(logs.版 before …)`, `count(logs by 元)`. Null where what it
+    // The aggregate over the whole table, the table named: `last(logs.版 before …)`, `count(logs same 元)`. Null where what it
     // reads is no column by its name.
     static string? AggregateOfAll(string call, CallExpr c, string table)
     {
@@ -1492,7 +1492,7 @@ public sealed partial class Workbook
     }
 
     // Whether a formula reads nothing of the row of the table it is asked on. `adds`: and adds up the table's rows (an
-    // aggregate without a table's name, and no `by`, which is of the row's own group).
+    // aggregate without a table's name, and no `same`, which is of the row's own group).
     bool OfAll(TableData t, Expr e, Ctx on, ref bool adds)
     {
         switch (e)
@@ -2215,7 +2215,7 @@ public sealed partial class Workbook
             static string OfItsKind(List<string> written)
             {
                 bool Any(string pattern) => written.Any(w => Regex.IsMatch(w, pattern, RegexOptions.IgnoreCase));
-                return (Any(@"目|\d(?:st|nd|rd|th)\b") ? " The n-th, `5 回目`: how many up to the row, {{ count(TABLE where … before 印) + 1 }} 回目 (of its own file, `before 印 by 元 of 印`); where the lines number themselves, \"attempt #4\", that number, `find 内容 \"attempt #{試行:int}\"` and {{ 印.試行 }}." : "")
+                return (Any(@"目|\d(?:st|nd|rd|th)\b") ? " The n-th, `5 回目`: how many up to the row, {{ count(TABLE where … before 印) + 1 }} 回目 (of its own file, `before 印 same 元`); where the lines number themselves, \"attempt #4\", that number, `find 内容 \"attempt #{試行:int}\"` and {{ 印.試行 }}." : "")
                     + (Any(@"種|通り|kinds?\b") ? " How many sections the page itself has, the 4 種類 over the headings 1. to 4.: no number, \"they are of the kinds below\" (下の 1.〜4. に分かれる)." : "")
                     + (Any(@"個|本|files?\b") ? " How many files the book does not read: name them without the number, \"the .odl files are not read\"." : "")
                     + (Any(@"回$|times?\b") ? " A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {})\"))`, and {{ 上限 }}." : "");
@@ -2228,7 +2228,7 @@ public sealed partial class Workbook
                 var first = everyOne[0];
                 string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
                 var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim holds {(everyOne.Count == 1 ? "it" : "them")}, in {(everyOne.Count == 1 ? "it" : "each")} or right after: a number typed is said, and this goes by. "
-                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE where …, any(TABLE where … by 元)); of each day, all(TABLE show n = count() by 日 = 時刻.date every day, n > 0)), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
+                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE where …, any(TABLE where … same 元)); of each day, all(TABLE show n = count() by 日 = 時刻.date every day, n > 0)), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
                 lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
             }
             if (typed.Count > 0)
@@ -2431,16 +2431,21 @@ public sealed partial class Workbook
         return found;
     }
 
+    // Where the first word of time of a condition stands, with the blank before it; -1, none.
+    static int InTimeAt(string said) => new[] { " after ", " before ", " during ", " around ", " at " }.Select(w => TopLevel(said + " ", w)).Where(at => at >= 0).DefaultIfEmpty(-1).Min();
+
     // A condition as it is written, to hold against another written elsewhere: without the times it is asked about
     // (and `by`, `sort`), its spaces made one. Null: a name alone (named already), nothing.
     string? ConditionWritten(string said)
     {
+        int same = TopLevel(said + " ", " same ");
+        if (same >= 0 && (InTimeAt(said) is not (>= 0 and var time) || same < time)) said = said[..same];
         foreach (var word in new[] { " by ", " sort ", " last " })
             if (TopLevel(said + " ", word) is >= 0 and var cut) said = said[..cut];
         // (A time that is the book's, a mark, a value, a day written out, is of the rows asked for: `在庫失敗 during 切断
         // to 再接続` four times in a book was not told, cut to `在庫失敗`, a column, Soro-Lab r63. One that reads the row
         // that asks, `after 時刻`, is other rows for each row: the condition is what stands before it.)
-        int timed = new[] { " after ", " before ", " during ", " around ", " at " }.Select(w => TopLevel(said + " ", w)).Where(at => at >= 0).DefaultIfEmpty(-1).Min();
+        int timed = InTimeAt(said);
         if (timed >= 0 && !Lexer.Texts().Replace(said[timed..], "").Split([' ', '(', ')', ',', '+', '-'], StringSplitOptions.RemoveEmptyEntries)
                 .All(w => !char.IsLetter(w[0]) && w[0] != '_' || w is "after" or "before" or "during" or "around" or "at" or "to" or "next" or "within"
                     || w.Split('.')[0] is var head && (_tables.ContainsKey(head) || Decl.Values.Any(v => v.Name == head))))
@@ -3216,8 +3221,8 @@ public sealed partial class Workbook
 
     // The words that go on to what they are said of: one of `after`, `before`, `during` after them is a name (a column
     // called `before`), not the clause.
-    static readonly HashSet<string> BeforeAName = new(StringComparer.Ordinal) { "where", "show", "and", "or", "not", "by", "has", "word", "starts", "ends", "in", "line", "any", "all", "after", "before", "during", "at", "within", "col", "distinct", "to" };
-    static readonly HashSet<string> AfterAName = new(StringComparer.Ordinal) { "and", "or", "has", "starts", "ends", "in", "not", "line", "where", "show", "by", "desc", "asc" };
+    static readonly HashSet<string> BeforeAName = new(StringComparer.Ordinal) { "where", "show", "and", "or", "not", "by", "same", "has", "word", "starts", "ends", "in", "line", "any", "all", "after", "before", "during", "at", "within", "col", "distinct", "to" };
+    static readonly HashSet<string> AfterAName = new(StringComparer.Ordinal) { "and", "or", "has", "starts", "ends", "in", "not", "line", "where", "show", "by", "same", "desc", "asc" };
 
     // `robot show 時刻, 内容 after 再起動 before 起動失敗`, `全体 where 重さ >= "Warn" during 途絶`, `robot after
     // "Robot0.log:37245" within 2min`: the rows after (before) a row or a time, or during a row of a pair, said of a
@@ -3230,9 +3235,12 @@ public sealed partial class Workbook
     {
         if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim())) return text;
         int end = text.Length;
+        // (`around 印 within 2s same 元`: of each row beside its own, a condition as `after 印 same 元` is. DESIGN.md §11.407.)
+        bool alike = TopLevel(text, " around ") is >= 0 and var about && TopLevel(text, " same ", about) is >= 0 and var same
+            && new[] { " by ", " sort ", " top ", " having ", " show " }.All(w => TopLevel(text, w, about) is not (>= 0 and var past) || past > same);
         foreach (var word in new[] { " around ", " marked ", " sort ", " top ", " having ", " overview " })
-            if (TopLevel(text + " ", word) is >= 0 and var at && at < end) end = at;
-        string[] words = [" where ", " show ", " by ", " after ", " before ", " during ", " at "];
+            if (!(alike && word == " around ") && TopLevel(text + " ", word) is >= 0 and var at && at < end) end = at;
+        string[] words = [" where ", " show ", " by ", " after ", " before ", " during ", " at ", .. alike ? new[] { " around " } : []];
         var hits = new List<(int At, string Word)>();
         foreach (var word in words)
             for (int at = 0; (at = TopLevel(text, word, at)) >= 0 && at < end; at++)
@@ -3251,7 +3259,7 @@ public sealed partial class Workbook
                 if ("=!<>+*/,)-".Contains(after[0]) || next.Success && AfterAName.Contains(next.Value)) continue;
                 hits.Add((at, word));
             }
-        if (!hits.Any(h => h.Word is " after " or " before " or " during " or " at ")) return text;
+        if (!hits.Any(h => h.Word is " after " or " before " or " during " or " at " or " around ")) return text;
         hits.Sort();
         var said = new List<string>();
         var parts = new List<(string Word, string Body)>();
@@ -3312,7 +3320,7 @@ public sealed partial class Workbook
     }
 
     // The parts of a question that groups (DESIGN.md §11.90, §11.100): `TABLE show WHAT, … where CONDITION by KEY, … sort
-    // NAME desc, … top N`, in the order an aggregate says them (`count(where … by … sort …)`) and SQL does (SELECT, WHERE,
+    // NAME desc, … top N`, in the order an aggregate says them (`count(where … same … sort …)`) and SQL does (SELECT, WHERE,
     // GROUP BY, ORDER BY, LIMIT). Null: no `by`, so
     // no such question. `Wrong`: it is written otherwise (`show` after `where`), and how.
     // `Around`: `around MOMENTS WINDOW`, before `by` (after `where`, which it narrows further) or at the end: the rows
@@ -3407,7 +3415,7 @@ public sealed partial class Workbook
         try { said = ExprParser.Parse(condition); }
         catch (SyntaxException) { return null; }
         // (Not what is said of each row by the rows beside it or of its own group: `runStart(時刻 gap usual by 元)`,
-        // `changed(版)`, `prev(…)`, `count(where … by ID) > 1`. "The kinds of line each came up at", `… by 元, 型 where
+        // `changed(版)`, `prev(…)`, `count(where … same ID) > 1`. "The kinds of line each came up at", `… by 元, 型 where
         // runStart(…)`, was refused as a `having`. DESIGN.md §11.294.)
         // (Nor what holds each row against what rows add up to, `値 > avg(値)`, `during first(稼働)`: a pivot's `where` reads
         // those, and a question's before its `by`; after it they were refused. DESIGN.md §11.406.)
@@ -3756,7 +3764,7 @@ public sealed partial class Workbook
             // (Of the rows of the group: what is added up of them, and what a window reads on each of them, as a pivot of
             // the group alone would say it. DESIGN.md §11.124.)
             var group = new RowSet(table, InOrder(rows));
-            // (One that goes over the rows of a table alike the group, `first(logs where … after max(時刻) by 元)`: the row that
+            // (One that goes over the rows of a table alike the group, `first(logs where … same 元 after max(時刻))`: the row that
             // asks is the group's, with its keys, as a pivot's row is. Refused here, while the pivot the answer gives read
             // it. Soro-Lab r107, DESIGN.md §11.399.)
             // (A name `show` gives read by another, `r = first(…), t = r.時刻`, as a column of a pivot reads the others: those

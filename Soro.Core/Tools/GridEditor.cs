@@ -782,7 +782,7 @@ public static partial class GridEditor
             return GridChange.Refuse($"'{columnName}' is what '{t.Name}' is sorted by, worked out for the `sort` line and not shown: to show it, write it as a column, `col NAME = {columnName[Syntax.BookParser.SortedBy.Length..]}`, and sort by that name.");
         // (What a `by` of an aggregate works out, `by: find(…)`, likewise. DESIGN.md §11.356.)
         if (columnName.StartsWith(Syntax.BookParser.KeyedBy, StringComparison.Ordinal))
-            return GridChange.Refuse($"'{columnName}' is what an aggregate of '{t.Name}' matches rows by, worked out for its `by` and not shown: to show it, write it as a column, `col NAME = {Syntax.BookParser.Said(columnName)}`, and match by that name.");
+            return GridChange.Refuse($"'{columnName}' is what an aggregate of '{t.Name}' matches rows by, worked out for its `same` and not shown: to show it, write it as a column, `col NAME = {Syntax.BookParser.Said(columnName)}`, and match by that name.");
         // (Whether a row is one of a subset's: a name of rows, which is no column to show. DESIGN.md §11.349.)
         // (Of a table made from the subset's, its copy of it too, which has no declaration of its own. Soro-Lab r92.)
         if (Workbook.OfSubset(column))
