@@ -27,9 +27,11 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   (SR282). Of counts of one table's rows that share some; of the starts and the ends of something nothing is said.
 - `[books]` `TABLE show count() marked` (and `marked within …`) adds up the marked rows, as `around` does those about a row
   (DESIGN §11.413): it was the count of the whole table, on the line of each marked row.
-- `[books]` Two forms that took the rows times the rows, or worse, are found once (DESIGN §11.413): what a subset comes to in
+- `[books]` Three forms that took the rows times the rows, or worse, no longer do (DESIGN §11.413): what a subset comes to in
   a condition on its own rows, `count(s where day = max(s.day))` (1,500 rows: 6 minutes, now under a second), and a window
-  told from `first(TABLE)`, `around 失敗, first(logs) within 3 rows`. The answers are the same.
+  told from `first(TABLE)`, `around 失敗, first(logs) within 3 rows`, are found once; and a condition with `k = this.k`
+  beside what no index tells, `k = this.k and n + this.n > 0`, is asked of the rows of that k alone (in `largest(…)` and
+  `smallest(…)` too). The answers are the same.
 - `[books]` **A code is compared with `0` as it is written** (DESIGN §11.412): `hr != 0`, `hr = 0`, `hr in (0, 0x103)`, as with
   `0x0`; nought is one number in hex and otherwise. Any other number, `hr = 80070005`, is refused as before.
 - `[books]` **A claim of so long after a row says how far it is, where it is not so** (DESIGN §11.412): `all(失敗, any(回復 after

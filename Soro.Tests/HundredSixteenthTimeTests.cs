@@ -148,4 +148,50 @@ public class HundredSixteenthTimeTests
         Assert.EndsWith("=> 15", wb.Query("sum(t.前)").Trim());
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed.TotalSeconds:0.0} s");
     }
+
+    // A condition no way finds the rows of is asked of the rows its `=` leaves alone: the same answers, and the same
+    // mistakes, as asked of every row (`(… or 1 = 2)`: no such part, to the search). A key that is empty, one that
+    // failed, one no row has; a mistake beside it, a mistake only on a row it leaves out.
+    [Theory]
+    [InlineData("n + this.n > 6")]
+    [InlineData("m + this.n > 6")]
+    [InlineData("n + this.n > 6 and m > 0")]
+    [InlineData("good and n + this.n > 6")]
+    [InlineData("n and n + this.n > 6")]
+    [InlineData("text has this.k and n != this.n")]
+    [InlineData("not (n + this.n > 6)")]
+    [InlineData("missing > this.n + n")]
+    public void A_condition_is_asked_only_of_the_rows_its_equality_leaves(string rest)
+    {
+        // (`m` holds a text on some rows, `k` an empty cell and, by `key`, a mistake.)
+        const string rows = "id,k,n,m,text\na,x,1,1,x y\nb,y,2,bad,y\nc,x,3,3,x\nd,,4,4,z\ne,z,5,bad,zz\nf,x,6,6,none\ng,,7,7,\nh,w,8,,w\n";
+        foreach (string made in new[] { "k", "if(n = 5, 1 / 0, k)" })
+        {
+            var dir = TestDirs.New();
+            File.WriteAllText(Path.Combine(dir, "t.csv"), rows);
+            string Where(string equal) => $"\n  col 数{(equal.StartsWith('(') ? "全" : "")} = count(where {rest} and {equal})\n  col 後{(equal.StartsWith('(') ? "全" : "")} = count(where {equal} and {rest})"
+                + $"\n  col 初{(equal.StartsWith('(') ? "全" : "")} = first(t where {rest} and {equal}).id\n  col 末{(equal.StartsWith('(') ? "全" : "")} = last(t where {equal} and {rest}).id\n  col 大{(equal.StartsWith('(') ? "全" : "")} = largest(t where {rest} and {equal}, n).id";
+            var wb = new Workbook($"table t from t.csv\n  key id\n  col n : int\n  col m : int\n  col good = n > 1\n  col key = {made}{Where("key = this.key")}{Where("(key = this.key or 1 = 2)")}\n", dir);
+            var t = wb.FindTable("t")!;
+            foreach (string of in new[] { "数", "後", "初", "末", "大" })
+                for (int r = 0; r < t.RowCount; r++)
+                {
+                    string Of(string name) => wb.GetCell(t, r, t.Find(name)!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(t, r, t.Find(name)!));
+                    Assert.True(Of(of) == Of(of + "全"), $"{made}, {of} of row {r}: {Of(of)}, asked of every row {Of(of + "全")}");
+                }
+        }
+    }
+
+    [Fact]
+    public void A_condition_with_an_equality_does_not_go_over_every_row_for_every_row_that_asks()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "id,k,n\n" + string.Concat(Enumerable.Range(0, 8000).Select(i => $"r{i},k{i % 4000},{i}\n")));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook("table t from t.csv\n  key id\n  col n : int\n  col 数 = count(t where n + this.n > 0 and k = this.k)\n\nvalue 計 = sum(t.数)\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (Two rows of each k; all but r0 with itself are over nought.)
+        Assert.EndsWith("=> 15,999", wb.Query("計").Trim());
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"took {clock.Elapsed.TotalSeconds:0.0} s");
+    }
 }

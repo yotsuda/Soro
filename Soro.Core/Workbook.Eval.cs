@@ -5878,6 +5878,7 @@ public sealed partial class Workbook
             if (t.Find(c.Sort) is not { } by) return Err("SR213", $"'{t.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(t)})");
             int best = -1;
             Value? least = null;
+            if (among == null && c.Where != null && WorthAsking(c.Where, ctx, t) is { } worthy) rows = worthy;
             for (int i = 0; i < rows.Count; i++)
             {
                 int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
@@ -5909,6 +5910,7 @@ public sealed partial class Workbook
         if (among == null && c.Where != null && KeptInTime(c.Where, ctx, t, true, out var nearWrong) is { } near) return Picked(End(near), nearWrong);
         // (What a column is held against failed on the row that asks: the error, where the other parts keep a row. See PastAsker.)
         if (among == null && c.Where != null && PastAsker(c.Where, ctx, t, c.Name == "last", out var past)) return past ?? EmptyValue.NoRow;
+        if (among == null && c.Where != null && WorthAsking(c.Where, ctx, t) is { } worth) rows = worth;
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
@@ -6593,6 +6595,7 @@ public sealed partial class Workbook
         if (rows is AllRows && KeptInTime(call.Where, ctx, source, true, out var nearWrong) is { } near) { rows = near; return FailedBefore(call.Where, ctx, source, also: nearWrong); }
         // (What a column is held against failed on the row that asks: the error, where the other parts keep a row. See PastAsker.)
         if (rows is AllRows && PastAsker(call.Where, ctx, source, false, out var past)) { rows = Array.Empty<int>(); return past; }
+        if (rows is AllRows && WorthAsking(call.Where, ctx, source) is { } worth) rows = worth;
         var chosen = new List<int>();
         foreach (int r in rows)
         {
@@ -7109,6 +7112,44 @@ public sealed partial class Workbook
 
     // ---- matching `by` ----
 
+    // Of a condition none of the ways finds the rows of, the rows it need be asked of: where it says with `and` that a
+    // column of theirs equals something of the row that asks (`kind = this.kind`), those that hold it, and those whose
+    // cell of the column failed, in the table's order. On any other row that part is false, and so is the whole, whatever
+    // the rest comes to there, a mistake too (Logic); so the first mistake met is the same. (Each row was asked for every
+    // row that asks: `count(spans where kind = this.kind at this.at)` where no row of spans could say its time took 4
+    // seconds where the rest of the book took one. Random edits, number 1528. DESIGN.md §11.413.)
+    // Null: no such part, or one beside it may be neither true nor false (a number), which is a mistake on every row.
+    List<int>? WorthAsking(Expr where, Ctx ctx, TableData t)
+    {
+        if (t.Groups != null) return null;
+        List<(Column Column, Expr Asked)>? equals = null;
+        List<Expr>? unsure = null;
+        void Parts(Expr e)
+        {
+            if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
+            else if (e is BinaryExpr { Op: "=" } same && OwnColumn(t, same.Left) is { } left && OfAsker(t, same.Right)) (equals ??= []).Add((left, same.Right));
+            else if (e is BinaryExpr { Op: "=" } other && OwnColumn(t, other.Right) is { } right && OfAsker(t, other.Left)) (equals ??= []).Add((right, other.Left));
+            else if (e is not (BinaryExpr { Op: "=" or "!=" or "<" or "<=" or ">" or ">=" or "or" or "has" or "starts" or "ends" or "in" } or UnaryExpr { Op: "not" }
+                or CallExpr { IsAggregate: false, Name: "at" or "after" or "before" or "around" or "during" or ExprParser.RowsFrom })) (unsure ??= []).Add(e);
+        }
+        Parts(where);
+        if (equals == null) return null;
+        if (unsure != null && (unsure.Any(e => !OfItsRows(t, e, ctx)) || RestHolds(where, t, unsure, ctx) == null)) return null;
+        Note(t.Rows);
+        List<int>? fewest = null, failed = null;
+        var quiet = ctx.Inner(t, -1);
+        foreach (var (column, asked) in equals)
+        {
+            var here = Eval(asked, quiet);
+            if (here is ErrorValue || CodeAsText(asked, here, ctx) || Matching(t, column, here, asEqual: true) is not ({ } rows, _, _)) continue;
+            if (fewest == null || rows.Count < fewest.Count) (fewest, failed) = (rows, IndexOfColumn(t, column).AllFailed);
+        }
+        if (fewest == null || failed!.Count == 0) return fewest;
+        List<int> all = [.. fewest, .. failed];
+        all.Sort();
+        return all;
+    }
+
     // The rows of a column by what they hold, made once for a table and a column: as far as the search row by row goes
     // (to the first cell that failed), with where it would stop for each kind of value that may not be compared.
     sealed class MatchIndex
@@ -7117,6 +7158,7 @@ public sealed partial class Workbook
         public readonly Dictionary<string, int> Kinds = [];       // what kinds of value the column holds (empty cells aside), each with its first row
         public readonly Dictionary<string, int> Tables = [];      // the tables its cells point into, when they are rows, each with its first row
         public int Failed = -1;                                   // the first cell that failed (the search stops there), or -1
+        public readonly List<int> AllFailed = [];                 // every row whose cell failed
         public readonly List<int> Blank = [];                     // the rows whose cell holds nothing: empty, or the text ""
         public int Empties;                                       // how many cells are empty
     }
@@ -7232,7 +7274,7 @@ public sealed partial class Workbook
                 {
                     var v = Read(table, r, column);
                     var key = v is ErrorValue ? v : MatchKey(v);
-                    if (key is ErrorValue) { if (made.Failed < 0) made.Failed = r; continue; }
+                    if (key is ErrorValue) { if (made.Failed < 0) made.Failed = r; made.AllFailed.Add(r); continue; }
                     if (v is RowValue row) made.Tables.TryAdd(row.Table, r);
                     if (v is not EmptyValue) made.Kinds.TryAdd(v is RowValue ? MatchKind(key, key) : MatchKind(key, v), r);
                     if (Blank(v)) made.Blank.Add(r);
