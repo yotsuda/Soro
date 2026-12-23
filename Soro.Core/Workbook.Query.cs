@@ -136,6 +136,8 @@ public sealed partial class Workbook
         foreach (var empty in EmptyKeysBy(text)) answer = $"({empty})\n{answer}";
         // (`gap usual` of rows too few to have a usual time: SR316, DESIGN.md §11.408.)
         foreach (var few in FewToBeUsualBy(text)) answer = $"({few})\n{answer}";
+        // (A pair `by K` whose rows count its source by the time alone: SR318, DESIGN.md §11.415.)
+        foreach (var every in OfEveryKeyBy(text)) answer = $"({every})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
@@ -3609,7 +3611,11 @@ public sealed partial class Workbook
         // (`by 日 = 時刻.date every day`: the steps its groups run by, as `rows` of a pivot says them. §11.405.)
         var steps = keys.Select(k => BookParser.EveryOf(k).Every).ToList();
         keys = [.. keys.Select(k => BookParser.EveryOf(k).Key)];
-        shown = [.. shown.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)")))];
+        // (`only(回 show 試行 by 試行)`: what an aggregate gathers is what `show` says, a key too. The keys were left out of what
+        // is shown, as an answer has them at the front of each row, and with nothing left it was the rows of each group: 3
+        // where the one value of 試行 is 4, on a page with nothing said. Soro-Lab r117, DESIGN.md §11.415.)
+        var besides = shown.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
+        if (TakesRows(call) || besides.Count > 0) shown = besides;
         if (shown.Count == 0) shown = ["count()"];
         if (!TakesRows(call) && shown.Count > 1)
             throw new SyntaxException($"{call}(…) gathers one thing of each group, and `show` says {shown.Count}: {call}({table} show {shown[0]} by {string.Join(", ", keys)})");

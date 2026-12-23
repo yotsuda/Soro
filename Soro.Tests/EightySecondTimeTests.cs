@@ -47,7 +47,7 @@ public class EightySecondTimeTests
         File.WriteAllBytes(Path.Combine(dir, "Install-2.odl"), [.. Enumerable.Range(1, 255).Select(i => (byte)i), 0, 9]);
         var folder = Inspector.Describe(dir);
         Assert.Contains("1 kind(s) a table reads", folder);
-        Assert.Contains("Not read (2): .odl ×2 (no text, as Install-", folder);
+        Assert.Contains("Not read (2): .odl ×2 (binary, no text, as Install-", folder);
         var one = Inspector.Describe(Directory.GetFiles(dir, "*.log")[0]);
         Assert.DoesNotContain("no text", one);
         Assert.Contains("utf-16", one);

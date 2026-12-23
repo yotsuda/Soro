@@ -36,10 +36,18 @@ public sealed record PathExpr(IReadOnlyList<PathSeg> Segs, int Start, int End) :
 /// A part of what an expression in brackets or a call comes to, after a point: `(終了 - 開始).minutes`, `max(時刻).date`,
 /// `fileDate().year`. As after a name: the parts of a date or a length of time, or a column of the row it names.
 /// </summary>
-public sealed record MemberExpr(Expr Of, IReadOnlyList<string> Names, int Start, int End) : Expr(Start, End);
+public sealed record MemberExpr(Expr Of, IReadOnlyList<string> Names, int Start, int End) : Expr(Start, End)
+{
+    /// <summary>The last of its names is the key of a `same`: <see cref="NameSeg.OfRow"/>.</summary>
+    public bool OfRow { get; init; }
+}
 
 public abstract record PathSeg;
-public sealed record NameSeg(string Name) : PathSeg;
+public sealed record NameSeg(string Name) : PathSeg
+{
+    /// <summary>The key of a `same`, `after 印.時刻 same 元`: a column of the row named before it, and where a time of that row is, of the row the time is read from (DESIGN.md §11.415).</summary>
+    public bool OfRow { get; init; }
+}
 public sealed record IndexSeg(IReadOnlyList<Expr> Keys) : PathSeg;
 
 /// <summary>
@@ -51,6 +59,12 @@ public sealed record CallExpr(
     Expr? Arg, Expr? Where, IReadOnlyList<string> By, string? Sort,
     int Start, int End) : Expr(Start, End)
 {
+    /// <summary>
+    /// Whose each of the keys in <see cref="By"/> is, where it is not the row that asks itself: `after this.終了 same 元`, of
+    /// the row 終了 is, not of the one that begins. Null of a key, or no list: the row that asks (DESIGN.md §11.415).
+    /// </summary>
+    public IReadOnlyList<Expr?>? ByOf { get; init; }
+
     /// <summary>`rank(… sort 金額 desc)`: the order turned around, the largest first (DESIGN.md §11.244).</summary>
     public bool Desc { get; init; }
 

@@ -99,14 +99,17 @@ pair 回 from 接続失敗
   While `count(残り)` is not 0, look at them: `残り show 時刻, 内容, at`. `marked`: its rows have a ★ in the
   preview, the few a reader is to look at (all of them, `logs marked`); nothing it counts changes.
 - A condition reads `has`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
-  brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file.
-- A part of a text: `find 内容 "Client/{版} ("` under the table, a column; in a formula, `find(内容, "Client/{} (")`; a number a line says,
+  brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file. Outside them a name is
+  the row's own, under a pair too: `開始.内容`, `回復.時刻 - 開始`; inside, `this.開始.内容`.
+- A pair `by 元` is a row for each run of each file, and `during this`, `after this` still go by the time alone, over every file: with `by 元`,
+  `count(接続失敗 during this same 元)`, `first(成功 after this same 元)`.
+- A part of a text: `find 内容 "Client/{版} ("` under the table, a column (up to the `?` of an address, `"Client/{版}\?"`); in a formula, `find(内容, "Client/{} (")`; a number a line says,
   in the sentence itself, `{{ find(first(拒否).内容, "retry in {:int} s") }}`. A code read
   `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
 - How many times a value changed: `count(logs where changed(版))` (each file apart, `changed(版 by 元)`). `count(版別)`
   of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
   (with `sort 最初` under the pivot): not `版別["26.2"]`, a key typed, which stays when the next version comes.
-- Each number of a sentence is quoted, `{{ … }}`; each "every" and "none" has its claim in the same
+- Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`, with its point: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
   `all(T by 元, any(where C))`: of every file. "Every line of svc is a 拒否": `all(logs where 発信 = "svc", 拒否)`, not two
   counts held equal, which may be of other rows. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
@@ -317,7 +320,7 @@ table 全体 from designer, agent, auth, 実行
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
 | the rows where a column changes (a version, a state) | `agent show 時刻, 発信, 版, at where changed(版 by 発信)` (held to the last row that has a value: rows that leave 版 empty are passed over, and are no change; the first row of each 発信 is none); how many times it changed, `count(agent where changed(版 by 発信))` (not `count(版別) - 1`; without `by`, two writers that each say their own version, one after the other, change it at every turn) |
-| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once), when each was, how long, what followed | a pair of them, `pair 回 from 失敗` with `run 開始 to 終了 gap 10min` (of each file, `by 元`), and `count(回)`, `回 show 開始, 終了, 終了.at`, `col 件数 = count(失敗 during this)`, `col 回復 = first(成功 after this)`. The length is yours to say (`value 間 = 10min`, `gap 間`, quoted in the page); `gap usual` is of what writes all the while, and of fewer than 20 rows tells nothing (SR316). In a question, `失敗 show 始 = min(時刻), 終 = max(時刻), n = count() by runs(時刻 gap 10min)` |
+| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once), when each was, how long, what followed | a pair of them, `pair 回 from 失敗` with `run 開始 to 終了 gap 10min`, and `count(回)`, `回 show 開始, 終了, 終了.at`, `col 件数 = count(失敗 during this)`, `col 回復 = first(成功 after this)`, `col 待ち = 回復.時刻 - 開始`. Of each file apart, `by 元` under it, and then `same 元` in each of these, `count(失敗 during this same 元)`, `first(成功 after this same 元)`: the time says when, for the rows of every file, `same` whose (SR318). The length is yours to say (`value 間 = 10min`, `gap 間`, quoted in the page); `gap usual` is of what writes all the while, and of fewer than 20 rows tells nothing (SR316). In a question, `失敗 show 始 = min(時刻), 終 = max(時刻), n = count() by runs(時刻 gap 10min)` |
 | where each group begins, in a pivot | `col 場所 = first(at)`, `col 最初 = min(時刻)` (`min(at)` is refused: a place is a text, `…:1000` before `…:991`) |
 | the lines each came up at, and went quiet after | `全体 show 時刻, 元, 内容, at where runStart(時刻 gap usual by 元)`, `… where runEnd(時刻 gap usual by 元)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `全体 show count() where runStart(時刻 gap usual by 元) by 元, 型 = shape(firstLine(内容))`: a kind written at many of them; then how often it is written at all, `全体 show count() where 内容 starts "…" by 元` (seldom elsewhere: it says a start) |

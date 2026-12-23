@@ -93,6 +93,7 @@ public class ScalingProbeTests
         ("first by", "  col a = first(t where kind = \"a\" same who).price\n  col b = last(t same gid).id\n", ""),
         ("same as a row named", "  col up = price > 990\n", "table s from t\n  where up\n  sort at\n  col a = prev(t.price by kind)\n\nmark m = last(t where up)\nvalue a = count(t before m same kind, who)\nvalue b = sum(t.price before last(t where up) same gid)\nvalue c = first(t after m same kind).at\n"),
         ("the same as the row that asks, by time", "  col a = first(t where qty > 4 after this same gid).id\n  col b = count(t before this.at within 10min same kind)\n  subset big where price > 500\n    subset bigger where price > 900 and prev(qty by kind) > 2\n    others rest\n", "check all(t where price > 0 by gid, any(where qty >= 0))\n"),
+        ("the same as the row an end or a time is of", "  col a = first(t where qty > 4 after this.at same gid).id\n", "pair ran from t\n  by who\n  time at\n  run came to left gap 10min\n  col a = first(t after this.left same gid).id\n  col b = count(t after this.left.at within 1h same kind)\n  col c = count(t during this)\n"),
         ("a key empty where it asks", "  col k = match(msg, \"failed (\\d)\")\n", "check all(t where price > 0, any(t where qty > 4 same k))\n"),
         ("first after", "  col a = first(t where kind = \"b\" after this.at).at\n", ""),
         ("first after within", "  col a = first(t where kind = \"b\" after this.at within 1min).at\n", ""),

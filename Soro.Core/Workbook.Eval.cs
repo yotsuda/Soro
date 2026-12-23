@@ -512,10 +512,11 @@ public sealed partial class Workbook
             {
                 var v = Eval(m.Of, ctx);
                 ReadAt? from = null;
+                int at = 0;
                 foreach (var name in m.Names)
                 {
                     if (v is ErrorValue) return v;
-                    v = Member(v, name, ref from);
+                    v = Member(v, name, ref from, m.OfRow && ++at == m.Names.Count, m.OfRow && at == m.Names.Count - 1);
                 }
                 return v;
             }
@@ -866,7 +867,7 @@ public sealed partial class Workbook
             // (Of a row a formula looked for and did not find, held by a column or a value: of no row.)
             if (next == first && first == 1 && (found != null || _values.ContainsKey(head))) v = NoRowOf(v, found != null ? column : null);
             var before = v;
-            v = Member(v, seg.Name, ref from);
+            v = Member(v, seg.Name, ref from, seg.OfRow, next + 1 < p.Segs.Count && p.Segs[next + 1] is NameSeg { OfRow: true });
             // (A column of the name of a table, and the table was meant: `sum(量.量 where 量.量 >= 2)` of a table 量 with a
             // column 量 said that a plain number has no `.量`, and there was no way to add the column up from outside the
             // table. What the column holds has no such part, so it is the table's column that is named: of the row of
@@ -1016,7 +1017,7 @@ public sealed partial class Workbook
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
             if (next == after) v = NoRowOf(v, column);
-            v = Member(v, seg.Name, ref from);
+            v = Member(v, seg.Name, ref from, seg.OfRow, next + 1 < p.Segs.Count && p.Segs[next + 1] is NameSeg { OfRow: true });
         }
         return v;
     }
@@ -1051,10 +1052,17 @@ public sealed partial class Workbook
     // names. Empty stays empty.
     // (`from`: the row and the column the value before the point was read from, where it was a cell; then, of what is
     // read here.)
-    Value Member(Value v, string name, ref ReadAt? from)
+    // (`ofRow`: the key of a `same` after what names a row, `after 印.時刻 same 元`: a column of that row, or, where the
+    // value is a time read from a cell, of the row the cell is on; of an end of a pair, of the row that end is, whatever the
+    // key is called. `keyNext`: such a key follows this name, and of an end of a pair the row itself is looked for, not the
+    // column its source has calculated of it. DESIGN.md §11.415.)
+    Value Member(Value v, string name, ref ReadAt? from, bool ofRow = false, bool keyNext = false)
     {
         var came = from;
         from = null;
+        if (ofRow && v is not (EmptyValue or RowValue or ErrorValue) && (came is not { } read || EndNamed(read.Column) == null))
+            return came is { } on ? OfRow(on.Table, on.Row, name, ref from)
+                : Err("SR209", $"`same {BookParser.Said(name)}` is of the row named before it, and here is {Kind(v)}, which no row is named by: a mark, `first(…)`, `last(…)` or `this`, or a column of one of them (after 印 same {BookParser.Said(name)}, after 印.時刻 same {BookParser.Said(name)})");
         // (A column of a row that is not there, `first(全体 where … after 開始 within 2min).時刻` where nothing came: there is
         // no such row, as there is none after the last (`next`), and how long until it, `… - 開始`, is empty, not a
         // mistake: "nothing near" is the finding. A part of a date that is empty is an empty cell, as ever. §11.123, §11.133.)
@@ -1063,9 +1071,10 @@ public sealed partial class Workbook
         // where the row that began it is written. (A part of the time goes first, `終了.date`: a column of that name
         // is read by the row, `first(TABLE at …)`.) DESIGN.md §11.289.
         // (Whether the column is an end of a pair is asked first: of any other it is two looks, at every `時刻.date` read.)
-        if (came is { } cell && v is DateTimeValue or DateValue && EndNamed(cell.Column) is var (pair, ends) && !DateParts.Contains(name))
+        if (came is { } cell && v is DateTimeValue or DateValue && EndNamed(cell.Column) is var (pair, ends) && (ofRow || !DateParts.Contains(name)))
         {
             if (name == ItsRow) return RowOfEnd(pair, cell, ends);
+            if (ends && keyNext && RowOfEnd(pair, cell, true) is RowValue ended) return OfRow(Of(ended), ended.Row, name, ref from);
             if (ends) return OfEndRow(pair, cell, name);
             // (`開始.終了コード`: of the row that begins it, in the source, as the end's is of the row that ends it: a pair
             // may have a column of its own by a name that row has, `col 終了コード = 終了.終了コード`, and the row that
@@ -1098,6 +1107,9 @@ public sealed partial class Workbook
         return OfRow(Of(rv), rv.Row, name, ref from);
     }
 
+    // The keys of a `same` that are formulas, read once: OfRow.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Formula> _keysAsked = new();
+
     // A column of a row, by its name after a point.
     Value OfRow(TableData of, int row, string name, ref ReadAt? from)
     {
@@ -1108,6 +1120,13 @@ public sealed partial class Workbook
         // first column of times), whatever it is named there: `時刻` in one table and `timeStamp` in another were two
         // ways to write one thing on a page of marks of both. DESIGN.md §11.143.
         if (col == null && name == "time") return TimeOf(of) is { } time ? Read(of, row, time) : Err("SR201", $"'{of.Name}' has no column of times for `.time` (columns: {ColumnNames(of)}): say which with `time COLUMN` under it");
+        // (`after this.終了 same find(内容, "wc={}")`: a formula, of the row 終了 is. The column made of it is of the tables told
+        // as the book is read; whose row an end is, is told here. DESIGN.md §11.415.)
+        if (col == null && name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal))
+        {
+            var key = _keysAsked.GetOrAdd(name, static n => ExprParser.Parse(BookParser.Said(n)));
+            return Eval(key.Root, new Ctx(of, row, null, key, null));
+        }
         if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}'{MeantOf(of, name)} (columns: {ColumnNames(of, name)}){Elsewhere(of, name)}");
         from = new(of, row, col);
         return Read(of, row, col);
@@ -5019,7 +5038,7 @@ public sealed partial class Workbook
             if (said is not { Name: "after", IsAggregate: false, Args: [var than] }) continue;
             if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
             if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
-            if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx) is not RowValue row
+            if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End) { ByOf = count.ByOf }, ctx) is not RowValue row
                 || Of(row) is not { } counted || TimeOf(counted) is not { } time || Moment(Read(counted, row.Row, time)) is not { } at) continue;
             string name = f.Slice(than).Trim();
             return $", {SpanSaid(at - then)} after the line '{name}' is: if that is still of what the line began (a service stopping), `after` is to be said of where it ends, or of the run the line is in: a row of a pair or of a pivot is a time, and `after` it is after its end (after first(RUNS at {name}), RUNS a pivot with `rows 区間 = runs(時刻 gap 10min)`)";
@@ -5105,7 +5124,7 @@ public sealed partial class Workbook
     // to the check, which is made again when the row changes.)
     string? FirstCounted(CallExpr count, Ctx ctx)
     {
-        if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx) is not RowValue row) return null;
+        if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End) { ByOf = count.ByOf }, ctx) is not RowValue row) return null;
         return RowSaid(Of(row), row.Row);
     }
 
@@ -6218,7 +6237,8 @@ public sealed partial class Workbook
             // (Where no row asks, a mark's, a value's, a page's: `by` has no row to be like, and was "unknown name 'wc'",
             // said of a column the table has. The same value as a row of a mark is said as it is. Soro-Lab r90, §11.347.)
             if (ctx.Table == null && ctx.Group == null && ctx.Pivot == null) return ByUnasked(name, source);
-            here[b] = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
+            // (`after this.終了 same 元`: of the row 終了 is. DESIGN.md §11.415.)
+            here[b] = call.ByOf?[b] is { } whose ? Eval(whose, ctx.Quiet().Asked()) : Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
             if (here[b] is ErrorValue) return here[b];
         }
         return null;

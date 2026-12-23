@@ -21,6 +21,15 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`same K` is of the row named just before it, however it is named** (DESIGN §11.415): `after 印.時刻 same 元` and
+  `after this.終了.時刻 within 5min same wc` are read (they were refused with the parts of a date), and `after this.終了 same 版`
+  is the 版 of the row that ends the pair, where it was, without a word, that of the row that begins it.
+- `[books]` **An aggregate of groups gathers what `show` says, a key too** (DESIGN §11.415): `only(回 show 試行 by 試行)` is the
+  one value of 試行; it was how many rows each group has.
+- `[books]` A pair `by K` whose column counts its source by the time alone, `count(失敗 during this)`, is told where the rows of
+  another K come into it, with the form that is of its own, `during this same K` (SR318; of a question and a page too;
+  DESIGN §11.415).
+- `[inspect]` Of a folder's files that are binary, that Soro does not read them and a page should say so (DESIGN §11.415).
 - `[editor]` `level` at the head of a line under a table is colored as `find` and `col` are (DESIGN §11.414).
 - `[books]` **Two counts held equal say which rows are of one and not of the other** (DESIGN §11.413): `count(記録) =
   count(logs where 発信 = "Chk")` that fails names the first such row, the question that lists them and the claim of each row,

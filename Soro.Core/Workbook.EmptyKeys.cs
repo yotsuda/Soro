@@ -59,7 +59,8 @@ public sealed partial class Workbook
             var parts = Each(where).ToList();
             foreach (var part in parts)
                 foreach (var asks in Asking(part))
-                    foreach (var key in asks.By)
+                    // (Of the row that asks: not the K of another it names, `after this.終了 same K`. DESIGN.md §11.415.)
+                    foreach (var key in asks.By.Where((_, b) => asks.ByOf?[b] == null))
                         if (EmptyKey(f, table, key, [.. parts.Where(p => !ReferenceEquals(p, part))]) is { } said && !found.Contains(said)) found.Add(said);
         }
         void Walk(Expr? e)

@@ -285,11 +285,12 @@ public sealed partial class Workbook
             return null;
         }
         // (`same`: a column of the rows gone over, held against what the row that asks holds by that name. ByHere.)
-        foreach (var by in c.By)
+        for (int b = 0; b < c.By.Count; b++)
         {
+            var by = c.By[b];
             if (Named(source, by, ref untold) == null) return untold ? null : Err("SR213", $"'{source.Name}' has no column '{Syntax.BookParser.Said(by)}' to match by (columns: {ColumnNames(source)})");
             if (s.Table == null && s.Group == null && s.Pivot == null) return ByUnasked(by, source);
-            if (PathWrong(new PathExpr([new NameSeg(by)], 0, 0), s, ref untold) is { } here) return here;
+            if ((c.ByOf?[b] is PathExpr whose ? PathWrong(whose, s.Asked(), ref untold) : PathWrong(new PathExpr([new NameSeg(by)], 0, 0), s, ref untold)) is { } here) return here;
         }
         if (row && c.Sort != null && Named(source, c.Sort, ref untold) == null && !untold)
             return Err("SR213", $"'{source.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(source)})");

@@ -806,6 +806,7 @@ public sealed class ExprParser
         bool extreme = name.Text is "largest" or "smallest";
         bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last" || some || extreme;
         Expr? every = null;
+        List<Expr?>? byOf = null;
         bool turnedAround = false;
 
         if (aggregate)
@@ -895,7 +896,9 @@ public sealed class ExprParser
             if (name.Text == "any" && arg == null && where == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
             // (`any(成功 after this within 1s same 元)`: the 元 of the row that `after` names; held against the row that asks,
             // they are matched as `same 元` alone is, by the index of the groups.)
-            where = SameAsThis(where, by);
+            var whose = new List<Expr?>();
+            where = SameAsThis(where, by, whose);
+            if (whose.Exists(w => w != null)) byOf = whose;
             // What tells the rows apart by a column is one word, `by`, wherever it stands: a question's groups, a pivot's
             // rows, what goes along the rows of each (`prev(時刻 by 発信)`, `avg(売上 by 科目 sort 月 last 3)`). To keep the rows
             // alike one is another, `same`. The two were one word within an aggregate, and what it was refused for,
@@ -1001,7 +1004,7 @@ public sealed class ExprParser
             args.Add(Condition());
             while (IsSym(",")) { _pos++; args.Add(Condition()); }
         }
-        return Called(name, args, arg, where, by, sort, some, every, turnedAround, aggregate);
+        return Called(name, args, arg, where, by, sort, some, every, turnedAround, aggregate, byOf);
     }
 
     readonly List<GroupsAsked> _groups = [];
@@ -1157,12 +1160,16 @@ public sealed class ExprParser
             throw SyntaxException.At("`same COLUMN` is of the one row named before it, and here are several: `where` says whose the rows are", at, _tokens[_pos - 1].End);
         if (row is not (PathExpr or CallExpr { Name: "first" or "last" } or MemberExpr))
             throw SyntaxException.At("`same COLUMN` is of the row named before it, and here is a time: a mark or a value that names a row, `first(…)`, `last(…)`, or `this` (after 最後の失敗 same 元)", row.Start, row.End);
-        bool mine = row is PathExpr { Segs: [NameSeg { Name: "this" }] or [NameSeg { Name: "this" }, NameSeg] };
+        // (`after 印.時刻 same 元`, `after this.終了.時刻 same wc`: a time of a row names the row it is read from, and the key is
+        // that row's: NameSeg.OfRow. It was "a date and time has .date, .hour, …, not '.wc'"; and `after this.終了 same 版` was
+        // the 版 of the row that begins the pair, read as `this same 版`. Soro-Lab r117, DESIGN.md §11.415.)
+        bool mine = row is PathExpr { Segs: [NameSeg { Name: "this" }, ..] own } && own.All(s => s is NameSeg);
         foreach (var key in Keys())
         {
             int end = _tokens[_pos - 1].End;
-            Expr its = mine ? new PathExpr([new NameSeg("this"), new NameSeg(key)], row.Start, end)
-                : row is PathExpr path ? new PathExpr([.. path.Segs, new NameSeg(key)], row.Start, end) : new MemberExpr(row, [key], row.Start, end);
+            Expr its = row is PathExpr path ? new PathExpr([.. path.Segs, new NameSeg(key) { OfRow = true }], row.Start, end)
+                : row is MemberExpr member ? member with { Names = [.. member.Names, key], End = end, OfRow = true }
+                : new MemberExpr(row, [key], row.Start, end) { OfRow = true };
             var alike = (BinaryExpr)Binary("=", new PathExpr([new NameSeg(key)], at, end), its) with { Grouped = true };
             time = Binary("and", time, mine ? alike with { SameAs = key } : alike);
         }
@@ -1170,11 +1177,20 @@ public sealed class ExprParser
     }
 
     // The conditions `K = this.K` of `after this same K`, among those that hold together, put into the keys the aggregate matches by.
-    static Expr? SameAsThis(Expr? where, List<string> keys)
+    // (`of`: whose each key is, beside `keys`: null, the row that asks. A key said of two rows stays a condition of the second.)
+    static Expr? SameAsThis(Expr? where, List<string> keys, List<Expr?> of)
     {
-        if (where is BinaryExpr { SameAs: { } key }) { if (!keys.Contains(key)) keys.Add(key); return null; }
+        while (of.Count < keys.Count) of.Add(null);
+        if (where is BinaryExpr { SameAs: { } key } alike)
+        {
+            var whose = alike.Right is PathExpr { Segs.Count: > 2 } its ? its : null;
+            int at = keys.IndexOf(key);
+            if (at < 0) { keys.Add(key); of.Add(whose); return null; }
+            return whose == null ? of[at] == null ? null : where
+                : of[at] is PathExpr said && said.Segs.SequenceEqual(whose.Segs) ? null : where;
+        }
         if (where is not BinaryExpr { Op: "and" } both || both.Grouped) return where;
-        var (left, right) = (SameAsThis(both.Left, keys), SameAsThis(both.Right, keys));
+        var (left, right) = (SameAsThis(both.Left, keys, of), SameAsThis(both.Right, keys, of));
         return left == null ? right : right == null ? left : ReferenceEquals(left, both.Left) && ReferenceEquals(right, both.Right) ? both : both with { Left = left, Right = right };
     }
 
@@ -1354,7 +1370,7 @@ public sealed class ExprParser
     }
 
     // What a call comes to, read as far as its closing bracket.
-    Expr Called(Token name, List<Expr> args, Expr? arg, Expr? where, List<string> by, string? sort, bool some, Expr? every, bool turnedAround, bool aggregate)
+    Expr Called(Token name, List<Expr> args, Expr? arg, Expr? where, List<string> by, string? sort, bool some, Expr? every, bool turnedAround, bool aggregate, List<Expr?>? byOf = null)
     {
         int end = Cur.End;
         Expect(")");
@@ -1365,13 +1381,13 @@ public sealed class ExprParser
                 Expr fails = new UnaryExpr("not", every with { Grouped = true }, every.Start, every.End) { Grouped = true, OfAll = true };
                 where = where == null ? fails : new BinaryExpr("and", where with { Grouped = true }, fails, where.Start, fails.End) { Grouped = true };
             }
-            var count = new CallExpr("count", true, args, arg, where, by, sort, name.Start, end);
+            var count = new CallExpr("count", true, args, arg, where, by, sort, name.Start, end) { ByOf = byOf };
             if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
             return new BinaryExpr(every != null ? "=" : ">", count, new NumberLit(0, Unit.None, false, end, end), name.Start, end) { Grouped = true };
         }
         if (name.Text == "rank") return new CallExpr("rank", true, args, null, where, by, sort, name.Start, end) { Desc = turnedAround };
         string called = name.Text switch { "largest" => "last", "smallest" => "first", var said => said };
-        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end) { Extreme = called != name.Text, Desc = turnedAround };
+        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end) { Extreme = called != name.Text, Desc = turnedAround, ByOf = byOf };
     }
 
     // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a

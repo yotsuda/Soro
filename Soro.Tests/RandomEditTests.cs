@@ -1071,7 +1071,7 @@ public class RandomEditTests
                         : "",
                     22 => $"pair {Name("j")} from {t.Name}\n{(rng.Next(2) == 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  gap 前 to 後 over {(rng.Next(2) == 0 ? "usual" : "2h")}\n  col 長さ = 後 - 前",
                     35 => Name("j") is var ran
-                        ? $"pair {ran} from {t.Name}\n{(rng.Next(2) == 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  run 始 to 終 gap {(rng.Next(3) == 0 ? "usual" : "1h")}\n  col 長さ = 終 - 始\n  col 間 = count({t.Name} during this)\n  col 末 = 終.{c2}\n\nvalue {Name("v")} = count({ran} where 長さ > 0s)"
+                        ? $"pair {ran} from {t.Name}\n{(rng.Next(2) == 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  run 始 to 終 gap {(rng.Next(3) == 0 ? "usual" : "1h")}\n  col 長さ = 終 - 始\n  col 間 = count({t.Name} during this)\n  col 末 = 終.{c2}\n  col 後 = count({t.Name} after this.終 same {c2})\n  col 後2 = first({t.Name} after this.終.{Day(t)} same {c}).{c2}\n\nvalue {Name("v")} = count({ran} where 長さ > 0s)"
                         : "",
                     23 => Name("l") is var line && Number(t) is var y
                         ? $"fit {line} from {t.Name}\n  y {y}\n  x {Number(t)}{rng.Next(4) switch { 0 => "\n  through origin", 1 => $"\n  where {c} is not empty", _ => "" }}\n\nvalue {Name("v")} = {line}.slope\nvalue {Name("v")} = {line}.n + {line}.skipped\n\nabout\n  {{{{ {line} }}}}\n\ntable {Name("t")} from {t.Name}\n  col 残り = {y} - {line}.at({Number(t)})"

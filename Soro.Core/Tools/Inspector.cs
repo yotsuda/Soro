@@ -1259,9 +1259,11 @@ public static partial class Inspector
         {
             // (By their endings, as many of each and why, and a file of each named: the first six of 66 were all of one
             // ending, and 45 logs among the rest were not seen to be unread. Soro-Lab r82.)
-            static string Why(FileInfo f) => f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text";
+            static string Why(FileInfo f) => f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "binary, no text";
             var endings = unread.GroupBy(f => (Ending: f.Extension.ToLowerInvariant(), Why: Why(f))).OrderByDescending(g => g.Count()).ToList();
-            sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", endings.Take(8).Select(g => g.Count() == 1 ? $"{Rel(g.First())} ({g.Key.Why})" : $"{(g.Key.Ending.Length > 0 ? g.Key.Ending : "no ending")} ×{g.Count():#,0} ({g.Key.Why}, as {Rel(g.First())})"))}{(endings.Count > 8 ? ", …" : "")}.");
+            sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", endings.Take(8).Select(g => g.Count() == 1 ? $"{Rel(g.First())} ({g.Key.Why})" : $"{(g.Key.Ending.Length > 0 ? g.Key.Ending : "no ending")} ×{g.Count():#,0} ({g.Key.Why}, as {Rel(g.First())})"))}{(endings.Count > 8 ? ", …" : "")}."
+                // (Said for the reader of the page too: the logs that were read may not be the ones that tell. Soro-Lab r117.)
+                + (unread.Any(f => f.Length > 0 && Workbook.Database(f) == null) ? " What is binary is written in a form of its program's own, which that program's tools read and Soro does not: where such files are the program's logs, say in the page that they were not read." : ""));
         }
         if (workbooks.Count > 0)
             sb.AppendLine($"Workbooks of Excel, in no table below ({workbooks.Count:#,0}): {string.Join(", ", workbooks.Take(6).Select(Rel))}{(workbooks.Count > 6 ? ", …" : "")}. Each sheet is a table of its own, `table NAME from \"{Rel(workbooks[0])}/SHEET\"`: {Asked(Rel(workbooks[0]))} says its sheets.");
