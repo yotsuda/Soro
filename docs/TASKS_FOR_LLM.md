@@ -248,7 +248,7 @@ table 全体 from designer, agent, auth, 実行
 | one name of an id, in a sentence of a page | `{{ first(アプリ名 where アプリ = "3901910").実行ファイル }}`: quoted, not typed beside the id |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each, then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"` (`write` 4): the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (not an `if` within an `if`) |
-| the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s`; about a row, by its place as `at` and an overview give it, `全体 around "Agent0.log:37245" within 30s` |
+| the rows about a moment | `全体 around first(失敗行) within 30s`: a row, by a formula, its name or its place (`"Agent0.log:37245"`), or a time (`2026-11-12 14:53:22`) |
 | the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗` (to a row of a pair, until it was over; until it began, `to last(稼働).開始`); so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
@@ -263,7 +263,7 @@ table 全体 from designer, agent, auth, 実行
 | the one value all of them have, "すべて同じ日" | `only(失敗.機器)`, `only(失敗.時刻.date)` (more than one: said, SR307): the quote is the claim |
 | the same in each group, "それぞれ 4 回" | a pivot by the groups and `only` of its column: `pivot 回数 from 失敗` · `rows 元` · `col 回 = count()`, then `{{ only(回数.回) }}` (a group of another count: said, SR307). Not the count of one group, `count(失敗 where 元 = first(失敗).元)` |
 | that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s by 元))` (before it, `before this within 1s`): by time, not by the row next to it (`prev(内容 by 元) has …`: a log writes some lines out of their order, and others between) |
-| the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | a subset of them, `subset 残り where 重さ >= "Warn" and not (BITS検査 or 拒否 or DL失敗)`, then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
+| the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | a subset of them, `subset 警告以上 where 重さ >= "Warn"`, `subset 残り where 警告以上 and not (BITS検査 or 拒否 or DL失敗)`, then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
 | how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |
 | of every row but the first, with the row before it | `all(更新先 after first(更新先), 元版 = prev(先版))` (not `where prev(先版) is not empty`, which reads as rows that left 先版 empty) |
 
@@ -306,7 +306,7 @@ table 全体 from designer, agent, auth, 実行
   which nothing happened; a pivot has, `rows 日 = 時刻.date every day` (a row of 0). An incident is read
   by the minute: `rows 区間 = floor(時刻, 5min) every 5min` (or `1min`, `15min`, `1h`), the source
   narrowed with `where` to the hours around it first. From when to when, at the head of a page:
-  `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`.
+  `{{ min(節.時刻).date }}から{{ max(節.時刻).date }}まで`.
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300 (or the tool's `width`).
 - **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
   table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
@@ -324,7 +324,7 @@ table 全体 from designer, agent, auth, 実行
 
 **Empty cells** (`write` 3.8): an order skips a row whose cell is empty (`ms >= 1000`, lines with no `ms`),
 but `!=`, `not has`, `not in` take it: `hr != "0x0"` of a column `match` fills on a few lines is nearly every line
-(`hr is not empty and hr != "0x0"`). Beside `or` and `and` the other side decides where it can.
+(`hr is not empty and hr != "0x0"`; told, SR313, until it says which). Beside `or` and `and` the other side decides where it can.
 `and` and `or` side by side: write the parentheses; without them, how it was read is said (SR237).
 
 ### 4. Marks, and the rows about them
@@ -381,8 +381,8 @@ pivot 稼働 from 全体
   so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). The inner part of a
   long claim may be a column of the pivot, `col 起動直後 = any(designer where …)`, and the claim
   `all(稼働, 起動直後)`. **Where more than one claim is of the starts, they have a name**, and no
-  claim can leave `runStart` out: `mark Designer起動 = 全体 where 元 in ("designer", "tray") and
-  runStart(時刻 gap usual by 元)` at the margin (those lines are starred), then `any(Designer起動 before
+  claim can leave `runStart` out: `subset Designer起動 where 元 in ("designer", "tray") and
+  runStart(時刻 gap usual by 元)` under 全体, then `any(Designer起動 before
   this.開始 within 窓)`, `count(Designer起動)`. `last(designer before
   復帰)` is no start: its last line before, whatever it is. `runStart` is told over the whole
   table (its own `where` and `by` apart), whatever else the condition around it says.
@@ -390,7 +390,7 @@ pivot 稼働 from 全体
   lines are its starts, and `runStart`, which cuts where it was quiet for long, counts a pause of one
   run as a start and a quick restart as none. A row for each, lasting
   until the next: `pair 起動 from designer` with `start 開始 = 内容 starts "Designer version:"` and `end
-  next`. "It is written each time Designer starts" is then `col 無免許 = count(designer where 内容 has "No
+  終了 = next`. "It is written each time Designer starts" is then `col 無免許 = count(designer where 内容 has "No
   license" during this)` under it and `check … all(起動, 無免許 > 0)`; the start a line is of,
   `first(起動 at this.時刻)`. Where no line says the start, `runStart`.
 - What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
@@ -448,8 +448,8 @@ pair ジョブ from 実行
   with its id, and a line as each ends): `by` that id (`col PID = match(内容, "PID (\d+)")`, `by PID`),
   a row for each process, and each end's own line is `終了.終了コード`. Without `by`, the first end closes
   the row and the others are "alone" (SR262 then names the column). Which of them is the program
-  itself is a condition of its start, `mark 本体 = プロセス where 開始.内容 has ".exe" and 開始.内容 not
-  has "--attach"`.
+  itself is a condition of its start, `subset 本体 where 開始.内容 has ".exe" and 開始.内容 not
+  has "--attach"` under the pair.
 - **The lines of one of them, by its key**: `by`, in a column of the pair (or wherever a row of it
   asks): `col アプリ = first(実行 where program is not empty by jobId).program`,
   `count(ジョブ where 終了 is empty and any(実行 where program has "hangprobe" by jobId))`.
@@ -500,9 +500,9 @@ pair ジョブ from 実行
   after that line: of its very time, the lines below it in its file (other files': SR289), so
   `before this within 1s` is just before; `after ROW.時刻`, after its time in every file.
 - **The start of the burst a line is in** (the first of the disconnections before a failure, not the
-  last): the rows of the kind as a mark, and the last start of a run among them before it, `mark 切断系
-  = 全体 where 切断 or 接続失敗`, `mark 騒ぎの始まり = last(切断系 where runStart(時刻 gap usual) before
-  最初の失敗)` (no window guessed; `runStart` over the mark's own rows).
+  last): the rows of the kind by a name, and the last start of a run among them before it, `subset 切断系
+  where 切断 or 接続失敗`, `mark 騒ぎの始まり = last(切断系 where runStart(時刻 gap usual) before
+  最初の失敗)` (no window guessed; `runStart` over the subset's own rows).
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a
   state or an event's name: the words of a message are of the language of the machine.
 - Then look at every source about each: `全体 around 終わらない.開始 before 10s after 3min`. **And the

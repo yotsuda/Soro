@@ -748,29 +748,42 @@ public sealed partial class Workbook
         // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.
         var files = DataFiles;
         _allFiles = files;
-        foreach (var m in BookMarks.Concat(Decl.Tables.SelectMany(d => d.Marks)))
+        foreach (var m in BookMarks) if (m.Row is { } named) SayNamedRow(named, "mark", m.At);
+        foreach (var v in Decl.Values) if (!v.OfMark && PicksARow(v.Formula.Root)) SayNamedRow(v.Name, "value", v.At);
+
+        // What picks one row of a table: `first(T where …)`, `T["key"]` (not a column of it, `first(T.col)`).
+        bool PicksARow(Expr e) => e switch
+        {
+            CallExpr { IsAggregate: true, IsWindow: false, Name: "first" or "last" or "largest" or "smallest" or "only", Arg: PathExpr { Segs: [NameSeg { Name: var of }] } } => _tables.ContainsKey(of),
+            PathExpr { Segs: [NameSeg { Name: var of }, IndexSeg] } => _tables.ContainsKey(of),
+            _ => false,
+        };
+
+        // A row by a name (`mark NAME = ROW`, `value NAME = ROW`): what is wrong with it, or may come to be.
+        void SayNamedRow(string name, string word, Statement at)
         {
             // (A named mark marks its row, or it is said why it marks nothing. DESIGN.md §11.115.)
-            if (m.Row is { } name && NamedMarkPlace(m) == null && _values.TryGetValue(name, out var slot) && ReadValue(slot) is var v && v is not ErrorValue)
-                if (v is EmptyValue) Say(new Diagnostic("SR254", Severity.Warning, $"'{name}' finds no row: the mark marks nothing", 0), m.At);
+            if (_values.TryGetValue(name, out var slot) && ReadValue(slot) is EmptyValue)
+                Say(new Diagnostic("SR254", Severity.Warning, $"'{name}' finds no row: {(word == "mark" ? "the mark marks nothing" : $"what is read of it (`{name}.at`) is empty, and no row is after it or before it")}", 0), at);
             // (A mark with the name of a column, `mark 終了 = last(…)` beside `ジョブ.終了`: each is read where it stands,
             // which the one who reads `after 終了` and `where 終了 is empty` on one page cannot see. Said once, with which
             // is read where. DESIGN.md §11.171.)
-            if (m.Row is { } alike && BookMarks.Contains(m) && Tables.Where(t => t.Shown.Any(c => c.Name == alike)).Select(t => t.Name).ToList() is { Count: > 0 } having)
-                Say(new Diagnostic("SR271", Severity.Info, $"the mark '{alike}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}. At the margin and in a page (`after {alike}`, `{{{{ {alike}.at }}}}`) `{alike}` is the mark, as meant, and there is nothing to change. Only within a condition of {(having.Count == 1 ? "that table's" : "those tables'")} rows (`count({having[0]} where … {alike} …)`, a column of it) is `{alike}` the column: a mark meant there needs another name", 0), m.At);
+            if (Tables.Where(t => t.Shown.Any(c => c.Name == name)).Select(t => t.Name).ToList() is { Count: > 0 } having)
+                Say(new Diagnostic("SR271", Severity.Info, $"the {word} '{name}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}. At the margin and in a page (`after {name}`, `{{{{ {name}.at }}}}`) `{name}` is the {word}, as meant, and there is nothing to change. Only within a condition of {(having.Count == 1 ? "that table's" : "those tables'")} rows (`count({having[0]} where … {name} …)`, a column of it) is `{name}` the column: a {word} meant there needs another name", 0), at);
             // (A time typed in what finds the row, `mark 開き直し = first(… and 開始 > 2026-11-13 00:00:00)`: the mark is of
             // that day's data, and does not follow when the log grows. A page's typed time is said (SR260); the mark
             // the page quotes was not. Soro-Lab r51, DESIGN.md §11.259.)
-            if (m.Row is { } found && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == found)?.Formula is { } finds
+            var formula = Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula;
+            if (formula is { } finds
                 && Lexer.Tokenize(finds.Text).Where(t => t.Kind is Tok.DateTime or Tok.Date).Select(t => t.Text).ToList() is { Count: > 0 } typed)
-                Say(new Diagnostic("SR279", Severity.Info, $"the mark '{found}' is found by a time typed ({string.Join(", ", typed.Select(t => $"`{t}`"))}): it does not follow the data. Say the row it stands for by what it is (`last(TABLE where …)`, `after` another mark), or, where the time is given from outside, name it: `value NAME = {typed[0]}`", 0), m.At);
+                Say(new Diagnostic("SR279", Severity.Info, $"the {word} '{name}' is found by a time typed ({string.Join(", ", typed.Select(t => $"`{t}`"))}): it does not follow the data. Say the row it stands for by what it is (`last(TABLE where …)`, `after` another mark), or, where the time is given from outside, name it: `value NAME = {typed[0]}`", 0), at);
             // (A place in a log written in turn, `mark 切断 = 全体["connection_log.txt:6150"]`: when it turns over, that file
             // is `connection_log.previous.txt`, and line 6150 of the new one is another row, which the mark names with
             // nothing said. Said while the row is there, with the line that names it by what it says and when it was
             // written. Soro-Lab r63, DESIGN.md §11.297.)
-            if (m.Row is { } turned && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == turned)?.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg { Keys: [TextLit { Value: var written }] }] }
+            if (formula?.Root is PathExpr { Segs: [NameSeg, IndexSeg { Keys: [TextLit { Value: var written }] }] }
                 && written.LastIndexOf(':') is > 0 and var cut && int.TryParse(written[(cut + 1)..], out _)
-                && _values.TryGetValue(turned, out var held) && ReadValue(held) is RowValue { Table: var of, Row: var row } && _tables.TryGetValue(of, out var rows)
+                && slot != null && ReadValue(slot) is RowValue { Table: var of, Row: var row } && _tables.TryGetValue(of, out var rows)
                 && files.Where(f => Names(written[..cut], f)).ToList() is [var file]
                 // (Turned: beside it a file a log is renamed to when it turns over, `stats_log.previous.txt`, `app.log.1`,
                 // of its own log first: `connection_log.txt` had not yet been, and would be. A file of a day,
@@ -789,18 +802,22 @@ public sealed partial class Workbook
                     instead = words.Length == 0 ? $"first({of} at {moment})" : $"first({of} where {said.Name} has {Lexer.Literal(words)} at {moment})";
                 }
                 Say(new Diagnostic("SR286", Severity.Warning, $"{FileName(file)} is in a folder of logs written in turn ({FileName(sibling)}): when it turns over, line {written[(cut + 1)..]} is another row, "
-                    + $"and the mark names that one with nothing said. Name the row by what it says and when it was written: mark {turned} = {instead}", 0), m.At);
+                    + $"and the {word} names that one with nothing said. Name the row by what it says and when it was written: {word} {name} = {instead}", 0), at);
             }
             // (The first row a condition holds for, found on the first row of the oldest file a log written in turn keeps,
             // `mark 制限最初 = first(全体 where 制限)` at stats_log.previous.txt:3: the rows before it were turned over and are
             // gone, and it is the first row left, not when it began. A session saw it by chance, from `.at`, and would
             // have written "it began at 10:50". Said, as an information. Soro-Lab r62 (T5), r65; DESIGN.md §11.299.)
-            if (m.Row is { } begun && BookMarks.Contains(m) && Decl.Values.FirstOrDefault(v => v.Name == begun)?.Formula.Root is CallExpr { Name: "first" }
-                && _values.TryGetValue(begun, out var at) && ReadValue(at) is RowValue { Table: var whose, Row: var which } && _tables.TryGetValue(whose, out var markedIn)
+            if (formula?.Root is CallExpr { Name: "first" }
+                && slot != null && ReadValue(slot) is RowValue { Table: var whose, Row: var which } && _tables.TryGetValue(whose, out var markedIn)
                 && Under(markedIn, which) is ({ } read, >= 0 and var under, _) && Place(read, under) is { File.Length: > 0, Index: 0 } first
                 && OldestKept(first.File, files) is { } series)
-                Say(new Diagnostic("SR288", Severity.Info, $"'{begun}' is the first row of {FileName(first.File)}, the oldest file kept of the log {series}, which is written in turn: "
-                    + $"what was written before it was turned over and is gone. It is the first row left, not when it began; a page says so: \"the log kept begins at {{{{ {begun}.at }}}}\"", 0), m.At);
+                Say(new Diagnostic("SR288", Severity.Info, $"'{name}' is the first row of {FileName(first.File)}, the oldest file kept of the log {series}, which is written in turn: "
+                    + $"what was written before it was turned over and is gone. It is the first row left, not when it began; a page says so: \"the log kept begins at {{{{ {name}.at }}}}\"", 0), at);
+        }
+
+        foreach (var m in BookMarks.Concat(Decl.Tables.SelectMany(d => d.Marks)))
+        {
             foreach (var place in m.Named)
             {
                 int colon = place.LastIndexOf(':');

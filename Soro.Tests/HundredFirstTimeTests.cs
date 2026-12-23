@@ -109,7 +109,8 @@ public class HundredFirstTimeTests
         string said = new Workbook("table logs from \"*.log\"\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss} {発信}: {内容}\"\n", dir).Query("logs overview");
         string nobody = said[said.IndexOf("Nobody wrote (7 times", StringComparison.Ordinal)..];
         var lines = nobody.Split('\n');
-        Assert.StartsWith("  11h 59min, 6 times, each as long to a hundredth (a rhythm, more likely than a stop): the first, from 2026-12-01 06:00:39", lines[1]);
-        Assert.StartsWith("  4h 59min, from", lines[2]);
+        // (What is no rhythm first: DESIGN.md §11.396.)
+        Assert.StartsWith("  4h 59min, from", lines[1]);
+        Assert.StartsWith("  11h 59min, 6 times, each as long to a hundredth (a rhythm, more likely than a stop): the first from 2026-12-01 06:00:39", lines[2]);
     }
 }

@@ -137,9 +137,11 @@ public class TwentyFourthTimeTests
         Assert.Equal("INFO", pivot.Format(pivot.GetCell(levels, starred, levels.Find("重さ")!)));
         Assert.Equal(["多い"], pivot.MarkNames(levels, starred));
         Assert.Equal(["mark 多い = first(重さ別 where n > 1)"], pivot.MarksNaming(levels, starred).Select(m => m.At.Text.Trim()));
-        // A `value` holds what is no row.
-        Assert.Contains("value '多い' is a row of '重さ別', and a row is given its name by `mark`: mark 多い = first(重さ別 where n > 1)",
-            Assert.Single(Calc(byLevel + "value 多い = first(重さ別 where n > 1)\n").Diagnostics, d => d.Code == "SR281").Message);
+        // A `value` names the row and stars nothing. (It was refused one, §11.276, until r104: §11.396.)
+        var plain = Calc(byLevel + "value 多い = first(重さ別 where n > 1)\n");
+        Assert.DoesNotContain(plain.Diagnostics, d => d.Code is "SR254" or "SR281");
+        Assert.Contains("=> \"INFO\"", Asked(plain, "多い.重さ"));
+        Assert.False(plain.HasMarks(plain.FindTable("重さ別")!));
         // The words of `spans` in quotes of their own, as a format of .NET writes them.
         var spans = Calc("spans \"d'日'h'時間'm'分's'秒'\"\nvalue 長 = 5min + 24s\n");
         Assert.True(spans.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", spans.Diagnostics.Select(d => d.Message)));

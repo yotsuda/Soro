@@ -357,7 +357,10 @@ public sealed partial class Workbook
                     // (As long as one another, to a hundredth, three or more are a rhythm, and one line: the three longest
                     // were 12h, 12h and 12h of a program that wakes twice a day, and what was no rhythm stood under them
                     // unsaid. Soro-Lab r101, DESIGN.md §11.393.)
+                    // (And after those that are none: what the log does twice a day stood first, and the one stop, under it,
+                    // was read past. Soro-Lab r104, DESIGN.md §11.396.)
                     var longest = together.OrderByDescending(q => q.Gap).ToList();
+                    var rhythms = new List<string>();
                     for (int n = 0, line = 0; n < longest.Count && line < 3; line++)
                     {
                         var q = longest[n];
@@ -366,8 +369,10 @@ public sealed partial class Workbook
                         bool regular = alike >= 3;
                         if (regular) q = longest.Skip(n).Take(alike).MinBy(o => times[o.From]);
                         n += regular ? alike : 1;
-                        sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}{(regular ? $", {alike:#,0} times, each as long to a hundredth (a rhythm, more likely than a stop): the first" : "")}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
+                        if (regular) rhythms.Add($"  {SpanSaid(new TimeSpan(q.Gap))}, {alike:#,0} times, each as long to a hundredth (a rhythm, more likely than a stop): the first from {At(times[q.From])} at {Place(rows[q.From])}");
+                        else sb.AppendLine($"  {SpanSaid(new TimeSpan(q.Gap))}, from {At(times[q.From])} at {Place(rows[q.From])} to {At(times[q.To])} at {Place(rows[q.To])} ({q.Writers:#,0} {(q.Writers == 1 ? "writer" : "writers")} silent)");
                     }
+                    foreach (var one in rhythms) sb.AppendLine(one);
                 }
                 if (alone.Count > 0)
                 {
@@ -525,6 +530,7 @@ public sealed partial class Workbook
             {
             sb.AppendLine($"## The commonest kinds of row (by the shape of the first line of {message.Name})");
             sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}型 = shape(firstLine({message.Name})) top 15"));
+            if (OfOneThing(t, rows, message) is { } things) sb.AppendLine(things);
             // (Those at Warn and above apart, as of the events of Windows: the fifteen commonest were all what one writer
             // says at Info. Both, for a level is what the writer chose. Soro-Lab r103, DESIGN.md §11.395.)
             if (level != null && rows.Any(r => GetCell(t, r, level) is TextValue { S: var grave } && LevelRank(grave) >= LevelRank("Warn")))

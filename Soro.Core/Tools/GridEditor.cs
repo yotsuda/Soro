@@ -864,26 +864,35 @@ public static partial class GridEditor
         if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
             return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark where CONDITION` under the table).");
         // A row a named mark marks (`mark 失敗 = 全体["Robot.log:120"]`): its bookmark taken away, the line goes, the name
-        // with it; and a `mark at` that names it too is taken out. Not while the book reads the name (a formula, a
-        // text's `{{ 失敗.at }}`): a row with a name is a mark, and it stays one while it is read. (The name stayed as
-        // a `value`, for what quoted it: a row by a name written the other way. DESIGN.md §11.276.)
+        // with it; and a `mark at` that names it too is taken out. Where the book reads the name (a formula, a text's
+        // `{{ 失敗.at }}`), the name stays and the star goes: the line is a `value`, which names a row and stars none.
+        // DESIGN.md §11.396.
         if (!name.StartsWith('"') && wb.NamedMarksAt(name) is { Count: > 0 } byName)
         {
             if (byName.Select(m => Elsewhere(wb, m.At, $"The mark '{m.Row}'")).FirstOrDefault(e => e != null) is { } theirs) return GridChange.Refuse(theirs);
+            var read = new List<Syntax.MarkDecl>();
             foreach (var m in byName)
             {
                 // (Where the book says the name: as a renaming would find it.)
                 var said = RenamedMark(wb, bookPath, bookText, m, m.Row + "_");
                 int own = wb.LineOf(m.At) - 1;
                 if (!said.Ok) return GridChange.Refuse($"'{m.Row}' is the name of this row, and of a column too: take the bookmark away in the book (line {own + 1}).");
-                if (said.Edits.Where(e => e.Line != own).Select(e => e.Line).Order().ToList() is { Count: > 0 } read)
-                    return GridChange.Refuse($"The book reads '{m.Row}' ({(read.Count == 1 ? "1 place" : $"{read.Count} places")}, the first at line {read[0] + 1}): a row with a name is a mark, and stays one while it is read. Take the name out of what reads it first.");
+                if (said.Edits.Any(e => e.Line != own)) read.Add(m);
             }
             var lines = bookText.Replace("\r\n", "\n").Split('\n');
             var (edits, cuts) = TakeOut(wb, bookPath, lines, [named], name) ?? (new List<LineEdit>(), new List<LineCut>());
-            foreach (var m in byName) cuts.Add(new LineCut(bookPath, wb.LineOf(m.At) - 1, wb.LineOf(m.At) - 1));
-            string names = string.Join(", ", byName.Select(m => $"'{m.Row}'"));
-            return new GridChange(true, $"The bookmark is taken away, and its name with it ({names}).", edits) { Cuts = cuts };
+            foreach (var m in byName)
+            {
+                int own = wb.LineOf(m.At) - 1;
+                if (!read.Contains(m)) { cuts.Add(new LineCut(bookPath, own, own)); continue; }
+                int word = lines[own].IndexOf("mark", StringComparison.Ordinal);
+                edits.Add(new LineEdit(bookPath, own, word, word + "mark".Length, "value"));
+            }
+            static string Names(IEnumerable<Syntax.MarkDecl> of) => string.Join(", ", of.Select(m => $"'{m.Row}'"));
+            var gone = byName.Except(read).ToList();
+            return new GridChange(true, "The bookmark is taken away"
+                + (gone.Count > 0 ? $", and its name with it ({Names(gone)})" : "")
+                + (read.Count > 0 ? $"; {Names(read)}, which the book reads, still names the row (`value`)" : "") + ".", edits) { Cuts = cuts };
         }
         return Named(wb, bookPath, bookText, name.StartsWith('"') ? named : null, [named], name);
     }

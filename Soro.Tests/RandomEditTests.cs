@@ -1034,7 +1034,9 @@ public class RandomEditTests
                     2 => $"table {Name("t")} from {t.Name}\n  where {c} is not empty\n  sort {c2} desc\n  top {2 + rng.Next(6)}",
                     3 => $"table {Name("t")} from {t.Name}\n  join {u.Name} on {c} = {d}",
                     4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
-                    5 => $"check count({t.Name}.{c}) >= {rng.Next(4)}",
+                    // (Or a `!=` of what a pattern reads, empty in most rows, and a subset's condition as a part: §11.396.)
+                    5 => rng.Next(2) == 0 ? $"check count({t.Name}.{c}) >= {rng.Next(4)}"
+                        : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")" : "",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
                     7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
                     8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
@@ -1075,7 +1077,7 @@ public class RandomEditTests
                     29 => $"table {Name("t")} from {t.Name}\n  full join {u.Name} on {c} = {d}",
                     32 => $"mask secrets\n\npivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
                     33 => Name("m") is var named
-                        ? $"mark {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = {named}.{c2}"
+                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = {named}.{c2}"
                         : "",
                     // (The slots none is in, a row each.)
                     28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",

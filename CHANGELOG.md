@@ -14,13 +14,22 @@ guide: the rows a time is in (`at`, `during`, `before`, `after`, one half-open i
 that took rows times rows made fast.
 
 **A book is written one way.** Many things of a book are written otherwise than in 0.3.0, and the earlier way is
-refused with the one to write in its place: the row that asks an aggregate is `this`, a row by a name is a `mark`, a mark
+refused with the one to write in its place: the row that asks an aggregate is `this`, a mark
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
 takes the zone written after it, a text with a quote in it stands between backquotes, a column of one source of several
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A `!=`, `not in` or `not has` that takes mostly empty cells is told** (SR313, DESIGN §11.396): `count(logs where
+  結果 != 0x0)`, 結果 read by a `find`, counts the rows that write no 結果 too. What it means is as it was; the finding says how
+  many, before the answer to a question too, with the two ways that say which: `結果 is not empty and 結果 != 0x0`, `(結果 is
+  empty or 結果 != 0x0)`.
+- `[books]` **`value NAME = ROW` names a row and stars nothing**, `mark NAME = ROW` names it and stars it, as `subset` and
+  `mark where` do for the rows of a condition (DESIGN §11.396). A value that finds no row is told (SR254).
+- `[books]` A part of a condition that is a subset's own is told by its name (SR283): `警告以上 and not (…)`.
+- `[mcp]` `[cli]` An overview has the silences that are no rhythm first, and says where an id joins rows of one thing,
+  `Request(<hex>): …`, with the `find` and the pivot that give a row for each (DESIGN §11.396).
 - `[books]` **A `find` reads a level and a time as a `format` does** (DESIGN §11.395). **Answers change**: `find 内容
   "!{重さ:level}! ({コード:hex})"` kept `ERROR` and `WARNING` as they are written, and `重さ >= "Warn"` was of no row with
   nothing said; they are Error and Warn now, and `{日:datetime MM/dd/yyyy}` of a `find` is a time.
@@ -798,12 +807,10 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   (none of them), and so after `starts`, `ends`, `has word` and `line has`. A list alone, `has ("a", "b")`, was any of
   them after `has` and all of them after `line has`, and one who meant both of two got the rows of either: it is
   refused, with the two ways to write it. (SR263, which told of it, is gone.)
-- `[books]` **A row by a name is a `mark`, whatever table it is of**: a row of a pivot too, `mark 復帰 = first(稼働
-  where …)`, starred in the pivot's own tab with its name, as a row written in the book is. It was a `value`, since
-  nothing could be starred for it, and one word for a row by a name was two. **A `value` that holds a row is refused
-  (SR281), with the `mark` to write**; so is a `mark` of what is no row. A named bookmark taken away in the preview
-  takes its line out of the book (it left the name behind as a `value`), and is not taken away while the book reads
-  the name.
+- `[books]` **A `mark` names a row of whatever table and stars it**: a row of a pivot too, `mark 復帰 = first(稼働
+  where …)`, starred in the pivot's own tab with its name, as a row written in the book is. A `mark` of what is no row
+  is refused (SR281). A named bookmark taken away in the preview takes its line out of the book, and becomes a `value`
+  where the book reads the name.
 - `[books]` A column that adds up one that asks `after` or `before` of a table with no times said "depends on itself"
   when the book was opened, and what the other column says while it was typed (what a whole column came to was kept
   from while a column of times was being looked for).

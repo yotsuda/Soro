@@ -75,13 +75,15 @@ public class SixtiethTimeTests
         // (A hidden column is read by its name all the same, and shown where it is asked for.)
         Assert.Contains("| 時刻 | 過多か |", wb.Embed("{{ 過多 show 時刻, 過多か }}"));
         Assert.Equal("3", wb.Embed("{{ count(過多 where 過多か) }}").Trim());
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283" && d.Message.Contains("has a column that is"));
+        // (And 過多 says what 過多か says and more: by that name there. DESIGN.md §11.396.)
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR283" && d.Message.Contains("is written out as a part of a condition (line 8), and '過多か' (line 6)"));
         // (A subset since §11.349: its column is the condition, and its rows are said by its name.)
         Assert.Contains("`app where 内容 has \"response 429\" and 重さ = \"Warn\"` is written out (line 2), and 'app' has a column that is that very condition, '過多' (line 8)", said.Message);
         Assert.Contains("or the rows themselves, `count(過多)`, `first(過多)`, in a page `{{ 過多 show A, B }}`", said.Message);
         // Listed by the mark's name: nothing to tell.
         var named = Calc(Log(), "page 所見\n  {{ 過多 show 時刻, 内容 }}\n" + App + "  subset 過多 where 内容 has \"response 429\" and 重さ = \"Warn\"\n");
-        Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
+        Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283" && d.Message.Contains("has a column that is"));
     }
 
     // Twenty of thirty-two days were listed, the largest, and the day after one was thirteen days later: that the days

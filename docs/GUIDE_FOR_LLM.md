@@ -86,24 +86,24 @@ At the left edge:
 
 | line | meaning |
 |---|---|
-| `book "TITLE"` | the title (may be left out); `note "TEXT"` under it: what it is for |
-| `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
+| `book "TITLE"` | the title, if any; `note "TEXT"` under it: what it is for |
+| `value NAME = EXPRESSION` | one value: a rate, a budget; or a row, `first(TABLE where …)`: 3.6 |
 | `table NAME from FILE.csv` | reads a file: 3.1 |
 | `table NAME from FILE.log` with `format "…"` | reads a log written as text: 3.2 |
-| `table NAME` | a small table written in the book, with rows `- a, b` under it |
+| `table NAME` | a small table in the book, rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns; with `where`, `sort`, `top`, `join`: 3.4 |
 | `table NAME from A, B` | sources of different shapes, one under another: 3.3 |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `pair NAME from TABLE` | what the rows of a log begin and end, a row for each beginning: 3.9 |
-| `compare NAME from TABLE with TABLE on COLUMN` | two tables that should agree, row against row, and a check that they do: 3.10 |
-| `fit NAME from TABLE` | the straight line nearest the rows (least squares), `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1 |
+| `compare NAME from TABLE with TABLE on COLUMN` | two tables that should agree, and a check that they do: 3.10 |
+| `fit NAME from TABLE` | the straight line nearest the rows, `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
 | `about`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check NAME EXPRESSION`: by a name, which it is shown by and a page says, `{{ check NAME }}`. `"LABEL"` after the name (or alone) is shown in its place, for words a name cannot be (no day, count or length read off the data: SR290) |
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
-| `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
+| `mask secrets` | what looks like a secret is not shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
 | `use "common/acme.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
 | `zone +09:00` | the zone the times are told in: those written without one are of it, those written with another are moved to it: 3.3 |
@@ -490,7 +490,7 @@ number, a time or a length copied from a table.
 |---|---|---|
 | `mark where CONDITION` | under a table | the rows it holds for (`mark where 内容 has "timeout"`) |
 | `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
-| `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on: a row of a file, of a pair, of a pivot (`mark 復帰 = first(稼働 where …)`, then `復帰.開始`), starred where it stands. A `value` holds no row (SR281) |
+| `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on: a row of a file, of a pair, of a pivot (`mark 復帰 = first(稼働 where …)`, then `復帰.開始`), starred where it stands. A row named only to find another by is `value NAME = ROW`: the same name, no star |
 | `mark at "設計"` | under a table | a row of no file, by its key |
 
 The rows a condition keeps, by a name, are a `subset` under the table (`subset 切断 where 内容 has "terminated"`),
@@ -503,7 +503,7 @@ A condition is said with `where`, as every condition of a table is: `mark where 
   first(全体 where 内容 has "ListenerPort timed out")`. The name is a value that is that row
   (`{{ 最後の心拍.時刻 }}` at `{{ 最後の心拍.at }}` in a page), and the row is marked: the page and
   the ★ are of one row. A row of a pivot by its keys too, read for several of its columns: `mark 嵐 =
-  日別[切断.時刻.date, "inventory"]`, then `嵐.件数`, `嵐.最初` (one written out again is told, SR287). One that finds no row is said (SR254); what is no row is a `value` (SR281).
+  日別[切断.時刻.date, "inventory"]`, then `嵐.件数`, `嵐.最初` (one written out again is told, SR287). One that finds no row is said (SR254).
 - **By a place**: a file of a name the book reads in more than one folder by as much of its path
   as tells it (`mark at internal/Agent.log:120`; a name that is more than one file is told, SR235).
   A place with a blank in its path is in quotes: `mark at "OneDrive - Acme/Agent.log:120"`. A
@@ -529,6 +529,7 @@ A condition is said with `where`, as every condition of a table is: `mark where 
 
 | ask | gives |
 |---|---|
+| `TABLE around first(OTHER where CONDITION) within 30s` | the rows about one row: any row, `last(…)`, a name, a time, `"FILE:LINE"` |
 | `TABLE marked` | the marked rows |
 | `TABLE marked 5` | each with 5 rows before and after |
 | `TABLE marked within 30s` | each with the rows 30 seconds before and after, by the table's time (of every source of a table of several) |
@@ -587,7 +588,7 @@ Of a few marks or moments, the rows of each come under it.
 - An empty cell gives an empty one; the text `""` is one too (`is empty`, never `= ""`).
 - A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00`.
 - **Empty cells**: `where` and `mark` skip a row an order (`ms >= 1000`) says nothing of; `!=`, `not has`,
-  `not in` take it (`A is not empty and A != "x"`). Beside `or`, `and` the other side decides where it can. `max`, `min`, `median` and `percentile` pick among the cells that
+  `not in` take it (SR313: `A is not empty and A != "x"`, or `(A is empty or A != "x")`). Beside `or`, `and` the other side decides where it can. `max`, `min`, `median` and `percentile` pick among the cells that
   hold a value; `sum`, `avg` and a `check` still say an empty cell.
 
 ### 3.9 `pair`

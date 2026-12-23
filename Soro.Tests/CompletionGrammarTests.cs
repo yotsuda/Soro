@@ -113,7 +113,7 @@ public class CompletionGrammarTests
         Assert.Contains("price", labels);                  // a column of items, the rows gone over
         Assert.DoesNotContain("label", labels);            // a column of kinds is `this.label`
         Assert.Contains("this", labels);
-        Assert.Contains("price", await CompletionAuditTests.Offered("mark m = items where "));
+        Assert.Contains("price", await CompletionAuditTests.Offered("mark m = first(items where "));
     }
 
     [Fact]

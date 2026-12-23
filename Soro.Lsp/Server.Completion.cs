@@ -577,10 +577,7 @@ public sealed partial class Server
 
         // What is a formula, as another line writes one: at the margin `mark NAME = ` (as `value NAME =`); under a table a
         // condition, `mark where `, `exclude `, a pair's `start NAME = ` and `end NAME = ` (as `where`).
-        // (`mark NAME = TABLE where …`: the rows a condition keeps, the condition as an aggregate of that table says it.)
-        if (System.Text.RegularExpressions.Regex.Match(before, @"^mark\s+([\p{L}_][\p{L}\p{N}_]*)\s*=\s*([\p{L}_][\p{L}\p{N}_]*)\s+where\s(.*)$") is { Success: true } markRows && book?.FindTable(markRows.Groups[2].Value) != null)
-            before = $"value {markRows.Groups[1].Value} = count({markRows.Groups[2].Value} where {markRows.Groups[3].Value}";
-        else if (System.Text.RegularExpressions.Regex.Match(before, @"^mark\s+([\p{L}_][\p{L}\p{N}_]*)\s*=(.*)$") is { Success: true } markNamed)
+        if (System.Text.RegularExpressions.Regex.Match(before, @"^mark\s+([\p{L}_][\p{L}\p{N}_]*)\s*=(.*)$") is { Success: true } markNamed)
             before = "value " + markNamed.Groups[1].Value + " =" + markNamed.Groups[2].Value;
         else if (before.Length > 0 && char.IsWhiteSpace(before[0])
             && System.Text.RegularExpressions.Regex.Match(before.TrimStart(), @"^(?:mark\s+where|exclude|(?:start|end)\s+[\p{L}_][\p{L}\p{N}_]*\s*=)\s(.*)$") is { Success: true } condition)

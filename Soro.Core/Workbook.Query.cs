@@ -113,6 +113,8 @@ public sealed partial class Workbook
             } is { } said ? $"{said}\n{answer}" : answer;
         }
         if (AcrossFiles(text) is { } across) answer = $"({across})\n{answer}";
+        // (Rows with nothing to compare, taken by a `!=`: before the answer they make up. SR313, DESIGN.md §11.396.)
+        foreach (var taken in EmptiesTakenBy(text)) answer = $"({taken})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
@@ -2340,15 +2342,7 @@ public sealed partial class Workbook
                     // (As it is written, from where it begins to the bracket that closes it or the comma after it (`all(T
                     // where C, CONDITION)`), and no further than a time, `by` or `sort`: what is read of a condition is
                     // not always where it was written, `has all (…)` being two conditions of one place.)
-                    int depth = 0, to = where.Start;
-                    for (char inText = '\0'; to < text.Length; to++)
-                    {
-                        char ch = text[to];
-                        if (Lexer.Step(ref inText, ch)) continue;
-                        else if (ch is '(' or '[') depth++;
-                        else if (ch is ')' or ']' && --depth < 0 || ch == ',' && depth == 0) break;
-                    }
-                    if (ConditionWritten(text[where.Start..to]) is { } said) found.Add((of, said));
+                    if (ConditionWritten(ConditionIn(text, where.Start)) is { } said) found.Add((of, said));
                     break;
             }
         }
@@ -2438,6 +2432,7 @@ public sealed partial class Workbook
                         foreach (var rows in RowsAskedFor(quote.Groups[1].Value)) Add(rows, text.At, 1 + i, null);
                 }
             }
+        SayPartsNamed(written.SelectMany(w => w.Value.Select(p => (w.Key.Table, w.Key.Where, p.At, p.Inner))));
         // A copy written of the rows of a table made of another's (a pair, a table a condition keeps) and one of the
         // other's rows are one condition: the same columns, the same rows of the source. Told as one, of the table the
         // rows are of, where no column names it yet (one that does is said to each place by its name, below).
@@ -2522,6 +2517,48 @@ public sealed partial class Workbook
                         : char.ToUpperInvariant(name[0]) + name[1..]), 0);
             }
             lock (_said) _said.Add((first.At, first.Inner, said));
+        }
+    }
+
+    // A condition that is what a subset of the table says and more: `subset 残り where 重さ >= "Warn" and not (A or B)`
+    // beside `subset 警告以上 where 重さ >= "Warn"`. The part is a copy of the subset's condition as a whole one is: were
+    // the subset changed, what is left of it would be left of something else, and `count(残り) = 0` hold all the same.
+    // Said once for each subset, wherever its condition is a part, with the lines. Soro-Lab r104, DESIGN.md §11.396. SR283.
+    void SayPartsNamed(IEnumerable<(string Table, string Where, Statement At, int Inner)> written)
+    {
+        // (What stands between the `and`s at the top; one part where an `or` stands beside them.)
+        static List<string> Parts(string condition)
+        {
+            condition = Regex.Replace(condition, @"\s+", " ").Trim();
+            if (TopLevel(condition + " ", " or ") >= 0) return [condition];
+            var parts = new List<string>();
+            int from = 0;
+            for (int at; (at = TopLevel(condition, " and ", from)) >= 0; from = at + " and ".Length) parts.Add(condition[from..at].Trim());
+            parts.Add(condition[from..].Trim());
+            return parts;
+        }
+        var places = written.ToLookup(w => w.Table);
+        int told = 0;
+        foreach (var d in Decl.Tables)
+        {
+            var subsets = d.Cols.Where(c => c.Subset && c.Formula != null).Select(c => (Column: c, Parts: Parts(c.Formula!.Text)))
+                // (Not of one that is another's name: its rows are said by either.)
+                .Where(s => s.Parts is not [var alone] || !Lexer.IsName(alone)).ToList();
+            if (subsets.Count == 0) continue;
+            var conditions = subsets.Select(s => (s.Column.At, Inner: 0, s.Parts)).Concat(places[d.Name].Select(p => (p.At, p.Inner, Parts: Parts(p.Where)))).ToList();
+            // (Of a condition two of them are parts of, the one that says more of it. One that is a subset's, whole, is told
+            // above, by that name.)
+            foreach (var by in conditions.Where(c => !subsets.Any(s => !ReferenceEquals(s.Column.At, c.At) && s.Parts.Count == c.Parts.Count && s.Parts.All(c.Parts.Contains))).Select(c => (c.At, c.Inner, Of: subsets.Where(s => !ReferenceEquals(s.Column.At, c.At) && s.Parts.Count < c.Parts.Count && s.Parts.All(c.Parts.Contains)).OrderByDescending(s => s.Parts.Count).Select(s => s.Column).FirstOrDefault()))
+                .Where(c => c.Of != null).GroupBy(c => c.Of!))
+            {
+                if (told++ >= 6) return;
+                var lines = by.Select(c => LineOf(c.At) + c.Inner).Distinct().Order().ToList();
+                var first = by.MinBy(c => LineOf(c.At) + c.Inner);
+                string condition = Regex.Replace(by.Key.Formula!.Text, @"\s+", " ").Trim();
+                var said = new Diagnostic("SR283", Severity.Info, $"`{condition}` is written out as a part of a condition ({(lines.Count == 1 ? "line" : "lines")} {string.Join(", ", lines.Take(MostLinesSaid))}{(lines.Count > MostLinesSaid ? $" and {lines.Count - MostLinesSaid} more" : "")}), "
+                    + $"and '{by.Key.Name}' (line {LineOf(by.Key.At)}) is a subset of '{d.Name}' by that very condition: say it by that name there, `{by.Key.Name} and …`; were one changed alone, the two would be of different rows", 0);
+                lock (_said) _said.Add((first.At, first.Inner, said));
+            }
         }
     }
 
@@ -2613,8 +2650,8 @@ public sealed partial class Workbook
         foreach (var v in Decl.Values)
         {
             formulas++;
-            // (A mark that is that very row is its name: `mark 嵐 = 大量行の日[…]`, `mark 最初の失敗 = first(失敗)`.)
-            if (v.OfMark && v.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg] } or CallExpr { Name: "first" or "last" or "largest" or "smallest" or "only" })
+            // (A mark or a value that is that very row is its name: `mark 嵐 = 大量行の日[…]`, `mark 最初の失敗 = first(失敗)`.)
+            if (v.Formula.Root is PathExpr { Segs: [NameSeg, IndexSeg] } or CallExpr { Name: "first" or "last" or "largest" or "smallest" or "only" })
             {
                 bool whole = true;
                 Walk(v.Formula.Root, v.Formula, row => { if (whole) named.TryAdd(row, v.Name); else Add(row, v.At, 0); whole = false; });
@@ -2657,7 +2694,7 @@ public sealed partial class Workbook
             string times = places.Count == 1 ? "once more" : $"{places.Count} times";
             var said = new Diagnostic("SR287", Severity.Info, $"`{row}` is written out {times} ({where}): a copy changed alone {(keyed ? "reads" : "picks")} another row. "
                 + (named.TryGetValue(row, out var name) ? $"'{name}' is that row: say it by that name, `{name}.COLUMN`{(keyed ? "" : $", `after {name}`")}"
-                    : $"Name the row once, `mark NAME = {row}` at the margin, and say `NAME.COLUMN`{(keyed ? "" : ", `after NAME`")} (a row of '{table}' by a name is starred where it stands)"), 0);
+                    : $"Name the row once, `mark NAME = {row}` at the margin, and say `NAME.COLUMN`{(keyed ? "" : ", `after NAME`")} (the row of '{table}' is starred where it stands; `value NAME = …` names it and stars nothing)"), 0);
             lock (_said) _said.Add((first.At, first.Inner, said));
         }
     }

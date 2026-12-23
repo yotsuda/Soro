@@ -356,13 +356,16 @@ public class SourcesTests
         var ab = new Workbook(after, dir);
         Assert.Empty(ab.Diagnostics);
         Assert.Equal([1, 2], ab.MarkedRows(ab.FindTable("全体")!));
-        // Not while the book reads the name: a row with a name is a mark.
+        // Where the book reads the name, the star goes and the name stays: the line is a `value` (DESIGN.md §11.396).
         var read = GridEditor.Mark(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0);
-        Assert.False(read.Ok);
-        Assert.Contains("The book reads '始まり' (2 places, the first at line", read.Message);
-        // (And a `value` holds no row: the name of a row is a mark's.)
-        var asValue = new Workbook(named.Replace("mark 始まり =", "value 始まり ="), dir);
-        Assert.Contains(asValue.Diagnostics, d => d.Code == "SR281" && d.Message.Contains("a row is given its name by `mark`: mark 始まり = 全体[\"web.log:1\"]"));
+        Assert.True(read.Ok);
+        Assert.Contains("taken away; '始まり', which the book reads, still names the row (`value`)", read.Message);
+        string kept = Applied(quoting, read);
+        Assert.Contains("\nvalue 始まり = 全体[\"web.log:1\"]\n", kept);
+        var asValue = new Workbook(kept, dir);
+        Assert.Empty(asValue.Diagnostics.Where(d => d.Severity == Severity.Error));
+        Assert.DoesNotContain(0, asValue.MarkedRows(asValue.FindTable("全体")!));
+        Assert.Equal(qb.Embed("{{ 始まり.at }}"), asValue.Embed("{{ 始まり.at }}"));
     }
 
     [Fact]
