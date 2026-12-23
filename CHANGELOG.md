@@ -25,6 +25,11 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   scenario, a folder; a column after a point behind a row (`first(失敗).時刻`, `最初の失敗.時刻`, `this.元`, `商品.定価`) and
   within the brackets of what counts its rows; what a pivot, a pair and a question name. A column of a file no line
   writes leads to its table's line. Words of a page's text lead nowhere.
+- `[vscode]` A column renamed (F2, the preview) is renamed wherever the book means it: in the brackets of a count
+  (`sum(items.price where price > 0)`), after a point behind a row, in the quotes of a page, in `filename` and `find`;
+  and not where another table's column has the name. F2 renames a column of a CSV file with no `col` line, and what a
+  pivot's `rows` and a pair's `start` and `end` name. A name two tables are matched by (`by 月`), and one a database or a
+  sheet gives, is refused with the reason. A column a page quotes is not deleted from under it.
 - `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) by 元 of last(失敗))`, says beside it
   that those rows are of several 元, and the formula that is of each (DESIGN §11.400).
 - `[mcp]` `[cli]` A question of groups that shows `prev(…)` or `next(…)` is refused with the question of the rows, without its

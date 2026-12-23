@@ -354,6 +354,123 @@ public class GridEditorTests
         Assert.Contains("  col sum = qty * price\n  total sum\n", AppliedAll(Shaped, calculated.Edits).Replace("\r\n", "\n"));
     }
 
+    // A name in the brackets of a count, after a point behind a row, in the quotes of a page, and of a pivot that adds up a
+    // column into one of the same name: each the column it is, and no other of that name (DESIGN.md §11.402).
+    [Fact]
+    public void A_column_renamed_is_renamed_in_every_place_that_is_it_and_in_no_other()
+    {
+        const string book = """
+            page 所見
+              計は {{ sum(items.price where price > 0) }}、{{ items where price > 0 show id, price }}、最初は {{ first(items).price }}。price は語。
+
+            table items from items.csv
+              key id
+
+            table 別
+              key 名
+              col price : int
+              - x, 5
+
+            pivot 組 from items
+              rows id
+              col price = sum(price)
+              col 倍 = price * 2
+
+            value 計 = sum(items.price where price > 0)
+            value 別計 = sum(別.price where price > 0)
+            """;
+        var (wb, csv, path) = OpenTyped(book);
+        var change = GridEditor.Rename(wb, path, book, wb.FindTable("items")!, "price", "単価");
+        Assert.True(change.Ok, change.Message);
+        Assert.Equal("""
+            page 所見
+              計は {{ sum(items.単価 where 単価 > 0) }}、{{ items where 単価 > 0 show id, 単価 }}、最初は {{ first(items).単価 }}。price は語。
+
+            table items from items.csv
+              key id
+
+            table 別
+              key 名
+              col price : int
+              - x, 5
+
+            pivot 組 from items
+              rows id
+              col price = sum(単価)
+              col 倍 = price * 2
+
+            value 計 = sum(items.単価 where 単価 > 0)
+            value 別計 = sum(別.price where price > 0)
+            """.Replace("\r\n", "\n"), AppliedAll(book, change.Edits.Where(e => e.File == path)).Replace("\r\n", "\n"));
+        // The pivot's own.
+        Assert.Contains("  col 額 = sum(price)\n  col 倍 = 額 * 2\n", AppliedAll(book, GridEditor.Rename(wb, path, book, wb.FindTable("組")!, "price", "額").Edits).Replace("\r\n", "\n"));
+        // Used in a page alone, a column is used.
+        Assert.Contains("is used in the book (line 2", GridEditor.DeleteColumn(wb, path, book, wb.FindTable("items")!, "price").Message);
+    }
+
+    [Fact]
+    public void A_name_two_tables_are_matched_by_is_not_renamed_in_one_of_them()
+    {
+        const string book = """
+            table a
+              key 月
+              col 月 : int
+              - 1
+              col 計 = sum(b.額 by 月)
+
+            table b
+              key 番
+              col 月 : int
+              col 額 : int
+              - 1, 1, 10
+            """;
+        var (wb, _, path) = OpenTyped(book);
+        foreach (string table in (string[])["a", "b"])
+        {
+            var change = GridEditor.Rename(wb, path, book, wb.FindTable(table)!, "月", "時");
+            Assert.False(change.Ok);
+            Assert.Contains("matched by the name '月', which is a column of both (line 5)", change.Message);
+        }
+    }
+
+    // Each column of each sample renamed: the book is read again with no finding it had not, or the rename was refused.
+    [Theory]
+    [MemberData(nameof(Equivalence.Samples), MemberType = typeof(Equivalence))]
+    public void No_column_of_a_sample_renamed_breaks_its_book(string path)
+    {
+        static string Renamed(string text, IEnumerable<LineEdit> edits)
+        {
+            var lines = text.Split('\n');
+            foreach (var e in edits.OrderByDescending(e => e.Line).ThenByDescending(e => e.Start)) lines[e.Line] = lines[e.Line][..e.Start] + e.Text + lines[e.Line][e.End..];
+            return string.Join("\n", lines);
+        }
+        static Dictionary<string, int> Found(Workbook wb) => Variants.All(wb).Where(d => d.Severity != Severity.Info).GroupBy(d => d.Code).ToDictionary(g => g.Key, g => g.Count());
+        var broken = new List<string>();
+        string dir = Path.GetDirectoryName(path)!, text = File.ReadAllText(path).Replace("\r\n", "\n");
+        var wb = new Workbook(text, dir);
+        var had = Found(wb);
+        foreach (var (t, c) in wb.Tables.SelectMany(t => t.Columns.Select(c => (t, c))).Where(x => Soro.Syntax.Lexer.IsName(x.c.Name)).ToList())
+        {
+            var change = GridEditor.Rename(wb, path, text, t, c.Name, "新名Q");
+            if (!change.Ok) continue;
+            string into = dir;
+            if (change.Edits.Any(e => e.File != path))
+            {
+                into = TestDirs.New();
+                foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    string to = Path.Combine(into, Path.GetRelativePath(dir, file));
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    var own = change.Edits.Where(e => Path.GetFullPath(e.File) == Path.GetFullPath(file)).ToList();
+                    if (own.Count == 0 || file == path) File.Copy(file, to); else File.WriteAllText(to, Renamed(File.ReadAllText(file).Replace("\r\n", "\n"), own));
+                }
+            }
+            foreach (var (code, count) in Found(new Workbook(Renamed(text, change.Edits.Where(e => e.File == path)), into)))
+                if (count > had.GetValueOrDefault(code)) broken.Add($"{t.Name}.{c.Name}: {code}");
+        }
+        Assert.True(broken.Count == 0, string.Join("\n", broken));
+    }
+
     [Fact]
     public void A_column_is_given_its_type_and_hidden_from_the_preview()
     {

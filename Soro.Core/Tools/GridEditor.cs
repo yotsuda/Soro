@@ -529,93 +529,41 @@ public static partial class GridEditor
         return op with { Row = tree.RecordAtLine(line).Record - 1, Last = tree.RecordAtLine(last).Record - 1, Of = tree };
     }
 
-    // Where the book names a column of a table: under the table and under what is made from it, after a dot behind
-    // their names, in the rows a scenario or a test gives it. Each a line (from 0) and where the name stands on it.
-    static List<(int Line, int Start, int End)> Mentions(Workbook wb, string bookText, TableData t, Column column)
+    static string NamedByFile(TableData t, Column column, string name) =>
+        $"'{column.Name}' is the name the file of '{t.Name}' gives, and Soro does not write that file. Nothing was renamed: the book can name it anew, col {name} from \"{column.Name}\"";
+
+    // Where the book names a column of a table: each word of it that is this column (Names.At), in the quotes of its texts
+    // too, `{{ sum(明細.金額) }}`. Each a line (from 0) and where the name stands on it. DESIGN.md §11.402.
+    static List<(int Line, int Start, int End, bool Both)> Mentions(Workbook wb, string bookText, TableData t, Column column)
     {
-        var found = new List<(int Line, int Start, int End)>();
-        // The tables made from this one, and from those: what they name by this name is this column.
-        var d = wb.Decl;
-        var made = new HashSet<string> { t.Name };
-        for (bool more = true; more;)
-        {
-            more = false;
-            foreach (var other in d.Tables) if (other.SourceTable != null && made.Contains(other.SourceTable) && made.Add(other.Name)) more = true;
-        }
-        // The lines of the book that are theirs: from the head of each to the next line at the margin.
+        var found = new List<(int Line, int Start, int End, bool Both)>();
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        var heads = d.Tables.Where(x => made.Contains(x.Name)).Select(x => wb.LineOf(x.At))
-            .Concat(d.Views.Where(v => made.Contains(v.Source)).Select(v => wb.LineOf(v.At))).Concat(d.Charts.Where(c => made.Contains(c.Source)).Select(c => wb.LineOf(c.At))).ToHashSet();
-        // (The table each head at the margin starts: a table made of several says, on a line of a source under a column,
-        // a formula of that source, DESIGN.md §11.97.)
-        var tableAt = d.Tables.GroupBy(x => wb.LineOf(x.At)).ToDictionary(g => g.Key, g => g.First());
-        TableDecl? block = null;
-        bool own = false;
+        if (Names.Of(wb, lines, t.Decl, column.Name) is not { } target) return found;
+        // (A subset is a column of its table and a table: `where 失敗`, `count(失敗)`.)
+        bool subset = column.Decl?.Subset == true;
         var inText = Syntax.BookParser.InText(lines);
         for (int i = 0; i < lines.Length; i++)
         {
-            string line = lines[i];
-            if (inText[i] || line.Trim().Length == 0) continue;
-            bool margin = !char.IsWhiteSpace(line[0]);
-            if (margin) { own = heads.Contains(i + 1); block = tableAt.GetValueOrDefault(i + 1); }
-            // `    studio = 日時`: what stands after `=` is the source's (mine when the source is this table or made from
-            // it), not the table's it is under; the alias before it is no column.
-            int sourceFrom = -1;
-            bool sourceMine = false;
-            // (`    robot, oidc = …`: of each of those sources.)
-            if (!margin && block is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(line, @"^\s+of\s+((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)*[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
-                && sourceLine.Groups[1].Value.Split(',').Select(n => block.Parts.FirstOrDefault(pt => pt.Alias == n.Trim())).ToList() is var parts && parts.All(p => p != null))
-            {
-                sourceFrom = sourceLine.Length;
-                sourceMine = parts.Any(p => !p!.IsFile && made.Contains(p.Source));
-            }
-            string trimmed = line.TrimStart();
-            if (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
-            // (The rows a scenario or a test gives a table: `given 明細 show 品目, 数量`.)
-            var giving = System.Text.RegularExpressions.Regex.Match(trimmed, @"^given\s+(\S+)\s+show\s");
-            bool gives = !margin && !own && giving.Success && made.Contains(giving.Groups[1].Value) && !trimmed.Contains('=');
-            // The names on the line, one after another: not what stands in quotes, and not what follows `//` (a note).
-            for (int at = 0; at < line.Length;)
+            string line = lines[i], trimmed = line.TrimStart();
+            if (!line.Contains(column.Name, StringComparison.Ordinal)) continue;
+            bool text = inText[i];
+            if (!text && (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal))) continue;
+            // (`filename "{種類}_{pid:int}.log"`, `find 内容 "hr={hr:hex}"`: a name in braces, in quotes.)
+            if (!text && System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^(?:filename|find)\s"))
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, $@"(?<=\{{){System.Text.RegularExpressions.Regex.Escape(column.Name)}(?=[:}}])"))
+                    if (Names.At(wb, lines, i, m.Index) is { } made && made.Place == target.Place && ReferenceEquals(made.Of, target.Of)) found.Add((i, m.Index, m.Index + m.Length, false));
+            // (The word a line begins with is the grammar's, whatever a column is called.)
+            for (int at = text ? 0 : line.Length - trimmed.Length + trimmed.TakeWhile(Lexer.IsNameChar).Count(); at < line.Length;)
             {
                 char ch = line[at];
-                if (Lexer.IsTextMark(ch)) { at = Lexer.ReadText(line, at).End; continue; }
-                if (ch == '/' && at + 1 < line.Length && line[at + 1] == '/') break;
-                if (!Lexer.IsNameStart(ch)) { at++; continue; }
-                int end = at;
-                while (end < line.Length && Lexer.IsNameChar(line[end])) end++;
+                if (!text && Lexer.IsTextMark(ch)) { at = Lexer.ReadText(line, at).End; continue; }
+                if (!text && ch == '/' && at + 1 < line.Length && line[at + 1] == '/') break;
+                if (!Lexer.IsNameChar(ch)) { at++; continue; }
                 int start = at;
-                at = end;
-                // (Not part of a number with its unit: 5kg.)
-                if (start > 0 && char.IsDigit(line[start - 1])) continue;
-                if (line[start..end] != column.Name) continue;
-                // (Not a function called by the same name: `sum(price)` of a column named sum.)
-                if (end < line.Length && line[end] == '(') continue;
-                // `TABLE.NAME`, or `TABLE[KEY].NAME`: the table before the dot.
-                int b = start - 1;
-                while (b >= 0 && line[b] == ' ') b--;
-                bool dotted = b >= 0 && line[b] == '.';
-                string? of = null;
-                if (dotted)
-                {
-                    b--;
-                    if (b >= 0 && line[b] == ']')
-                    {
-                        int depth = 0;
-                        for (; b >= 0; b--)
-                        {
-                            if (line[b] == ']') depth++;
-                            else if (line[b] == '[' && --depth == 0) break;
-                        }
-                        b--;
-                    }
-                    int last = b;
-                    while (b >= 0 && Lexer.IsNameChar(line[b])) b--;
-                    if (last > b) of = line[(b + 1)..(last + 1)];
-                }
-                // (The word and the name at the head of a block are not columns: `table qty from …`.)
-                bool head = margin && line[..start].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 1;
-                bool mine = dotted ? of != null && made.Contains(of) : sourceFrom >= 0 ? start >= sourceFrom && sourceMine : (own && !head) || gives;
-                if (mine) found.Add((i, start, end));
+                while (at < line.Length && Lexer.IsNameChar(line[at])) at++;
+                if (line[start..at] != column.Name || Names.At(wb, lines, i, start) is not { Guessed: false } named) continue;
+                if (named.Place == target.Place && (ReferenceEquals(named.Of, target.Of) || subset && named.Of == null)) found.Add((i, start, at, named.Both != null));
+                else if (named.Both is { } both && both.Place == target.Place && ReferenceEquals(both.Of, target.Of)) found.Add((i, start, at, true));
             }
         }
         return found;
@@ -623,9 +571,8 @@ public static partial class GridEditor
 
     /// <summary>
     /// A column renamed from the preview: in the first line of its CSV file (a column of the data), and in the book
-    /// wherever the book names it: under its table and under every table, pivot, view and chart made from it, and
-    /// after a dot behind the name of one of those (`明細.金額`). Texts (`about`), notes and what stands in quotes are
-    /// left; so is a table that only joins this one.
+    /// wherever the book names it (<see cref="Mentions"/>), what its texts quote too (`{{ sum(明細.金額) }}`). The words of a
+    /// text, notes and what stands in quotes are left.
     /// </summary>
     public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
     {
@@ -642,8 +589,11 @@ public static partial class GridEditor
         // (`col 版?` is the column of that name of the sources that have one.)
         if (t.Decl.Cols.Any(c => c.Name == column.Name && c.Maybe))
             return GridChange.Refuse($"'{column.Name}' is the column of that name of the sources of '{t.Name}' that have one: rename it in those.");
-        // (A pivot's own columns are its `col` lines; the others are of the table it is made from.)
-        if (t.Decl.IsPivot && !t.Decl.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked && !said)
+        // (A pivot's own columns are its `col` lines and what its `rows` calculate, a pair's what its `start` and `end` name;
+        // the others are of the table it is made from.)
+        var d = t.Decl;
+        bool makes = d.PivotRowsMade.Any(c => (c.As ?? c.Name) == column.Name) || d.PairStart?.Name == column.Name || d.PairEnd?.Name == column.Name || d.PairGap is { } gap && (gap.Start == column.Name || gap.End == column.Name);
+        if (!makes && (d.IsPivot && !d.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked && !said))
             return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");
         if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column the book names: letters and digits, no blanks.");
         if (t.Find(name) != null) return GridChange.Refuse($"'{t.Name}' has a column '{name}' already.");
@@ -662,11 +612,14 @@ public static partial class GridEditor
                 return GridChange.Refuse($"'{column.Name}' is named in the pattern of '{t.Name}' in a way this cannot find: rename it in the pattern.");
             edits.AddRange(spans.Select(s => new LineEdit(bookPath, written, s.From, s.To, name)));
         }
-        else if (IsData(column) && t.Decl.SourceFile != null)
+        // (`col 長さ from "長さ(cm)"`: the file's own name for it stays.)
+        else if (IsData(column) && t.Decl.SourceFile != null && column.Decl?.Written == null)
         {
             if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: rename the column in the files.");
             if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
             if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
+            // (What is read out of a database, a workbook, an archive is no file to write in.)
+            if (Packed.Shown(t.Files[0]) != t.Files[0]) return GridChange.Refuse(NamedByFile(t, column, name));
             if (t.Decl.ColumnNames == null)
             {
                 string head = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n')[0];
@@ -679,7 +632,22 @@ public static partial class GridEditor
             }
         }
 
-        edits.AddRange(Mentions(wb, bookText, t, column).Select(m => new LineEdit(bookPath, m.Line, m.Start, m.End, name)));
+        // (A column of a file this does not write, a database: its name is the file's.)
+        if (edits.Count == 0 && t.Decl.SourceFile != null && column.Decl is { Written: null } typed && t.Decl.ColumnNames?.Contains(column.Name) != true
+            && System.Text.RegularExpressions.Regex.IsMatch(typed.At.Text, @"^\s*(?:hidden\s+)?col\s+[\p{L}\p{Nd}_]+\s*(?::|$)"))
+            return GridChange.Refuse(NamedByFile(t, column, name));
+        var named = Mentions(wb, bookText, t, column);
+        // (A name two tables are matched by: renamed in one of them, the line would match by a name the other has not.)
+        if (named.Where(m => m.Both).Select(m => m.Line + 1).Distinct().ToList() is { Count: > 0 } matches)
+            return GridChange.Refuse($"Two tables are matched by the name '{column.Name}', which is a column of both (line {string.Join(", ", matches.Take(5))}{(matches.Count > 5 ? ", …" : "")}): renamed in '{t.Name}' alone they would not match. Nothing was renamed: change the name in both, in the book.");
+        // (Beside a column of the same name of a table joined, `名前` and `商品.名前`: which is said with its table's name goes by both.)
+        if (wb.Tables.FirstOrDefault(x => x.Decl.Joins.Count > 0 && x.Columns.Any(c => c.Name.EndsWith("." + column.Name, StringComparison.Ordinal)) && Names.Of(wb, bookText.Replace("\r\n", "\n").Split('\n'), x.Decl, column.Name) != null
+                && (x.Source == t || x.Decl.SourceTable == t.Name || x.Decl.Joins.Any(j => j.Table == t.Name))) is { } together)
+            return GridChange.Refuse($"'{together.Name}' puts together two tables that both have '{column.Name}', and tells them apart by the table's name: renamed in '{t.Name}' alone, the other would be said without it. Nothing was renamed: change it in the book.");
+        // (`level "^!!!" Error` makes 重さ, a compare makes `state`: no line says the name, and none could say another.)
+        if (edits.Count == 0 && Names.Of(wb, bookText.Replace("\r\n", "\n").Split('\n'), t.Decl, column.Name) is { } made && named.All(m => m.Line != made.Place.Line - 1))
+            return GridChange.Refuse($"'{column.Name}' is a name Soro gives (line {made.Place.Line} makes it and does not say it): it cannot be another. A column of your own can hold the same: col {name} = {column.Name}");
+        edits.AddRange(named.Select(m => new LineEdit(bookPath, m.Line, m.Start, m.End, name)));
         return new GridChange(true, "", edits) { Ops = renamed == null ? [] : [renamed] };
     }
 
@@ -749,6 +717,7 @@ public static partial class GridEditor
         if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: delete the column in the files.");
         if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
         if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
+        if (Packed.Shown(t.Files[0]) != t.Files[0]) return GridChange.Refuse($"'{column.Name}' is a column of a file Soro reads and does not write: hide it here (`hide {column.Name}`). Nothing was deleted.");
         if (t.Decl.ColumnNames != null) return GridChange.Refuse($"The book names the columns of '{t.Name}' (`names`): take the name out there, and the column out of the file.");
         char sign = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
         if (sign != ',') return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} is not a file of commas: delete the column in the file itself.");
