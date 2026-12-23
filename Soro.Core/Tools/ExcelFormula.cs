@@ -615,6 +615,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return $"({To($"({value})/({by})", 9)}*({by}))";
             }
             // (Said before what it is said of is read: of the row asking, that was "the name is not known".)
+            case CallExpr { IsAggregate: false, Name: ExprParser.RowsFrom } inRows:
+                throw No($"so many rows `{inRows.Side}` a row have no Excel formula here");
             case CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" } inTime:
                 throw No($"the rows `{inTime.Name}` a row or a time, told by their times, have no Excel formula here");
             // Working days (DESIGN.md §11.247): WORKDAY and NETWORKDAYS with the dates of the table of `holidays`, of a

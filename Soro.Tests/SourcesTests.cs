@@ -258,7 +258,7 @@ public class SourcesTests
         Assert.True(wb.IsMarked(back, 0));
         // Asked as a question: the marked rows, or with rows about them and a sign before the marked ones.
         Assert.StartsWith("全体: 2 of 4 rows are marked", wb.Query("全体 marked"));
-        var about = wb.Query("全体 marked 1").Replace("\r\n", "\n").Split('\n');
+        var about = wb.Query("全体 marked within 1 rows").Replace("\r\n", "\n").Split('\n');
         // (The row a `mark at` names has ★ before it, the one a condition marks *: DESIGN.md §11.71. Each list says so.)
         Assert.Equal(["★", "*"], about.Where(l => l.StartsWith('*') || l.StartsWith('★')).Select(l => l[..1]));
         Assert.Contains("1 of them named by `mark at` (★)", about[0]);

@@ -72,6 +72,9 @@ public sealed record CallExpr(
     /// </summary>
     public string? OfTable { get; init; }
 
+    /// <summary>Of <see cref="ExprParser.RowsFrom"/>: the word it is written with, `after`, `before` or `around`.</summary>
+    public string? Side { get; init; }
+
     /// <summary>Whether it goes by the order of the rows, up to the row asking: cumsum, prev, next, rank, and any aggregate of `last N`.</summary>
     public bool IsWindow => IsAggregate && (Name is "cumsum" or "prev" or "next" or "rank" || Last != null);
 }

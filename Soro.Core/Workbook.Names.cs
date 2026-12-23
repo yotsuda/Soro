@@ -433,7 +433,7 @@ public sealed partial class Workbook
         // (`after X`, `before X within W`, `around X within W`, `during ROW`, `at MOMENT`: of the rows read here, and X
         // read where the formula stands, by the row that asks or at the margin. AfterOrBefore, During, At.)
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count is 2 or 3
-            || c.Name == "during" && c.Args.Count is 1 or 2 || c.Name == "at" && c.Args.Count == 1)
+            || c.Name == "during" && c.Args.Count is 1 or 2 || c.Name == "at" && c.Args.Count == 1 || c.Name == ExprParser.RowsFrom)
         {
             var on = s;
             while (on != null && on.Table == null) on = on.Outer;
@@ -444,7 +444,7 @@ public sealed partial class Workbook
             foreach (var a in c.Args.SelectMany(a => a is CallExpr { Name: ExprParser.Moments } several ? several.Args : [a]))
             {
                 // (The rows of a table as moments, `around 落ち`, `around 終わらない.開始`: no one value, and meant so.)
-                if (c.Name == "around" && (a is CallExpr { Name: ExprParser.RowsKept } || ManyMoments(a, on.Table!) != null)) continue;
+                if (c.Name is "around" or ExprParser.RowsFrom && (a is CallExpr { Name: ExprParser.RowsKept } || ManyMoments(a, on.Table!) != null)) continue;
                 if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
             }
             return null;

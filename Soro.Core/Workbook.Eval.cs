@@ -2288,8 +2288,8 @@ public sealed partial class Workbook
     // of one a condition keeps, `(ジョブ where 終了 is empty).開始`.
     (TableData Rows, Column? Column, Expr? Kept)? ManyMoments(Expr e, TableData asked)
     {
-        if (e is CallExpr { Name: ExprParser.RowsKept, Arg: PathExpr { Segs: [NameSeg { Name: var from }, NameSeg { Name: var its }] }, Where: var kept })
-            return _tables.TryGetValue(from, out var those) && those.Find(its) is { } theirs ? (those, theirs, kept) : null;
+        if (e is CallExpr { Name: ExprParser.RowsKept, Arg: PathExpr { Segs: [NameSeg { Name: var from }, ..] its }, Where: var kept })
+            return !_tables.TryGetValue(from, out var those) ? null : its.Count == 1 ? (those, null, kept) : its[1] is NameSeg { Name: var ofIt } && those.Find(ofIt) is { } theirs ? (those, theirs, kept) : null;
         if (e is not PathExpr { Segs: [NameSeg { Name: var name }, ..] segs } || name == This || segs.Count > 2 || Valued(asked.Find(name))
             || _values.TryGetValue(name, out _) || !_tables.TryGetValue(name, out var rows)) return null;
         if (segs.Count == 1) return (rows, null, null);
@@ -2311,9 +2311,9 @@ public sealed partial class Workbook
             if (times.Wrong is { } none) { wrong = none; return null; }
             return times.Ticks;
         }
-        if (part is CallExpr { Name: ExprParser.RowsKept, Arg: PathExpr { Segs: [NameSeg of, NameSeg its] } })
+        if (part is CallExpr { Name: ExprParser.RowsKept, Arg: PathExpr { Segs: [NameSeg of, ..] itsOwn } })
         {
-            wrong = Err("SR303", _tables.TryGetValue(of.Name, out var none) ? $"'{of.Name}' has no column '{its.Name}' (columns: {ColumnNames(none)})" : $"'{of.Name}' is no table (tables: {TableNames()})");
+            wrong = Err("SR303", _tables.TryGetValue(of.Name, out var none) ? $"'{of.Name}' has no column '{(itsOwn[^1] as NameSeg)?.Name}' (columns: {ColumnNames(none)})" : $"'{of.Name}' is no table (tables: {TableNames()})");
             return null;
         }
         var than = Eval(part, outer.Asked());
@@ -4252,6 +4252,12 @@ public sealed partial class Workbook
     {
         none = false;
         Value? atOnce = null;
+        if (said.Name == ExprParser.RowsFrom)
+        {
+            var near = RowsNear(said, t, ctx);
+            none = near.Wrong == null && near.From.Length == 0;
+            return near.Wrong;
+        }
         // (Of several moments: each, and how far.)
         if (OfManyMoments(said, t) is { } several)
         {
@@ -4386,7 +4392,11 @@ public sealed partial class Workbook
         // (More than the first of them: the question that lists them all. It was written anew from the check, with its
         // condition turned about. Soro-Lab r100, DESIGN.md §11.390.)
         string? asked = ThoseNotSo(f, count);
-        string all1 = n > 1 && asked != null ? $"; all of them: {asked}" : "";
+        // (And how each is seen where it stands, among the lines beside it: `marked 3`, for the rows of a mark, was tried of
+        // it. Soro-Lab r113, DESIGN.md §11.409.)
+        string beside = asked != null && count.Arg is PathExpr { Segs: [NameSeg { Name: var of }] } && FindTable(of) is { } its && CountedAlong(its) is { RowCount: > 0, Decl.IsPair: false } along && PlaceName(along, 0) != null
+            ? $", each with those beside it as `{along.Name} around (…) within 3 rows`" : "";
+        string all1 = n > 1 && asked != null ? $"; all of them{beside}: {asked}" : "";
         // (Of a row where an empty cell leaves it untold, neither the condition nor its `not` holds: how many of them.)
         if (asked != null && Evaluate($"count({asked})") is NumberValue { N: var told } && told < n)
             all1 = $"; of {(told == 0 ? "each of them" : $"{n - told:#,0} of them")} an empty cell leaves it untold (keep the rows that hold something, `where … is not empty`, or say what an empty one counts as){(told > 0 ? $"; the others: {asked}" : "")}";
@@ -4455,7 +4465,7 @@ public sealed partial class Workbook
             // (Not between brackets of its own: it begins where its left side does.)
             static bool Bare(Expr e) => e is BinaryExpr b && b.Start == b.Left.Start;
             static bool Or(Expr e) => Bare(e) && e is BinaryExpr b && (b.Op == "or" || b.Op == "and" && (Or(b.Left) || Or(b.Right)));
-            static bool Timed(Expr e) => e is CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "at" or "around" } || Bare(e) && e is BinaryExpr { Op: "and" } b && (Timed(b.Left) || Timed(b.Right));
+            static bool Timed(Expr e) => ExprParser.OfTime(e) || Bare(e) && e is BinaryExpr { Op: "and" } b && (Timed(b.Left) || Timed(b.Right));
             string rest = f.Slice(kept).Trim();
             if (rest.Length == 0 || Or(kept) && Timed(kept)) return null;
             question += Regex.IsMatch(rest, @"^(?:after|before|during|at|around)\b") ? " " + rest : Or(kept) ? $" and ({rest})" : " and " + rest;
@@ -4492,7 +4502,7 @@ public sealed partial class Workbook
         }
         bool TimesSame(Expr e) => e switch
         {
-            CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" } t => t.Args.All(SameForEveryRow),
+            CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" or ExprParser.RowsFrom } t => t.Args.All(SameForEveryRow),
             CallExpr { IsAggregate: true } => true,
             CallExpr c => c.Args.All(TimesSame),
             UnaryExpr u => TimesSame(u.Operand),
@@ -5226,6 +5236,7 @@ public sealed partial class Workbook
         if (c.Name == "formula") return FormulaOf(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count is 2 or 3) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && c.Args.Count is 1 or 2) return During(c, ctx);
+        if (c.Name == ExprParser.RowsFrom) return SoManyRowsFrom(c, ctx);
         if (c.Name == "at" && c.Args.Count == 1) return At(c, ctx);
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
         if (c.Name == "in" && c.Args is [_, TextLit]) return InUnit(c, ctx);
@@ -5483,6 +5494,10 @@ public sealed partial class Workbook
         return $"unknown function '{name}'{(near.Count > 0 ? $": did you mean {string.Join(" or ", near)}?" : "")} (functions: {Functions})";
     }
 
+    // (`between(内容, "ClientVersion=", "&")`: the list of functions said, and of `find` in it not that it cuts a text out, as
+    // the line of a table does. Soro-Lab r113, DESIGN.md §11.409.)
+    const string CutsOut = "of a text between two others, find(TEXT, \"from {} to\") gives what stands at the {}; a column for every row of a table, the line `find COLUMN \"from {NAME} to\"` under it (`{NAME:int}` a number)";
+
     // The functions of other languages (Excel, SQL, Python) an AI or a person writes first, and what Soro writes for each.
     static readonly Dictionary<string, string> Instead = new()
     {
@@ -5509,8 +5524,15 @@ public sealed partial class Workbook
         ["averageif"] = "write avg(TABLE.COLUMN where CONDITION)",
         ["concat"] = "texts are put together with +: a + \" \" + b",
         ["concatenate"] = "texts are put together with +: a + \" \" + b",
-        ["substr"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N)",
-        ["substring"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N)",
+        ["between"] = CutsOut,
+        ["extract"] = CutsOut,
+        ["substringafter"] = CutsOut,
+        ["substringbefore"] = CutsOut,
+        ["split"] = CutsOut + "; up to a mark, leftOf(TEXT, \",\"), after it, rightOf(TEXT, \",\")",
+        ["split_part"] = CutsOut + "; up to a mark, leftOf(TEXT, \",\"), after it, rightOf(TEXT, \",\")",
+        ["slice"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N); " + CutsOut,
+        ["substr"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N); " + CutsOut,
+        ["substring"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N); " + CutsOut,
         ["length"] = "write len(TEXT)",
         ["today"] = "a book does not read the clock: asof() is when the files it reads were last written",
         ["now"] = "a book does not read the clock: asof() is when the files it reads were last written",
@@ -5678,6 +5700,7 @@ public sealed partial class Workbook
             many.All(m => SameForEveryRow(m) || ManyMoments(m, t) != null) && c.Args.Skip(1).All(SameForEveryRow),
         CallExpr { Name: "after" or "before" or "around", IsAggregate: false } c => c.Args.All(SameForEveryRow),
         CallExpr { Name: "during" or "at", IsAggregate: false } => false,
+        CallExpr { Name: ExprParser.RowsFrom } c => SameRowsForAll(c, t),
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         // (What is added up of the table's own rows, `price > avg(price)`, `avg(price same kind)`, `prev(price)`: of the row
         // it is asked of and the rows about it, whatever row asks. Not of another table, whose rows may read the row that
@@ -5733,6 +5756,8 @@ public sealed partial class Workbook
         // KeptAt. Before the rows of a pivot are listed, which is as long as it has rows, for each row that asks; of one
         // that says how it lists them (`sort`, `top`), those it lists, as it lists them.)
         if (c.Where != null && WrongMoment(c.Where, ctx.Amid(null).Quiet(), t) is { } wrong) return wrong;
+        // (`first(完了 after this within 3 rows)`: among the rows so many from the row that asks. See RowsBeside.)
+        if (RowsBeside(c.Where, ctx.Amid(null), t) is { } beside) among = among == null ? beside : [.. beside.Where(new HashSet<int>(among).Contains)];
         if (among == null && c.Sort == null && c.Where != null && KeptAt(c.Where, ctx.Amid(null), t, out var heldWrong) is { } held)
         {
             if (t.Groups == null) return Picked(held.Count == 0 ? -1 : held[c.Name == "first" ? 0 : held.Count - 1], heldWrong);
@@ -5950,6 +5975,8 @@ public sealed partial class Workbook
         {
             // (Of a whole table, or of the rows it is narrowed to: what a group of them comes to is the same on each row that asks.)
             bool everyRow = rows is AllRows, all = entire || everyRow || among != null;
+            // (So many rows from the row that asks, before those alike it are looked for: a few, not a group. See RowsBeside.)
+            if (entire && SaysRowsFrom(call.Where) && WrongMoment(call.Where!, ctx.Quiet(), source, Counted(call)) == null && RowsBeside(call.Where, ctx, source) is { } beside) rows = beside;
             if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
             // (All the rows a table is narrowed to: kept with them however few, once for the rows of a group that ask it,
             // `count(where 金額 > avg(金額))` in a pivot of many small groups.)
@@ -6466,6 +6493,8 @@ public sealed partial class Workbook
         // (A time that is none, `after`, `during`, `at` what is no moment: said once, before any row is asked. See WrongMoment.)
         // (Read without a word to one who asks how the cell came about: the ways below read it again, and tell it.)
         if (WrongMoment(call.Where, ctx.Quiet(), source, Counted(call)) is { } wrong) return wrong;
+        // (`any(完了 after this within 3 rows)`: the rows so many from the row that asks, each asked the whole. See RowsBeside.)
+        if (rows is AllRows && RowsBeside(call.Where, ctx, source) is { } beside) rows = beside;
         if (rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
         {
             if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);

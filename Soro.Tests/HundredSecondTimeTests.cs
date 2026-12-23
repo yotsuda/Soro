@@ -25,7 +25,7 @@ public class HundredSecondTimeTests
     {
         var wb = Book();
         var all = wb.Query("all(失敗, 内容 has \"again\")");
-        Assert.Contains("=> false\n  (not so of 2 rows, the first at Update_1.log:4 (bad hr=0x80070005); all of them: 失敗 where not (内容 has \"again\"))", all);
+        Assert.Contains("=> false\n  (not so of 2 rows, the first at Update_1.log:4 (bad hr=0x80070005); all of them, each with those beside it as `logs around (…) within 3 rows`: 失敗 where not (内容 has \"again\"))", all);
         Assert.StartsWith("失敗: 2 of 3 rows", wb.Query("失敗 where not (内容 has \"again\")"));
         Assert.Contains("=> false\n  (the first at Update_1.log:4 (bad hr=0x80070005))", wb.Query("count(失敗) = 0"));
         Assert.EndsWith("=> true", wb.Query("all(失敗, 内容 has \"bad\")"));

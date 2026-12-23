@@ -13646,3 +13646,46 @@ pair 回 from 失敗
 
 **答えが変わる本**: `runs(… where C)` を列に持ち、C でない行の番号を読むもの。
 **読めなくなる本**: 無い。`run` は対の中の頭の語としてだけ読み、列の名前には今までどおり使える。
+
+### 11.409 どこまでかを行の数で（`within 3 rows`）、条件に当たる行のまわり、「直後」の主張（2026-12-23、Soro-Lab r113）
+
+r113 の提案 5 つと小さなことを吟味した。いちばんの問題は、ページの「どの行も直後に…」の主張が `after this within 5min` で ✓ になっていたこと。1 秒に何十行も書くログでは、「すぐ次の行」を時間では言えない。
+
+**1. `within` は時間か、行の数**
+
+```
+check 直後 all(検査, any(転送 after this within 1 rows same 元))
+記録 around "Agent.log:120" within 3 rows
+記録 around (記録 where 重さ = "Error") before 1 rows after 5 rows same 元
+```
+
+- `after`・`before`・`around` の、時間の長さが書ける所のどこにでも書ける（集計、`subset`、表とピボットの `where`、問い、ページの引用）。`during` と `at` はもともと `within` を取らない。
+- 数えるのは尋ねる表の行を、その表の順に。`subset` に尋ねたら、元の表の行を数える。`any(回復 after this within 1 rows)` は「次の行が回復か」であって、「次の回復」ではない（それは `first(回復 after this)`）。`subset` は条件の名前なので、`any(記録 where 回復 after this within 1 rows)` と同じになる。ほかの条件（`where`）も、見つかった行に尋ねるだけで、数え方を変えない。
+- `within 3 rows` のすぐ後ろの `same K` は、名指した行と K の同じ行だけを並べて数える（`next(… by K)` の並び）。時間の窓の `same` と読みは同じ（「名指した行と同じ K」）で、行を数えるときは数える前に効く。後から選ぶ読みにすると、2 つのファイルが交互に並ぶ表で「そのファイルの次の行」が言えない。
+- 起点は行。時刻や時刻の列から行は数えられないので断り、行の名指し方と時間の書き方を言う。`around` は複数の行も取る。`after`・`before` に表を渡したら断る（どの行からか決まらない）。対の行からは、`before` は始まりの行の前、`after` は終わりの行の後。
+- 数は 0 以上の整数か、それを持つ値（`within 幅 rows`）。`before 1 rows after 2s` のように混ぜるのは断る。
+- 速さ: `after this within N rows` は、尋ねる行ごとに N 行だけを見る。表を通して 1 度作るのは、順（と `same` の組）だけ。どの行が尋ねても同じ起点なら、当たる行の集まりを 1 度だけ作る。
+
+**2. `marked 5` を `marked within 5 rows` に替えた**。まわりの言い方を 1 つにする。`marked 5` は新しい形を言って断る。表に `where` を添えたとき、前は残した行だけで 5 行を数えていたが、いまは表の行で数え、残した行を見せる（1 と同じ決まり）。
+
+**3. `(表 where C)` を、列なしでも起点に書ける**。`around (記録 where 重さ = "Error") within 3 rows`。時間の窓では、その表の時刻（`around 失敗 within 3s` と同じ）。前は `.時刻` が要った。
+
+**4. 提案ごとの決定**
+
+| 提案 | 決定 |
+|---|---|
+| `next(this same 元) in BITS一時` | 見送り。`any(X after this within 1 rows same 元)` が言う。列の値なら前からの `next(記録.内容 by 元) has "…"` |
+| `after this within 3 rows same 元` | 採る。上の 1 |
+| 条件の行の前後（`where … context 3`） | 採る。形は `around (表 where …) within 3 rows`。`context N` は、1 つの行のファイルの行のまわりのまま（数えるものが違う） |
+| `between(a, "前", "後")` | 足さない（提案した本人も案 A）。`between`・`extract`・`substring`・`split`・`slice` の断り（SR216）が `find(TEXT, "from {} to")` と、表の `find` の行を言う |
+| SR268・SR270 が、対のある本で「1 回のうち何度」「何秒」の式を示す | 採る。対の名前と列の名前を入れて `col 試行 = count(記録 where … during this)`、`col 長さ = 終了 - 開始` を言う。対の無い本では、長さに対の作り方を言う |
+| 文の「直後」と、5 分を見る主張 | 採る。SR317（info）。直後・直前・すぐ次・次の行・right after などのある文の主張が、1 秒より長い窓を見ていて、その長さを文が言っていないとき |
+| 文の「切り替えて」と、切り替えを確かめない主張 | 見送り。言葉から何を確かめるべきかは決まらず、所見が多くなる |
+| `line() >= 50 and line() <= 56` に、場所から場所まで | 案内を足した。ただし `during "F:50" to "F:56"` は 2 つの行の時刻の間なので（同じ時刻の行が前から入る）、`around "FILE:LINE" within 3 rows` を言う |
+| `marked subset` の表だけ真偽の列が並ぶ | 直した。`run` の対の元になった `subset` は、元の表が隠す列を隠さなかった（連なりの番号を中に持つため、列を選んだ表と取り違えていた） |
+| `around this same id` | 1 が言う: `around this within 3 rows same wc` |
+| SR264 が外れた行の見方も言う | 採る。外れた行の問いの前に、`記録 around (…) within 3 rows` を添える |
+| 作業フォルダの外への書き込みの断り | 写すだけならファイルを写せばよい、と言う |
+
+**答えが変わる本**: 無い。
+**読めなくなる本**: `{{ 表 marked 5 }}` を引く本（`marked within 5 rows` と書く）。

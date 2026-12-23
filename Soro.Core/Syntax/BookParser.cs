@@ -2672,7 +2672,7 @@ public static partial class BookParser
     {
         BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" or "and" or "or" or "has" or "starts" or "ends" or "has word" } => true,
         UnaryExpr { Op: "not" } => true,
-        CallExpr { IsAggregate: false, Name: "lineHas" or "after" or "before" or "during" or "around" or "at" or "isWorkday" } => true,
+        CallExpr { IsAggregate: false, Name: "lineHas" or "after" or "before" or "during" or "around" or "at" or "isWorkday" or ExprParser.RowsFrom } => true,
         CallExpr { Name: "changed" or "any" or "all" } => true,
         _ => false,
     };
@@ -2686,7 +2686,7 @@ public static partial class BookParser
             said = narrowed;
             if (table.IsPair || table.IsCompare) throw new SyntaxException($"the rows of a {(table.IsPair ? "pair" : "compare")} are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the {(table.IsPair ? "pair" : "compare")} from that");
             if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.時刻, B.時刻 within 30s`");
-            if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `終わらない.開始`, the rows of a mark; then `within 30s`, or `before 10s after 3min`)");
+            if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `終わらない.開始`, the rows of a mark; then `within 30s`, or `before 10s after 3min`; of rows, `within 3 rows`)");
         }
         if (said.Length > 0)
         {
@@ -2700,8 +2700,9 @@ public static partial class BookParser
 
     /// <summary>What a condition says before its `around`, without the word that goes on with it (`where around …`, `A and around …`). Null where the `around` is one part of the condition, and is read with it: after `or` and `not`, with an `or` before its `and`, which `and` binds closer than, and where the condition goes on after it.</summary>
     internal static string? BeforeAround(string before, string from) =>
-        // (With `same K` after the window it is a condition of each row beside its own: read as a part of the condition too.)
-        (WordAt(from, "or") ?? WordAt(from, "and") ?? WordAt(from, "same")) != null ? null
+        // (With `same K` after the window it is a condition of each row beside its own: read as a part of the condition too.
+        // Not after so many rows, `within 3 rows same K`: there it is what the rows are counted among. DESIGN.md §11.409.)
+        (WordAt(from, "or") ?? WordAt(from, "and")) != null || WordAt(from, "same") is int same && !System.Text.RegularExpressions.Regex.IsMatch(from[..same], @"\srows?\s*$") ? null
         : System.Text.RegularExpressions.Regex.Match(before, @"(?:^|\s)(where|and|or|not)\s*$") is not { Success: true } word ? before.Trim()
         : word.Groups[1].Value is "or" or "not" || word.Groups[1].Value == "and" && WordAt(before, "or") != null ? null : before[..word.Index].Trim();
 

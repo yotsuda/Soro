@@ -110,11 +110,10 @@ public sealed partial class Workbook
             {
                 string said = BookParser.Said(key);
                 // (The words of time come after the conditions, with no `and`.)
-                static bool OfTime(Expr e) => e is CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" };
                 long? Count(params string[] more)
                 {
-                    string where = string.Join(" and ", others.Where(o => !OfTime(o)).Select(o => f.Slice(o).Trim()).Concat(more).Select(c => $"({c})"));
-                    string when = string.Concat(others.Where(OfTime).Select(o => " " + f.Slice(o).Trim()));
+                    string where = string.Join(" and ", others.Where(o => !ExprParser.OfTime(o)).Select(o => f.Slice(o).Trim()).Concat(more).Select(c => $"({c})"));
+                    string when = string.Concat(others.Where(ExprParser.OfTime).Select(o => " " + f.Slice(o).Trim()));
                     return Evaluate($"count({table}{(where.Length > 0 ? " where " + where : "")}{when})") is NumberValue { N: var n } ? (long)n : null;
                 }
                 if (Count() is not (> 0 and var all) || Count($"{said} is empty") is not (> 0 and var empty)) return null;

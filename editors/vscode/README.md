@@ -120,7 +120,7 @@ table all from app as app, web.jsonl as web, db.csv as db
   (`pattern`) reads what a format cannot. A line it does not read, as a stack trace, stays with the
   row above.
 - `mark` puts a ★ on rows, in the book's preview and in the grid of the file itself.
-  `app marked 5` asks for each marked row with five rows around it.
+  `app marked within 5 rows` asks for each marked row with five rows around it.
 - `250ms` is a length of time, `percentile(took, 95%)` its p95, and `next(time by thread)` the next
   line of the same thread: the line before a long silence.
 - `file()`, `line()` and `source()` say where every row came from.

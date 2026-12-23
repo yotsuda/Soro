@@ -4,7 +4,7 @@ namespace Soro.Tests;
 
 /// <summary>
 /// A page quotes the rows about a moment and about the marked rows (DESIGN.md §11.137): `{{ TABLE around MOMENTS within
-/// 30s }}`, `{{ TABLE marked 2 }}`. They were asked by `soro_query` and typed into the page, or left out of it.
+/// 30s }}`, `{{ TABLE marked within 2 rows }}`. They were asked by `soro_query` and typed into the page, or left out of it.
 /// </summary>
 public class QuotedAboutTests
 {
@@ -49,12 +49,12 @@ public class QuotedAboutTests
         // Alone: every row is a marked one, and none is signed.
         Assert.Equal("| 時刻 | 内容 |\n|---|---|\n| 2026-12-01 10:05:01 | failed \\| hard |", Q(wb, "{{ app show 時刻, 内容 marked }}"));
         // With so many rows before and after, or the rows of so long about them: a ★ before the marked ones.
-        Assert.Equal("|  | 内容 |\n|---|---|\n|  | job b start |\n| ★ | failed \\| hard |\n|  | bye |", Q(wb, "{{ app show 内容 marked 1 }}"));
+        Assert.Equal("|  | 内容 |\n|---|---|\n|  | job b start |\n| ★ | failed \\| hard |\n|  | bye |", Q(wb, "{{ app show 内容 marked within 1 rows }}"));
         Assert.Equal("|  | 内容 |\n|---|---|\n|  | job b start |\n| ★ | failed \\| hard |", Q(wb, "{{ app show 内容 marked within 2s }}"));
         // A table that marks none: said.
         Assert.Contains("'始まり' marks no rows", wb.Embed("{{ 始まり marked }}"));
         // In a page, with no finding where it is answered, and one where it is not.
-        var page = Calc("page 所見\n  {{ app show 内容 marked 1 }}\n  {{ app around 始まり.時刻 }}\n");
+        var page = Calc("page 所見\n  {{ app show 内容 marked within 1 rows }}\n  {{ app around 始まり.時刻 }}\n");
         var report = TextReport.Render(page).Replace("\r\n", "\n");
         Assert.Contains("| ★ | failed", report);
         Assert.Contains("warning SR257 line 8: a text asks what is not answered: {{ app around 始まり.時刻 }}", report);

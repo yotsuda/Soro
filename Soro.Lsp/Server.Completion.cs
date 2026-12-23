@@ -244,7 +244,7 @@ public sealed partial class Server
         ["starts"] = "begins with: starts \"ERR\", starts any (…)", ["ends"] = "ends with: ends \".dll\"", ["line"] = "the line as written: line has \"x\"",
         ["after"] = "the rows after a row or a time: after 再起動, after this.開始", ["before"] = "the rows before a row or a time",
         ["during"] = "the rows while a row lasts: during this, during 途絶", ["at"] = "the rows a time is in: at this.時刻",
-        ["around"] = "the rows about a row: around 印 within 30s", ["within"] = "how long: within 30s", ["to"] = "until: after this to next, during A to B",
+        ["around"] = "the rows about a row: around 印 within 30s", ["within"] = "how far: within 30s, within 3 rows", ["rows"] = "how far, in rows: after this within 1 rows", ["to"] = "until: after this to next, during A to B",
         ["next"] = "the row of its pair or table that comes next: after this to next", ["gap"] = "where the rows are far apart: runs(時刻 gap 10min)",
         ["usual"] = "the silence a writer is told by: gap usual", ["this"] = "the row that asks: this.月, during this", ["true"] = "true", ["false"] = "false",
     };
@@ -286,7 +286,7 @@ public sealed partial class Server
     public static readonly (string Word, string For)[] QuestionWords =
     [
         ("show", "the columns, or what is counted: show 時刻, 内容; show count() by 元"), ("where", "the rows a condition keeps"),
-        ("marked", "the marked rows: marked, marked 5, marked within 30s"), ("around", "the rows about moments: around 印 within 30s"),
+        ("marked", "the marked rows: marked, marked within 5 rows, marked within 30s"), ("around", "the rows about moments, or rows: around 印 within 30s, around 印 within 3 rows"),
         ("overview", "who wrote, when, how often, its silences, its levels and the shapes of what it says"),
         ("sort", "the order of the rows"), ("top", "the first so many rows"), ("by", "counted by a column: by 元"),
         ("at", "a row whole, by where it is written: at \"Agent.log:120\""), ("after", "the rows after a row or a time"),

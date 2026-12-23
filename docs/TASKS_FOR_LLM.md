@@ -108,7 +108,8 @@ pair 回 from 接続失敗
 - The page of what was found is the first tab of the preview wherever in the book it is written
   (several pages: in the order written, before every table). Added to a book that has its tables:
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
-- "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`.
+- "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`. "Straight after" (直後) is said in rows,
+  `any(成功 after this within 1 rows same 元)`: minutes hold with other rows between (SR317).
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: a folder of its tables (`from "state.db/jobs"`); `soro_inspectFile` on it lists them.
 - The levels lie: look at the whole first (step 3), then narrow down.
 - `lines` leaves lines out before they are read: never the lines under a row of a log that writes its
@@ -297,7 +298,7 @@ table 全体 from designer, agent, auth, 実行
 | one name of an id, in a sentence of a page | `{{ first(アプリ名 where アプリ = "3901910").実行ファイル }}`: quoted, not typed beside the id |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each, then `col 話題 = first(話題表 where this.入力 has 語).話題 ?? "other"` (`write` 4): the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (not an `if` within an `if`) |
-| the rows about a moment | `全体 around first(失敗行) within 30s`: a row, by a formula, its name or its place (`"Agent0.log:37245"`), or a time (`2026-11-12 14:53:22`) |
+| the rows about a moment | `全体 around first(失敗行) within 30s`: a row, by a formula, its name or its place (`"Agent0.log:37245"`), or a time (`2026-11-12 14:53:22`); so many rows, `around first(失敗行) within 3 rows`, and about each row of a condition (those a claim is not so of), `全体 around (失敗 where not (…)) within 3 rows same 元` |
 | the rows between two rows | `agent show 時刻, 内容 after 再起動 before 起動失敗` (marks; neither row among them, nor what was written in their very seconds), `agent after "Agent0.log:37245" before 起動失敗`; from the one to the other, both of it, `agent during 再起動 to 起動失敗` (to a row of a pair, until it was over; until it began, `to last(稼働).開始`); so long after one, `agent after 再起動 within 2min` |
 | the rows while something ran | `全体 where 重さ >= "Warn" during 途絶` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `ジョブ at 2026-11-12 14:53:22`, `稼働 at 途絶.前`: the rows of a pair or a pivot that time is in; in a column, `col ジョブ = first(ジョブ at this.時刻).jobId` |
@@ -313,7 +314,7 @@ table 全体 from designer, agent, auth, 実行
 | the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. |
 | that it is so of every day, "毎日出る" | `{{ check all(全体 by 日 = 時刻.date every day, any(where 拒否)) }}` (a day of no line is one of them) |
 | the n-th, "5 回目で回復" | `{{ count(試行 before 回復 same 元) + 1 }} 回目` (`回復` a mark; the attempts of its file). Where the lines number themselves, that number and no count: `find 内容 "attempt #{試行:int}"`, `{{ 回復.試行 }} 回目` (`+ 1` where they begin at 0) |
-| that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`): by time, not by the row next to it (`prev(内容 by 元) has …`: a log writes some lines out of their order, and others between) |
+| that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`); the very next row, `after this within 1 rows same 元`, or one of the next 3, `within 3 rows` (by rows other lines between count; by time they do not) |
 | the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | `subset 警告以上 where 重さ >= "Warn"`; further in under it the kinds, `subset 拒否 where コード = 0x80070005`, `subset DL失敗 where …`, each of its rows alone, and after them `others 残り`; then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
 | the errors known already, each with what it means (a list that grows, of a product read case after case) | rows, not conditions: `table 既知 from "known.csv"` (発信, コード, 語, 意味; a cell left empty: any), `col 意味 = first(既知 where 発信 = this.発信 and (コード is empty or コード = this.コード) and (語 is empty or this.内容 has 語)).意味` under the log, `subset 未知 where 重さ >= "Warn" and 意味 is empty`; how many of each, a pivot `rows 意味`. One more is a row (`soro_editRows`); in the common book, every case has it |
 | how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |
@@ -392,7 +393,7 @@ but `!=`, `not has`, `not in` take it: `hr != 0x0` of a column `match` fills on 
   to read: without `show`, every column its table shows). `count(NAME)` is of such rows; of a mark
   that is one row (`first(…)`), its columns, `NAME.時刻`.
 
-The questions are in `write:logs` 3.6 (`全体 marked within 30s`, `全体 marked 5`, `全体 around MOMENTS
+The questions are in `write:logs` 3.6 (`全体 marked within 30s`, `全体 marked within 5 rows`, `全体 around MOMENTS
 within 30s`, `… before 10s after 3min`). Beside them:
 
 | To read | Ask |

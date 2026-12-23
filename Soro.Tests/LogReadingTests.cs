@@ -501,7 +501,7 @@ public class LogReadingTests
         Assert.Contains("1 of 3 rows are marked; shown with the rows within 30s of each, by 時刻 (3 rows", near);
         var close = wb.Query("h marked within 5s");
         Assert.Contains("(1 rows", close);
-        Assert.Contains("so many rows or a length of time: `within 30s`", wb.Query("h marked within soon"));
+        Assert.Contains("a length of time: `within 30s`", wb.Query("h marked within soon"));
     }
 
     [Fact]

@@ -50,7 +50,9 @@ public class HundredthTimeTests
     public void A_claim_that_fails_says_the_question_that_lists_its_rows(string formula, int rows)
     {
         string said = Failed(formula);
-        string question = said[(said.IndexOf("; all of them: ", StringComparison.Ordinal) + "; all of them: ".Length)..];
+        // (Each with the rows beside it: that question in the brackets. DESIGN.md §11.409.)
+        const string All = "; all of them, each with those beside it as `logs around (…) within 3 rows`: ";
+        string question = said[(said.IndexOf(All, StringComparison.Ordinal) + All.Length)..];
         Assert.StartsWith($"{(formula.StartsWith("all(検査") ? "検査" : "logs")} where not (", question);
         var wb = new Workbook(Read + "mark 印 = first(logs)\n", Dir());
         Assert.Null(Workbook.Unreadable(question));

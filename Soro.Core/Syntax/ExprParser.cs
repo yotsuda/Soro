@@ -53,7 +53,7 @@ public sealed class ExprParser
     /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
     public static readonly string[] Words =
         ["where", "same", "by", "show", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
-         "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
+         "after", "before", "during", "at", "around", "within", "rows", "to", "next", "gap", "usual", "this", "true", "false"];
 
     /// <summary>
     /// The words of <see cref="Words"/> that the parser takes after <paramref name="text"/> (a formula up to the cursor, at a
@@ -111,6 +111,7 @@ public sealed class ExprParser
         ["differing"] = "a `compare` gives each row its `differs`, the columns that are not the same",
         [Moments] = "several moments are written after `around`, with commas: around A, B within 1s",
         [RowsKept] = "the times of the rows of a table a condition keeps are written after `around`: around (ジョブ where 終了 is empty).開始 within 1s",
+        [RowsFrom] = "the rows so many rows from one are written `after ROW within 3 rows`, `before ROW within 3 rows`, `around ROW within 3 rows`",
     };
 
     /// <summary>The name of the moments `(T where C).COLUMN` of `around`: Arg the column, Where the condition.</summary>
@@ -133,6 +134,17 @@ public sealed class ExprParser
         catch (OverflowException) { throw new SyntaxException(Lexer.TooLarge) { Formula = text }; }
         catch (SyntaxException e) when (e.Formula == null) { throw new SyntaxException(e.Message, e.Inner) { Formula = text, From = e.From, To = e.To }; }
     }
+
+    /// <summary>
+    /// The name of `after ROW within 3 rows`, `before …`, `around …` (or `around … before 1 rows after 5 rows`): how far is
+    /// said in rows, not in time. Args what it is told from (<see cref="Moments"/>: several), how many rows before it and
+    /// how many after; By the keys of a `same` straight after it, the rows alike it counted alone;
+    /// <see cref="CallExpr.Side"/> the word it is written with. DESIGN.md §11.409.
+    /// </summary>
+    public const string RowsFrom = "rowsFrom";
+
+    /// <summary>Whether an expression is one of the words of time, said of the rows a condition is asked of: `after`, `before`, `during`, `around`, `at`.</summary>
+    public static bool OfTime(Expr e) => e is CallExpr { IsAggregate: false, Name: "after" or "before" or "during" or "around" or "at" or RowsFrom };
 
     /// <summary>The name of what holds the moments of `around A, B within 1s` (the first argument of its `around`).</summary>
     public const string Moments = "moments";
@@ -1240,17 +1252,25 @@ public sealed class ExprParser
         if (word.Text == "around" && (IsWord("before") || IsWord("after")))
         {
             Expr? back = null, on = null;
-            if (IsWord("before")) { _pos++; back = Moment(); }
-            if (IsWord("after")) { _pos++; on = Moment(); }
+            bool backRows = false, onRows = false;
+            if (IsWord("before")) { _pos++; back = Moment(); backRows = InRows(); }
+            if (IsWord("after")) { _pos++; on = Moment(); onRows = InRows(); }
             if (IsWord("within")) throw new SyntaxException("`around ROW within 30s` is so long before it and after it; `around ROW before 10s after 3min` says each: not both");
+            if (back != null && on != null && backRows != onRows) throw new SyntaxException("`around ROW before … after …` is in rows on both sides or in time on both: before 3 rows after 10 rows, before 10s after 3min");
+            if (backRows || onRows) return FromRow(word, of, back, on);
             var none = new SpanLit(TimeSpan.Zero, of.End, of.End);
             about = new CallExpr("around", false, [of, back ?? none, on ?? none], null, null, [], null, word.Start, (on ?? back)!.End);
         }
-        else if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this.時刻 within 100ms` (the rows no further than that before it or after it), or `around this.時刻 before 2s after 5min` (from so long before it to so long after it)");
+        else if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this within 3 rows` (so many rows before it and after it), `around this.時刻 within 100ms` (the rows no further than that before it or after it), or `around this.時刻 before 2s after 5min` (from so long before it to so long after it)");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;
-        if (IsWord("within")) { _pos++; within = Moment(); }
+        if (IsWord("within"))
+        {
+            _pos++;
+            within = Moment();
+            if (InRows()) return FromRow(word, of, within, within);
+        }
         // (`during ジョブ to next`: from when the row began until the next of its pair begins, ended or not: what
         // came after a job that ended and before the next one, which `during` stops short of and `after 開始
         // within 1min` guesses at. DESIGN.md §11.170.)
@@ -1285,6 +1305,24 @@ public sealed class ExprParser
         return IsWord("same") ? Alike(time, word.Text == "during" && within is not null and not TextLit ? within : of) : time;
     }
 
+    // Whether how far is said in rows, `within 3 rows`, where the parser stands past the number (or the value that holds it).
+    bool InRows()
+    {
+        if (!(IsWord("rows") || IsWord("row"))) return false;
+        _pos++;
+        return true;
+    }
+
+    // `after ROW within 3 rows`, with the keys of a `same` after it: counted among the rows alike that one, as `by` of
+    // `next` counts them, not chosen from the three.
+    CallExpr FromRow(Token word, Expr of, Expr? back, Expr? on)
+    {
+        var none = new NumberLit(0, Unit.None, false, of.End, of.End);
+        var keys = new List<string>();
+        if (IsWord("same")) { _pos++; keys = Keys(); }
+        return new CallExpr(RowsFrom, false, [of, word.Text == "after" ? none : back ?? none, word.Text == "before" ? none : on ?? none], null, null, keys, null, word.Start, _tokens[_pos - 1].End) { Side = word.Text };
+    }
+
     // The time `after`, `before`, `during`, `around` and `at` say, and the length after `within`: a value, or what is
     // worked out of some (`after this.時刻 - 2s`, `within 窓 * 2`, `after this.終了 ?? this.開始`), as far as the next word of the
     // condition: an `and` goes on with the rows, it is not of the time. A comparison in it is written in parentheses.
@@ -1301,7 +1339,9 @@ public sealed class ExprParser
             Expr kept;
             try { kept = Condition(); Expect(")"); }
             catch (SyntaxException e) { throw new SyntaxException($"the condition of the rows of '{table.Text}' whose times are the moments cannot be read: {e.Message}", e.Inner) { From = e.From, To = e.To }; }
-            if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows whose times are the moments: ({table.Text} where …).COLUMN");
+            // (`around (logs where 重さ = "Error") within 3 rows`: the rows themselves; of a time, those of the table's times, as
+            // of a table by its name. DESIGN.md §11.409.)
+            if (!IsSym(".")) return new CallExpr(RowsKept, false, [], new PathExpr([new NameSeg(table.Text)], start, _tokens[_pos - 1].End), kept, [], null, start, _tokens[_pos - 1].End);
             _pos++;
             var column = Take();
             if (column.Kind != Tok.Name) throw SyntaxException.At($"after ({table.Text} where …)., the column of those rows", column.Start, column.End);

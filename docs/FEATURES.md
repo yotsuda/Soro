@@ -219,7 +219,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   in its status line shows the marked rows alone, or each with so many rows before and after it (in
   the order the rows are looked at: by time, what the other applications did about then). A row is
   marked and unmarked there with the right button (written into the book), and Alt+Down and Alt+Up
-  go from one marked row to the next. `soro query BOOK "TABLE marked 5"` says the same in words.
+  go from one marked row to the next. `soro query BOOK "TABLE marked within 5 rows"` says the same in words.
   The grid of a CSV file marks the rows that the books open beside it bookmark, each with whose mark
   it is (the book and the table): found in a while after a book is calculated, by the way. A row is
   marked and unmarked there too, with the right button: at the margin of the book that reads the file

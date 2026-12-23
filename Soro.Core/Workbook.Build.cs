@@ -831,7 +831,9 @@ public sealed partial class Workbook
         // table hid. Soro-Lab r60, DESIGN.md §11.294).
         // (With a `hide` of its own, too: what it hides is taken from that. `table 起動 from ログ` with `hide 再試行` listed
         // the four conditions ログ hid. Soro-Lab r73, DESIGN.md §11.318.)
-        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count == 0 && (t.Decl.Hide.Count > 0 || t.Visible == null) && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
+        // (And where the runs of a pair of its rows are calculated in it, which are not shown: the subset a `run` was of
+        // listed the nine conditions its table hid. Soro-Lab r113, DESIGN.md §11.409.)
+        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count == 0 && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
             if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs)
             {
                 var own = t.Visible ?? t.Columns;
@@ -1893,7 +1895,9 @@ public sealed partial class Workbook
             // (`around` under the table: of those, the rows about the moments, in the order they have.)
             if (t.Decl.Around is var (said, at))
             {
-                if (About(among, said, out var wrong) is var (rows, _, _, _)) { var near = rows.ToHashSet(); chosen = [.. chosen.Where(near.Contains)]; }
+                string? wrong;
+                var rows = said.Root is CallExpr { Name: ExprParser.RowsFrom } ? RowsFoundBy(among, said, out wrong)?.Rows : About(among, said, out wrong)?.Rows;
+                if (rows != null) { var near = rows.ToHashSet(); chosen = [.. chosen.Where(near.Contains)]; }
                 else
                 {
                     Error("SR233", $"`{said.Text}` cannot be told: {wrong}", at, t.Name);
@@ -2082,9 +2086,10 @@ public sealed partial class Workbook
 
     // Whether a condition said of a table's columns means the same said of the file's table under it, row by row: what it
     // reads of the table is the file's columns by their names, and it reads no other row.
-    // (Not `at MOMENT`: a row of a pair is at the times it lasted, the row of the file it began with at its own.)
+    // (Not `at MOMENT`: a row of a pair is at the times it lasted, the row of the file it began with at its own. Nor so many
+    // rows from one: they are counted along the table, which may have some of the file's rows alone.)
     static bool OfFile(Expr condition, TableData t, TableData file) =>
-        Aggregate(condition) == null && !SaysAt(condition) && Names(condition).All(n => t.Find(n) is not { } c || Down(c) is { } to && ReferenceEquals(file.Find(n), to));
+        Aggregate(condition) == null && !SaysAt(condition) && !SaysRowsFrom(condition) && Names(condition).All(n => t.Find(n) is not { } c || Down(c) is { } to && ReferenceEquals(file.Find(n), to));
 
     /// <summary>The column of the file's table a column of a table over it is, through the tables between (null: one calculated on the way).</summary>
     internal static Column? Down(Column c)

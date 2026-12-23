@@ -21,6 +21,16 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **How far, in rows** (DESIGN §11.409): `after ROW within 3 rows`, `before …`, `around ROW within 3 rows` (or `before
+  1 rows after 5 rows`), wherever a length of time stands: the very next line of a log, which no length of time says.
+  `same 元` after it counts among the rows of that file: `all(検査, any(転送 after this within 1 rows same 元))`.
+  - `TABLE around (TABLE where CONDITION) within 3 rows`: each row a condition keeps, among those beside it. In time too
+    the rows of a condition are written without a column: `around (ジョブ where 終了 is empty) within 30s`.
+  - `TABLE marked 5` is `TABLE marked within 5 rows`; the rows a `where` beside it leaves out are counted, and not shown.
+  - A sentence that says "straight after" (直後) while its claim looks minutes on is told (SR317).
+  - Of a book with a pair, a count or a length typed in a page is told with the column of that pair that says it (SR268,
+    SR270); `between(…)`, `extract(…)` and `split(…)` are answered with `find(TEXT, "from {} to")` (SR216).
+- `[books]` A subset the runs of a pair are made of no longer shows the columns its table hides (DESIGN §11.409).
 - `[books]` **Each time something happened, a row** (DESIGN §11.408): `run 開始 to 終了 gap 10min` under a `pair`, in place of
   `start` and `end`, is a row for each run of rows close in time (of each `by`), from the first of them to the last, both
   rows by name: `count(回)`, `回.終了.at`, `count(失敗 during this)`, `first(成功 after this)`.

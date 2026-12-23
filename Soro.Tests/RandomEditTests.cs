@@ -1053,6 +1053,8 @@ public class RandomEditTests
                     // rows a condition keeps, a subset about that table's rows, an aggregate's. DESIGN.md §11.350.)
                     15 => wb!.TimesOf(t) is { } time && t.Groups == null && Name("t") is var near && Name("s") is var close
                         ? $"table {near} from {t.Name}\n  where {c} is not empty around ({t.Name} where {c2} is not empty).{time.Name}, last({t.Name}) within 1h\n  subset {close} where {c} is not empty around {near} within 1min\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty around {near}, first({t.Name}) before 0s after 1d)"
+                            // (And so many rows about them, along the table and among those alike. DESIGN.md §11.409.)
+                            + $"\n\ntable {Name("t")} from {t.Name}\n  where {c} is not empty around ({t.Name} where {c2} is not empty) within {rng.Next(3)} rows same {c}\n  col 次 = count({t.Name} where {c2} is not empty after this within {1 + rng.Next(3)} rows)\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty around {near}, first({t.Name}) before 1 rows after 2 rows)"
                         : $"check count({t.Name}.{c}) >= 0",
                     14 => Name("t") is var kept && Name("s") is var subset
                         ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\nvalue {Name("v")} = count({subset} where {c2} is not empty)\nvalue {Name("v")} = count({subset} where prev({kept}.{c2} by {c}) is not empty)"
@@ -1222,6 +1224,7 @@ public class RandomEditTests
               col sameTime = count(items where dear at this.at)
               col dearer = count(where kind = this.kind and price > this.price)
               col nearOnes = count(items where price + this.qty > 100 around this.at within 30min)
+              col beside = count(items where price + this.qty > 100 around this within 2 rows same kind)
               col spanEnded = first(spans at this.at).ended.price
               col openAt = count(opens where shop = this.shop at this.at)
               total qty, amount

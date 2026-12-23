@@ -99,6 +99,7 @@ public class ScalingProbeTests
         ("count before", "  col a = count(t before this.at)\n", ""),
         ("count after within", "  col a = count(t after this.at within 1min)\n", ""),
         ("around within", "  col a = count(t around this.at within 1min)\n  col b = any(t where kind = \"b\" around this.at within 1s)\n  col c = sum(t.qty where kind = \"a\" around this.at within 1min)\n", ""),
+        ("around within, in rows", "  col a = count(t around this within 3 rows)\n  col b = any(t where kind = \"b\" after this within 5 rows same gid)\n  col c = first(t where msg has \"failed\" before this within 9 rows).id\n  subset failed where msg has \"failed\"\n  col d = count(failed after this within 4 rows)\n  col e = count(where around failed within 1 rows)\n", ""),
         ("around before and after", "  col a = count(t around this.at before 10s after 1min)\n  col b = any(t where kind = \"b\" around this.at after 1s)\n  col c = sum(t.qty where kind = this.kind around this.at before 1min)\n", ""),
         ("around within, and the asker's text", "  col a = count(t where msg starts left(this.msg, 3) around this.at within 1min)\n  col b = first(t where kind != this.kind2 around this.at within 1min).id\n  col kind2 = if(qty > 2, \"a\", \"b\")\n", ""),
         ("any all", "  col a = any(t where price > 990)\n", "check all(t where price > 0, qty >= 0)\n"),
@@ -157,7 +158,7 @@ public class ScalingProbeTests
         ("the first and the last row of a run", "  col up = runStart(at gap 5min by who)\n  col down = runEnd(at gap usual by who)\n  col since = last(t where runStart(at gap usual by who) and who = this.who before this.at).at\n", ""),
         ("pivot row asks the log", "", "pivot p from t\n  rows gid\n  col began = min(at)\n  col before = count(t before this.began)\n  col soon = any(t where msg has \"failed\" after this.began within 1min)\n"),
         ("marks named", "", "mark worst = first(t where price > 990)\nvalue since = count(t after worst)\nabout\n  {{ t show id, msg around worst within 1min }}\n\n  {{ first(t where msg has \"failed\" after worst).at - worst.at }}\n"),
-        ("questions", "  mark where price > 990\n", string.Concat(new[] { "t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3" }.Select(q => "// ask: " + q + "\n"))),
+        ("questions", "  mark where price > 990\n", string.Concat(new[] { "t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked within 3 rows", "t show id around (t where price > 990) within 2 rows same gid" }.Select(q => "// ask: " + q + "\n"))),
         ("a condition with an aggregate in it", "  col a = count(where price > avg(price))\n  col b = sum(qty where price >= median(price))\n", ""),
         ("a condition with an aggregate by a column in it", "  col a = count(where price > avg(price same kind))\n", ""),
         ("a condition with a window in it", "  col a = count(where price > prev(price))\n", ""),
@@ -186,7 +187,7 @@ public class ScalingProbeTests
         ("the groups of a question within an aggregate, on every row", "  col a = max(t show count() by gid)\n  col b = count(t show n = count(), p = max(price) by gid, kind having n > 2)\n  col c = largest(t show n = count() by who, n).who\n", "value v = only(t show count() by k = id)\n"),
     ];
 
-    static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3"];
+    static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked within 3 rows", "t show id around (t where price > 990) within 2 rows same gid"];
 
     static (double Ms, string Wrong) Timed(string book, string dir)
     {
