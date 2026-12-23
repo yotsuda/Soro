@@ -7,8 +7,7 @@ namespace Soro.Tests;
 /// when and the process. `min(at)` and `max(at)` are refused for `first(at)` and `last(at)`; the rows of a pivot named as
 /// a column of its source and made otherwise are said (SR297); `{{ check NAME show label }}` is the label and the sign; a
 /// question's `context` after a condition says where it goes; a pattern of files whose marks of how grave differ is one
-/// kind; a draft says what the names of the files say (`filename`); SR268 says bursts, files not read and a number of a
-/// line.
+/// kind; a draft says what the names of the files say (`filename`); SR268 says bursts and a number of a line.
 /// </summary>
 public class EightySeventhTimeTests
 {
@@ -131,17 +130,15 @@ public class EightySeventhTimeTests
         Assert.Null(Inspector.FileNameShape(["Install.log", "Update.log"]));
     }
 
-    // r87: "1 回の途切れ" of 8 rows close in time, counted as days; r87 and r88: "21 個" of files not read quoted as a
-    // text; r88: "10 回まで" read off a line with a regular expression in the sentence.
+    // r87: "1 回の途切れ" of 8 rows close in time, counted as days; r88: "10 回まで" read off a line with a regular
+    // expression in the sentence.
     [Fact]
-    public void A_count_typed_says_bursts_files_not_read_and_a_number_of_a_line()
+    public void A_count_typed_says_bursts_and_a_number_of_a_line()
     {
-        var wb = new Workbook(Read + "page 所見\n  途切れは 1 回だけ。\n", Folder());
+        var wb = new Workbook(Read + "page 所見\n  途切れは 3 回だけ。\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message;
-        Assert.Contains("`pair 回 from TABLE` with `run 開始 to 終了 gap 10min` under it, and {{ count(回) }}", said);
-        // (Of files, where files are counted: DESIGN.md §11.400.)
-        Assert.Contains("How many files the book does not read", Assert.Single(new Workbook(Read + "page 所見\n  読んでいないのは 21 個。\n", Folder()).Diagnostics, d => d.Code == "SR268").Message);
-        Assert.Contains("value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {})\"))", said);
+        Assert.Contains("`pair 回 from TABLE` with `run 開始 to 終了 gap 10min` (rows close in time as one)", said);
+        Assert.Contains("value 上限 = number(find(first(TABLE where …).COLUMN, \"(max {})\"))", said);
         // (What it says is so: the rows of errors, 2 to a file and 90 s apart at most, are a burst each.)
         Assert.Equal("3", Answer(wb, "max(runs(logs.時刻 gap 2min) where 重さ = \"Error\")"));
         Assert.Equal("10", Answer(wb, "number(find(first(logs where 内容 has \"(max \").内容, \"(max {})\"))"));

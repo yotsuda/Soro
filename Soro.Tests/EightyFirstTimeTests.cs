@@ -68,14 +68,10 @@ public class EightyFirstTimeTests
 
     // r81: "5 日あいて" was typed in a page and nothing said it.
     [Fact]
-    public void A_gap_of_days_typed_in_a_page_is_said()
+    public void Days_typed_in_a_page_are_numbers_typed()
     {
-        var wb = new Workbook(Book + "page 所見\n  更新から 5 日あいて別の失敗。3 日おきに書く。12 月 5 日あいていた店。\n", Dir());
-        var said = wb.Diagnostics.Where(d => d.Code == "SR270").Select(d => d.Message).ToList();
-        Assert.Contains(said, m => m.Contains("`5 日あいて`") || m.Contains("5 日あ"));
-        Assert.Contains(said, m => m.Contains("3 日おき"));
-        // A day of a month is not a length.
-        Assert.DoesNotContain(said, m => m.Contains("月 5 日"));
+        var wb = new Workbook(Book + "page 所見\n  更新から 5 日あいて別の失敗。3 日おきに書く。\n", Dir());
+        Assert.Contains("`5`, `3`)", Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message);
     }
 
     // r81: the row of the runs that read no package stood blank under the one above it, as if it went on that one.

@@ -66,9 +66,8 @@ public class SixtyEighthTimeTests
         Assert.Contains("The label of check 静か types `12-01`", said.Message);
         Assert.Contains("{{ 印.時刻.date }} … {{ check 静か }}", said.Message);
         Assert.DoesNotContain("count(TABLE", said.Message);
-        // A time, a count, a length the formula does not write: each said.
-        Assert.Contains("`10:30:00`, `3 回`, `1 時間`", Assert.Single(Calc(Beats(), Book("10:30:00 に 3 回、1 時間の途絶", "途絶.長さ > 10min")).Diagnostics, d => d.Code == "SR290").Message);
-        Assert.Contains("`2026年12月1日`", Assert.Single(Calc(Beats(), Book("2026年12月1日 の途絶", "途絶.長さ > 10min")).Diagnostics, d => d.Code == "SR290").Message);
+        // A time, a number the formula does not write: each said. (0 and 1 are not.)
+        Assert.Contains("`10:30:00`, `3`, `2`", Assert.Single(Calc(Beats(), Book("10:30:00 に 3 回、2 時間の途絶", "途絶.長さ > 10min")).Diagnostics, d => d.Code == "SR290").Message);
         // The bound the check holds the data to, as its formula writes it, and no fact of the data: nothing.
         foreach (var (label, claim) in new[] { ("途絶は 10 分を越える", "途絶.長さ > 10min"), ("Studio は 1 行だけ", "count(app where 発信 = \"Studio\" during 途絶) = 1"),
                      ("書いた行は 0 件", "count(app where 内容 has \"crash\") = 0"), ("2026-12-01 より後", "途絶.前.時刻 > 2026-12-01"), ("Studio は途絶の間も書く", "count(app where 発信 = \"Studio\" during 途絶) > 0") })

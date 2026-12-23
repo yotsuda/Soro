@@ -47,17 +47,16 @@ public class HundredFirstTimeTests
     public void A_table_on_its_own_and_a_value_in_a_sentence_are_not(string page) => Assert.Empty(Said(page, "SR311"));
 
     [Theory]
-    [InlineData("`.odl`（各 {{ 21 }} 個中）", "SR268", "`{{ 21 }}`")]
-    [InlineData("割合は {{ 93% }} だった", "SR268", "`{{ 93% }}`")]
-    [InlineData("およそ {{ 2.5 }} と {{ -3 }}", "SR268", "`{{ 2.5 }}`, `{{ -3 }}`")]
-    [InlineData("{{ 30s }} 待つ", "SR270", "`{{ 30s }}`")]
-    [InlineData("{{ 30s }} の後、30 秒 待つ", "SR270", "`30 秒`, `{{ 30s }}`")]   // (it excuses no other)
-    public void A_number_alone_between_the_braces_is_typed(string page, string code, string written)
+    [InlineData("`.odl`（各 {{ 21 }} 個中）", "`{{ 21 }}`")]
+    [InlineData("割合は {{ 93% }} だった", "`{{ 93% }}`")]
+    [InlineData("およそ {{ 2.5 }} と {{ -3 }}", "`{{ 2.5 }}`, `{{ -3 }}`")]
+    [InlineData("{{ 30s }} 待つ", "`{{ 30s }}`")]
+    [InlineData("{{ 30s }} の後、30 秒 待つ", "`30`, `{{ 30s }}`")]   // (it excuses no other)
+    public void A_number_alone_between_the_braces_is_typed(string page, string written)
     {
-        var said = Assert.Single(Said(page, code)).Message;
+        var said = Assert.Single(Said(page, "SR268")).Message;
         Assert.Contains(written, said);
         Assert.Contains("asks the book nothing", said);
-        Assert.Empty(Said(page, code == "SR268" ? "SR270" : "SR268"));
     }
 
     [Theory]
@@ -66,19 +65,6 @@ public class HundredFirstTimeTests
     public void What_asks_the_book_or_is_a_text_is_not(string page)
     {
         Assert.Empty(Said(page, "SR268"));
-        Assert.Empty(Said(page, "SR270"));
-    }
-
-    [Theory]
-    [InlineData("{{ logs show median(next(時刻) - 時刻) }}おきに動く", "every other day")]
-    [InlineData("{{ (last(logs).時刻 - first(logs).時刻) }} おきに動く", "so many days")]
-    [InlineData("{{ logs show median(next(時刻) - 時刻) }}ごとに動く", null)]
-    [InlineData("{{ (last(logs).時刻 - first(logs).時刻) / 4 }}おきに動く", null)]   // (12 hours: the two are one)
-    public void So_many_days_and_oki_are_said(string page, string? said)
-    {
-        var found = Said(page, "SR312");
-        if (said == null) Assert.Empty(found);
-        else Assert.Contains(said, Assert.Single(found).Message);
     }
 
     [Fact]

@@ -97,15 +97,6 @@ public class FiftiethTimeTests
     }
 
     [Fact]
-    public void A_sentence_that_says_none_and_then_quotes_the_nought_is_told()
-    {
-        var wb = Calc("page 所見\n  エラーの後には 1 回も出ていない {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n\n  致命的な行は {{ check count(app where 重さ = \"FATAL\") = 0 show \"回\" }}。\n");
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR277");
-        Assert.Contains("says `いない` and then the number of a claim that it is 0", said.Message);
-        Assert.Equal(Severity.Info, said.Severity);
-    }
-
-    [Fact]
     public void A_section_of_a_page_is_written_anew_by_its_heading()
     {
         var dir = TestDirs.New();

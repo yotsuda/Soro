@@ -1,5 +1,5 @@
 page Findings
-  ## Case 0412: payments failed on 12 April
+  ## Case 0412: payments failed
 
   Of {{ count(requests) }} requests, {{ count(requests where how != "answered") }} did not end well. From
   {{ first(failed).began }} each payment waited up to {{ max(app.took) }} and failed with E42,

@@ -1,8 +1,9 @@
 namespace Soro.Tests;
 
 /// <summary>
-/// The 114th trial (DESIGN.md §11.410): the number of a section ends no sentence; a date typed in a page; the rows about
-/// a condition where nothing is marked, and `show` written last; an `old` that is nearly in the book.
+/// The 114th trial (DESIGN.md §11.410): the number of a section is no number typed; a date typed in a page; the rows about
+/// a condition where nothing is marked, and `show` written last; an `old` that is nearly in the book. And the numbers of a
+/// page read by their figures alone, in every language (§11.411).
 /// </summary>
 public class HundredFourteenthTimeTests
 {
@@ -31,25 +32,27 @@ public class HundredFourteenthTimeTests
     const string Claim = "{{ check all(失敗, any(回復 after this same 元)) }}";
 
     [Theory]
-    // The number of a section of the page, in any language, before a letter of any kind.
-    [InlineData("どれも 2. の再試行で直った（{{ count(失敗) }} 行） " + Claim + "。", false)]
-    [InlineData("Every one of the {{ count(失敗) }} is of 2. below, and recovers " + Claim + ".", false)]
-    [InlineData("Every one of the {{ count(失敗) }} is of 2. Retries, and recovers " + Claim + ".", false)]
-    // A number that is of no section ends its sentence, and the claim is of the next.
-    [InlineData("Every failure is among the {{ count(失敗) }} of 7. They recover " + Claim + ".", true)]
-    [InlineData("どれも 2. の再試行で直った（{{ count(失敗) }} 行）。", true)]
-    public void The_number_of_a_section_ends_no_sentence(string sentence, bool told)
+    // The number of a section of the page, as it is written there or several together, in any language.
+    [InlineData("どれも 2. の再試行で直った。", null)]
+    [InlineData("Every one is of 2. below.", null)]
+    [InlineData("どれも下の 2〜3 のどれか。", null)]
+    [InlineData("Each is of 2, 3 or none; see 2–3.", null)]
+    // A number that is of no section, or alone, is typed.
+    [InlineData("Every failure is one of 7.", "`7`)")]
+    [InlineData("下の 2〜7 のどれか。", "`2`, `7`)")]
+    [InlineData("気にかけるのは 2 だけ。", "`2`)")]
+    public void The_number_of_a_section_is_no_number_typed(string sentence, string? typed)
     {
-        var said = Said(Book($"page 所見\n  1. {sentence}\n\n  2. **Retries** {{{{ count(回復) }}}}\n\n"), "SR298");
-        Assert.Equal(told, said.Count == 1);
+        var said = Said(Book($"page 所見\n  1. {sentence}\n\n  2. **Retries** {{{{ count(回復) }}}}\n\n  3. **Rest**\n\n"), "SR268");
+        if (typed == null) Assert.Empty(said);
+        else Assert.Contains(typed, Assert.Single(said));
     }
 
-    [Fact]
-    public void The_sentence_is_given_as_it_was_read()
-    {
-        var said = Assert.Single(Said(Book("page 所見\n  どれも {{ count(失敗) }} 行。次は別 " + Claim + "。\n\n"), "SR298"));
-        Assert.Contains("\"どれも {{ count(失敗) }} 行。\"", said);
-    }
+    // By its figures alone: a name, a version, a place in a file, a case's number, HTML.
+    [Theory]
+    [InlineData("Case 0412, v2, 1.2.3, app.cpp:1268, KB5031455, 0x80070005, x86_64, 200/404, <b style=\"margin: 20px\">so</b>.")]
+    [InlineData("一度も無い。1 行も無い。0 件。")]
+    public void What_is_no_number_is_not_said(string sentence) => Assert.Empty(Said(Book($"page 所見\n  {sentence}\n\n"), "SR268"));
 
     [Theory]
     [InlineData("同じ日（2026-10-24 と 2026/12/23）", "2 dates are", "`2026-10-24`, `2026/12/23`")]

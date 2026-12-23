@@ -47,7 +47,7 @@ page Findings
   ## What happened
 
   At 09:58:09 a payment waited **{{ max(all.took where source = "db") }}** for a lock in the database
-  (`db.csv:3`), the web server answered 504 after **{{ max(all.took where source = "web") }}**, and
+  (`db.csv:3`), the web server answered `504` after **{{ max(all.took where source = "web") }}**, and
   the application timed out (`app.log:10`). Two payments before it were slow for the same reason.
 
   {{ slow where took >= 3s }}

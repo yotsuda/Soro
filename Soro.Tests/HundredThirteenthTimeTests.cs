@@ -137,27 +137,14 @@ public class HundredThirteenthTimeTests
 
     static List<string> Said(Workbook wb, string code) => [.. wb.Diagnostics.Where(d => d.Code == code).Select(d => d.Message)];
 
-    [Theory]
-    [InlineData("失敗の直後に回復している {{ check all(失敗, any(回復 after this within 窓)) }}。", true)]
-    [InlineData("失敗の直後に回復している。{{ check all(失敗, any(回復 after this within 5min)) }}", true)]
-    [InlineData("It recovers right after {{ check all(失敗, any(回復 after this within 窓)) }}.", true)]
-    [InlineData("失敗の直後（{{ 窓 }} 以内）に回復している {{ check all(失敗, any(回復 after this within 窓)) }}。", false)]
-    [InlineData("失敗の直後に回復している {{ check all(失敗, any(回復 after this within 15 rows)) }}。", false)]
-    [InlineData("失敗の直後に回復している {{ check all(失敗, any(回復 after this within 1s)) }}。", false)]
-    [InlineData("失敗のあと回復している {{ check all(失敗, any(回復 after this within 窓)) }}。", false)]
-    public void Straight_after_is_not_a_long_window(string sentence, bool told)
-    {
-        var wb = Book("\nvalue 窓 = 5min\n", $"page 所見\n  {sentence}\n\n");
-        Assert.Equal(told, Said(wb, "SR317").Count == 1);
-    }
-
     [Fact]
     public void A_count_and_a_length_typed_are_said_of_the_pair_there_is()
     {
         const string Page = "page 所見\n  1 回に 3 回試し、35 秒かかった。\n\n";
         var wb = Book("\npair 回 from 失敗\n  run 開始 to 終了 gap 10min\n", Page);
-        Assert.Contains("`col 試行 = count(記録 where … during this)`", Assert.Single(Said(wb, "SR268")));
-        Assert.Contains("`col 長さ = 終了 - 開始`", Assert.Single(Said(wb, "SR270")));
+        string typed = Assert.Single(Said(wb, "SR268"));
+        Assert.Contains("`col 試行 = count(記録 where … during this)`", typed);
+        Assert.Contains("`col 長さ = 終了 - 開始`", typed);
         Assert.DoesNotContain("試行 = count", Assert.Single(Said(Book("", Page), "SR268")));
     }
 

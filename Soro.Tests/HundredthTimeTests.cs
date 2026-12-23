@@ -103,10 +103,10 @@ public class HundredthTimeTests
     public void A_length_of_the_check_a_page_says_is_not_said_to_be_typed()
     {
         static IEnumerable<Diagnostic> Of(string window, string page) =>
-            new Workbook(Read + $"check 直後 all(実行, any(logs where 内容 = \"done\" around this.最初 within {window} same 元))\n" + Pivoted + "\npage 所見\n  " + page + "\n", Dir()).Diagnostics.Where(d => d.Code == "SR270");
-        Assert.Empty(Of("1s", "どれも 1 秒以内に済む {{ check 直後 }}。"));
+            new Workbook(Read + $"check 直後 all(実行, any(logs where 内容 = \"done\" around this.最初 within {window} same 元))\n" + Pivoted + "\npage 所見\n  " + page + "\n", Dir()).Diagnostics.Where(d => d.Code == "SR268");
+        Assert.Empty(Of("2s", "どれも 2 秒以内に済む {{ check 直後 }}。"));
         // The check says another length now, or the page does not say the check.
-        Assert.Single(Of("2s", "どれも 1 秒以内に済む {{ check 直後 }}。"));
-        Assert.Single(Of("1s", "どれも 1 秒以内に済む。"));
+        Assert.Single(Of("3s", "どれも 2 秒以内に済む {{ check 直後 }}。"));
+        Assert.Single(Of("2s", "どれも 2 秒以内に済む。"));
     }
 }

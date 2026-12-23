@@ -178,14 +178,6 @@ public class HundredEleventhTimeTests
     public void What_a_line_writes_is_put_into_a_format(string line, string format) => Assert.Equal(format, PatternRows.Written(line));
 
     [Fact]
-    public void A_sentence_of_every_day_holds_a_claim()
-    {
-        var wb = Book("\npage 所見\n  失敗は毎日出て、合わせて {{ count(失敗) }} 件。\n");
-        Assert.Contains("every day", Assert.Single(wb.Diagnostics, d => d.Code == "SR298").Message);
-        Assert.DoesNotContain(Book("\npage 所見\n  毎日出ている {{ check all(試行 show n = count() by 日 = 時刻.date every day, n > 0) }}。\n").Diagnostics, d => d.Code == "SR298");
-    }
-
-    [Fact]
     public void A_row_picked_twice_on_a_line_is_written_twice()
     {
         var wb = Book("\npage 所見\n  最後は {{ last(試行 where 値 > 3).元 }}（{{ last(試行 where 値 > 3).時刻 }}）。\n");

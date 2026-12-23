@@ -6,7 +6,7 @@ namespace Soro.Tests;
 /// The 86th trial (DESIGN.md §11.340): a product's setup logs, a file to each run. An end of a pair held against a row
 /// is that row (`沈黙 where 後 = 失敗`: the silence a row ends); a name a row does not have, of a pair made of its rows,
 /// says the pair; `prev` and `next` without `by` in a question of a table of many files say where they cross a file;
-/// the n-th typed in a page is a count typed (SR268).
+/// the n-th typed in a page is a number typed (SR268).
 /// </summary>
 public class EightySixthTimeTests
 {
@@ -90,11 +90,9 @@ public class EightySixthTimeTests
 
     // r86: "5 回目に" was typed, and not said.
     [Fact]
-    public void The_nth_typed_in_a_page_is_a_count_typed()
+    public void The_nth_typed_in_a_page_is_a_number_typed()
     {
-        var wb = new Workbook(Read + "page 所見\n  5 回目に回復し、2 度目の失敗は無い。3 番目に多い。120 行目。2 つの設定。\n", Folder());
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message;
-        Assert.Contains("`5 回目`, `2 度目`, `3 番目`)", said);
-        Assert.Contains("count(TABLE where … before 印) + 1", said);
+        var wb = new Workbook(Read + "page 所見\n  5 回目に回復し、2 度目の失敗は無い。3 番目に多い。120 行目。\n", Folder());
+        Assert.Contains("`5`, `2`, `3`, `120`)", Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message);
     }
 }

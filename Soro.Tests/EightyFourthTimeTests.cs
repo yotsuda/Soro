@@ -4,9 +4,8 @@ namespace Soro.Tests;
 
 /// <summary>
 /// The 84th trial (DESIGN.md §11.338): a product's setup logs, a file to each run. `count(条件)` counted every row (true
-/// and false are both values) and is refused for `count(where 条件)`; days typed after 約 are a length (SR270); a value
-/// written once in a file is kept for the lines after it with `last(… before this.時刻 same 元)`; the draft names the
-/// columns of a database's tables.
+/// and false are both values) and is refused for `count(where 条件)`; a value written once in a file is kept for the lines
+/// after it with `last(… before this.時刻 same 元)`; the draft names the columns of a database's tables.
 /// </summary>
 public class EightyFourthTimeTests
 {
@@ -65,17 +64,6 @@ public class EightyFourthTimeTests
         Assert.Equal("2", Answer(wb, "countDistinct(logs.エラー)"));
         Assert.Equal("2", Answer(wb, "count(logs.版)"));
         Assert.Equal("40", Answer(wb, "count(logs.内容)"));
-    }
-
-    // r84: "FSManagerImpl が約 1 日黙っていた" was typed in a page and nothing said it.
-    [Fact]
-    public void Days_typed_after_about_are_a_length()
-    {
-        var wb = new Workbook(Read + "page 所見\n  約 1 日黙っていた。およそ2日あいた。12 月 1 日に起きた。1 日目は静か。\n", Folder());
-        var said = wb.Diagnostics.Where(d => d.Code == "SR270").Select(d => d.Message).ToList();
-        Assert.Contains(said, m => m.Contains("`1 日`"));
-        Assert.Contains(said, m => m.Contains("2日"));
-        Assert.DoesNotContain(said, m => m.Contains("1 日目") || m.Contains("1 日に"));
     }
 
     // r84: "each line, the version of the run that wrote it" could not be written; it is the last one written before it in

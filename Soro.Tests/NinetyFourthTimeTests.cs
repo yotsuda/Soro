@@ -64,25 +64,6 @@ public class NinetyFourthTimeTests
         Assert.DoesNotMatch(@"not shown: [^\n]*写せない", said);
     }
 
-    // r94: "どちらも … 成功した。" went by: a claim of the next sentence, in its paragraph, was taken for its, and "both"
-    // was no word of every one.
-    [Fact]
-    public void A_sentence_of_every_one_is_held_by_a_claim_of_its_own()
-    {
-        static IEnumerable<Diagnostic> Of(string page) => new Workbook(Read + "\npage 所見\n" + page, Folder()).Diagnostics.Where(d => d.Code == "SR298");
-        var said = Assert.Single(Of("  どちらも {{ count(写せない) }} 行のどれかで成功した。この日のほかに失敗はない {{ check count(失敗) = 1 }}。\n"));
-        Assert.Contains("どちらも", said.Message);
-        Assert.Contains("no claim stands in it", said.Message);
-        Assert.Contains("of that sentence", said.Message);
-        Assert.Single(Of("  どの行にも {{ count(写せない) }} 件の名がある。\n"));
-        Assert.Single(Of("  Both runs wrote {{ count(写せない) }} lines.\n"));
-        // (A claim in the sentence, or right after it, alone: held. Across a line too.)
-        Assert.Empty(Of("  どちらも {{ count(写せない) }} 行で出る {{ check count(写せない) = 3 }}。\n"));
-        Assert.Empty(Of("  どちらも {{ count(写せない) }} 行で出る。{{ check count(写せない) = 3 }}\n"));
-        Assert.Empty(Of("  どちらも {{ count(写せない) }} 行で出る\n  {{ check count(写せない) = 3 }}。\n"));
-        // (A list's items are sentences of their own: a claim in one holds no other.)
-        Assert.Single(Of("  - すべて {{ count(写せない) }} 行で出る。\n  - 失敗は {{ count(失敗) }} 行 {{ check count(失敗) = 1 }}。\n"));
-    }
 
     // r94: "of each StandaloneUpdate run" was asked of each file, `by 元`, though the files' names said the runs.
     [Fact]

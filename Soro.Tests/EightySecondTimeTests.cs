@@ -128,9 +128,8 @@ public class EightySecondTimeTests
         var wb = new Workbook(Read + "page 所見\n  ログは 15 本残る。担当は 3 人。失敗は 2 度。2 度目の失敗。1 本も無い。2 本目。\n", Folder(Encoding.UTF8));
         var said = wb.Diagnostics.Where(d => d.Code == "SR268").Select(d => d.Message).ToList();
         var counts = Assert.Single(said);
-        // (The n-th too, DESIGN.md §11.340.)
-        Assert.Contains("5 counts are typed", counts);
-        Assert.Contains("`15 本`, `3 人`, `2 度`, `2 度目`, …)", counts);
+        Assert.Contains("5 numbers are typed", counts);
+        Assert.Contains("`15`, `3`, `2`, `2`, `2`)", counts);
     }
 
     // r82: a folder of logs Soro took for bytes and one database: the answer said its tables were "in the draft", and gave

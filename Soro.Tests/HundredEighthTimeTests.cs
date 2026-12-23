@@ -3,8 +3,8 @@ namespace Soro.Tests;
 /// <summary>
 /// The 108th trial (DESIGN.md §11.400): a product's setup logs again. Keys more than one stand in brackets before `of ROW`;
 /// a row alike to the last of some rows says those rows are of several; a window in a question of groups is told the
-/// question of the rows; a value kept for the lines after it takes those of its very time; and SR268 says what is of the
-/// numbers typed alone.
+/// question of the rows; a value kept for the lines after it takes those of its very time; and SR268 is told alike in
+/// every language.
 /// </summary>
 public class HundredEighthTimeTests
 {
@@ -113,19 +113,19 @@ public class HundredEighthTimeTests
         Assert.Contains("said with `=`", Book().Query("count(logs where wc is \"1\")"));
     }
 
+    // The figures are read, and never the words beside them: a page is told the same in every language (§11.411).
     [Theory]
-    [InlineData("失敗は 3 行。", null)]
-    [InlineData("5 回目で成功した。", "attempt #{試行:int}")]
-    [InlineData("失敗は 4 種類。", "How many sections the page itself has")]
-    [InlineData("読んでいないファイルは 21 個。", "How many files the book does not read")]
-    [InlineData("10 回まで試す。", "value 上限 = ")]
-    public void A_count_typed_is_told_what_is_of_its_kind(string sentence, string? own)
+    [InlineData("失敗は 3 行。")]
+    [InlineData("失敗は３行。")]
+    [InlineData("There were 3 failures.")]
+    [InlineData("Es gab 3 Fehler.")]
+    [InlineData("Il y a eu 3 échecs.")]
+    [InlineData("실패는 3번.")]
+    [InlineData("共有3个错误。")]
+    [InlineData("Было 3 ошибки.")]
+    public void A_number_typed_is_told_alike_in_every_language(string sentence)
     {
-        string[] all = ["attempt #{試行:int}", "How many sections the page itself has", "How many files the book does not read", "value 上限 = "];
-        string said = Book($"\npage 所見\n  {sentence}\n").Diagnostics.Single(d => d.Code == "SR268").Message;
-        Assert.Contains("value 境 = 2", said);
-        foreach (var one in all)
-            if (one == own) Assert.Contains(one, said);
-            else Assert.DoesNotContain(one, said);
+        string Of(string page) => Book($"\npage 所見\n  {page}\n").Diagnostics.Single(d => d.Code == "SR268").Message;
+        Assert.Equal(Of("3"), Of(sentence).Replace("３", "3"));
     }
 }

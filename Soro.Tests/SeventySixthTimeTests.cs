@@ -81,8 +81,7 @@ public class SeventySixthTimeTests
     {
         var wb = new Workbook(Book + "page p\n  失敗 5 種（A・B・C・D・E）と 3 通り。\n", Dir());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
-        Assert.Contains("`5 種`", said.Message);
-        Assert.Contains("`3 通り`", said.Message);
+        Assert.Contains("`5`, `3`)", said.Message);
         Assert.Contains("countDistinct(TABLE.COLUMN where …)", said.Message);
     }
 

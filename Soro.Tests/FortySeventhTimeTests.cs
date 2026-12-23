@@ -45,14 +45,11 @@ public class FortySeventhTimeTests
     }
 
     [Fact]
-    public void So_many_days_typed_are_a_length_typed_where_the_words_after_say_so()
+    public void A_heading_takes_a_quote_as_a_sentence_does()
     {
-        // (A heading said "6 日以上戻らなかった" over a sentence that quoted the same length. A heading takes a quote as
-        // a sentence does.)
-        var wb = Calc("page 所見\n  ## 6 日以上戻らなかった\n\n  12 月 13 日と 13 日前後のこと。\n\n  ## {{ 停止.内容 }} の後\n");
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR270").Message;
-        Assert.Contains("A length of time is typed in the page '所見'", said);
-        Assert.Contains("`6 日以上`", said);
+        // (A heading said "6 日以上戻らなかった" over a sentence that quoted the same length.)
+        var wb = Calc("page 所見\n  ## 6 日以上戻らなかった\n\n  ## {{ 停止.内容 }} の後\n");
+        Assert.Matches(@"^A number is typed in the page '所見' \(line \d+: `6`\)", Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message);
         Assert.Contains("## Session ending: SystemShutdown の後", CsvExport.Page(wb, wb.Decl.Pages[0]));
     }
 

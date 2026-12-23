@@ -49,8 +49,7 @@ public class NinetySeventhTimeTests
         Assert.DoesNotContain("another file", TextReport.Render(new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" after last(失敗).時刻)\n", Folder())));
     }
 
-    // r97: "すべて同じ日 {{ only(DL失敗.時刻.date) }}" was said to hold no claim (SR298), and `{{ check only(…) }}` was told
-    // only that a date is no claim.
+    // r97: `{{ check only(…) }}` was told only that a date is no claim.
     [Fact]
     public void Only_quoted_is_the_claim_of_its_sentence()
     {
@@ -58,10 +57,8 @@ public class NinetySeventhTimeTests
         {
             var wb = new Workbook(Read + "\npage 所見\n" + page, Folder());
             CsvExport.Page(wb, wb.Decl.Pages[0]);
-            return [.. wb.Diagnostics.Concat(wb.QuoteFindings()).Where(d => d.Code is "SR298" or "SR257")];
+            return [.. wb.Diagnostics.Concat(wb.QuoteFindings()).Where(d => d.Code is "SR257")];
         }
-        Assert.Empty(Of("  すべて同じ日 {{ only(写せない.時刻.date) }} に {{ count(写せない) }} 行。\n"));
-        Assert.Contains("SR298", Of("  すべて {{ count(写せない) }} 行で出る。\n").Select(d => d.Code));
         var check = Assert.Single(Of("  同じ日 {{ check only(写せない.時刻.date) }}。\n"));
         Assert.Equal("SR257", check.Code);
         Assert.Contains("is a claim as it is quoted, {{ only(写せない.時刻.date) }}", check.Message);

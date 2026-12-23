@@ -105,15 +105,15 @@ public class FortySecondTimeTests
         Assert.Contains("text is written in double quotes: \"401\"", Asked(wb, "count(app where 内容 = 'x)"));
     }
 
-    // "within 1 分 ✓" beside a check of `<= 1min` was a length typed by hand (SR270), and was blurred to "just after".
+    // "within 1 分 ✓" beside a check of `<= 1min` was a length typed by hand, and was blurred to "just after".
     [Fact]
     public void What_a_check_holds_something_to_is_a_value_quoted_in_the_page()
     {
         var wb = Calc("value 窓 = 1min\ncheck 近い \"警告は始まりの近く\" all(app where 重さ = \"WARN\", 時刻 - last(app where 内容 ends \"start\" before this.時刻).時刻 <= 窓)\n"
             + "page 所見\n  警告は始まりから {{ 窓 }} 以内 {{ check 近い }}\n");
-        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR270");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR268");
         Assert.Equal("警告は始まりから 1min 以内 ✓", Q(wb, "警告は始まりから {{ 窓 }} 以内 {{ check 近い }}"));
-        var typed = Calc("page 所見\n  警告は始まりから 1 分以内\n");
-        Assert.Contains("a value of the book (`value 許容差 = 0.5s`", Assert.Single(typed.Diagnostics, d => d.Code == "SR270").Message);
+        var typed = Calc("page 所見\n  警告は始まりから 5 分以内\n");
+        Assert.Contains("a value of the book, `value 境 = 2`, and {{ 境 }}", Assert.Single(typed.Diagnostics, d => d.Code == "SR268").Message);
     }
 }

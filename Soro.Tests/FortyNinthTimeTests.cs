@@ -52,12 +52,12 @@ public class FortyNinthTimeTests
     }
 
     [Fact]
-    public void How_many_a_sentence_says_it_lists_is_held_against_the_list_under_it()
+    public void How_many_a_list_under_the_line_has_is_no_number_typed()
     {
-        var wb = Calc("page p\n  続いているのは次の 2 つ。\n\n  - a\n  - b\n    - その下\n  - c\n\n  次の 2 点:\n\n  1. x\n  2. y\n\n  どちらも 2 つとも同じ。\n");
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR276");
-        Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("says `2 つ` (line 5) over a list of 3", said.Message);
+        static IEnumerable<Diagnostic> Of(string page) => Calc("page p\n  " + page.Replace("\n", "\n  ") + "\n").Diagnostics.Where(d => d.Code == "SR268");
+        Assert.Empty(Of("続いているのは次の 3 つ。\n\n- a\n- b\n  - その下\n- c\n\nThe next 2:\n\n1. x\n2. y"));
+        // Another number than it has: typed.
+        Assert.Contains("(line 5: `2`)", Assert.Single(Of("続いているのは次の 2 つ。\n\n- a\n- b\n- c")).Message);
     }
 
     [Fact]

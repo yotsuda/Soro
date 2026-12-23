@@ -55,11 +55,7 @@ public class NinetyFifthTimeTests
     [Fact]
     public void A_count_typed_of_each_group_is_told_to_only()
     {
-        string Said(string sentence) => new Workbook(Read + "page 所見\n  " + sentence + "\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message;
-        Assert.Contains("{{ only(TABLE show count() where … by 元) }}", Said("取得がそれぞれ 2 回失敗した。"));
-        Assert.Contains("{{ only(TABLE show count() where … by 元) }}", Said("各ファイル 2 回失敗した。"));
-        Assert.Contains("{{ only(TABLE show count() where … by 元) }}", Said("取得が 2 回ずつ失敗した。"));
-        Assert.DoesNotContain("only(", Said("取得が 2 回失敗した。"));
+        Assert.Contains("{{ only(TABLE show count() where … by COLUMN) }}", new Workbook(Read + "page 所見\n  取得がそれぞれ 2 回失敗した。\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message);
         // (As it tells; a file of another count would be said, SR307.)
         const string Each = "{{ only(logs show count() where 重さ = \"Warn\" by 元) }}";
         Assert.Equal("2", new Workbook(Read + "page 所見\n  " + Each + "\n", Folder()).Embed(Each).Trim());

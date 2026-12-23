@@ -273,7 +273,7 @@ public static partial class TextReport
             : LinesNamed().Replace(said, m => System.Text.RegularExpressions.Regex.Replace(m.Value, @"(?<=lines? |, )\d+", "#"));
     }
 
-    static readonly HashSet<string> NamesLines = ["SR258", "SR260", "SR268", "SR270", "SR272", "SR276", "SR277", "SR280", "SR283", "SR292", "SR294", "SR298", "SR300", "SR317"];
+    static readonly HashSet<string> NamesLines = ["SR258", "SR260", "SR268", "SR280", "SR283", "SR292", "SR294", "SR300"];
 
     // (`lines 5, 7`, `line 5`, and with what each is of, `lines 5 ('t.a'), 7 (a check of 't')`.)
     [System.Text.RegularExpressions.GeneratedRegex(@"\blines? \d+(?: \([^()]*\))?(?:, \d+(?: \([^()]*\))?)*")]

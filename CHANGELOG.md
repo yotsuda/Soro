@@ -21,8 +21,12 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
-- `[books]` What a page and a question are told (DESIGN §11.410): "the failures of 2. below" does not end a sentence at the
-  number of a section, so its claim is found, and SR298 gives the sentence as it was read; a date typed in a page
+- `[books]` **A page is told of the numbers typed in it by the figures alone, alike in every language** (DESIGN §11.411): SR268
+  is any number that is not quoted, whatever word stands after it. Not said: 0 and 1, the number of a section of the page
+  (`2.`, `1〜3`), how many items the list under the line has, a number a formula of the page is written with, and what stands
+  between backticks. It takes the place of SR270 (lengths) and SR272 (numbers in a unit), which are gone: they and SR268
+  went by lists of Japanese and English words, and were silent in any other language.
+- `[books]` What a page and a question are told (DESIGN §11.410): a date typed in a page
   (`2026-10-24`) is told as a time of day is (SR260); a question with `show` at its end, and one of marked rows of a table
   that marks none, say how it is written; an `old` of an edit that is nearly in the book, where the two part.
 - `[books]` **How far, in rows** (DESIGN §11.409): `after ROW within 3 rows`, `before …`, `around ROW within 3 rows` (or `before
@@ -31,9 +35,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   - `TABLE around (TABLE where CONDITION) within 3 rows`: each row a condition keeps, among those beside it. In time too
     the rows of a condition are written without a column: `around (ジョブ where 終了 is empty) within 30s`.
   - `TABLE marked 5` is `TABLE marked within 5 rows`; the rows a `where` beside it leaves out are counted, and not shown.
-  - A sentence that says "straight after" (直後) while its claim looks minutes on is told (SR317).
-  - Of a book with a pair, a count or a length typed in a page is told with the column of that pair that says it (SR268,
-    SR270); `between(…)`, `extract(…)` and `split(…)` are answered with `find(TEXT, "from {} to")` (SR216).
+  - Of a book with a pair, a number typed in a page is told with the column of that pair that says it (SR268);
+    `between(…)`, `extract(…)` and `split(…)` are answered with `find(TEXT, "from {} to")` (SR216).
 - `[books]` A subset the runs of a pair are made of no longer shows the columns its table hides (DESIGN §11.409).
 - `[books]` **Each time something happened, a row** (DESIGN §11.408): `run 開始 to 終了 gap 10min` under a `pair`, in place of
   `start` and `end`, is a row for each run of rows close in time (of each `by`), from the first of them to the last, both
@@ -78,8 +81,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   時刻.date every day`, so a page can claim "every day"; what is shown reads the other names shown, `r = first(…), t =
   r.時刻`; and `largest(T show … by K, FORMULA)` is answered in a question as in the book.
 - `[books]` A column a file names in two parts, `http.status`, is read by that name in a formula (DESIGN §11.405).
-- `[books]` A sentence of "every day" (毎日, 毎週, …) with no claim is told, SR298, and a row picked by the same formula twice
-  on one line of a page, SR287; beside the recovery of one row of several, the formula of the last recovery of all is
+- `[books]` A row picked by the same formula twice on one line of a page is told, SR287; beside the recovery of one row of several, the formula of the last recovery of all is
   a row, to star and to quote (DESIGN §11.405).
 - `[books]` **A row found by a condition that is the same whatever row asks is found once** (DESIGN §11.404): `元 =
   first(logs where 時刻.date = 2026-12-22).元`, a condition with a column of a mark, of another table's row or of what
@@ -108,7 +110,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) same 元)`, says beside it
   that those rows are of several 元, and the formula that is of each (DESIGN §11.400).
 - `[mcp]` `[cli]` A question of groups that shows `prev(…)` or `next(…)` is refused with the question of the rows, without its
-  `by`, written out; SR268 says only what is of the numbers typed (DESIGN §11.400).
+  `by`, written out (DESIGN §11.400).
 - `[books]` **What fails in a table that reads a file and has `where`, `sort` or `top` under it is said** (DESIGN §11.399): a
   column of it that came to `#SR…`, on every row even, was in no list of errors, and `soro check` ended with 0. So were
   the keys of a pivot made from such a table, and of files put in the order of time.
@@ -166,8 +168,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[books]` The overview writes the rhythm of a writer in bursts under the pair of its silences, `col 普段 = median(長さ by 発信)`,
   to tell a stop from it (DESIGN §11.394).
 - `[books]` **A table quoted within a sentence of a page is said** (SR311, DESIGN §11.393): it cut the sentence in two with
-  nothing said. A number alone between the braces, `{{ 21 }}`, is a number typed (SR268, SR270); and `おき` after a quote of
-  whole days, `1日おき`, which is every other day (SR312).
+  nothing said. A number alone between the braces, `{{ 21 }}`, is a number typed (SR268).
 - `[books]` **A number of a file's name is shown as the name writes it** (DESIGN §11.393): `{pid:int}` of a `filename` is
   12524, not 12,524. It is a number still.
 - `[books]` **Excel counted a row in a table of no rows** (DESIGN §11.393): in the workbook of an export, `count(残り) = 0` was
@@ -190,7 +191,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[mcp]` A finding that names lines of the book in its words is no new finding when those lines have moved. The guide's
   part `write:all` is gone: it was more than one answer holds; `write` and `write:logs` are its two halves (DESIGN §11.392).
 - `[books]` **A check is given a name without a label** (DESIGN §11.390): `check NAME EXPRESSION`, shown and quoted by its name. A claim
-  of every row that fails for several says the question that lists them. SR270 leaves alone a length that is in the check the
+  of every row that fails for several says the question that lists them. SR268 leaves alone a number that is in the check the
   page says by its name.
 - `[mcp]` **A question whose `where` has `this`, or an aggregate of another table, was refused** ("no column 'this'", DESIGN §11.390).
   An edit by `block` or `rename` leaves `old` out.
@@ -271,7 +272,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[finding]` **SR299** (DESIGN §11.358): a `find` that begins with the mark of one level (`find 内容 "!ERROR!
   ({コード:hex})"` under `level "!ERROR!" Error, "!WARNING!" Warn`) fills its column on that level's rows only; rows of
   another level that write the same after their own mark are said, with the `find` of every level (`"! ({コード:hex})"`).
-  SR268 tells a count typed of each of some groups (`それぞれ 4 回`) to a pivot by them and `only` of its column.
 - `[tool]` **inspect** (DESIGN §11.358): the start of a folder in the user's own writes it `%LOCALAPPDATA%/…` (or
   `%APPDATA%`, `%USERPROFILE%`), as the book's finding asks, not whole.
 - `[book]` **What the code review of 2026-12-21 found** (DESIGN §11.355): a condition found by one of the fast ways
@@ -354,8 +354,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   silence a row ends (it was "cannot compare a date and time with a row", though `後.at` and `後.内容` were its row's).
   A name a row does not have, of a pair or a pivot made of its rows (`失敗.前`), says that table and how to reach it. A
   question's `prev(…)` or `next(…)` without `by`, over a table of many files, says where the row before or after is of
-  another file, with `by` for the same file. A page's "5 回目" is a count typed (SR268), and the draft of a folder says
-  how many rows each table of a database it puts in has.
+  another file, with `by` for the same file. The draft of a folder says how many rows each table of a database it puts in has.
 - `[book]` **Two counts of as many things are no claim that they are the same ones** (DESIGN §11.339):
   `countDistinct(logs.元 where 失敗) = countDistinct(logs.元 where 種類 = "StandaloneUpdate")` held 15 = 15 and got its
   ✓, though a failure in a file of another kind and a StandaloneUpdate file without one hold it too. Said (SR282, `✓?`),
@@ -366,7 +365,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 
 - `[book]` **`count(重さ = "Error")` is refused** (DESIGN §11.338): true and false are both values, so it counted every
   row (769 where 45 were meant) and said nothing. The rows where it holds are `count(where 重さ = "Error")`; a column of
-  true and false counted alone, `count(エラー)`, is refused the same way. A page's "約 1 日" is a length (SR270), and the
+  true and false counted alone, `count(エラー)`, is refused the same way. The
   draft of a folder names the columns of the tables of a database it puts in.
 - `[logs]` **How grave a line says it is, inside it** (DESIGN §11.337): `level "!ERROR!" Error, "!WARNING!" Warn`
   under a table of a log of lines makes `重さ`, as of sections, and the draft writes it when the lines hold such marks.
@@ -386,7 +385,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[logs]` **The overview says the time between files apart** (DESIGN §11.336): of a log written a file a run, the
   times nobody wrote from the last row of one file to the first of the next are no silence of the writers; said in a
   line, how many and how long they usually are.
-- `[book]` A count typed in a page with `本`, `人`, `名`, `枚`, `通` or `度` after it is said (SR268), as `回` and `件` are.
 - `[book]` **A column not shown says so on its own line: `hidden col`** (DESIGN §11.335): `hidden col 失敗 = 状態 =
   "FAILURE"` in place of `col 失敗 = …` and `hide 失敗`, the name written once. It takes all `col` takes (a type, `?`,
   `from`, the lines under it), under a table, a pivot, a pair or a compare. `hide` names the columns with no line of
@@ -397,8 +395,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   every end is named (`end next` is no longer read). `終了` is the row that begins the next of its `by` later than it:
   its time (`終了 - 開始` is how long the run lasted), `終了.at`, `終了.COLUMN`; empty of the last. A pair of a run that
   stopped early no longer needs writing again with an end of its own to say how long it lasted.
-- `[book]` A gap of days typed in a page (`5 日あいて`, `3 日おき`) is said as a typed length (SR270); a key of a
-  pivot that is empty is listed `(empty)` in an answer and a page (DESIGN §11.334).
+- `[book]` A key of a pivot that is empty is listed `(empty)` in an answer and a page (DESIGN §11.334).
 - `[extension]` **The extension carries the command line**: `soro new`, `soro check`, `soro export` work in VS Code's
   terminals with nothing more to install (the folder the extension carries is put first on their PATH). A customer's
   zip, right-clicked in the explorer, is a book beside it, as a folder is (*New Soro Book of What Is in Here*).
@@ -427,8 +424,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   are to choose from, which the finding of the line (SR257) gives.
 - `[book]` **A `match` that takes what stands between words written is told the `find` that says it** (SR293,
   DESIGN §11.327): `match(text, "FileRepository\\([^\\]+)\\")` is `find(text, "FileRepository\{name}\")`, no regular
-  expression and nothing to escape. Also: a whole column of a table of one row is told `only(T.column)`; `5 種`, `3 種類`,
-  `4 通り` typed in a page are counts typed (SR268); the draft of a folder reads the tables of a database beside the logs
+  expression and nothing to escape. Also: a whole column of a table of one row is told `only(T.column)`; the draft of a folder reads the tables of a database beside the logs
   that hold rows and say when; a question about one moment cut by `rows` says so; `soro_readBook` with `rows: 0` no
   longer throws on a chart.
 - `[book]` **A count over the count of the rows of a pair, quoted in a page, is told it is so many on the whole** (SR292,
@@ -436,7 +432,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   has is a column of the pair, `col n = count(log where … during this)`, and `{{ only(starts.n) }}` says the one number
   they all have, or that they differ. Also: a table whose `time` column holds no letters of a time (the times of a
   database) is told when its rows are not in order (SR261); a question of a pair reads its two ends by their names
-  (`starts where 停止 is empty` was refused); `1 回につき` is no count typed (SR268); writers silent alike are one line
+  (`starts where 停止 is empty` was refused); writers silent alike are one line
   of an overview.
 - `[book]` **A pivot of many empty cells is made at once** (DESIGN §11.325): an empty cell of a sum is 0 in the unit
   of the column's first number, which each empty cell looked for from the column's first row; over a column of no
@@ -847,7 +843,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   as it stands: a pivot of when the other wrote (its `where`, `runs(時刻 gap 10min)` with the gap the silences were
   counted by, the first and the last of each run), how many rows of the kind each run holds, and the `check` that
   they are none.
-- `[books]` A length typed in a page is not said (SR270) where a formula the page quotes is written with that length:
+- `[books]` A number typed in a page is not said (SR268) where a formula the page quotes is written with that length:
   "the rows 30 秒 about it" beside `{{ … within 30s }}` is what was asked, not something read off the data.
 - `[books]` A question's `around TABLE where …).COLUMN`, its opening bracket left out, says the brackets. What is
   said of a mark with the name of a column (SR271) says outright that at the margin and in a page nothing is to change.
@@ -1012,8 +1008,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[books]` `exception()` and `shape()` name an assembly by its name alone: `'X, Version=1.0.0.0, Culture=neutral,
   PublicKeyToken=…'` and the same without a version were two kinds of one failure. `exceptionType(TEXT)` is the
   exception without what it says. **A table that groups by them may have fewer groups.**
-- `[books]` SR277: a sentence of a page that says there is none, and then quotes the nought of the claim beside it
-  (`1 回も出ていない 0 回 ✓`): the claim without `show` is the sign alone.
 - `[ai]` `soro_proposeBook`: a section of a page is written anew by its heading, `block: "page 所見 ## 2."`.
   `soro_query`: `width`, how many places a cell takes in the rows listed.
 
@@ -1042,8 +1036,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   column (it was `区間 = runs(…)` with `hide 区間` under it).
 - `[books]` `countDistinct((robot where 接続失敗).時刻.date)` was "expected ')' but found '.'": what follows the column
   of the rows a condition keeps is read as after any column.
-- `[books]` A page that says "the next 2" over a list of 3 is told (SR276): `次の 2 つ`, `3 点`, `the following 3`
-  against the items under it.
 - `[inspect]` Of a folder, a table whose name another has is named by what tells it apart, the rest of its files'
   name or its folder, before a number: `helm`, not `uipath_studio2`.
 - `[books]` A claim of a page that nothing is so, `{{ check count(…) = 0 }}`, which does not hold: its finding
@@ -1056,8 +1048,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   questions) and `tasks:logs2` (marks, what ran and what did not end, the page, presenting).
 - `[books]` In the preview, a press on the ★ of a bookmarked row (or the name by it) goes to the line of the book
   that bookmarks it: `mark NAME = …`, or the `mark at …` that says its place.
-- `[books]` So many days typed in a page are said as a length of time typed (SR270) where the words after say so:
-  `6 日以上`, `3 日後`, `2 日ぶり`. Not a day of a month (`12 月 13 日`, `13 日前後`).
 
 ## 0.3.0
 

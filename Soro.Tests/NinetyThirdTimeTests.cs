@@ -3,8 +3,7 @@ namespace Soro.Tests;
 /// <summary>
 /// The 93rd trial (DESIGN.md §11.356): a product's setup logs. `by` within an aggregate or a window takes a formula of
 /// the row, as `sort` there, a question's `by` and a pivot's `rows` do; a row an aggregate picks, written out again, is
-/// said (SR287), as a row by its keys was; a sentence of a page that speaks of every one of some rows with no claim in
-/// its paragraph is said (SR298).
+/// said (SR287), as a row by its keys was.
 /// </summary>
 public class NinetyThirdTimeTests
 {
@@ -97,23 +96,4 @@ public class NinetyThirdTimeTests
         Assert.Equal(1, wb.FindTable("P")!.RowCount);
     }
 
-    // r93: "0xC025006E は 172 行、いずれも『…』と並んで出る" with no claim, where a number typed would have been said.
-    [Fact]
-    public void A_sentence_of_every_one_with_no_claim_in_its_paragraph_is_said()
-    {
-        string Page(string text) => Lines + "\npage 所見\n  " + text.Replace("\n", "\n  ") + "\n";
-        var none = new Workbook(Page("結果は {{ count(logs where hr is not empty) }} 行、いずれも同じ流れで出る。"), TestDirs.New());
-        var said = none.Diagnostics.Single(d => d.Code == "SR298").Message;
-        Assert.Contains("(いずれも; line ", said);
-        Assert.Contains("{{ check all(TABLE where …, CONDITION) }}", said);
-        Assert.Contains(new Workbook(Page("Each of the {{ count(logs) }} rows: every one of them is a download."), TestDirs.New()).Diagnostics, d => d.Code == "SR298" && d.Message.Contains("every"));
-        // (A claim in the paragraph, a guess, a heading, the word in quotes, a sentence quoting nothing: nothing.)
-        Assert.DoesNotContain(new Workbook(Page("結果は {{ count(logs) }} 行、いずれも同じ流れで出る {{ check all(logs, 元 = \"u.log\") }}"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-        Assert.DoesNotContain(new Workbook(Page("結果は {{ count(logs) }} 行、いずれも同じ流れで出る\nと読む {{ check all(logs, 元 = \"u.log\") }}"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-        Assert.DoesNotContain(new Workbook(Page("結果は {{ count(logs) }} 行、いずれも同じ流れで出る（推測）。"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-        Assert.DoesNotContain(new Workbook(Page("Error は {{ count(logs) }} 行あるが、ほとんどは毎回出る決まり文句。"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-        Assert.DoesNotContain(new Workbook(Page("## {{ count(logs) }} 行はすべて同じ"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-        Assert.DoesNotContain(new Workbook(Page("{{ count(logs) }} 行に「すべて失敗」とある。"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-        Assert.DoesNotContain(new Workbook(Page("いずれも同じ流れで出る。行は {{ count(logs) }}。"), TestDirs.New()).Diagnostics, d => d.Code == "SR298");
-    }
 }

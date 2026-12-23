@@ -474,11 +474,10 @@ number, a time or a length copied from a table.
   `text(x, "…")` says one another way, to the nearest of the smallest part written.
 - **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time or a date typed
-  in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268)
-  and a length of time (`21 秒`, `約 5 分`, `19s`: SR270; `{{ B.時刻 - A.時刻 }}` of two marks):
-  quote them; and a number in a unit the book's data is in (`9.80 m/s²` where `g` is in m/s²: SR272),
-  `{{ g }}`. On how many days: `{{ countDistinct(表.時刻.date) }}`. A number none of the data
-  (`dilute it 20 倍`), as a text, `{{ "20 倍" }}`, stands as is (no count of unread files); `{{ 21 }}` is typed.
+  in a page is a finding (SR260), and so is any number typed (SR268; not 0 and 1, a section's `2.`, the length of the list
+  under the line, one a formula of the page is written with): quote it, `{{ count(…) }}`, `{{ g }}`,
+  `{{ B.時刻 - A.時刻 }}` of two marks, `{{ countDistinct(表.時刻.date) }}` days. One that is none of the
+  data: a code in backticks, `` `200` ``, or a text, `{{ "20 倍" }}`; `{{ 21 }}` is typed.
 - A value of part of the files (a book checked on some of them) is marked `≈`.
 - What cannot be answered is said in its place (a `⚠`), and is a finding with its line (SR257):
   read the findings after writing a page.

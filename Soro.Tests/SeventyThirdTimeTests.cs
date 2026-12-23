@@ -150,6 +150,6 @@ public class SeventyThirdTimeTests
               Error は 5 か所で出た。
 
             """, Dir());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR268" && d.Message.Contains("`5 か所`") && d.Message.Contains("value 境"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR268" && d.Message.Contains("`5`") && d.Message.Contains("value 境"));
     }
 }

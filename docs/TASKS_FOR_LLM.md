@@ -114,7 +114,7 @@ pair 回 from 接続失敗
   `subset 未完 where not any(完了 after this within 窓 same 元)`.
 - The rows about some rows need no mark: `logs show 時刻, 内容 around (logs where CONDITION) within 3 rows` (what to show first).
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`. "Straight after" (直後) is said in rows,
-  `any(成功 after this within 1 rows same 元)`: minutes hold with other rows between (SR317).
+  `any(成功 after this within 1 rows same 元)`: minutes hold with other rows between.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: a folder of its tables (`from "state.db/jobs"`); `soro_inspectFile` on it lists them.
 - The levels lie: look at the whole first (step 3), then narrow down.
 - `lines` leaves lines out before they are read: never the lines under a row of a log that writes its
@@ -662,7 +662,7 @@ table 全体 from "C:/Logs/**/*.log"
    (`✓?`: it holds, and a finding says it may say less than the sentence, SR282; `–`: it holds
    whatever the data are, or of logs that are not there. Neither is a ✓: read the finding).
    What a check holds something to ("within 1 分") is a value of the book, used in the check and
-   quoted: `value 窓 = 1min`, `check … <= 窓`, `{{ 窓 }} 以内 {{ check … }}` (typed, it is SR270).
+   quoted: `value 窓 = 1min`, `check … <= 窓`, `{{ 窓 }} 以内 {{ check … }}` (typed, it is SR268).
    "Never again after it": `after MARK`, of a line, begins right after that line, so a mark at the
    first line of a shutdown counts the rest of the shutdown: say it of the run the line is in,
    `after first(稼働 at 停止)` (a row of a pivot of `runs`, or of a pair: after its last line), or
@@ -774,7 +774,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
    `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`. In a sentence of a page it needs no
-   column: `約 {{ app show median(next(時刻) - 時刻) where 内容 has "Heartbeat" }} ごとに` (not おき: SR312; in a question,
+   column: `約 {{ app show median(next(時刻) - 時刻) where 内容 has "Heartbeat" }} ごとに` (ごと, not おき, which is of the days between; in a question,
    `next` is of the rows its `where` keeps; one thing shown alone is the value, in the sentence).
 
 **In a table of several logs**, a column of one source: its name after the source's, `実行.jobId`, is
@@ -818,7 +818,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
   says it, and "5 times" beside counts that were quoted. (SR268 says one now.)
 - **A length of time was taken by eye**: "21 秒後" in a page was 46 seconds, the difference to
   another row. `{{ B.時刻 - A.時刻 }}` of two marks; "every 40 seconds", `{{ agent show
-  median(next(時刻) - 時刻) where 接続失敗 }}`. (SR270 says one now.)
+  median(next(時刻) - 時刻) where 接続失敗 }}`. (SR268 says one now.)
 - **A column was empty in all of one file**, and no one saw: a formula that read the other files
   did not read that one (25 failures of 55 were not counted). SR266 says such a column now; SR265
   a file whose long rows cannot be read again. Read both before a count is believed.
@@ -865,7 +865,7 @@ result with its error, and what does not fit said.
    not `text(…, "0.000")`, which makes a text of it and drops its unit. A table quoted
    is headed as the report wants it, `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00"), "T² / s²" = T2 }}`.
    What leaving a measurement out changes: a `scenario` with the switch the other way, and in the page
-   `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268, SR270, SR272); one
+   `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268); one
    that is none of the data, `{{ "20 倍" }}`.
    Each point with how far it may be off: `error 周期の誤差` under the chart, a column for each of `y` in
    its order, in the unit of its values (a bar through each point; a bar of a `kind bar` too). What spans
@@ -948,7 +948,7 @@ are and where to look.
      ## What happened
 
      At 09:58:09 a payment waited **{{ max(all.took where source = "db") }}** for a lock
-     (`db.csv:3`); the web server answered 504 (`web.jsonl:5`). Of all the requests,
+     (`db.csv:3`); the web server answered `504` (`web.jsonl:5`). Of all the requests,
      {{ count(all where took >= 3s) / count(all) in % }} took 3 seconds or more.
 
      {{ slow where took >= 3s }}
@@ -969,8 +969,8 @@ are and where to look.
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and an `about` text at the margin saying in a line what it is.
    **Before the reply, read the page once more**:
-   - a number, a share, a time or a place written by hand: quote it (a time, a date, a count and a length of time typed are
-     findings, SR260, SR268 and SR270; "on 2 days" is `{{ countDistinct(表.時刻.date) }}`);
+   - a number, a share, a time or a place written by hand: quote it (a time, a date and any other number typed are
+     findings, SR260 and SR268; "on 2 days" is `{{ countDistinct(表.時刻.date) }}`);
    - a sentence that claims something of all the rows ("none after that day"): a `{{ check … }}`
      beside it, with `show` where its number is part of the sentence (`0 ✓`);
    - a sentence of when, or of where things gather ("all on one day", "every month", "nearly all

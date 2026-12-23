@@ -213,25 +213,18 @@ public class SmallThingsOfMeasuringTests
     public void Numbers_typed_in_a_page_of_measurements_are_said_as_such_a_book_would_quote_them()
     {
         var wb = new Workbook("value g = 9.7936m/s2\nvalue L = 0.5m\n\npage p\n  g は 9.80 m/s² で、糸は 0.5 m、{{ \"20 倍\" }} と 20 倍、差は 0.3 s。\n", TestDirs.New());
-        var count = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
-        var length = Assert.Single(wb.Diagnostics, d => d.Code == "SR270");
-        var measure = Assert.Single(wb.Diagnostics, d => d.Code == "SR272");
+        var typed = Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message;
+        Assert.Contains("(line 5: `9.80`, `0.5`, `20`, `0.3`)", typed);
         // (A book of no times is not told of marks and times.)
-        Assert.DoesNotContain("時刻", count.Message + length.Message);
-        Assert.Contains("max(TABLE.COLUMN) - min(TABLE.COLUMN)", length.Message);
-        // (What it is said of, and how a number that is none of the data is left alone, in the sentence's letters.)
-        Assert.Contains("Said of a number before a word that counts", count.Message);
-        Assert.Contains("{{ \"20 倍\" }}", count.Message);
-        Assert.Contains("(line 5: `20 倍`)", count.Message);
-        Assert.Contains("`9.80 m/s²`, `0.5 m`", measure.Message);
+        Assert.DoesNotContain("時刻", typed);
+        Assert.Contains("{{ TABLE[KEY].COLUMN }}", typed);
         // (Quoted as a text, nothing is said of it, and it stands as written.)
+        Assert.Contains("{{ \"20 倍\" }}", typed);
         Assert.Contains("20 倍 と 20 倍", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
-        // (A row named by its key, `70 cm の 2 回目`: not said. Another number in cm is.)
-        var keyed = new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n  70 cm の 2 回目は除いた。\n", TestDirs.New());
-        Assert.DoesNotContain(keyed.Diagnostics, d => d.Code == "SR272");
-        Assert.Contains(new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n\npage p\n  75 cm\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
-        // (A book of no units: no SR272.)
-        Assert.DoesNotContain(new Workbook("value a = 3\n\npage p\n  0.5 m\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
+        // (A row named by its key, `70 cm の回`: not said. Another number in cm is.)
+        const string Keyed = "table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n";
+        Assert.DoesNotContain(new Workbook(Keyed + "  70 cm の最後の回は除いた。\n", TestDirs.New()).Diagnostics, d => d.Code == "SR268");
+        Assert.Contains(new Workbook(Keyed + "  75 cm\n", TestDirs.New()).Diagnostics, d => d.Code == "SR268");
     }
 
     const string Scenario = "value 除く = 1\nvalue g = if(除く = 1, 9.79, 9.87)\ncheck \"g は 9.8 に近い\" abs(g - 9.8) < 0.05\n\nscenario 外れ値も入れた場合\n  given 除く = 0\n\npage p\n  除かないと g = {{ g in 外れ値も入れた場合 }}、除くと {{ g }}。\n";
