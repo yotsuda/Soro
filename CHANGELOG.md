@@ -21,6 +21,8 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[vscode]` Ctrl+click goes from the name of a check in a page, `{{ check 残り無し }}`, to its line, and from a scenario's,
+  `{{ g in 予備 }}`.
 - `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) by 元 of last(失敗))`, says beside it
   that those rows are of several 元, and the formula that is of each (DESIGN §11.400).
 - `[mcp]` `[cli]` A question of groups that shows `prev(…)` or `next(…)` is refused with the question of the rows, without its

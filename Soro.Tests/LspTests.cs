@@ -460,6 +460,40 @@ public class LspTests
         Assert.Equal(1, (await From(7, "k")).GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
     }
 
+    // `{{ check 残り無し }}` led nowhere, beside `{{ count(警告) }}` that led to its subset.
+    [Fact]
+    public async Task A_check_and_a_scenario_a_page_names_lead_to_their_lines()
+    {
+        const string book = """
+            page 所見
+              残りは無い {{ check 残り無し }}。{{ check 残り無し show label }}、{{ check 上限 = 3 }}、{{ check 小さい }}、{{ 上限 in 予備 }}
+
+            table 数 from items.csv
+              key id
+              check 小さい id < 上限 * 100
+
+            check 残り無し "残りは無い" count(数 where id > 99) = 0
+            value 上限 = 3
+
+            scenario 予備
+              上限 = 4
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        string page = book.Replace("\r\n", "\n").Split('\n')[1];
+        async Task<int> From(string before, string word)
+        {
+            int at = page.IndexOf(before + word, StringComparison.Ordinal) + before.Length;
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = 1, character = at + 1 } });
+            return answer.ValueKind == JsonValueKind.Object ? answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() + 1 : 0;
+        }
+        Assert.Equal(8, await From("無い {{ check ", "残り無し"));
+        Assert.Equal(8, await From("。{{ check ", "残り無し"));
+        Assert.Equal(9, await From("{{ check ", "上限"));      // a value, in a claim written there
+        Assert.Equal(6, await From("{{ check ", "小さい"));    // a check under a table
+        Assert.Equal(9, await From("{{ ", "上限 in"));
+        Assert.Equal(11, await From("in ", "予備"));
+    }
+
     [Fact]
     public async Task A_name_on_a_line_of_a_source_is_that_sources_column_to_go_to_and_to_rename()
     {

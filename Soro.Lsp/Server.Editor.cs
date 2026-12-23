@@ -159,7 +159,7 @@ public sealed partial class Server
     }
 
     /// <summary>
-    /// From a name to where it is written: a table, a view, a chart or a value to its line; a column
+    /// From a name to where it is written: a table, a view, a chart, a value, a check or a scenario to its line; a column
     /// (`月次.実績`, or a name alone under a table, or under what is made from one) to its `col` or `key` line,
     /// or, of a text read by a pattern, to its name in the pattern (`(?<時刻>…)`: the name itself).
     /// </summary>
@@ -261,6 +261,12 @@ public sealed partial class Server
         Named? Line(Statement? written) => written == null ? null : Is((PlaceOf(written), null));
 
         if (owner != null) return Column(Table(owner), word) is { } dotted ? Is(dotted) : null;
+        // `{{ check 残り無し }}`, `{{ check 残り無し show label }}`: the check of that name, before anything else called so, as
+        // the page reads it; in a formula after `check` the names are as in any. `{{ g in 予備 }}`: the scenario.
+        if (System.Text.RegularExpressions.Regex.IsMatch(text[..start], @"\{\{\s*check\s+$") && System.Text.RegularExpressions.Regex.IsMatch(text[end..], @"^\s*(?:show\b[^}]*)?\}\}")
+            && Line(decl.Checks.Concat(decl.Tables.SelectMany(t => t.Checks)).FirstOrDefault(c => c.Name == word)?.At) is { } claim) return claim;
+        if (System.Text.RegularExpressions.Regex.IsMatch(text[..start], @"\{\{[^}]*\sin\s+$") && System.Text.RegularExpressions.Regex.IsMatch(text[end..], @"^\s*\}\}")
+            && Line(decl.Scenarios.FirstOrDefault(s => s.Name == word)?.At) is { } scenario) return scenario;
         // The block the line is in: a table, or a view or a chart of one. (Of this book: one of a book used is at no line here.)
         var tops = decl.Tables.Select(t => (book.LineOf(t.At), Table: (TableDecl?)t))
             .Concat(decl.Views.Select(v => (book.LineOf(v.At), Table(v.Source)))).Concat(decl.Charts.Select(c => (book.LineOf(c.At), Table(c.Source))))
