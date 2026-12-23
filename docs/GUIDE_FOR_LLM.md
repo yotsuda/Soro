@@ -569,7 +569,7 @@ Of a few marks or moments, the rows of each come under it.
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty; on no row at all: SR267) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
 | `bracket(t, 2)` | what the second `[ ]` of the text holds, from 1: of `[0x0][type:9] done`, `type:9`. Empty where it has fewer. For a log of `[a][b][c]…`: the format reads those every line writes, this the rest |
-| `hex(t)` | the number a text writes in hex (`0x103`, `103h`: 259), to sort by or calculate with. A code stays a text, and is compared as a number with one written in hex: `コード = 0x103`, `コード in (0x0, 0x103)`, `コード >= 0xe0000000` (`コード != 0`, and `"0x0"` against `0x00000000`, are refused) |
+| `hex(t)` | the number a text writes in hex (`0x103`, `103h`: 259), to sort by or calculate with. A code stays a text, and is compared as a number with one written in hex: `コード = 0x103`, `コード in (0x0, 0x103)`, `コード >= 0xe0000000` (`コード != 0`, and a code in quotes, `"0x103"`, are refused) |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
 | `exception(t)`, `exceptionType(t)` | the first exception a text names, with what it says on its line, `System.TimeoutException: Connect timed out` (an assembly by its name, no `Version=…`); and alone, `System.TimeoutException` |

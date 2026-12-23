@@ -60,10 +60,6 @@ public class HundredSecondTimeTests
     }
 
     [Theory]
-    [InlineData("count(logs where hr = \"0x0\")", "quotes, hr = 0x0")]
-    [InlineData("count(logs where hr != \"0x0\")", "quotes, hr != 0x0")]
-    [InlineData("count(logs where \"0x8007000e\" = hr)", "quotes, hr = 0x8007000e")]
-    [InlineData("count(logs where hr in (\"0x80070005\", \"0x8007000e\"))", "quotes, hr = 0x8007000e")]
     [InlineData("count(logs where hr != 0)", "`hr != 0x0`")]
     [InlineData("count(logs where hr >= 2147483648)", "`hr >= 0x80000000`")]
     [InlineData("count(logs where 0 = hr)", "`0x0 = hr`")]
@@ -76,12 +72,12 @@ public class HundredSecondTimeTests
     }
 
     [Fact]
-    public void Codes_written_one_way_are_compared_as_texts()
+    public void The_number_of_a_code_is_a_number()
     {
         var wb = Book();
-        Assert.EndsWith("=> 1", wb.Query("count(logs where hr = \"0x80070005\")"));
+        Assert.EndsWith("=> 1", wb.Query("count(logs where hr = 0x80070005)"));
         Assert.EndsWith("=> 2", wb.Query("count(logs where hex(hr) = 0)"));
-        Assert.EndsWith("=> 0", wb.Query("count(logs where hr = \"0x80070006\")"));
+        Assert.EndsWith("=> 0", wb.Query("count(logs where hr = 0x80070006)"));
     }
 
     [Fact]

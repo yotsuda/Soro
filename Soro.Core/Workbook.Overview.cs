@@ -427,7 +427,7 @@ public sealed partial class Workbook
                         // DESIGN.md §11.315.)
                         (string Of, string Where) Is(string who)
                         {
-                            var said = writing.Select((k, n) => (Column: k, Says: valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = {Soro.Syntax.Lexer.Literal(v)}" : $"{k.Name} is empty")).ToList();
+                            var said = writing.Select((k, n) => (Column: k, Says: valuesOf[who][n] is { Length: > 0 } v ? $"{k.Name} = {Soro.Syntax.ExprParser.Compared(v)}" : $"{k.Name} is empty")).ToList();
                             if (OwnSource(t, writing, valuesOf[who], [time, message]) is { } own)
                                 return (own.Name, string.Join(" and ", said.Where(s => !ReferenceEquals(s.Column, own.By)).Select(s => s.Says)));
                             return (t.Name, string.Join(" and ", said.Select(s => s.Says)));

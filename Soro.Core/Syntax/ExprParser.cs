@@ -413,6 +413,8 @@ public sealed class ExprParser
                 string name = string.Join('.', l.Select(s => ((NameSeg)s).Name)), column = ((NameSeg)l[^1]).Name;
                 throw new SyntaxException($"`{name} {op} {name}` holds a thing against itself: both are of the same row (within first(TABLE where …) or count(TABLE where …), a name alone is a column of the row looked at). The rows that hold in {column} what this row holds are said with `by`, after the conditions: first(TABLE where … by {column}), count(TABLE where … by {column}); held another way against the row that asks, its column is `{Workbook.This}.{column}` ({column} {(op == "=" ? "<=" : op)} {Workbook.This}.{column})");
             }
+            if (CodeInQuotes(right) is { } code) throw InQuotes((TextLit)right, code, $"{Said(left, "コード")} {op} {code}");
+            if (CodeInQuotes(left) is { } first) throw InQuotes((TextLit)left, first, $"{first} {op} {Said(right, "コード")}");
             left = Binary(op, WrittenInHex(right) ? InHex(left) : left, WrittenInHex(left) ? InHex(right) : right);
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
@@ -441,6 +443,7 @@ public sealed class ExprParser
             }
             else { parts.Add(Add()); end = parts[0].End; }
             if (parts.Count > 1 && !which) throw WhichOfAList("line has", not);
+            LooksForSomething(left, "line has", parts);
             Expr held = any
                 ? parts.Select(p => (Expr)new CallExpr("lineHas", false, [left, p], null, null, [], null, left.Start, end)).Aggregate((a, b) => Binary("or", a, b, counted: false)) is BinaryExpr or ? or with { End = end } : new CallExpr("lineHas", false, [left, parts[0]], null, null, [], null, left.Start, end)
                 : new CallExpr("lineHas", false, [left, .. parts], null, null, [], null, left.Start, end);
@@ -468,6 +471,7 @@ public sealed class ExprParser
             }
             else { parts.Add(Add()); end = parts[0].End; }
             if (parts.Count > 1 && !which) throw WhichOfAList(textOp, not);
+            LooksForSomething(left, textOp, parts);
             var any = parts.Select(p => (Expr)Binary(textOp, left, p))
                 .Aggregate((a, b) => Binary(all ? "and" : "or", a, b, counted: false));
             if (any is BinaryExpr { Op: "or" or "and" } or && parts.Count > 1) any = or with { End = end };
@@ -484,6 +488,8 @@ public sealed class ExprParser
             while (IsSym(",")) { _pos++; values.Add(Add()); }
             int end = Cur.End;
             Expect(")");
+            if (values.FirstOrDefault(v => CodeInQuotes(v) != null) is TextLit quoted)
+                throw InQuotes(quoted, CodeInQuotes(quoted)!, $"{Said(left, "コード")} {(not ? "not " : "")}in ({string.Join(", ", values.Select(v => CodeInQuotes(v) ?? Said(v, "…")))})");
             var any = values.Select(v => (Expr)Binary("=", WrittenInHex(v) ? InHex(left) : left, v))
                 .Aggregate((a, b) => Binary("or", a, b, counted: false));
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
@@ -502,6 +508,29 @@ public sealed class ExprParser
     readonly HashSet<Expr> _inHex = new(ReferenceEqualityComparer.Instance);
     bool WrittenInHex(Expr e) => _inHex.Contains(e);
     Expr InHex(Expr e) => e is CallExpr { Name: "hex" } || WrittenInHex(e) ? e : new CallExpr("hex", false, [e], null, null, [], null, e.Start, e.End);
+
+    // The same number in quotes, `hr = "0x00000000"`: a second way of writing the comparison, which held only while the
+    // book and every line of the log write it with the same digits (`"0x0"` was refused, the longer one was not, and what
+    // was learnt of it was that a code is compared as a text). The number, as it is written without the quotes; null of any
+    // other text. Soro-Lab r106, DESIGN.md §11.398.
+    static string? CodeInQuotes(Expr e) => e is TextLit { Value: var text } && text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && Workbook.HexOf(text) != null ? "0x" + text.Trim()[2..] : null;
+
+    static SyntaxException InQuotes(TextLit at, string code, string instead) => SyntaxException.At(
+        $"a code in hex is compared as the number it is, without quotes: {instead} (however its digits are written, 0x0 and 0x00000000 are one)", at.Start, at.End);
+
+    /// <summary>A cell's text as a formula compares a column with it: in quotes, and a code in hex as the number it is.</summary>
+    public static string Compared(string text) => CodeInQuotes(new TextLit(text, 0, 0)) ?? Lexer.Literal(text);
+
+    // What is written there, as it is; the other word where it cannot be cut out of the text.
+    string Said(Expr e, string or) => e.Start >= 0 && e.End <= _text.Length && e.Start < e.End ? _text[e.Start..e.End].Trim() : or;
+
+    // `内容 has ""`: held by every text there is, with nothing said: a slip of the hand, or a thing meant to be written in.
+    // Soro-Lab r106, DESIGN.md §11.398.
+    void LooksForSomething(Expr of, string op, List<Expr> parts)
+    {
+        if (parts.FirstOrDefault(Nothing) is { } nothing)
+            throw SyntaxException.At($"`{op}` looks for a text, and \"\" is in every text there is: write what to look for{(parts.Count > 1 ? ", and take \"\" out of the list" : "")} (whether the cell holds anything at all: {Said(of, "A")} is not empty)", nothing.Start, nothing.End);
+    }
 
     // A comparison after a comparison, `内容 has "timeout" = false`, `1 < A < 5`: what the first comes to is true or
     // false already, and Soro reads one at a time. Said by what was written, in the way Soro writes it: that it does not

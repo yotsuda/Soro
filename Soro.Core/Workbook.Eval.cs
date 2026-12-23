@@ -748,6 +748,9 @@ public sealed partial class Workbook
                         parts.Add(KeyText(kv));
                     }
                     int row = FindRow(table, KeyJoined(parts));
+                    // (A code as it is compared, `内訳["Chk", 0x80004005]`: a key is the text of the row's own cell, and the
+                    // number was said back in tens, 2147500037. Soro-Lab r106, DESIGN.md §11.398.)
+                    if (row < 0 && index.Keys.Any(k => InHex(k, ctx))) return CodeAsKey(table, index.Keys, ctx);
                     if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
                     v = new RowValue(table.Name, row);
                 }
@@ -1416,6 +1419,29 @@ public sealed partial class Workbook
         return rv is ErrorValue or BoolValue ? rv : Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
     }
 
+    static bool InHex(Expr e, Ctx ctx) => ctx.Formula.Slice(e).StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+
+    // No row by a key with a code in it written as a number: how the row is named, and how it is found by the number.
+    static ErrorValue CodeAsKey(TableData t, IReadOnlyList<Expr> keys, Ctx ctx)
+    {
+        string quoted = string.Join(", ", keys.Select(k => InHex(k, ctx) ? $"\"{ctx.Formula.Slice(k)}\"" : ctx.Formula.Slice(k)));
+        string column = t.Keys.Zip(keys).First(k => InHex(k.Second, ctx)).First.Name;
+        return Err("SR310", $"a row is named by its key as its cells write it, a code in quotes: {t.Name}[{quoted}] (by its number, `first({t.Name} where {column} = 0x…)`)");
+    }
+
+    // The `value` of the book a name alone is, on a row whose table has no column of that name. Null: none.
+    string? NamesValue(Expr e, Ctx ctx) =>
+        e is PathExpr { Segs: [NameSeg { Name: var name }] } && ctx.Table?.Find(name) == null && Decl.Values.Any(v => v.Name == name) ? name : null;
+
+    // A `value` that is a code in hex as a text, `value 対象 = "0x0"`: held against a cell that writes the number with other
+    // digits it is told (Operate), which an index of the texts of the cells would pass over: each row is asked.
+    bool CodeAsText(Expr e, Value v, Ctx ctx) => v is TextValue { S: var s } && s.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && NamesValue(e, ctx) != null;
+
+    // `内容 has 語` where 語 is "" or an empty cell: every text holds nothing at all, which no one asks. (Written so in the
+    // formula it is refused as it is read, ExprParser.LooksForSomething.)
+    static ErrorValue LooksForNothing(string op, Expr of, Ctx ctx) =>
+        Err("SR303", $"`{op}` looks for a text, but in '{ctx.Formula.Slice(of)}' what it is to look for is empty: every text would hold it (where that may be, say the rows it is asked of: 語 is not empty and 内容 {op} 語)");
+
     // What an operator comes to of the two values. (Apart from what evaluates them, which calls itself as deep as the
     // formula is: this one's frame is large, and is on the stack once, not once for each operator of a long formula.)
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -1457,14 +1483,12 @@ public sealed partial class Workbook
                 return Err("SR303", $"\"{ls}\" and \"{rs}\" are one level written two ways, and as texts never equal: write \"{(written == ls ? rs : ls)}\" as the cells write it, or compare level({ctx.Formula.Slice(cell)}) with \"{lv}\" (a format reads it so: {{{ctx.Formula.Slice(cell)}:level}})");
             }
             // (One number written in hex two ways, `hr != "0x0"` of a log that writes 0x00000000: never equal as texts, and
-            // every row was taken without a word. As the levels are. Soro-Lab r102, DESIGN.md §11.394.)
-            if ((l, r) is (TextValue { S: var lh }, TextValue { S: var rh }) && lh != rh && (b.Left is TextLit || b.Right is TextLit)
+            // every row was taken without a word. As the levels are. Soro-Lab r102, DESIGN.md §11.394. Written in the
+            // formula, the text is refused as it is read (ExprParser.CodeInQuotes, §11.398); here, a `value` that is one.)
+            if ((l, r) is (TextValue { S: var lh }, TextValue { S: var rh }) && lh != rh
                 && lh.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && rh.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                && HexOf(lh) is { } lcode && HexOf(rh) == lcode)
-            {
-                var (cell, written) = b.Right is TextLit ? (b.Left, rh) : (b.Right, lh);
-                return Err("SR303", $"\"{lh}\" and \"{rh}\" are one number written in hex two ways, and as texts never equal: compare the number, written without quotes, {ctx.Formula.Slice(cell)} {b.Op} 0x{written.Trim()[2..]}");
-            }
+                && HexOf(lh) is { } lcode && HexOf(rh) == lcode && (NamesValue(b.Left, ctx) ?? NamesValue(b.Right, ctx)) is { } value)
+                return Err("SR303", $"\"{lh}\" and \"{rh}\" are one number written in hex two ways, and as texts never equal: compare the numbers, hex({ctx.Formula.Slice(b.Left)}) {b.Op} hex({ctx.Formula.Slice(b.Right)}), or write the code as a number, `value {value} = 0x{(NamesValue(b.Left, ctx) != null ? lh : rh).Trim()[2..]}`, and compare hex(…) with it");
             // (A cell that is the text written but for the kind of a space, a no-break space where the book writes a
             // space: never equal, and the two look the same wherever they are shown. Said, as the levels are. §11.166.)
             if ((l, r) is (TextValue { S: var lt }, TextValue { S: var rt }) && lt.Length == rt.Length && lt != rt
@@ -1500,6 +1524,8 @@ public sealed partial class Workbook
         // (`starts` and `ends` alike: at its start, at its end. `has word`: where no letter or digit stands beside it.)
         if (b.Op is "has" or "has word" or "starts" or "ends")
         {
+            // (A text worked out to be "", as an empty cell: every text would hold it. Soro-Lab r106, DESIGN.md §11.398.)
+            if (r is EmptyValue or TextValue { S.Length: 0 }) return LooksForNothing(b.Op, b, ctx);
             if (r is not TextValue part) return Err("SR303", $"`{b.Op}` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
             if (l is EmptyValue) return BoolValue.False;
             if (l is not TextValue whole) return Err("SR303", $"`{b.Op}` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
@@ -2809,7 +2835,7 @@ public sealed partial class Workbook
         var here = Eval(asked!, ctx.Inner(t, -1));
         // (What holds nothing equals the cells that hold nothing, as `=` has it: `jobId = this.jobId` on a row with no
         // jobId. It was asked of every row, for every such row: a log of which most lines name no job. §11.264.)
-        if (here is ErrorValue) return null;
+        if (here is ErrorValue || CodeAsText(asked!, here, ctx)) return null;
         Note(t.Rows);
         // (A cell of the column that failed: its row is not among them, and is asked the whole condition. FailedBefore.)
         if (Matching(t, column, here, asEqual: true) is not ({ } rows, _, var failed)) return null;
@@ -3397,7 +3423,7 @@ public sealed partial class Workbook
         foreach (var (column, asked) in equals ?? [])
         {
             var here = Eval(asked, quiet);
-            if (here is ErrorValue) return null;
+            if (here is ErrorValue || CodeAsText(asked, here, ctx)) return null;
             if (Matching(t, column, here, asEqual: true) is not ({ } rows, _, var failed)) return null;
             if (failed) SomeFailed(where, t);
             if (rows.Count == 0) return [];
@@ -4825,6 +4851,17 @@ public sealed partial class Workbook
         return "";
     }
 
+    // The aggregates of an expression, and those within what they are of.
+    static IEnumerable<CallExpr> AggregatesIn(Expr? e) => e switch
+    {
+        CallExpr { IsAggregate: true } c => new[] { c }.Concat(AggregatesIn(c.Arg)).Concat(c.Args.SelectMany(AggregatesIn)),
+        CallExpr c => c.Args.SelectMany(AggregatesIn),
+        UnaryExpr u => AggregatesIn(u.Operand),
+        BinaryExpr b => AggregatesIn(b.Left).Concat(AggregatesIn(b.Right)),
+        MemberExpr m => AggregatesIn(m.Of),
+        _ => [],
+    };
+
     // Of the aggregates of a formula that look `after MARK` or `before MARK`, MARK one row of a log (not of a pair or a
     // pivot, which is a time of its own): the rows the rest of the condition keeps that were written at the very time of
     // that row (its second, where the log writes no finer). They are neither before it nor after it (§11.275: `before`,
@@ -4835,19 +4872,10 @@ public sealed partial class Workbook
     internal IEnumerable<string> SameMoments(Formula f)
     {
         static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
-        static IEnumerable<CallExpr> Aggregates(Expr? e) => e switch
-        {
-            CallExpr { IsAggregate: true } c => new[] { c }.Concat(Aggregates(c.Arg)).Concat(c.Args.SelectMany(Aggregates)),
-            CallExpr c => c.Args.SelectMany(Aggregates),
-            UnaryExpr u => Aggregates(u.Operand),
-            BinaryExpr b => Aggregates(b.Left).Concat(Aggregates(b.Right)),
-            MemberExpr m => Aggregates(m.Of),
-            _ => [],
-        };
         static string Said(Formula of, Expr e) => Regex.Replace(of.Slice(e), @"\s+", " ").Trim();
         var ctx = new Ctx(null, 0, null, f, null);
         var told = new List<string>();
-        foreach (var agg in Aggregates(f.Root))
+        foreach (var agg in AggregatesIn(f.Root))
         {
             if (agg is not { Arg: PathExpr { Segs: [NameSeg among, ..] }, Where: not null, By.Count: 0 } || !_tables.TryGetValue(among.Name, out var looked)) continue;
             var conditions = Each(agg.Where).ToList();

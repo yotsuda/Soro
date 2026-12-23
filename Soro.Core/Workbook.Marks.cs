@@ -59,9 +59,25 @@ public sealed partial class Workbook
     /// Soro-Lab r94, DESIGN.md §11.357.
     /// </summary>
     public string? MarkOfAnotherFile(string name, RowValue row, Func<string, Value?> valueOf)
+        => Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula.Text is { } formula ? OfAnotherFile(formula, name, row, valueOf) : null;
+
+    /// <summary>
+    /// The same of the rows a question finds, `first(logs where hr = 0x0 after 最後の失敗)`, `first(…).時刻 - 最後の失敗.時刻`:
+    /// asked first and written into the book after, it was seen only by the two files in the answer. Soro-Lab r106,
+    /// DESIGN.md §11.398.
+    /// </summary>
+    IEnumerable<string> RowsOfAnotherFile(Formula f)
     {
-        if (Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula.Text is not { } formula || FindTable(row.Table) is not { } t) return null;
-        if (RowPlace(t, row.Row) is not var (file, _)) return null;
+        foreach (var found in AggregatesIn(f.Root).Where(c => c.Name is "first" or "last" or "largest" or "smallest" && c.Where != null && !SaysThis(c.Where)))
+        {
+            string said = f.Slice(found).Trim();
+            if (Evaluate(said) is RowValue row && OfAnotherFile(said, "", row, Evaluate) is { } apart) yield return $"`{said}` is {apart}";
+        }
+    }
+
+    string? OfAnotherFile(string formula, string name, RowValue row, Func<string, Value?> valueOf)
+    {
+        if (FindTable(row.Table) is not { } t || RowPlace(t, row.Row) is not var (file, _)) return null;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(formula, @"\b(?<w>after|before|around)\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)"))
         {
             // (The row it is after: a mark by its name, or a formula of one row, `after last(DL失敗)`. Of the formula, the
@@ -72,13 +88,15 @@ public sealed partial class Workbook
             if (other == name || named && formula.AsSpan(m.Groups["n"].Index + other.Length).TrimStart() is [ '.' or '(' or '[', ..]) continue;
             if ((named ? valueOf(other) : Evaluate(other)) is not RowValue theirs || FindTable(theirs.Table) is not { } ot || RowPlace(ot, theirs.Row) is not var (theirFile, _)) continue;
             if (string.Equals(file, theirFile, Workbook.PathComparison)) continue;
-            if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){System.Text.RegularExpressions.Regex.Escape(other)}\s*\.")) continue;
+            // (Or `by 発信 of 最後の失敗`: the rows alike to it, by what was chosen.)
+            string theirName = System.Text.RegularExpressions.Regex.Escape(other);
+            if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){theirName}\s*\.|\bof\s+{theirName}(?![\p{{L}}\p{{Nd}}_])")) continue;
             string? ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name;
             string col = ofFile ?? "元", made = ofFile == null ? $", with `col 元 = file()` under '{t.Name}'" : "";
             // (Of a formula of a row, a name for it: the row is said twice in the condition, and SR287 would ask for one.)
             string how = named
-                ? $"and {col} = {other}.{col}{made} in its condition"
-                : $"a mark for that row, `mark 最後 = {other}`, and `and {col} = 最後.{col} after 最後` in the condition{made}";
+                ? $"`{m.Groups["w"].Value} {other} by {col} of {other}`{made}"
+                : $"a name for that row, `value 最後 = {other}`, and `{m.Groups["w"].Value} 最後 by {col} of 最後`{made}";
             return $"of another file than {other}, {Path.GetFileName(theirFile)}, which it is {m.Groups["w"].Value}: found among the rows of every file. Of the same file, {how}";
         }
         return null;

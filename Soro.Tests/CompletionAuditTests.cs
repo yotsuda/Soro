@@ -60,6 +60,18 @@ public class CompletionAuditTests
         return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)];
     }
 
+    // A code in hex is offered as it is compared, without quotes (DESIGN.md §11.398); another text of the column in them.
+    [Fact]
+    public async Task The_codes_a_column_holds_are_offered_as_they_are_compared()
+    {
+        const string codes = "table t from items\n  col code = if(id = \"a\", \"0x80070005\", \"none\")\n  col bad = code = ";
+        var offered = await Offered(codes);
+        Assert.Contains("0x80070005", offered);
+        Assert.Contains("\"none\"", offered);
+        Assert.DoesNotContain("\"0x80070005\"", offered);
+        Assert.Equal(["none"], await Offered(codes + "\""));
+    }
+
     // What the going through found, and was put right (2026-12-06): each place, and what is offered there now.
     [Theory]
     // Too much before:

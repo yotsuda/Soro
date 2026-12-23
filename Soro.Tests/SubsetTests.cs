@@ -31,7 +31,7 @@ public class SubsetTests
     [Fact]
     public void A_subset_is_a_condition_of_a_row_and_the_rows_it_keeps()
     {
-        var wb = new Workbook(Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n  subset 成功 where 結果 = \"0x00000000\"\n"
+        var wb = new Workbook(Table + "  subset 失敗 where 結果 = 0x8020006F\n  subset 成功 where 結果 = 0x00000000\n"
             + "mark 最後の失敗 = last(失敗)\nmark 回復 = first(logs where 成功 and 元 = 最後の失敗.元 after 最後の失敗)\n"
             + "pivot 書き手 from logs\n  rows 元\n  col 失敗数 = count(where 失敗)\n", Dir());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -62,28 +62,28 @@ public class SubsetTests
         // (The stars are those of the two marks of one row each, 最後の失敗 and 回復: the subset's first row has none.)
         Assert.Equal([2, 4], Enumerable.Range(0, logs.RowCount).Where(r => wb.IsMarked(logs, r)));
         // (Starred, said under the table.)
-        var starred = new Workbook(Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n  mark where 失敗\n", Dir());
+        var starred = new Workbook(Table + "  subset 失敗 where 結果 = 0x8020006F\n  mark where 失敗\n", Dir());
         Assert.Equal(2, Enumerable.Range(0, logs.RowCount).Count(r => starred.IsMarked(starred.FindTable("logs")!, r)));
     }
 
     [Fact]
     public void A_condition_named_another_way_is_refused_with_the_subset_to_write()
     {
-        var column = new Workbook(Table + "  hidden col 失敗 = 結果 = \"0x8020006F\"\n", Dir());
-        Assert.Contains(column.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("a condition by a name is a subset: subset 失敗 where 結果 = \"0x8020006F\""));
-        var marked = new Workbook(Table + "mark 失敗 = logs where 結果 = \"0x8020006F\"\n", Dir());
-        Assert.Contains(marked.Diagnostics, d => d.Message.Contains("`subset 失敗 where 結果 = \"0x8020006F\"` under 'logs'"));
-        var assigned = new Workbook(Table + "  subset 失敗 = 結果 = \"0x8020006F\"\n", Dir());
-        Assert.Contains(assigned.Diagnostics, d => d.Message.Contains("a subset says the condition its rows keep after `where`: subset 失敗 where 結果 = \"0x8020006F\""));
+        var column = new Workbook(Table + "  hidden col 失敗 = 結果 = 0x8020006F\n", Dir());
+        Assert.Contains(column.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("a condition by a name is a subset: subset 失敗 where 結果 = 0x8020006F"));
+        var marked = new Workbook(Table + "mark 失敗 = logs where 結果 = 0x8020006F\n", Dir());
+        Assert.Contains(marked.Diagnostics, d => d.Message.Contains("`subset 失敗 where 結果 = 0x8020006F` under 'logs'"));
+        var assigned = new Workbook(Table + "  subset 失敗 = 結果 = 0x8020006F\n", Dir());
+        Assert.Contains(assigned.Diagnostics, d => d.Message.Contains("a subset says the condition its rows keep after `where`: subset 失敗 where 結果 = 0x8020006F"));
         // (What stays: a hidden column of what is no condition, and a column of a condition that is shown.)
-        Assert.DoesNotContain(new Workbook(Table + "  hidden col 長さ = len(内容)\n  col 失敗 = 結果 = \"0x8020006F\"\n", Dir()).Diagnostics, d => d.Severity == Severity.Error);
+        Assert.DoesNotContain(new Workbook(Table + "  hidden col 長さ = len(内容)\n  col 失敗 = 結果 = 0x8020006F\n", Dir()).Diagnostics, d => d.Severity == Severity.Error);
     }
 
     // (A subset's rows are all of them: by groups, `count(失敗)` gave each group the count of the whole.)
     [Fact]
     public void A_subset_counted_by_groups_says_which_rows_are_meant()
     {
-        var wb = new Workbook(Table + "  subset 失敗 where 結果 = \"0x8020006F\"\npivot 書き手 from logs\n  rows 元\n  col n = count(失敗)\n", Dir());
+        var wb = new Workbook(Table + "  subset 失敗 where 結果 = 0x8020006F\npivot 書き手 from logs\n  rows 元\n  col n = count(失敗)\n", Dir());
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("of each group's rows, count(where 失敗); of all of them, count(logs where 失敗)"));
         Assert.Contains("count(where 失敗)", wb.Query("logs show n = count(失敗) by 元"));
         Assert.Equal("2", Answer(wb, "count(logs where 失敗)"));
@@ -92,7 +92,7 @@ public class SubsetTests
     [Fact]
     public void A_subset_is_of_a_pivot_and_ends_with_words_of_time()
     {
-        var wb = new Workbook(Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n"
+        var wb = new Workbook(Table + "  subset 失敗 where 結果 = 0x8020006F\n"
             + "  subset 直後 where 内容 starts \"result\" around first(失敗) before 0s after 30s\n"
             + "  subset 後 where 結果 is not empty after last(失敗)\n"
             + "pivot 書き手 from logs\n  rows 元\n  col n = count()\n  subset 多い where n >= 3\n", Dir());
@@ -107,7 +107,7 @@ public class SubsetTests
     [Fact]
     public void A_subset_is_no_column_to_show_again()
     {
-        const string book = Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n";
+        const string book = Table + "  subset 失敗 where 結果 = 0x8020006F\n";
         var dir = Dir();
         var wb = new Workbook(book, dir);
         var change = GridEditor.Unhide(wb, Path.Combine(dir, "b.soro"), book, wb.FindTable("logs")!, "失敗");
@@ -124,11 +124,11 @@ public class SubsetTests
         const string rest = "mark 最後の失敗 = last(失敗)\nvalue n = count(logs where 結果 is not empty after 最後の失敗)\n";
         string[] versions =
         [
-            Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n" + rest,
-            Table + "  subset 失敗 where 結果 = \"0x8020006F\" and 元 = \"Update\"\n" + rest,
-            Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n  subset 成功 where 結果 = \"0x00000000\"\n" + rest + "value m = count(成功 after 最後の失敗)\n",
+            Table + "  subset 失敗 where 結果 = 0x8020006F\n" + rest,
+            Table + "  subset 失敗 where 結果 = 0x8020006F and 元 = \"Update\"\n" + rest,
+            Table + "  subset 失敗 where 結果 = 0x8020006F\n  subset 成功 where 結果 = 0x00000000\n" + rest + "value m = count(成功 after 最後の失敗)\n",
             Table + "  subset 失敗 where 内容 has \"8020006F\"\n" + rest,
-            Table + "  subset 失敗 where 結果 = \"0x8020006F\"\n" + rest,
+            Table + "  subset 失敗 where 結果 = 0x8020006F\n" + rest,
         ];
         static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
         foreach (var text in versions)

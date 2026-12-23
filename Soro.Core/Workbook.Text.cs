@@ -198,7 +198,7 @@ public sealed partial class Workbook
 
     // Where a level stands among them, of the word level() gives for it (`Warn`: 3); null for any other text.
     // The number a text writes in hex, `0x00000103`, `0x103` or `103h`. Null: none.
-    static ulong? HexOf(string written)
+    internal static ulong? HexOf(string written)
     {
         var digits = written.AsSpan().Trim();
         if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) digits = digits[2..];
@@ -605,6 +605,7 @@ public sealed partial class Workbook
                 if (TextOf(0, out var lines) is { } badLines) return badLines;
                 var parts = new string[count - 1];
                 for (int i = 1; i < count; i++) { if (TextOf(i, out parts[i - 1]) is { } badPart) return badPart; }
+                if (parts.Contains("")) return LooksForNothing("line has", c, ctx);
                 foreach (var part in parts) if (part.Contains(' ') && !AnySpace.Holds(part)) { lines = AnySpace.Plain(lines); break; }
                 foreach (var line in lines.AsSpan().EnumerateLines())
                 {

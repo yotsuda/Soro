@@ -715,8 +715,11 @@ public sealed partial class Server
                         string? said = v switch { TextValue t when !t.S.Contains('"') && t.S.Length <= 60 => t.S, MonthValue when !quoted => book!.Format(v), _ => null };
                         // (What the table masks is not offered: the sign that stands for it is no value.)
                         if (said == null || book!.Shown(holder, v, column) != book.Format(v) || !distinct.Add(said) || distinct.Count > 40) continue;
+                        // (A code in hex is compared without quotes, DESIGN.md §11.398: within them it is not offered.)
+                        bool code = v is TextValue && Soro.Syntax.ExprParser.Compared(said).StartsWith("0x", StringComparison.Ordinal);
+                        if (code && quoted) continue;
                         // (Inside the quotes already: the rest of the text, and the quote that closes it.)
-                        held.Add(v is MonthValue ? Item(said, 12 /* value */, order: distinct.Count, place: ' ')
+                        held.Add(v is MonthValue || code ? Item(said, 12 /* value */, order: distinct.Count, place: ' ')
                             : quoted ? Item(said, 12, insert: said + "\"", order: distinct.Count, place: ' ')
                             : Item($"\"{said}\"", 12, order: distinct.Count, place: ' ', filter: said));
                     }

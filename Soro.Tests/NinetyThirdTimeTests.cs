@@ -66,8 +66,8 @@ public class NinetyThirdTimeTests
     [Fact]
     public void A_row_an_aggregate_picks_written_out_again_is_said()
     {
-        const string Failing = "  subset 失敗 where hr is not empty and hr != \"0x00000000\"\n";
-        var twice = new Workbook(Lines + Failing + "\nmark 回復 = first(logs where hr = \"0x00000000\" and 元 = last(失敗 where 内容 has \"A1\").元 after last(失敗 where 内容 has \"A1\"))\n", TestDirs.New());
+        const string Failing = "  subset 失敗 where hr is not empty and hr != 0x00000000\n";
+        var twice = new Workbook(Lines + Failing + "\nmark 回復 = first(logs where hr = 0x00000000 and 元 = last(失敗 where 内容 has \"A1\").元 after last(失敗 where 内容 has \"A1\"))\n", TestDirs.New());
         var said = twice.Diagnostics.Single(d => d.Code == "SR287").Message;
         Assert.Contains("`last(失敗 where 内容 has \"A1\")` is written out 2 times", said);
         Assert.Contains("`mark NAME = last(失敗 where 内容 has \"A1\")`", said);
@@ -75,7 +75,7 @@ public class NinetyThirdTimeTests
         var named = new Workbook(Lines + Failing + "\nmark 最後 = last(失敗 where 内容 has \"A1\")\nvalue t = last(失敗 where 内容 has \"A1\").時刻\n", TestDirs.New());
         Assert.Contains(named.Diagnostics, d => d.Code == "SR287" && d.Message.Contains("'最後' is that row") && d.Message.Contains("`after 最後`"));
         // (Said by its name, or once: nothing. Of each row, `this.` or `by`, each asks another: nothing.)
-        Assert.DoesNotContain(new Workbook(Lines + Failing + "\nmark 最後 = last(失敗)\nmark 回復 = first(logs where hr = \"0x00000000\" and 元 = 最後.元 after 最後)\n", TestDirs.New()).Diagnostics, d => d.Code == "SR287");
+        Assert.DoesNotContain(new Workbook(Lines + Failing + "\nmark 最後 = last(失敗)\nmark 回復 = first(logs where hr = 0x00000000 and 元 = 最後.元 after 最後)\n", TestDirs.New()).Diagnostics, d => d.Code == "SR287");
         Assert.DoesNotContain(new Workbook(Lines + Failing + "\nvalue t = last(失敗 where 内容 has \"A1\").時刻\n", TestDirs.New()).Diagnostics, d => d.Code == "SR287");
         // (`last(失敗)` alone is a name of the row already.)
         Assert.DoesNotContain(new Workbook(Lines + Failing + "\nvalue t = last(失敗).時刻 - first(失敗).時刻 + (last(失敗).時刻 - last(失敗).時刻)\n", TestDirs.New()).Diagnostics, d => d.Code == "SR287");

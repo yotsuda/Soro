@@ -323,8 +323,8 @@ table 全体 from designer, agent, auth, 実行
   `sort 時刻` is the latest, and no `sort 時刻` is written in it again.
 
 **Empty cells** (`write` 3.8): an order skips a row whose cell is empty (`ms >= 1000`, lines with no `ms`),
-but `!=`, `not has`, `not in` take it: `hr != "0x0"` of a column `match` fills on a few lines is nearly every line
-(`hr is not empty and hr != "0x0"`; told, SR313, until it says which). A key of `by` empty on the row that asks matches only rows without one: told, SR314 (`wc is not empty and any(… by wc)`). Beside `or` and `and` the other side decides where it can.
+but `!=`, `not has`, `not in` take it: `hr != 0x0` of a column `match` fills on a few lines is nearly every line
+(`hr is not empty and hr != 0x0`; told, SR313, until it says which). A key of `by` empty on the row that asks matches only rows without one: told, SR314 (`wc is not empty and any(… by wc)`). Beside `or` and `and` the other side decides where it can.
 `and` and `or` side by side: write the parentheses; without them, how it was read is said (SR237).
 
 ### 4. Marks, and the rows about them
@@ -627,7 +627,7 @@ table 全体 from "C:/Logs/**/*.log"
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its name:
    ```
-   check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
+   check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != 0x0) = 0
    ```
    and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
    it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓` (`show "件"` → `0 件 ✓`). The name is

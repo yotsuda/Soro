@@ -34,7 +34,7 @@ public class ThirtyFifthTimeTests
         Assert.Equal(["0x0", "result [nested] here", ""], Column(wb, "edge", "結果"));
         Assert.Equal(["type:9", "", ""], Column(wb, "edge", "種類"));
         Assert.Equal(["", "", ""], Column(wb, "edge", "五"));
-        Assert.Contains("=> 1", Asked(wb, book, "count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) = \"0x0\")"));
+        Assert.Contains("=> 1", Asked(wb, book, "count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) = 0x0)"));
         // How it is written is said; and that it counts from 1.
         Assert.Contains("bracket(TEXT, N)", Asked(wb, book, "edge show bracket(内容)"));
         Assert.Contains("bracket counts from 1", Asked(wb, book, "edge show bracket(内容, 0)"));
@@ -44,7 +44,7 @@ public class ThirtyFifthTimeTests
     public void What_the_guide_of_logs_now_says_of_claims_and_of_how_many_different()
     {
         // (They were there, and the guide a session reads did not say them: `show` was proposed again, a count typed.)
-        string book = Edge + "check 成功 \"インストールはすべて 0x0\" count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) != \"0x0\") = 0\n";
+        string book = Edge + "check 成功 \"インストールはすべて 0x0\" count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) != 0x0) = 0\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal("✓, 3 ✓ 行, 1 日", wb.Embed("{{ check 成功 }}, {{ check count(edge) = 3 show }} 行, {{ countDistinct(edge.時刻.date) }} 日").Trim());

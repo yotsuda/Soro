@@ -45,7 +45,7 @@ public static partial class Inspector
         // (No level at a place of its own, and the lines say it inside what they say, `!ERROR!`, `!WARNING!`: the line
         // that makes 重さ of them, as of the lines of a section. The overview counted by none, and its commonest rows
         // were the noise around the errors. Soro-Lab r83, DESIGN.md §11.337.)
-        if (!PatternRows.Names(pattern).Contains("重さ") && !Regex.IsMatch(format ?? "", @":level\b") && LevelLines([path]) is { } marked)
+        if (LevelLines([path], format ?? pattern!) is { } marked)
             foreach (var line in marked) sb.AppendLine(line);
         // (A time of a day, and a day in the name of the file: `day fileDate()` under the table, as the guide writes it,
         // given as a line to copy. It was a remark that said another way, `col 日時 = datetime(fileDate(), 時刻)`.)
@@ -66,13 +66,60 @@ public static partial class Inspector
     // The lines of a draft these make: `level …`, and where most of the marks are followed by a code in hex, `!ERROR!
     // (0x80070005)`, a `find` of it from what every mark ends with, so that it reads the code of every level. (Written by
     // hand after each draft, and at first with the mark of one level: SR299. Soro-Lab r83 to r103, DESIGN.md §11.395.)
-    static List<string>? LevelLines(IEnumerable<string> paths)
+    // (`reads`: the format or the pattern of the draft. A column 重さ it reads itself is no `level` line's, and a `find`
+    // is of its column 内容.) And a `find` of each code the lines name themselves, `result hr=0x80070005`.
+    static List<string>? LevelLines(IEnumerable<string> paths, string reads)
     {
-        if (LevelMarks(paths, out var code) is not { } marks) return null;
-        var lines = new List<string> { $"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)" };
-        if (code != null) lines.Add($"  find 内容 {Lexer.Literal(code)}   // コード: the code after the mark, a text; compared with a number in hex, コード = 0x80070005");
-        return lines;
+        var lines = new List<string>();
+        var files = paths as IReadOnlyCollection<string> ?? [.. paths];
+        string? code = null;
+        if (!Regex.IsMatch(reads, @":level\b|重さ[:}>]") && LevelMarks(files, out code) is { } marks)
+            lines.Add($"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)");
+        if (reads.Contains("内容", StringComparison.Ordinal))
+        {
+            if (code != null) lines.Add($"  find 内容 {Lexer.Literal(code)}   // コード: the code after the mark, a text; compared with a number in hex, コード = 0x80070005");
+            foreach (var (name, find) in CodesNamed(files))
+                if (!Regex.IsMatch(reads, $@"[{{<]{name}[:}}>]")) lines.Add($"  find 内容 {Lexer.Literal(find)}   // {name}: the code after `{name}=`, empty where a line has none; {name} = 0x80070005");
+        }
+        return lines.Count > 0 ? lines : null;
     }
+
+    // The codes in hex the lines name, `result hr=0x80070005`, each with the `find` that reads it: of a name that stands
+    // before one on twenty lines at least and one in a hundred, and never before a number `:hex` would read as another
+    // (`port=443`; one digit, `hr=0`, is the same), the two commonest. What is nearly another each time is an address or a handle, and no code. The `find` begins with
+    // the character before the name where that is one everywhere: `hr=` alone is in `thr=0x…` too. Soro-Lab r106,
+    // DESIGN.md §11.398.
+    static List<(string Name, string Find)> CodesNamed(IEnumerable<string> paths)
+    {
+        var seen = new Dictionary<string, (int Lines, bool Otherwise, HashSet<string> Before, HashSet<string> Codes)>(StringComparer.Ordinal);
+        int lines = 0;
+        try
+        {
+            foreach (var line in paths.SelectMany(PatternRows.AllLines).Take(SampleLines * 10))
+            {
+                lines++;
+                if (!line.Contains('=')) continue;
+                foreach (var m in NumberNamed().Matches(line).DistinctBy(m => m.Groups[1].Value))
+                {
+                    string name = m.Groups[1].Value;
+                    var was = seen.TryGetValue(name, out var kept) ? kept : (0, false, [], []);
+                    was.Before.Add(m.Index == 0 ? "" : line[(m.Index - 1)..m.Index]);
+                    if (m.Groups[2].Success) was.Codes.Add(m.Groups[2].Value);
+                    // (`hr=0` among them, one digit, is the number it is in hex too: read, and not counted as a code.)
+                    seen[name] = (was.Lines + (m.Groups[2].Success ? 1 : 0), was.Otherwise || !m.Groups[2].Success && !m.Groups[3].Success, was.Before, was.Codes);
+                }
+            }
+        }
+        catch (IOException) { return []; }
+        return [.. seen.Where(s => s.Value is { Lines: >= 20, Otherwise: false } v && v.Lines * 100 >= lines && v.Codes.Count * 2 <= v.Lines && !ExprParser.Words.Contains(s.Key))
+            .Where(s => s.Value.Before.Count == 1 || !seen.Keys.Any(k => k != s.Key && k.EndsWith(s.Key, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(s => s.Value.Lines).ThenBy(s => s.Key, StringComparer.Ordinal).Take(2)
+            .Select(s => (s.Key, $"{(s.Value.Before is { Count: 1 } one && one.First() is " " or "(" or "[" or "," ? one.First() : "")}{s.Key}={{{s.Key}:hex}}"))];
+    }
+
+    // A name, `=`, and a number: a code in hex (the second group), one digit (the third), or another.
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}_.])([A-Za-z][A-Za-z0-9_]{0,29})=(?:(0[xX][0-9A-Fa-f]{1,16})(?![0-9A-Za-z_])|([0-9])(?![0-9A-Za-z_]|[.,:][0-9])|(?=[0-9A-Fa-f]))")]
+    private static partial Regex NumberNamed();
 
     static bool OfLevel(string line) => line.TrimStart() is var said && (said.StartsWith("level \"", StringComparison.Ordinal) || said.StartsWith("find 内容 ", StringComparison.Ordinal));
 
@@ -692,8 +739,7 @@ public static partial class Inspector
         if (!Regex.IsMatch(said, "^  format ", RegexOptions.Multiline) || Regex.IsMatch(said, "^  start \"", RegexOptions.Multiline)) return said;
         var lines = said.Split('\n').ToList();
         int had = lines.FindIndex(l => l.StartsWith("  level \"", StringComparison.Ordinal));
-        if (had < 0 && Regex.IsMatch(said, @"^  format .*(?::level\b|\{重さ[:}])", RegexOptions.Multiline)) return said;
-        if (LevelLines(paths) is not { } marked) return said;
+        if (LevelLines(paths, lines.First(l => l.StartsWith("  format ", StringComparison.Ordinal))) is not { } marked) return said;
         lines.RemoveAll(OfLevel);
         int under = had;
         if (had < 0)
@@ -837,10 +883,10 @@ public static partial class Inspector
             if (Regex.IsMatch(k.Start, "^\\s*start \"", RegexOptions.Multiline) || !Regex.IsMatch(k.Start, "^\\s*format ", RegexOptions.Multiline)) continue;
             var startLines = k.Start.Split('\n').ToList();
             int had = startLines.FindIndex(l => l.TrimStart().StartsWith("level \"", StringComparison.Ordinal));
-            if (had < 0 && Regex.IsMatch(k.Start, @":level\b|\{重さ[:}]")) continue;
-            if (LevelLines(k.Files.Select(f => f.FullName)) is not { } marked) continue;
+            int format = startLines.FindIndex(l => l.TrimStart().StartsWith("format ", StringComparison.Ordinal));
+            if (LevelLines(k.Files.Select(f => f.FullName), format >= 0 ? startLines[format] : "") is not { } marked) continue;
             startLines.RemoveAll(OfLevel);
-            startLines.InsertRange(had >= 0 ? had : startLines.FindIndex(l => l.TrimStart().StartsWith("format ", StringComparison.Ordinal)) + 1, marked);
+            startLines.InsertRange(had >= 0 ? had : format + 1, marked);
             kinds[i] = k with { Start = string.Join("\n", startLines) };
         }
         // (What the names of the files of a kind say, where they are all written one way. §11.343.)

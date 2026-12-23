@@ -16,11 +16,21 @@ that took rows times rows made fast.
 **A book is written one way.** Many things of a book are written otherwise than in 0.3.0, and the earlier way is
 refused with the one to write in its place: the row that asks an aggregate is `this`, a mark
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
-takes the zone written after it, a text with a quote in it stands between backquotes, a column of one source of several
+takes the zone written after it, a text with a quote in it stands between backquotes, a code in hex is compared without quotes, a column of one source of several
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A code in hex is compared as a number, never in quotes** (DESIGN §11.398): `hr = "0x00000000"` is refused, with
+  `hr = 0x00000000` to write; so in `!=`, `<`, `in (…)`. In quotes it was
+  right only where the log writes the very same digits, and of no row or of every row where it does not (`"0x0"`,
+  `"0xC025006e"`). `hr != 0` says how the number is written too. A key stays the text its cell holds, `内訳["0x80070005"]`.
+- `[books]` **What looks for "" is refused** (DESIGN §11.398): `内容 has ""`, `has any ("a", "")`, `starts ""`, `line has ""` were
+  true of every row with nothing said. A text worked out to be empty is SR303 there.
+- `[mcp]` `[cli]` A question whose row is found after a mark and is of another file than the mark says so, and how to keep to
+  its file, `after 失敗 by 元 of 失敗`: as a mark of the book has said (DESIGN §11.398).
+- `[mcp]` `[cli]` The draft of a log whose lines name a code, `result hr=0x80070005`, reads it: `find 内容 " hr={hr:hex}"`
+  (DESIGN §11.398).
 - `[books]` **`by 元, wc of ROW` is the rows alike to a row named** (DESIGN §11.397): `first(成功 after 失敗 by 元, wc of 失敗)`,
   where no row asks (a mark, a value, a page) or of another row than the one that asks. `by` alone is of the row that asks.
 - `[books]` **A key of `by` that is empty on the rows that ask is told** (SR314, DESIGN §11.397): `all(検査, any(成功 after this
@@ -50,9 +60,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   a line, how many and its first row (DESIGN §11.395).
 - `[books]` That a cell is filled, `版 is not empty`, is no condition to name (SR283); and a name in a page is
   `App_2026-12-09_1.log:4`, not full of `\_` (DESIGN §11.395).
-- `[books]` **One number written in hex two ways is not two codes** (DESIGN §11.394). **Answers change**: `コード = "0xC025006e"`
-  of a log that writes `0xC025006E`, `hr != "0x0"` of one that writes `0x00000000`, were never and always so with nothing
-  said; they are SR303 now, which says how the number is written, `コード = 0xC025006e`. `hr != 0` says so too.
 - `[books]` **A row of a `subset` is the row of its table** (DESIGN §11.394): `沈黙 where 後 = 印` with `mark 印 = first(失敗)`,
   `失敗` a subset, was refused. So is a row of a table that only takes some rows of another, or of one of several sources.
 - `[books]` **The place of a line is a moment after `at` too** (DESIGN §11.394): `first(稼働 at "Agent.log:120")`, the run that
