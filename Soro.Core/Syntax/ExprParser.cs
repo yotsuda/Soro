@@ -385,6 +385,9 @@ public sealed class ExprParser
             _pos++;
             bool not = IsWord("not");
             if (not) _pos++;
+            // (`hr is not 0x0`, "it has a value, and another than that": two conditions, and SQL's IS NOT takes the
+            // empty cells where this was asked to leave them out. Said with the two. Soro-Lab r108, DESIGN.md §11.400.)
+            if (!IsWord("empty") && not) throw Here("`is not` asks whether a cell holds anything: A is not empty. Of the cells that hold something, those that are not a value: `A is not empty and A != x`; the empty ones among them, `A != x`");
             if (!IsWord("empty")) throw Here("`is` asks whether a cell holds nothing: A is empty, A is not empty (what a thing equals is said with `=`: A = 0, A = \"x\", A = B)");
             var empty = Take();
             left = Binary(not ? "!=" : "=", left, new EmptyLit(empty.Start, empty.End));
@@ -846,17 +849,24 @@ public sealed class ExprParser
             if (IsWord("by"))
             {
                 int keysAt = _pos++;
+                bool bracketed = KeysInBrackets();
+                if (bracketed) _pos++;
                 by.Add(KeyedBy(name.Text));
                 // (A comma after the keys goes on with another key, but for the comma before what `all`, `largest` and
                 // `percentile` take last: there the name after it is not followed by a comma or the end of the keys.)
-                while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(KeyedBy(name.Text)); }
+                while (IsSym(",") && (bracketed || !LastOfACall(name.Text))) { _pos++; by.Add(KeyedBy(name.Text)); }
+                if (bracketed)
+                {
+                    Expect(")");
+                    if (!IsWord("of")) throw SyntaxException.At($"the keys of `by` stand in brackets where `of ROW` says whose they are, `by ({string.Join(", ", by.Select(BookParser.Said))}) of 印`: of the row that asks, without them, `by {string.Join(", ", by.Select(BookParser.Said))}`", _tokens[keysAt + 1].Start, _tokens[_pos - 1].End);
+                }
                 // (`only(count(失敗 by 名 = match(…)))`: a key made there and named, as a question and a pivot name theirs. This
                 // `by` makes no groups; what does is said, with the table and the key as written.)
                 if (IsSym("=") && arg is PathExpr { Segs: [NameSeg groupsOf] })
                     throw Here($"`by` within {name.Text}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them within the aggregate, only({groupsOf.Name} show {(name.Text == "count" ? "count()" : $"{name.Text}(COLUMN)")} by {_text[_tokens[keysAt + 1].Start.._tokens[_pos - 1].End]} = …)");
                 if (IsWord("of"))
                 {
-                    where = AlikeRow(name.Text, by, keysAt, where);
+                    where = AlikeRow(name.Text, by, keysAt, where, bracketed);
                     by = [];
                 }
             }
@@ -989,13 +999,30 @@ public sealed class ExprParser
     bool LastOfACall(string call) => call is "all" or "largest" or "smallest" or "percentile"
         && !(_pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && _tokens[_pos + 2] is { Kind: Tok.Sym, Text: "," } or { Kind: Tok.Name, Text: "sort" or "last" or "of" });
 
-    // `by 元, wc of 最後の失敗`, where the parser stands at the `of`: the rows whose 元 and wc are those of that row. `by` alone is
+    // Whether the parser stands at keys of `by` written in brackets, `(元, wc) of 印`: a bracket with a comma of its own.
+    // (One key in brackets, `(a ?? b)`, is a formula as any.)
+    bool KeysInBrackets()
+    {
+        if (!IsSym("(")) return false;
+        for (int i = _pos + 1, depth = 1; i < _tokens.Count && depth > 0; i++)
+        {
+            if (_tokens[i] is not { Kind: Tok.Sym, Text: var sign }) continue;
+            if (sign is "(" or "[") depth++;
+            else if (sign is ")" or "]") depth--;
+            else if (sign == "," && depth == 1) return true;
+        }
+        return false;
+    }
+
+    // `by (元, wc) of 最後の失敗`, where the parser stands at the `of`: the rows whose 元 and wc are those of that row. `by` alone is
     // of the row that asks, `this`; a mark, a value, a page has none, and there the row was to be held against column by
     // column, `元 = 最後の失敗.元 and wc = 最後の失敗.wc`. That is what it is read as: conditions of the rows, with `and`. So the word
     // has one meaning, the same as a row, and `of` says which row where it is another than `this`. Asked for by eleven
     // readings (Soro-Lab r87 to r105), and refused ten times as a second way to write the conditions; `by 元` is as much
     // one of `元 = this.元`. DESIGN.md §11.397.
-    Expr AlikeRow(string call, List<string> keys, int keysAt, Expr? where)
+    // (Two keys or more stand in brackets: `by 元, wc of 印` reads as well as `元` of the row that asks and `wc` of 印, and
+    // who read a book could not tell which of the two its writer had meant. Soro-Lab r108, DESIGN.md §11.400.)
+    Expr AlikeRow(string call, List<string> keys, int keysAt, Expr? where, bool bracketed = false)
     {
         if (call is "cumsum" or "prev" or "next" or "rank" or "runs" or "runStart" or "runEnd" or "changed")
             throw Here($"{call}(…) goes along the rows from the row that asks, and its `by` is of that row: no `of ROW` (the rows of another row's: `where {BookParser.Said(keys[0])} = ROW.{BookParser.Said(keys[0])}`)");
@@ -1006,8 +1033,15 @@ public sealed class ExprParser
         if (row is not (PathExpr or CallExpr or MemberExpr))
             throw SyntaxException.At("after `by COLUMN of`, a row: a mark or a value that names one (`by 元 of 最後の失敗`), or `first(…)`, `last(…)`", row.Start, row.End);
         if (IsSym(",") && call is not ("all" or "largest" or "smallest" or "percentile"))
-            throw Here($"`of ROW` ends the keys of `by`: {call}(… by A, B of ROW)");
+            throw Here($"`of ROW` ends the keys of `by`, and keys more than one stand in brackets before it: {call}(… by (A, B) of ROW)");
         int at = _tokens[keysAt + 1].Start;
+        if (keys.Count > 1 && !bracketed)
+        {
+            string whose = _text[row.Start..row.End];
+            string last = BookParser.Said(keys[^1]);
+            throw SyntaxException.At($"`of {whose}` could be read of `{last}` alone: keys more than one stand in brackets before it, `by ({string.Join(", ", keys.Select(BookParser.Said))}) of {whose}`"
+                + (call is "all" or "largest" or "smallest" or "percentile" ? "" : $" ({string.Join(", ", keys.SkipLast(1).Select(BookParser.Said))} of the row that asks and {last} of the other: `where {last} = ROW.{last}`, then `by {string.Join(", ", keys.SkipLast(1).Select(BookParser.Said))}`)"), at, row.End);
+        }
         foreach (var key in keys)
         {
             Expr its = row is PathExpr path ? new PathExpr([.. path.Segs, new NameSeg(key)], row.Start, row.End) : new MemberExpr(row, [key], row.Start, row.End);

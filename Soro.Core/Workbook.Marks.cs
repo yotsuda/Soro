@@ -125,6 +125,54 @@ public sealed partial class Workbook
         }
     }
 
+    /// <summary>The same as <see cref="OneOfSeveral(Formula)"/>, of a mark or a value of the book by its name.</summary>
+    public IEnumerable<string> OneOfSeveral(string name) => Decl.Values.FirstOrDefault(v => v.Name == name)?.Formula is { } formula ? OneOfSeveral(formula) : [];
+
+    /// <summary>
+    /// Of a row found alike to the last (the first) of some rows, `first(成功 after last(失敗) by (元, wc) of last(失敗))`, where
+    /// those rows are of more than one 元 or wc: that it is of one of them, how many there are, and the formula that is of
+    /// each. Two downloads failed together and each recovered; the mark followed the later failure, and the page said
+    /// "it recovered at" of both. Beside the answer, not a finding: the one of the last row may be what is meant.
+    /// Soro-Lab r107, r108, DESIGN.md §11.400.
+    /// </summary>
+    IEnumerable<string> OneOfSeveral(Formula f)
+    {
+        foreach (var found in AggregatesIn(f.Root).Where(c => c.Name is "first" or "last" && !SaysThis(c.Where)))
+        {
+            string said = f.Slice(found).Trim();
+            if (AlikeToOne().Match(said) is not { Success: true } alike) continue;
+            string whose = Anchor(said, alike.Groups["row"].Index);
+            Formula one;
+            try { one = ExprParser.Parse(whose); }
+            catch (SyntaxException) { continue; }
+            if (one.Root is not CallExpr { Name: "first" or "last", Sort: null, By.Count: 0, Arg: PathExpr { Segs: [NameSeg { Name: var of }] } } row || FindTable(of) is not { } among) continue;
+            string kept = whose[(whose.IndexOf(of, StringComparison.Ordinal) + of.Length)..^1].Trim();
+            if (kept.Length > 0 && !kept.StartsWith("where ", StringComparison.Ordinal)) continue;
+            kept = kept.Length > 0 ? " " + kept : "";
+            string keys = alike.Groups["keys"].Value.Trim('(', ')').Trim();
+            var several = new List<string>();
+            foreach (var key in keys.Split(',', StringSplitOptions.TrimEntries))
+                if (Evaluate($"countDistinct({of}.{key}{kept})") is NumberValue { N: > 1 and var n }) several.Add($"{n:#,0} {key}");
+            if (several.Count == 0) continue;
+            string note = $"`{said}` goes by one row, the {row.Name} of '{of}'{(kept.Length > 0 ? $" ({kept.Trim()})" : "")}, and those rows are of {string.Join(" and ", several)}: it says nothing of the others";
+            // (The one of each, by the group's own time in the place of that row: the last of them, or the first.)
+            string which = row.Name == "last" ? "max" : "min";
+            string after = $@"\b(?<w>after|before)\s+{System.Text.RegularExpressions.Regex.Escape(whose)}";
+            if (TimeOf(among)?.Name is { } time && FindTable(found.Arg is PathExpr { Segs: [NameSeg { Name: var looked }] } ? looked : "") is { } @in && TimeOf(@in)?.Name is { } its
+                && System.Text.RegularExpressions.Regex.IsMatch(said, after))
+            {
+                string each = said[..alike.Index] + $"by {keys}" + said[(alike.Groups["row"].Index + whose.Length)..];
+                each = System.Text.RegularExpressions.Regex.Replace(each, after, m => $"{m.Groups["w"].Value} {which}({time})");
+                note += $". Of each of them, the last: `max({of} show {each}.{its}{kept} by {keys})`";
+            }
+            yield return note;
+        }
+    }
+
+    // `by 元 of last(失敗)`, `by (元, wc) of first(失敗)`: keys that are columns, and the row a formula of the last or the first.
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bby\s*(?<keys>\([\p{L}\p{Nd}_., ]+\)|\s[\p{L}_][\p{L}\p{Nd}_.]*)\s+of\s+(?<row>(?:first|last)\s*\()")]
+    private static partial System.Text.RegularExpressions.Regex AlikeToOne();
+
     string? OfAnotherFile(string formula, string name, RowValue row, Func<string, Value?> valueOf)
     {
         if (FindTable(row.Table) is not { } t || RowPlace(t, row.Row) is not var (file, _)) return null;

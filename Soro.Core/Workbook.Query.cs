@@ -1184,7 +1184,7 @@ public sealed partial class Workbook
         if (result is BoolValue { B: false } && (Failing(formula) ?? FirstOfCounted(formula)) is { } fell) answer.Append($"\n  ({fell})");
         // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
         if (result is not ErrorValue)
-            foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(SilencesAsEver(formula))) answer.Append($"\n  ({note})");
+            foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(OneOfSeveral(formula)).Concat(SilencesAsEver(formula))) answer.Append($"\n  ({note})");
         // (A name that is not there, a formula that cannot be read as the book reads it: not answered. An error of the
         // data, `#SR301` of a division by zero, is the answer.)
         if (result is ErrorValue { Code: var code } && (code.StartsWith("SR1", StringComparison.Ordinal) || code.StartsWith("SR2", StringComparison.Ordinal))) No("");
@@ -2182,6 +2182,16 @@ public sealed partial class Workbook
             // (A number that is none of the data, said as written without a word for it: quoted as a text, it stands in
             // the sentence as it is, in its letters. Between backticks it was left alone too, but in the letters of code,
             // which a report to be handed in cannot have. Soro-Lab F0035.)
+            // (What is said of some counts alone, said where one is typed: the whole of it stood in every such finding, a
+            // paragraph of which the first two sentences were read. Soro-Lab r108, DESIGN.md §11.400.)
+            static string OfItsKind(List<string> written)
+            {
+                bool Any(string pattern) => written.Any(w => Regex.IsMatch(w, pattern, RegexOptions.IgnoreCase));
+                return (Any(@"目|\d(?:st|nd|rd|th)\b") ? " The n-th, `5 回目`: how many up to the row, {{ count(TABLE where … before 印) + 1 }} 回目 (of its own file, `before 印 by 元 of 印`); where the lines number themselves, \"attempt #4\", that number, `find 内容 \"attempt #{試行:int}\"` and {{ 印.試行 }}." : "")
+                    + (Any(@"種|通り|kinds?\b") ? " How many sections the page itself has, the 4 種類 over the headings 1. to 4.: no number, \"they are of the kinds below\" (下の 1.〜4. に分かれる)." : "")
+                    + (Any(@"個|本|files?\b") ? " How many files the book does not read: name them without the number, \"the .odl files are not read\"." : "")
+                    + (Any(@"回$|times?\b") ? " A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {})\"))`, and {{ 上限 }}." : "");
+            }
             static string InBraces(bool so) => so ? " (A number alone between the braces, {{ 21 }}, asks the book nothing: it is typed as much as without them.)" : "";
             static string Leave(string example, string sentence) =>
                 $" (A number that is none of the data, the {example} of \"{sentence}\": write it as a text quoted, {{{{ \"{example}\" }}}}, and it stands in the sentence as it is, and is not said.)";
@@ -2190,7 +2200,7 @@ public sealed partial class Workbook
                 var first = everyOne[0];
                 string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
                 var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim holds {(everyOne.Count == 1 ? "it" : "them")}, in {(everyOne.Count == 1 ? "it" : "each")} or right after: a number typed is said, and this goes by. "
-                    + "Put the claim after the sentence, {{ check all(TABLE where …, CONDITION) }} (of each file, all(TABLE where …, any(TABLE where … by 元))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
+                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE where …, any(TABLE where … by 元))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
                 lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
             }
             if (typed.Count > 0)
@@ -2206,7 +2216,7 @@ public sealed partial class Workbook
                 string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: {{ only(TABLE show count() where … by 元) }}, the one value they all have, an error when they have not; " : "") + (timed
                     ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
                     : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data.{inBraces} One of three, by what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book (`value 境 = 2`, `col 再試行 = 試行 >= 境`) and {{{{ 境 }}}}, and the page says what the condition says; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands in the sentence as it is and is not said: not a number the data or a folder holds, nor how many files the book does not read (name them without it, \"the .odl files are not read\"). How many sections the page itself has, the 4 種類 of \"they are of 4 種類\" over the headings 1. to 4.: no number, \"they are of the kinds below\" (下の 1.〜4. に分かれる), or the kinds in the data counted, {{{{ countDistinct(TABLE.COLUMN where …) }}}}. A number written in a line of the data, the 10 of \"(max 10)\": a value of the book, `value 上限 = number(find(first(TABLE where 内容 has \"(max \").内容, \"(max {{}})\"))`, and {{{{ 上限 }}}}. The n-th, `5 回目`, is counted too: how many up to the row, {{{{ count(TABLE where … before 印) + 1 }}}} 回目 (of its own file, `before 印 by 元 of 印`). (Said of a number before a word that counts, and of the n-th of it (回目, 番目; not 行目, a place): 回, 件, 行, 個, 日間, 割, 倍, か所, 台, 種, 種類, 通り, 本, 人, 名, 枚, 通, 度, %, times, rows, lines, files, kinds.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data.{inBraces} By what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is and is not said.{OfItsKind(written)} (Said of a number before a word that counts: 回, 件, 行, 種類, %, times, rows, ….)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)
@@ -3610,6 +3620,7 @@ public sealed partial class Workbook
             if (!groups.TryGetValue(key, out var group)) { groups[key] = group = (values, []); order.Add(key); }
             group.Rows.Add(r);
         }
+        var shownNames = columns.Select(c => c.Name).ToHashSet();
         var results = new List<(Value[] Keys, Value[] Values)>();
         var rowsOf = new Dictionary<Value[], RowSet>(ReferenceEqualityComparer.Instance);
         foreach (var key in order)
@@ -3636,6 +3647,28 @@ public sealed partial class Workbook
                 return No($"cannot group so: '{ofRows}' is {(ofRows == "at" ? "where each row is written" : "a column of the rows")}, one in each, and each group has many: say which of a group's, "
                     + (ofRows == "at" ? "first(at) or last(at) (where its first or last row is written)" : $"first({ofRows}), last({ofRows}), min({ofRows}), max({ofRows})")
                     + $"; or list the rows, without `by`: {table.Name} show {string.Join(", ", what.Select(w => w.Trim()).Where(w => Lexer.IsName(w) && !keys.Contains(w)))}{(condition.Length > 0 ? $" where {condition}" : "")}");
+        // (`失敗 show prev(内容 by 元), count() … by 種類`: the row before each row, and a group is no row. It was "here no
+        // row asks", in every cell, and that it is the `by` which leaves none was not to be read from it: the question
+        // without it, of the rows, is written out. Soro-Lab r108, DESIGN.md §11.400.)
+        for (int c = 0; c < columns.Count; c++)
+            if (results.Any(r => r.Values[c] is ErrorValue { Code: "SR212", Propagated: false }) && WindowIn(columns[c].Formula.Root) is { } along
+                && Names(along.Arg ?? along).All(n => !shownNames.Contains(n)))
+            {
+                var ofEachRow = keyed.Select(k => k.Name == k.Formula.Text.Trim() ? k.Name : $"{k.Name} = {k.Formula.Text.Trim()}")
+                    .Concat(asked.Where((_, i) => Aggregate(columns[i].Formula.Root) == null || WindowIn(columns[i].Formula.Root) != null));
+                return No($"cannot group so: `{columns[c].Formula.Slice(along).Trim()}` is of each row, by the row beside it, and with `by {string.Join(", ", keys)}` what is asked is of each group, which has many rows. Of each row, without the `by`: "
+                    + $"{table.Name} show {string.Join(", ", ofEachRow)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid}");
+            }
+        static CallExpr? WindowIn(Expr? e) => e switch
+        {
+            CallExpr { IsWindow: true, Name: "prev" or "next" or "cumsum" or "rank" } c => c,
+            CallExpr { IsAggregate: true } => null,
+            CallExpr c => WindowIn(c.Arg) ?? c.Args.Select(WindowIn).FirstOrDefault(w => w != null),
+            UnaryExpr u => WindowIn(u.Operand),
+            BinaryExpr b => WindowIn(b.Left) ?? WindowIn(b.Right),
+            MemberExpr m => WindowIn(m.Of),
+            _ => null,
+        };
         // In the order `sort` says, by the names of what is shown (a key or a thing asked; `desc`: the largest first), a
         // group without a value last; else the groups of the most rows first, when how many rows each has is shown
         // (`count()`), and the largest of the first thing asked when it is not.

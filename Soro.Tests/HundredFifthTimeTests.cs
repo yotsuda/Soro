@@ -50,9 +50,9 @@ public class HundredFifthTimeTests
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ", 2)[^1].Trim();
 
     [Theory]
-    [InlineData("first(成功 after 印 by 元, wc of 印).時刻", "first(成功 where 元 = 印.元 and wc = 印.wc after 印).時刻", "10:00:08")]
+    [InlineData("first(成功 after 印 by (元, wc) of 印).時刻", "first(成功 where 元 = 印.元 and wc = 印.wc after 印).時刻", "10:00:08")]
     [InlineData("first(成功 after 印 by 元 of 印).時刻", "first(成功 where 元 = 印.元 after 印).時刻", "10:00:06")]
-    [InlineData("first(成功 after last(失敗) by 元, wc of last(失敗)).時刻", "first(成功 where 元 = last(失敗).元 and wc = last(失敗).wc after last(失敗)).時刻", "10:00:08")]
+    [InlineData("first(成功 after last(失敗) by (元, wc) of last(失敗)).時刻", "first(成功 where 元 = last(失敗).元 and wc = last(失敗).wc after last(失敗)).時刻", "10:00:08")]
     [InlineData("count(logs by 元 of 印)", "count(logs where 元 = 印.元)", "6")]
     [InlineData("count(logs where 発信 = \"Web\" or 発信 = \"Chk\" by 元 of 印)", "count(logs where (発信 = \"Web\" or 発信 = \"Chk\") and 元 = 印.元)", "6")]
     [InlineData("count(logs by left(内容, 4) of 印)", "count(logs where left(内容, 4) = left(印.内容, 4))", "4")]
@@ -124,7 +124,7 @@ public class HundredFifthTimeTests
     [InlineData("count(logs where wc is not empty and any(成功 after this by wc))")]
     [InlineData("count(失敗 where any(成功 after this by 元, wc))")]
     [InlineData("count(logs where any(成功 after this by wc ?? \"\"))")]
-    [InlineData("first(成功 after 印 by 元, wc of 印)")]
+    [InlineData("first(成功 after 印 by (元, wc) of 印)")]
     public void A_key_that_is_there_is_not_told(string asked) => Assert.DoesNotContain("holds the rows against", Book().Query(asked));
 
     [Fact]

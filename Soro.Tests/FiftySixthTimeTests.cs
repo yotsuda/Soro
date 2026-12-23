@@ -39,7 +39,7 @@ public class FiftySixthTimeTests
         Assert.Contains("asked with `is`", Assert.Single(Calc("  col 未完 = 終了 = empty\n").Diagnostics, d => d.Severity == Severity.Error).Message);
         // `is` is of `empty` alone: what a thing equals is `=`.
         Assert.Contains("`is` asks whether a cell holds nothing", Asked(wb, "count(ジョブ where 番号 is 1)"));
-        Assert.Contains("`is` asks whether a cell holds nothing", Asked(wb, "count(ジョブ where 番号 is not 1)"));
+        Assert.Contains("`is not` asks whether a cell holds anything", Asked(wb, "count(ジョブ where 番号 is not 1)"));
         Assert.Contains("write `A is empty`", Asked(wb, "count(ジョブ where 終了 is null)"));
         Assert.Contains("write `A is not empty`", Asked(wb, "count(ジョブ where 終了 is not null)"));
     }

@@ -21,6 +21,10 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[mcp]` `[cli]` A row found alike to the last of some rows, `first(成功 after last(失敗) by 元 of last(失敗))`, says beside it
+  that those rows are of several 元, and the formula that is of each (DESIGN §11.400).
+- `[mcp]` `[cli]` A question of groups that shows `prev(…)` or `next(…)` is refused with the question of the rows, without its
+  `by`, written out; SR268 says only what is of the numbers typed (DESIGN §11.400).
 - `[books]` **What fails in a table that reads a file and has `where`, `sort` or `top` under it is said** (DESIGN §11.399): a
   column of it that came to `#SR…`, on every row even, was in no list of errors, and `soro check` ended with 0. So were
   the keys of a pivot made from such a table, and of files put in the order of time.
@@ -41,8 +45,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   its file, `after 失敗 by 元 of 失敗`: as a mark of the book has said (DESIGN §11.398).
 - `[mcp]` `[cli]` The draft of a log whose lines name a code, `result hr=0x80070005`, reads it: `find 内容 " hr={hr:hex}"`
   (DESIGN §11.398).
-- `[books]` **`by 元, wc of ROW` is the rows alike to a row named** (DESIGN §11.397): `first(成功 after 失敗 by 元, wc of 失敗)`,
-  where no row asks (a mark, a value, a page) or of another row than the one that asks. `by` alone is of the row that asks.
+- `[books]` **`by 元 of ROW` is the rows alike to a row named** (DESIGN §11.397, §11.400): `first(成功 after 失敗 by 元 of 失敗)`,
+  where no row asks (a mark, a value, a page) or of another row than the one that asks. Keys more than one stand in
+  brackets, `by (元, wc) of 失敗`. `by` alone is of the row that asks.
 - `[books]` **A key of `by` that is empty on the rows that ask is told** (SR314, DESIGN §11.397): `all(検査, any(成功 after this
   by 元, wc))`, the rows of 検査 writing no wc, was false of every row with nothing said; before the answer to a question too.
 - `[books]` A window of a table named goes along that table's rows on a row of its subset too, `all(検査, prev(logs.内容 by 元)

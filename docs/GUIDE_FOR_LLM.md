@@ -691,7 +691,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
   - A `where` of a question or a pivot chooses rows and changes nothing a window reads: under one, a window
     says which rows or is refused, `runs(時刻 gap 10min where 発信 = "Svc")` (those kept) or
     `runs(全体.時刻 gap 10min)` (every row). So do `prev`, `next`, `changed`, and an aggregate naming no
-    table in what a question shows (`last(全体.版 before this.時刻)`).
+    table in what a question shows (`last(全体.版 before this)`).
   - The times a service ran, as values: `subset Svc where 発信 = "Svc"`, a pivot `from Svc` of `rows
     runs(時刻 gap usual)` with `col 開始 = min(時刻)`, `col 終了 = max(時刻)` (the runs of Svc's rows: of
     the table the pivot is from).
@@ -750,7 +750,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     `count(where 金額 > avg(金額))` compares with the average of the row's group; `avg(取引.金額)`, with
     that of all); in what a question shows, the rows its `where` keeps (`取引 show count(), max(金額)
     where 科目 = "売上"`: one row, of those rows together); elsewhere, every row of this table;
-  - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's; `by 元, wc of 印`, those of another row, where no row asks too (a mark, a page);
+  - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's; `by 元 of 印`, `by (元, wc) of 印`, those of another row, also where none asks (a mark, a page);
   - `max(失敗 show count() by 元)`: over the groups of a question, with no pivot: `only(…)`, the count they all
     have; `count(失敗 show n = count() by 元 having n > 2)`; `all(…, n = 4)`, `largest(…, n).元`;
   - `count(where 版 = 対象)` counts rows, not `count(版 = 対象)`.

@@ -65,7 +65,8 @@ public static partial class TextReport
             foreach (var (name, value) in values)
                 rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : "")
                     + (value is RowValue found && wb.MarkOfAnotherFile(name, found, n => byName.GetValueOrDefault(n)) is { } apart ? $" ({apart})" : "")
-                    + (value is RowValue silent && wb.SilenceAsEver(silent) is { } ever ? $" ({ever})" : ""));
+                    + (value is RowValue silent && wb.SilenceAsEver(silent) is { } ever ? $" ({ever})" : "")
+                    + string.Concat(value is ErrorValue ? [] : wb.OneOfSeveral(name).Select(one => $" ({one})")));
         }
 
         // A fit: its line as it is read, and under it what a report quotes of it, each with its error.

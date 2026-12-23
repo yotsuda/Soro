@@ -172,5 +172,5 @@ public class HundredSeventhTimeTests
 
     [Fact]
     public void Of_a_formula_of_a_row_stands_after_by()
-        => Assert.EndsWith("=> \"Install_1.log\"", Book().Query("first(logs where 内容 starts \"done\" after last(失敗) by 元 of last(失敗)).元"));
+        => Assert.Contains("=> \"Install_1.log\"\n", Book().Query("first(logs where 内容 starts \"done\" after last(失敗) by 元 of last(失敗)).元"));
 }
