@@ -180,15 +180,18 @@ public class EditsOfEachKindTests
         }
 
         /// <summary>The book says this (a finding of this code).</summary>
+        // (By its code; or by words of what it says.)
+        static bool Is(Diagnostic d, string code) => code.StartsWith("SR", StringComparison.Ordinal) ? d.Code == code : d.Message.Contains(code);
+
         public Edited Says(string code)
         {
-            Assert.True(Variants.All(Now).Any(d => d.Code == code), $"after step {_step}, {code} is not said; said: {string.Join(" | ", Variants.All(Now).Select(d => d.ToString()))}");
+            Assert.True(Variants.All(Now).Any(d => Is(d, code)), $"after step {_step}, {code} is not said; said: {string.Join(" | ", Variants.All(Now).Select(d => d.ToString()))}");
             return this;
         }
 
         public Edited SaysNo(string code)
         {
-            Assert.False(Variants.All(Now).Any(d => d.Code == code), $"after step {_step}, {code} is said: {string.Join(" | ", Variants.All(Now).Where(d => d.Code == code).Select(d => d.ToString()))}");
+            Assert.False(Variants.All(Now).Any(d => Is(d, code)), $"after step {_step}, {code} is said: {string.Join(" | ", Variants.All(Now).Where(d => Is(d, code)).Select(d => d.ToString()))}");
             return this;
         }
 
@@ -413,7 +416,7 @@ public class EditsOfEachKindTests
         Start(how)
             .Book("pivot byKind from items", "pivot perSort from items")
             .Book("pivot perSort from items", "pivot byKind from items")
-            .Book("table picked from items", "table chosen from items").Says("SR212")   // a quote and a check still name `picked`
+            .Book("table picked from items", "table chosen from items").Says("unknown name 'picked'")   // a quote and a check still name `picked`
             .Book("table chosen from items", "table picked from items").Clean()
             .Book("chart trend from byMonth\n  kind line\n  y total\n", "")
             .Book("check count(picked.id)", "page More\n  {{ byKind }}\n\n  {{ trend }}\n\ncheck count(picked.id)")
@@ -495,8 +498,8 @@ public class EditsOfEachKindTests
             .Book("  col fee = qty * 2\n", "").Says("SR201")
             .File("items.csv", "memo", "fee").File("items.csv", ",x\n", ",3\n")                                          // a column of the file of that name
             .File("items.csv", "fee", "memo")
-            .Book("check sum(byMonth.total)", "check sum(later.n) > 0\ncheck sum(byMonth.total)").Says("SR212")
-            .Book("check sum(later.n) > 0", "table later\n  col n\n  - 4\n\ncheck sum(later.n) > 0").SaysNo("SR212")     // a table of that name
+            .Book("check sum(byMonth.total)", "check sum(later.n) > 0\ncheck sum(byMonth.total)").Says("unknown name 'later'")
+            .Book("check sum(later.n) > 0", "table later\n  col n\n  - 4\n\ncheck sum(later.n) > 0").SaysNo("unknown name 'later'")     // a table of that name
             .Back();
 
     [Theory, MemberData(nameof(Hows))]

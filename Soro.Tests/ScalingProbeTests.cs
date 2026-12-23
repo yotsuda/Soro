@@ -100,6 +100,7 @@ public class ScalingProbeTests
         ("count before", "  col a = count(t before this.at)\n", ""),
         ("count after within", "  col a = count(t after this.at within 1min)\n", ""),
         ("around within", "  col a = count(t around this.at within 1min)\n  col b = any(t where kind = \"b\" around this.at within 1s)\n  col c = sum(t.qty where kind = \"a\" around this.at within 1min)\n", ""),
+        ("claims of so many rows, not so", "", "check all(t where kind = \"a\", any(t where msg has \"failed\" after this within 1 rows same gid))\ncheck all(t, any(t where kind = \"b\" before this within 1 rows))\ncheck all(t where kind = \"a\", any(t where price < 0 after this within 2 rows))\n"),
         ("around within, in rows", "  col a = count(t around this within 3 rows)\n  col b = any(t where kind = \"b\" after this within 5 rows same gid)\n  col c = first(t where msg has \"failed\" before this within 9 rows).id\n  subset failed where msg has \"failed\"\n  col d = count(failed after this within 4 rows)\n  col e = count(where around failed within 1 rows)\n", ""),
         ("around before and after", "  col a = count(t around this.at before 10s after 1min)\n  col b = any(t where kind = \"b\" around this.at after 1s)\n  col c = sum(t.qty where kind = this.kind around this.at before 1min)\n", ""),
         ("around within, and the asker's text", "  col a = count(t where msg starts left(this.msg, 3) around this.at within 1min)\n  col b = first(t where kind != this.kind2 around this.at within 1min).id\n  col kind2 = if(qty > 2, \"a\", \"b\")\n", ""),

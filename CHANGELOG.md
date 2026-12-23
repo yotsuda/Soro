@@ -21,6 +21,15 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A claim of so many rows that is not so says how many it takes** (DESIGN §11.416): `any(U before this within 3 rows)`
+  tells the farthest of the nearest, as `within 1min` did, and, where every row has one on the other side, how far that is.
+- `[books]` **What follows from a line that cannot be read is not said** (DESIGN §11.416): a `find`, `col` or `subset` that is
+  not read is one finding; that its name is missing elsewhere in the book is no other.
+- `[books]` **A name nothing is called by is said in a page and a question too** (DESIGN §11.416): `not any(NAME before this
+  within 3 rows)` was true, and a ✓, where no row was near enough to read the name. `count(NAME)` says the name, not that it
+  "has no table here".
+- `[books]` A question that holds a column against a text no cell of it has says so before its 0 rows, with the values near it
+  (DESIGN §11.416). `containing`, `covering`, `overlapping` after a table are told of `at`.
 - `[books]` **`same K` is of the row named just before it, however it is named** (DESIGN §11.415): `after 印.時刻 same 元` and
   `after this.終了.時刻 within 5min same wc` are read (they were refused with the parts of a date), and `after this.終了 same 版`
   is the 版 of the row that ends the pair, where it was, without a word, that of the row that begins it.

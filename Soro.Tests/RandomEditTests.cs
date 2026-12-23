@@ -1058,6 +1058,8 @@ public class RandomEditTests
                             + $"\n\ntable {Name("t")} from {t.Name}\n  where {c} is not empty around ({t.Name} where {c2} is not empty) within {rng.Next(3)} rows same {c}\n  col 次 = count({t.Name} where {c2} is not empty after this within {1 + rng.Next(3)} rows)\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty around {near}, first({t.Name}) before 1 rows after 2 rows)"
                             // (A claim of so long after a row, which says how far the farthest is where it is not so. §11.412.)
                             + $"\n\ncheck all({t.Name} where {c} is not empty, any({t.Name} where {c2} is not empty after this within 1min))"
+                            // (And of so many rows, with what is on the other side. §11.416.)
+                            + $"\ncheck all({t.Name} where {c} is not empty, any({t.Name} where {c2} = {Of(t, c2)} {(rng.Next(2) == 0 ? "before" : "after")} this within {1 + rng.Next(3)} rows{(rng.Next(2) == 0 ? $" same {c}" : "")}))"
                         : $"check count({t.Name}.{c}) >= 0",
                     14 => Name("t") is var kept && Name("s") is var subset
                         ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\ncheck count({subset}) = count({kept} where {c2} is not empty)\nvalue {Name("v")} = count({subset} where {c2} is not empty)\nvalue {Name("v")} = count({subset} where prev({kept}.{c2} by {c}) is not empty)"

@@ -71,20 +71,24 @@ public sealed partial class Workbook
     static bool MayTakeEmpties(string text) => text.Contains("!=", StringComparison.Ordinal) || text.Contains(" not ", StringComparison.Ordinal);
 
     // What is said of a question: of the rows it lists or groups, or of the aggregates of a formula.
-    IEnumerable<string> EmptiesTakenBy(string question)
+    IEnumerable<string> EmptiesTakenBy(string question) => MayTakeEmpties(question) ? OfConditions(question, EmptiesTaken) : [];
+
+    // The same of any finding on a condition: what `tell` says of a table and a condition its rows are chosen by.
+    IEnumerable<string> OfConditions(string question, Func<string, string, string?> tell)
     {
-        if (!MayTakeEmpties(question)) return [];
         if (GroupParts(question) is var (grouped, _, keeping, _, _, wrong, _, _, _, _) && wrong == null && _tables.ContainsKey(grouped))
-            return EmptiesTaken(grouped, keeping) is { } one ? [one] : [];
+            return tell(grouped, keeping) is { } one ? [one] : [];
         if (RowParts(SortTop(question).Asked) is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
-            return EmptiesTaken(listed, keeps) is { } one ? [one] : [];
-        try { return EmptiesTakenIn(ExprParser.Parse(Regex.Replace(question, "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "")), null); }
+            return tell(listed, keeps) is { } one ? [one] : [];
+        try { return OfConditionsIn(ExprParser.Parse(Regex.Replace(question, "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "")), null, tell); }
         catch (SyntaxException) { return []; }
     }
 
     // Of the aggregates of a formula, each by the condition it goes over the rows with. (`under`: the table whose rows one
     // that names none is of, `count(where C)` in a column of a pivot.)
-    List<string> EmptiesTakenIn(Formula f, string? under)
+    List<string> EmptiesTakenIn(Formula f, string? under) => OfConditionsIn(f, under, EmptiesTaken);
+
+    List<string> OfConditionsIn(Formula f, string? under, Func<string, string, string?> tell)
     {
         var found = new List<string>();
         void Walk(Expr? e)
@@ -100,7 +104,7 @@ public sealed partial class Workbook
                     Walk(c.Where);
                     if (c is not { IsAggregate: true, IsWindow: false, Where: { } where, By.Count: 0 } || SaysThis(where)) break;
                     string? of = c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.ContainsKey(named.Name) ? named.Name : c.Arg is null or PathExpr { Segs: [NameSeg] } ? under : null;
-                    if (of != null && EmptiesTaken(of, ConditionIn(f.Text, where.Start)) is { } said && !found.Contains(said)) found.Add(said);
+                    if (of != null && tell(of, ConditionIn(f.Text, where.Start)) is { } said && !found.Contains(said)) found.Add(said);
                     break;
             }
         }

@@ -81,7 +81,7 @@ public class GrammarReviewTests
     public void A_way_of_another_language_inside_a_text_is_no_matter_and_a_formula_that_reads_is_not_told_anything()
     {
         var wb = Errors();
-        Assert.StartsWith("e: 0 of 4 rows", wb.Query("e where msg = \"wow!\""));
+        Assert.EndsWith("e: 0 of 4 rows", wb.Query("e where msg = \"wow!\"").TrimEnd());
         Assert.Contains("ends too early", wb.Query("e where msg = \"it's\" +"));
         Assert.DoesNotContain("double quotes", wb.Query("e where msg = \"it's\" +"));
     }

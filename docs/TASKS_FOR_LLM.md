@@ -44,7 +44,8 @@ Then read what the work in hand needs, when it needs it:
    row was "written only while another was silent", those rows may be that other being down (a
    client that cannot connect), not a fault of their own: read them so before counting them as errors.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
-   shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
+   shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`; a condition is a key
+   too, `by 成功 = 内容 has "hr=0x0"` (true, false).
 5. What happened, as rows: a `pair` is a row for each thing that begins and ends. **How many times
    something failed, and when each was**: `pair 回 from 失敗` with `run 開始 to 終了 gap 10min` under it (rows
    less than 10 minutes apart are one time), then `count(回)`, `回.終了.at`; when a writer ran, `run … gap usual`,
@@ -106,8 +107,8 @@ pair 回 from 接続失敗
 - A part of a text: `find 内容 "Client/{版} ("` under the table, a column (up to the `?` of an address, `"Client/{版}\?"`); in a formula, `find(内容, "Client/{} (")`; a number a line says,
   in the sentence itself, `{{ find(first(拒否).内容, "retry in {:int} s") }}`. A code read
   `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
-- How many times a value changed: `count(logs where changed(版))` (each file apart, `changed(版 by 元)`). `count(版別)`
-  of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
+- How many times a value changed: `count(logs where changed(版 by 発信))`, each writer apart (without `by`, two that each say
+  their own change it to and fro). `count(版別)` of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
   (with `sort 最初` under the pivot): not `版別["26.2"]`, a key typed, which stays when the next version comes.
 - Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`, with its point: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
@@ -124,6 +125,8 @@ pair 回 from 接続失敗
   same file"; `not any(…)`, none does; `before this`, one came before; `around this within 3 rows same 元`, on either side (not `after …` or
   `before …`, written twice). Those it is not so of:
   `subset 未完 where not any(完了 after this within 窓 same 元)`.
+- "It was written during …" (a request, a job): not so many rows, which other threads write between, but the pair of them, `at` the row:
+  `all(拒否, any(要求 at this same 元))`, one was going on then (`要求 where 開始.内容 has "BITS" at this`: such a one).
 - The rows about some rows need no mark: `logs show 時刻, 内容 around (logs where CONDITION) within 3 rows` (what to show first).
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`. "Straight after" (直後) is said in rows,
   `any(成功 after this within 1 rows same 元)`: minutes hold with other rows between.

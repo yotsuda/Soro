@@ -132,6 +132,8 @@ public sealed partial class Workbook
         if (AcrossFiles(text) is { } across) answer = $"({across})\n{answer}";
         // (Rows with nothing to compare, taken by a `!=`: before the answer they make up. SR313, DESIGN.md §11.396.)
         foreach (var taken in EmptiesTakenBy(text)) answer = $"({taken})\n{answer}";
+        // (A value a column is held against that is in none of its cells: an answer of none is of it. DESIGN.md §11.416.)
+        foreach (var nowhere in HeldNowhereBy(text)) answer = $"({nowhere})\n{answer}";
         // (A `by` asked with an empty key: SR314, DESIGN.md §11.397.)
         foreach (var empty in EmptyKeysBy(text)) answer = $"({empty})\n{answer}";
         // (`gap usual` of rows too few to have a usual time: SR316, DESIGN.md §11.408.)
@@ -1649,7 +1651,7 @@ public sealed partial class Workbook
         var values = new Value[made.Count];
         for (int i = 0; i < made.Count; i++)
         {
-            values[i] = Eval(made[i].Formula.Root, new Ctx(null, 0, null, made[i].Formula, null) { Group = rows });
+            values[i] = Worked(made[i].Formula, new Ctx(null, 0, null, made[i].Formula, null) { Group = rows });
             if (values[i] is ErrorValue wrong) { said = $"'{made[i].Column.Name}': error {wrong.Code}: {wrong.Message}"; return null; }
         }
         return values;
@@ -1771,7 +1773,7 @@ public sealed partial class Workbook
             var cells = new CellStore(t.RowCount);
             for (int i = 0; i < rows.Count && i < showing; i++)
                 cells.Set(rows[i], ReferenceEquals(formula, AtPlace) ? Place(t, rows[i], lines: false)
-                    : Eval(formula.Root, RowCtx(t, rows[i], formula, null)));
+                    : Worked(formula, RowCtx(t, rows[i], formula, null)));
             // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
             if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return false; }
             shown.Cells = cells;
@@ -2060,6 +2062,8 @@ public sealed partial class Workbook
             var lines = same.Select(s => s.Line).Distinct().Order().ToList();
             found.Add(new Diagnostic("SR258", Severity.Info, $"{(lines.Count == 1 ? "A text quotes a search" : "Texts quote searches")} of a text that is cut, and what {(lines.Count == 1 ? "it comes" : "they come")} to may miss rows: {(lines.Count == 1 ? "line" : "lines")} {string.Join(", ", lines.Take(MostLinesSaid))}{(lines.Count > MostLinesSaid ? $" and {lines.Count - MostLinesSaid} more" : "")}. {same.Key}", lines[0]));
         }
+        // (What follows from a line that could not be read is that line's to say, as of the book's own findings.)
+        found.RemoveAll(FollowsUnread);
         return found;
     }
 
@@ -2925,7 +2929,7 @@ public sealed partial class Workbook
             Formula valueSaid, errorSaid;
             try { (valueSaid, errorSaid) = (ExprParser.Parse(written[..pm]), ExprParser.Parse(written[(pm + 1)..])); }
             catch (SyntaxException ex) { return Failed(ex.Message); }
-            var (measured, spread) = (Eval(valueSaid.Root, new Ctx(null, 0, null, valueSaid, null)), Eval(errorSaid.Root, new Ctx(null, 0, null, errorSaid, null)));
+            var (measured, spread) = (Worked(valueSaid, new Ctx(null, 0, null, valueSaid, null)), Worked(errorSaid, new Ctx(null, 0, null, errorSaid, null)));
             if ((measured as ErrorValue ?? spread as ErrorValue) is { } bad) return Failed($"error {bad.Code}: {bad.Message}");
             var (both, notBoth) = PlusMinus(measured, spread);
             return both != null ? (code ? both : AsWritten(both)) : Failed(notBoth!);
@@ -3007,7 +3011,9 @@ public sealed partial class Workbook
                     return Failed($"a check with a name is a line of the book, at the margin: check {aName} {itsFormula}; and the page says it by its name, {{{{ check {aName} }}}} (its sign). Without a name it is written here: {{{{ check {itsFormula} }}}}");
                 try { holding = ExprParser.Parse(claimed); }
                 catch (SyntaxException ex) { return Failed(ex.Message); }
-                var came = Eval(holding.Root, new Ctx(null, 0, null, holding, null));
+                // (A name nothing is called by is said whatever rows come to read it, as of a check of the book: `any(NAME before
+                // this within 3 rows)` of a row with none so near was false, and `not any(…)` of it a ✓. DESIGN.md §11.416.)
+                var came = Worked(holding, new Ctx(null, 0, null, holding, null));
                 if (came is ErrorValue wrong)
                 {
                     // (The name of a check, a letter wrong: `{{ check Studio与起動 }}` of `check Studioと起動 "…" …` was
@@ -3797,7 +3803,7 @@ public sealed partial class Workbook
         {
             if (keep != null)
             {
-                var v = Chooses(Eval(keep.Root, RowCtx(table, r, keep, null)));
+                var v = Chooses(Worked(keep, RowCtx(table, r, keep, null)));
                 if (v is ErrorValue e) return No($"cannot group so: row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}");
                 if (v is not BoolValue b) return No($"cannot group so: the condition must come to true or false, but it is {Kind(v)}");
                 if (!b.B) continue;
@@ -3805,7 +3811,7 @@ public sealed partial class Workbook
             var values = new Value[keyed.Count];
             for (int k = 0; k < keyed.Count; k++)
             {
-                values[k] = Eval(counting[k].Root, RowCtx(table, r, counting[k], null));
+                values[k] = Worked(counting[k], RowCtx(table, r, counting[k], null));
                 if (values[k] is ErrorValue { Propagated: false } e) return No($"cannot group so: `{keyed[k].Formula.Text}` of the row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}");
             }
             var key = Identity(values);
@@ -3838,7 +3844,10 @@ public sealed partial class Workbook
                         row.Columns.Add(new Column(columns[c].Name, ColumnKind.Data) { Cells = cells, Calc = table.Rows });
                     }
             }
-            return Eval(f.Root, new Ctx(row, 0, null, f, null) { Group = group });
+            // (A name nothing is called by, whatever rows are read; not kept, as WrongName does, of a row made for the group.)
+            var ctx = new Ctx(row, 0, null, f, null) { Group = group };
+            bool untold = false;
+            return NameWrong(f.Root, ctx, ref untold) is { } wrong && !untold ? wrong : Eval(f.Root, ctx);
         }
         // The names a formula reads of the row it is of: not those within an aggregate, which are of the rows gone over.
         static IEnumerable<string> Outside(Expr? e) => e switch
@@ -3929,7 +3938,7 @@ public sealed partial class Workbook
             var kept = new List<(Value[] Keys, Value[] Values)>();
             for (int r = 0; r < results.Count; r++)
             {
-                var v = Chooses(Eval(holds.Root, new Ctx(shownOf, r, null, holds, null)));
+                var v = Chooses(Worked(holds, new Ctx(shownOf, r, null, holds, null)));
                 if (v is ErrorValue { Code: "SR201" } && Names(holds.Root).FirstOrDefault(n => !names.Contains(n) && table.Find(n) != null) is { } ofRows)
                     return No($"cannot group so: {how} ({string.Join(", ", names)}), and '{ofRows}' is a column of the rows: a condition of the rows is `where`, before `by`");
                 if (v is ErrorValue e) return No($"cannot group so: `having {having}` of the group {string.Join(", ", results[r].Keys.Select(k => Format(k)))}: error {e.Code}: {e.Message}");

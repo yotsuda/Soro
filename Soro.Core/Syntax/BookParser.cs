@@ -1245,7 +1245,30 @@ public static partial class BookParser
                 Say(s, ex, keyword:ex.Formula == null && ex.Message.StartsWith($"unknown keyword '{keyword}'", StringComparison.Ordinal) ? (indent, indent + keyword.Length) : null);
                 // (A `format` or a `pattern` that cannot be read: its file is not read as fields instead.)
                 if (indent > 0 && _current is TableDecl unread && keyword is "format" or "pattern") unread.Unread = true;
+                // (The columns, or the rows, the line would have named: what reads them follows from this, and is not said.)
+                if (indent > 0 && _current is TableDecl named) foreach (var name in NamedBy(keyword, rest))
+                {
+                    Book.UnreadColumns.Add((named.Name, name));
+                    // (The rows of a subset are read by its name anywhere, as a table's are.)
+                    if (keyword is "subset" or "others" or "marked") Book.UnreadColumns.Add(("", name));
+                }
             }
+        }
+
+        // What a line under a table, a pivot or a pair names, were it read: the column of a `col`, the rows of a `subset`, the
+        // columns in the braces of a `find`, a `filename` or a `format`. `find 内容 "Client/{版}?"` could not be read, and with
+        // it said that 'logs' has no column '版' to make rows from, that a `where` cannot be told for any of its rows, and the
+        // same of each place a page reads it: one thing to put right, said as five. Soro-Lab r118, DESIGN.md §11.416.
+        static IEnumerable<string> NamedBy(string keyword, string rest)
+        {
+            if (keyword is "hidden" or "marked" && System.Text.RegularExpressions.Regex.Match(rest, @"^(col|subset|others)\s+(.*)$") is { Success: true } said)
+                (keyword, rest) = (said.Groups[1].Value, said.Groups[2].Value);
+            string braces = keyword switch { "find" or "filename" or "format" or "start" => @"(?<!\{)\{\s*([\p{L}_][\p{L}\p{Nd}_]*)", "pattern" => @"\(\?<([\p{L}_][\p{L}\p{Nd}_]*)", _ => "" };
+            if (braces.Length > 0) return System.Text.RegularExpressions.Regex.Matches(rest, braces).Select(m => m.Groups[1].Value).Where(n => n != "_");
+            if (keyword is not ("col" or "subset" or "others")) return [];
+            int k = 0;
+            while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
+            return k > 0 ? [rest[..k]] : [];
         }
 
         // A line of what a scenario or a test is given, written alike under both: a value (`given NAME = NUMBER`), the rows
@@ -1874,29 +1897,19 @@ public static partial class BookParser
 
                 case "col":
                 {
-                    ColDecl col, placed;
-                    try
+                    ColDecl col;
+                    // (`… of SOURCE` at the end of a pivot's column: see ColDecl.OfSource.)
+                    var ofSource = table.IsPivot ? System.Text.RegularExpressions.Regex.Match(rest, @"^(.*=.*\S)\s+of\s+([\p{L}_][\p{L}\p{Nd}_]*)$") : System.Text.RegularExpressions.Match.Empty;
+                    col = ofSource.Success
+                        ? s.Read("col of", () => Col(ofSource.Groups[1].Value, s) is var c ? new ColDecl(c.Name, c.At) { TypeText = c.TypeText, Formula = c.Formula, Note = c.Note, OfSource = ofSource.Groups[2].Value } : null!)
+                        : s.Read("col", () => Col(rest, s));
+                    if (col.Written != null)
                     {
-                        // (`… of SOURCE` at the end of a pivot's column: see ColDecl.OfSource.)
-                        var ofSource = table.IsPivot ? System.Text.RegularExpressions.Regex.Match(rest, @"^(.*=.*\S)\s+of\s+([\p{L}_][\p{L}\p{Nd}_]*)$") : System.Text.RegularExpressions.Match.Empty;
-                        col = ofSource.Success
-                            ? s.Read("col of", () => Col(ofSource.Groups[1].Value, s) is var c ? new ColDecl(c.Name, c.At) { TypeText = c.TypeText, Formula = c.Formula, Note = c.Note, OfSource = ofSource.Groups[2].Value } : null!)
-                            : s.Read("col", () => Col(rest, s));
-                        if (col.Written != null)
-                        {
-                            if (table.SourceFile == null || table.IsPivot) throw new SyntaxException($"`col {col.Name} from \"{col.Written}\"` names a column of the file a table reads: it stands under `table NAME from FILE`");
-                            if (table.ColumnNames != null) throw new SyntaxException("`names` names every column of the file already: name this one there");
-                            if (table.Cols.Any(c => c.Written == col.Written)) throw new SyntaxException($"the file's column \"{col.Written}\" is named twice: once is enough");
-                        }
-                        placed = Sourced(table, col);
+                        if (table.SourceFile == null || table.IsPivot) throw new SyntaxException($"`col {col.Name} from \"{col.Written}\"` names a column of the file a table reads: it stands under `table NAME from FILE`");
+                        if (table.ColumnNames != null) throw new SyntaxException("`names` names every column of the file already: name this one there");
+                        if (table.Cols.Any(c => c.Written == col.Written)) throw new SyntaxException($"the file's column \"{col.Written}\" is named twice: once is enough");
                     }
-                    catch (SyntaxException)
-                    {
-                        int k = 0;
-                        while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
-                        if (k > 0) Book.UnreadColumns.Add((table.Name, rest[..k]));
-                        throw;
-                    }
+                    var placed = Sourced(table, col);
                     // (A condition by a name is a subset: the same column, and its rows a table. DESIGN.md §11.349.)
                     if (hidden && col.Formula is { } named && IsCondition(named.Root))
                         throw new SyntaxException($"a condition by a name is a subset: subset {col.Name} where {named.Text.Trim()} (whether a row is one of them, `where {col.Name}`; the rows, count({col.Name}), first({col.Name}))");

@@ -4437,53 +4437,137 @@ public sealed partial class Workbook
     // Of an `all(T where A, any(U where C after this within W same K))` that is not so of some rows: how far from each the
     // nearest such row is, the length left out, and how many have none at any distance. The length is a guess until the data
     // are asked, and the answer to it was only that the guess was wrong: a session read the lines about the first of them to
-    // find that 2min was to be 2min 25s. Soro-Lab r115, DESIGN.md §11.412. Empty: the claim is no such one.
+    // find that 2min was to be 2min 25s. Soro-Lab r115, DESIGN.md §11.412. So of `within 3 rows`, in rows; and where each has
+    // one on the other side of it, how far that is: `before this` was a guess as much as the 3, and the line meant was three
+    // below. Soro-Lab r118, DESIGN.md §11.416. Empty: the claim is no such one.
     string HowFar(Formula f, CallExpr count, decimal failing)
     {
         if (count is not { Arg: PathExpr { Segs: [NameSeg over] }, Where: { } where, By.Count: 0 } || FindTable(over.Name) is not { } asking
             || (where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } ? not : where as UnaryExpr) is not { Op: "not", Grouped: true, Operand: var condition }
             || condition is not BinaryExpr { Op: ">", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: { } looking } any, Right: NumberLit { Value: 0 } }
-            || FindTable(among.Name) is not { } looked || TimeOf(looked) is not { } theirs || TimeOf(asking) is not { } its) return "";
+            || FindTable(among.Name) is not { } looked) return "";
         static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
-        if (Each(looking).OfType<CallExpr>().Where(ExprParser.OfTime).ToList() is not [{ Name: "after" or "before" or "around", Args: [PathExpr { Segs: [NameSeg { Name: This }] } asks, _] } moment]) return "";
-        string written = f.Slice(any), within = Regex.Replace(f.Text[asks.End..moment.End], @"\s+", " ").Trim();
-        if (!written.StartsWith("any(", StringComparison.Ordinal) || !within.StartsWith("within ", StringComparison.Ordinal)) return "";
-        // (`this` of a pair: what is after it is after it ended, what is before it before it began.)
-        string Own(string side) => side == "after" && asking.Decl is { IsPair: true } pair ? pair.PairRun?.End ?? pair.PairEnd?.Name ?? its.Name : its.Name;
-        string Nearest(string side) =>
-            $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{f.Text[moment.End..any.End]}.{theirs.Name}";
-        string Away(string side) => side == "after" ? $"{Nearest(side)} - {Own(side)}" : $"{Own(side)} - {Nearest(side)}";
-        string away = moment.Name == "around" ? $"min({Away("after")}, {Away("before")})" : Away(moment.Name);
+        var parts = Each(looking).ToList();
+        if (parts.OfType<CallExpr>().Where(ExprParser.OfTime).ToList() is not [{ Args: [PathExpr { Segs: [NameSeg { Name: This }] } asks, ..] } moment]) return "";
+        bool inRows = moment.Name == ExprParser.RowsFrom;
+        string side = inRows ? moment.Side! : moment.Name, within = Regex.Replace(f.Text[asks.End..moment.End], @"\s+", " ").Trim();
+        if (inRows) within = Regex.Match(within, @"^within .+? rows?\b").Value;
+        if (side is not ("after" or "before" or "around") || !inRows && moment.Args.Count != 2 || !f.Slice(any).StartsWith("any(", StringComparison.Ordinal) || !within.StartsWith("within ", StringComparison.Ordinal)) return "";
+
+        var ctx = new Ctx(null, 0, null, f, null);
+        // How far the nearest is on the side asked, and on the other (null: none there); false: it cannot be told.
+        Func<int, (bool Told, decimal? Own, decimal? Other)> measured;
         try
         {
-            var measure = ExprParser.Parse(away);
-            var ctx = new Ctx(null, 0, null, f, null);
-            Note(asking.Rows);
-            var (measured, none, farthest, at) = (0, 0, TimeSpan.MinValue, -1);
-            for (int r = 0; r < asking.RowCount; r++)
-            {
-                Alive();
-                if (Eval(where, ctx.Inner(asking, r)) is not BoolValue { B: true }) continue;
-                switch (Eval(measure.Root, new Ctx(asking, r, null, measure, null)))
-                {
-                    case SpanValue { S: var span }:
-                        measured++;
-                        if (span > farthest) (farthest, at) = (span, r);
-                        break;
-                    case EmptyValue: none++; break;
-                    default: return "";
-                }
-            }
-            // (A row an empty cell leaves untold is counted too, and not measured here.)
-            if (measured + none != failing) return "";
-            if (measured == 0) return $"; {(failing == 1 ? "it has none" : "none of them has one")} without `{within}` either";
-            string side = moment.Name == "around" ? "from" : moment.Name, length = Format(new SpanValue(farthest));
-            return failing == 1 ? $"; the nearest is {length} {side} it"
-                : $"; without `{within}`, {(none == 0 ? "each of them has one" : $"{measured:#,0} of them {(measured == 1 ? "has" : "have")} one and {none:#,0} {(none == 1 ? "has" : "have")} none")}, the farthest {length} {side} its row{(PlaceName(asking, at) is { } place ? $" ({place})" : "")}";
+            if ((inRows ? RowsAway() : TimeAway()) is not { } way) return "";
+            measured = way;
         }
         catch (SyntaxException) { return ""; }
-    }
+        string Length(decimal far) => inRows ? $"{far:#,0} {(far == 1 ? "row" : "rows")}" : Format(new SpanValue(new TimeSpan((long)far)));
 
+        Note(asking.Rows);
+        var (all, has) = (0, 0);
+        (decimal Far, int Row) own = (-1, -1), other = (-1, -1);
+        bool eachOther = side != "around";
+        for (int r = 0; r < asking.RowCount; r++)
+        {
+            Alive();
+            if (Eval(where, ctx.Inner(asking, r)) is not BoolValue { B: true }) continue;
+            var (told, near, beyond) = measured(r);
+            if (!told) return "";
+            all++;
+            if (near is { } n) { has++; if (n > own.Far) own = (n, r); }
+            if (beyond is { } o) { if (o > other.Far) other = (o, r); }
+            else eachOther = false;
+        }
+        // (A row an empty cell leaves untold is counted too, and not measured here.)
+        if (all == 0 || all != failing) return "";
+        int none = all - has;
+        string from = side == "around" ? "from" : side;
+        string said = failing == 1
+            ? has == 0 ? $"; it has none without `{within}` either" : $"; the nearest is {Length(own.Far)} {from} it"
+            : has == 0 ? $"; none of them has one without `{within}` either"
+            : $"; without `{within}`, {(none == 0 ? "each of them has one" : $"{has:#,0} of them {(has == 1 ? "has" : "have")} one and {none:#,0} {(none == 1 ? "has" : "have")} none")}, the farthest {Length(own.Far)} {from} its row{At(own.Row)}";
+        if (!eachOther || none == 0 && other.Far >= own.Far) return said;
+        string away = side == "after" ? "before" : "after";
+        return said + (failing == 1 ? $", and {Length(other.Far)} {away} it there is one" : $"; {away} it, each of them has one, the farthest {Length(other.Far)}{At(other.Row)}") + " (`around this` looks on both sides)";
+
+        string At(int row) => PlaceName(asking, row) is { } place ? $" ({place})" : "";
+
+        // In time: the length from the row to the nearest, as a formula says it.
+        Func<int, (bool, decimal?, decimal?)>? TimeAway()
+        {
+            if (TimeOf(looked) is not { } theirs || TimeOf(asking) is not { } its) return null;
+            // (`this` of a pair: what is after it is after it ended, what is before it before it began.)
+            string Away(string side)
+            {
+                string ends = side == "after" && asking.Decl is { IsPair: true } pair ? pair.PairRun?.End ?? pair.PairEnd?.Name ?? its.Name : its.Name;
+                string nearest = $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{f.Text[moment.End..any.End]}.{theirs.Name}";
+                return side == "after" ? $"{nearest} - {ends}" : $"{ends} - {nearest}";
+            }
+            var (on, back) = (ExprParser.Parse(Away("after")), ExprParser.Parse(Away("before")));
+            (bool Told, decimal? Far) Far(Formula way, int r) => Eval(way.Root, new Ctx(asking, r, null, way, null)) switch
+            {
+                SpanValue { S: var span } => (true, span.Ticks),
+                EmptyValue => (true, null),
+                _ => (false, null),
+            };
+            return r =>
+            {
+                var (after, before) = (Far(on, r), Far(back, r));
+                return Sides(after.Told && before.Told, after.Far, before.Far);
+            };
+        }
+
+        // In rows: the places of the rows looked for, along the window each row that asks is in.
+        Func<int, (bool, decimal?, decimal?)>? RowsAway()
+        {
+            var rest = parts.Where(c => !ReferenceEquals(c, moment)).ToList();
+            if (any.By.Count > 0 || rest.Any(SaysThis)) return null;
+            var along = CountedAlong(looked);
+            Note(looked.Rows);
+            Note(along.Rows);
+            var sought = new bool[along.RowCount];
+            for (int r = 0; r < looked.RowCount; r++)
+            {
+                Alive();
+                if (rest.All(c => Chooses(Eval(c, ctx.Inner(looked, r))) is BoolValue { B: true })) sought[RowAlong(looked, r, along)] = true;
+            }
+            var places = new Dictionary<WindowRows, List<int>>(ReferenceEqualityComparer.Instance);
+            // Where the row that asks stands (of a pair, `after` it from its last row, `before` it from its first), and the
+            // nearest on that side.
+            (bool Told, decimal? Far) Far(string side, int r)
+            {
+                var asked = new Ctx(asking, r, null, f, null);
+                var from = new List<(int Row, bool Itself)>();
+                if (RowsToldFrom(asks, moment with { Side = side }, looked, along, asked, from) != null || from is not [var (row, itself)]) return (false, null);
+                if (RowsAbout(along, [(row, false)], 0, 0, "around", moment.By, asked, false) is not { Wrong: null, Stretches: [var (window, at, _)] }) return (false, null);
+                if (!places.TryGetValue(window, out var there))
+                    places[window] = there = [.. Enumerable.Range(0, window.Order.Length).Where(i => sought[window.Order[i]])];
+                int own = itself ? 1 : 0;
+                if (side == "after")
+                {
+                    int i = there.BinarySearch(at + 1 - own);
+                    if (i < 0) i = ~i;
+                    return (true, i < there.Count ? there[i] - at + own : null);
+                }
+                int k = there.BinarySearch(at - 1 + own);
+                if (k < 0) k = ~k - 1;
+                return (true, k >= 0 ? at - there[k] + own : null);
+            }
+            return r =>
+            {
+                var (after, before) = (Far("after", r), Far("before", r));
+                return Sides(after.Told && before.Told, after.Far, before.Far);
+            };
+        }
+        (bool, decimal?, decimal?) Sides(bool told, decimal? after, decimal? before) => side switch
+        {
+            "after" => (told, after, before),
+            "before" => (told, before, after),
+            _ => (told, after is { } a && before is { } b ? Math.Min(a, b) : after ?? before, null),
+        };
+    }
     // Of an `all(T where A, … any(U where C before this within 1s) …)` that is not so of some rows: of how many of them it
     // is so once the rows of U written at the row's very time, on the other side of it (the line under it, for `before`),
     // are taken too, and the words that take them. `before this` goes by the lines of a file within one time, and a log
@@ -6016,6 +6100,9 @@ public sealed partial class Workbook
         // (A table's name a letter wrong, `count(ジョフ)` where no row asks: the name is what is wrong, and is said as
         // any name nothing is called by, with the one that was meant.)
         else if (call.Arg is PathExpr { Segs: [NameSeg { Name: var alone }] } && TableNames().Length >= 0 && Meant(alone, NamedTables).Length > 0) return UnknownName(alone, ctx);
+        // (Nor the name of a column anywhere, `count(ジョブ一覧)`: "has no table here: write count(TABLE.column)" said nothing of
+        // the name, and gave none of the tables. DESIGN.md §11.416.)
+        else if (!window && call.Arg is PathExpr { Segs: [NameSeg { Name: var head }, ..] } && TableNames().Length >= 0 && !_tables.ContainsKey(head) && !_values.ContainsKey(head) && !Tables.Any(t => t.Find(head) != null)) return UnknownName(head, ctx);
         // (A window where no row asks, `{{ next(稼働.開始 where 開始 = 中断.開始) }}` in a page: it was told to write
         // next(TABLE.column), which it had. A window goes along the rows of the table its column is of; the row after
         // another, where no row asks, is `first(… after …)`. DESIGN.md §11.329.)

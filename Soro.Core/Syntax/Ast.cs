@@ -763,8 +763,9 @@ public sealed class BookDecl
     public Dictionary<string, DigitsDecl> Digits { get; } = [];
 
     /// <summary>
-    /// The columns whose `col` line could not be read, by table: what speaks of one is not said again (`'タイムアウト' has
-    /// no column '区間'` beside the finding of the line itself: one mistake, one finding. DESIGN.md §11.111).
+    /// The columns and the subsets whose line could not be read (`col`, `subset`, `find`, `format` …), by table (a subset of no
+    /// table as well, its rows being read by its name anywhere): what speaks of one is not said again (`'タイムアウト' has no column
+    /// '区間'` beside the finding of the line itself: one mistake, one finding. DESIGN.md §11.111, §11.416).
     /// </summary>
     public HashSet<(string Table, string Column)> UnreadColumns { get; } = [];
 

@@ -1373,6 +1373,10 @@ public sealed class ExprParser
     Expr Called(Token name, List<Expr> args, Expr? arg, Expr? where, List<string> by, string? sort, bool some, Expr? every, bool turnedAround, bool aggregate, List<Expr?>? byOf = null)
     {
         int end = Cur.End;
+        // (`any(処理 containing this same 元)`: of the rows of a pair, those going on at a row are said `at` it. It was asked for as
+        // a word to be added. Soro-Lab r118, DESIGN.md §11.416.)
+        if (aggregate && Cur is { Kind: Tok.Name, Text: "containing" or "contains" or "covering" or "covers" or "spanning" or "enclosing" or "overlapping" })
+            throw Here($"unexpected '{Cur.Text}': the rows of a pair (or a pivot) that a row or a time falls within, those going on then, are `at` it: {name.Text}(TABLE at this same COLUMN)");
         Expect(")");
         if (some)
         {

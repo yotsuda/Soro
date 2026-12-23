@@ -108,15 +108,27 @@ public sealed partial class Workbook
     }
 
     // `'t' has no column '区間'`, `unknown name '区間' (columns of 't': …)`: the table and the column a finding misses.
-    [System.Text.RegularExpressions.GeneratedRegex(@"'(?<t>[^']+)' has no column '(?<c>[^']+)'|unknown name '(?<d>[^']+)' \(columns of '(?<u>[^']+)'")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"'(?<t>[^']+)' has no column '(?<c>[^']+)'|unknown name '(?<d>[^']+)'[^()]*\((?:columns of '(?<u>[^']+)')?|unknown table '(?<d>[^']+)'")]
     private static partial System.Text.RegularExpressions.Regex MissingColumn();
 
-    // (Said as a unit is made: it is the unit's to say again when a version after takes it.)
-    // Whether a finding follows from a `col` line that could not be read (the column it misses is that line's).
-    bool FollowsUnread(Diagnostic said) =>
-        Decl.UnreadColumns.Count > 0 && said.Code is "SR201" or "SR205" && MissingColumn().Match(said.Message) is { Success: true } m
-            && Decl.UnreadColumns.Contains((m.Groups["t"].Success ? m.Groups["t"].Value : m.Groups["u"].Value, m.Groups["c"].Success ? m.Groups["c"].Value : m.Groups["d"].Value));
+    // Whether a finding follows from a line that could not be read (the column or the subset it misses is one that line
+    // names), said of its table or of one made from it, on its own or within what it is said of (`where 版 is not empty`
+    // cannot be told: unknown name '版' …; a text asks what is not answered: …).
+    bool FollowsUnread(Diagnostic said)
+    {
+        if (Decl.UnreadColumns.Count == 0) return false;
+        foreach (System.Text.RegularExpressions.Match m in MissingColumn().Matches(said.Message))
+        {
+            var (table, name) = m.Groups["c"].Success ? (m.Groups["t"].Value, m.Groups["c"].Value) : (m.Groups["u"].Value, m.Groups["d"].Value);
+            if (m.Groups["d"].Success && Decl.UnreadColumns.Contains(("", name))) return true;
+            var seen = new HashSet<string>();
+            for (string? of = table; !string.IsNullOrEmpty(of) && seen.Add(of); of = Decl.Tables.FirstOrDefault(t => t.Name == of)?.SourceTable)
+                if (Decl.UnreadColumns.Contains((of, name))) return true;
+        }
+        return false;
+    }
 
+    // (Said as a unit is made: it is the unit's to say again when a version after takes it.)
     void Say(Diagnostic said, Statement? at)
     {
         if (t_beside != null) Alone($"saying {said.Code}");
