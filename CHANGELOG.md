@@ -21,6 +21,7 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[editor]` `level` at the head of a line under a table is colored as `find` and `col` are (DESIGN §11.414).
 - `[books]` **Two counts held equal say which rows are of one and not of the other** (DESIGN §11.413): `count(記録) =
   count(logs where 発信 = "Chk")` that fails names the first such row, the question that lists them and the claim of each row,
   `all(logs where 発信 = "Chk", 記録)` (SR264, SR401). Where it holds and the rows are not the same ones, its sign is `✓?`

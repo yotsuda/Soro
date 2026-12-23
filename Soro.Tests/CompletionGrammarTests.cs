@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Soro.Lsp;
 using Soro.Syntax;
@@ -24,13 +25,45 @@ public class CompletionGrammarTests
     }
 
     // The words the parser says a block takes, as its refusal of a word it does not know lists them.
-    static List<string> Listed(string header, string indent)
+    static List<string> Listed(string header, string indent) => [.. Phrases(header, indent).Select(w => w.Split(' ')[0]).Distinct()];
+
+    static List<string> Phrases(string header, string indent)
     {
         var wb = new Workbook(Head + header + indent + "zzz x\n", Dir());
         var said = wb.Diagnostics.Select(d => d.Message).First(m => m.Contains("'zzz'"));
         var list = Regex.Match(said, @"(?:under \w+|does not stand under \w+) \(([^)]*)\)|\(at the left edge: ([^)]*)\)") is { Success: true } m ? m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value : "";
-        return [.. list.Split(',').Select(w => w.Trim()).Where(w => w.Length > 0 && !w.StartsWith("or a row", StringComparison.Ordinal))
-            .Select(w => w.Split(' ')[0]).Distinct()];
+        return [.. list.Split(',').Select(w => w.Trim()).Where(w => w.Length > 0 && !w.StartsWith("or a row", StringComparison.Ordinal))];
+    }
+
+    // The coloring of the editor (editors/vscode/syntaxes) names the words one by one: each the parser lists is among them
+    // (`level` was not, DESIGN.md §11.414).
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("table t from items\n", "  ")]
+    [InlineData("pivot p from items\n  rows kind\n", "  ")]
+    [InlineData("pair j from items\n  time bought\n", "  ")]
+    [InlineData("compare c from items with kinds on kind\n", "  ")]
+    [InlineData("fit f from items\n", "  ")]
+    [InlineData("chart c from byKind\n", "  ")]
+    [InlineData("view v from items\n", "  ")]
+    [InlineData("solve s\n", "  ")]
+    public void Every_word_a_block_takes_is_colored_at_the_head_of_its_lines(string header, string indent)
+    {
+        var dir = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(dir, "editors"))) dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("editors");
+        using var grammar = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "editors", "vscode", "syntaxes", "soro.tmLanguage.json")));
+        var rules = new List<(Regex Head, List<int> Keywords)>();
+        foreach (var rule in grammar.RootElement.GetProperty("patterns").EnumerateArray())
+        {
+            var (text, groups) = rule.TryGetProperty("begin", out var begin) ? (begin, "beginCaptures") : rule.TryGetProperty("match", out var match) ? (match, "captures") : default;
+            if (groups == null || !rule.TryGetProperty(groups, out var captures)) continue;
+            rules.Add((new Regex(text.GetString()!), [.. captures.EnumerateObject().Where(c => c.Value.GetProperty("name").GetString()!.StartsWith("keyword.", StringComparison.Ordinal)).Select(c => int.Parse(c.Name))]));
+        }
+        bool Colored(string line, string word) => rules.Any(r => r.Head.Match(line) is { Success: true } m
+            && r.Keywords.Any(k => m.Groups[k] is { Success: true } g && g.Index == indent.Length && g.Length == word.Length));
+        var words = Phrases(header, indent);
+        Assert.True(words.Count > 3, $"the parser's list was not found: {string.Join(", ", words)}");
+        Assert.Empty(words.Where(w => !Colored(indent + w, w) && !Colored($"{indent}{w} x", w)));
     }
 
     [Theory]

@@ -13831,3 +13831,11 @@ Soro-Lab の `trials/r116_20261223`（OneDrive の setup ログ、`tasks:logs` �
 - 条件が `列 = 尋ねる行の値` を `and` で言うなら、その値を持つ行と、列のセルが誤りの行だけに、条件の全体を表の順に尋ねる。ほかの行ではその部分が偽で、`and` は片側が偽なら、もう片側が誤りでも偽（§11.261）。だから初めに会う誤りも同じ。
 - 例外は、真偽でない値（数の列）が `and` の左にあるとき: 値の合わない行でも誤りになる。形から真偽と言えない部分は、行だけを読み、どの行でも真偽か誤りになると確かめられたとき（`RestHolds`）だけ絞る。
 - 使うのは、`count`・`sum` など、`first`・`last`、`largest`・`smallest`。`k = this.k and n + this.n > 0` のような、尋ねる行を計算に混ぜた条件も、行の数の 2 乗でなくなる（前は `largest(… where …, 列)` がいつも全部の行に尋ねていた）。
+
+### 11.414 表の下の `level` に色を付ける、色付けの語をパーサーの一覧と突き合わせる（2026-12-24、利用者）
+
+`level "!ERROR!" Error, …` の行頭の `level` だけ、`find`・`col` と違ってエディタで色が付かなかった。色付け（`soro.tmLanguage.json`）は行頭の語を 1 つずつ並べたもので、`level` を足した時に抜けた。補完には語の一覧との突き合わせ（§11.306）があったが、色付けには無かった。
+
+- `level` を足した。関数の `level(…)` の色は前のまま。
+- `CompletionGrammarTests.Every_word_a_block_takes_is_colored_at_the_head_of_its_lines`: 余白・表・ピボット・対・compare・fit・図・view・solve の、パーサーが断りの文で並べる語のすべてに、行頭で keyword の色が付くことを見る。抜けていたのは `level` だけだった。scenario と test の下の語は見ていない。
+
