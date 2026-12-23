@@ -63,7 +63,7 @@ public static partial class TextReport
             // (A mark found after another, in another file: said beside it. DESIGN.md §11.357.)
             var byName = values.GroupBy(v => v.Item1).ToDictionary(g => g.Key, g => g.First().Item2);
             foreach (var (name, value) in values)
-                rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : "")
+                rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}{wb.SpanOnPage(value)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : "")
                     + (value is RowValue found && wb.MarkOfAnotherFile(name, found, n => byName.GetValueOrDefault(n)) is { } apart ? $" ({apart})" : "")
                     + (value is RowValue silent && wb.SilenceAsEver(silent) is { } ever ? $" ({ever})" : "")
                     + string.Concat(value is ErrorValue ? [] : wb.OneOfSeveral(name).Select(one => $" ({one})")));

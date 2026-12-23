@@ -21,6 +21,19 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **Each time something happened, a row** (DESIGN §11.408): `run 開始 to 終了 gap 10min` under a `pair`, in place of
+  `start` and `end`, is a row for each run of rows close in time (of each `by`), from the first of them to the last, both
+  rows by name: `count(回)`, `回.終了.at`, `count(失敗 during this)`, `first(成功 after this)`.
+  - `gap usual` of rows too few to have a usual time between them (fewer than 20) takes them as one run however far
+    apart: told, in a book and with the answer to a question (SR316).
+  - `runs(時刻 gap … where C)` is empty on a row C does not hold for: it had the number of the run before it.
+- `[books]` A length of time asked for by itself is answered as the page says it too, `4:10:22.060 (on a page: 4時間10分)`,
+  in a book that has `spans`; an overview says where only the latest files of each kind are kept, so that the first row is
+  not when it began (DESIGN §11.408).
+- `[books]` A subset named otherwise is read so by the subsets under it and the `others` beside it, in an open editor too:
+  they went on reading the name it had had until the book was opened again (DESIGN §11.408).
+- `[mcp]` The guide to reading logs is in three parts, and the first is enough to write a first book and its page
+  (`tasks:logs`, then `tasks:logs2` and `tasks:logs3` as the work needs them; DESIGN §11.408).
 - `[books]` **`by` makes groups, `same` keeps the rows alike** (DESIGN §11.407). Within the brackets of an aggregate `by 元`
   meant "of the 元 of the row that asks", and everywhere else "each 元 apart". Now `count(T same 元)`; straight after a row
   it is of that row, `first(T where 成功 after 印 same 元, wc)`. `by` stays with what divides: a question, a pivot, a pair,

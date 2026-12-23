@@ -152,7 +152,7 @@ Under `table`:
 | several with the same header | `from runs/*.csv`, or a list (`from A.csv, B.csv`: in that order) |
 | files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"`; a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named in it (`case.zip/logs/Agent.log:120`) |
 | a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "成績.xlsx/課題1"`, `from "提出/*/成績.xlsx/課題1"`; a workbook of one sheet, `from 成績.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last held), past a title over the table (refused without it) and a row of totals. A cell is what Excel shows (a formula's value, a date by its format). Rows are named by their row of the sheet (`課題1:7`). Read only; `soro_inspectFile` on the workbook writes the `range` |
-| a database (SQLite; LiteDB 5); a Windows event log (`.evtx`) | a folder of its tables (`from "History/urls"`, rows by rowid); the table of its events (`tasks:logs`). Read only |
+| a database (SQLite; LiteDB 5); a Windows event log (`.evtx`) | a folder of its tables (`from "History/urls"`, rows by rowid); the table of its events (`tasks:logs2`). Read only |
 | all the files a pattern finds but for some | `from "*.txt" except cef, overlay, "runprocess_log.txt"`: one table of a folder's many files written alike (`col 元 = stem()` says which); a name alone is a table of the book, whose files are left out; a file or a pattern in quotes. A kind of file that wants columns of its own is a table of its own, left out so, and a source of the table of them all (`of gameprocess = …`) |
 | rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array, the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). `lines "PATTERN"`: those lines alone (`"^(?!.*Heartbeat)"`, those without the word). Rows are named by file line (`log.jsonl:53`). Read only |
 | one object of JSON over several lines (`.json`: settings) | a row for each value in it, at its line: `path` (`Sinks[0].Name`), `key` (`Name`), `value`. `mark 権限 = first(採取 where path = "Helper.Elevated")`, then `{{ 権限.value }}` |
@@ -593,6 +593,9 @@ Of a few marks or moments, the rows of each come under it.
 
 ### 3.9 `pair`
 
+A row for each thing that begins and ends: by the lines that say so (`start`, `end`), by rows close in
+time (`run`), or the silences between (`gap`). One of the three.
+
 ```
 pair ジョブ from 実行
   by jobId
@@ -609,6 +612,7 @@ pair ジョブ from 実行
 | `end 終了 = next` | no row ends one: each lasts until the next of its `by` begins (that row not in it), and `終了` is the row that begins the next (its time, `終了.at`), empty of the last. The runs of a writer that says when it starts (a line of its version), a row each: `start 開始 = 内容 starts "Designer version:"`, `end 終了 = next` |
 | `by COLUMN, …` | what the two have alike (a job's id). Left out: the next row that ends |
 | `time COLUMN` | the column of times, where nothing names one: no `format` of the source (or of its sources) reads one as `{…:datetime}`, no column is typed `: datetime` (rows of JSON, a CSV file) |
+| `run 開始 to 終了 gap 10min` | in place of `start` and `end`: rows close in time as one, a row for each run of them (of each `by`), from its first row to its last, both of it (a row alone is both); it ends where 10 minutes pass without a row. **How many times something happened, and when each was**: `pair 回 from 失敗`, then `count(回)`, `回.終了.at`, `col 件数 = count(失敗 during this)` (with `by 元`: `… during this same 元`), `col 回復 = first(成功 after this)`. When a writer ran: `gap usual`, where long against how often it writes (as `over usual`; of fewer than 20 rows that tells nothing and they are one run, SR316: of failures and updates say a length) |
 | `gap 前 to 後 over usual` | in place of `start` and `end`: the silences of each `by`, a row each. A row for each row after which its `by` wrote nothing for long: `前` holds its time, `後` the time of the next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and a minute at least, of a `by` of 20 rows or more (what `TABLE overview` lists as silences); `over 10min`: a length |
 
 - The row that ends one is the next that ends, of the same `by`, before another begins.
@@ -683,7 +687,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 - **Runs**: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
   pass without a row; `gap usual`: where long against how often they are written (as a pair's `gap … over
   usual`). `runStart(時刻 gap usual)`, `runEnd(…)`: whether the row is the first, the last of its run.
-  - Between the brackets, after the `gap`: `where …`, of those rows alone; `by 発信`, the rows of each
+  - Between the brackets, after the `gap`: `where …`, of those rows alone (the others are in no run: empty); `by 発信`, the rows of each
     writer apart (`runs(時刻 gap 5min where 発信 = "A")`, `runs(時刻 gap usual by 発信)`).
   - Each writer's runs, beside other keys: `by 発信, 区間 = runs(…)` in a question, `rows 発信, 区間 = runs(…)`
     of a pivot (of each of their groups). The runs of every row, split by writer afterwards: a column of
@@ -692,16 +696,12 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
     says which rows or is refused, `runs(時刻 gap 10min where 発信 = "Svc")` (those kept) or
     `runs(全体.時刻 gap 10min)` (every row). So do `prev`, `next`, `changed`, and an aggregate naming no
     table in what a question shows (`last(全体.版 before this)`).
-  - The times a service ran, as values: `subset Svc where 発信 = "Svc"`, a pivot `from Svc` of `rows
-    runs(時刻 gap usual)` with `col 開始 = min(時刻)`, `col 終了 = max(時刻)` (the runs of Svc's rows: of
-    the table the pivot is from).
-  - The times it was down, between them, in the same pivot: `col 止まった = prev(終了)` (the run before's
-    end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by 発信)`), `col 前の区間から = 開始 -
-    prev(終了)` (empty for the first). `{{ 稼働 }}` in a page says when it wrote and how long it had not
-    (which is "down" only of what writes all the while it runs). Whether a row falls in one of them:
-    `any(稼働 at this.時刻)`.
-  - One thing a log writes on two lines (a WARN and an ERROR of the same moment) is one run: how many
-    times it happened, `countDistinct(runs(失敗.時刻 gap 1s))` (the runs of 失敗's rows).
+  - **The runs themselves, a row each, are a `pair` of `run`** (3.9): the times a service ran, how many times
+    something failed. `runs(…)` is for a key beside others (`by 版, runs(…)`), `runStart` for a condition.
+  - The times it was down, between them, in that pair: `col 前の区間から = 開始 - prev(終了 by 発信)` (from the
+    end of the run before; empty for the first). `{{ 稼働 }}` in a page says when it wrote and how long it
+    had not (which is "down" only of what writes all the while it runs). Whether a row falls in one of
+    them: `any(稼働 at this.時刻)`.
 
 ## 4. Types and expressions
 

@@ -257,6 +257,7 @@ public static class Names
             if (t.PivotRowsMade.FirstOrDefault(c => (c.As ?? c.Name) == name) is { } row) return (PlaceOf(row.At), t);
             if (t.PairStart is { } begins && begins.Name == name) return (PlaceOf(begins.At), t);
             if (t.PairEnd is { } ends && ends.Name == name) return (PlaceOf(ends.At), t);
+            if (t.PairRun is { } run && (run.Start == name || run.End == name)) return (PlaceOf(run.At), t);
             if (t.PairGap is { } gap && (gap.Start == name || gap.End == name)) return (PlaceOf(gap.At), t);
             if (t.Pattern != null && (Under(t, "pattern") ?? Under(t, "format")) is { } read && PatternRows.NameSpans(LinesOf(t.At)[read - 1], name) is [var span, ..])
                 return (new Place(read, span.From, span.To, FileOf(t)), t);

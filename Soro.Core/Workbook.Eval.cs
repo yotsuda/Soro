@@ -1200,7 +1200,7 @@ public sealed partial class Workbook
                 if (by.Any(c => c == null)) return new EndRows(of, [], null);
                 if (pair.Decl.PairEndsAtNext) return BegunNext(pair, source, by!, of);
                 var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
-                bool gap = pair.Decl.PairGap != null;
+                bool gap = pair.Decl.PairGap != null, run = pair.Decl.PairRun != null;
                 var open = new Dictionary<string, int>();
                 var untold = new Dictionary<int, ErrorValue>();
                 var kinds = by.Select(_ => new HashSet<string>()).ToArray();
@@ -1255,8 +1255,10 @@ public sealed partial class Workbook
                         if (begins) untold[r] = apart!;
                         continue;
                     }
+                    // (The first of a run is told before its last: one row alone is both.)
+                    if (run && begins) open[group] = r;
                     if (open.TryGetValue(group, out int begunAt) && ended) of[begunAt] = r;
-                    if (begins) open[group] = r; else open.Remove(group);
+                    if (begins && !run) open[group] = r; else if (ended || !run) open.Remove(group);
                 }
                 return new EndRows(of, untold, null);
             });

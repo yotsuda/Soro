@@ -871,7 +871,12 @@ public sealed partial class Workbook
         return sb.ToString();
     }
 
-    string Result(Value v, string of, TableData? t) => v is ErrorValue e ? $"error {e.Code}: {Hidden(e.Message)}" : Seen(v, of, t);
+    string Result(Value v, string of, TableData? t) => v is ErrorValue e ? $"error {e.Code}: {Hidden(e.Message)}" : Seen(v, of, t) + SpanOnPage(v);
+
+    // A length of time as a page of the book says it, beside the value: a book that writes `spans "d日h時間m分s秒"` reads
+    // `4:10:22.060` in an answer and 4時間10分 on its page, and the two were held against each other by eye. Of one
+    // value alone (a cell of a table is as a formula writes it), and of a book that says how. Soro-Lab r112, DESIGN.md §11.408.
+    internal string SpanOnPage(Value v) => Decl.Spans != null && v is SpanValue { S: var span } && span != TimeSpan.Zero ? $" (on a page: {SpanSaid(span, Decl.Spans)})" : "";
 
     // ---- for a grid ----
 

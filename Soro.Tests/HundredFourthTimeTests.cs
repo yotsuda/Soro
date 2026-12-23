@@ -151,7 +151,7 @@ public class HundredFourthTimeTests
     [Fact]
     public void The_guides_write_no_grammar_that_is_refused()
     {
-        foreach (var part in new[] { "write", "write:logs", "tasks", "tasks:logs", "tasks:logs2" })
+        foreach (var part in new[] { "write", "write:logs", "tasks", "tasks:logs", "tasks:logs2", "tasks:logs3" })
         {
             string guide = Regex.Replace(BookTools.ReadGuide(part), @"\s+", " ");
             Assert.DoesNotMatch(@"mark [\p{L}\p{Nd}_]+ = [\p{L}\p{Nd}_]+ where", guide);

@@ -1395,7 +1395,10 @@ public sealed class ExprParser
         // (`where …`: of those rows alone, this row too: a row the condition does not hold for is in no run of them.)
         if (name.Text != "runs") return where == null ? breaks : new BinaryExpr("and", where with { Grouped = true }, breaks, start, end) { Grouped = true };
         var step = new CallExpr("if", false, [breaks, new NumberLit(1, Unit.None, false, start, end), new NumberLit(0, Unit.None, false, start, end)], null, null, [], null, start, end);
-        return new CallExpr("cumsum", true, [], step, where, by, null, start, end);
+        var run = new CallExpr("cumsum", true, [], step, where, by, null, start, end);
+        // (A row the condition does not hold for is in no run, as it is no first and no last of one: it had the number of
+        // the run before it, 0 before them all, and countDistinct(runs(… where …)) counted one more. DESIGN.md §11.408.)
+        return where == null ? run : new CallExpr("if", false, [where with { Grouped = true }, run, new EmptyLit(end, end)], null, null, [], null, start, end);
     }
 
     // `changed(版 by 発信)`: whether a row's value is another than the one before it had (of the same 発信): the row a

@@ -33,7 +33,7 @@ public static class BookTools
         + "Soro calculates and reports what does not add up, naming the row and the reason. "
         + "When a calculation over tabular data is to be built and kept (an estimate, a budget against actuals, a comparison of measurements, a profit and loss table) "
         + "and no other format is named, write a Soro book. "
-        + "Read soro_readGuide once before writing the first book; for a task (reading logs, measurements, budget against actuals, an estimate, putting data right, presenting what you found), read its part `tasks:NAME` first (`tasks:logs`, `tasks:measure`, `tasks:budget`, …; `write:logs` is the grammar logs need). Look at a data file (CSV, rows of JSON, a log, a text of columns at fixed places) with soro_inspectFile instead of reading it. "
+        + "Read soro_readGuide once before writing the first book; for a task (reading logs, measurements, budget against actuals, an estimate, putting data right, presenting what you found), read its part `tasks:NAME` first (`tasks:logs`, `tasks:measure`, `tasks:budget`, …; of logs that part alone is enough to begin: it says when to read more). Look at a data file (CSV, rows of JSON, a log, a text of columns at fixed places) with soro_inspectFile instead of reading it. "
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
@@ -216,8 +216,9 @@ public static class BookTools
     ];
     static IEnumerable<string> TaskNames => Tasks.Select(t => t.Name);
 
-    // The section a reading of logs begins with, and the heading in it from which the second part (`tasks:logs2`) runs.
-    const string LogsBegin = "Logs: what happened", LogsLater = "### 4. ";
+    // The section a reading of logs begins with, and the headings in it from which its second part (`tasks:logs2`) and
+    // its third (`tasks:logs3`) run.
+    const string LogsBegin = "Logs: what happened", LogsTables = "### 1. ", LogsLater = "### 4. ";
 
     /// <summary>The sections of the guide to writing that only logs need: in `write:logs`, and in `write` as their headings alone.</summary>
     static readonly string[] OfLogs = ["### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 ", "### 3.11 "];
@@ -248,34 +249,36 @@ public static class BookTools
     /// <summary>The guide to the tasks, of one task: what stands before the first task, what holds always, and the sections of that task. Null: no such task.</summary>
     public static string? OneTask(string guide, string task)
     {
-        // (`logs` in two: what a reading begins with, up to the questions (steps 1 to 3), and `logs2`, what it goes on
-        // with (marks, what ran and did not end, the book left, lines that took long, what went wrong for others,
-        // presenting). Whole it was 55 KB, more than one answer of a tool holds: it went to a file, and was read from
-        // there in pieces. Soro-Lab r48, DESIGN.md §11.254.)
-        bool rest = task == "logs2";
-        if (rest) task = "logs";
+        // (`logs` in three: what is enough to write the first book, `logs2`, a table for each kind of file and the
+        // questions (steps 1 to 3), and `logs3`, what a reading goes on with (marks, what ran and did not end, the book
+        // left, lines that took long, what went wrong for others, presenting). Whole it was 55 KB, more than one answer
+        // of a tool holds: Soro-Lab r48, DESIGN.md §11.254. In two, a session read 100 KB before its first book, which
+        // the draft of soro_inspectFile alone would have written: Soro-Lab r112, §11.408.)
+        int asked = task switch { "logs2" => 2, "logs3" => 3, _ => 1 }, part = 1;
+        if (asked > 1) task = "logs";
         if (Tasks.FirstOrDefault(t => t.Name == task).Headed is not { } headed) return null;
         var kept = new System.Text.StringBuilder();
-        bool keep = true, later = false;
+        bool keep = true;
         foreach (var line in guide.Replace("\r\n", "\n").Split('\n'))
         {
             if (line.StartsWith("## ", StringComparison.Ordinal))
             {
                 keep = line.Contains("Always", StringComparison.OrdinalIgnoreCase) || headed.Any(h => line.Contains(h, StringComparison.OrdinalIgnoreCase));
-                if (task == "logs" && keep) later = !line.Contains("Always", StringComparison.OrdinalIgnoreCase) && !line.Contains(LogsBegin, StringComparison.OrdinalIgnoreCase);
+                if (task == "logs" && keep) part = line.Contains("Always", StringComparison.OrdinalIgnoreCase) || line.Contains(LogsBegin, StringComparison.OrdinalIgnoreCase) ? 1 : 3;
             }
-            if (task == "logs" && line.StartsWith(LogsLater, StringComparison.Ordinal)) later = true;
-            if (keep && (task != "logs" || later == rest || line.StartsWith("# ", StringComparison.Ordinal))) kept.Append(line).Append('\n');
+            if (task == "logs" && keep && part < 3) part = line.StartsWith(LogsTables, StringComparison.Ordinal) ? 2 : line.StartsWith(LogsLater, StringComparison.Ordinal) ? 3 : part;
+            if (keep && (task != "logs" || part == asked || line.StartsWith("# ", StringComparison.Ordinal))) kept.Append(line).Append('\n');
         }
         string others = string.Join(", ", TaskNames.Where(n => n != task));
         return kept.ToString().TrimEnd('\n') + (task != "logs" ? $"\n\n(This is the part of the guide to tasks for `{task}`. The others: {others}; `tasks` gives all of them.)\n"
-            : rest ? $"\n\n(This is the second part of the guide to reading logs, steps 4 to 6 and after. The first, `tasks:logs`: where to begin, a table for each kind of file, one table of them all, questions. The other tasks: {others}.)\n"
-            : $"\n\n(This is the first part of the guide to reading logs: enough to write the book and ask it. **Read `tasks:logs2` before marking rows, writing a `pair` or a page**: marks, when something ran and what did not end, checks and the page, lines that took long, what went wrong for others, presenting. The other tasks: {others}; `tasks` gives all of them.)\n");
+            : asked == 3 ? $"\n\n(This is the third part of the guide to reading logs, steps 4 to 6 and after. `tasks:logs`: where to begin; `tasks:logs2`: a table for each kind of file, one table of them all, questions. The other tasks: {others}.)\n"
+            : asked == 2 ? $"\n\n(This is the second part of the guide to reading logs. `tasks:logs`: where to begin; `tasks:logs3`: marks, when something ran and what did not end, checks and the page, lines that took long, what went wrong for others, presenting. The other tasks: {others}.)\n"
+            : $"\n\n(This is the first part of the guide to reading logs: enough to write the book, ask it and write its page. When there is more to read of, and where, is said at its head: `tasks:logs2`, `tasks:logs3`. The other tasks: {others}; `tasks` gives all of them.)\n");
     }
 
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
     [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, fit, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. What only logs need (a log written as text, a table of several sources, `zone`, marks, `mask`, `pair`, the rows `after`, `during` and `at` a time, runs) is its part `write:logs`. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), measurements (units, a line through them), budget against actuals, an estimate and what-if, putting data right, handing a book on; `tasks:NAME` gives one task alone, and is short.")]
-    public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs (and logs2, the second part of it: marks, what ran, the page), measure, budget, estimate, data, presenting, handing.")] string part = "write")
+    public static string ReadGuide([Description("`write` (how to write a book), `write:logs` (what logs need of it), `tasks` (how to go about a task), or `tasks:NAME` for one task with what holds for all: logs (enough to begin; logs2: a table for each kind of file, the questions; logs3: marks, what ran, the page), measure, budget, estimate, data, presenting, handing.")] string part = "write")
         => Reported("soro_readGuide", () =>
     {
         string asked = part.Trim().ToLowerInvariant();

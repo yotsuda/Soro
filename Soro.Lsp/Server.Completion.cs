@@ -50,6 +50,7 @@ public sealed partial class Server
         ("by", "what a row that begins and the row that ends it have alike (by jobId)"),
         ("start", "start NAME = CONDITION: the rows of the source that begin; NAME holds their time"),
         ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does, and NAME.COLUMN is a column of that row (終了.message, 終了.at), anywhere in the book. `end 終了 = next`: no row ends one, and each lasts until the next begins, which is its end"),
+        ("run", "run NAME to NAME gap 10min (or gap usual), in place of start and end: a row for each run of the rows of a `by`, from the first of them to the last (how many times something happened, and when)"),
         ("gap", "gap NAME to NAME over usual (or over 10min), in place of start and end: a row for each silence of a `by`, from its last row before to its next"),
         ("time", "the column of times of the source, where its format does not name it"),
         ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"),
@@ -882,6 +883,9 @@ public sealed partial class Server
                 // `end 終了 = next`: none ends one, each lasts until the next begins; `gap 前 to 後 over usual`.
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^end\s+\p{L}*$"))
                     return new List<object> { Fill("name = …", "a row that ends one: end 終了 = CONDITION", "${1:name} = $0"), Fill("name = next", "no row ends one: each lasts until the next of its `by` begins, and that is its end", "${1:name} = next") };
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^run\s+\S+\s+\p{L}*$")) return Choose(("to", "the name of the last row of the run"));
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^run\s+\S+\s+to\s+\S+\s+\p{L}*$")) return Choose(("gap", "how long without a row ends a run: gap 10min, gap usual"));
+                if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^run\s+\S+\s+to\s+\S+\s+gap\s+\p{L}*$")) return Choose(("usual", "where long against how often the rows are written: of what writes all the while; of failures, a length (gap 10min)"));
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^gap\s+\S+\s+\p{L}*$")) return Choose(("to", "the name of the row after the silence"));
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^gap\s+\S+\s+to\s+\S+\s+\p{L}*$")) return Choose(("over", "how long a silence is: over usual, over 10min"));
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^gap\s+\S+\s+to\s+\S+\s+over\s+\p{L}*$")) return Choose(("usual", "twenty times the usual time between its rows, and a minute at least"));

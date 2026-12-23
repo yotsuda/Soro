@@ -72,7 +72,9 @@ public class NinetyFourthTimeTests
         static IEnumerable<Diagnostic> Of(string page) => new Workbook(Read + "\npage 所見\n" + page, Folder()).Diagnostics.Where(d => d.Code == "SR298");
         var said = Assert.Single(Of("  どちらも {{ count(写せない) }} 行のどれかで成功した。この日のほかに失敗はない {{ check count(失敗) = 1 }}。\n"));
         Assert.Contains("どちらも", said.Message);
-        Assert.Contains("in it or right after", said.Message);
+        Assert.Contains("no claim stands in it", said.Message);
+        Assert.Contains("of that sentence", said.Message);
+        Assert.Single(Of("  どの行にも {{ count(写せない) }} 件の名がある。\n"));
         Assert.Single(Of("  Both runs wrote {{ count(写せない) }} lines.\n"));
         // (A claim in the sentence, or right after it, alone: held. Across a line too.)
         Assert.Empty(Of("  どちらも {{ count(写せない) }} 行で出る {{ check count(写せない) = 3 }}。\n"));

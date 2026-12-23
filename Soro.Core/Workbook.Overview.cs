@@ -15,6 +15,49 @@ public sealed partial class Workbook
     /// <summary>The most values a column has for its values to be writers (a source, a service, a version), not what each row says.</summary>
     const int MostWriters = 80;
     const int MostWriterRows = 60, MostSilences = 8;
+    // Of files a run each, whether only the latest are left, so that the first row of a kind is the oldest kept and not
+    // when it began: as many files of one kind as of another, whose oldest are of very different days (written together,
+    // they would begin together); or the first row of a file names a file of the very shape of these that is not among
+    // them (`Removing old logfile : …`), in whatever language. Null: neither. (15 files of each of three kinds, from
+    // October and from December: "the first StandaloneUpdate" was seen to be none by the session itself. Soro-Lab r112,
+    // DESIGN.md §11.408. A log written in turn, `.previous`, has SR288.)
+    string? OnlyTheLatest(TableData t, IReadOnlyList<int> rows, long[] times, long over, Column ofFile, List<Column> kinds, IReadOnlyList<Column> columns)
+    {
+        var firstOf = new Dictionary<string, (long At, int Row)>(PathComparer);
+        var ofKind = new Dictionary<string, HashSet<string>>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (times[i] == long.MinValue || GetCell(t, rows[i], ofFile) is not TextValue { S: var file }) continue;
+            if (firstOf.TryGetValue(file, out var had)) { if (times[i] < had.At) firstOf[file] = (times[i], rows[i]); continue; }
+            firstOf[file] = (times[i], rows[i]);
+            string kind = string.Join(", ", kinds.Select(k => GetCell(t, rows[i], k) is TextValue { S: var s } ? s : ""));
+            if (!ofKind.TryGetValue(kind, out var files)) ofKind[kind] = files = new(PathComparer);
+            files.Add(file);
+        }
+        const int FewestKept = 5;
+        var alike = ofKind.Where(k => k.Value.Count >= FewestKept).GroupBy(k => k.Value.Count).Where(g => g.Count() > 1).OrderByDescending(g => g.Count()).FirstOrDefault(g =>
+        {
+            var begun = g.Select(k => k.Value.Min(f => firstOf[f].At)).ToList();
+            return (begun.Max() - begun.Min()) * 20 > over;
+        });
+        static string Shape(string name) => Regex.Replace(name, @"\d+", "0");
+        var names = firstOf.Keys.Select(f => f.Replace('\\', '/').Split('/')[^1]).ToHashSet(PathComparer);
+        var shapes = names.Select(Shape).ToHashSet(PathComparer);
+        (string Name, int Row)? gone = null;
+        foreach (var (_, row) in firstOf.Values.OrderBy(f => f.At))
+        {
+            foreach (var c in columns)
+                if (!ReferenceEquals(c, ofFile) && GetCell(t, row, c) is TextValue { S: var said })
+                    foreach (Match named in Regex.Matches(said, @"[^\\/\s""'<>|:*?]+\.[A-Za-z]\w{0,5}\b"))
+                        if (!names.Contains(named.Value) && shapes.Contains(Shape(named.Value))) gone ??= (named.Value, row);
+            if (gone != null) break;
+        }
+        if (alike == null && gone == null) return null;
+        return $"Only the latest files are kept, it seems: {(alike == null ? "" : $"{alike.Key} of each of {string.Join(", ", alike.Select(k => k.Key))}, whose oldest are of different days")}"
+            + $"{(alike != null && gone != null ? "; and " : "")}{(gone is var (name, at) ? $"{PlaceName(t, at) ?? RowLabel(t, at)}, the first row of its file, names {name}, which is not among them" : "")}. "
+            + "The first row of a kind is then the oldest left, not when it began: say so, and do not count from it (\"since …\", \"the first time\").";
+    }
+
     /// <summary>The fewest rows of a writer for it to have a usual time between them (here, and for `gap … over usual` of a pair).</summary>
     internal const int FewestRowsOfARhythm = 20;
 
@@ -163,6 +206,7 @@ public sealed partial class Workbook
             sb.AppendLine(Part($"{t.Name} show ファイル = countDistinct({ofFile.Name}), 最初 = min({time.Name}), 最後 = max({time.Name}), 件数 = count(){graver} by {ofKinds} sort 最初"));
             sb.AppendLine($"Each file a row, kept in the book: `pivot 実行 from {t.Name}` with `rows {ofFile.Name}, {ofKinds}`, `col 最初 = min({time.Name})`, `col 件数 = count()`, a count of the rows of a subset, `col 失敗 = count(where 失敗)`; "
                 + $"then of every run of one kind, `check all(実行 where {kinds[0]} = \"…\", 失敗 > 0)`.");
+            if (OnlyTheLatest(t, rows, times, last - first, ofFile, [.. kinds.Select(k => t.Find(k)!)], columns) is { } kept) sb.AppendLine(kept);
         }
 
         if (keys.Count > 0)

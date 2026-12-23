@@ -263,6 +263,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   written, as an overview counts a silence and a pair's `gap … over usual` keeps one. `runStart(時刻 gap usual by
   発信)` and `runEnd(…)` are whether a row is the first, the last of its run: the line something came up at, and
   the last before it went quiet, as conditions of the rows.
+- **How many times something happened, and when each was**: a `pair` with `run 開始 to 終了 gap 10min` under it is a
+  row for each run of rows close in time (of each `by`), from the first of them to the last, both rows by name:
+  `count(回)`, `回.終了.at`, `count(失敗 during this)`, `first(成功 after this)`.
 - **Files that may not be there**: `table tray? from logs "Tray/*.log"` is of no rows where a case has no such
   file, with the columns its lines name; without the `?`, no file found is an error, said once.
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over

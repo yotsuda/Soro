@@ -34,6 +34,10 @@ public class OneMeaningTests
           end 終 = 種 = "成"
           by 元
 
+        pair 回 from T
+          run 初 to 末 gap 1h
+          by 元
+
         pivot 元別 from T
           rows 元
           col n = count()

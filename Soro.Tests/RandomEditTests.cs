@@ -949,7 +949,7 @@ public class RandomEditTests
                 // The first line of a table of several sources, the lines under it as they were: its sources the other way
                 // round, their names changed about, one less, one more. (None in the book yet: such a table is written.)
                 // (Where it uses a book, that one is edited often: once in thirty-five was three edits not saved in 1,872 runs.)
-                int more = UsedBooks().Any() && rng.Next(3) == 0 ? 18 : rng.Next(35);
+                int more = UsedBooks().Any() && rng.Next(3) == 0 ? 18 : rng.Next(36);
                 // A file read from a zip, or as a sheet of a workbook, in place of itself: from then on that is edited too.
                 if (more is 30 or 31)
                 {
@@ -1065,6 +1065,9 @@ public class RandomEditTests
                         ? $"pair {pair} from {t.Name}\n{(rng.Next(3) != 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  start 始 = {c2} {(rng.Next(2) == 0 ? "is not empty" : $"= {Of(t, c2)}")}\n  end 終 = {(rng.Next(2) == 0 ? "next" : $"{c2} = {Of(t, c2)}")}\n  col 長さ = 終 - 始\n  col 間 = count({t.Name} during this)\n\nvalue {Name("v")} = count({pair} where 終 is empty)"
                         : "",
                     22 => $"pair {Name("j")} from {t.Name}\n{(rng.Next(2) == 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  gap 前 to 後 over {(rng.Next(2) == 0 ? "usual" : "2h")}\n  col 長さ = 後 - 前",
+                    35 => Name("j") is var ran
+                        ? $"pair {ran} from {t.Name}\n{(rng.Next(2) == 0 ? $"  by {c}\n" : "")}  time {Day(t)}\n  run 始 to 終 gap {(rng.Next(3) == 0 ? "usual" : "1h")}\n  col 長さ = 終 - 始\n  col 間 = count({t.Name} during this)\n  col 末 = 終.{c2}\n\nvalue {Name("v")} = count({ran} where 長さ > 0s)"
+                        : "",
                     23 => Name("l") is var line && Number(t) is var y
                         ? $"fit {line} from {t.Name}\n  y {y}\n  x {Number(t)}{rng.Next(4) switch { 0 => "\n  through origin", 1 => $"\n  where {c} is not empty", _ => "" }}\n\nvalue {Name("v")} = {line}.slope\nvalue {Name("v")} = {line}.n + {line}.skipped\n\nabout\n  {{{{ {line} }}}}\n\ntable {Name("t")} from {t.Name}\n  col 残り = {y} - {line}.at({Number(t)})"
                         : "",
@@ -1234,6 +1237,14 @@ public class RandomEditTests
               end ended = qty = 5
               col endId = ended.id
               col beganQty = began.qty
+
+            pair visits from items
+              by shop
+              time at
+              run came to left gap 2h
+              col rows = count(items during this same shop)
+              col lastId = left.id
+              col away = came - prev(left by shop)
 
             pair opens from items
               by shop

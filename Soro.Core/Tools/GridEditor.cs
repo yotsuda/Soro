@@ -592,7 +592,7 @@ public static partial class GridEditor
         // (A pivot's own columns are its `col` lines and what its `rows` calculate, a pair's what its `start` and `end` name;
         // the others are of the table it is made from.)
         var d = t.Decl;
-        bool makes = d.PivotRowsMade.Any(c => (c.As ?? c.Name) == column.Name) || d.PairStart?.Name == column.Name || d.PairEnd?.Name == column.Name || d.PairGap is { } gap && (gap.Start == column.Name || gap.End == column.Name);
+        bool makes = d.PivotRowsMade.Any(c => (c.As ?? c.Name) == column.Name) || d.PairStart?.Name == column.Name || d.PairEnd?.Name == column.Name || d.PairGap is { } gap && (gap.Start == column.Name || gap.End == column.Name) || d.PairRun is { } run && (run.Start == column.Name || run.End == column.Name);
         if (!makes && (d.IsPivot && !d.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked && !said))
             return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");
         if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column the book names: letters and digits, no blanks.");

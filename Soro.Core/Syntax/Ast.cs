@@ -399,6 +399,12 @@ public sealed class TableDecl(string name, Statement at)
     /// how often it writes, as `TABLE overview` counts a silence. DESIGN.md §11.169.
     /// </summary>
     public (string Start, string End, string? Over, Statement At)? PairGap { get; set; }
+    /// <summary>
+    /// `run 開始 to 終了 gap 10min`, `… gap usual`, in place of `start` and `end`: a row for each run of the rows of its
+    /// <see cref="PairBy"/>, from the first of them to the last (one row alone is both). What a `gap` keeps is the time
+    /// between these. <c>Gap</c> as written. DESIGN.md §11.408.
+    /// </summary>
+    public (string Start, string End, string Gap, Statement At)? PairRun { get; set; }
 
     /// <summary>
     /// A `compare`: the rows of its source, each beside the one row of another table that holds the same in the `on`

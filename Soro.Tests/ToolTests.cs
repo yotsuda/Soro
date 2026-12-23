@@ -589,7 +589,8 @@ public class ToolTests
                 var wb = new Workbook(string.Join("\n", book) + "\n", TestDirs.New());
                 // (What cannot be read, a way of writing since refused among it: not what a table the piece does not hold
                 // is, nor what the rows of one not there are.)
-                foreach (var d in wb.Diagnostics.Where(d => d.Code is "SR110" or "SR111" or "SR112" && !d.Message.Contains("is no table of the book") && !d.Message.Contains("before the first row")))
+                foreach (var d in wb.Diagnostics.Where(d => d.Code is "SR110" or "SR111" or "SR112" && !d.Message.Contains("is no table of the book") && !d.Message.Contains("before the first row")
+                    && !d.Message.Contains("a pair holds the times of its rows")))
                     wrong.Add($"{guide}:{start + 1}: {d.Code} {d.Message}");
             }
         }

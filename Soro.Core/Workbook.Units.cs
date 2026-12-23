@@ -569,7 +569,7 @@ public sealed partial class Workbook
     // of `by shop` was taken from the version before, where the book opened anew ended each at the next of any shop.
     // Random edits, number 812; DESIGN.md §11.368.)
     static string PairSaid(Syntax.TableDecl d) => string.Join('\u001f',
-        string.Join(',', d.PairBy), d.PairEndsAtNext, d.PairGap?.ToString(), d.PairStart?.Name, d.PairStart?.When.Text,
+        string.Join(',', d.PairBy), d.PairEndsAtNext, d.PairGap?.ToString(), d.PairRun?.ToString(), d.PairStart?.Name, d.PairStart?.When.Text,
         d.PairEnd?.Name, d.PairEnd?.When.Text, d.PairTime, d.PairTimeRead);
 
     // That the unit being made read what a pair's rows end and last by: noted once a unit (PairSaid).

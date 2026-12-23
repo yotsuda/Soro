@@ -179,7 +179,7 @@ public static partial class BookParser
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "about"];
 
     internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "about"];
-    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "about"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "run", "gap", "time", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "about"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -714,7 +714,7 @@ public static partial class BookParser
         {
             if (pair.PairStart is not var (startName, starts, startAt) || pair.PairEnd is not var (endName, ends, endAt))
             {
-                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end 終了 = next` where no row ends one and each lasts until the next begins; or, for the silences of each `by`, `gap 前 to 後 over usual`");
+                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end 終了 = next` where no row ends one and each lasts until the next begins; or, for rows close in time as one, `run 開始 to 終了 gap 10min`; or, for the silences of each `by`, `gap 前 to 後 over usual`");
                 pair.IsPair = false;
                 pair.Where ??= ExprParser.Parse("false");
                 return;
@@ -816,6 +816,23 @@ public static partial class BookParser
                     (Made(pair.Name, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
                 ];
                 ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({long_}, next({e.Key}{by}), empty)", endAt, (string?)null));
+            }
+            // `run 開始 to 終了 gap …`: a row begins where the first of the rows close in time is, and the last of them ends
+            // it, which may be that very row. (A row without a time is in no run, and parts none.)
+            if (pair.PairRun is var (_, _, apart, _))
+            {
+                string first = $"{pair.Name}_{startName}_first", last = $"{pair.Name}_{startName}_last", of = $"({time} gap {apart} where {time} is not empty{by})";
+                pair.PairLost = null;
+                (starts, ends) = (ExprParser.Parse(first), ExprParser.Parse(last));
+                (pair.PairStart, pair.PairEnd) = ((startName, starts, startAt), (endName, ends, endAt));
+                made =
+                [
+                    (first, $"runStart{of}", startAt, null),
+                    (last, $"runEnd{of}", startAt, null),
+                    (Made(pair.Name, startName), $"if({first}, {time}, empty)", startAt, startName),
+                    (Made(pair.Name, endName), $"if({first}, if({last}, {time}, next({time} where {last}{by})), empty)", endAt, endName),
+                ];
+                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({first}, if({last}, {e.Key}, next({e.Key} where {last}{by})), empty)", endAt, (string?)null));
             }
             try
             {
@@ -1574,7 +1591,9 @@ public static partial class BookParser
             }
             ColDecl Subset(string name, string condition, string? of)
             {
-                var col = s.Read("subset", () =>
+                // (Read again where what it stands under, or the names an `others` leaves out, are named otherwise: its own
+                // line is as it was, and it read the name there had been. Random edits, number 1498; DESIGN.md §11.408.)
+                var col = s.Read(keyword == "others" || of != null ? $"subset {of}\u0001{condition}" : "subset", () =>
                 {
                     var own = ExprParser.Parse(condition);
                     return new ColDecl(name, s) { Formula = of == null ? own : ExprParser.Parse(condition.StartsWith("not (", StringComparison.Ordinal) && keyword == "others" ? $"{of} and {condition}" : $"{of} and ({condition})") };
@@ -1647,7 +1666,7 @@ public static partial class BookParser
 
             if (table.IsPair)
             {
-                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends) or `end 終了 = next` (none does: each lasts until the next begins, which is its end), `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
+                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends) or `end 終了 = next` (none does: each lasts until the next begins, which is its end); in their place `run 開始 to 終了 gap 10min` (rows close in time, from the first to the last) or `gap 前 to 後 over usual` (the silences); `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
                 (string, Formula, Statement) Edge(string word)
                 {
                     int eq = rest.IndexOf('=');
@@ -1660,6 +1679,23 @@ public static partial class BookParser
                     case "by":
                         table.PairBy.AddRange(Names(rest));
                         return null;
+                    // `run 開始 to 終了 gap 10min`: the runs of the rows, a row each (DESIGN.md §11.408).
+                    case "run":
+                    {
+                        const string write = "write: run NAME to NAME gap 10min (a row for each run of the rows of its `by`, a run ending where so long passes without one: the two columns are its first row and its last, as `start` and `end` name them; `gap usual`: where it is long against how often they are written, as runs(時刻 gap usual) has it)";
+                        if (table.PairRun != null) throw new SyntaxException("`run` is said once for a pair");
+                        if (table.PairStart != null || table.PairEnd != null) throw new SyntaxException("a pair says `start` and `end` (rows that begin and end something), `run` (rows close in time, from the first to the last) or `gap` (the silences between them): one of the three");
+                        if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+to\s+(\S+)\s+gap\s+(\S.*)$") is not { Success: true } said) throw new SyntaxException(write);
+                        var (from, to, longer) = (RequireColumn(said.Groups[1].Value), RequireColumn(said.Groups[2].Value), said.Groups[3].Value.Trim());
+                        if (longer != "usual") s.Read("formula", () => ExprParser.Parse(longer));
+                        table.PairRun = (from, to, longer, s);
+                        // (What begins and ends one is filled in by Pair, by the columns it makes of the source.)
+                        table.PairStart = (from, ExprParser.Parse("true"), s);
+                        table.PairEnd = (to, ExprParser.Parse("true"), s);
+                        return null;
+                    }
+                    case "start" or "end" when table.PairRun != null:
+                        throw new SyntaxException($"a pair of a `run` has no `{keyword}`: a run is from the first of the rows close in time to the last, and its two columns are named on that line");
                     case "start" or "end" when table.PairGap != null:
                         throw new SyntaxException($"a pair of a `gap` has no `{keyword}`: the gap is from each row to the next of its `by`, and its two columns are named on that line");
                     case "start":
@@ -1689,6 +1725,7 @@ public static partial class BookParser
                         const string write = "write: gap NAME to NAME over usual (a row for each row after which its `by` wrote nothing for long: the two columns hold its time and the time of the next row; `usual`: twenty times the usual time between its rows and a minute at least, as `TABLE overview` counts a silence), or `over 10min`";
                         if (table.PairGap != null) throw new SyntaxException("`gap` is said once for a pair");
                         if (table.PairStart != null || table.PairEnd != null) throw new SyntaxException("a pair says `start` and `end` (rows that begin and end something), or `gap` (each row and the next of its `by`), not both");
+                        if (table.PairRun != null) throw new SyntaxException("a pair says `run` or `gap`, not both: the silences between the runs are a pair of their own");
                         if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+to\s+(\S+)\s+over\s+(\S.*)$") is not { Success: true } said) throw new SyntaxException(write);
                         var (from, to, longer) = (RequireColumn(said.Groups[1].Value), RequireColumn(said.Groups[2].Value), said.Groups[3].Value.Trim());
                         if (longer != "usual") s.Read("formula", () => ExprParser.Parse(longer));
@@ -1713,7 +1750,7 @@ public static partial class BookParser
                 return null;
             }
             // (`start "…"`, `end "…"` under a table that reads a file: the lines a section starts and ends with, below.)
-            else if (keyword is "start" or "end" or "time" or "by" && !(keyword is "start" or "end" && table.SourceFile != null && !table.IsPivot))
+            else if (keyword is "start" or "end" or "run" or "gap" or "time" or "by" && !(keyword is "start" or "end" && table.SourceFile != null && !table.IsPivot))
                 throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {Here()})");
 
             switch (keyword)

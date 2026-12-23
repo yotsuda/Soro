@@ -121,6 +121,8 @@ public sealed partial class Workbook
         foreach (var taken in EmptiesTakenBy(text)) answer = $"({taken})\n{answer}";
         // (A `by` asked with an empty key: SR314, DESIGN.md §11.397.)
         foreach (var empty in EmptyKeysBy(text)) answer = $"({empty})\n{answer}";
+        // (`gap usual` of rows too few to have a usual time: SR316, DESIGN.md §11.408.)
+        foreach (var few in FewToBeUsualBy(text)) answer = $"({few})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
@@ -2028,7 +2030,7 @@ public sealed partial class Workbook
     // found』と並んで出る". Not `全部で` (in all, a count) nor `all` alone (`all 45 files`, a count too). Soro-Lab r93,
     // DESIGN.md §11.356. SR298.
     // Of two, as of many: "どちらも URLMon に切り替えた試みで成功した" went by (r94, §11.357).
-    [GeneratedRegex(@"いずれも|すべて|全て|どれも|どちらも|両方|毎[回日週月朝晩]|必ず|常に|いつも|例外なく|\b(?:every|always|both|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"いずれも|すべて|全て|どれも|どの[^\s、。「」]{1,12}も|どちらも|両方|毎[回日週月朝晩]|必ず|常に|いつも|例外なく|\b(?:every|always|both|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
     private static partial Regex EveryOneSaid();
 
     // What says a sentence is not sure of it: a guess, what was not looked at. Such a sentence claims nothing to be held.
@@ -2227,8 +2229,8 @@ public sealed partial class Workbook
             {
                 var first = everyOne[0];
                 string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
-                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim holds {(everyOne.Count == 1 ? "it" : "them")}, in {(everyOne.Count == 1 ? "it" : "each")} or right after: a number typed is said, and this goes by. "
-                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE where …, any(TABLE where … same 元)); of each day, all(TABLE show n = count() by 日 = 時刻.date every day, n > 0)), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
+                var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim stands in {(everyOne.Count == 1 ? "it" : "each")}: a number typed is said, and this goes by. (A claim written in the next sentence is of that sentence.) "
+                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE by 元, any(where …)); of each day, all(TABLE by 日 = 時刻.date every day, any(where …))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
                 lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
             }
             if (typed.Count > 0)
@@ -2242,7 +2244,7 @@ public sealed partial class Workbook
                 var written = counted.SelectMany(c => c.Written).ToList();
                 string inBraces = InBraces(bracedSo);
                 string how = (eachSo ? "the same in each of some groups, それぞれ 4 回: {{ only(TABLE show count() where … by 元) }}, the one value they all have, an error when they have not; " : "") + (timed
-                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; in how many bursts close in time, {{ max(runs(TABLE.時刻 gap usual) where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
+                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; how many times it happened, its rows close in time as one, a pair of the rows, `pair 回 from TABLE` with `run 開始 to 終了 gap 10min` under it, and {{ count(回) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
                     : "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}");
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data.{inBraces} By what the number is: (1) counted from the data: quote it, {how}; (2) what a condition holds rows to, the 2 of \"those that took 2 回 or more\": a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data, the 20 倍 of \"dilute it 20 倍\": a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is and is not said.{OfItsKind(written)} (Said of a number before a word that counts: 回, 件, 行, 種類, %, times, rows, ….)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));

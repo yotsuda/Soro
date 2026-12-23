@@ -118,7 +118,7 @@ public sealed partial class Workbook
     // Of the lines that say a table's rows: those a reader is told (where they come from and which are kept), not how a
     // file is read or what type each of its columns is.
     static bool Says(Statement s) =>
-        Regex.Match(s.Text.TrimStart(), @"^[\p{L}]+").Value is "table" or "pivot" or "pair" or "compare" or "from" or "where" or "exclude" or "top" or "sort" or "join" or "left" or "full" or "rows" or "across" or "every" or "by" or "gap" or "lines" or "range" or "during" or "after" or "before";
+        Regex.Match(s.Text.TrimStart(), @"^[\p{L}]+").Value is "table" or "pivot" or "pair" or "compare" or "from" or "where" or "exclude" or "top" or "sort" or "join" or "left" or "full" or "rows" or "across" or "every" or "by" or "gap" or "run" or "lines" or "range" or "during" or "after" or "before";
 
     // The checks of the book with the table each is written under (null: at the margin).
     IEnumerable<(CheckDecl Check, string? Table)> AllChecks() =>

@@ -128,6 +128,8 @@ public class ScalingProbeTests
         ("pivot sort top", "", "pivot p from t\n  rows gid\n  col s = sum(price)\n  sort s desc\n  top 20\n"),
         ("table from a pivot's rows", "", "pivot p from t\n  rows gid\n  col s = sum(price)\n\ntable big from p\n  where s > 4000\n  col r = cumsum(s)\n"),
         ("pair", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n"),
+        ("run of a pair", "", "pair ran from t\n  by who\n  time at\n  run came to left gap 10min\n  col n = count(t during this same who)\n  col lastId = left.id\n  col away = came - prev(left by who)\n"),
+        ("run of a pair by the usual gap", "", "pair ran from t\n  by who\n  time at\n  run came to left gap usual\n"),
         ("gap", "", "pair quiet from t\n  by who\n  time at\n  gap before to after over 10min\n"),
         ("the row that ends a pair", "  col endOf = first(jobs at this.at).ended.price\n", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col endId = ended.id\n"),
         ("held against a column of a pair", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col e = ended.price\n  col more = count(t where price > this.e)\n"),
