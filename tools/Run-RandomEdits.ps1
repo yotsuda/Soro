@@ -23,6 +23,8 @@ param(
     [int] $Steps = 24,
     # (All but four of the cores: the machine stays usable, and a process works mostly on one.)
     [int] $Processes = [Math]::Max(1, [Environment]::ProcessorCount - 4),
+    # (Release takes about half as long: 2:52 against 5:28 of the same 468 runs. Debug also holds the names a formula is
+    # looked at by against what its rows read, NamesAgainstRows, which Release does not.)
     [ValidateSet('Debug', 'Release')] [string] $Configuration = 'Debug',
     # Where the logs go (default: a new folder in %TEMP%).
     [string] $LogFolder

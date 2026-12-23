@@ -96,16 +96,20 @@ pair 回 from 接続失敗
 ````
 
 - A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave.
-  While `count(残り)` is not 0, look at them: `残り show 時刻, 内容, at`.
+  While `count(残り)` is not 0, look at them: `残り show 時刻, 内容, at`. `marked`: its rows have a ★ in the
+  preview, the few a reader is to look at (all of them, `logs marked`); nothing it counts changes.
 - A condition reads `has`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file.
-- A part of a text: `find 内容 "Client/{版} ("` under the table, a column; in a formula, `find(内容, "Client/{} (")`. A code read
+- A part of a text: `find 内容 "Client/{版} ("` under the table, a column; in a formula, `find(内容, "Client/{} (")`; a number a line says,
+  in the sentence itself, `{{ find(first(拒否).内容, "retry in {:int} s") }}`. A code read
   `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
 - How many times a value changed: `count(logs where changed(版))` (each file apart, `changed(版 by 元)`). `count(版別)`
-  of a pivot by 版 is how many versions there are, not how often it changed.
+  of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
+  (with `sort 最初` under the pivot): not `版別["26.2"]`, a key typed, which stays when the next version comes.
 - Each number of a sentence is quoted, `{{ … }}`; each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
-  `all(T by 元, any(where C))`: of every file. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
+  `all(T by 元, any(where C))`: of every file. "Every line of svc is a 拒否": `all(logs where 発信 = "svc", 拒否)`, not two
+  counts held equal, which may be of other rows. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
   where it happened twice: the rows of 回 are.
 
 **Traps**:
@@ -114,7 +118,8 @@ pair 回 from 接続失敗
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
 - **"It is followed by …"**: name the row that follows, `subset 完了 where 内容 has "finished"`, and it is one short form
   everywhere (a `subset`, a `count`, a `check`): `any(完了 after this within 窓 same 元)`, "a 完了 comes within 窓, in the
-  same file"; `not any(…)`, none does; `before this`, one came before. Those it is not so of:
+  same file"; `not any(…)`, none does; `before this`, one came before; `around this within 3 rows same 元`, on either side (not `after …` or
+  `before …`, written twice). Those it is not so of:
   `subset 未完 where not any(完了 after this within 窓 same 元)`.
 - The rows about some rows need no mark: `logs show 時刻, 内容 around (logs where CONDITION) within 3 rows` (what to show first).
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`. "Straight after" (直後) is said in rows,
@@ -323,7 +328,7 @@ table 全体 from designer, agent, auth, 実行
 | the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. |
 | that it is so of every day, "毎日出る" | `{{ check all(全体 by 日 = 時刻.date every day, any(where 拒否)) }}` (a day of no line is one of them) |
 | the n-th, "5 回目で回復" | `{{ count(試行 before 回復 same 元) + 1 }} 回目` (`回復` a mark; the attempts of its file). Where the lines number themselves, that number and no count: `find 内容 "attempt #{試行:int}"`, `{{ 回復.試行 }} 回目` (`+ 1` where they begin at 0) |
-| that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`); the very next row, `after this within 1 rows same 元`, or one of the next 3, `within 3 rows` (by rows other lines between count; by time they do not) |
+| that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`); the very next row, `after this within 1 rows same 元`, or one of the next 3, `within 3 rows` (by rows other lines between count; by time they do not); before it or after it, `around this within 3 rows same 元` |
 | the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | `subset 警告以上 where 重さ >= "Warn"`; further in under it the kinds, `subset 拒否 where コード = 0x80070005`, `subset DL失敗 where …`, each of its rows alone, and after them `others 残り`; then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
 | the errors known already, each with what it means (a list that grows, of a product read case after case) | rows, not conditions: `table 既知 from "known.csv"` (発信, コード, 語, 意味; a cell left empty: any), `col 意味 = first(既知 where 発信 = this.発信 and (コード is empty or コード = this.コード) and (語 is empty or this.内容 has 語)).意味` under the log, `subset 未知 where 重さ >= "Warn" and 意味 is empty`; how many of each, a pivot `rows 意味`. One more is a row (`soro_editRows`); in the common book, every case has it |
 | how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |

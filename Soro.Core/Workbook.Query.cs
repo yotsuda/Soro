@@ -1208,6 +1208,15 @@ public sealed partial class Workbook
             if (show != null)
             {
                 if (!Showing(marking, show, made, out var listed, out var badShow)) return No(badShow!);
+                // (What adds up the rows, alone: said once, of those rows, as of those `around` a row. `show count() marked`
+                // was the count of the whole table on the line of each marked row. DESIGN.md §11.413.)
+                if (Together(marking, listed, made))
+                {
+                    if (Once(new RowSet(marking, InOrder(about)), made, out badShow) is not { } together) return No(badShow!);
+                    told.AppendLine($"{about.Count} rows, of them together:");
+                    Together(told, marking, made, together);
+                    return told.ToString().TrimEnd();
+                }
                 if (Unsaid(marking, narrow, made) is { } badWhere) return No(badWhere);
                 if (!Made(marking, about, made, about.Count, out badShow)) return No(badShow!);
                 columns = listed;
@@ -1317,6 +1326,8 @@ public sealed partial class Workbook
         if (result is BoolValue { B: false } && (Failing(formula) ?? FirstOfCounted(formula)) is { } fell) answer.Append($"\n  ({fell})");
         // (One that is so and could not but be: asked before it is written in a page, where it is SR275. §11.403.)
         if (result is BoolValue { B: true } && Vacuous(formula) is { } vacuous) answer.Append($"\n  (a claim of nothing, SR275: it {vacuous})");
+        // (As many rows on each side of a claim, and not the same ones: as the claim is told in a page, SR282. §11.413.)
+        else if (result is BoolValue { B: true } && AsManyRowsApart(formula) is { } many) answer.Append($"\n  ({many})");
         // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
         if (result is not ErrorValue)
             foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(OneOfSeveral(formula)).Concat(SilencesAsEver(formula))) answer.Append($"\n  ({note})");
@@ -2337,7 +2348,7 @@ public sealed partial class Workbook
                     + "; the one count each of some groups has, {{ only(TABLE show count() where … by COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; "
                     + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + Within()
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
-                    + "one written in a line of the data, `value 上限 = number(find(first(TABLE where …).COLUMN, \"(max {})\"))` and {{ 上限 }}";
+                    + "one written in a line of the data, {{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}";
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
@@ -3031,7 +3042,7 @@ public sealed partial class Workbook
                         unanswered[1] = unanswered[1] is { } first ? $"{isSo}; {first}" : isSo;
                     }
                 }
-                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding);
+                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding) ?? AsManyRowsApart(holding);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
@@ -3243,6 +3254,8 @@ public sealed partial class Workbook
             if (shown != null)
             {
                 if (!Showing(marking, shown, made, out var listed, out said)) return null;
+                if (Together(marking, listed, made))
+                    return Once(new RowSet(marking, InOrder(about)), made, out said) is { } once ? new RowsAsked(marking, listed, [], null, (made, once), "") : null;
                 if ((said = Unsaid(marking, narrow, made)) != null) return null;
                 if (!Made(marking, about, made, about.Count, out said)) return null;
                 columns = listed;

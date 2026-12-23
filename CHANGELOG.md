@@ -21,6 +21,15 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **Two counts held equal say which rows are of one and not of the other** (DESIGN §11.413): `count(記録) =
+  count(logs where 発信 = "Chk")` that fails names the first such row, the question that lists them and the claim of each row,
+  `all(logs where 発信 = "Chk", 記録)` (SR264, SR401). Where it holds and the rows are not the same ones, its sign is `✓?`
+  (SR282). Of counts of one table's rows that share some; of the starts and the ends of something nothing is said.
+- `[books]` `TABLE show count() marked` (and `marked within …`) adds up the marked rows, as `around` does those about a row
+  (DESIGN §11.413): it was the count of the whole table, on the line of each marked row.
+- `[books]` Two forms that took the rows times the rows, or worse, are found once (DESIGN §11.413): what a subset comes to in
+  a condition on its own rows, `count(s where day = max(s.day))` (1,500 rows: 6 minutes, now under a second), and a window
+  told from `first(TABLE)`, `around 失敗, first(logs) within 3 rows`. The answers are the same.
 - `[books]` **A code is compared with `0` as it is written** (DESIGN §11.412): `hr != 0`, `hr = 0`, `hr in (0, 0x103)`, as with
   `0x0`; nought is one number in hex and otherwise. Any other number, `hr = 80070005`, is refused as before.
 - `[books]` **A claim of so long after a row says how far it is, where it is not so** (DESIGN §11.412): `all(失敗, any(回復 after

@@ -275,7 +275,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   line where those lines come closer together than the minute, and a start may be meant (SR282), written in the
   check or as a column the check names. So is one condition written out twice anywhere in the book, a page, a
   mark, a check, a column of a pivot (SR283: by the name of the column that is that condition, where the table
-  has one), and a mark that stars most of the rows of its table (SR285).
+  has one), and a mark that stars most of the rows of its table (SR285). `count(A) = count(B)` that holds of as many
+  rows of one table and not of the same ones is said too (SR282); not so, it says which rows are of one alone.
 - **The sign of a claim that holds says how much it tells**: ✓; `✓?` where it may say less than its sentence
   (SR282), or leans in part on a log that is not there; `–` where it holds whatever the data are (SR275) or of logs
   this folder has no file of (SR284): asked of no row, or of a table kept to a source that sent nothing. In a page,

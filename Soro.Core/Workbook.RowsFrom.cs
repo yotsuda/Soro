@@ -34,7 +34,6 @@ public sealed partial class Workbook
         public List<int> Rows()
         {
             var rows = new List<int>();
-            if (Kept != null) { for (int r = 0; r < Kept.Length; r++) if (Kept[r]) rows.Add(r); return rows; }
             foreach (var s in Stretches) for (int i = s.First; i <= s.Last; i++) rows.Add(s.Along.Order[i]);
             rows.Sort();
             if (Stretches.Length > 1) rows = [.. rows.Distinct()];
@@ -71,8 +70,10 @@ public sealed partial class Workbook
         return row;
     }
 
-    // Whether the rows so many from what is named are the same whatever row asks.
-    bool SameRowsForAll(CallExpr c, TableData t) => RowsNamed(c).All(m => SameForEveryRow(m) || ManyMoments(m, t) != null) && c.Args.Skip(1).All(SameForEveryRow);
+    // Whether the rows so many from what is named are the same whatever row asks (`ctx`; null: only by what is written in
+    // it or a value of the book. The rows about a `first(…)` are few, and a condition is asked of those alone: RowsBeside).
+    bool SameRowsForAll(CallExpr c, TableData t, Ctx? ctx) =>
+        RowsNamed(c).All(m => (ctx != null ? SameWhoeverAsks(m, ctx) : SameForEveryRow(m)) || ManyMoments(m, t) != null) && c.Args.Skip(1).All(SameForEveryRow);
 
     static IReadOnlyList<Expr> RowsNamed(CallExpr c) => c.Args[0] is CallExpr { Name: ExprParser.Moments } several ? several.Args : [c.Args[0]];
 
@@ -96,7 +97,7 @@ public sealed partial class Workbook
             var (left, right) = (RowsBeside(both.Left, ctx, t), RowsBeside(both.Right, ctx, t));
             return left == null ? right : right == null ? left : [.. left.Where(new HashSet<int>(right).Contains)];
         }
-        if (where is not CallExpr { Name: ExprParser.RowsFrom } c || SameRowsForAll(c, t)) return null;
+        if (where is not CallExpr { Name: ExprParser.RowsFrom } c || SameRowsForAll(c, t, null)) return null;
         var near = RowsNear(c, t, ctx);
         if (near.Wrong != null) return null;
         var rows = near.Rows();
@@ -136,7 +137,7 @@ public sealed partial class Workbook
     NearRows RowsNear(CallExpr c, TableData t, Ctx outer)
     {
         var along = CountedAlong(t);
-        if (!SameRowsForAll(c, t)) return Told(false);
+        if (!SameRowsForAll(c, t, outer)) return Told(false);
         Calc? known;
         lock (_rowsNear) _rowsNear.TryGetValue((c, t), out known);
         if (known == null)

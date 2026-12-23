@@ -4988,7 +4988,7 @@ public sealed partial class Workbook
     {
         if (f.Root is not BinaryExpr { Op: "=" } nought) return null;
         var sum = nought.Right is NumberLit { Value: 0 } ? nought.Left : nought.Left is NumberLit { Value: 0 } ? nought.Right : null;
-        if (sum == null) return null;
+        if (sum == null) return RowsNotOfBoth(f);
         var counts = new List<CallExpr>();
         bool Terms(Expr e)
         {
@@ -5741,7 +5741,10 @@ public sealed partial class Workbook
         BinaryExpr b => OfItsRows(t, b.Left, ctx) && OfItsRows(t, b.Right, ctx),
         // (Or a value of the book, the same whatever row asks. `this.列`, the row that asks, is none of these.)
         PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null || _values.Has(name.Name),
-        PathExpr { Segs: [NameSeg table, NameSeg name] } when table.Name == t.Name && t.Find(table.Name) == null => t.Find(name.Name) != null
+        // (A subset's table has the column that says which rows are of it, of the subset's own name: `max(s.said)` in a
+        // condition on the rows of s is no less of its rows. Not seen so, it was added up again for each row of each row
+        // that asked: 1,500 rows took 6 minutes, and a random edit of 5,000 did not end. DESIGN.md §11.413.)
+        PathExpr { Segs: [NameSeg table, NameSeg name] } when table.Name == t.Name && !Valued(t.Find(table.Name)) => t.Find(name.Name) != null
             && !IsPartHere(table.Name, ctx),
         // (A part of what its column holds, `時刻.date`, a column of the row its column names, `役割.単価`, and a column of
         // the row a mark or a value of the book is, `印.時刻`. Not seen so, `元 = first(logs where 時刻.date = 2026-12-22).元`
@@ -5758,10 +5761,10 @@ public sealed partial class Workbook
         // `this.` there is refused). Not seen so, every row counted the table again over all the moments: 4,000 rows took
         // 4 seconds, 16,000 did not end in 25. DESIGN.md §11.352.)
         CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 or 3 } c when OfManyMoments(c, t) is { } many =>
-            many.All(m => SameForEveryRow(m) || ManyMoments(m, t) != null) && c.Args.Skip(1).All(SameForEveryRow),
-        CallExpr { Name: "after" or "before" or "around", IsAggregate: false } c => c.Args.All(SameForEveryRow),
+            many.All(m => SameWhoeverAsks(m, ctx) || ManyMoments(m, t) != null) && c.Args.Skip(1).All(SameForEveryRow),
+        CallExpr { Name: "after" or "before" or "around", IsAggregate: false } c => c.Args.All(a => SameWhoeverAsks(a, ctx)),
         CallExpr { Name: "during" or "at", IsAggregate: false } => false,
-        CallExpr { Name: ExprParser.RowsFrom } c => SameRowsForAll(c, t),
+        CallExpr { Name: ExprParser.RowsFrom } c => SameRowsForAll(c, t, ctx),
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         // (What is added up of the table's own rows, `price > avg(price)`, `avg(price same kind)`, `prev(price)`: of the row
         // it is asked of and the rows about it, whatever row asks. Not of another table, whose rows may read the row that
@@ -5804,6 +5807,18 @@ public sealed partial class Workbook
         UnaryExpr u => SameForEveryRow(u.Operand),
         BinaryExpr b => SameForEveryRow(b.Left) && SameForEveryRow(b.Right),
         PathExpr p => OfAValue(p),
+        _ => false,
+    };
+
+    // What a window is told from that is the same whatever row asks: as above, or a row of a table by a condition on that
+    // table's own rows, `first(t)`, `last(t where 失敗).時刻`: what RowOf finds once, by the same test. (Not seen so,
+    // `around A, first(t) before 1 rows after 2 rows` made its rows again for every row of the table it was asked of:
+    // 5,000 rows took minutes. Random edits, number 1531. DESIGN.md §11.413.)
+    bool SameWhoeverAsks(Expr e, Ctx ctx) => SameForEveryRow(e) || e switch
+    {
+        MemberExpr m => SameWhoeverAsks(m.Of, ctx),
+        CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg named] }, By.Count: 0, Last: null } c when AsksRow(c, ctx) && _tables.TryGetValue(named.Name, out var t) =>
+            c.Where == null || OfItsRows(t, c.Where, ctx),
         _ => false,
     };
 
@@ -6011,7 +6026,7 @@ public sealed partial class Workbook
         var direct = call.Arg switch
         {
             PathExpr { Segs: [NameSeg only] } => source.Find(only.Name),
-            PathExpr { Segs: [NameSeg table, NameSeg column] } when table.Name == source.Name && source.Find(table.Name) == null => source.Find(column.Name),
+            PathExpr { Segs: [NameSeg table, NameSeg column] } when table.Name == source.Name && !Valued(source.Find(table.Name)) => source.Find(column.Name),
             _ => null,
         };
 
