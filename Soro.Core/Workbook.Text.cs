@@ -195,6 +195,15 @@ public sealed partial class Workbook
             .GetAlternateLookup<ReadOnlySpan<char>>();
 
     // Where a level stands among them, of the word level() gives for it (`Warn`: 3); null for any other text.
+    // The number a text writes in hex, `0x00000103`, `0x103` or `103h`. Null: none.
+    static ulong? HexOf(string written)
+    {
+        var digits = written.AsSpan().Trim();
+        if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) digits = digits[2..];
+        else if (digits.EndsWith("h", StringComparison.OrdinalIgnoreCase)) digits = digits[..^1];
+        return digits.Length is > 0 and <= 16 && ulong.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) ? code : null;
+    }
+
     internal static bool IsLevel(string text) => LevelRank(text) != null;
     static int? LevelRank(string text) => Array.FindIndex(LogLevels, l => l.Level == text) is >= 0 and var i ? i : null;
 
@@ -438,11 +447,7 @@ public sealed partial class Workbook
                 if (count != 1) return Usage("hex(TEXT): the number a text writes in hex (hex(コード) = 0x103)");
                 if (args[0] is EmptyValue or NumberValue) return args[0];
                 if (TextOf(0, out var written) is { } badHex) return badHex;
-                var digits = written.AsSpan().Trim();
-                if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) digits = digits[2..];
-                else if (digits.EndsWith("h", StringComparison.OrdinalIgnoreCase)) digits = digits[..^1];
-                if (digits.Length == 0) return EmptyValue.Instance;
-                return digits.Length <= 16 && ulong.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) ? new NumberValue(code, Unit.None) : EmptyValue.Instance;   // (what is no number in hex, `REBOOT_REQUIRED` among the codes: no number, as an empty cell)
+                return HexOf(written) is { } code ? new NumberValue(code, Unit.None) : EmptyValue.Instance;   // (what is no number in hex, `REBOOT_REQUIRED` among the codes: no number, as an empty cell)
             }
             case "timespan":
             {

@@ -811,7 +811,7 @@ public sealed partial class Workbook
         string said = asked.Groups[2].Value.Trim().Trim('"');
         if (!int.TryParse(asked.Groups[3].Value, out int line)) return No($"no file has a line {asked.Groups[3].Value}");
         var files = DataFiles.Where(f => Names(said, f)).ToList();
-        if (files.Count == 0) return No($"the book reads no file '{said}'");
+        if (files.Count == 0) return No($"the book reads no file '{said}'{(DataFiles.Any(f => FileName(f).Contains(said, StringComparison.OrdinalIgnoreCase)) ? NoPlace(FindTable(asked.Groups[1].Value), new TextValue(said)) : "")}");
         if (files.Count > 1) return No($"'{said}' names {files.Count} files the book reads ({string.Join(", ", files.Take(3).Select(FileName))}): name one by its folder too, {FileName(files[0])}:{line}");
         var file = files[0];
         // (A row of what was written out as a table, of a sheet, a database or a log of Windows events: its place is no
@@ -966,7 +966,12 @@ public sealed partial class Workbook
         if (grouped != null)
             return WhereAfterBy(text) && !refused.Value ? "(`where` after `by` is read as a condition of the rows, as before it; a condition of the groups is `having`.)\n" + grouped : grouped;
         if (Around(text, maxRows) is { } nearby) return nearby;
-        if (WholeRow(text) is { } whole) return whole;
+        // (`稼働 at "Agent.log:120"`, of a pivot or a pair: the row of it that line was written in, as `稼働 at` of any
+        // moment. A row of it is written on no line, and the line was shown, whatever table was asked. DESIGN.md §11.394.)
+        if (WholeRowAsked(text) is { } placeOf && !placeOf.Groups["only"].Success && !placeOf.Groups["from"].Success && !placeOf.Groups["about"].Success
+            && FindTable(placeOf.Groups[1].Value) is { } lasting && (lasting.Groups != null || PairOf(lasting) != null))
+            text = $"{lasting.Name} where at \"{placeOf.Groups[2].Value}:{placeOf.Groups[3].Value}\"";
+        else if (WholeRow(text) is { } whole) return whole;
         if (Overview(text, maxRows) is { } overview) return overview;
 
         // `TABLE marked`, `TABLE marked 5`: the rows the table marks (`mark` under it), alone or each with so many rows
@@ -1128,6 +1133,10 @@ public sealed partial class Workbook
         foreach (var (name, value) in trace)
             if (name != formula.Text) answer.AppendLine($"  {name} = {Seen(value, name, null)}");
         answer.Append($"  => {Result(result, formula.Text, null)}");
+        // (A claim that is not so, `all(TABLE, CONDITION)` or `count(TABLE where …) = 0`: of how many rows, the first of
+        // them, and the question that lists them, as a check says it. It was `false` alone, and the condition was
+        // written again, turned about, to see one. Soro-Lab r102, DESIGN.md §11.394.)
+        if (result is BoolValue { B: false } && (Failing(formula) ?? FirstOfCounted(formula)) is { } fell) answer.Append($"\n  ({fell})");
         // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
         if (result is not ErrorValue)
             foreach (var note in SameMoments(formula)) answer.Append($"\n  ({note})");

@@ -44,7 +44,7 @@ public class FortySecondTimeTests
         Assert.Equal("1", Is(wb, "count(稼働 where count(app before this.開始) <= 0)"));
         Assert.Equal("6", Is(wb, "count(稼働 where count(app before this.開始) > 0)"));
         Assert.Equal("true", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 10min))"));
-        Assert.Equal("false", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 1min))"));
+        Assert.StartsWith("false\n  (not so of 1 row, ", Is(wb, "all(稼働 where 重さ = \"ERROR\", any(app where 重さ = \"INFO\" before this.開始 within 1min))"));
         Assert.Equal("true", Is(wb, "all(稼働, 開始 is not empty)"));
         Assert.Equal("false", Is(wb, "any(稼働 where 開始 is empty)"));
         Assert.Equal("✓", Q(wb, "{{ check 始まる }}"));

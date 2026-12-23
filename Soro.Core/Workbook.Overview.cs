@@ -457,10 +457,16 @@ public sealed partial class Workbook
                     sb.AppendLine($"  time {time.Name}");
                     sb.AppendLine("  gap 前 to 後 over usual");
                     sb.AppendLine("  col 長さ = 後 - 前");
+                    // (Of a writer in bursts every wait is a row, its rhythm among the stops: a session took the twelve
+                    // hours before a failure, its usual wait, for a sleep. The median of its silences is what `bursts …
+                    // apart` said above. Soro-Lab r102, DESIGN.md §11.394.)
+                    if (bursts.Count > 0) sb.AppendLine($"  col 普段 = median(長さ{(writing.Count > 0 ? $" by {string.Join(", ", writing.Select(k => k.Name))}" : "")})");
                     // (Where the row that ended it is written: it was a mark of its own, `first(… after 途絶)`, then a
                     // column added under the pair, to have its place on a page. Soro-Lab r54, r57.)
                     bool placed = t.Find("at") == null;
                     sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`{(placed ? ", where that row is written `途絶.前.at`, and where it wrote again `途絶.後.at`" : "")}; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                    if (bursts.Count > 0)
+                        sb.AppendLine("`普段` is how long that writer is silent as a rule, `bursts … apart` above: a silence about as long is its rhythm, and those that are not, `沈黙 where 長さ > 普段 * 2`.");
                     // (Of the times nobody wrote: the same without `by`, which was found by trying. And of a log of a file a
                     // run, the times between files are rows of it too, unless `by` says the file. Soro-Lab r82.)
                     if (writing.Count > 0 && ofWriter.Count > 1)

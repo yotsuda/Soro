@@ -290,6 +290,23 @@ public sealed partial class Workbook
         return null;
     }
 
+    // Of a text where a moment is asked that is no place, `logs at "Update_2026-12-22"`: how a place is written, and,
+    // where it is a part of the name of a file the book reads, how the rows of that file are asked. (It was "takes a
+    // time … but it is text", of a word that takes a text, "FILE:LINE". Soro-Lab r102, DESIGN.md §11.394.) Nothing of
+    // anything but a text.
+    string NoPlace(TableData? asked, Value v)
+    {
+        if (v is not TextValue { S: var said }) return "";
+        string part = System.Text.RegularExpressions.Regex.Replace(said.Trim(), @":\d+$", "").Replace('\\', '/');
+        var files = part.Length == 0 ? [] : DataFiles.Where(f => FileName(f).Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (files.Count == 0) return $": a place is a file and its line, \"FILE:LINE\", as `at` gives it{(part.Length > 0 ? $", and no file the book reads has {Lexer.Literal(part)} in its name" : "")}";
+        // (The table asked, where it reads the file; else the first that does: a pivot has no file.)
+        var reads = asked != null && asked.Files.Contains(files[0], Workbook.PathComparer) ? asked
+            : Tables.FirstOrDefault(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Files.Contains(files[0], Workbook.PathComparer));
+        return $": a place is a file and its line, {Lexer.Literal(FileName(files[0]) + ":1")}. {(files.Count == 1 ? "One file" : $"{files.Count:#,0} files")} the book reads {(files.Count == 1 ? "has" : "have")} {Lexer.Literal(part)} in the name"
+            + (reads != null ? $"; {(files.Count == 1 ? "its rows" : "the rows of the first")}: `{reads.Name} where file() = {Lexer.Literal(Path.GetFileName(Packed.Shown(files[0])))}`" : "");
+    }
+
     /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
     public string? PlaceName(TableData t, int row) => PlaceName(t, row, false);
 

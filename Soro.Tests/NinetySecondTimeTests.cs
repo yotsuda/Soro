@@ -28,7 +28,7 @@ public class NinetySecondTimeTests
         Assert.EndsWith("=> true", wb.Query("all(logs where 単独, any(失敗 by 元))"));
         Assert.EndsWith("=> true", wb.Query("all(単独, any(失敗 by 元))"));
         Assert.EndsWith("=> true", wb.Query("all(logs where 単独, count(失敗 by 元) = 1)"));
-        Assert.EndsWith("=> false", wb.Query("all(logs, any(失敗 by 元))"));
+        Assert.Contains("=> false\n  (not so of ", wb.Query("all(logs, any(失敗 by 元))"));
         Assert.DoesNotContain("SR216", wb.Query("all(logs where 単独, any(失敗 by 元))"));
         // (A column of the table that counts them: the same.)
         var book = new Workbook(Lines + "  col n = count(失敗 by 元)\n  col f = first(失敗 by 元).時刻\n", TestDirs.New());
@@ -38,8 +38,8 @@ public class NinetySecondTimeTests
         // (On a row of another subset of the table, which has the hidden column too, linked to logs': its rows all the same.
         // `count(失敗 by 元)` there counted every row of the file, true and false alike, and a file with no failure held.)
         var lacking = new Workbook(Lines.Replace("\"b.log\", \"StandaloneUpdate\", \"Failed to copy 0x80070005\"", "\"b.log\", \"StandaloneUpdate\", \"done\""), TestDirs.New());
-        Assert.EndsWith("=> false", lacking.Query("all(単独, any(失敗 by 元))"));
-        Assert.EndsWith("=> false", lacking.Query("all(logs where 単独, any(失敗 by 元))"));
+        Assert.Contains("=> false\n  (not so of ", lacking.Query("all(単独, any(失敗 by 元))"));
+        Assert.Contains("=> false\n  (not so of ", lacking.Query("all(logs where 単独, any(失敗 by 元))"));
         Assert.Matches(@"b\.log\s+false\s+0", lacking.Query("単独 show 元, a = any(失敗 by 元), n = count(失敗 by 元)"));
         Assert.Matches(@"a\.log\s+true\s+1", lacking.Query("単独 show 元, a = any(失敗 by 元), n = count(失敗 by 元)"));
         // (Of each group of a pivot of the table, still refused: there it is all of them, not the group's.)

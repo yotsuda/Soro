@@ -71,11 +71,11 @@ public class ThirtyNinthTimeTests
         Assert.Equal("false", Is("any(app where 重さ = \"FATAL\")"));
         Assert.Equal("true", Is("not any(app where 重さ = \"FATAL\")"));
         Assert.Equal("true", Is("all(ジョブ where 終了 is not empty, 所要 < 1min)"));
-        Assert.Equal("false", Is("all(ジョブ, 終了 is not empty)"));
+        Assert.StartsWith("false\n  (not so of 2 rows, ", Is("all(ジョブ, 終了 is not empty)"));
         // One in the other, of each row: what did not end had an error while it ran; not within two minutes of its start.
         Assert.Equal("true", Is("all(ジョブ where 終了 is empty, any(app where 重さ = \"ERROR\" during this))"));
-        Assert.Equal("false", Is("all(ジョブ, any(app where 重さ = \"ERROR\" during this))"));
-        Assert.Equal("false", Is("all(ジョブ where 終了 is empty, any(app where 重さ = \"ERROR\" after this.開始 within 2min))"));
+        Assert.StartsWith("false\n  (not so of ", Is("all(ジョブ, any(app where 重さ = \"ERROR\" during this))"));
+        Assert.StartsWith("false\n  (not so of ", Is("all(ジョブ where 終了 is empty, any(app where 重さ = \"ERROR\" after this.開始 within 2min))"));
         // An `or` before the comma is its own: nothing said of `and` and `or` together.
         var either = Asked(wb, "all(app where 重さ = \"WARN\" or 重さ = \"ERROR\", 内容 is not empty)");
         Assert.EndsWith("=> true", either);

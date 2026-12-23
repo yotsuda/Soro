@@ -21,6 +21,18 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **One number written in hex two ways is not two codes** (DESIGN §11.394). **Answers change**: `コード = "0xC025006e"`
+  of a log that writes `0xC025006E`, `hr != "0x0"` of one that writes `0x00000000`, were never and always so with nothing
+  said; they are SR303 now, which says `hex(コード) = 0xC025006e`. `hr != 0` says so too.
+- `[books]` **A row of a `subset` is the row of its table** (DESIGN §11.394): `沈黙 where 後 = 印` with `mark 印 = first(失敗)`,
+  `失敗` a subset, was refused. So is a row of a table that only takes some rows of another, or of one of several sources.
+- `[books]` **The place of a line is a moment after `at` too** (DESIGN §11.394): `first(稼働 at "Agent.log:120")`, the run that
+  line was written in, as after `after` and `during`; the question `稼働 at "Agent.log:120"` of a pivot or a pair gives that
+  row, where it showed the line. A text that is no place says how one is written, and which files have it in their name.
+- `[mcp]` `[cli]` **A claim asked and not so says of which rows** (DESIGN §11.394): `all(…)` and `count(…) = 0` of a question
+  give how many, the first and the question that lists them, as a `check` does. It was `false` alone.
+- `[books]` The overview writes the rhythm of a writer in bursts under the pair of its silences, `col 普段 = median(長さ by 発信)`,
+  to tell a stop from it (DESIGN §11.394).
 - `[books]` **A table quoted within a sentence of a page is said** (SR311, DESIGN §11.393): it cut the sentence in two with
   nothing said. A number alone between the braces, `{{ 21 }}`, is a number typed (SR268, SR270); and `おき` after a quote of
   whole days, `1日おき`, which is every other day (SR312).

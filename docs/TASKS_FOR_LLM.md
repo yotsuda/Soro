@@ -109,7 +109,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299) |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `hex(コード) = 0x80070005` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
@@ -310,7 +310,7 @@ table 全体 from designer, agent, auth, 実行
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300 (or the tool's `width`).
 - **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
   table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
-  `find 内容 "result hr={結果:hex}"`, `find 内容 "/Win/Patch/{元版}/{先版}/"`). In a formula, the value,
+  `find 内容 "result hr={結果:hex}"`, a text, whose number is `hex(結果) != 0`). In a formula, the value,
   `{}` and no name: `find(内容, "result hr={:hex}")`; two parts of one text are the line with a name each
   (`find 内容 "/Win/Patch/{元版}/{先版}/"`), not `find(…)` twice with `{_}`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:
@@ -377,21 +377,18 @@ pivot 稼働 from 全体
   `runStart(時刻 gap usual by 発信)`, `runEnd(…)`, the first and the last row of each run (`gap`, `where`
   and `by` as `runs` takes them). "Each start of the service is within a minute of a start of Designer" is
   `check all(稼働, any(designer where runStart(時刻 gap usual) before this.開始 within 1min))`: without
-  `runStart` it holds of any line of Designer, an error a minute after it came up as well, and says
-  less than the sentence (where those lines come closer together than the minute, a finding says
-  so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). A long claim reads
-  better with its inner part a column of the rows it is of, which shows it row by row: `col
-  Designerの起動直後 = any(designer where runStart(時刻 gap usual) before this.開始 within 窓)` under the
-  pivot, and `check 起動はDesignerから all(稼働, Designerの起動直後)` (the finding reads the column as
-  it reads the claim). **Where more than one claim is of the starts, they have a name**, and no
+  `runStart` it holds of any line of Designer, and says less than the sentence (where those lines come closer together than the minute, a finding says
+  so, SR282, and the claim's sign is `✓?`, not ✓, until it is said of the start). The inner part of a
+  long claim may be a column of the pivot, `col 起動直後 = any(designer where …)`, and the claim
+  `all(稼働, 起動直後)`. **Where more than one claim is of the starts, they have a name**, and no
   claim can leave `runStart` out: `mark Designer起動 = 全体 where 元 in ("designer", "tray") and
   runStart(時刻 gap usual by 元)` at the margin (those lines are starred), then `any(Designer起動 before
-  this.開始 within 窓)`, `count(Designer起動)`. Do not take `last(designer before
-  復帰)` for a start: that is its last line before, whatever it is. `runStart` is told over the whole
-  table (its own `where` and `by` apart), whatever else the condition around it says, in any order.
+  this.開始 within 窓)`, `count(Designer起動)`. `last(designer before
+  復帰)` is no start: its last line before, whatever it is. `runStart` is told over the whole
+  table (its own `where` and `by` apart), whatever else the condition around it says.
 - **A writer that says when it starts** (a line of its version, of its process id, each time): those
   lines are its starts, and `runStart`, which cuts where it was quiet for long, counts a pause of one
-  run as a start and a quick restart as none (29 against the 14 lines of a log). A row for each, lasting
+  run as a start and a quick restart as none. A row for each, lasting
   until the next: `pair 起動 from designer` with `start 開始 = 内容 starts "Designer version:"` and `end
   next`. "It is written each time Designer starts" is then `col 無免許 = count(designer where 内容 has "No
   license" during this)` under it and `check … all(起動, 無免許 > 0)`; the start a line is of,
@@ -417,8 +414,7 @@ mark 途絶 = largest(沈黙 where 発信 = "Acme.Service.Host", 長さ)
 
 - `途絶.前` is when it fell silent, `途絶.後` when it came back, and each is its row: a column of the
   last line before the silence is `途絶.前.at`, `途絶.前.内容`; of the line that ended it, `途絶.後.at`,
-  `途絶.後.版`. Nothing is added under the pair for them. Say which end, always (`途絶.at`, `途絶.時刻`
-  are the line before, by names that say neither).
+  `途絶.後.版`. Say which end, always (`途絶.at`, `途絶.時刻` are the line before, and say neither).
 - It is a row of a pair, and stands for the silence: `count(agent where 接続待ち during 途絶)`,
   `count(agent where 内容 has "Heartbeat" during 途絶) = 0` (the two lines at its ends are not in it:
   the silence is between them), `全体 around 途絶.後 within 30s`. `before 途絶` is up to the line
@@ -426,8 +422,11 @@ mark 途絶 = largest(沈黙 where 発信 = "Acme.Service.Host", 長さ)
   it on. What came after it fell silent, the silence itself among it, is by the time: `after 途絶.前`.
 - **The silence a row ends** (how long its writer had been quiet before it): `first(沈黙 where 後 = 失敗)`,
   an end held against a row as that row (empty: its writer wrote just before it); one a row begins,
-  `where 前 = …`; whoever was silent over it, `沈黙 at 失敗`. `largest(沈黙 …)` is the longest of all,
-  of any time: not the one before a row.
+  `where 前 = …`; whoever was silent over it, `沈黙 at 失敗`. Where its writer had written other lines
+  since it woke, the last silence before it: `last(沈黙 where 発信 = 失敗.発信 before 失敗)`.
+  `largest(沈黙 …)` is the longest of all, of any time: not the one before a row.
+- **A writer in bursts** (`overview`: `bursts 12h apart`) is silent between them as a rule: `col 普段 =
+  median(長さ by 発信)` under the pair, and what is no rhythm is `沈黙 where 長さ > 普段 * 2`.
 - **Do not name such a row by a version or a time typed** (`last(agent where 版 = "25.10.19.0")`):
   when the log has grown and another version came, that is another row.
 
@@ -474,7 +473,7 @@ pair ジョブ from 実行
   `first(ジョブ where 発信 = this.発信 at this.時刻)`; the run a silence began in, `first(稼働 at 途絶.前)`; none
   was running: empty, and `count(ジョブ at this.時刻) = 0`. Where two can be going on at once (a pair
   `by` a job's id), `first` is the one of them begun earliest and `last` the one begun latest: say
-  which you mean, by `where` (its own writer, as above) or by which of the two. A time, or a row (by its time). Not a column
+  which you mean, by `where` (its own writer, as above) or by which of the two. A time, a row (by its time), or its place, `稼働 at "Agent.log:120"`. Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
   the row's number.
 - **The rows counted are placed by their time**: a row of a pair by when it began (its `開始`). So

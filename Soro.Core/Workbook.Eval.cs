@@ -1343,6 +1343,19 @@ public sealed partial class Workbook
             (NumberValue { Unit: var p, Percent: false }, NumberValue { Unit: var u }) when Has(u) && p.IsNone => (u, b.Left),
             _ => ((Unit?)null, (Expr?)null),
         };
+        // (A code read in hex is a text, and `hr != 0` said only that a text is no number. Soro-Lab r102.)
+        var (code, codeSaid, than) = (l, r) switch
+        {
+            (TextValue { S: var ls }, NumberValue) => (ls, b.Left, b.Right),
+            (NumberValue, TextValue { S: var rs }) => (rs, b.Right, b.Left),
+            _ => ("", b.Left, b.Right),
+        };
+        if (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && HexOf(code) != null || code.Length > 0 && ctx.Formula.Slice(than).StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            string number = $"hex({ctx.Formula.Slice(codeSaid)})";
+            string asNumber = ReferenceEquals(codeSaid, b.Left) ? $"{number} {b.Op} {ctx.Formula.Slice(than)}" : $"{ctx.Formula.Slice(than)} {b.Op} {number}";
+            return $": a code in hex is the text it is written as, and hex(…) is its number (`{asNumber}`)";
+        }
         if (unit == null || plain == null) return "";
         string written = ctx.Formula.Slice(plain);
         return plain is NumberLit
@@ -1434,6 +1447,15 @@ public sealed partial class Workbook
             {
                 var (cell, written) = b.Right is TextLit ? (b.Left, rs) : (b.Right, ls);
                 return Err("SR303", $"\"{ls}\" and \"{rs}\" are one level written two ways, and as texts never equal: write \"{(written == ls ? rs : ls)}\" as the cells write it, or compare level({ctx.Formula.Slice(cell)}) with \"{lv}\" (a format reads it so: {{{ctx.Formula.Slice(cell)}:level}})");
+            }
+            // (One number written in hex two ways, `hr != "0x0"` of a log that writes 0x00000000: never equal as texts, and
+            // every row was taken without a word. As the levels are. Soro-Lab r102, DESIGN.md §11.394.)
+            if ((l, r) is (TextValue { S: var lh }, TextValue { S: var rh }) && lh != rh && (b.Left is TextLit || b.Right is TextLit)
+                && lh.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && rh.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                && HexOf(lh) is { } lcode && HexOf(rh) == lcode)
+            {
+                var (cell, written) = b.Right is TextLit ? (b.Left, rh) : (b.Right, lh);
+                return Err("SR303", $"\"{lh}\" and \"{rh}\" are one number written in hex two ways, and as texts never equal: compare the number, hex({ctx.Formula.Slice(cell)}) {b.Op} 0x{written.Trim()[2..]}");
             }
             // (A cell that is the text written but for the kind of a space, a no-break space where the book writes a
             // space: never equal, and the two look the same wherever they are shown. Said, as the levels are. §11.166.)
@@ -1648,12 +1670,71 @@ public sealed partial class Workbook
             case (SpanValue x, SpanValue y): return x.S == y.S;
             case (MonthValue x, MonthValue y): return x.Year == y.Year && x.Month == y.Month;
             case (BoolValue x, BoolValue y): return x.B == y.B;
-            case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : null;
+            case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : SameRow(x, y);
             // A row stands for its key: 明細.役割 (a row of 単価表) matches 単価表.役割 (the key itself).
             case (RowValue x, _): return KeyOfRow(x) is var key && key is not RowValue ? Equal(key, b) : null;
             case (_, RowValue): return Equal(b, a);
             default: return null;
         }
+    }
+
+    // Two rows of tables of other names: a row of a subset, or of any table that only takes, orders or adds columns to
+    // the rows of another, is the row of that other (`後 = 最初の失敗` of `mark 最初の失敗 = first(失敗)`, `subset 失敗`:
+    // it was "cannot compare a row of 'logs' with a row of '失敗'", of one line of one log); and a row of a table of
+    // several sources is its source's. A row of a pivot, of a pair or of a join stands for more than one row, and is its own
+    // table's. Null: of tables that have nothing to do with one another. (Found by trying the handbook's own line with
+    // the book of Soro-Lab r102, DESIGN.md §11.394.)
+    bool? SameRow(RowValue x, RowValue y)
+    {
+        var (a, i) = Stands(Of(x), x.Row);
+        var (b, j) = Stands(Of(y), y.Row);
+        if (ReferenceEquals(a, b)) return i == j;
+        return StandFor(Of(x)).Overlaps(StandFor(Of(y))) ? false : null;
+    }
+
+    // Whether each row of a table is a row of the one it is made from, and no more.
+    static bool OnlyTakes(TableData t) => t.Source != null && !t.Decl.IsPivot && t.Groups == null && !t.Decl.IsPair;
+
+    // The sources of a table of several, as the columns that take from them hold them. Null: a table of one, or a `join`.
+    static Column? OfSeveral(TableData t) => t.Columns.FirstOrDefault(c => c.Joined != null) is { } of && of.Joined!.Any(p => p.Table?.PartAlias != null) ? of : null;
+
+    // The row a row stands for, in the last table down it is a row of.
+    (TableData Table, int Row) Stands(TableData t, int row)
+    {
+        while (OnlyTakes(t) && row >= 0 && row < t.RowCount)
+        {
+            Note(t.Rows);
+            if (OfSeveral(t) is { } several)
+            {
+                if (several.Joined!.FirstOrDefault(p => p.Rows[row] >= 0) is not { Table: { } part } its) return (t, row);
+                (t, row) = (part, its.Rows[row]);
+            }
+            else if (t.Columns.Any(c => c.Joined != null)) return (t, row);
+            else (t, row) = (t.Source!, t.SourceRow(row));
+        }
+        return (t, row);
+    }
+
+    // The tables the rows of a table can be rows of, at the bottom.
+    static HashSet<TableData> StandFor(TableData t)
+    {
+        var found = new HashSet<TableData>(ReferenceEqualityComparer.Instance);
+        void Down(TableData of)
+        {
+            while (OnlyTakes(of))
+            {
+                if (OfSeveral(of) is { } several)
+                {
+                    foreach (var part in several.Joined!) if (part.Table != null) Down(part.Table);
+                    return;
+                }
+                if (of.Columns.Any(c => c.Joined != null)) break;
+                of = of.Source!;
+            }
+            found.Add(of);
+        }
+        Down(t);
+        return found;
     }
 
     static Value Moved(Value from, TimeSpan by) =>
@@ -2193,7 +2274,7 @@ public sealed partial class Workbook
         }
         if (Moment(than) is { } at) return [at.Ticks];
         wrong = Err("SR303", $"`{said}` is no time: a moment of `around` is a time as a formula writes it (2026-11-12 14:53:22), a row, the rows of a table (落ち), a column of times of one (終わらない.開始), of the rows a condition keeps ((ジョブ where 終了 is empty).開始)"
-            + (than is TextValue { S: var text } && Regex.IsMatch(text, @":\d+$") ? $"; a place is written as `at` gives it, \"FILE:LINE\"" : ""));
+            + NoPlace(asked, than));
         return null;
     }
 
@@ -2360,7 +2441,7 @@ public sealed partial class Workbook
             }
         }
         else moment = Moment(than);
-        if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(asked)}' is {Kind(than)}"); return null; }
+        if (moment == null) { atOnce = Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{outer.Formula.Slice(asked)}' is {Kind(than)}{NoPlace(t, than)}"); return null; }
         if (c.Args.Count == 1) return (moment.Value, null, null);
         // (`around X before A after B`: from so long before it to so long after it, both ends of it.)
         if (WindowOf(c, outer, out atOnce) is not var (within, back)) return null;
@@ -3880,7 +3961,7 @@ public sealed partial class Workbook
         }
         if (v is DateValue day) return (day.D.ToDateTime(TimeOnly.MinValue), day.D.AddDays(1).ToDateTime(TimeOnly.MinValue));
         if (v is DateTimeValue at) return (at.T, at.T.AddTicks(1));
-        atOnce = Err("SR303", $"`during A to B` takes two rows or times (from when the first began to when the second was over, both of it), but '{outer.Formula.Slice(said)}' is {Kind(v)}");
+        atOnce = Err("SR303", $"`during A to B` takes two rows or times (from when the first began to when the second was over, both of it), but '{outer.Formula.Slice(said)}' is {Kind(v)}{NoPlace(asked, v)}");
         return null;
     }
 
@@ -3969,23 +4050,29 @@ public sealed partial class Workbook
         var on = ctx;
         while (on != null && on.Table == null) on = on.Outer;
         if (on?.Table is not { } t) return Err("SR216", "`at` is said of the rows of a table: first(TABLE at MOMENT), the row of a pair or a pivot that time is in");
-        if (MomentAt(c, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not { } moment) return atOnce!;
+        if (MomentAt(c, t, on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null), out var atOnce) is not { } moment) return atOnce!;
         if (Held(t, on.Row, out atOnce) is not var (began, over)) return atOnce!;
         return BoolValue.Of(began <= moment && moment < over);
     }
 
     // The moment `at MOMENT` says, in ticks. Null: none (`atOnce` false: empty, no row), or what is wrong.
-    long? MomentAt(CallExpr c, Ctx outer, out Value? atOnce)
+    long? MomentAt(CallExpr c, TableData t, Ctx outer, out Value? atOnce)
     {
         atOnce = null;
         outer = outer.Asked();
         var than = Eval(c.Args[0], outer);
         if (than is ErrorValue) { atOnce = than; return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
+        // (`first(稼働 at "Agent.log:120")`: the row written there, as after `after`, `before`, `during` and `around`.)
+        if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
+        {
+            if (RowAtPlace(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
+            than = there;
+        }
         if (than is RowValue row && Of(row) is var of) than = TimeOf(of) is { } theirs ? Read(of, row.Row, theirs) : than;
         if (than is ErrorValue) { atOnce = than; return null; }
         DateTime? moment = Moment(than);
-        if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(稼働 at 途絶.前)`: the row of 稼働 that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}");
+        if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(稼働 at 途絶.前)`: the row of 稼働 that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}{NoPlace(t, than)}");
         return moment?.Ticks;
     }
 
@@ -4138,7 +4225,7 @@ public sealed partial class Workbook
             if (t.Find(startName) == null || t.Find(endName) == null) return Err("SR303", $"'{t.Name}' has not the columns '{startName}' and '{endName}' of the pair '{pair.Name}'");
         }
         else if (TimeOf(t) == null) return Err("SR216", $"'{t.Name}' has no column of times to tell `at` by");
-        MomentAt(said, ctx, out var atOnce);
+        MomentAt(said, t, ctx, out var atOnce);
         none = atOnce is BoolValue;
         return atOnce as ErrorValue;
     }
@@ -4167,7 +4254,7 @@ public sealed partial class Workbook
         Parts(where);
         bool[]? holds = null;
         if (own != null && (holds = RestHolds(where, t, own, ctx)) == null) return null;
-        if (MomentAt(said, ctx, out var atOnce) is not { } moment) return atOnce is BoolValue ? [] : null;
+        if (MomentAt(said, t, ctx, out var atOnce) is not { } moment) return atOnce is BoolValue ? [] : null;
         if (HeldRows(t) is not { } held) return null;
         var found = new List<int>();
         StillLasting(held.Latest, 1, 0, held.Latest.Length / 2, Past(held.Began, moment), moment, found);

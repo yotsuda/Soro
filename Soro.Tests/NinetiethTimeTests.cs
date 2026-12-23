@@ -98,7 +98,7 @@ public class NinetiethTimeTests
         Assert.Contains("2026-10-24 02:31:02", Answer(wb, "first(logs where 内容 = \"done\" and 元 = 失敗.元 after 失敗).時刻"));
         // (Where a row asks, as before: of each row of a kind, a row of the same file.)
         Assert.Equal("true", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"using BITS\" by 元))"));
-        Assert.Equal("false", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"done\" by 元))"));
+        Assert.StartsWith("false\n  (not so of 1 元 of 2 (1 row); ", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"done\" by 元))"));
     }
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();

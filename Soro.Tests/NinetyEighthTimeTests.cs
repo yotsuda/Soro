@@ -43,7 +43,7 @@ public class NinetyEighthTimeTests
         var wb = new Workbook(Read, Folder());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         // Another row of the same file so soon after: the check at :20 has one of another file only.
-        Assert.Equal("false", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s by 元))"));
+        Assert.StartsWith("false\n  (not so of 1 row, ", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s by 元))"));
         Assert.Equal("true", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s))"));
         Assert.Equal("1", Answer(wb, "count(検査 where any(logs where 内容 has \"BITS temporary file\" after this within 1s by 元))"));
         // What none of the kinds holds: a subset of it, counted and shown.
@@ -52,7 +52,7 @@ public class NinetyEighthTimeTests
         Assert.Equal("0:02:10", Answer(wb, "max(DL失敗.時刻) - min(DL失敗.時刻)"));
         // Every row but the first, with the row before it.
         Assert.Equal("true", Answer(wb, "all(版 after first(版), 元版 = prev(先版))"));
-        Assert.Equal("false", Answer(wb, "all(版, 元版 = prev(先版))"));
+        Assert.StartsWith("false\n  (not so of ", Answer(wb, "all(版, 元版 = prev(先版))"));
     }
 
     // r98: `show 時刻, 元版, 先版, at` under a table was told only that it has no column 'at'.
