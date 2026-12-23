@@ -66,7 +66,9 @@ public sealed partial class Server
     {
         Dictionary<int, FileMark>? all = null;
         // (The books in the order of their names: whose a mark is, is said the same way each time.)
-        foreach (var byFile in _fileMarks.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value))
+        // (Its own ToArray first: OrderBy copies what it is given in two steps, and a book whose marks were put in between
+        // them made the rows of the file an error. The CI of 2026-12-24, on Linux.)
+        foreach (var byFile in _fileMarks.ToArray().OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value))
             foreach (var (path, lines) in byFile)
             {
                 if (!string.Equals(path, file, Workbook.PathComparison)) continue;

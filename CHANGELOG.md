@@ -30,6 +30,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   another K come into it, with the form that is of its own, `during this same K` (SR318; of a question and a page too;
   DESIGN §11.415).
 - `[inspect]` Of a folder's files that are binary, that Soro does not read them and a page should say so (DESIGN §11.415).
+- `[editor]` The rows of a CSV file's own grid are no longer refused now and then, while the marks of a book that reads the
+  file are being put in.
 - `[editor]` `level` at the head of a line under a table is colored as `find` and `col` are (DESIGN §11.414).
 - `[books]` **Two counts held equal say which rows are of one and not of the other** (DESIGN §11.413): `count(記録) =
   count(logs where 発信 = "Chk")` that fails names the first such row, the question that lists them and the claim of each row,

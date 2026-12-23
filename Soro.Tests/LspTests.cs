@@ -1814,32 +1814,39 @@ public class LspTests
     {
         // (A review of 0.2.0: a book was written out where the messages are read. Now away from there, and the book
         // read by one at a time: what asks for it meanwhile is answered when the export is done. DESIGN.md §11.183.)
+        // (The export is held where it begins: once it is let go, its answer and the one that waited for it are sent side
+        // by side, and which comes first says nothing. The CI of 2026-12-24.)
         var dir = TestDirs.New();
-        using (var writer = new StreamWriter(Path.Combine(dir, "big.csv")))
-        {
-            writer.Write("id,name,price\n");
-            for (int i = 0; i < 150_000; i++) writer.Write($"{i},name {i},{i % 97}\n");
-        }
+        File.WriteAllText(Path.Combine(dir, "big.csv"), "id,price\n" + string.Concat(Enumerable.Range(0, 1000).Select(i => $"{i},{i % 97}\n")));
         File.WriteAllText(Path.Combine(dir, "small.csv"), "id,price\na,1\n");
         string uri = UriOf(Path.Combine(dir, "big.soro")), other = UriOf(Path.Combine(dir, "small.soro"));
         var (rpc, _) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table big from big.csv\n  col twice = price * 2\n" } });
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = other, languageId = "soro", version = 1, text = "table small from small.csv\n" } });
-        async Task<JsonElement> Rows(string of, string table) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = of, table, from = 0, count = 1 });
-        Assert.Equal(150_000, (await Rows(uri, "big").WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("total").GetInt32());
-        Assert.Equal(1, (await Rows(other, "small").WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("total").GetInt32());
+        async Task<int> Rows(string of, string table) => (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = of, table, from = 0, count = 1 }).WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("total").GetInt32();
+        Assert.Equal(1000, await Rows(uri, "big"));
+        Assert.Equal(1, await Rows(other, "small"));
 
-        var exporting = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/export", new { uri });
-        var same = Rows(uri, "big");
-        var elsewhere = Rows(other, "small");
-        // The other book is answered while the export goes on; the book being written out, when it is done.
-        Assert.Same(elsewhere, await Task.WhenAny(exporting, elsewhere).WaitAsync(TimeSpan.FromSeconds(120)));
-        await same.WaitAsync(TimeSpan.FromSeconds(120));
-        Assert.True(exporting.IsCompleted, "the rows of the book were answered before its export was done");
-        var written = await exporting;
-        Assert.True(File.Exists(written.GetProperty("path").GetString()!), written.GetRawText());
-        Assert.Equal(150_000, (await same).GetProperty("total").GetInt32());
+        using var begun = new ManualResetEventSlim();
+        using var hold = new ManualResetEventSlim();
+        Server.BeforeReadingWhole = () => { begun.Set(); hold.Wait(TimeSpan.FromSeconds(60)); };
+        try
+        {
+            var exporting = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/export", new { uri });
+            Assert.True(begun.Wait(TimeSpan.FromSeconds(30)), "the export did not begin");
+            var same = Rows(uri, "big");
+            // The other book is answered while the export goes on; the book being written out, when it is done.
+            Assert.Equal(1, await Rows(other, "small"));
+            await Task.Delay(100);
+            Assert.False(exporting.IsCompleted, "the export was done before it was let go");
+            Assert.False(same.IsCompleted, "the rows of the book were answered before its export was done");
+            hold.Set();
+            var written = await exporting.WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.True(File.Exists(written.GetProperty("path").GetString()!), written.GetRawText());
+            Assert.Equal(1000, await same);
+        }
+        finally { Server.BeforeReadingWhole = null; hold.Set(); }
         rpc.Dispose();
     }
 
