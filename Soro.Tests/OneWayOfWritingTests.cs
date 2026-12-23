@@ -126,8 +126,8 @@ public class OneWayOfWritingTests
         // (A line of its own under a table, as it was, is no word of a table.)
         var old = Calc("table 近い from app\n  around first(app) within 10s\n");
         Assert.Contains(old.Diagnostics, d => d.Code == "SR110");
-        // (Where no `where` reads it off its end, it is said where it stands.)
-        Assert.Contains("ends the `where` of a table, a pivot or a subset", Refused("x > 1 around first(app) within 10s"));
+        // (And a condition as any other, in a column too: DESIGN.md §11.406.)
+        Assert.Equal("and", Assert.IsType<BinaryExpr>(ExprParser.Parse("x > 1 around first(app) within 10s").Root).Op);
     }
 
     // What starts is `start` wherever it is said: the rows of a pair, the row of a run (`runStart`), and the line a

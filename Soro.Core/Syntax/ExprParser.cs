@@ -124,7 +124,7 @@ public sealed class ExprParser
     {
         try
         {
-            var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _around = true };
+            var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text };
             if (!parser.IsWord("around")) throw parser.Here("write: around MOMENTS within 30s");
             var around = parser.InTime(null);
             if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
@@ -146,34 +146,19 @@ public sealed class ExprParser
 
     public static Formula Parse(string text) => Parse(text, made: false);
 
-    // Whether `around ROW within 30s` may end the formula: a condition of a row read as the conditions of an aggregate are.
-    bool _around;
-
-    /// <summary>
-    /// The condition of a `subset`: a formula of a row, ended as the conditions of an aggregate may be, by `around ROW
-    /// within 30s` too (whether the row is so near that one). DESIGN.md §11.349.
-    /// </summary>
-    public static Formula Condition(string text) => Parse(text, made: false, around: true);
-
-    static Formula Parse(string text, bool made, bool around = false)
+    static Formula Parse(string text, bool made)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing") { Formula = text };
         try
         {
             try
             {
-                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _made = made, _around = around };
+                var parser = new ExprParser(Lexer.Tokenize(text)) { _text = text, _made = made };
                 // `重さ >= "Warn" during 途絶`, `after 再起動 before 起動失敗`: after a condition of a row, or alone, when
                 // its row is: after (before) a row or a time, during a row of a pair, by the time of its table. As
                 // the conditions of an aggregate go on (`count(robot where … after 再起動)`), so a `where` of a table,
                 // a pivot and a question does, at its end. DESIGN.md §11.170.
-                Expr? read = parser.AtInTime(alone: true) ? null : parser.Coalesce();
-                while (parser.AtInTime(alone: read == null)) read = parser.InTime(read);
-                var root = read!;
-                // (`where 重さ = "WARN" around 印 within 10s` of a table, a pivot, a mark of rows: the book reads the `around`
-                // off the end of the `where` before the condition comes here, as it takes several moments (BookParser.Narrow).
-                // Here it is where it cannot stand. It was "unexpected 'around'".)
-                if (parser.IsWord("around") && read != null && !around) throw parser.Here("`around MOMENTS within 30s` ends the `where` of a table, a pivot or a subset (`subset NAME where … around …`) and the conditions of an aggregate (count(TABLE where … around ROW within 30s)); in a question, a clause beside the `where`");
+                var root = parser.Condition();
                 if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
                 return new Formula(root, text) { Groups = parser._groups };
             }
@@ -241,11 +226,11 @@ public sealed class ExprParser
     // aggregate the same word took a name alone. DESIGN.md §11.342.
     string SortedBy(string of)
     {
-        if (Cur.Kind != Tok.Name && !IsSym("(") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to sort by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
+        if (Cur.Kind != Tok.Name && !IsSym("(") && !IsSym("-") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to sort by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
         if (Cur.Kind == Tok.Name && Reserved.Contains(Cur.Text)) throw Here($"expected what to sort by, a column or a formula, but found '{Cur.Text}'");
-        // (A value to put in order by: of numbers, times and texts, not a condition, so `and`, `or` and a comparison end
+        // (A value to put in order by, or a comparison, false before true, as a `sort` line takes one. `and` and `or` end
         // it, as they do the rest of the aggregate.)
-        var e = Deeper(Add);
+        var e = Deeper(Compared);
         if (e is PathExpr { Segs: [NameSeg one] }) return one.Name;
         static bool SaysThis(Expr? x) => x switch
         {
@@ -269,9 +254,13 @@ public sealed class ExprParser
     // Soro-Lab r93, DESIGN.md §11.356.
     string KeyedBy(string of)
     {
-        if (Cur.Kind != Tok.Name && !IsSym("(") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to match by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
+        if (Cur.Kind != Tok.Name && !IsSym("(") && !IsSym("-") && Cur.Kind is not (Tok.Number or Tok.String)) throw Here($"expected what to match by, a column or a formula, but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
         if (Cur.Kind == Tok.Name && Reserved.Contains(Cur.Text)) throw Here($"expected what to match by, a column or a formula, but found '{Cur.Text}'");
+        // (`値 > 3`, a comparison, as a question's `by` takes one: the rows it comes to the same of. After a name, `=` is not
+        // one: it gives a key a name there, which this `by` has none of; said by who reads on.)
+        int from = _pos;
         var e = Deeper(Add);
+        if (!(e is PathExpr { Segs: [NameSeg] } && IsSym("="))) { _pos = from; e = Deeper(Compared); }
         if (e is PathExpr { Segs: [NameSeg one] }) return one.Name;
         static bool SaysThis(Expr? x) => x switch
         {
@@ -299,6 +288,15 @@ public sealed class ExprParser
         : SyntaxException.At(message, Cur.Start, Cur.End);
 
     Expr Coalesce() => Deeper(CoalesceIn);
+
+    // A formula, and `after ROW`, `around ROW within 30s` … said after a condition: in brackets, in `if(…)` and after a `where`
+    // as at the top of a formula. DESIGN.md §11.406.
+    Expr Condition()
+    {
+        var read = Coalesce();
+        while (AtInTime(alone: false)) read = InTime(read);
+        return read;
+    }
 
     Expr CoalesceIn()
     {
@@ -356,6 +354,22 @@ public sealed class ExprParser
     static bool Nothing(Expr e) => e is EmptyLit or TextLit { Value.Length: 0 };
 
     Expr Compare()
+    {
+        // `after 札`, `around 札 within 10s`, where a condition stands: one as any other, beside `and`, `or` and `not`, in
+        // brackets and in `if(…)`. (After another condition they need no `and`: InTime.) They could begin a table's
+        // `where` or follow an `and` there, and within an aggregate, `count(T where after 札)`, were "expected ')'".
+        // Several in a row are one, `not after A before B` being neither. DESIGN.md §11.406.
+        if (AtInTime(alone: true))
+        {
+            var time = Phrase();
+            while (AtInTime(alone: false)) time = Phrase() is var also ? new BinaryExpr("and", time, also, time.Start, also.End) : time;
+            return time;
+        }
+        return Compared();
+    }
+
+    // A comparison, or what may be one side of it: what `by` and `sort` go by, which is no `after …`.
+    Expr Compared()
     {
         var left = Add();
         // `長さ in m`: what is to its left, as so many of another unit of its kind (cm as m, ms as s, a length of time as
@@ -654,7 +668,7 @@ public sealed class ExprParser
             case Tok.Sym when t.Text == "(":
             {
                 _pos++;
-                var inner = Coalesce();
+                var inner = Condition();
                 int end = Cur.End;
                 Expect(")");
                 return Members(inner with { Start = t.Start, End = end, Grouped = true }, t.Start);
@@ -899,10 +913,11 @@ public sealed class ExprParser
                     if (name.Text is "first" or "last") throw new SyntaxException(Cur.Text == "asc"
                         ? $"{name.Text}(… sort {said}) goes by {said} as it is: no `asc`"
                         : $"the row whose {said} is the largest is largest(TABLE where …, {said}), the smallest smallest(TABLE where …, {said}): {name.Text}(… sort {said}) goes by {said} as it is, and is not turned around. (Of a table that is in that order as it stands, a log by its times or a pair by when each row began, the latest row is last(TABLE where …) and the earliest first(TABLE where …): no `sort`)");
-                    if (name.Text != "rank") throw new SyntaxException($"`{Cur.Text}` is said of rank(…): 1 the largest ({name.Text}(… sort {said}) goes by {said} as it is)");
-                    if (IsWord("asc")) throw new SyntaxException($"rank(… sort {said}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)");
+                    if (IsWord("asc")) throw new SyntaxException(name.Text == "rank" ? $"rank(… sort {said}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)" : $"{name.Text}(… sort {said}) goes by {said} as it is: no `asc` (`desc`: the largest first)");
                     turnedAround = Take().Text == "desc";
                 }
+                if (IsSym(",") && name.Text != "percentile")
+                    throw Here($"{name.Text}(… sort …) goes by one column or formula. By several: a table in that order (`table NAME from TABLE`, `sort A, B` under it), and {name.Text}(…) under it, which goes along its rows as they stand");
             }
             // `avg(売上 by 科目 sort 月 last 3)`: of this row and the rows before it in the order, three in all (a moving
             // average); empty where there are fewer before it. DESIGN.md §11.244.
@@ -947,13 +962,13 @@ public sealed class ExprParser
             {
                 int closedAt = Cur.End;
                 Expect(")");
-                return new CallExpr(name.Text, true, args, arg, where, by, sort, name.Start, closedAt) { Last = lastRows };
+                return new CallExpr(name.Text, true, args, arg, where, by, sort, name.Start, closedAt) { Last = lastRows, Desc = turnedAround };
             }
         }
         else if (!IsSym(")"))
         {
-            args.Add(Coalesce());
-            while (IsSym(",")) { _pos++; args.Add(Coalesce()); }
+            args.Add(Condition());
+            while (IsSym(",")) { _pos++; args.Add(Condition()); }
         }
         return Called(name, args, arg, where, by, sort, some, every, turnedAround, aggregate);
     }
@@ -1056,16 +1071,31 @@ public sealed class ExprParser
     // time, not go on from a name (`before > 3`, `before has "x"`, `before.x`, `before(…)`).
     bool AtInTime(bool alone)
     {
-        if (!(IsWord("after") || IsWord("before") || IsWord("during") || IsWord("at") || _around && !alone && IsWord("around"))) return false;
+        if (!(IsWord("after") || IsWord("before") || IsWord("during") || IsWord("at") || IsWord("around"))) return false;
         if (!alone) return true;
         var next = _tokens[Math.Min(_pos + 1, _tokens.Count - 1)];
         return next.Kind is Tok.Number or Tok.String or Tok.Date or Tok.DateTime or Tok.Month
-            || next.Kind == Tok.Name && !Reserved.Contains(next.Text) && next.Text is not ("starts" or "ends" or "in" or "line");
+            || next.Kind == Tok.Name && !Reserved.Contains(next.Text) && next.Text is not ("starts" or "ends" or "in" or "line" or "is" or "gap") && !(next.Text == "last" && !At(2, "("))
+            || next is { Kind: Tok.Sym, Text: "(" } && _pos + 3 < _tokens.Count && _tokens[_pos + 2].Kind == Tok.Name && At(3, "where");
     }
 
-    // `after ROW`, `before ROW within 2min`, `during ROW`, `during ROW to next`, `at MOMENT`, where the parser stands at one: one
-    // more condition of the rows, with `and`, after what was read of them (null: nothing yet).
+    // `after ROW`, `before ROW within 2min`, `during ROW`, `during ROW to next`, `at MOMENT`, `around MOMENTS within 30s`, where
+    // the parser stands at one: one more condition of the rows, with `and`, after what was read of them (null: nothing yet).
     Expr InTime(Expr? where)
+    {
+        string word = Cur.Text;
+        var than = Phrase();
+        where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
+        // (`after 停止 within 1h and 内容 has "Started"`: the conditions go on with `and`, in any order, as with `where`.
+        // The time, and the length after `within`, took the whole of what followed, `1h and 内容 has "Started"`, and
+        // said it was no length. Soro-Lab r52, DESIGN.md §11.275.)
+        while (IsWord("and")) { _pos++; where = Binary("and", where, Not()); }
+        if (IsWord("or")) throw Here($"`or` after `{word} …` could be read two ways: write what is either way in parentheses, before or after it (where (A or B) {word} …)");
+        return where;
+    }
+
+    // One of them, as far as it goes.
+    Expr Phrase()
     {
         var word = Take();
         var of = Moment();
@@ -1147,23 +1177,11 @@ public sealed class ExprParser
             else within = Moment();
         }
         else if (word.Text == "after" && within != null && IsWord("to")) throw new SyntaxException("`after ROW to next` is the whole time from when the row was over until the next of its pair begins: no `within` in it (so long after it, and before the next: `after ROW within 1min and during ROW to next`)");
-        Expr than = about ?? (afterToNext
+        return about ?? (afterToNext
             ? new BinaryExpr("and",
                 new CallExpr("after", false, [of], null, null, [], null, word.Start, of.End),
                 new CallExpr("during", false, [of, within!], null, null, [], null, word.Start, within!.End), word.Start, within.End)
             : new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End));
-        where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
-        // (`after 停止 within 1h and 内容 has "Started"`: the conditions go on with `and`, in any order, as with `where`.
-        // The time, and the length after `within`, took the whole of what followed, `1h and 内容 has "Started"`, and
-        // said it was no length. Soro-Lab r52, DESIGN.md §11.275.)
-        while (IsWord("and"))
-        {
-            _pos++;
-            if (AtInTime(alone: true)) return InTime(where);
-            where = Binary("and", where, Not());
-        }
-        if (IsWord("or")) throw Here($"`or` after `{word.Text} …` could be read two ways: write what is either way in parentheses, before or after it (where (A or B) {word.Text} …)");
-        return where;
     }
 
     // The time `after`, `before`, `during`, `around` and `at` say, and the length after `within`: a value, or what is
@@ -1180,7 +1198,7 @@ public sealed class ExprParser
             var table = Take();
             _pos++;
             Expr kept;
-            try { kept = Coalesce(); Expect(")"); }
+            try { kept = Condition(); Expect(")"); }
             catch (SyntaxException e) { throw new SyntaxException($"the condition of the rows of '{table.Text}' whose times are the moments cannot be read: {e.Message}", e.Inner) { From = e.From, To = e.To }; }
             if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows whose times are the moments: ({table.Text} where …).COLUMN");
             _pos++;
@@ -1211,7 +1229,7 @@ public sealed class ExprParser
         }
         if (name.Text == "rank") return new CallExpr("rank", true, args, null, where, by, sort, name.Start, end) { Desc = turnedAround };
         string called = name.Text switch { "largest" => "last", "smallest" => "first", var said => said };
-        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end) { Extreme = called != name.Text };
+        return new CallExpr(called, aggregate, args, arg, where, by, sort, name.Start, end) { Extreme = called != name.Text, Desc = turnedAround };
     }
 
     // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a
@@ -1243,7 +1261,7 @@ public sealed class ExprParser
         var gap = usual ? null : Coalesce();
         // (`where`: only those rows, as `prev(x where …)` takes them; a pivot's `where` is put here for the runs of its rows.)
         Expr? where = null;
-        if (IsWord("where")) { _pos++; where = Coalesce(); }
+        if (IsWord("where")) { _pos++; where = Condition(); }
         var by = new List<string>();
         if (IsWord("by"))
         {
@@ -1294,7 +1312,7 @@ public sealed class ExprParser
         Expr filled = new BinaryExpr("!=", of, new EmptyLit(of.End, of.End), of.Start, of.End) { Grouped = true };
         Expr where = filled;
         Expr? among = null;
-        if (IsWord("where")) { _pos++; var said = Coalesce(); among = said with { Grouped = true }; where = new BinaryExpr("and", among, filled, said.Start, said.End) { Grouped = true }; }
+        if (IsWord("where")) { _pos++; var said = Condition(); among = said with { Grouped = true }; where = new BinaryExpr("and", among, filled, said.Start, said.End) { Grouped = true }; }
         var by = new List<string>();
         if (IsWord("by"))
         {

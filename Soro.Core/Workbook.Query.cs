@@ -25,7 +25,7 @@ public sealed partial class Workbook
     static (string Table, string? Show, string? Where, string Moments, string Window)? AroundParts(string text)
     {
         text = text.Trim();
-        if (TopLevel(text, " around ") is not (>= 0 and var at) || RowParts(text[..at]) is not var (table, show, where)) return null;
+        if (TopLevel(text, " around ") is not (>= 0 and var at) || BookParser.BeforeAround(text[..at], text[at..]) is not { } before || RowParts(before) is not var (table, show, where)) return null;
         if (AroundSaid.Match(text[(at + 8)..]) is not { Success: true } m)
             // (No length of time after the moments: said with how it is written, not as a word that cannot be read.)
             return (table, show, where, text[(at + 8)..].Trim(), "");
@@ -3328,11 +3328,10 @@ public sealed partial class Workbook
         if (by < 0) return null;
         (string, string)? around = null;
         string? unread = null;
-        if (TopLevel(text, " around ") is >= 0 and var at)
+        if (TopLevel(text, " around ") is >= 0 and var at && BookParser.BeforeAround(text[..at], text[at..]) is { } head0)
         {
             string said = at > by ? text[(at + 8)..] : text[(at + 8)..by];
             // (A `where` after the window, before the keys: of the rows, as one before `around`. DESIGN.md §11.360.)
-            string head0 = text[..at];
             if (at < by && TopLevel(" " + said, " where ") is >= 0 and var past)
             {
                 string more = (" " + said)[(past + 7)..].Trim();
@@ -3386,7 +3385,7 @@ public sealed partial class Workbook
         // not guessed. DESIGN.md §11.113.)
         // (But one that adds up rows, or names what is shown of a group, is SQL's HAVING written from habit: read as a
         // condition of the rows, `count() > 1` holds of every row, and the answer is of all of them without a word.)
-        else if (after is { Length: > 0 } && OfGroups(after, shown) is { } how)
+        else if (after is { Length: > 0 } && OfGroups(after, shown, table) is { } how)
             wrong = $"`{after}` {how} is of the groups, and a `where` is of the rows: of the groups it is `having`, {table} show {(shown.Count > 0 ? string.Join(", ", shown) : "n = count()")} by {tail} having {(shown.Count > 0 ? after : "n > 1")}";
         else if (after is { Length: 0 } || having != null && TopLevel(" " + having + " ", " where ") >= 0)
             wrong = $"a `where` is of the rows, and stands before `having`, which is of the groups: {table} show n = count() where … by … having n > 10";
@@ -3402,7 +3401,7 @@ public sealed partial class Workbook
 
     // Why a condition written after `by` is of the groups, not of the rows: it adds up rows without naming a table
     // (`count() > 1`), or names what is shown of a group (`n > 2`, of `show n = count()`). Null: of the rows.
-    static string? OfGroups(string condition, List<string> shown)
+    static string? OfGroups(string condition, List<string> shown, string table)
     {
         Formula said;
         try { said = ExprParser.Parse(condition); }
@@ -3410,18 +3409,46 @@ public sealed partial class Workbook
         // (Not what is said of each row by the rows beside it or of its own group: `runStart(時刻 gap usual by 元)`,
         // `changed(版)`, `prev(…)`, `count(where … by ID) > 1`. "The kinds of line each came up at", `… by 元, 型 where
         // runStart(…)`, was refused as a `having`. DESIGN.md §11.294.)
-        static bool AddsUp(Expr e) => e switch
-        {
-            CallExpr { IsAggregate: true } c => !c.IsWindow && !c.OfARun && c.By.Count == 0,
-            CallExpr c => c.Args.Any(AddsUp),
-            UnaryExpr u => AddsUp(u.Operand),
-            MemberExpr m => AddsUp(m.Of),
-            BinaryExpr b => AddsUp(b.Left) || AddsUp(b.Right),
-            _ => false,
-        };
-        if (AddsUp(said.Root)) return "adds up rows, so it";
+        // (Nor what holds each row against what rows add up to, `値 > avg(値)`, `during first(稼働)`: a pivot's `where` reads
+        // those, and a question's before its `by`; after it they were refused. DESIGN.md §11.406.)
+        if (AddsUp(said.Root, name => name == table) && !ReadsRow(said.Root, _ => true)) return "adds up rows, so it";
         var names = shown.Select(s => Regex.Match(s, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet();
         return Names(said.Root).FirstOrDefault(names.Contains) is { } name ? $"names '{name}', which is shown of each group, so it" : null;
+    }
+
+    // Whether a formula adds up rows without naming whose: of a group, that group's. `named`: whether a name is a table's.
+    static bool AddsUp(Expr e, Func<string, bool> named) => e switch
+    {
+        CallExpr { IsAggregate: true } c => !c.IsWindow && !c.OfARun && c.By.Count == 0 && !(c.Arg is PathExpr { Segs: [NameSeg of, ..] } && named(of.Name)),
+        CallExpr c => c.Args.Any(a => AddsUp(a, named)),
+        UnaryExpr u => AddsUp(u.Operand, named),
+        MemberExpr m => AddsUp(m.Of, named),
+        BinaryExpr b => AddsUp(b.Left, named) || AddsUp(b.Right, named),
+        _ => false,
+    };
+
+    // Whether a condition reads something of the row it is asked of: a column outside what it adds up, its time (`after …`),
+    // where it is written, or the rows beside it or alike it (`prev(…)`, `… by 元`). `column`: whether a name is a column.
+    static bool ReadsRow(Expr e, Func<string, bool> column) => e switch
+    {
+        CallExpr { IsAggregate: true } c => c.IsWindow || c.OfARun || c.By.Count > 0 || ReadsAsking(c),
+        CallExpr c => InTimeWord(c) || PlaceFunctions.Contains(c.Name) || c.Args.Any(a => ReadsRow(a, column)),
+        UnaryExpr u => ReadsRow(u.Operand, column),
+        MemberExpr m => ReadsRow(m.Of, column),
+        BinaryExpr b => ReadsRow(b.Left, column) || ReadsRow(b.Right, column),
+        PathExpr p => p.Segs is [NameSeg first, ..] && column(first.Name) || p.Segs.OfType<IndexSeg>().Any(i => i.Keys.Any(k => ReadsRow(k, column))),
+        _ => false,
+    };
+
+    // A condition of the rows a pivot or a question groups that reads nothing of a row and adds up rows (`where count() > 3`):
+    // it is the same of every row, and all of them were grouped, or none, without a word. What is wrong; null, nothing.
+    string? OfNoRow(TableData source, string condition)
+    {
+        Expr said;
+        try { said = ExprParser.Parse(condition).Root; }
+        catch (SyntaxException) { return null; }
+        return AddsUp(said, name => source.Find(name) == null && _tables.ContainsKey(name)) && !ReadsRow(said, name => name is "at" or "this" || name == source.Name || source.Find(name) != null)
+            ? $"`where {condition.Trim()}` adds up all the rows of '{source.Name}' and reads none of them, so it is the same for every row" : null;
     }
 
     // Whether a question that groups says a `where` after its `by` (and before a `having`).
@@ -3461,14 +3488,8 @@ public sealed partial class Workbook
         if (Regex.IsMatch(item, @"^\s*""[^""]*""\s*=(?!=)")) { wrong = $"`{item.Trim()}`: a heading in quotes is for rows listed, `TABLE show \"…\" = FORMULA`; of groups, write a name, `件数 = count()`"; return null; }
         var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
         string formula = named.Success ? named.Groups[2].Value : item;
-        // (`by 実行.jobId`: jobId, the name a book gives it too, `rows jobId = 実行.jobId`. DESIGN.md §11.108.)
-        // (Runs without a name are `run`: `runs_時刻_gap_usual` headed the answer. Soro-Lab r56.)
-        string name = named.Success ? named.Groups[1].Value
-            : Regex.Match(item.Trim(), @"^(?:[\p{L}_][\p{L}\p{Nd}_]*\.)+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } path ? path.Groups[1].Value
-            : Regex.IsMatch(item, @"^\s*runs\s*\(") ? "run"
-            : Regex.Replace(Regex.Replace(item, @"[^\p{L}\p{Nd}_]+", "_"), "^_+|_+$", "") is { Length: > 0 } made ? made : "value";
-        if (char.IsDigit(name[0])) name = "v" + name;
-        while (!taken.Add(name)) name += "_";
+        string name = BookParser.NameOf(named.Success ? named.Groups[1].Value : item, taken);
+        taken.Add(name);
         try { return (name, ExprParser.Parse(formula)); }
         catch (SyntaxException e) { wrong = $"cannot read `{item}`: {e.Message}"; return null; }
     }
@@ -3615,6 +3636,7 @@ public sealed partial class Workbook
         // changes none it reads; where it could have been meant to, the key says which or is refused. The runs of Svc's rows
         // were once made so of `where 発信 = "Svc"` (§11.113), and the line before each in its file was meant of the same
         // writing (Soro-Lab r90, r96). DESIGN.md §11.359.)
+        if (condition.Length > 0 && OfNoRow(table, condition) is { } same) return No($"cannot group so: {same}: of the groups it is `having`, {table.Name} show {string.Join(", ", asked)} by {string.Join(", ", keys)} having {(asked[0].Contains('=') ? condition : "n > 1")}");
         foreach (var k in keyed)
             if (condition.Length > 0 && Unsaid(k.Formula, table.Name, condition, n => FindTable(n) != null) is { } unsaid)
                 return No($"cannot group so: {unsaid}");

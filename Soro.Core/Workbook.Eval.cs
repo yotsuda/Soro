@@ -177,7 +177,20 @@ public sealed partial class Workbook
     Value Formed(TableData t, int row, Column c, Formula formula)
     {
         var on = RowCtx(t, row, formula, null, c);
-        return WrongName(formula.Root, on) ?? ApplyType(Eval(formula.Root, on), c);
+        if (WrongName(formula.Root, on) is { } wrong) return wrong;
+        var v = Eval(formula.Root, on);
+        // (A subset is the rows its `where` keeps, as any `where` does: a row of which an empty cell leaves it untold is none
+        // of them. It was a mistake on that row, where the same condition under a table or in an aggregate left the row
+        // out; `not NAME` is every other row. DESIGN.md §11.406.)
+        return ApplyType(c.Decl?.Subset == true ? Chooses(v) : v, c);
+    }
+
+    /// <summary>Whether a subset leaves out some row as an empty cell leaves its condition untold: Excel, which compares a "" with a number, would keep it.</summary>
+    public bool LeavesUntold(TableData t, Column c)
+    {
+        if (c.Decl is not { Subset: true, Formula: { } formula }) return false;
+        for (int r = 0; r < t.RowCount; r++) if (Unsaid(Eval(formula.Root, RowCtx(t, r, formula, null, c)))) return true;
+        return false;
     }
 
     // `rows 日 = 時刻.date every day` with `across 元`: every day from the first to the last is a row, a day nothing
@@ -5762,7 +5775,7 @@ public sealed partial class Workbook
                     if (w is not BoolValue holds) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(c.Where)}' is {Kind(w)}");
                     if (!holds.B) continue;
                 }
-                var v = Read(t, r, by);
+                var v = InOrder(Read(t, r, by));
                 if (v is EmptyValue) continue;
                 if (v is ErrorValue) return v;
                 if (least != null && Order(v, least) is not { } o) return Err("SR303", $"cannot sort by '{SortSaid(c.Sort)}': its cells must all be numbers, dates, months, lengths of time or text");
@@ -5969,7 +5982,7 @@ public sealed partial class Workbook
     }
 
     // Of a pivot by two columns or more that has combinations no row of its source stands behind: the others, the rows
-    // it is listed with, in the pivot's own order (`sort` and `top` say how it is listed, not what it holds). Null of
+    // it is listed with, in the pivot's own order (its `sort` is the order it is made in; `top` says how much of it is listed). Null of
     // any other table: every row.
     public IReadOnlyList<int>? SolidRows(TableData t) => Solid(t);
 
@@ -5985,6 +5998,43 @@ public sealed partial class Workbook
         }).Item1;
     }
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<PivotGroups, Tuple<IReadOnlyList<int>?>> _solid = new();
+
+    // The rows of a pivot in the order they stand in (`sort` under it), where that is not the order of its keys, or some
+    // of its combinations have no row behind them (those last, from the place `Solid` on): what a window goes along, and
+    // what a table or a pivot made from it takes them in. `sort` was only how the pivot is shown: `cumsum(n)` beside `sort
+    // n desc` added up in the order of the keys, `prev(…)` was of another row than the one above, and `table X from P`
+    // was back in the order of the keys, where of a table with a `sort` all three go by it. DESIGN.md §11.406.
+    sealed record PivotOrder(int[] Place, int Solid);
+
+    internal static bool Sorts(TableData t) => t.Decl.IsPivot && SortOf(t).Count > 0;
+
+    PivotOrder? Standing(TableData t)
+    {
+        var solid = Solid(t);
+        if (!Sorts(t) && solid == null) return null;
+        Calc? known;
+        lock (_standing) _standing.TryGetValue(t, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var rows = solid == null ? Enumerable.Range(0, t.RowCount).ToList() : [.. solid];
+                var keys = new List<(Column, bool)>();
+                foreach (var (name, descending) in SortOf(t)) if (t.Find(name) is { } c) keys.Add((c, descending));
+                var place = new int[t.RowCount];
+                Array.Fill(place, rows.Count);
+                var order = Sorted(t, rows, keys);
+                for (int i = 0; i < order.Length; i++) place[order[i]] = i;
+                return new PivotOrder(place, order.Length);
+            });
+            lock (_standing) _standing[t] = known;
+        }
+        else Recall(known);
+        return (PivotOrder)known.Made!;
+    }
+
+    readonly Dictionary<TableData, Calc> _standing = new(ReferenceEqualityComparer.Instance);
 
     // Of `by K` with a condition the ways over the whole table tell (`any(logs where 発信 = "X" before this within 1s by
     // 元)`): the rows they find, those of them whose K is this row's. `by` kept the rows of the group first, and none of
@@ -6514,9 +6564,11 @@ public sealed partial class Workbook
                     for (int b = 0; b < here.Length; b++)
                         if (MatchedOn(call.By[b], here[b], source, b == 0, ref rows) is { } unmatched) return unmatched;
                 var keys = new List<Value>(rows.Count);
+                bool someHollow = Solid(source) != null;   // a combination of a pivot no row stands behind has no place
                 for (int i = 0; i < rows.Count; i++)
                 {
                     int r = rows[i];
+                    if (someHollow && source.Groups!.Rows(r).Count == 0) continue;
                     if (call.Where != null)
                     {
                         var w = Chooses(Eval(call.Where, ctx.Inner(source, r)));
@@ -6524,7 +6576,7 @@ public sealed partial class Workbook
                         if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
                         if (!b.B) continue;
                     }
-                    var key = Read(source, r, col);
+                    var key = InOrder(Read(source, r, col));
                     if (key is ErrorValue) return key;
                     if (key is EmptyValue) continue;
                     // (Values that cannot all be put in one order: said, not sorted with a comparison that cannot say.)
@@ -6539,7 +6591,7 @@ public sealed partial class Workbook
         }
         else Recall(known);
         if (known.Made is not RankRows made) return (Value)known.Made!;
-        var mine = Read(source, ctx.Row, col);
+        var mine = InOrder(Read(source, ctx.Row, col));
         if (mine is ErrorValue or EmptyValue) return mine;
         var all = made.Keys;
         if (all.Length > 0 && Order(all[0], mine) == null) return Unranked(call, all[0], mine);
@@ -6556,6 +6608,26 @@ public sealed partial class Workbook
 
     ErrorValue Unranked(CallExpr call, Value a, Value b) =>
         Err("SR303", $"cannot rank by '{SortSaid(call.Sort)}': its values must be of one kind to be put in order (numbers of one unit, dates and times, months, lengths of time or texts), and it holds {Kind(a)} and {Kind(b)}");
+
+    // A value as what it is put in order by, where a window, `first`, `last` and `rank` go by one: false before true, and a
+    // row by its key, as a `sort` line has them (one whose key is of several columns, by its place in its table). As they
+    // are, neither can be held against another with `<` (Order). DESIGN.md §11.406.
+    Value InOrder(Value v) => v switch
+    {
+        BoolValue b => new NumberValue(b.B ? 1 : 0, Unit.None),
+        RowValue r => KeyOfRow(r) is var key && key is RowValue itself ? new NumberValue(itself.Row, Unit.None) : InOrder(key),
+        _ => v,
+    };
+
+    // Which of two such values a window comes to first (`desc`: the largest first); one that is empty after them all, whichever
+    // way, as a `sort` line has it. Null: they cannot be put in order.
+    static int? Placed(Value a, Value b, bool desc) => (a, b) switch
+    {
+        (EmptyValue, EmptyValue) => 0,
+        (EmptyValue, _) => 1,
+        (_, EmptyValue) => -1,
+        _ => Order(a, b) is int o ? desc ? -o : o : null,
+    };
 
     // What a whole column comes to, worked out once for whatever row asks.
     // (What failed is said on every row that asks, as it is where it is worked out on each row: of what was read from
@@ -6590,7 +6662,7 @@ public sealed partial class Workbook
     // `where` of each: a pair by a column failing on one row in ten took 15 seconds of 64,000 rows. `Keys`: of a window
     // in the order of a column, its value at each place, to hold those rows against.)
     sealed record WindowRows(int[] Order, Dictionary<int, int>? Places, int[] Counting, int[]? Unknown = null, ErrorValue[]? Why = null,
-        UntoldRows? Across = null, Value[]? Keys = null)
+        UntoldRows? Across = null, Value[]? Keys = null, bool Desc = false)
     {
         public int At(int row) => Places == null ? (row < Order.Length ? row : -1) : Places.TryGetValue(row, out var at) ? at : -1;
 
@@ -6615,7 +6687,7 @@ public sealed partial class Workbook
         // Where the k-th of them stands against the row at a place: by the column of the order, then the row.
         int Against(UntoldRows across, int k, int place)
         {
-            int o = Keys != null && across.Keys != null ? Workbook.Order(across.Keys[k], Keys[place]) ?? 0 : 0;
+            int o = Keys != null && across.Keys != null ? Placed(across.Keys[k], Keys[place], Desc) ?? 0 : 0;
             return o != 0 ? o : across.Rows[k].CompareTo(Order[place]);
         }
     }
@@ -6636,8 +6708,10 @@ public sealed partial class Workbook
                 var col = call.Sort == null ? null : source.Find(call.Sort);
                 if (call.Sort != null && col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
                 var kept = new List<(int Row, Value? Key, ErrorValue Why)>();
+                bool someHollow = Solid(source) != null;
                 foreach (int r in groups.Untold)
                 {
+                    if (someHollow && source.Groups!.Rows(r).Count == 0) continue;
                     var why = groups.Why[r];
                     if (call.Where != null)
                     {
@@ -6646,13 +6720,13 @@ public sealed partial class Workbook
                         else if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
                         else if (!b.B) continue;
                     }
-                    kept.Add((r, col == null ? null : Read(source, r, col), why));
+                    kept.Add((r, col == null ? null : InOrder(Read(source, r, col)), why));
                 }
                 if (col != null)
                 {
-                    bool bad = kept.Any(k => Order(k.Key!, kept[0].Key!) == null);
+                    bool bad = kept.FirstOrDefault(k => k.Key is not EmptyValue).Key is { } first && kept.Any(k => Placed(k.Key!, first, false) == null);
                     if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
-                    kept.Sort((p, q) => Order(p.Key!, q.Key!) is int o && o != 0 ? o : p.Row.CompareTo(q.Row));
+                    kept.Sort((p, q) => Placed(p.Key!, q.Key!, call.Desc) is int o && o != 0 ? o : p.Row.CompareTo(q.Row));
                 }
                 return new UntoldRows([.. kept.Select(k => k.Row)], col == null ? null : [.. kept.Select(k => k.Key!)], [.. kept.Select(k => k.Why)]);
             });
@@ -6756,21 +6830,28 @@ public sealed partial class Workbook
     object WindowOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Dictionary<int, ErrorValue>? untold, UntoldRows? across = null)
     {
         int[] order = rows is AllRows ? [.. Enumerable.Range(0, rows.Count)] : [.. rows];
+        // (Of a pivot, in the order its `sort` says; a combination no row stands behind is none of its rows.)
+        var standing = Standing(source);
+        if (standing != null)
+        {
+            Array.Sort([.. order.Select(r => standing.Place[r])], order);
+            order = [.. order.TakeWhile(r => standing.Place[r] < standing.Solid)];
+        }
         if (call.Sort != null)
         {
             var col = source.Find(call.Sort);
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
             bool bad = false;
-            var keys = order.ToDictionary(r => r, r => Read(source, r, col));
+            var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
             order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
             {
-                var o = Order(keys[p.r], keys[q.r]);
+                var o = Placed(keys[p.r], keys[q.r], call.Desc);
                 if (o == null) bad = true;
                 return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
             })).Select(x => x.r)];
-            if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
+            if (bad) return keys.Values.FirstOrDefault(k => k is ErrorValue) ?? Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text");
         }
-        bool plain = call.Sort == null && rows is AllRows;
+        bool plain = call.Sort == null && rows is AllRows && standing == null;
         var places = plain ? null : new Dictionary<int, int>(order.Length);
         if (places != null) for (int i = 0; i < order.Length; i++) places[order[i]] = i;
         var counting = new List<int>(call.Where == null ? order.Length : 16);
@@ -6788,8 +6869,8 @@ public sealed partial class Workbook
             if (b.B) { if (notMine != null) Unknown(i, notMine); else counting.Add(i); }
         }
         // (Of a window in the order of a column, with rows of no group beside it: each place's value, to hold them against.)
-        Value[]? keyed = across is { Keys: not null, Rows.Length: > 0 } ? [.. order.Select(r => Read(source, r, source.Find(call.Sort!)!))] : null;
-        return new WindowRows(order, places, [.. counting], unknown?.ToArray(), why?.ToArray(), across, keyed);
+        Value[]? keyed = across is { Keys: not null, Rows.Length: > 0 } ? [.. order.Select(r => InOrder(Read(source, r, source.Find(call.Sort!)!)))] : null;
+        return new WindowRows(order, places, [.. counting], unknown?.ToArray(), why?.ToArray(), across, keyed, call.Desc);
     }
 
     // The sums of cumsum, place by place in the order of its window, for a call and a group: each the one before and the
@@ -7097,8 +7178,10 @@ public sealed partial class Workbook
             var col = source.Find(call.Sort);
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
             bool bad = false;
-            var keys = order.ToDictionary(r => r, r => Read(source, r, col));
-            order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
+            var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
+            // (A row with nothing there has no place in the order, as of `first(TABLE … sort …)` and `largest`.)
+            if (keys.Values.FirstOrDefault(k => k is ErrorValue) is { } failed) return failed;
+            order = [.. order.Where(r => keys[r] is not EmptyValue).Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
             {
                 var o = Order(keys[p.r], keys[q.r]);
                 if (o == null) bad = true;

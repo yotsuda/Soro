@@ -21,7 +21,16 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
-- `[books]` **A `?` a line writes after `}`, `]` or `)` is `\?` in a format** (DESIGN §11.405): `find 内容 "Client/{版}\?"`.
+- `[books]` **The same words mean the same wherever they stand** (DESIGN §11.406): every condition, key and order was
+  written in every place that takes one, and what differed made alike.
+  - A pivot's `sort` is the order its rows stand in: `cumsum`, `prev`, `next`, `last N` and a table made from it go
+    along it (they went by the key). A `sort` by a column that itself goes along the rows is refused (SR234).
+  - `after`, `before`, `during`, `at` and `around` are conditions as any: `not after 落ち`, `after A or before B`,
+    `if(around 落ち within 3s, …)`. `A or B and around …` is `A or (B and around …)` under a table as in an aggregate.
+  - A row whose condition an empty cell leaves untold is in no `subset`, as no `where` keeps it (it was SR301).
+  - Any window takes `sort … desc`, and puts an empty key last (it was SR303); `by` and `sort` take a comparison and `-x`.
+  - `rows 時刻.date` without a name is a column `date` that is shown; `across` takes a formula so too.
+  - `where count() > 3` of a pivot, which reads nothing of a row and kept them all, is refused (SR216). `}`, `]` or `)` is `\?` in a format** (DESIGN §11.405): `find 内容 "Client/{版}\?"`.
   There a `?` says that a tag may be missing, `[{x}]?`, in `format`, `start`, `end`, `find` and `filename` alike, and one
   that says so of nothing is refused with what to write. At the end of a `find` alone it was the letter.
 - `[books]` **`sort r.時刻` under a pivot, of a column that holds a row, puts its rows in that order** (DESIGN §11.405): it was

@@ -168,6 +168,9 @@ public sealed class ColDecl(string name, Statement at)
     /// says `開始` among the source's rows does not come upon it. Null: any other column. DESIGN.md §11.255.
     /// </summary>
     public string? As { get; init; }
+
+    /// <summary>Of a key a pivot calculates in its source: its formula as it is written there, where its windows are made to run within the other keys.</summary>
+    public string? KeySaid { get; init; }
     /// <summary>With <see cref="As"/>: the pair or the pivot the column is calculated for.</summary>
     public string? For { get; init; }
     /// <summary>Of the column of a pair that holds the time of the row that ends: empty, it is of no row (what is taken from it is empty, and no mistake).</summary>

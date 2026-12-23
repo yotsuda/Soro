@@ -394,24 +394,23 @@ table 全体 from app, db.csv as db
 
 | line | under | meaning |
 |---|---|---|
-| `where CONDITION` | `table B from A`, a table that reads a file, a pivot | only the rows the condition holds for |
-| `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows (a pivot: the order its rows are listed in, shown flat); a column or a formula (`sort count() desc`) |
+| `where CONDITION` | `table B from A`, a table that reads a file, a pivot | only the rows the condition holds for. A time is a condition: `種 = "失敗" and after 落ち`, `not after 落ち`, `after A or before B` |
+| `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows, an empty one last (of a pivot too: `cumsum`, `prev`, a table made from it go along it); a column or a formula (`sort count() desc`) |
 | `top N` | the same | only the first N rows, after `sort` |
-| `where … around MOMENTS within 30s` | the same, a pivot | at the end of the `where` (or alone, `where around …`): of the rows it keeps, those about the moments, as a question asks them. The moments: a row, a time, a column of times (`終わらない.開始`), the rows of a mark by its name (`around 落ち within 2s`), several with commas; `before 10s after 3min`, or one of them alone |
+| `where … around MOMENTS within 30s` | the same, a pivot | those of the rows that are about the moments (alone too, `where around …`). The moments: a row, a time, a column of times (`終わらない.開始`), the rows of a mark by its name (`around 落ち within 2s`), several with commas; `before 10s after 3min`, or one of the two |
 | `join T on A` | `table NAME from TABLE` | each row beside the rows of T that go with it |
 
 **`where`**:
-- Said of A's columns and of the columns B itself calculates for each row (`col 金額 = 数量 * 単価`,
-  `where 金額 > 1万円`), a row at a time. It must come to true or false:
-  `(amount ?? 0円) > 100円 and kind = "tool"`.
-- Several `where` lines: each keeps fewer, as `and` between them (the rows to take on one, those to
-  leave out on the next).
+- Of A's columns and those B calculates for each row (`col 金額 = 数量 * 単価`,
+  `where 金額 > 1万円`): true or false of a row.
+- A row whose condition an empty cell leaves untold is not kept, nor in a `subset` (`not NAME`: all others).
+- Several `where` lines: `and` between them.
 - Not of a column calculated over the rows (`cumsum`, `sum`…): which rows those are is what `where`
   says (SR234). Make a table from B for that.
-- A total over another table, named, is a value of each row as any: `where message has "開始" and
-  count(exec.jobId where message has "終了" by jobId) = 0`.
-- Under a table that reads a file: of the file. Its columns are calculated over every row of the
-  file, in its order, before; so `where` and `sort` there may use any of them, `next` and `cumsum` too.
+- A total over another table, named, is a value of each row:
+  `where message has "開始" and count(exec.jobId where message has "終了" by jobId) = 0`.
+- Under a table that reads a file, its columns are calculated over every row of the file before:
+  `where` and `sort` may use any of them, `next` and `cumsum` too.
 
 **`sort`**: as `where`, by A's columns and B's, or a formula of them (not one over the rows).
 
@@ -760,7 +759,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   row before (empty on the first), `next(x)` the row after (empty on the last). `next(時刻) - 時刻`,
   `売上 / prev(売上) - 1`, is empty where there is no such row: no mistake, and not 0 (do not write `?? 時刻`:
   it adds a silence of 0 s). A sum says where it begins: `col 残高 = (prev(残高) ?? 0円) + 金額`.
-  `sort` and `by` take a column or a formula of the row (`sort 時刻.date`), not `this`.
+  `sort` and `by` take a column or a formula of the row (`sort 時刻.date desc`, one alone, an empty one last), not `this`.
   With `where`, the rows that count, the row asking need not be one: `next(時刻 where 種別 = "RES" by
   スレッド)` is the time of the first answer after this line on its thread; `prev(x where …)` the last before; `cumsum(1 where …)` how
   many up to here. The clauses go `where`, `by`, `sort`, `last`; what else an aggregate takes comes last, after a
@@ -796,8 +795,8 @@ pivot 損益 from 取引
   reports, answers and the preview), and they are its rows wherever it is read by them (`count(PIVOT)`,
   `all(PIVOT, …)`, `min(PIVOT.n)`, a table or a pivot made from it); to see one with no rows as 0, spread a
   column with `across` (by its key it is still asked: `PIVOT["a", "x"].n` is 0). It is the key.
-  `rows 日 = 時刻.date` (and `across 時 = text(時刻, "HH")`), as a question's `by` says it: a column of the source,
-  calculated there, that the pivot groups by (the source's grid shows it too). `rows 日 = 時刻.date every day`
+  `rows 日 = 時刻.date` (and `across 時 = text(時刻, "HH")`), as a question's `by`: calculated
+  in the source (its grid shows it too); without a name it goes by what it is of (`rows 時刻.date`: `date`). `rows 日 = 時刻.date every day`
   (or `rows 週 = 時刻.week every week`, `rows 月 = 時刻.yearMonth every month`, and slots of a length: `rows 区間 = floor(時刻, 5min) every 5min`, `rows 幅 = floor(所要, 100ms) every 100ms`): every day from the first to the last, a day no row has a row of 0; with `across`,
   each column so from its own first day to its last, and empty outside them (a log that keeps fewer days
   than the others is not at 0 where nothing is left of it). (Of a `col`, a 0 says

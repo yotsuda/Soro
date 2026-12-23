@@ -639,12 +639,12 @@ public class IncrementalBookTests
         desk.Tree = desk.Tree.WithChange(answered + 1, at, answered + 1, at + 5, $"{answered}");
         Equivalence.Same(desk.Fresh(KeyedBook), desk.Calculate(KeyedBook), "and its value back");
 
-        // A key that is empty: over the whole table, and what is wrong said as it always was; and back.
+        // A key that is empty: over the whole table, after all the others (as `sort` lists it, DESIGN.md §11.406); and back.
         desk.Tree = desk.Tree.WithChange(line, from, line, from + key.Length, "");
         var empty = desk.Calculate(KeyedBook);
         AsOverTheWholeTable(empty, 6003);
         Equivalence.Same(desk.Fresh(KeyedBook), empty, "an empty key");
-        Assert.Contains(empty.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.DoesNotContain(empty.Diagnostics, d => d.Severity == Severity.Error);
         desk.Tree = desk.Tree.WithChange(line, from, line, from, key);
         var told = desk.Calculate(KeyedBook);
         AsOverTheWholeTable(told, 6003);

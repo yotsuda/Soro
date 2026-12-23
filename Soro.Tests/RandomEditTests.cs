@@ -926,11 +926,11 @@ public class RandomEditTests
                         25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= this.{c} and {Col(u)} = this.{c2})",
                         26 => $"  col {Name("f")} = count(where {c} > avg({c}))",
                         // (An aggregate in the order of a formula of its rows, DESIGN.md §11.342.)
-                        27 => $"  col {Name("f")} = cumsum(1 sort text({c}))",
+                        27 => $"  col {Name("f")} = cumsum(1 sort text({c}){(rng.Next(2) == 0 ? " desc" : "")})",
                         28 => $"  col {Name("f")} = largest({u.Name}, len(text({d}))).{d}",
                         29 => $"  exclude {c} where {c2} = {(t.RowCount > 0 && t.Find(c2) is { } other ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), other)) : "1")} \"left out\"",
                         30 => $"  col {Name("f")} = rank({(rng.Next(2) == 0 ? $"by {c} " : "")}sort {Number(t)}{(rng.Next(2) == 0 ? " desc" : "")})",
-                        31 => $"  col {Name("f")} = avg({Number(t)} {(rng.Next(2) == 0 ? $"by {c} " : "")}sort {c2} last {1 + rng.Next(4)})",
+                        31 => $"  col {Name("f")} = avg({Number(t)} {(rng.Next(2) == 0 ? $"by {c} " : "")}sort {c2}{(rng.Next(2) == 0 ? " desc" : "")} last {1 + rng.Next(4)})",
                         32 => $"  col {Name("f")} = {(rng.Next(2) == 0 ? $"workday({Day(t)}, {rng.Next(12) - 3})" : $"workdays({Day(t)}, {Day(t)})")}",
                         33 => $"  col {Name("f")} = runs({Day(t)} gap {(rng.Next(3) == 0 ? "usual" : "1h")}{(rng.Next(2) == 0 ? $" by {c}" : "")})",
                         34 => $"  col {Name("f")} = count({u.Name} where {d} is not empty during this.{Day(t)} to this.{Day(t)})",
@@ -1275,6 +1275,12 @@ public class RandomEditTests
               rows town, kind
               col total = sum(amount)
               col n = count()
+              col along = cumsum(n)
+              col before = prev(total)
+              sort n desc, kind
+
+            table townsAlong from byTown
+              col upTo = cumsum(total)
 
             table perKind from kinds
               col n = count(items.id by kind)

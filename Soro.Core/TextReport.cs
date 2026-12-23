@@ -89,7 +89,7 @@ public static partial class TextReport
             if (asBefore.Contains(t.Name)) continue;
             rest.AppendLine();
             // (A key of a pivot's rows written without a name, by what it is: `runs(時刻 gap usual)`, not `_2`.)
-            var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => GridEditor.Unnamed(t, k) ? t.Decl.PivotRowsMade.FirstOrDefault(m => (m.As ?? m.Name) == k.Name)?.Formula?.Text.Trim() ?? "…" : k.Name))}" : "";
+            var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => GridEditor.Unnamed(t, k) ? t.Decl.PivotRowsMade.FirstOrDefault(m => (m.As ?? m.Name) == k.Name)is { } made ? (made.KeySaid ?? made.Formula?.Text)?.Trim() ?? "…" : "…" : k.Name))}" : "";
             var listed = wb.Listed(t);
             // (What is not listed, and why: the combinations of a pivot by two columns that no row stands behind, and the
             // rows past `top`. Said apart: "30 of 192, as `sort` and `top` say" was said of a pivot with no `top`, 162 of

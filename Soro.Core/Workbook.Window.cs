@@ -157,7 +157,7 @@ public sealed partial class Workbook
     // A window that may be worked out over the chunks: prev or next, in the order of the rows or of a column (`sort`), over
     // a file's table whose chunks are its blocks.
     static bool OverChunks(CallExpr call, TableData t) =>
-        call is { Name: "prev" or "next", Arg: not null }
+        call is { Name: "prev" or "next", Arg: not null, Desc: false }
         && t is { Key: not null, Rows: not null, Segments.Count: > 0 } && t.CellLayout.Chunks != null
         && AllFound(call.By, t) && (call.Sort == null || t.Find(call.Sort) != null);
 

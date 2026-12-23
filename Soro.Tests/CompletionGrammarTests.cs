@@ -54,18 +54,18 @@ public class CompletionGrammarTests
 
     // The words of a formula: right after a value only the grammar's, where a name stands those beside the names.
     [Theory]
-    [InlineData("price ", "and or not in is has starts ends line after before during at")]
+    [InlineData("price ", "and or not in is has starts ends line after before during at around")]
     [InlineData("count(items ", "where by show sort last and or not in is has starts ends line after before during at around")]
     [InlineData("count(items where kind is ", "not empty")]
     [InlineData("count(items where kind is not ", "empty")]
     [InlineData("count(items where kind has ", "word")]
-    [InlineData("count(items sort price ", "where by sort desc last")]
+    [InlineData("count(items sort price ", "where by sort desc last not in is has starts ends line")]
     [InlineData("count(items after bought ", "where by sort last and after before during at around within to")]
     [InlineData("count(items sort ", "")]
     [InlineData("sum(price by ", "")]
     [InlineData("price in ", "")]                       // a unit: any name
     [InlineData("runs(bought ", "and or is has starts ends gap")]
-    [InlineData("", "not after before during at")]      // a `where`: a time alone ends a condition of rows
+    [InlineData("", "not after before during at around")]      // a `where`: a time alone ends a condition of rows
     public void The_words_of_a_formula_are_those_the_parser_reads_there(string text, string words)
     {
         var calls = ExprParser.Aggregates.Concat(["any", "all", "first", "last", "next", "prev", "largest", "smallest", "runs", "changed", "if"]).ToHashSet();
@@ -74,7 +74,7 @@ public class CompletionGrammarTests
 
     // Each place, and what is offered there (the names and the functions of a formula left out of the expected: `…`).
     [Theory]
-    [InlineData("table q from items\n  col x = price ", "and or not in is has starts ends line after before during at")]
+    [InlineData("table q from items\n  col x = price ", "and or not in is has starts ends line after before during at around")]
     [InlineData("table q from items\n  col x = count(items where kind is ", "not empty")]
     [InlineData("table q from items\n  col x = first(items where kind = \"tool\").", "id kind price bought twice at")]
     [InlineData("mark m = first(items where kind = \"tool\")\nvalue v = m.", "id kind price bought twice at")]
@@ -98,9 +98,9 @@ public class CompletionGrammarTests
     [InlineData("fit f from items\n  y price\n  x price\n  through ", "origin")]
     [InlineData("solve s\n  subject ", "to")]
     [InlineData("about\n  {{ items ", "show where marked around overview sort top by at after before during")]
-    [InlineData("about\n  {{ check price ", "and or not in is has starts ends line after before during at")]
-    [InlineData("table q from items\n  mark where kind ", "and or not in is has starts ends line after before during at")]
-    [InlineData("table q from items\n  exclude price ", "and or not in is has starts ends line after before during at")]
+    [InlineData("about\n  {{ check price ", "and or not in is has starts ends line after before during at around")]
+    [InlineData("table q from items\n  mark where kind ", "and or not in is has starts ends line after before during at around")]
+    [InlineData("table q from items\n  exclude price ", "and or not in is has starts ends line after before during at around")]
     public async Task What_follows_a_word_is_offered(string place, string offered)
     {
         Assert.Equal(offered, string.Join(" ", await CompletionAuditTests.Offered(place)));

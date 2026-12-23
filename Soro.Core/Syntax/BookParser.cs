@@ -313,12 +313,36 @@ public static partial class BookParser
             // table's column too (`顧客.名前`), told once the book is read. No join is called so: it is a formula, as
             // `sort 時刻.date + 0` is, and has the column of one. A pivot listed its rows by its keys and said nothing, and a
             // table said it had no such column. Soro-Lab r111, DESIGN.md §11.405.)
+            // (`rows 時刻.date`, `across 元.部`: likewise a formula, and a key by the name a question gives it, `date`, `部`.
+            // DESIGN.md §11.406.)
+            foreach (var t in Book.Tables.Where(t => t.IsPivot))
+            {
+                var source = tables.GetValueOrDefault(t.SourceTable ?? "");
+                string Key(string name, HashSet<string> taken)
+                {
+                    if (source == null || name.IndexOf('.') is not (> 0 and var dot)) return name;
+                    string key = name;
+                    if (Own(source, name) is { } own) key = own;
+                    else if (Joined(source, name[..dot])) return name;
+                    else
+                    {
+                        key = NameOf(name, taken);
+                        var at = t.Shape.FirstOrDefault(s => System.Text.RegularExpressions.Regex.IsMatch(s.Text, @"^\s*(rows|across)\s") && s.Text.Contains(name, StringComparison.Ordinal)) ?? t.At;
+                        t.PivotRowsMade.Add(at.Read($"key {key} = {name}", () => Sourced(t, new ColDecl(key, at) { Formula = ExprParser.Parse(name) })));
+                    }
+                    if (t.PivotEvery.Remove(name, out var every)) t.PivotEvery[key] = every;
+                    return key;
+                }
+                for (int i = 0; i < t.PivotRows.Count; i++) t.PivotRows[i] = Key(t.PivotRows[i], [.. t.PivotRows.Where((_, k) => k != i)]);
+                if (t.PivotCols != null) t.PivotCols = Key(t.PivotCols, [.. t.PivotRows]);
+            }
             foreach (var t in Book.Tables)
                 for (int i = 0; i < t.Sort.Count; i++)
                 {
                     var (name, desc) = t.Sort[i];
-                    if (Worked(name) || name.IndexOf('.') is not (> 0 and var dot) || Joined(t, name[..dot])) continue;
-                    if (t.Cols.FirstOrDefault(c => c.Formula?.Text.Trim() == name) is { } same) { t.Sort[i] = (same.Name, desc); continue; }
+                    if (!t.IsPivot && !Worked(name) && name.Contains('.') && Own(t, name) is { } ours) t.Sort[i] = (name = ours, desc);
+                    if (Worked(name) || name.IndexOf('.') is not (> 0 and var dot) || Joined(t, name[..dot]) && name.IndexOf('.', dot + 1) < 0) continue;
+                    if (t.Cols.Concat(t.PivotRowsMade).FirstOrDefault(c => c.Formula?.Text.Trim() == name) is { } same) { t.Sort[i] = (same.Name, desc); continue; }
                     string sort = SortedBy + name;
                     t.Sort[i] = (sort, desc);
                     if (t.Cols.Any(c => c.Name == sort)) continue;
@@ -327,6 +351,17 @@ public static partial class BookParser
                     t.Cols.Add(placed);
                     t.Hide.Add(sort);
                 }
+            // (`T.値` under the table T, or under one made from it: its own column, by its table's name, as a `where` there
+            // reads it. Null: the name before the point is another's.)
+            string? Own(TableDecl? t, string name)
+            {
+                int dot = name.IndexOf('.');
+                string called = name[..dot];
+                var seen = new HashSet<string>();
+                for (var at = t; at != null && seen.Add(at.Name) && !at.Cols.Any(c => c.Name == called) && !at.Joins.Any(j => j.Alias == called); at = !at.IsPivot && at.SourceTable is { } up ? tables.GetValueOrDefault(up) : null)
+                    if (at.Name == called) return name[(dot + 1)..];
+                return null;
+            }
             bool Joined(TableDecl t, string called)
             {
                 if (t.Cols.Any(c => c.Name == called)) return false;
@@ -625,7 +660,7 @@ public static partial class BookParser
             foreach (var t in Book.Tables.Where(t => t.Day != null && t.Clocks.Length == 0))
                 Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{時刻:time} [{重さ}] {内容}\"");
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
-                if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot) is { } source)
+                if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable) is { } source)
                 {
                     // What its `rows` calculate reads the rows of the source as the same formula does anywhere: the
                     // pivot's `where` chooses the rows grouped and changes none a window goes along. Where it could have
@@ -655,7 +690,7 @@ public static partial class BookParser
                         }
                         string name = there[made.Name];
                         pivot.PivotRowsMade[i] = made.At.Read($"rows {name} = {over}",
-                            () => new ColDecl(name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note, As = made.Name, For = pivot.Name });
+                            () => new ColDecl(name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note, As = made.Name, For = pivot.Name, KeySaid = formula.Text });
                     }
                     source.Cols.AddRange(pivot.PivotRowsMade);
                     source.ForPivots.AddRange(pivot.PivotRowsMade.Select(c => (c, pivot.Name)));
@@ -1488,7 +1523,7 @@ public static partial class BookParser
                         : how);
                 var name = RequireName(said.Groups[1].Value);
                 string condition = said.Groups[2].Value.Trim();
-                var col = s.Read("subset", () => new ColDecl(name, s) { Formula = ExprParser.Condition(condition) });
+                var col = s.Read("subset", () => new ColDecl(name, s) { Formula = ExprParser.Parse(condition) });
                 var placed = Sourced(table, col);
                 (col.Hidden, placed.Hidden, col.Subset, placed.Subset) = (true, true, true, true);
                 table.Cols.Add(placed);
@@ -1646,11 +1681,13 @@ public static partial class BookParser
                             var made = s.Read("rows " + one, () => Sourced(table, Col(one, s)));
                             rows.Add((made.Name, made, every.Success ? every.Groups[1].Value : null));
                         }
-                        // (A formula without a name, `rows 版, runs(時刻 gap 10min)`: it parts the rows and is no column
-                        // to see. `区間 = runs(…)` with `hide 区間` under it gave a name to what has none. Soro-Lab r49.)
-                        else if (one.Contains('('))
+                        // (A formula without a name: named of what it is, `rows 時刻.date` the column `date`, as a question's
+                        // `by` names it. They were refused but for those with a bracket, and those were not to be seen. §11.406.)
+                        // (But runs, `rows 版, runs(時刻 gap 10min)`, which part the rows and are no column to see: `区間 =
+                        // runs(…)` with `hide 区間` under it gave a name to what has none. Soro-Lab r49.)
+                        else if (KeyFormula(one))
                         {
-                            string unnamed = $"_{table.PivotRows.Count + rows.Count + 1}";
+                            string unnamed = Runs(one) ? $"_{table.PivotRows.Count + rows.Count + 1}" : NameOf(one, [.. table.PivotRows, .. rows.Select(r => r.Name)]);
                             var made = s.Read($"rows {unnamed} = {one}", () => Sourced(table, Col($"{unnamed} = {one}", s)));
                             rows.Add((made.Name, made, every.Success ? every.Groups[1].Value : null));
                         }
@@ -1673,9 +1710,17 @@ public static partial class BookParser
                     // every 1`. The two sides of a pivot are written alike. Soro-Lab r67, DESIGN.md §11.301.)
                     var every = EveryStep().Match(rest);
                     var one = every.Success ? rest[..every.Index].TrimEnd() : rest;
-                    if (one.Contains('=') && !one.Contains("==") && !one.Contains("!="))
+                    if (System.Text.RegularExpressions.Regex.IsMatch(one, @"^[\p{L}_][\p{L}\p{Nd}_]*\??\s*=(?!=)"))
                     {
                         var made = s.Read("across " + one, () => Sourced(table, Col(one, s)));
+                        table.PivotCols = made.Name;
+                        table.PivotRowsMade.Add(made);
+                    }
+                    // (A formula without a name, as `rows` takes one: no line shows it, the columns it makes do.)
+                    else if (KeyFormula(one))
+                    {
+                        string unnamed = NameOf(one, [.. table.PivotRows]);
+                        var made = s.Read($"across {unnamed} = {one}", () => Sourced(table, Col($"{unnamed} = {one}", s)));
                         table.PivotCols = made.Name;
                         table.PivotRowsMade.Add(made);
                     }
@@ -1810,9 +1855,9 @@ public static partial class BookParser
                         // formula that cannot be read.)
                         if (by.Length == 0 || System.Text.RegularExpressions.Regex.Match(by, @"^\S+\s+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } word && Lexer.IsName(by.Split(' ')[0]))
                             throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column or a formula, with `desc` for the largest first)") { Written = part };
-                        if (by.Split('.') is var parts && (parts.Length == 1 && Lexer.IsName(by) || parts.Length == 2 && parts.All(Lexer.IsName)))
+                        if (by.Split('.') is var parts && parts.All(Lexer.IsName))
                         {
-                            sort.Add((RequireColumn(by), desc));
+                            sort.Add((parts.Length > 2 ? by : RequireColumn(by), desc));
                             continue;
                         }
                         // (A formula, as `by` takes one: `sort count() desc`, `sort 最後 - 最初 desc`, `sort len(内容)`. It is a
@@ -1821,7 +1866,7 @@ public static partial class BookParser
                         // its column. It was "not a column", and a formula had a column of its own written for it first.
                         // DESIGN.md §11.341.)
                         string said = System.Text.RegularExpressions.Regex.Replace(by, @"\s+", " ");
-                        if (table.Cols.FirstOrDefault(c => c.Formula is { } f && System.Text.RegularExpressions.Regex.Replace(f.Text, @"\s+", "") == said.Replace(" ", "")) is { } same)
+                        if (table.Cols.Concat(table.PivotRowsMade).FirstOrDefault(c => c.Formula is { } f && System.Text.RegularExpressions.Regex.Replace(f.Text, @"\s+", "") == said.Replace(" ", "")) is { } same)
                         {
                             sort.Add((same.Name, desc));
                             continue;
@@ -2542,10 +2587,10 @@ public static partial class BookParser
     static void Narrow(TableDecl table, string said, Statement s)
     {
         string? about = null;
-        if (AroundAt(said) is int at)
+        if (AroundAt(said) is int at && BeforeAround(said[..at], said[at..]) is { } narrowed)
         {
             about = said[(at + "around".Length)..].Trim();
-            said = said[..at].Trim();
+            said = narrowed;
             if (table.IsPair || table.IsCompare) throw new SyntaxException($"the rows of a {(table.IsPair ? "pair" : "compare")} are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the {(table.IsPair ? "pair" : "compare")} from that");
             if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.時刻, B.時刻 within 30s`");
             if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `終わらない.開始`, the rows of a mark; then `within 30s`, or `before 10s after 3min`)");
@@ -2560,8 +2605,16 @@ public static partial class BookParser
         table.WhereLines.Add(s);
     }
 
-    // Where the word `around` stands in a condition, outside brackets and quotes; null where it does not.
-    internal static int? AroundAt(string text)
+    /// <summary>What a condition says before its `around`, without the word that goes on with it (`where around …`, `A and around …`). Null where the `around` is one part of the condition, and is read with it: after `or` and `not`, with an `or` before its `and`, which `and` binds closer than, and where the condition goes on after it.</summary>
+    internal static string? BeforeAround(string before, string from) =>
+        (WordAt(from, "or") ?? WordAt(from, "and")) != null ? null
+        : System.Text.RegularExpressions.Regex.Match(before, @"(?:^|\s)(where|and|or|not)\s*$") is not { Success: true } word ? before.Trim()
+        : word.Groups[1].Value is "or" or "not" || word.Groups[1].Value == "and" && WordAt(before, "or") != null ? null : before[..word.Index].Trim();
+
+    internal static int? AroundAt(string text) => WordAt(text, "around");
+
+    // Where a word stands in a condition, outside brackets and quotes; null where it does not.
+    static int? WordAt(string text, string word)
     {
         int depth = 0;
         char quoted = '\0';
@@ -2571,8 +2624,8 @@ public static partial class BookParser
             if (Lexer.Step(ref quoted, ch)) continue;
             else if (ch is '(' or '[') depth++;
             else if (ch is ')' or ']') depth--;
-            else if (depth == 0 && string.CompareOrdinal(text, i, "around", 0, 6) == 0 && (i == 0 || char.IsWhiteSpace(text[i - 1]))
-                && (i + 6 == text.Length || char.IsWhiteSpace(text[i + 6])))
+            else if (depth == 0 && string.CompareOrdinal(text, i, word, 0, word.Length) == 0 && (i == 0 || char.IsWhiteSpace(text[i - 1]))
+                && (i + word.Length == text.Length || char.IsWhiteSpace(text[i + word.Length])))
                 return i;
         }
         return null;
@@ -2973,6 +3026,25 @@ public static partial class BookParser
         }
         parts.Add(text[start..].Trim());
         return parts;
+    }
+
+    // Whether a key of `rows`, `across` (or a `sort`) is a formula, and not a name: a name alone, or two with a point between
+    // (a joined table's column, or a formula, told once the book is read: SortColumns).
+    static bool KeyFormula(string one) => !(one.Split('.') is { Length: <= 2 } parts && parts.All(Lexer.IsName)) && one.IndexOfAny([' ', '.', '(', '[', '"', '-', '*', '/', '>', '<', '=', '?']) >= 0;
+
+    static bool Runs(string item) => System.Text.RegularExpressions.Regex.IsMatch(item, @"^\s*runs\s*\(");
+
+    /// <summary>The name of a key, or of a thing asked, that is written without one: of `時刻.date`, `date`; of `count()`, `count`; of `max(ms)`, `max_ms`. As it is, or with `_` after it where the name is taken.</summary>
+    internal static string NameOf(string item, HashSet<string> taken)
+    {
+        // (`by 実行.jobId`: jobId, the name a book gives it too, `rows jobId = 実行.jobId`. DESIGN.md §11.108.)
+        // (Runs without a name are `run`: `runs_時刻_gap_usual` headed the answer. Soro-Lab r56.)
+        string name = System.Text.RegularExpressions.Regex.Match(item.Trim(), @"^(?:[\p{L}_][\p{L}\p{Nd}_]*\.)+([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } path ? path.Groups[1].Value
+            : Runs(item) ? "run"
+            : System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(item, @"[^\p{L}\p{Nd}_]+", "_"), "^_+|_+$", "") is { Length: > 0 } made ? made : "value";
+        if (char.IsDigit(name[0])) name = "v" + name;
+        while (taken.Contains(name)) name += "_";
+        return name;
     }
 
     static string RequireColumn(string name)

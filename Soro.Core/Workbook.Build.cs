@@ -894,7 +894,7 @@ public sealed partial class Workbook
         // `sort` and `top` under a pivot: the order its rows are listed in, and how many. (A formula over the pivot has
         // every row: `sum(pivot.n)` is of all of them. The total row is of those listed, as in a filtered preview.)
         var keys = new List<(Column, bool)>();
-        foreach (var (name, descending) in t.Decl.Sort) if (t.Find(name) is { } c) keys.Add((c, descending));
+        foreach (var (name, descending) in SortOf(t)) if (t.Find(name) is { } c) keys.Add((c, descending));
         var order = Sorted(t, rows, keys);
         return t.Decl.Top is int top && order.Length > top ? order[..top] : order;
     }
@@ -1125,10 +1125,10 @@ public sealed partial class Workbook
             // book can use: the same columns, the rows the condition holds for.
             // (A pivot of a pivot by two columns or more: of the combinations that have rows, as that one is listed.
             // DESIGN.md §11.171.)
-            if (t.Decl.Where != null || t.Decl.Around != null || source.Groups is { Sets.Length: >= 2 })
+            if (t.Decl.Where != null || t.Decl.Around != null || source.Groups is { Sets.Length: >= 2 } || Sorts(source))
             {
                 var rows = Choosing($"{t.Key}/where", t, source, source, t.Decl.Where, [], null);
-                if (t.Decl.Where != null || t.Decl.Around != null || ((int[])rows.Made!).Length != source.RowCount)
+                if (t.Decl.Where != null || t.Decl.Around != null || ((int[])rows.Made!).Length != source.RowCount || Sorts(source))
                 {
                     var taken = Taking(source, (int[])rows.Made!);
                     Keyed(taken, $"{t.Key}/where");
@@ -1137,7 +1137,10 @@ public sealed partial class Workbook
                     t.Source = source = taken;
                 }
             }
+            if (t.Decl.Where is { } narrows && OfNoRow(t.Source!, narrows.Text) is { } same)
+                Error("SR216", $"{same}: of what the rows of '{t.Name}' come to, a table from it chooses (`table NAME from {t.Name}`, `where n > 1`)", t.Decl.WhereAt, t.Name);
             Pivot(t, source);
+            t.SortBy = [.. t.Decl.Sort.Where(s => !AlongItself(t, s.Name))];
             // (A pivot that cannot be made, as its lines say, has no rows: not those of a version before that could.)
             t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape, "unmade"]), [source.Rows]);
             return;
@@ -1160,13 +1163,13 @@ public sealed partial class Workbook
         bool chooses = t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null;
         // (Of a pivot by two columns or more, the combinations that have rows, as it is listed: `table 写し from 稼働`
         // showed twelve rows of a pivot shown as seven, five of them of nothing. DESIGN.md §11.171.)
-        if (chooses || source.Groups is { Sets.Length: >= 2 })
+        if (chooses || source.Groups is { Sets.Length: >= 2 } || Sorts(source))
         {
             var (where, sort, among) = OwnColumns(t, source);
             t.Rows = Choosing(t.Key!, t, source, among, where, sort, t.Decl.Top);
             t.RowMap = (int[])t.Rows.Made!;
             // (Every row of it, in its order: the same rows, as of any other table.)
-            if (!chooses && t.RowMap.Length == source.RowCount) (t.RowMap, t.Keeps) = (null, true);
+            if (!chooses && t.RowMap.Length == source.RowCount && !Sorts(source)) (t.RowMap, t.Keeps) = (null, true);
             // (Chosen by a condition of the source's columns and put in an order: what does not hang on the order is worked
             // out in the chunks of the file's table under it, §11.48.)
             else if (chooses && t.Decl.Top == null && t.Decl.Around == null && ReferenceEquals(among, source)) (t.Keeps, t.KeptBy) = (true, where);
@@ -1812,6 +1815,35 @@ public sealed partial class Workbook
         _ => [],
     };
 
+    /// <summary>What the rows of a pivot stand in order by (see <see cref="TableData.SortBy"/>).</summary>
+    static List<(string Name, bool Descending)> SortOf(TableData t) => t.SortBy ?? t.Decl.Sort;
+
+    // Whether a column a pivot is sorted by goes along its rows in their order (`cumsum(n)`, `空き = 開始 - prev(終了)`), itself
+    // or by a column it is calculated from: which row is the one before is what `sort` says. Said, as of a table (see
+    // OwnColumns). Not what an aggregate goes along, the rows of the source; nor `rank`, which asks no order. DESIGN.md §11.406.
+    bool AlongItself(TableData t, string sorted)
+    {
+        var seen = new HashSet<string>();
+        string? Of(string name) => seen.Add(name) && t.Decl.Cols.FirstOrDefault(c => c.Name == name) is { Formula: { } f } ? Along(f.Root) : null;
+        string? First(IEnumerable<Expr?> of) => of.Select(a => a == null ? null : Along(a)).FirstOrDefault(a => a != null);
+        string? Along(Expr e) => e switch
+        {
+            CallExpr { IsWindow: true, Name: not "rank" } c => c.Name,
+            CallExpr { IsWindow: true } c => (c.Sort != null ? Of(c.Sort) : null) ?? c.By.Select(Of).FirstOrDefault(a => a != null) ?? First([c.Where]),
+            CallExpr { IsAggregate: true } => null,
+            CallExpr c => First(c.Args),
+            UnaryExpr u => Along(u.Operand),
+            MemberExpr m => Along(m.Of),
+            BinaryExpr b => Along(b.Left) ?? Along(b.Right),
+            PathExpr { Segs: [NameSeg only, ..] } p => Of(only.Name) ?? First(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys)),
+            _ => null,
+        };
+        if (Of(sorted) is not { } over) return false;
+        Error("SR234", $"'{BookParser.Said(sorted)}' is calculated along the rows of '{t.Name}' ({over}(…)), and `sort` is what says their order: it cannot be used there. " +
+            $"Make a table from '{t.Name}' (`table NAME from {t.Name}`) and write the `sort` in it", t.Decl.SortAt, t.Name, sorted);
+        return true;
+    }
+
     // The first aggregate an expression calls (sum, cumsum, prev…), if it calls one.
     static string? Aggregate(Expr e) => e switch
     {
@@ -1835,7 +1867,8 @@ public sealed partial class Workbook
         {
             Note(source.Rows);
             Note(among.Rows);
-            var chosen = Chosen(t, among, where, sort);
+            // (Of a pivot that says an order, in that order, as a table with a `sort` is taken from: DESIGN.md §11.406.)
+            var chosen = Chosen(t, among, where, sort, Sorts(source) ? Standing(source) : null);
             // (Not the combinations of a pivot no row stands behind: no rows of it, anywhere it is read by its rows.)
             if (Solid(source) is { } solid) { var has = solid.ToHashSet(); chosen = [.. chosen.Where(has.Contains)]; }
             // (`around` under the table: of those, the rows about the moments, in the order they have.)
@@ -1855,7 +1888,7 @@ public sealed partial class Workbook
     // The rows of a table that a table made from it takes, in its order: those the condition holds for (said of
     // the source's columns, a row at a time), put in the order of the columns sorted by. A condition that fails or
     // is not true or false for a row is said once, with the row, and the row is left out.
-    int[] Chosen(TableData t, TableData source, Formula? where, List<(string Name, bool Descending)> sort)
+    int[] Chosen(TableData t, TableData source, Formula? where, List<(string Name, bool Descending)> sort, PivotOrder? standing)
     {
         var rows = new List<int>(source.RowCount);
         // (A source over a file's table, in an order of its own: the condition seen in the chunks of that one, §11.48.)
@@ -1903,6 +1936,7 @@ public sealed partial class Workbook
         // `check count(fatal) = 0` held. See WrongName.)
         if (where != null && source.RowCount == 0 && WrongName(where.Root, RowCtx(source, 0, where, null)) is { } unknown)
             Error("SR233", $"`where {where.Text}` cannot be told for any row of '{source.Name}' (it has none now): {unknown.Message}", t.Decl.WhereAt, t.Name);
+        if (standing != null) rows.Sort((x, y) => standing.Place[x].CompareTo(standing.Place[y]));
         foreach (var (name, _) in sort) if (source.Find(name) is { } by) AllCellsOf(source, by);
 
         var keys = new List<(Column Column, bool Descending)>();
@@ -1956,6 +1990,22 @@ public sealed partial class Workbook
         return new Keeping([.. rows], untold, error, kind, untellable);
     }
 
+    // Which of two values stands first in a `sort`, where it is not told by their letters (null: it is): numbers by size;
+    // lengths of time by how long (as they are written, `21:05:04` stood after `1d 09:14:39`: DESIGN.md §11.169); levels of
+    // a log by how grave they are (§11.130), and days of the week from Monday, as both are compared (`Order`): `sort
+    // 時刻.weekday` stood Fri, Mon, Sat, where `rows 時刻.weekday` and `cumsum(… sort 時刻.weekday)` began at Mon (§11.406).
+    int? SortedAs(Value a, Value b) => (a, b) switch
+    {
+        // (A row by its key, a number by its size: `sort 商品` of a table whose key is a number stood 1, 10, 2.)
+        (RowValue x, RowValue y) => KeyOfRow(x) is var kx && KeyOfRow(y) is var ky && kx is not RowValue && ky is not RowValue ? SortedAs(kx, ky) : null,
+        (NumberValue x, NumberValue y) => x.N.CompareTo(y.N),
+        (SpanValue x, SpanValue y) => x.S.CompareTo(y.S),
+        (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
+        (TextValue x, TextValue y) when LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly => lx.CompareTo(ly),
+        (TextValue x, TextValue y) when WeekdayRank(x.S) is { } wx && WeekdayRank(y.S) is { } wy => wx.CompareTo(wy),
+        _ => null,
+    };
+
     // Rows of a table put in the order of some of its columns.
     int[] Sorted(TableData source, List<int> rows, List<(Column Column, bool Descending)> keys)
     {
@@ -1974,17 +2024,7 @@ public sealed partial class Workbook
             for (int i = 0; i < n; i++) values[k][i] = Read(source, rows[i], keys[k].Column);
         }
         string Text(int k, int i) => texts[k][i] ??= KeyText(values[k][i]);
-        int Compare(int k, int x, int y) => (values[k][x], values[k][y]) switch
-        {
-            (NumberValue a, NumberValue b) => a.N.CompareTo(b.N),
-            // (Lengths of time by how long: as they are written, `21:05:04` stood after `1d 09:14:39`, and `9:00:00`
-            // after `10:00:00`. DESIGN.md §11.169.)
-            (SpanValue a, SpanValue b) => a.S.CompareTo(b.S),
-            (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
-            // (Levels of a log by how grave they are, as they are compared: DESIGN.md §11.130.)
-            (TextValue a, TextValue b) when LevelRank(a.S) is { } la && LevelRank(b.S) is { } lb => la.CompareTo(lb),
-            _ => string.CompareOrdinal(Text(k, x), Text(k, y)),
-        };
+        int Compare(int k, int x, int y) => SortedAs(values[k][x], values[k][y]) ?? string.CompareOrdinal(Text(k, x), Text(k, y));
         var order = new int[n];
         for (int i = 0; i < n; i++) order[i] = i;
         Array.Sort(order, (x, y) =>
@@ -2193,10 +2233,7 @@ public sealed partial class Workbook
         bool noA = a is EmptyValue or ErrorValue, noB = b is EmptyValue or ErrorValue;
         if (noA != noB) return noA ? 1 : -1;
         if (noA) return 0;
-        int by = a is NumberValue x && b is NumberValue y ? x.N.CompareTo(y.N)
-            : a is SpanValue sa && b is SpanValue sb ? sa.S.CompareTo(sb.S)
-            : a is TextValue ta && b is TextValue tb && LevelRank(ta.S) is { } la && LevelRank(tb.S) is { } lb ? la.CompareTo(lb)      // (levels: by how grave they are)
-            : string.CompareOrdinal(textA ?? KeyText(a), textB ?? KeyText(b));
+        int by = SortedAs(a, b) ?? string.CompareOrdinal(textA ?? KeyText(a), textB ?? KeyText(b));
         return descending ? -by : by;
     }
 

@@ -50,6 +50,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (The cells of a pivot of `every day` are empty before the first row of their column and after its last, where a
         // formula of Excel says 0: written as values.)
         c.CellIndex >= 0 && t.Decl.PivotEvery.Count > 0 ? throw No("the cells of a pivot of `every` are empty outside the days their column has rows of, which a formula does not say")
+        : wb.LeavesUntold(t, c) ? throw No("a row whose condition an empty cell leaves untold is none of the subset, where Excel compares the empty text")
         : Fits(Typed(c, Result(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null)));
 
     public string ForValue(Formula f) => Fits(Result(f.Root, new Scope(null, false)));

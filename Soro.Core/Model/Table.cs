@@ -371,6 +371,10 @@ public sealed class TableData(TableDecl decl)
     // Not made, as it stands in a ring of tables made from each other (SR215 at its line): Built with no rows.
     internal bool InRing;
 
+    // What the rows of a pivot are put in order by: its `sort`, without what is calculated along that very order
+    // (SR234, said at its line). Null until the pivot is made: its `sort` as it is written.
+    internal List<(string Name, bool Descending)>? SortBy;
+
     /// <summary>
     /// What the units of the calculation know the table by: its name, or, for a table the book makes of its own (a source
     /// of a table of several, the rows a pivot's `where` keeps, a table between), a name of its own. Null: a table made to

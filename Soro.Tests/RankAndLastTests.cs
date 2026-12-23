@@ -47,9 +47,10 @@ public class RankAndLastTests
     [Fact]
     public void An_aggregate_of_the_last_rows_is_of_this_row_and_those_before_it_empty_where_there_are_fewer()
     {
-        var wb = Sales("  col 移動 = avg(売上 where 売上 is not empty by 部門 sort 月 last 2)\n  col 三つ = sum(売上 ?? 0 last 3)\n  col 最大 = max(売上 by 部門 sort 月 desc last 2)\n");
-        // (`desc` belongs to rank: refused under an aggregate.)
-        Assert.Contains(wb.Diagnostics, d => d.Message.Contains("`desc` is said of rank(…)"));
+        // (`desc`: this row and the one after it, by 月.)
+        var wb = Sales("  col 最大 = max(売上 where 売上 is not empty by 部門 sort 月 desc last 2)\n");
+        NoErrors(wb);
+        Assert.Equal(["300", "300", "300", "", "70", "", ""], Column(wb, "s", "最大"));
         wb = Sales("  col 移動 = avg(売上 where 売上 is not empty by 部門 sort 月 last 2)\n  col 三つ = sum(売上 ?? 0 last 3)\n  col 件数 = count(by 部門 last 2)\n");
         NoErrors(wb);
         Assert.Equal(["", "200", "250", "250", "", "", "60"], Column(wb, "s", "移動"));

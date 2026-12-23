@@ -77,7 +77,7 @@ public class ThirtyFirstTimeTests
         Assert.Contains("10:01:00", Asked(wb, book, "smallest(節 where 題 starts \"Device\", 所要).時刻"));
         Assert.Contains("10:05:00", Asked(wb, book, "largest(節, 所要).時刻"));
         Assert.Contains("10:01:00", Asked(wb, book, "smallest(節, 所要).時刻"));
-        Assert.Contains("`desc` is said of rank(…)", Asked(wb, book, "max(節.所要 sort 時刻 desc)"));
+        Assert.Contains("'sort' belongs to", Asked(wb, book, "max(節.所要 sort 時刻 desc)"));
         Assert.Contains("has no column 'x' to sort by", Asked(wb, book, "smallest(節, x).時刻"));
     }
 
