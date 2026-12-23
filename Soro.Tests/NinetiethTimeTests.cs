@@ -94,7 +94,7 @@ public class NinetiethTimeTests
         var wb = new Workbook(Lines + "mark 失敗 = last(logs where 発信 = \"Chk\")\n", TestDirs.New());
         var said = Answer(wb, "first(logs where 内容 = \"done\" after 失敗 by 元)");
         Assert.Contains("`by 元` keeps the rows whose 元 is that of the row that asks, and here no row asks", said);
-        Assert.Contains("`and 元 = 印.元`", said);
+        Assert.Contains("`by 元 of 印`", said);
         Assert.Contains("2026-10-24 02:31:02", Answer(wb, "first(logs where 内容 = \"done\" and 元 = 失敗.元 after 失敗).時刻"));
         // (Where a row asks, as before: of each row of a kind, a row of the same file.)
         Assert.Equal("true", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"using BITS\" by 元))"));

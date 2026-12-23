@@ -183,7 +183,7 @@ public sealed partial class Workbook
                 // aggregate around it: the whole column, which is no value.)
                 if (untold || within) return null;
                 Flag(p, s);
-                return WholeColumn(head, name, table, whole);
+                return WholeColumn(head, name, table, whole, s);
             }
             if (untold) return null;
             if (p.Segs.Count > 2 && p.Segs[2] is NameSeg && HasPart(table, name)) return null;
@@ -243,6 +243,9 @@ public sealed partial class Workbook
                     return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
                 if (c.Last != null && !SameForEveryRow(c.Last))
                     return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{s.Formula.Slice(c.Last)}'");
+                // (On a row of a subset, of the table its column is said of: AlongNamed.)
+                if (OnlyTakes(s.Table) && QualifiedHere(c, s, ref untold) is { Built: true } along && !ReferenceEquals(along, s.Table) && RowIn(along, s.Table, -1) == -1)
+                    s = new Ctx(along, -1, s.Outer, s.Formula, null) { Asking = s.Asking };
                 source = s.Table;
             }
             else if (c is { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } && _tables.TryGetValue(counted.Name, out var whole) && (s.Table == null || !Valued(Named(s.Table, counted.Name, ref untold))))

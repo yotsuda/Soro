@@ -2727,7 +2727,16 @@ public static partial class BookParser
             }
             case UnaryExpr u: SortsOf(u.Operand, over, along, isTable, need); break;
             case BinaryExpr b: SortsOf(b.Left, over, along, isTable, need); SortsOf(b.Right, over, along, isTable, need); break;
-            case MemberExpr m: SortsOf(m.Of, over, along, isTable, need); break;
+            case MemberExpr m:
+                // (`by find(…) of last(失敗)`: the formula, of that row.)
+                foreach (var key in m.Names) if (key.StartsWith(KeyedBy, StringComparison.Ordinal) && over != null) need(over, key);
+                SortsOf(m.Of, over, along, isTable, need);
+                break;
+            // (`by find(…) of 最後の失敗`: the formula, of each row gone over and of the row named, which are of one table.
+            // ExprParser.AlikeRow.)
+            case PathExpr p:
+                foreach (var seg in p.Segs) if (seg is NameSeg { Name: var key } && key.StartsWith(KeyedBy, StringComparison.Ordinal) && over != null) need(over, key);
+                break;
         }
     }
 

@@ -200,11 +200,11 @@ public class GroupRowsTests
     {
         // (`NU1801: Unable to load…` came to `NU9: …`: the code could not be read, nor found by it.)
         Assert.Equal("NU1801: Unable to load the service index", Workbook.Shape("NU1801: Unable to load the service index"));
-        Assert.Equal("error CS0246 at line 9, SR255: cut in 9 rows", Workbook.Shape("error CS0246 at line 12, SR255: cut in 26893 rows"));
+        Assert.Equal("error CS0246 at line <n>, SR255: cut in <n> rows", Workbook.Shape("error CS0246 at line 12, SR255: cut in 26893 rows"));
         Assert.Equal("(MSB3277) IDE0051", Workbook.Shape("(MSB3277) IDE0051"));
         // What is no code is as it was: an id after a name, a long run after capitals, a time, the parts of a name.
-        Assert.Equal("Client9 KB9 abc9def AB9cd", Workbook.Shape("Client27858262 KB5031455 abc1234def AB1234cd"));
-        Assert.Equal("9-9-9T9:9:9 Win32 x64 Robot0 retry 9 of 9", Workbook.Shape("2026-12-03T14:05:09 Win32 x64 Robot0 retry 3 of 5"));
+        Assert.Equal("Client<n> KB<n> abc<n>def AB<n>cd", Workbook.Shape("Client27858262 KB5031455 abc1234def AB1234cd"));
+        Assert.Equal("<n>-<n>-<n>T<n>:<n>:<n> Win32 x64 Robot0 retry <n> of <n>", Workbook.Shape("2026-12-03T14:05:09 Win32 x64 Robot0 retry 3 of 5"));
     }
 
     [Fact]

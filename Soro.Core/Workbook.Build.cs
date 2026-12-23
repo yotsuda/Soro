@@ -820,6 +820,7 @@ public sealed partial class Workbook
         SayChecksNamed();
         SayConditionsAgain();
         SayEmptiesTaken();
+        SayEmptyKeys();
         SayAskedAgain();
         SayRowsNamedAsColumns();
         SayMatchesAsFinds();

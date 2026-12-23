@@ -115,6 +115,8 @@ public sealed partial class Workbook
         if (AcrossFiles(text) is { } across) answer = $"({across})\n{answer}";
         // (Rows with nothing to compare, taken by a `!=`: before the answer they make up. SR313, DESIGN.md §11.396.)
         foreach (var taken in EmptiesTakenBy(text)) answer = $"({taken})\n{answer}";
+        // (A `by` asked with an empty key: SR314, DESIGN.md §11.397.)
+        foreach (var empty in EmptyKeysBy(text)) answer = $"({empty})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
@@ -2897,7 +2899,12 @@ public sealed partial class Workbook
                 string labelSaid = code ? label : AsWritten(label);
                 return $"{labelSaid} {(holds ? held : "✗" + fell)}";
             }
-            return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;
+            // (`show "失敗のまま {} 件"`: the number where `{}` stands, as `find` has it for what it reads. After it alone,
+            // `0 件が失敗のまま ✓`, no sentence with the number within its words could be said. Soro-Lab r105, DESIGN.md §11.397.)
+            string beside = unit is not { Length: > 0 } ? shownValue ?? ""
+                : unit.Contains("{}", StringComparison.Ordinal) ? string.Join(shownValue, unit.Split("{}").Select(part => part.Length == 0 ? "" : Plain(part)))
+                : $"{shownValue} {Plain(unit)}";
+            return shownValue != null ? $"{beside} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;
         }
         // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it
         // is read, the numbers it draws, as a chart is read anywhere (no more of them than of a table quoted), under

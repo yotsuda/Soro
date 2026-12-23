@@ -82,6 +82,8 @@ public class ScalingProbeTests
         ("lookup by key", "  col a = kinds[kind].label\n  col b = t[id].price\n", ""),
         ("first of a table", "  col a = first(t where kind = \"a\").price\n  col b = last(t where price > floor).id\n", ""),
         ("first by", "  col a = first(t where kind = \"a\" by who).price\n  col b = last(t by gid).id\n", ""),
+        ("by of a row", "  col up = price > 990\n", "table s from t\n  where up\n  sort at\n  col a = prev(t.price by kind)\n\nmark m = last(t where up)\nvalue a = count(t by kind, who of m)\nvalue b = sum(t.price by gid of last(t where up))\nvalue c = first(t after m by kind of m).at\n"),
+        ("a key empty where it asks", "  col k = match(msg, \"failed (\\d)\")\n", "check all(t where price > 0, any(t where qty > 4 by k))\n"),
         ("first after", "  col a = first(t where kind = \"b\" after this.at).at\n", ""),
         ("first after within", "  col a = first(t where kind = \"b\" after this.at within 1min).at\n", ""),
         ("count before", "  col a = count(t before this.at)\n", ""),

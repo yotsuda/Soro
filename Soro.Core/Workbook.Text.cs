@@ -77,7 +77,7 @@ public sealed partial class Workbook
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "int", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body"];
 
-    // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
+    // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is <n> (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
     [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant)]
     private static partial Regex Guid();
@@ -131,7 +131,7 @@ public sealed partial class Workbook
     static string AssemblyName(string text) =>
         text.Contains("Culture=", StringComparison.Ordinal) || text.Contains("Version=", StringComparison.Ordinal) || text.Contains("PublicKeyToken=", StringComparison.Ordinal) ? AssemblyParts().Replace(text, "") : text;
 
-    /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, a path in quotes &lt;path&gt;, and each run of digits 9.</summary>
+    /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, a path in quotes &lt;path&gt;, and each run of digits &lt;n&gt;.</summary>
     /// <remarks>
     /// A column of a log's rows shapes every row, side by side. Each pass is made as code (no interpreter's runner made
     /// for the threads that share it), and a pass that cannot find anything is not made: a GUID has its `-`, what a URL
@@ -149,7 +149,9 @@ public sealed partial class Workbook
         if (!HasDigit(text)) return text;
         // (An id written in hex after a `_`, letters and digits both, `dev_7d67`, `VID_0BDA`: one thing, not `9d9`. Its
         // digits alone made 9 left half an id, which told no device and joined none. DESIGN.md §11.156.)
-        return DigitRun().Replace(MixedHex().Replace(ShortHexes(Hex().Replace(text, "<hex>")), "<hex>"), "9");
+        // (`<n>`, as the others stand between angles: written 9, `BG_ERROR_CONTEXT=9` of a line that said 2 was read as
+        // what the log says. Soro-Lab r105, DESIGN.md §11.397.)
+        return DigitRun().Replace(MixedHex().Replace(ShortHexes(Hex().Replace(text, "<hex>")), "<hex>"), "<n>");
 
         // (`\d`: any digit, as the regular expression reads one; most texts are ASCII, and asked so first.)
         static bool HasDigit(string text)

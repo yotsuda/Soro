@@ -53,7 +53,7 @@ public sealed class ExprParser
     /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
     public static readonly string[] Words =
         ["where", "by", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
-         "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
+         "of", "after", "before", "during", "at", "around", "within", "to", "next", "gap", "usual", "this", "true", "false"];
 
     /// <summary>
     /// The words of <see cref="Words"/> that the parser takes after <paramref name="text"/> (a formula up to the cursor, at a
@@ -815,11 +815,16 @@ public sealed class ExprParser
             if (name.Text == "any" && arg == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
             if (IsWord("by"))
             {
-                _pos++;
+                int keysAt = _pos++;
                 by.Add(KeyedBy(name.Text));
                 // (A comma after the keys goes on with another key, but for the comma before what `all`, `largest` and
                 // `percentile` take last: there the name after it is not followed by a comma or the end of the keys.)
                 while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(KeyedBy(name.Text)); }
+                if (IsWord("of"))
+                {
+                    where = AlikeRow(name.Text, by, keysAt, where);
+                    by = [];
+                }
             }
             if (name.Text == "all")
             {
@@ -916,7 +921,35 @@ public sealed class ExprParser
     // condition of `all`, the column of `largest` and `smallest`, which percentile): what follows is then not
     // a name with another comma, `sort` or `last` after it, as a key before the last thing is.
     bool LastOfACall(string call) => call is "all" or "largest" or "smallest" or "percentile"
-        && !(_pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && _tokens[_pos + 2] is { Kind: Tok.Sym, Text: "," } or { Kind: Tok.Name, Text: "sort" or "last" });
+        && !(_pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && _tokens[_pos + 2] is { Kind: Tok.Sym, Text: "," } or { Kind: Tok.Name, Text: "sort" or "last" or "of" });
+
+    // `by 元, wc of 最後の失敗`, where the parser stands at the `of`: the rows whose 元 and wc are those of that row. `by` alone is
+    // of the row that asks, `this`; a mark, a value, a page has none, and there the row was to be held against column by
+    // column, `元 = 最後の失敗.元 and wc = 最後の失敗.wc`. That is what it is read as: conditions of the rows, with `and`. So the word
+    // has one meaning, the same as a row, and `of` says which row where it is another than `this`. Asked for by eleven
+    // readings (Soro-Lab r87 to r105), and refused ten times as a second way to write the conditions; `by 元` is as much
+    // one of `元 = this.元`. DESIGN.md §11.397.
+    Expr AlikeRow(string call, List<string> keys, int keysAt, Expr? where)
+    {
+        if (call is "cumsum" or "prev" or "next" or "rank" or "runs" or "runStart" or "runEnd" or "changed")
+            throw Here($"{call}(…) goes along the rows from the row that asks, and its `by` is of that row: no `of ROW` (the rows of another row's: `where {BookParser.Said(keys[0])} = ROW.{BookParser.Said(keys[0])}`)");
+        _pos++;
+        var row = Deeper(Add);
+        if (row is PathExpr { Segs: [NameSeg { Name: "this" }] })
+            throw SyntaxException.At($"`by {BookParser.Said(keys[0])}` is of the row that asks as it is: no `of this`", row.Start, row.End);
+        if (row is not (PathExpr or CallExpr or MemberExpr))
+            throw SyntaxException.At("after `by COLUMN of`, a row: a mark or a value that names one (`by 元 of 最後の失敗`), or `first(…)`, `last(…)`", row.Start, row.End);
+        if (IsSym(",") && call is not ("all" or "largest" or "smallest" or "percentile"))
+            throw Here($"`of ROW` ends the keys of `by`: {call}(… by A, B of ROW)");
+        int at = _tokens[keysAt + 1].Start;
+        foreach (var key in keys)
+        {
+            Expr its = row is PathExpr path ? new PathExpr([.. path.Segs, new NameSeg(key)], row.Start, row.End) : new MemberExpr(row, [key], row.Start, row.End);
+            Expr alike = Binary("=", new PathExpr([new NameSeg(key)], at, row.End), its) with { Grouped = true };
+            where = where == null ? alike : Binary("and", where, alike);
+        }
+        return where!;
+    }
 
     // Whether the parser stands at `after`, `before` or `during` said of a row's time. `alone`: nothing was read before
     // it, where the word may as well be a name (a column called `before`): then what follows must begin a row or a
@@ -1117,6 +1150,7 @@ public sealed class ExprParser
             _pos++;
             by.Add(KeyedBy(name.Text));
             while (IsSym(",")) { _pos++; by.Add(KeyedBy(name.Text)); }
+            if (IsWord("of")) AlikeRow(name.Text, by, _pos, null);
         }
         int end = Cur.End;
         Expect(")");
@@ -1167,6 +1201,7 @@ public sealed class ExprParser
             _pos++;
             by.Add(KeyedBy(name.Text));
             while (IsSym(",")) { _pos++; by.Add(KeyedBy("changed")); }
+            if (IsWord("of")) AlikeRow("changed", by, _pos, null);
         }
         if (!IsSym(")")) throw new SyntaxException(how);
         int end = Cur.End;

@@ -303,27 +303,27 @@ public class GrammarReviewTests
     }
 
     [Fact]
-    public void The_shape_of_a_text_is_it_with_its_digits_9_and_its_GUIDs_named()
+    public void The_shape_of_a_text_is_it_with_its_digits_and_its_GUIDs_named()
     {
-        Assert.Equal("HeartbeatV2 Duration:9:9:9.9 job <guid> took 9ms", Workbook.Shape("HeartbeatV2 Duration:00:00:00.0412635 job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 took 120ms"));
+        Assert.Equal("HeartbeatV2 Duration:<n>:<n>:<n>.<n> job <guid> took <n>ms", Workbook.Shape("HeartbeatV2 Duration:00:00:00.0412635 job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 took 120ms"));
         // A short run of digits after a letter is part of a name; a long one is an id (DESIGN.md §11.104).
-        Assert.Equal("Win32Exception x64 O365 json v1 TLS 9.9 [9] Client9 Robot0.log", Workbook.Shape("Win32Exception x64 O365 json v1 TLS 1.3 [4] Client27858262 Robot0.log"));
+        Assert.Equal("Win32Exception x64 O365 json v1 TLS <n>.<n> [<n>] Client<n> Robot0.log", Workbook.Shape("Win32Exception x64 O365 json v1 TLS 1.3 [4] Client27858262 Robot0.log"));
         // (The hour of a time written after its day is a digit of the time, not of a name: one shape for every hour. §11.106.)
-        Assert.Equal("Start:9-9-9T9:9:9.9+9:9 HeartbeatV2", Workbook.Shape("Start:2026-12-03T14:05:01.12+09:00 HeartbeatV2"));
+        Assert.Equal("Start:<n>-<n>-<n>T<n>:<n>:<n>.<n>+<n>:<n> HeartbeatV2", Workbook.Shape("Start:2026-12-03T14:05:01.12+09:00 HeartbeatV2"));
         // A number in hex, a trace's id, and what a URL asks after `?` (DESIGN.md §11.102); a word of hex letters alone stays.
         Assert.Equal("HRESULT <hex> trace <hex> GET https://x/api/Jobs?… ok? added", Workbook.Shape("HRESULT 0x80004005 trace 37d7e0737a90cc84f079c03672a4884d GET https://x/api/Jobs?$filter=State%20eq%201&top=5 ok? added"));
         // (An HRESULT or a status without its 0x, more of its digits than its letters: <hex>, not `9e`; a word of hex letters
         // alone, one of more letters than digits, and a run of digits alone, as before. §11.329.)
-        Assert.Equal("failed to initialize!: <hex> <hex> deadbeef 9 abc9 abc9def", Workbook.Shape("failed to initialize!: 8007007e C0000005 deadbeef 20261219 abc1234 abc1234def"));
+        Assert.Equal("failed to initialize!: <hex> <hex> deadbeef <n> abc<n> abc<n>def", Workbook.Shape("failed to initialize!: 8007007e C0000005 deadbeef 20261219 abc1234 abc1234def"));
         var wb = new Workbook("table t\n  key k\n  col m : text\n  - a, \"retry 1 of 3\"\n  - b, \"retry 2 of 3\"\n  - c, done\n", TestDirs.New());
-        Assert.Matches(@"retry 9 of 9\s+2", wb.Query("t show n = count() by s = shape(m)"));
+        Assert.Matches(@"retry <n> of <n>\s+2", wb.Query("t show n = count() by s = shape(m)"));
         // An answer's status after the word keeps its digits, blanks and a colon between or not; and a long run of blanks
         // before digits is looked back over once, not once for every way to cut it in two (blanks not made one first,
         // ideographic spaces: 100,000 of them took minutes).
-        Assert.Equal("status: 404 response 9", Workbook.Shape("status: 404 response 4040"));
+        Assert.Equal("status: 404 response <n>", Workbook.Shape("status: 404 response 4040"));
         Assert.Equal("code = 500 code　=　500 code　:500", Workbook.Shape("code  =  500 code　=　500 code　:500"));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Equal("a" + new string('　', 100_000) + "9", Workbook.Shape("a" + new string('　', 100_000) + "12"));
+        Assert.Equal("a" + new string('　', 100_000) + "<n>", Workbook.Shape("a" + new string('　', 100_000) + "12"));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
     }
 

@@ -774,7 +774,7 @@ public sealed partial class Workbook
                     if (col == null) return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
-                    if (at == null) return WholeColumn(head, name, table, col);
+                    if (at == null) return WholeColumn(head, name, table, col, ctx);
                     // (`T.列` is the column of T: of the row being read where that is T's, `count(T where T.x > 1)`.
                     // A row of T that asks, further out, is not said by the table's name: it is `this`.)
                     if (Hops(ctx, at) is > 0 and var out2) return RowFurtherOut($"{head}.{name}", table, out2, name);
@@ -884,8 +884,13 @@ public sealed partial class Workbook
         ? $"'{table.Name}' is the rows of a subset, not one row: one of them is first({table.Name}) or last({table.Name}) (its time: first({table.Name}).time); how many, count({table.Name})"
         : $"'{table.Name}' is a table: write {table.Name}[key].column for one cell, or an aggregate like sum({table.Name}.column)");
 
-    ErrorValue WholeColumn(string head, string name, TableData table, Column col)
+    ErrorValue WholeColumn(string head, string name, TableData table, Column col, Ctx ctx)
     {
+        // (On a row of a subset of that table, or of a table that takes its rows from it: this row's is the name alone.
+        // `all(失敗, logs.内容 has "x")`, `runStart(logs.時刻 gap 1h)` there. Soro-Lab r105, DESIGN.md §11.397.)
+        if (ctx.Table is { } on && !ctx.Asking && OnlyTakes(on) && on.Find(name) != null && RowIn(table, on, -1) == -1)
+            return Err("SR207", $"'{head}.{name}' is a whole column, and the formula is on a row of '{on.Name}': of this row, `{name}`"
+                + (on.Decl.Subset ? $" (what goes along every row of '{head}', asked of the rows of '{on.Name}' alone: {head} where {on.Name} and …, its columns by their names)" : ""));
         // (Of times, what was meant is from when to when: `{{ setupapi.時刻 }}` at the head of a page, told to add them up.)
         Note(table.Rows);  // (what is said turns on how many rows there are)
         bool times = table.RowCount > 0 && Read(table, 0, col) is DateTimeValue or DateValue;
@@ -5682,6 +5687,7 @@ public sealed partial class Workbook
         // nothing of the row asking is read there. The rows like it are `by`; held against it, an aggregate. §11.257.)
         if (window && ReadsAsking(call))
             return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `by COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+        if (window) ctx = AlongNamed(call, ctx);
         // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
         if (SameRowsWrong(call, ctx.Formula) is { } again) return again;
         // (`count(重さ = "Error")`: true and false are both values. §11.338.)
@@ -5798,6 +5804,30 @@ public sealed partial class Workbook
         return whole ? OfWholeColumn(call, ctx, source, rows, direct) : OverRows(call, ctx, source, rows, direct);
     }
 
+    // A window whose column is said of a table, `prev(logs.内容 by 元)`, asked on a row of a subset of it (`all(失敗, prev(logs.内容
+    // by 元) has "…")`) or of a table that only takes rows of it: that row is a row of logs too (§11.394), and the window
+    // goes along the rows of the table it names, as it does under a question's or a pivot's `where` (§11.359). It was "a
+    // whole column", while `prev(内容 by 元)` there is of the subset's own rows. Soro-Lab r105, DESIGN.md §11.397.
+    Ctx AlongNamed(CallExpr call, Ctx ctx)
+    {
+        if (ctx.Table is not { Source: not null } on || !OnlyTakes(on) || QualifiedTable(call, ctx) is not { Built: true } named || ReferenceEquals(named, on)) return ctx;
+        return RowIn(named, on, ctx.Row) is >= -1 and var row ? new Ctx(named, row, ctx.Outer, ctx.Formula, ctx.Trace) { Asking = ctx.Asking } : ctx;
+    }
+
+    // The row of `named` that a row of a table taking its rows from it is (-1 of -1: no row, but of that table); -2:
+    // the table takes none from it, or takes them of several.
+    int RowIn(TableData named, TableData t, int row)
+    {
+        while (OnlyTakes(t))
+        {
+            Note(t.Rows);
+            if (t.Columns.Any(c => c.Joined != null)) return -2;
+            (t, row) = (t.Source!, row < 0 ? -1 : t.SourceRow(row));
+            if (ReferenceEquals(t, named)) return row;
+        }
+        return -2;
+    }
+
     // Of a pivot by two columns or more that has combinations no row of its source stands behind: the others, the rows
     // it is listed with, in the pivot's own order (`sort` and `top` say how it is listed, not what it holds). Null of
     // any other table: every row.
@@ -5863,12 +5893,11 @@ public sealed partial class Workbook
 
     static ErrorValue ByUnasked(string name, TableData source)
     {
-        // (A formula, `by: find(…)`, as it is written; of a row of a mark it is the formula of that row, and a pivot names it.)
+        // (A formula, `by: find(…)`, as it is written; a pivot names it.)
         bool formula = name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal);
         name = BookParser.Said(name);
-        string ofMark = formula ? $"`and {name} = …` of that row" : $"`and {name} = 印.{name}`";
         string pivot = formula ? $"`rows NAME = {name}`" : $"`rows {name}`";
-        return Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row of a mark, say so, {ofMark}; of each {name} apart, a pivot of '{source.Name}' with {pivot}");
+        return Err("SR212", $"`by {name}` keeps the rows whose {name} is that of the row that asks, and here no row asks: of the same {name} as a row named, say which, `by {name} of 印` (a mark, a value, or `last(…)`); of each {name} apart, a pivot of '{source.Name}' with {pivot}");
     }
 
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.

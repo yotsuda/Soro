@@ -1036,7 +1036,7 @@ public class RandomEditTests
                     4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
                     // (Or a `!=` of what a pattern reads, empty in most rows, and a subset's condition as a part: §11.396.)
                     5 => rng.Next(2) == 0 ? $"check count({t.Name}.{c}) >= {rng.Next(4)}"
-                        : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")" : "",
+                        : Name("t") is var parted ? $"table {parted} from {t.Name}\n  hidden col 読み = match(text({c}), \"[{rng.Next(5)}-9].*\")\n  subset 違う{parted} where 読み != \"1\"\n  subset 残り{parted} where 読み != \"1\" and {c2} is not empty\n\nvalue {Name("v")} = count({parted} where 読み != \"2\")\nvalue {Name("v")} = count({parted} where {c2} is not empty and any({parted} where {c} is not empty by 読み))" : "",
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
                     7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
                     8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
@@ -1049,7 +1049,7 @@ public class RandomEditTests
                         ? $"table {near} from {t.Name}\n  where {c} is not empty around ({t.Name} where {c2} is not empty).{time.Name}, last({t.Name}) within 1h\n  subset {close} where {c} is not empty around {near} within 1min\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty around {near}, first({t.Name}) before 0s after 1d)"
                         : $"check count({t.Name}.{c}) >= 0",
                     14 => Name("t") is var kept && Name("s") is var subset
-                        ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\nvalue {Name("v")} = count({subset} where {c2} is not empty)"
+                        ? $"table {kept} from {t.Name}\n  subset {subset} where {c} is not empty\n  col 前 = count({subset}) - count({kept} where not {subset})\n\nvalue {Name("v")} = count({subset} where {c2} is not empty)\nvalue {Name("v")} = count({subset} where prev({kept}.{c2} by {c}) is not empty)"
                         : "",
                     // (Two tables held against each other: by a column both have, when there is one.)
                     20 => t.Columns.Select(x => x.Name).Where(x => u.Find(x) != null).ToList() is { Count: > 0 } both && both[rng.Next(both.Count)] is var on
@@ -1077,7 +1077,7 @@ public class RandomEditTests
                     29 => $"table {Name("t")} from {t.Name}\n  full join {u.Name} on {c} = {d}",
                     32 => $"mask secrets\n\npivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
                     33 => Name("m") is var named
-                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = {named}.{c2}"
+                        ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = count({t.Name} by {c2} of {named})\nvalue {Name("v")} = max({t.Name}.{c} by {c2}, {c} of last({t.Name} where {c2} is not empty))\nvalue {Name("v")} = {named}.{c2}"
                         : "",
                     // (The slots none is in, a row each.)
                     28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",

@@ -107,7 +107,7 @@ public class TwentyNinthTimeTests
         string book = Book + "  col 型 = shape(match(内容, \"^!!!\\s+(.*)$\"))\n  col 形 = shape(\"  dvi:      Device  12\tnot started  \")\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
-        Assert.Equal("dvi: Device 9 not started", Column(wb, "節", "形")[0]);
+        Assert.Equal("dvi: Device <n> not started", Column(wb, "節", "形")[0]);
         Assert.Equal("dvs: 一つ目の誤り", Column(wb, "節", "型")[0]);
     }
 

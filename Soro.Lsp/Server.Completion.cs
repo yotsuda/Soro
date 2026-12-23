@@ -175,7 +175,7 @@ public sealed partial class Server
         ("rowOf", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (of a table of the lines of a section, the section: rowOf(節).題, rowOf(節).時刻)"),
         ("above", "above(\"pattern\"): of a row of a table of lines, what the nearest line above it in its file that the pattern finds holds (its group), within the section the line is in: the heading a line stands under (above(\"\\{Update Device: ([^}]+)\\}\"))"),
         ("hex", "hex(text): the number a text writes in hex, 0x00000103 and 103h are 259, to sort by or calculate with. A code is compared without it: コード = 0x103, コード >= 0xe0000000"),
-        ("shape", "shape(text): the text with each run of digits 9, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
+        ("shape", "shape(text): the text with each run of digits <n>, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
         ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
         ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),
         ("exceptionType", "exceptionType(text): the first exception a text names, alone (System.TimeoutException): what the rows of one failure share when what they say differs"),
@@ -233,7 +233,7 @@ public sealed partial class Server
     // The words of a formula's grammar (ExprParser.Words), as completion says them.
     static readonly Dictionary<string, string> WordSays = new()
     {
-        ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["by"] = "of the rows that have this row's value of a column: sum(金額 by 部門)",
+        ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["by"] = "of the rows that have this row's value of a column: sum(金額 by 部門)", ["of"] = "whose value, where it is another row's than this one's: first(logs after 印 by 元 of 印)",
         ["sort"] = "the order of the rows: first(T sort 時刻), rank(sort 金額 desc)", ["desc"] = "the other way: the largest first",
         ["last"] = "the last N rows up to this one: avg(売上 sort 月 last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
         ["in"] = "one of a list: 重さ in (\"Error\", \"Fatal\"); of a unit, the same in another: 長さ in m", ["is"] = "whether a cell holds nothing: is empty, is not empty",

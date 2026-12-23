@@ -21,6 +21,16 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`by 元, wc of ROW` is the rows alike to a row named** (DESIGN §11.397): `first(成功 after 失敗 by 元, wc of 失敗)`,
+  where no row asks (a mark, a value, a page) or of another row than the one that asks. `by` alone is of the row that asks.
+- `[books]` **A key of `by` that is empty on the rows that ask is told** (SR314, DESIGN §11.397): `all(検査, any(成功 after this
+  by 元, wc))`, the rows of 検査 writing no wc, was false of every row with nothing said; before the answer to a question too.
+- `[books]` A window of a table named goes along that table's rows on a row of its subset too, `all(検査, prev(logs.内容 by 元)
+  has "…")`: it was refused there, and read in `where` (DESIGN §11.397).
+- `[books]` `{{ check … show "（残り {} 件）" }}` puts the number at the `{}` (DESIGN §11.397).
+- `[books]` **A run of digits in `shape(…)` is `<n>`**, as `<hex>` and `<guid>` are; it was `9`, which read as a number the row
+  held (DESIGN §11.397). **Answers change** in a book that compares a shape with a text.
+- `[books]` A place that begins no row, `after "app.log:56"`, says where the row above it is (SR310).
 - `[books]` **A `!=`, `not in` or `not has` that takes mostly empty cells is told** (SR313, DESIGN §11.396): `count(logs where
   結果 != 0x0)`, 結果 read by a `find`, counts the rows that write no 結果 too. What it means is as it was; the finding says how
   many, before the answer to a question too, with the two ways that say which: `結果 is not empty and 結果 != 0x0`, `(結果 is

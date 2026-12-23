@@ -161,10 +161,10 @@ public class TwentySecondTimeTests
     public void The_shape_of_a_text_keeps_the_status_an_answer_of_HTTP_came_with()
     {
         // (`Unsuccessful HTTP response 429 return…` came to `response 9`, and a table of errors did not say which.)
-        Assert.Equal("Unsuccessful HTTP response 429 return from POST https://x/api/9", Workbook.Shape("Unsuccessful HTTP response 429 return from POST https://x/api/12345"));
-        Assert.Equal("Status code: 503 for id 9", Workbook.Shape("Status code: 503 for id 77"));
-        Assert.Equal("status=200 in 9ms, HTTP 404, code 9, Status:9 rows", Workbook.Shape("status=200 in 41ms, HTTP 404, code 12, Status:1234 rows"));
-        Assert.Equal("took 9 ms, 9 responses", Workbook.Shape("took 429 ms, 3 responses"));
+        Assert.Equal("Unsuccessful HTTP response 429 return from POST https://x/api/<n>", Workbook.Shape("Unsuccessful HTTP response 429 return from POST https://x/api/12345"));
+        Assert.Equal("Status code: 503 for id <n>", Workbook.Shape("Status code: 503 for id 77"));
+        Assert.Equal("status=200 in <n>ms, HTTP 404, code <n>, Status:<n> rows", Workbook.Shape("status=200 in 41ms, HTTP 404, code 12, Status:1234 rows"));
+        Assert.Equal("took <n> ms, <n> responses", Workbook.Shape("took 429 ms, 3 responses"));
     }
 
     [Fact]

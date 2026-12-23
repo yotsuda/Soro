@@ -248,12 +248,29 @@ public sealed partial class Workbook
         found.Sort((a, b) => a.Row.CompareTo(b.Row));
         return found.Select(f => f.File).Distinct(Workbook.PathComparer).Count() switch
         {
-            0 => (-1, $"no row of '{table.Name}' is at {said}: a row is named by its place as `at` gives it (a question lists it)"),
+            0 => (-1, $"no row of '{table.Name}' is at {said}: {RowAbove(table, file, n) ?? "a row is named by its place as `at` gives it (a question lists it)"}"),
             1 => (found[0].Row, null),
             _ => (-1, $"'{file}' names {found.Count} files '{table.Name}' reads ({string.Join(", ", found.Select(f => FileName(f.File)).Distinct().Take(3))}): name one by its folder too, {table.Name}[\"{FileName(found[0].File)}:{n}\"]"),
         };
     });
     readonly System.Collections.Concurrent.ConcurrentDictionary<(TableData, string), (int, string?)> _rowAt = new();
+
+    // Of a line no row begins at, the row it is under: a stack trace, a message under its time, go on the row above them,
+    // and the place of a line read in the file itself names that line. Null: no row of such a file above it, or of more
+    // than one file. Soro-Lab r105, DESIGN.md §11.397.
+    string? RowAbove(TableData table, string file, int n)
+    {
+        if (DataFiles.Where(f => Names(file, f)).Take(2).ToList() is not [var its]) return null;
+        var (lines, rows) = _placed.GetOrAdd(table, Placed);
+        int k = Array.BinarySearch(lines, n);
+        for (k = k < 0 ? ~k - 1 : k - 1; k >= 0; k--)
+        {
+            var (under, at, _) = Under(table, rows[k]);
+            if (under != null && RowPlace(under, at) is var (path, _) && string.Equals(path, its, PathComparison))
+                return $"the row above that line is at {FileName(path)}:{lines[k]} (a line that begins no row goes on the row above it, or is left out by what the table reads)";
+        }
+        return null;
+    }
 
     // The rows of a table by the line each is written on, the lines in order (of whichever file: the files of a line are
     // told when one is asked). Put so once for a table: each place asked went over all its rows, and a column that names

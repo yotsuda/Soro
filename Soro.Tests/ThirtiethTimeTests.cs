@@ -91,11 +91,11 @@ public class ThirtiethTimeTests
         Assert.Equal("Execution", Workbook.SeriesOf("2026-12-01_Execution"));
         Assert.Equal("app", Workbook.SeriesOf("app.2026-12-01"));
         Assert.Equal("2026-12-01", Workbook.SeriesOf("2026-12-01"));
-        // (`pci\ven_9&dev_9d9` was half an id.)
-        Assert.Equal("pci\\ven_9&dev_<hex>", Workbook.Shape("pci\\ven_8086&dev_7d67"));
-        Assert.Equal("USB\\VID_<hex>&PID_9", Workbook.Shape("USB\\VID_0BDA&PID_5411"));
+        // (`pci\ven_9&dev_<n>d<n>` was half an id.)
+        Assert.Equal("pci\\ven_<n>&dev_<hex>", Workbook.Shape("pci\\ven_8086&dev_7d67"));
+        Assert.Equal("USB\\VID_<hex>&PID_<n>", Workbook.Shape("USB\\VID_0BDA&PID_5411"));
         // (What is no id after a `_` is as it was.)
-        Assert.Equal("Client9 KB9 abc9def", Workbook.Shape("Client27858262 KB5031455 abc1234def"));
+        Assert.Equal("Client<n> KB<n> abc<n>def", Workbook.Shape("Client27858262 KB5031455 abc1234def"));
     }
 
     [Fact]

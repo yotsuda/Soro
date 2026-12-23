@@ -50,7 +50,7 @@ public class OverviewTests
         Assert.DoesNotMatch(@"\n  Tool\s+1\s", said);
         // How grave, with the word that the levels are the writer's; and the commonest kinds, by the shape of the first line.
         Assert.Contains("## How grave (by 重さ): the levels are what the writer chose", said);
-        Assert.Matches(@"Svc\s+beat 9 ok\s+80\n", said);
+        Assert.Matches(@"Svc\s+beat <n> ok\s+80\n", said);
         Assert.Matches(@"Js\s+System\.TimeoutException: Connect timed out\.\s+30\n", said);
         Assert.Contains("failed to load '<path>'", said);
         Assert.Contains("Next: the rows about a silence or a change, `app around TIME within 30s`", said);

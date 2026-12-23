@@ -46,19 +46,26 @@ public sealed partial class Workbook
             if (d.Where is { } keeps && !d.Subset && d.Joins.Count == 0) Tell(EmptiesTaken(d.SourceTable ?? d.Name, keeps.Text), d.WhereAt ?? d.At, 0);
         }
         foreach (var page in Decl.Pages)
-            foreach (var text in page.Texts)
+            foreach (var (quoted, at, line) in QuotedIn(page, MayTakeEmpties))
+                foreach (var said in EmptiesTakenBy(quoted)) Tell(said, at, line);
+    }
+
+    // What a page quotes, outside its blocks of code, a claim without its `check`; with the text it stands in, and the line of it.
+    static IEnumerable<(string Quoted, Statement At, int Line)> QuotedIn(PageDecl page, Func<string, bool> may)
+    {
+        foreach (var text in page.Texts)
+        {
+            if (!may(text.Text)) continue;
+            bool block = false;
+            var lines = text.Text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
             {
-                if (!MayTakeEmpties(text.Text)) continue;
-                bool block = false;
-                var lines = text.Text.Split('\n');
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
-                    if (block || !MayTakeEmpties(lines[i])) continue;
-                    foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
-                        foreach (var said in EmptiesTakenBy(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", ""))) Tell(said, text.At, 1 + i);
-                }
+                if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
+                if (block || !may(lines[i])) continue;
+                foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
+                    yield return (Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", ""), text.At, 1 + i);
             }
+        }
     }
 
     static bool MayTakeEmpties(string text) => text.Contains("!=", StringComparison.Ordinal) || text.Contains(" not ", StringComparison.Ordinal);
@@ -123,7 +130,12 @@ public sealed partial class Workbook
     {
         if (!MayTakeEmpties(condition) || !_tables.TryGetValue(table, out var t) || t.Groups != null || t.Decl.IsCompare) return null;
         foreach (var word in new[] { " by ", " sort ", " last " })
-            if (TopLevel(condition + " ", word) is >= 0 and var cut) condition = condition[..cut];
+            if (TopLevel(condition + " ", word) is >= 0 and var cut)
+            {
+                // (`by 元 of ROW`: a condition of the rows too, which the count here would leave out.)
+                if (word == " by " && TopLevel(condition[cut..] + " ", " of ") >= 0) return null;
+                condition = condition[..cut];
+            }
         condition = Regex.Replace(condition, @"\s+", " ").Trim();
         Formula f;
         try { f = ExprParser.Parse(condition); }
@@ -168,18 +180,18 @@ public sealed partial class Workbook
             while (leaf is BinaryExpr { Op: "or" or "and" } several) leaf = several.Left;
             return leaf is BinaryExpr { Left: var of } ? Plain(of) : null;
         }
+    }
 
-        // `find` or `match`, written there or as the formula of the column named.
-        static bool ReadByPattern(TableData t, Expr cell)
+    // `find` or `match`, written there or as the formula of the column named: an empty cell is then a row of another kind.
+    static bool ReadByPattern(TableData t, Expr cell)
+    {
+        if (cell is PathExpr { Segs: [NameSeg column] })
         {
-            if (cell is PathExpr { Segs: [NameSeg column] })
-            {
-                var declared = t.Find(column.Name);
-                while (declared is { Decl: null, LinkedTo: { } to }) declared = to;
-                if (declared?.Decl?.Formula?.Root is not { } formula) return false;
-                cell = formula;
-            }
-            return cell is CallExpr { Name: "find" or "match", IsAggregate: false };
+            var declared = t.Find(column.Name);
+            while (declared is { Decl: null, LinkedTo: { } to }) declared = to;
+            if (declared?.Decl?.Formula?.Root is not { } formula) return false;
+            cell = formula;
         }
+        return cell is CallExpr { Name: "find" or "match", IsAggregate: false };
     }
 }
