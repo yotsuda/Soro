@@ -1352,9 +1352,12 @@ public sealed partial class Workbook
         };
         if (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && HexOf(code) != null || code.Length > 0 && ctx.Formula.Slice(than).StartsWith("0x", StringComparison.OrdinalIgnoreCase))
         {
-            string number = $"hex({ctx.Formula.Slice(codeSaid)})";
-            string asNumber = ReferenceEquals(codeSaid, b.Left) ? $"{number} {b.Op} {ctx.Formula.Slice(than)}" : $"{ctx.Formula.Slice(than)} {b.Op} {number}";
-            return $": a code in hex is the text it is written as, and hex(…) is its number (`{asNumber}`)";
+            // (A comparison with a number: the number written in hex says how the code is read, ExprParser.InHex.)
+            bool held = b.Op is "=" or "!=" or "<" or "<=" or ">" or ">=" && than is NumberLit { Value: >= 0 and <= ulong.MaxValue } plainly && plainly.Value == decimal.Truncate(plainly.Value);
+            string number = held ? ctx.Formula.Slice(codeSaid) : $"hex({ctx.Formula.Slice(codeSaid)})";
+            string other = held ? $"0x{(ulong)((NumberLit)than).Value:X}" : ctx.Formula.Slice(than);
+            string asNumber = ReferenceEquals(codeSaid, b.Left) ? $"{number} {b.Op} {other}" : $"{other} {b.Op} {number}";
+            return $": a code in hex is the text it is written as, and is compared with a number written so, {(held ? $"`{asNumber}`" : $"`{ctx.Formula.Slice(codeSaid)} = 0x103`; hex(…) is its number (`{asNumber}`)")}";
         }
         if (unit == null || plain == null) return "";
         string written = ctx.Formula.Slice(plain);
@@ -1455,7 +1458,7 @@ public sealed partial class Workbook
                 && HexOf(lh) is { } lcode && HexOf(rh) == lcode)
             {
                 var (cell, written) = b.Right is TextLit ? (b.Left, rh) : (b.Right, lh);
-                return Err("SR303", $"\"{lh}\" and \"{rh}\" are one number written in hex two ways, and as texts never equal: compare the number, hex({ctx.Formula.Slice(cell)}) {b.Op} 0x{written.Trim()[2..]}");
+                return Err("SR303", $"\"{lh}\" and \"{rh}\" are one number written in hex two ways, and as texts never equal: compare the number, written without quotes, {ctx.Formula.Slice(cell)} {b.Op} 0x{written.Trim()[2..]}");
             }
             // (A cell that is the text written but for the kind of a space, a no-break space where the book writes a
             // space: never equal, and the two look the same wherever they are shown. Said, as the levels are. §11.166.)
@@ -4894,19 +4897,24 @@ public sealed partial class Workbook
     string? FirstCounted(CallExpr count, Ctx ctx)
     {
         if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx) is not RowValue row) return null;
-        var of = Of(row);
-        if (PlaceName(of, row.Row) is not { } place) return $"row {Quote(RowLabel(of, row.Row))}";
+        return RowSaid(Of(row), row.Row);
+    }
+
+    /// <summary>A row by where it is and what it says: `at Robot.log:75117 (Application is shutting down...)`, `row "A-3"`.</summary>
+    internal string RowSaid(TableData of, int row)
+    {
+        if (PlaceName(of, row) is not { } place) return $"row {Quote(RowLabel(of, row))}";
         string said = "";
         bool words = false;
         // (Which columns it went over is read too: a column taken away left its words in the check's message, which was
         // not made again. Random edits 476, DESIGN.md §11.349.)
         foreach (var c in ShownOf(of))
-            if (GetCell(of, row.Row, c) is TextValue text && Shown(text, c.Name, of) is var shown && shown != Masked && FirstLine(shown) is var line
+            if (GetCell(of, row, c) is TextValue text && Shown(text, c.Name, of) is var shown && shown != Masked && FirstLine(shown) is var line
                 && line.Contains(' ') && line.Length > said.Length) (said, words) = (line, true);
         // (None of words: what the format reads last, `{内容}`, is what the line says, be it one word. Of a row of
         // another kind, a name or a level alone tells nothing the place does not.)
         if (!words && of.Decl.Pattern is { } pattern && PatternRows.Names(pattern) is [.., var last] && of.Find(last) is { } told
-            && GetCell(of, row.Row, told) is TextValue one && Shown(one, told.Name, of) is var shownOne && shownOne != Masked) said = FirstLine(shownOne);
+            && GetCell(of, row, told) is TextValue one && Shown(one, told.Name, of) is var shownOne && shownOne != Masked) said = FirstLine(shownOne);
         return $"at {place}{(said.Length > 0 ? $" ({(said.Length > 80 ? said[..80] + "…" : said)})" : "")}";
     }
 

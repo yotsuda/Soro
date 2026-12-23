@@ -2498,6 +2498,10 @@ public sealed partial class Workbook
             {
                 // (Not of copies that all stand among the lines of one table, two columns of a pivot over the same rows,
                 // `count(where 版 = 対象)` and `median(時間 where 版 = 対象)`: those are read and changed together.)
+                // (Nor of a condition that a cell is filled, or is not, `版 is not empty`: it holds no text and no number that
+                // one copy could have otherwise, and a name for it says no more than it does. Unless a table is those rows,
+                // whose name it has. Soro-Lab r103, DESIGN.md §11.395.)
+                if (!kept.ContainsKey((table, where)) && Regex.IsMatch(where, @"^[\p{L}_][\p{L}\p{Nd}_.]* is (?:not )?empty$")) continue;
                 if (places.Count < 2 || places[0].Block is { } one && places.All(p => ReferenceEquals(p.Block, one))) continue;
                 // (Nor of lines of the book that stand one under another, `value p95 = percentile(… where C, 95%)` over
                 // `value p50 = …`: the same. A page's lines are sentences, and two numbers of one are what this is said for.)
@@ -2681,12 +2685,20 @@ public sealed partial class Workbook
     static readonly Regex NamesListed = new(@" \((?:values|columns|tables|names|marks|checks|pivots|charts):[^()]*\)", RegexOptions.CultureInvariant);
     internal static string Short(string why) => NamesListed.Replace(why, " (the finding of the line lists the names)");
 
+    // A text as Markdown that shows it as it is: each sign that would mean something to Markdown after a `\`. (Not a `_`
+    // between two letters or digits, `App_2026-12-09_1.log:4`, which marks nothing there: the names of files and columns
+    // in an answer that is read as text were full of `\_`. Soro-Lab r103, DESIGN.md §11.395.)
+    static string AsWritten(string text) => MeansToMarkdown().Replace(text, @"\$0");
+
+    [GeneratedRegex(@"[\\`*\[\]<|]|(?<![\p{L}\p{Nd}])_|_(?![\p{L}\p{Nd}])")]
+    private static partial Regex MeansToMarkdown();
+
     string QuotedText(string question, bool code, string?[] unanswered)
     {
         string written = question.Trim();
         question = ShowFirst(question);
         string Plain(string text) => code ? text.Replace('\n', ' ').Replace("\r", "").Replace('`', '\'')
-            : Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
+            : AsWritten(text.Replace('\n', ' ').Replace("\r", ""));
         // (What cannot be answered may be answered once the book names what it asks for: it is not taken again.)
         string Failed(string why)
         {
@@ -2711,7 +2723,7 @@ public sealed partial class Workbook
             var (measured, spread) = (Eval(valueSaid.Root, new Ctx(null, 0, null, valueSaid, null)), Eval(errorSaid.Root, new Ctx(null, 0, null, errorSaid, null)));
             if ((measured as ErrorValue ?? spread as ErrorValue) is { } bad) return Failed($"error {bad.Code}: {bad.Message}");
             var (both, notBoth) = PlusMinus(measured, spread);
-            return both != null ? (code ? both : Regex.Replace(both, @"[\\`*_\[\]<|]", @"\$0")) : Failed(notBoth!);
+            return both != null ? (code ? both : AsWritten(both)) : Failed(notBoth!);
         }
         // `{{ g in 外れ値も入れた場合 }}`: what it is in a scenario of the book, as a question asks with `in` (a page could
         // not say "without leaving it out, g is 9.87", and gave the number to no reader. Soro-Lab F0033). By the name of
@@ -2845,7 +2857,7 @@ public sealed partial class Workbook
             {
                 var labels = byName.Select(c => c.Decl.Shown).Distinct().ToList();
                 if (labels is not [{ Length: > 0 } label]) return Failed($"the checks named '{claimed}' have {labels.Count} labels: which one is said is not known");
-                string labelSaid = code ? label : Regex.Replace(label, @"[\\`*_\[\]<|]", @"\$0");
+                string labelSaid = code ? label : AsWritten(label);
                 return $"{labelSaid} {(holds ? held : "✗" + fell)}";
             }
             return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? held : "✗")}" : holds ? held : "✗" + fell;

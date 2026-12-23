@@ -109,7 +109,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | CSV, TSV, rows of JSON (`.jsonl`, `.ndjson`, `.json`, `.log`) | `table 実行 from "*_Jobs.log"`: read as it is |
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
-| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `hex(コード) = 0x80070005` |
+| how grave, said inside the message (`… WebClient: !ERROR! (0x80070005) …`, `!WARNING!`) | `level "!ERROR!" Error, "!WARNING!" Warn` under the table: the column `重さ`, the gravest found, else Info; `overview` counts by it. The code after the mark, a column: `find 内容 "! ({コード:hex})"`, of every level (`"!ERROR! ({コード:hex})"` is of Error only, SR299); compared as a number, `コード = 0x80070005` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
@@ -310,7 +310,7 @@ table 全体 from designer, agent, auth, 実行
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300 (or the tool's `width`).
 - **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
   table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
-  `find 内容 "result hr={結果:hex}"`, a text, whose number is `hex(結果) != 0`). In a formula, the value,
+  `find 内容 "result hr={結果:hex}"`, a text; as a number, `結果 > 0x0`). In a formula, the value,
   `{}` and no name: `find(内容, "result hr={:hex}")`; two parts of one text are the line with a name each
   (`find 内容 "/Win/Patch/{元版}/{先版}/"`), not `find(…)` twice with `{_}`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:

@@ -413,7 +413,7 @@ public sealed class ExprParser
                 string name = string.Join('.', l.Select(s => ((NameSeg)s).Name)), column = ((NameSeg)l[^1]).Name;
                 throw new SyntaxException($"`{name} {op} {name}` holds a thing against itself: both are of the same row (within first(TABLE where …) or count(TABLE where …), a name alone is a column of the row looked at). The rows that hold in {column} what this row holds are said with `by`, after the conditions: first(TABLE where … by {column}), count(TABLE where … by {column}); held another way against the row that asks, its column is `{Workbook.This}.{column}` ({column} {(op == "=" ? "<=" : op)} {Workbook.This}.{column})");
             }
-            left = Binary(op, left, right);
+            left = Binary(op, WrittenInHex(right) ? InHex(left) : left, WrittenInHex(left) ? InHex(right) : right);
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
         // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses says which of it, `内容 has any
@@ -484,7 +484,7 @@ public sealed class ExprParser
             while (IsSym(",")) { _pos++; values.Add(Add()); }
             int end = Cur.End;
             Expect(")");
-            var any = values.Select(v => (Expr)Binary("=", left, v))
+            var any = values.Select(v => (Expr)Binary("=", WrittenInHex(v) ? InHex(left) : left, v))
                 .Aggregate((a, b) => Binary("or", a, b, counted: false));
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
             (word, negated) = ("in", not);
@@ -492,6 +492,16 @@ public sealed class ExprParser
         if (word != null && Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text)) throw Chained(operand, left, wordAt, opAt, word, negated);
         return left;
     }
+
+    // What is held against a number written in hex, `コード = 0x80070005`, `0x0 != hr`, `hr in (0x0, 0x103)`, is read as the
+    // number it writes: a log's code is a text, and the number beside it says how it is read. Told by what is written alone,
+    // whatever the column is (hex() of a number is that number). A number written as others are, `hr != 0`, says nothing of
+    // the kind, and is told how it is written (Workbook.UnitHint): a text of digits, "103", is another number in hex.
+    // (`hex(コード) = 0x103` was the one way, and session after session wrote `コード = "0x00000103"`. Soro-Lab r102, r103,
+    // DESIGN.md §11.395.)
+    readonly HashSet<Expr> _inHex = new(ReferenceEqualityComparer.Instance);
+    bool WrittenInHex(Expr e) => _inHex.Contains(e);
+    Expr InHex(Expr e) => e is CallExpr { Name: "hex" } || WrittenInHex(e) ? e : new CallExpr("hex", false, [e], null, null, [], null, e.Start, e.End);
 
     // A comparison after a comparison, `内容 has "timeout" = false`, `1 < A < 5`: what the first comes to is true or
     // false already, and Soro reads one at a time. Said by what was written, in the way Soro writes it: that it does not
@@ -591,7 +601,9 @@ public sealed class ExprParser
                 // "expected ')' but found '.'" said nothing of the name. DESIGN.md §11.166.)
                 if (IsSym(".") && t.Text.Any(char.IsLetter) && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name)
                     throw SyntaxException.At($"'{t.Text}' is not a name: a name does not start with a digit (it is read as a number and its unit, which has no '.{_tokens[_pos + 1].Text}'). Give the value, mark or column a name that starts with a letter or _", t.Start, _tokens[_pos + 1].End);
-                return new NumberLit(t.Number, t.Unit!, t.Percent, t.Start, t.End);
+                var number = new NumberLit(t.Number, t.Unit!, t.Percent, t.Start, t.End);
+                if (t.Text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) _inHex.Add(number);
+                return number;
             case Tok.String:
                 _pos++;
                 return new TextLit(t.Text, t.Start, t.End);

@@ -10,7 +10,7 @@ namespace Soro;
 /// missing and what does not fit, so the declaration is right the first time and nobody has to
 /// read the whole file.
 /// </summary>
-public static class Inspector
+public static partial class Inspector
 {
     // A log written as text (no commas, no tabs, no rows of JSON; its lines begin with a time): its first lines, and a
     // start for a table that reads each line by a pattern. Null: it does not look like one.
@@ -45,8 +45,8 @@ public static class Inspector
         // (No level at a place of its own, and the lines say it inside what they say, `!ERROR!`, `!WARNING!`: the line
         // that makes 重さ of them, as of the lines of a section. The overview counted by none, and its commonest rows
         // were the noise around the errors. Soro-Lab r83, DESIGN.md §11.337.)
-        if (!PatternRows.Names(pattern).Contains("重さ") && !Regex.IsMatch(format ?? "", @":level\b") && LevelMarks(path) is { } marks)
-            sb.AppendLine($"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)");
+        if (!PatternRows.Names(pattern).Contains("重さ") && !Regex.IsMatch(format ?? "", @":level\b") && LevelLines([path]) is { } marked)
+            foreach (var line in marked) sb.AppendLine(line);
         // (A time of a day, and a day in the name of the file: `day fileDate()` under the table, as the guide writes it,
         // given as a line to copy. It was a remark that said another way, `col 日時 = datetime(fileDate(), 時刻)`.)
         if (!pattern.Contains(@"\d{4}") && format != null && format.Contains(":time}") && Workbook.DayOf(path) != null)
@@ -63,22 +63,41 @@ public static class Inspector
         return sb.ToString().TrimEnd();
     }
 
+    // The lines of a draft these make: `level …`, and where most of the marks are followed by a code in hex, `!ERROR!
+    // (0x80070005)`, a `find` of it from what every mark ends with, so that it reads the code of every level. (Written by
+    // hand after each draft, and at first with the mark of one level: SR299. Soro-Lab r83 to r103, DESIGN.md §11.395.)
+    static List<string>? LevelLines(IEnumerable<string> paths)
+    {
+        if (LevelMarks(paths, out var code) is not { } marks) return null;
+        var lines = new List<string> { $"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)" };
+        if (code != null) lines.Add($"  find 内容 {Lexer.Literal(code)}   // コード: the code after the mark, a text; compared with a number in hex, コード = 0x80070005");
+        return lines;
+    }
+
+    static bool OfLevel(string line) => line.TrimStart() is var said && (said.StartsWith("level \"", StringComparison.Ordinal) || said.StartsWith("find 内容 ", StringComparison.Ordinal));
+
     // How grave a line is, said inside it by a level word in capitals between marks (`!ERROR!`, `*WARN*`, `[ERROR]`,
     // `<FATAL>`), as `level`'s patterns: the gravest first. Each on two lines at least. Null: none such.
-    internal static string? LevelMarks(string path) => LevelMarks([path]);
-
-    internal static string? LevelMarks(IEnumerable<string> paths)
+    // (`code`: the `find` of the code in hex most of them are followed by; null where they are not.)
+    static string? LevelMarks(IEnumerable<string> paths, out string? code)
     {
+        code = null;
+        int found = 0;
+        var coded = new Dictionary<string, int>();   // what stands from the end of the mark to the code, `! (`
         var seen = new Dictionary<string, (string Level, int Lines)>();
         var marked = new Regex(@"(?<![\p{L}\p{Nd}])(?:!(FATAL|CRITICAL|ERROR|WARNING|WARN)!|\*(FATAL|CRITICAL|ERROR|WARNING|WARN)\*|#(FATAL|CRITICAL|ERROR|WARNING|WARN)#|\[(FATAL|CRITICAL|ERROR|WARNING|WARN)\]|<(FATAL|CRITICAL|ERROR|WARNING|WARN)>)", RegexOptions.CultureInvariant);
         try
         {
             // (At most so many lines of them all: a folder of logs of gigabytes is not read whole for it.)
             foreach (var line in paths.SelectMany(PatternRows.AllLines).Take(SampleLines * 10))
-                foreach (var said in marked.Matches(line).Select(m => m.Value).Distinct())
+                foreach (var m in marked.Matches(line).DistinctBy(m => m.Value))
                 {
+                    string said = m.Value;
                     string level = Workbook.Level(said[1..^1]);
                     if (level is not ("Fatal" or "Error" or "Warn")) continue;
+                    found++;
+                    if (CodeAfter().Match(line, m.Index + m.Length) is { Success: true } open && said[^1] + open.Value.Replace('\t', ' ') is var to)
+                        coded[to] = coded.GetValueOrDefault(to) + 1;
                     seen[said] = (level, seen.TryGetValue(said, out var was) ? was.Lines + 1 : 1);
                 }
         }
@@ -89,9 +108,15 @@ public static class Inspector
         var kept = seen.Where(s => kinds.Contains(s.Key[0])).ToList();
         if (kept.Count == 0) return null;
         int Rank(string l) => l switch { "Fatal" => 0, "Error" => 1, _ => 2 };
+        // (Of most of the marks, and of one way of writing them.)
+        if (coded.Count == 1 && coded.First() is { Key: var before, Value: >= 2 and var with } && with * 2 >= found) code = before + "{コード:hex})";
         return string.Join(", ", kept.OrderBy(s => Rank(s.Value.Level)).ThenByDescending(s => s.Value.Lines)
             .Select(s => $"{Lexer.Literal(Regex.Escape(s.Key))} {s.Value.Level}"));
     }
+
+    // What follows a mark up to a code in hex in brackets: the ` (` of `!ERROR! (0x80070005)`.
+    [GeneratedRegex(@"\G[ \t]?\((?=0[xX][0-9A-Fa-f]+\))")]
+    private static partial Regex CodeAfter();
 
     // A name for a folder, of the folder's own: its letters and digits, a letter first (`Activation Manager` is activationManager).
     static string FolderName(string folder)
@@ -658,7 +683,7 @@ public static class Inspector
         return string.Join("\n", lines);
     }
 
-    static string NoLevel(string start) => string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("level \"", StringComparison.Ordinal)));
+    static string NoLevel(string start) => string.Join("\n", start.Split('\n').Where(l => !OfLevel(l)));
 
     // The `level` line of a start, of the marks of all the files given (as a folder's draft has it): one file looked at
     // holds `!ERROR!` alone, another `!WARNING!` too. Not of sections, nor where the format reads how grave a row is.
@@ -668,16 +693,15 @@ public static class Inspector
         var lines = said.Split('\n').ToList();
         int had = lines.FindIndex(l => l.StartsWith("  level \"", StringComparison.Ordinal));
         if (had < 0 && Regex.IsMatch(said, @"^  format .*(?::level\b|\{重さ[:}])", RegexOptions.Multiline)) return said;
-        if (LevelMarks(paths) is not { } marks) return said;
-        string line = $"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)";
-        if (had >= 0) lines[had] = line;
-        else
+        if (LevelLines(paths) is not { } marked) return said;
+        lines.RemoveAll(OfLevel);
+        int under = had;
+        if (had < 0)
         {
-            int format = lines.FindIndex(l => l.StartsWith("  format ", StringComparison.Ordinal));
-            int under = format + 1;
+            under = lines.FindIndex(l => l.StartsWith("  format ", StringComparison.Ordinal)) + 1;
             while (under < lines.Count && lines[under].StartsWith("  //", StringComparison.Ordinal)) under++;
-            lines.Insert(under, line);
         }
+        lines.InsertRange(under, marked);
         return string.Join("\n", lines);
     }
 
@@ -767,7 +791,7 @@ public static class Inspector
         }
         // (Logs of sections are alike when they begin and end alike: what else is said of each, a code some write, a
         // mark some lines begin with, is of the lines looked at, and the fullest of them is said of all.)
-        string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !l.TrimStart().StartsWith("level \"", StringComparison.Ordinal))
+        string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !OfLevel(l))
             .Where(l => !Regex.IsMatch(start, "^\\s*start \"", RegexOptions.Multiline) || Regex.IsMatch(l, "^\\s*(?:start|end) \""))));
         // (Those of one folder a table reads alike, all at once: the pattern is what their names have alike, at the start
         // and at the end. When that finds a file of another kind there, they stay tables of their own.)
@@ -814,14 +838,9 @@ public static class Inspector
             var startLines = k.Start.Split('\n').ToList();
             int had = startLines.FindIndex(l => l.TrimStart().StartsWith("level \"", StringComparison.Ordinal));
             if (had < 0 && Regex.IsMatch(k.Start, @":level\b|\{重さ[:}]")) continue;
-            if (LevelMarks(k.Files.Select(f => f.FullName)) is not { } marks) continue;
-            string line = $"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)";
-            if (had >= 0) startLines[had] = line;
-            else
-            {
-                int format = startLines.FindIndex(l => l.TrimStart().StartsWith("format ", StringComparison.Ordinal));
-                startLines.Insert(format + 1, line);
-            }
+            if (LevelLines(k.Files.Select(f => f.FullName)) is not { } marked) continue;
+            startLines.RemoveAll(OfLevel);
+            startLines.InsertRange(had >= 0 ? had : startLines.FindIndex(l => l.TrimStart().StartsWith("format ", StringComparison.Ordinal)) + 1, marked);
             kinds[i] = k with { Start = string.Join("\n", startLines) };
         }
         // (What the names of the files of a kind say, where they are all written one way. §11.343.)

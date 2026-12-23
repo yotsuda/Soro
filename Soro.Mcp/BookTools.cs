@@ -423,7 +423,7 @@ public static class BookTools
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
         [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
-        [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
+        [Description("How many rows of each table to show in the answer (default 5; a subset is said in a line, how many and its first row).")] int rows = 5,
         [Description("What the answer gives of a book that was there: `all` (the default: the tables that changed, the pages, the findings) or `findings` (the lines of the pages that are new, and the findings: for a small edit of a book you have read).")] string show = "all",
         [Description("With `text`, where a book stands that this session has not read or written: put this text in its place all the same (default false: such a book is not written over).")] bool replace = false,
         [Description("With `edits`, after a whole `text`, or `edits`, was refused (the book could not be read): the edits are made in that text (the whole text, or the book with those edits in it), kept for ten minutes, and the whole is proposed again without being sent (default false: the edits are made in the book as it stands).")] bool draft = false,

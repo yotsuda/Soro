@@ -60,13 +60,14 @@ public class HundredSecondTimeTests
     }
 
     [Theory]
-    [InlineData("count(logs where hr = \"0x0\")", "hex(hr) = 0x0")]
-    [InlineData("count(logs where hr != \"0x0\")", "hex(hr) != 0x0")]
-    [InlineData("count(logs where \"0x8007000e\" = hr)", "hex(hr) = 0x8007000e")]
-    [InlineData("count(logs where hr in (\"0x80070005\", \"0x8007000e\"))", "hex(hr) = 0x8007000e")]
-    [InlineData("count(logs where hr != 0)", "`hex(hr) != 0`")]
-    [InlineData("count(logs where hr >= 0x80000000)", "`hex(hr) >= 0x80000000`")]
-    [InlineData("count(logs where 0x0 = hr)", "`0x0 = hex(hr)`")]
+    [InlineData("count(logs where hr = \"0x0\")", "quotes, hr = 0x0")]
+    [InlineData("count(logs where hr != \"0x0\")", "quotes, hr != 0x0")]
+    [InlineData("count(logs where \"0x8007000e\" = hr)", "quotes, hr = 0x8007000e")]
+    [InlineData("count(logs where hr in (\"0x80070005\", \"0x8007000e\"))", "quotes, hr = 0x8007000e")]
+    [InlineData("count(logs where hr != 0)", "`hr != 0x0`")]
+    [InlineData("count(logs where hr >= 2147483648)", "`hr >= 0x80000000`")]
+    [InlineData("count(logs where 0 = hr)", "`0x0 = hr`")]
+    [InlineData("count(logs where hr = 1 + 1)", "`hex(hr) = 1 + 1`")]
     public void A_code_in_hex_is_compared_as_a_number(string asked, string write)
     {
         var said = Book().Query(asked);

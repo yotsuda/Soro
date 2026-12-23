@@ -21,9 +21,19 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A `find` reads a level and a time as a `format` does** (DESIGN §11.395). **Answers change**: `find 内容
+  "!{重さ:level}! ({コード:hex})"` kept `ERROR` and `WARNING` as they are written, and `重さ >= "Warn"` was of no row with
+  nothing said; they are Error and Warn now, and `{日:datetime MM/dd/yyyy}` of a `find` is a time.
+- `[books]` **A code is compared with a number written in hex** (DESIGN §11.395): `コード = 0x80070005`, `hr in (0x0, 0x103)`,
+  `hr >= 0x80000000`, with no `hex(…)` around it, however the log writes its zeros. `hex(…)` is to sort by or calculate with.
+- `[mcp]` `[cli]` The draft of a log whose marks are followed by a code, `!ERROR! (0x80070005)`, reads the code too; the
+  overview of a log has the commonest kinds of row at Warn and above apart; the answer to a book written says a subset in
+  a line, how many and its first row (DESIGN §11.395).
+- `[books]` That a cell is filled, `版 is not empty`, is no condition to name (SR283); and a name in a page is
+  `App_2026-12-09_1.log:4`, not full of `\_` (DESIGN §11.395).
 - `[books]` **One number written in hex two ways is not two codes** (DESIGN §11.394). **Answers change**: `コード = "0xC025006e"`
   of a log that writes `0xC025006E`, `hr != "0x0"` of one that writes `0x00000000`, were never and always so with nothing
-  said; they are SR303 now, which says `hex(コード) = 0xC025006e`. `hr != 0` says so too.
+  said; they are SR303 now, which says how the number is written, `コード = 0xC025006e`. `hr != 0` says so too.
 - `[books]` **A row of a `subset` is the row of its table** (DESIGN §11.394): `沈黙 where 後 = 印` with `mark 印 = first(失敗)`,
   `失敗` a subset, was refused. So is a row of a table that only takes some rows of another, or of one of several sources.
 - `[books]` **The place of a line is a moment after `at` too** (DESIGN §11.394): `first(稼働 at "Agent.log:120")`, the run that

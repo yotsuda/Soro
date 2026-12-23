@@ -2799,7 +2799,7 @@ public sealed partial class Workbook
         {
             string what = read.Value switch
             {
-                "hex" => $"a code in hex is the text it is written as, and hex({d.Name}) is its number (`hex({d.Name}) = 0x8020006F`)",
+                "hex" => $"a code in hex is the text it is written as, and is compared with a number written so (`{d.Name} = 0x8020006F`); hex({d.Name}) is its number",
                 "level" => $"level({d.Name}) reads a level",
                 _ => "a word is a text",
             };

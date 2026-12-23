@@ -253,6 +253,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 var ways = Enumerable.Range(0, c.Args.Count / 2).Select(i => TimeOf(c.Args[2 * i + 1], s)).Append(TimeOf(c.Args[^1], s)).Distinct().ToList();
                 return ways.Count == 1 ? ways[0] : (Time.Unknown, 0);
             }
+            case CallExpr { Name: "hex", Args: [var of] }: return TimeOf(of, s);   // (a number is itself; a text has no formula, below)
             case CallExpr { Name: "count" or "countn" or "countDistinct" or "len" or "mod" or "pi" }: return (Time.Plain, 0);
             case CallExpr { Name: "in", Args: [_, TextLit to] }: return Unit.TryParse(to.Value, out var into) ? KindOf(new NumberValue(0, into)) : (Time.Unknown, 0);
             case CallExpr { IsAggregate: false, Args.Count: >= 2 } row when ExprParser.AcrossTheRow.Contains(row.Name):
@@ -640,6 +641,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     _ => $"({Days(args[0], args[0])}=1)",
                 };
             }
+            // (`個数 = 0x10` of a column of numbers, read as of hex(個数): the number it is.)
+            case CallExpr { Name: "hex", Args: [var of] } when SideOf(of, s) is { Texts: false }:
+                return Expr(of, s);
             case CallExpr { Name: ".xAtError" }:
                 throw No("the error of an x read off a fit has no plain formula of Excel's");
 
@@ -799,6 +803,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return b.Op == "+" && either is { Texts: true } ? ExcelSide.Any : either;
             case CallExpr { IsAggregate: false, Name: "if", Args: { Count: >= 3 } args } when args.Count % 2 == 1:
                 return Enumerable.Range(0, args.Count / 2).Select(i => SideOf(args[2 * i + 1], s)).Append(SideOf(args[^1], s)).Aggregate(ExcelSide.Either);
+            case CallExpr { Name: "hex", Args: [var written] }: return SideOf(written, s);
             case CallExpr { IsAggregate: false, Name: "left" or "right" or "mid" or "lower" or "upper" or "trim" or "replace" or "level" or "firstLine" or "body" }:
                 return ExcelSide.Any;
             default: return null;

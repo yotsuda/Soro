@@ -102,6 +102,14 @@ public static partial class TextReport
             string part = wb.Sampled.Count > 0 && !(t.Segments.Count == 0 && t.InlineRows.Count > 0) ? "≈" : "";
             rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.Subset ? "subset" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
+            // (A subset of a book just written: how many, and the first of them. Its rows are its table's, and seven subsets
+            // gave five rows each of every column. Its rows are asked by its name. Soro-Lab r103, DESIGN.md §11.395.)
+            if (t.Decl.Subset && mostOfFiles != null)
+            {
+                Texts(rest, wb, t.Decl.Texts);
+                if (listed.Count > 0 && maxRows > 0) rest.AppendLine($"  the first {wb.RowSaid(t, listed[0])}");
+                continue;
+            }
             // (A compare: how its rows agree, and what was held against what, before the rows. DESIGN.md §11.248.)
             if (t.Decl.IsCompare && wb.Agreement(t) is { Length: > 0 } agreement) rest.AppendLine($"  {agreement}");
             if (t.Decl.IsCompare && wb.HeldSaid(t) is { Length: > 0 } heldSaid) rest.AppendLine($"  {heldSaid}");

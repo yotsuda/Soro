@@ -443,8 +443,9 @@ public sealed partial class Workbook
             {
                 // The number a text writes in hex: 0x00000103, 0x103 and 103h are 259. A code of a log stays as it is
                 // written (a text, `0x00000103`: what is looked for in the log), and is a number where it is compared:
-                // `hex(コード) = 0x103`, `hex(コード) >= 0xe0000000`. An empty cell is empty. DESIGN.md §11.158.
-                if (count != 1) return Usage("hex(TEXT): the number a text writes in hex (hex(コード) = 0x103)");
+                // `コード = 0x103`, `コード >= 0xe0000000`, which are read as of hex(コード) (ExprParser.InHex); by its name
+                // where it is sorted by or calculated with. An empty cell is empty. DESIGN.md §11.158, §11.395.
+                if (count != 1) return Usage("hex(TEXT): the number a text writes in hex (hex(コード) - 0x100)");
                 if (args[0] is EmptyValue or NumberValue) return args[0];
                 if (TextOf(0, out var written) is { } badHex) return badHex;
                 return HexOf(written) is { } code ? new NumberValue(code, Unit.None) : EmptyValue.Instance;   // (what is no number in hex, `REBOOT_REQUIRED` among the codes: no number, as an empty cell)
@@ -673,6 +674,18 @@ public sealed partial class Workbook
                     if (reads.Type is "int" or "number" && TryNumber(held.Replace(',', '.'), out var n)) return new NumberValue(n, Unit.None);
                     if (reads.Type == "datetime" && TryDateTime(held, out var at)) return new DateTimeValue(at);
                     if (reads.Type == "date" && TryDate(held.Replace('/', '-'), out var day)) return new DateValue(day);
+                    // (A level as level() writes it, and a time written its own way, as a `format` reads both: `find 内容
+                    // "!{重さ:level}! ({コード:hex})"` kept ERROR and WARNING as they are written, `重さ >= "Warn"` was of no
+                    // row, and what a page claimed of those rows held of none. Soro-Lab r103, DESIGN.md §11.395.)
+                    if (reads.Type == "level") return new TextValue(Level(held));
+                    if (reads.Type.StartsWith("datetime ", StringComparison.Ordinal))
+                    {
+                        string how = reads.Type["datetime ".Length..].Trim();
+                        if (UnixUnit(how) is { } unit)
+                            return !TryNumber(held, out var since) ? new TextValue(held)
+                                : FromUnix(since, new UnixTime(unit, ZoneOffset(ctx.Table?.Decl), ZoneIsLocal(ctx.Table?.Decl)), out var moment) is { } why ? Err("SR303", why) : new DateTimeValue(moment);
+                        if (TryDateTime(PatternRows.Stamped(held, how, default), out var stamped)) return new DateTimeValue(stamped);
+                    }
                     return new TextValue(held);
                 }
                 catch (RegexMatchTimeoutException) { return Err("SR303", $"the format \"{format}\" took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }
