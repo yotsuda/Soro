@@ -311,7 +311,7 @@ table 節 from "setupapi*.log"
   the tag by how it begins goes first). Round brackets too, `({コード})?`
   (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
   line writes, the `?` says some lines do not write them. (Of `]` and `)` alone: after `{x}` a `?` is
-  the letter itself, here and in `find`, `{版}?` of an address.)
+  the letter itself, in `find` too: `"Client/{版}?"` reads 版 up to the `?` of an address.)
 - A `datetime` takes the zone written after it, a blank between or none (`+09:00`, `Z`, `UTC`).
 - A name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
 - **A column of a width**, for a log written in columns: `{発信:6}` is six characters of the line,
@@ -459,7 +459,7 @@ number, a time or a length copied from a table.
 | the marked rows, with those about them | `{{ agent show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Agent.log:75177`); in a condition too, `where at = "Agent.log:75177"` |
 | a claim that is the sentence | at the margin `check 続く "検査の後は毎回 転送" all(検査, any(転送 after this within 窓))`, on the page `{{ check 続く show label }}`: `検査の後は毎回 転送 ✓` |
-| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding, SR264; soro_export leaves out the ✓); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds by how it is written, whatever the data are (nothing counted after the last row of its own kind: SR275), or is of logs not there (SR284): right them before sending. With `show`, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; with words in quotes, `… show "件" }}`, `0 件 ✓` (`show "残り {} 件"`: the number at `{}`). A check of the book by its name, `{{ check 終わる }}`, is the sign alone |
+| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding, SR264; soro_export leaves out the ✓); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds whatever the data are (nothing counted after the last row of its own kind, `only(X) = min(X)`: SR275), or is of logs not there (SR284): right them before sending. With `show`, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; with words in quotes, `… show "件" }}`, `0 件 ✓` (`show "残り {} 件"`: the number at `{}`). A check of the book by its name, `{{ check 終わる }}`, is the sign alone |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 

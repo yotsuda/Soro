@@ -21,6 +21,13 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` `check only(X) = min(X)` (or `max`, `first`, `last` of the same) is told as a claim of nothing, SR275, with
+  `countDistinct(X) = 1` to write for it; and a subset that takes out several kinds by name and one more by a bare
+  condition, `not (A or B) and コード != 0x…`, is told that one has no name, SR315 (DESIGN §11.403).
+- `[books]` `[mcp]` `[cli]` `all(T, any(U … before this within 1s))` that fails for a line written in the row's very
+  millisecond, under it, says so and the words that take it, `around this before 1s` (DESIGN §11.403).
+- `[mcp]` `[cli]` A question of rows after another, `logs where … top 3, logs around …`, is told as a second question, where
+  it was "unexpected 'top'"; a formula after one, to go before it (DESIGN §11.403).
 - `[vscode]` Ctrl+click goes from every name a book says to where it is written: a check (`{{ check 残り無し }}`), a
   scenario, a folder; a column after a point behind a row (`first(失敗).時刻`, `最初の失敗.時刻`, `this.元`, `商品.定価`) and
   within the brackets of what counts its rows; what a pivot, a pair and a question name. A column of a file no line

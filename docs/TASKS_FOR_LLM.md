@@ -762,10 +762,10 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **What a line stood under was found by eye**, twelve lines up (`context 12`), and the device typed:
   `col 機器 = above("Hardware Id\s*=\s*(\S+)")` gives it for every such line at once.
 - **A count was typed for want of the function**: "on 2 days" where `countDistinct(表.時刻.date)`
-  says it, and "5 times" beside counts that were quoted. A count typed in a page is now said (SR268).
+  says it, and "5 times" beside counts that were quoted. (SR268 says one now.)
 - **A length of time was taken by eye**: "21 秒後" in a page was 46 seconds, the difference to
   another row. `{{ B.時刻 - A.時刻 }}` of two marks; "every 40 seconds", `{{ agent show
-  median(next(時刻) - 時刻) where 接続失敗 }}`. A length typed in a page is now said (SR270).
+  median(next(時刻) - 時刻) where 接続失敗 }}`. (SR270 says one now.)
 - **A column was empty in all of one file**, and no one saw: a formula that read the other files
   did not read that one (25 failures of 55 were not counted). SR266 says such a column now; SR265
   a file whose long rows cannot be read again. Read both before a count is believed.
@@ -773,9 +773,10 @@ Why the rules above are there. Each of these happened to a session that used Sor
   `started` on another. The column only those rows fill is the same in any language.
 - **A 0 of a day before the log's first line** was read as "nothing happened": it was "no row left".
 - **A gap between a writer's runs was named "stopped for"**, of a writer that writes only when it
-  cannot connect: for a day and nine hours it had been connected, and had nothing to say.
+  cannot connect: for a day and nine hours it was connected, with nothing to say.
 - **Updates were counted by the line announcing one**, and said 8: the version changed 9 times, the
-  first one's line in a removed log. By the state: `count(logs where changed(版 by 発信))`.
+  first one's line in a removed log. By the state: `count(logs where changed(版 by 発信))`. Where
+  the two differ, look what that row is: `first(版変化)`.
 
 
 ## Measurements: a line through them, and what it gives

@@ -139,11 +139,37 @@ public sealed partial class Workbook
         var parts = Syntax.BookParser.SplitOutside(text, ',');
         int first = parts.FindIndex(p => QuestionHead().Match(p) is { Success: true } head && isTable(head.Groups[1].Value));
         if (first < 0 || parts.Take(first).Any(p => p.Trim().Length == 0)) return null;
+        // (A comma where the question can take none, after its condition or its `top N`: what follows is another. It was
+        // read as a part of the condition, and the whole was "unexpected 'top'". Soro-Lab r109, DESIGN.md §11.403.)
+        for (int i = first; i + 1 < parts.Count; i++)
+        {
+            string asked = string.Join(",", parts.Skip(first).Take(i - first + 1)).Trim(), next = parts[i + 1].Trim();
+            if (!Ended(asked) || asked.Length > 0 && char.IsDigit(asked[^1]) && next.Length > 0 && char.IsDigit(next[0])) continue;
+            if (QuestionHead().Match(next) is { Success: true } other && isTable(other.Groups[1].Value))
+                return ([], "", $"'{string.Join(",", parts.Skip(i + 1)).Trim()}' is a second question of rows, after '{asked}': one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`). Ask the two apart");
+            if (Regex.IsMatch(next, @"^[\p{L}_][\p{L}\p{Nd}_]*\("))
+                return ([], "", $"'{next}' stands after a question of rows, '{asked}': the question goes last, after the formulas (`{next}, {asked}`)");
+        }
         // (Of the words that begin no column of the first: `logs show A, 失敗 show B`.)
         if (parts.Skip(first + 1).FirstOrDefault(p => QuestionHead().Match(p) is { Success: true } next && next.Groups[2].Value is "show" or "col" or "overview" or "marked" && isTable(QuestionHead().Match(p).Groups[1].Value)) is { } second)
             return ([], "", $"'{second.Trim()}' is a second question of rows: the commas after the first ('{parts[first].Trim()}') are its own, so one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`)");
         return first == 0 ? null : ([.. parts.Take(first).Select(p => p.Trim())], string.Join(",", parts.Skip(first)).Trim(), null);
     }
+
+    // Whether a question of rows is written to where no comma goes on with it: after `top N`, or in a condition (`where`,
+    // `having`) that no part with a list of its own (`show`, `by`, `sort`, the moments of `around`) follows.
+    static bool Ended(string asked)
+    {
+        if (Regex.IsMatch(asked, @"\stop\s+[0-9]+$")) return true;
+        int Last(string word)
+        {
+            int last = -1;
+            for (int at = TopLevel(asked + " ", $" {word} "); at >= 0; at = TopLevel(asked + " ", $" {word} ", at + word.Length + 1)) last = at;
+            return last;
+        }
+        return Math.Max(Last("where"), Last("having")) is >= 0 and var condition && new[] { "show", "col", "by", "sort", "around" }.All(list => Last(list) < condition);
+    }
+
     [GeneratedRegex(@"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+(show|col|where|by|sort|top|around|marked|at|overview)\b")]
     private static partial Regex QuestionHead();
 
@@ -1182,6 +1208,8 @@ public sealed partial class Workbook
         // them, and the question that lists them, as a check says it. It was `false` alone, and the condition was
         // written again, turned about, to see one. Soro-Lab r102, DESIGN.md §11.394.)
         if (result is BoolValue { B: false } && (Failing(formula) ?? FirstOfCounted(formula)) is { } fell) answer.Append($"\n  ({fell})");
+        // (One that is so and could not but be: asked before it is written in a page, where it is SR275. §11.403.)
+        if (result is BoolValue { B: true } && Vacuous(formula) is { } vacuous) answer.Append($"\n  (a claim of nothing, SR275: it {vacuous})");
         // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
         if (result is not ErrorValue)
             foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(OneOfSeveral(formula)).Concat(SilencesAsEver(formula))) answer.Append($"\n  ({note})");
@@ -2486,6 +2514,7 @@ public sealed partial class Workbook
                 }
             }
         SayPartsNamed(written.SelectMany(w => w.Value.Select(p => (w.Key.Table, w.Key.Where, p.At, p.Inner))));
+        SayKindsUnnamed();
         // A copy written of the rows of a table made of another's (a pair, a table a condition keeps) and one of the
         // other's rows are one condition: the same columns, the same rows of the source. Told as one, of the table the
         // rows are of, where no column names it yet (one that does is said to each place by its name, below).
@@ -3868,8 +3897,12 @@ public sealed partial class Workbook
     {
         if (AsSqlOrders(text) is { } sql) return sql;
         // (Formulas, and a question of rows after them: each. Which names are tables is not known here.)
-        if (WithQuestion(text, _ => true) is var (formulas, question, _) && formulas.Count > 0)
+        // (A second question is refused once the tables are known: Query. What it says of the first alone would be wrong.)
+        if (WithQuestion(text, _ => true) is var (formulas, question, second))
+        {
+            if (second != null) return null;
             return formulas.Append(question).Select(Unreadable).FirstOrDefault(bad => bad != null);
+        }
         // (The columns of a question, each a formula; then the question that is left.)
         if (ColParts(text) is var (onTable, added, rest, badCols))
         {

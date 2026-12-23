@@ -4360,7 +4360,53 @@ public sealed partial class Workbook
         // condition turned about. Soro-Lab r100, DESIGN.md §11.390.)
         string all1 = n > 1 && ThoseNotSo(f, count) is { } asked ? $"; all of them: {asked}" : "";
         if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is var (bySaid, byBrief)) return (bySaid + all1, byBrief);
-        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{all1}", rowsSaid);
+        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{AtTheirVeryTime(f, count, n)}{all1}", rowsSaid);
+    }
+
+    // Of an `all(T where A, … any(U where C before this within 1s) …)` that is not so of some rows: of how many of them it
+    // is so once the rows of U written at the row's very time, on the other side of it (the line under it, for `before`),
+    // are taken too, and the words that take them. `before this` goes by the lines of a file within one time, and a log
+    // writes a line and what it follows from in either order within a millisecond: the claim failed of 15 rows, each with
+    // the line meant just under it, which only the lines themselves (`context`) told. Said here alone: a claim that holds
+    // has nothing to be told. Soro-Lab r109, DESIGN.md §11.403. Empty: no such words, or it is so of none of them.
+    string AtTheirVeryTime(Formula f, CallExpr count, decimal failing)
+    {
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        if (count is not { Arg: PathExpr { Segs: [NameSeg over] }, Where: { } where, By.Count: 0 } || !_tables.TryGetValue(over.Name, out var asking)
+            || (where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } ? not : where as UnaryExpr) is not { Op: "not", Grouped: true, Operand: var condition } fails) return "";
+        // (The `not` of the `all` is written nowhere: the condition with it, and what the rows are kept by.)
+        string failed = $"not ({f.Slice(condition)})" + (ReferenceEquals(fails, where) ? "" : $" and ({f.Slice(((BinaryExpr)where).Left)})");
+        foreach (var any in AggregatesIn(condition))
+        {
+            if (any is not { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: { } looking } || !_tables.TryGetValue(among.Name, out var looked)) continue;
+            var conditions = Each(looking).ToList();
+            if (conditions.OfType<CallExpr>().FirstOrDefault(c => c is { IsAggregate: false, Name: "before" or "after", Args: [PathExpr { Segs: [NameSeg { Name: This }] }, not TextLit] }) is not { } moment) continue;
+            var rest = conditions.Where(c => !ReferenceEquals(c, moment)).ToList();
+            if (rest.Any(SaysThis)) continue;
+            string said = f.Slice(moment), wider = $"around this {moment.Name} {f.Slice(moment.Args[1]).Trim()}";
+            if (said.Length == 0) continue;
+            // (`around` takes the row that asks as well, where it is one of the rows looked among: then it would hold by that
+            // row itself, and is not said.)
+            var itself = rest.Select(c => $"({f.Slice(c)})").ToList();
+            if (!ReferenceEquals(asking, looked) && asking.Find(among.Name) is { Decl.Subset: true }) itself.Add(among.Name);
+            bool sameRows = false;
+            for (var t = asking; t != null && !sameRows; t = t.Source) sameRows = ReferenceEquals(t, looked);
+            if (itself.Count == 0 && sameRows) continue;
+            try
+            {
+                if (itself.Count > 0)
+                {
+                    var own = ExprParser.Parse($"count({asking.Name} where {string.Join(" and ", itself)} and {failed})");
+                    if (Eval(own.Root, new Ctx(null, 0, null, own, null)) is NumberValue { N: > 0 }) continue;
+                }
+                var taken = ExprParser.Parse(f.Text[..moment.Start] + wider + f.Text[moment.End..]);
+                if (taken.Root is not BinaryExpr { Left: CallExpr { Name: "count" } still } || Eval(still, new Ctx(null, 0, null, taken, null)) is not NumberValue { N: var left } || left >= failing) continue;
+                decimal so = failing - left;
+                return $"; {(so == failing ? (so == 1 ? "it has" : "each of them has") : $"{so:#,0} of them {(so == 1 ? "has" : "have")}")} such a row at its very time, which `{Regex.Replace(said, @"\s+", " ").Trim()}` leaves out (written {(moment.Name == "before" ? "under" : "above")} it, or in another file): `{wider}` takes those too";
+            }
+            catch (SyntaxException) { }
+        }
+        return "";
     }
 
     // The question that lists the rows an `all(TABLE where A, CONDITION)` is not so of: `TABLE where not (CONDITION) and A`
@@ -4442,6 +4488,7 @@ public sealed partial class Workbook
     // DESIGN.md §11.256.)
     string? Vacuous(Formula f)
     {
+        if (OnlyHeldAgainstItsOwn(f) is { } same) return same;
         var root = f.Root is UnaryExpr { Op: "not", Operand: var inner } ? inner : f.Root;
         if (root is not BinaryExpr { Op: "=" or ">" } claim) return null;
         var count = claim.Left as CallExpr ?? claim.Right as CallExpr;
@@ -4497,6 +4544,33 @@ public sealed partial class Workbook
             MemberExpr { Of: CallExpr call, Names: [var column] } when column == time => call,
             _ => null,
         };
+    }
+
+    // `only(失敗.時刻.date) = min(失敗.時刻).date`: `only` comes to a value where the rows hold one, and then the least, the
+    // greatest, the first and the last of them are that one; where they hold two it is an error (SR307), held against
+    // whatever. The `=` is never false, and a ✓ stood beside a sentence whose claim was `only` alone. (With no rows both are
+    // empty, and equal.) Told by the words: the same rows, by the same conditions, of the same column, its parts (`.date`)
+    // said within the brackets or after them. Null of anything else. Soro-Lab r109, DESIGN.md §11.403.
+    static string? OnlyHeldAgainstItsOwn(Formula f)
+    {
+        if (f.Root is not BinaryExpr { Op: "=" or ">=" or "<=" } claim) return null;
+        static string Plain(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+        // (What it is of, with the parts after the brackets put to the column; and the conditions as they are written.)
+        (string Name, string Of, string With, string Call)? Read(Expr e)
+        {
+            var (call, parts) = e is MemberExpr { Of: CallExpr inner } m ? (inner, string.Concat(m.Names.Select(n => "." + n))) : (e as CallExpr, "");
+            if (call is not { IsAggregate: true, IsWindow: false, Name: "only" or "min" or "max" or "first" or "last", Arg: PathExpr { Segs.Count: > 1 } arg }) return null;
+            string written = f.Slice(call), of = f.Slice(arg);
+            if (!written.StartsWith(call.Name, StringComparison.Ordinal) || of.Length == 0 || !written.EndsWith(')')) return null;
+            string within = written[call.Name.Length..].TrimStart();
+            if (within.Length < 2 || within[0] != '(' || !(within = within[1..^1].Trim()).StartsWith(of, StringComparison.Ordinal)) return null;
+            return (call.Name, Plain(of) + parts, Plain(within[of.Length..]), Plain(written));
+        }
+        if (Read(claim.Left) is not { } left || Read(claim.Right) is not { } right || left.Of != right.Of || left.With != right.With) return null;
+        if ((left.Name == "only") == (right.Name == "only")) return null;
+        string only = (left.Name == "only" ? left : right).Call, other = Plain(f.Slice(left.Name == "only" ? claim.Right : claim.Left));
+        return $"holds whatever the data are: `{only}` is a value only where those rows hold one, and `{other}` is then that one; where they hold two it is an error (SR307), whatever it is held against. "
+            + $"The claim is that there is one: `check countDistinct{only["only".Length..]} = 1`, or in a page the value itself, `{{{{ {only} }}}}`";
     }
 
     // A claim every table of which is one whose files are not there (`table robot? from …` in a folder with no such
