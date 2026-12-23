@@ -229,7 +229,7 @@ public sealed partial class Server
         var decl = table.Decl;
         var keys = new List<(string Name, bool Descending)> { (name, view.Descending) };
         keys.AddRange(decl.Sort.Where(k => k.Name != name));
-        string sort = "sort " + string.Join(", ", keys.Select(k => k.Descending ? k.Name + " desc" : k.Name));
+        string sort = "sort " + string.Join(", ", keys.Select(k => Soro.Syntax.BookParser.Said(k.Name) + (k.Descending ? " desc" : "")));
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         if (decl.SortAt is { } at && book.LineOf(at) is > 0 and var line && line <= lines.Length)
         {

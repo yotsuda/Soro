@@ -163,7 +163,11 @@ public sealed partial class Workbook
             {
                 string each = said[..alike.Index] + $"by {keys}" + said[(alike.Groups["row"].Index + whose.Length)..];
                 each = System.Text.RegularExpressions.Regex.Replace(each, after, m => $"{m.Groups["w"].Value} {which}({time})");
-                note += $". Of each of them, the last: `max({of} show {each}.{its}{kept} by {keys})`";
+                // (The row, not its time alone: starred, quoted by `at`, and its time `.時刻` all the same. One that has no
+                // such row is passed over by `largest`, so what says that each has one goes beside it. Soro-Lab r111,
+                // DESIGN.md §11.405.)
+                string any = "any" + each[found.Name.Length..].Replace($"{which}({time})", "this", StringComparison.Ordinal);
+                note += $". Of each of them, the last, a row: `largest({of} show r = {each}{kept} by {keys}, r.{its}).r`; that each has one: `check all({of}{kept}, {any})`";
             }
             yield return note;
         }

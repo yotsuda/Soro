@@ -48,15 +48,16 @@ public class NinetyFirstTimeTests
         Assert.DoesNotContain("is a column of 'logs' too", wb.Query("logs show n = count() by 種類"));
     }
 
-    // r91: `find(内容, "ODSP_Sync_Client/{}?")` was refused as a column some lines leave out: the `?` of a URL.
+    // r91: `find(内容, "ODSP_Sync_Client/{}?")` was refused as a column some lines leave out: the `?` of a URL. Read as the
+    // letter at the end of a find alone, it was asked of by seven readings; r111: `\?`, one way everywhere (§11.405).
     [Fact]
-    public void A_question_mark_that_ends_a_find_is_a_letter()
+    public void A_question_mark_after_what_a_find_takes_is_written_with_a_backslash()
     {
-        var wb = new Workbook(Lines + "  col v = find(内容, \"ODSP_Sync_Client/{}?\")\n", TestDirs.New());
+        var wb = new Workbook(Lines + "  col v = find(内容, \"ODSP_Sync_Client/{}\\?\")\n", TestDirs.New());
         Assert.EndsWith("=> 2", wb.Query("count(logs where v is not empty)"));
         Assert.EndsWith("=> \"1.1\"", wb.Query("first(logs where v is not empty).v"));
         Assert.EndsWith("=> \"1.2\"", wb.Query("last(logs where v is not empty).v"));
-        // (In a format of a whole line, still said: there a `?` is a column some lines leave out, written where no bracket is.)
+        // (Without it, said, in a format of a whole line as in a find.)
         var refused = new Workbook("table t from \"x.log\"\n  format \"{発信}? {内容}\"\n", TestDirs.New());
         Assert.Contains(refused.Diagnostics, d => d.Message.Contains("a `?` goes after a bracket"));
     }

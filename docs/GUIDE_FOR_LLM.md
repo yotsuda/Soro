@@ -310,8 +310,9 @@ table 節 from "setupapi*.log"
   what comes after (a `[{操作}]?` written before it takes whatever tag stands there, this one too:
   the tag by how it begins goes first). Round brackets too, `({コード})?`
   (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
-  line writes, the `?` says some lines do not write them. (Of `]` and `)` alone: after `{x}` a `?` is
-  the letter itself, in `find` too: `"Client/{版}?"` reads 版 up to the `?` of an address.)
+  line writes, the `?` says some lines do not write them. A `?` the line itself writes after `}`, `]` or
+  `)` is `\?`: `"Client/{版}\?"` reads 版 up to the `?` of an address; anywhere else it is itself
+  (`search?q=`). So in `format`, `start`, `end`, `find` and `filename` alike.
 - A `datetime` takes the zone written after it, a blank between or none (`+09:00`, `Z`, `UTC`).
 - A name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
 - **A column of a width**, for a log written in columns: `{発信:6}` is six characters of the line,
@@ -751,11 +752,12 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     that of all); in what a question shows, the rows its `where` keeps (`取引 show count(), max(金額)
     where 科目 = "売上"`: one row, of those rows together); elsewhere, every row of this table;
   - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's; `by 元 of 印`, `by (元, wc) of 印`, those of another row, also where none asks (a mark, a page);
-  - `max(失敗 show count() by 元)`: over the groups of a question, with no pivot: `only(…)`, the count they all
-    have; `count(失敗 show n = count() by 元 having n > 2)`; `all(…, n = 4)`, `largest(…, n).元`;
+  - `max(失敗 show count() by 元)`: over the groups of a question: `only(…)`, the count they all
+    have; `count(失敗 show n = count() by 元 having n > 2)`; `largest(…, n).元`; of every day,
+    `all(失敗 show n = count() by 日 = 時刻.date every day, n > 0)`;
   - `count(where 版 = 対象)` counts rows, not `count(版 = 対象)`.
 - Order: `cumsum(x by 科目 sort 月)` is the running total up to this row, `prev(x)` the value on the
-  row before (empty on the first), `next(x)` the row after (empty on the last). What lies between the two rows, `next(時刻) - 時刻`,
+  row before (empty on the first), `next(x)` the row after (empty on the last). `next(時刻) - 時刻`,
   `売上 / prev(売上) - 1`, is empty where there is no such row: no mistake, and not 0 (do not write `?? 時刻`:
   it adds a silence of 0 s). A sum says where it begins: `col 残高 = (prev(残高) ?? 0円) + 金額`.
   `sort` and `by` take a column or a formula of the row (`sort 時刻.date`), not `this`.
@@ -1008,9 +1010,9 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 **Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `is empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`).
 
 **The order of a question** (`soro_query`, and a quote in a text):
-- `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. `sort NAME desc` after it, by what is shown or a formula (`sort count() desc`), orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
+- `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. A key runs by steps as `rows` does (`by 日 = 時刻.date every day`: a day of no row is 0). `sort NAME desc` after it, by what is shown or a formula, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
 - `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is of the rows too (`where count() > 1`: said, with the `having` to write).
-- A condition of the groups is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`; in the book, a pivot and a table from it with a `where`, as the answer writes them).
+- A condition of the groups is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc`).
 - A list of rows is sorted by a column, a name `show` gives, or a formula (`sort len(msg) desc`).
 
 **A cell of a log** shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`内容 has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(内容)`, `shape(内容)`, `body(内容)`) is of what is kept, and a search of that one says `(Not looked through: …)`.

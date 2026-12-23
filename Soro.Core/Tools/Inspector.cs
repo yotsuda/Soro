@@ -241,7 +241,7 @@ public static partial class Inspector
             if (of[i].Sign == close && (i + 1 == of.Count || of[i + 1].Sign == open)) ends.Add(of[i].Line);
         }
         if (begins.Count < 3 || ends.Count < 3 || Math.Abs(begins.Count - ends.Count) > Math.Max(2, begins.Count / 5)) return null;
-        static string Said(string text) => text.Replace("{", "{{").Replace("}", "}}");
+        static string Said(string text) => PatternRows.Written(text);
         var draft = new List<string>();
         var bracket = Regex.Match(begins[0], @"^(\S+\s+)\[.*\]$");
         bool titled = bracket.Success && begins.Count(b => Regex.IsMatch(b, @"^\S+\s+\[.*\]$")) * 10 >= begins.Count * 9;

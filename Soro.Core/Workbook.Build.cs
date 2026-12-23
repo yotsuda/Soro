@@ -738,6 +738,17 @@ public sealed partial class Workbook
         }
 
         // `show A, B`: which columns a table shows, and in what order; `hide A, B`: columns it does not show.
+        // (What `sort` under a pivot names that it has not: said, as of a table. It was listed by its keys, and nothing told.
+        // Of the columns `across` makes, one of a value that is not there today is no mistake of the book. §11.405.)
+        foreach (var t in _everyTable.Where(t => t.Decl.IsPivot && t.Columns.Count > 0))
+            foreach (var (name, _) in t.Decl.Sort)
+                if (t.Find(name) == null)
+                {
+                    string said = $"'{t.Name}' has no column '{BookParser.Said(name)}' to sort by (columns: {ColumnNames(t)})";
+                    if (t.Decl.PivotCols == null) Error("SR205", said, t.Decl.SortAt, t.Name);
+                    else Say(new Diagnostic("SR205", Severity.Warning, said + ": its rows are listed without it", 0, t.Name), t.Decl.SortAt);
+                }
+
         // A name, or a pattern (* stands for any letters). In a pivot, `cell` stands for the columns its `across` makes.
         foreach (var t in _everyTable.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count + t.Decl.ForPivots.Count > 0 && t.Columns.Count > 0))
         {

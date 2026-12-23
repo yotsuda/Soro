@@ -689,7 +689,7 @@ public sealed partial class Workbook
             string of = joinedName.Name;
             for (var c = within ? null : ctx; c != null && found == null; c = c.Outer)
                 foreach (var x in c.Table?.Columns ?? [])
-                    if (x.Alias == head && x.OfName == of) { (found, column, next) = (c, x, 2); break; }
+                    if (x.Alias == head && x.OfName == of || NamedInTwo(x, head, of)) { (found, column, next) = (c, x, 2); break; }
             // (Of the row being read. Of a row that asks, further out, it is that row's: `this.顧客.名前`.)
             if (found != null && Hops(ctx, found) is > 0 and var out1) return RowFurtherOut($"{head}.{of}", found.Table!, out1, $"{head}.{of}");
         }
@@ -1003,6 +1003,12 @@ public sealed partial class Workbook
     }
 
     // The column of a table that came by a join under a name (`顧客.名前`): null, none.
+    // A column a file names in two parts, `http.status`: read by that name, as `sort http.status` and `show http.status`
+    // take it. DESIGN.md §11.405.
+    static bool NamedInTwo(Column c, string first, string second) =>
+        c.Name.Length == first.Length + 1 + second.Length && c.Name[first.Length] == '.'
+        && c.Name.StartsWith(first, StringComparison.Ordinal) && c.Name.EndsWith(second, StringComparison.Ordinal);
+
     static Column? Joined(TableData table, string alias, string name)
     {
         foreach (var x in table.Columns) if (x.Alias == alias && x.OfName == name) return x;

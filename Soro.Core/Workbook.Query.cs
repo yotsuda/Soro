@@ -2028,7 +2028,7 @@ public sealed partial class Workbook
     // found』と並んで出る". Not `全部で` (in all, a count) nor `all` alone (`all 45 files`, a count too). Soro-Lab r93,
     // DESIGN.md §11.356. SR298.
     // Of two, as of many: "どちらも URLMon に切り替えた試みで成功した" went by (r94, §11.357).
-    [GeneratedRegex(@"いずれも|すべて|全て|どれも|どちらも|両方|毎回|必ず|常に|いつも|例外なく|\b(?:every|always|both|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"いずれも|すべて|全て|どれも|どちらも|両方|毎[回日週月朝晩]|必ず|常に|いつも|例外なく|\b(?:every|always|both|none\s+of|all\s+of|each\s+of|without\s+exception)\b", RegexOptions.IgnoreCase)]
     private static partial Regex EveryOneSaid();
 
     // What says a sentence is not sure of it: a guess, what was not looked at. Such a sentence claims nothing to be held.
@@ -2228,7 +2228,7 @@ public sealed partial class Workbook
                 var first = everyOne[0];
                 string words = string.Join(", ", everyOne.Select(e => e.Word).Distinct());
                 var said = new Diagnostic("SR298", Severity.Info, $"The page '{page.Name}' says {(everyOne.Count == 1 ? "a sentence" : $"{everyOne.Count} sentences")} of every one of some rows ({words}; {Lines(everyOne, e => (e.Text, e.Line))}), and no claim holds {(everyOne.Count == 1 ? "it" : "them")}, in {(everyOne.Count == 1 ? "it" : "each")} or right after: a number typed is said, and this goes by. "
-                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE where …, any(TABLE where … by 元))), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
+                    + "Put the claim at the end of the sentence, before its full stop, 成功した {{ check all(TABLE where …, CONDITION) }}。 (of each file, all(TABLE where …, any(TABLE where … by 元)); of each day, all(TABLE show n = count() by 日 = 時刻.date every day, n > 0)), and it is ✓ while the data bear it out; or say less, of the rows looked at.", 0);
                 lock (_said) _said.Add((first.Text.At, 1 + first.Line, said));
             }
             if (typed.Count > 0)
@@ -2749,11 +2749,11 @@ public sealed partial class Workbook
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
-                    if (block || !lines[i].Contains('[')) continue;
+                    if (block) continue;
                     foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
                     {
                         Formula f;
-                        try { f = ExprParser.Parse(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", "")); }
+                        try { f = ExprParser.Parse(Regex.Replace(Regex.Replace(quote.Groups[1].Value.Trim(), @"^check\s+", ""), "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "")); }
                         catch (SyntaxException) { continue; }
                         formulas++;
                         Walk(f.Root, f, row => Add(row, text.At, 1 + i));
@@ -2766,12 +2766,14 @@ public sealed partial class Workbook
             var at = places.Select(p => LineOf(p.At) + p.Inner).Distinct().Order().ToList();
             // (Once named, once more is a copy; twice in one formula is one too, whatever the lines.)
             bool inOne = places.GroupBy(p => p.Formula).Any(g => g.Count() > 1);
-            if (named.ContainsKey(row) ? places.Count < 1 : places.Count < 2 || places.Count < 3 && at.Count < 2 && !inOne) continue;
+            int open = row.IndexOf('['), paren = row.IndexOf('(');
+            bool keyed = open > 0 && (paren < 0 || open < paren);
+            // (A row by its keys, twice on one line, is read together. A row picked is found anew by a condition each time:
+            // two of them on a line are two conditions to change alike. Soro-Lab r111, DESIGN.md §11.405.)
+            if (named.ContainsKey(row) ? places.Count < 1 : places.Count < 2 || keyed && places.Count < 3 && at.Count < 2 && !inOne) continue;
             if (told++ >= 6) continue;
             var first = places.MinBy(p => LineOf(p.At) + p.Inner);
             string where = $"{(at.Count == 1 ? "line" : "lines")} {string.Join(", ", at.Take(MostLinesSaid))}{(at.Count > MostLinesSaid ? $" and {at.Count - MostLinesSaid} more" : "")}";
-            int open = row.IndexOf('['), paren = row.IndexOf('(');
-            bool keyed = open > 0 && (paren < 0 || open < paren);
             string table = keyed ? row[..row.IndexOf('[')] : row[(row.IndexOf('(') + 1)..].Split(' ', ')', ',')[0];
             string times = places.Count == 1 ? "once more" : $"{places.Count} times";
             var said = new Diagnostic("SR287", Severity.Info, $"`{row}` is written out {times} ({where}): a copy changed alone {(keyed ? "reads" : "picks")} another row. "
@@ -3440,11 +3442,11 @@ public sealed partial class Workbook
     {
         for (int k = 0; k < keys.Count; k++)
         {
-            string key = keys[k].Trim();
+            var (key, every) = BookParser.EveryOf(keys[k].Trim());
             if (!Regex.IsMatch(key, @"^[\p{L}_][\p{L}\p{Nd}_]*$") || isColumn(key)) continue;
             int at = shown.FindIndex(s => Regex.IsMatch(s, $@"^\s*{Regex.Escape(key)}\s*=(?!=)"));
             if (at < 0) continue;
-            keys[k] = shown[at].Trim();
+            keys[k] = shown[at].Trim() + (every != null ? $" every {every}" : "");
             shown.RemoveAt(at);
         }
     }
@@ -3484,6 +3486,9 @@ public sealed partial class Workbook
         if (wrong != null) throw new SyntaxException(wrong);
         if (named != null) throw new SyntaxException($"within {call}(…) the groups have no name: `as {named}` is for a pivot to copy into the book");
         NamedInShow(shown, keys, _ => false);
+        // (`by 日 = 時刻.date every day`: the steps its groups run by, as `rows` of a pivot says them. §11.405.)
+        var steps = keys.Select(k => BookParser.EveryOf(k).Every).ToList();
+        keys = [.. keys.Select(k => BookParser.EveryOf(k).Key)];
         shown = [.. shown.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)")))];
         if (shown.Count == 0) shown = ["count()"];
         if (!TakesRows(call) && shown.Count > 1)
@@ -3528,7 +3533,20 @@ public sealed partial class Workbook
         // (`top` without `sort`: the largest, as the question alone takes them.)
         if (top != null && sort == null) sort = columns[Math.Max(0, columns.FindIndex(c => c.Item2 == "count()"))].Item1 + " desc";
         string where = around is var (moments, window) ? $"{condition} around {moments.Trim()} {window.Trim()}".Trim() : condition;
-        return new GroupsAsked(question, of, where, rows, columns, having, sort, top);
+        return new GroupsAsked(question, of, where, [.. rows.Select((r, i) => (r.Item1, r.Item2, steps[i]))], columns, having, sort, top);
+    }
+
+    /// <summary>
+    /// A question of groups asked alone whose keys run by steps (`T show count() by 日 = 時刻.date every day`), as it is
+    /// written within an aggregate: `show` said, no name for a pivot. Null: it is none.
+    /// </summary>
+    internal static string? StepsAsked(string question)
+    {
+        if (GroupParts(ShowFirst(question)) is not var (of, shown, condition, keys, top, wrong, sort, around, having, _)) return null;
+        if (wrong != null || !keys.Any(k => BookParser.EveryOf(k).Every != null)) return null;
+        return $"{of} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")}{(condition.Length > 0 ? $" where {condition}" : "")}"
+            + (around is var (moments, window) ? $" around {moments.Trim()} {window.Trim()}" : "")
+            + $" by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")}";
     }
 
     /// <summary>Whether an aggregate of groups goes over the groups themselves (count, any, first, …), and not over the one thing shown of each (max, only, …).</summary>
@@ -3567,6 +3585,21 @@ public sealed partial class Workbook
                 aboutWhere = string.Join(" or ", moments.Select(m => $"{(moments.Count > 1 ? "(" : "")}{time.Name} >= {Format(new DateTimeValue(m - window.Before))} and {time.Name} <= {Format(new DateTimeValue(m + window.After))}{(moments.Count > 1 ? ")" : "")}"));
         }
         NamedInShow(what, keys, name => table.Find(name) != null);
+        // (Keys that run by steps, `by 日 = 時刻.date every day`: a day no row is of is a group of none, as in the pivot the
+        // answer ends with, and is read of that pivot, made for the question. DESIGN.md §11.405.)
+        var written = keys;
+        TableData? stepped = null;
+        int beforeHaving = 0;
+        if (keys.Any(k => BookParser.EveryOf(k).Every != null))
+        {
+            if (Sampled.Count > 0) return No("the book was calculated on part of its files, and makes no table of groups that run by steps: ask it without `every`, or write the pivot in the book");
+            if (BookParser.GroupsIn(text) is not [var asSteps, ..] || (stepped = FindTable(asSteps.Text)) is not { Built: true })
+                return No($"cannot group so: `every` makes rows of steps no row is of, and the pivot for it could not be made: `rows {string.Join(", ", keys)}` under a pivot from {table.Name}");
+            Note(stepped.Rows);
+            beforeHaving = FindTable(asSteps.Pivot) is { } whole ? Listed(whole).Count : 0;
+            listed = [];
+            keys = [.. keys.Select(k => BookParser.EveryOf(k).Key)];
+        }
         // (A key named again among what is shown, as SQL writes it in its SELECT: the key stands first all the same.)
         var asked = what.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
         if (asked.Count == 0) asked = ["count()"];
@@ -3655,6 +3688,44 @@ public sealed partial class Workbook
             group.Rows.Add(r);
         }
         var shownNames = columns.Select(c => c.Name).ToHashSet();
+        // The columns in the order they read one another; those that go round, as written (each then an unknown name).
+        var reading = new List<int>();
+        for (bool more = true; more;)
+        {
+            more = false;
+            for (int c = 0; c < columns.Count; c++)
+                if (!reading.Contains(c) && !Names(columns[c].Formula.Root).Any(n => columns.FindIndex(o => o.Name == n) is >= 0 and var o && o != c && !reading.Contains(o))) { reading.Add(c); more = true; }
+        }
+        reading.AddRange(Enumerable.Range(0, columns.Count).Except(reading).ToList());
+        // What a formula comes to of a group: over its rows, and, where it reads a key or what is shown by its name, as a
+        // row that has them.
+        Value OfGroup(Formula f, Value[] keys, Value?[] values, RowSet group)
+        {
+            TableData? row = null;
+            if (AsksAsARow(f.Root) || Outside(f.Root).Any(n => keyed.Any(k => k.Name == n) || columns.FindIndex(c => c.Name == n) is >= 0 and var o && values[o] != null))
+            {
+                row = KeysOf(keys);
+                for (int c = 0; c < values.Length; c++)
+                    if (values[c] is { } known)
+                    {
+                        var cells = new CellStore(1);
+                        cells.Set(0, known);
+                        row.Columns.Add(new Column(columns[c].Name, ColumnKind.Data) { Cells = cells, Calc = table.Rows });
+                    }
+            }
+            return Eval(f.Root, new Ctx(row, 0, null, f, null) { Group = group });
+        }
+        // The names a formula reads of the row it is of: not those within an aggregate, which are of the rows gone over.
+        static IEnumerable<string> Outside(Expr? e) => e switch
+        {
+            PathExpr { Segs: [NameSeg first, ..] } => [first.Name],
+            CallExpr { IsAggregate: true } => [],
+            CallExpr c => c.Args.SelectMany(Outside),
+            UnaryExpr u => Outside(u.Operand),
+            BinaryExpr b => Outside(b.Left).Concat(Outside(b.Right)),
+            MemberExpr m => Outside(m.Of),
+            _ => [],
+        };
         var results = new List<(Value[] Keys, Value[] Values)>();
         var rowsOf = new Dictionary<Value[], RowSet>(ReferenceEqualityComparer.Instance);
         foreach (var key in order)
@@ -3666,8 +3737,11 @@ public sealed partial class Workbook
             // (One that goes over the rows of a table alike the group, `first(logs where … after max(時刻) by 元)`: the row that
             // asks is the group's, with its keys, as a pivot's row is. Refused here, while the pivot the answer gives read
             // it. Soro-Lab r107, DESIGN.md §11.399.)
-            var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(AsksAsARow(c.Formula.Root) ? KeysOf(values) : null, 0, null, c.Formula, null) { Group = group })).ToArray();
-            results.Add((values, asking));
+            // (A name `show` gives read by another, `r = first(…), t = r.時刻`, as a column of a pivot reads the others: those
+            // it reads first. DESIGN.md §11.405.)
+            var asking = new Value?[columns.Count];
+            foreach (int c in reading) asking[c] = OfGroup(columns[c].Formula, values, asking, group);
+            results.Add((values, [.. asking.Select(v => v!)]));
             rowsOf[values] = group;
         }
         // (A column of the rows among what is shown, `show 時刻, at … by 型`: one in each row, and a group has many. Every
@@ -3774,7 +3848,7 @@ public sealed partial class Workbook
                         }
                         for (int r = 0; r < results.Count; r++) values[results[r].Keys] = Eval(f.Root, new Ctx(shownOf, r, null, f, null));
                     }
-                    else foreach (var r in results) values[r.Keys] = Eval(f.Root, new Ctx(null, 0, null, f, null) { Group = rowsOf[r.Keys] });
+                    else foreach (var r in results) values[r.Keys] = OfGroup(f, r.Keys, r.Values, rowsOf[r.Keys]);
                     // (A column of the rows, `sort ms`: one in each row, none of the group.)
                     if (Lexer.IsName(sorted) && table.Find(sorted) != null)
                         return No($"cannot sort by `{part}`: '{sorted}' is a column of the rows, one in each, and the groups are sorted by what is shown ({string.Join(", ", names)}) or by a formula of each group: sort max({sorted}) desc");
@@ -3804,6 +3878,14 @@ public sealed partial class Workbook
             return 0;
         }
         results = [.. results.Order(Comparer<(Value[] Keys, Value[] Values)>.Create(Compare))];
+        // (Of groups that run by steps: those of the pivot, chosen and put in order there.)
+        if (stepped != null)
+        {
+            var from = names.Select(n => stepped.Find(n)!).ToList();
+            results = [.. Listed(stepped).Select(r => from.Select(c => GetCell(stepped, r, c)).ToArray()).Select(cells => (cells[..keyed.Count], cells[keyed.Count..]))];
+            all = beforeHaving;
+            inOrder = sort == null && top == null;
+        }
 
         int shown = Math.Min(results.Count, top ?? maxRows);
         var (secrets, masked) = MaskOf(table);
@@ -3819,7 +3901,7 @@ public sealed partial class Workbook
         if (into != null) (into.Rows, into.Right, into.Wide, into.More) = (grid, right, wide, results.Count - shown);
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
-        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")}{(named != null ? $" as {named}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"
+        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", written)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")}{(named != null ? $" as {named}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"
             + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "")
                 : inOrder ? (shown < results.Count ? $", the first {shown:#,0} in the order of {keyed[0].Name}" : $", in the order of {keyed[0].Name}")
                 : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
@@ -3869,9 +3951,9 @@ public sealed partial class Workbook
         if ($"{condition} {aboutSaid?.Trim()}".Trim() is { Length: > 0 } narrowing) sb.AppendLine($"    where {narrowing}");
         // (A key named other than it is written, `実行.jobId` as jobId: by its name, `rows jobId = 実行.jobId`.)
         // (Runs the question gave no name: none in the pivot either, where they tell the rows apart and are no column.)
-        sb.AppendLine($"    rows {string.Join(", ", keyed.Select((k, i) => k.Name == k.Formula.Text.Trim() ? k.Name
+        sb.AppendLine($"    rows {string.Join(", ", keyed.Select((k, i) => (k.Name == k.Formula.Text.Trim() ? k.Name
             : k.Formula.Text.TrimStart().StartsWith("runs(", StringComparison.Ordinal) && !Regex.IsMatch(keys[i], @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)") ? k.Formula.Text.Trim()
-            : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
+            : $"{k.Name} = {k.Formula.Text.Trim()}") + (BookParser.EveryOf(written[i]).Every is { } step ? $" every {step}" : "")))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
         // (The groups `having` keeps: a table of the pivot's rows, which chooses them, then puts them in order.)
         if (having != null)
@@ -3948,7 +4030,7 @@ public sealed partial class Workbook
             if (wrong != null) return wrong;
             if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
             if (having != null && Try("the condition after `having`", having) is { } badHaving) return badHaving;
-            foreach (var item in keys.Concat(shown))
+            foreach (var item in keys.Select(k => BookParser.EveryOf(k).Key).Concat(shown))
             {
                 var formula = Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item;
                 if (Try($"`{item}`", formula) is { } bad) return bad;
@@ -4061,7 +4143,7 @@ public sealed partial class Workbook
         {
             NamedInShow(what, keys, columns.Contains);
             if (condition.Length > 0) formulas.Add((condition, true));
-            foreach (var item in keys.Concat(what))
+            foreach (var item in keys.Select(k => BookParser.EveryOf(k).Key).Concat(what))
                 formulas.Add((Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item, false));
         }
         else if (TopLevel(" " + SortTop(query).Asked[first.Length..].Trim(), " where ") is >= 0 and var w)

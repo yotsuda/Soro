@@ -83,7 +83,7 @@ public sealed record Formula(Expr Root, string Text)
 /// question's own words for a name, which nobody can write as one. DESIGN.md §11.399.
 /// </summary>
 /// <param name="Text">The question as written: the name of the table made.</param>
-public sealed record GroupsAsked(string Text, string Table, string Where, IReadOnlyList<(string Name, string Formula)> Keys,
+public sealed record GroupsAsked(string Text, string Table, string Where, IReadOnlyList<(string Name, string Formula, string? Every)> Keys,
     IReadOnlyList<(string Name, string Formula)> Columns, string? Having, string? Sort, int? Top)
 {
     /// <summary>The name of the pivot the groups are, before `having` chooses among them.</summary>

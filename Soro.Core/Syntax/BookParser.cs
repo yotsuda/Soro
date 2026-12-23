@@ -309,6 +309,33 @@ public static partial class BookParser
             // log and over a table made of it, were SR204, "already has a column 'by: …'". Soro-Lab r93.)
             var needed = new List<(TableDecl Table, string Name, Statement At)>();
             void Need(TableDecl t, string sort, Statement at) => needed.Add((t, sort, at));
+            // (`sort 時刻.date`, `sort r.時刻` of a column that holds rows: a name of two parts, which may be a joined
+            // table's column too (`顧客.名前`), told once the book is read. No join is called so: it is a formula, as
+            // `sort 時刻.date + 0` is, and has the column of one. A pivot listed its rows by its keys and said nothing, and a
+            // table said it had no such column. Soro-Lab r111, DESIGN.md §11.405.)
+            foreach (var t in Book.Tables)
+                for (int i = 0; i < t.Sort.Count; i++)
+                {
+                    var (name, desc) = t.Sort[i];
+                    if (Worked(name) || name.IndexOf('.') is not (> 0 and var dot) || Joined(t, name[..dot])) continue;
+                    if (t.Cols.FirstOrDefault(c => c.Formula?.Text.Trim() == name) is { } same) { t.Sort[i] = (same.Name, desc); continue; }
+                    string sort = SortedBy + name;
+                    t.Sort[i] = (sort, desc);
+                    if (t.Cols.Any(c => c.Name == sort)) continue;
+                    var placed = Sourced(t, new ColDecl(sort, t.SortAt ?? t.At) { Formula = ExprParser.Parse(name), Hidden = true });
+                    placed.Hidden = true;
+                    t.Cols.Add(placed);
+                    t.Hide.Add(sort);
+                }
+            bool Joined(TableDecl t, string called)
+            {
+                if (t.Cols.Any(c => c.Name == called)) return false;
+                if (tables.ContainsKey(called)) return true;
+                var seen = new HashSet<string>();
+                for (var at = t; at != null && seen.Add(at.Name); at = at.SourceTable is { } up ? tables.GetValueOrDefault(up) : null)
+                    if (at.Joins.Any(j => j.Alias == called)) return true;
+                return false;
+            }
             bool Above(TableDecl t, string name)
             {
                 var seen = new HashSet<string>();
@@ -394,7 +421,7 @@ public static partial class BookParser
             }
             void Text(string? said, Statement at, int inner = 0)
             {
-                if (said != null) foreach (var f in CallsIn(said, HoldsGroups)) Of(f, at, inner);
+                if (said != null) foreach (var g in GroupsIn(said)) if (known.Add(g.Text)) asked.Enqueue((g, at, inner));
             }
             void Under(TableDecl t)
             {
@@ -424,7 +451,7 @@ public static partial class BookParser
             }
             foreach (var e in Book.Tests.SelectMany(t => t.Expect)) Text(e.Text, e.At);
             foreach (var text in Book.Texts.Concat(Book.Tables.SelectMany(t => t.Texts)).Concat(Book.Views.SelectMany(v => v.Texts)).Concat(Book.Charts.SelectMany(c => c.Texts)).Concat(Book.Pages.SelectMany(p => p.Texts)))
-                if (HoldsGroups(text.Text))
+                if (HoldsGroups(text.Text) || text.Text.Contains(" every ", StringComparison.Ordinal))
                     foreach (System.Text.RegularExpressions.Match quote in System.Text.RegularExpressions.Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
                         Text(quote.Groups[1].Value, text.At, 1 + text.Text.AsSpan(0, quote.Index).Count('\n'));
             foreach (var g in AlsoGroups.Value ?? []) if (known.Add(g.Text)) asked.Enqueue((g, new Statement(g.Text), 0));
@@ -452,7 +479,7 @@ public static partial class BookParser
                 {
                     var its = Made(groups.Pivot, groups.Table, pivot: true);
                     if (groups.Where.Length > 0) Put(its, "where", groups.Where);
-                    Put(its, "rows", string.Join(", ", groups.Keys.Select(k => k.Name == k.Formula ? k.Name : $"{k.Name} = {k.Formula}")));
+                    Put(its, "rows", string.Join(", ", groups.Keys.Select(k => (k.Name == k.Formula ? k.Name : $"{k.Name} = {k.Formula}") + (k.Every != null ? $" every {k.Every}" : ""))));
                     foreach (var (name, formula) in groups.Columns) Put(its, "col", $"{name} = {formula}");
                     Under(its);
                     if (groups.Having != null)
@@ -2854,7 +2881,10 @@ public static partial class BookParser
     {
         var found = new List<(string, string)>();
         if (!Sorting(question)) return found;
-        bool IsTable(string n) => book.Tables.Any(t => t.Name == n);
+        // (The questions of groups in it, each a table by its own words, made with the columns it is put in order by:
+        // `largest(T show n = count() by K, n * 2)`. DESIGN.md §11.405.)
+        var groups = GroupsIn(question);
+        bool IsTable(string n) => book.Tables.Any(t => t.Name == n) || groups.Any(g => g.Text == n);
         string? asked = System.Text.RegularExpressions.Regex.Match(question.Trim(), @"^([\p{L}_][\p{L}\p{Nd}_]*)\s") is { Success: true } head && IsTable(head.Groups[1].Value) ? head.Groups[1].Value : null;
         string? over = asked != null && book.Tables.First(t => t.Name == asked) is { IsPivot: true, SourceTable: { } under } ? under : asked;
         foreach (var f in CallsIn(question, Sorting))
@@ -2892,7 +2922,17 @@ public static partial class BookParser
 
     /// <summary>The questions of groups the aggregates of a question (or a quote) go over, `max(T show count() by K) * 2`.</summary>
     public static List<GroupsAsked> GroupsIn(string question) =>
-        HoldsGroups(question) ? [.. CallsIn(question, HoldsGroups).SelectMany(f => f.Groups).DistinctBy(g => g.Text)] : [];
+        HoldsGroups(question) || EveryAsked(question) ? [.. CallsIn(OverSteps(question), HoldsGroups).SelectMany(f => f.Groups).DistinctBy(g => g.Text)] : [];
+
+    /// <summary>What a key of a question of groups says, and the steps its groups run by (`日 = 時刻.date every day`): null, by none.</summary>
+    internal static (string Key, string? Every) EveryOf(string key) =>
+        EveryStep().Match(key) is { Success: true } m ? (key[..m.Index].TrimEnd(), m.Groups[1].Value) : (key, null);
+
+    // A question of groups that runs by steps, asked alone, `T show count() by 日 = 時刻.date every day`: answered of the
+    // pivot it is, as one within an aggregate is, so that the steps are run in one place. DESIGN.md §11.405.
+    static bool EveryAsked(string question) =>
+        System.Text.RegularExpressions.Regex.IsMatch(question, @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s.*\bby\s.*\severy\s");
+    static string OverSteps(string question) => Workbook.StepsAsked(question) is { } groups ? $"count({groups})" : question;
 
     /// <summary>The questions of groups a question asked of the book goes over, which the book is to make as it is read for it (as <see cref="Also"/>). Null: none.</summary>
     public static readonly AsyncLocal<IReadOnlyList<GroupsAsked>?> AlsoGroups = new();

@@ -76,6 +76,8 @@ public class ScalingProbeTests
         ("same for every row: a column of the row a column names", "  col kind : kinds\n  col a = first(t where kind.weight = 3 and qty = 4).id\n  col b = count(where kind.weight > 3)\n", ""),
         ("same for every row: a row found in a condition", "  col a = first(t where kind != first(kinds where weight = 1).kind and price != first(t where qty = 5).price).id\n  col b = count(where qty != first(kinds where weight = 3).weight)\n", ""),
         ("same for every row: another table added up in a condition", "  col a = last(t where qty != max(kinds.weight) and price != count(kinds)).id\n  col b = count(where qty != sum(kinds.weight where label has \"r\") and price != 3)\n", ""),
+        ("a pivot sorted by a column of the row it holds", "", "pivot p from t\n  rows gid\n  col r = first(t by gid)\n  sort r.at desc\nvalue w = largest(t show r = first(t by gid) by gid, r.price).gid\n"),
+        ("groups that run by steps", "", "value w = count(t show n = count() by d = floor(at, 1h) every 1h having n = 0)\ntable s from t\n  sort at.date desc, id\n"),
         ("whole column aggregates", "  col a = price / sum(price)\n  col b = avg(price)\n  col c = median(price)\n  col d = max(at)\n", ""),
         ("countDistinct percentile", "  col a = countDistinct(who)\n  col b = percentile(price, 95%)\n", ""),
         ("aggregates by kind", "  col a = sum(price by kind)\n  col b = avg(price by kind)\n  col c = median(price by kind)\n", ""),

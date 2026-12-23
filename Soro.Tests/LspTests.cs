@@ -1586,6 +1586,14 @@ public class LspTests
         now = Applied(now, await Ask("soro/table/sortToBook", new { uri, table = "m" }));
         Assert.Contains("\n  sort kind, amount desc  // by kind", now);
 
+        // A formula the book sorts by stays as it is written, not by the name of the column made for it (§11.405).
+        await Typed(now.Replace("sort kind, amount desc", "sort amount * 2 desc"));
+        await Ask("soro/table/sort", new { uri, table = "m", column = 1, descending = false });
+        Take(client.Previews);
+        Assert.Contains("\n  sort kind, amount * 2 desc  // by kind",
+            Applied(now.Replace("sort kind, amount desc", "sort amount * 2 desc"), await Ask("soro/table/sortToBook", new { uri, table = "m" })));
+        await Typed(now);
+
         // A table with no `sort`: one is written under its first line.
         await Ask("soro/table/sort", new { uri, table = "all", column = 0, descending = true });
         Take(client.Previews);

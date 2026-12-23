@@ -163,7 +163,7 @@ public sealed partial class Workbook
                 if (c.Table is not { } looked) continue;
                 Listed(FactKey.Columns, looked);
                 foreach (var x in looked.Columns)
-                    if (x.Alias == head && x.OfName == joined.Name) return null;
+                    if (x.Alias == head && x.OfName == joined.Name || NamedInTwo(x, head, joined.Name)) return null;
             }
         }
 

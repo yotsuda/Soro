@@ -102,12 +102,33 @@ public static partial class PatternRows
     /// <summary>The types a field of a format is read as: `{時刻:datetime}`, `{n:int}`.</summary>
     public static readonly string[] Types = ["datetime", "date", "time", "int", "number", "word", "hex", "text", "level"];
 
-    public static string FromFormat(string format) => FromFormat(format, part: false);
+    // (A `?` after what closes, `}`, `]` or `)`, says that a tag may be missing, `[{x}]?`, wherever the format is written
+    // (`format`, `start`, `find`, `filename`), and nothing else: the letter `?` is `\?` there, `Client/{版}\?`, and is
+    // itself anywhere else (`search?q=`). At the end of a `find` alone it had been the letter, and the same two signs meant
+    // one thing in one line and another in the next: asked of by seven readings. Soro-Lab r89 to r111, DESIGN.md §11.405.)
+    const char QuestionMark = '\u0004';     // the letter, `\?`, while a format is read
 
-    // (`part`: the format is how a part of a line begins, a `find`'s, read as `… {_}`: a `?` that ends what was written
-    // after a column, `find(内容, "ODSP_Sync_Client/{}?")`, is a letter there, the `?` of a URL. What stands after it is
-    // the rest of the line, so it says no column some lines leave out: nothing would be told apart by one. Soro-Lab r91.)
-    static string FromFormat(string format, bool part)
+    static bool Closes(char c) => c is '}' or ']' or ')';
+
+    // Where a format has no column: its `\?` made that letter, and a `?` after what closes refused.
+    static string Lettered(string format)
+    {
+        var text = Regex.Replace(format, @"(?<=[}\])])\\\?", QuestionMark.ToString());
+        if (Regex.Match(text, @"[}\])]\?") is { Success: true } closed) throw NothingMissing(text, closed.Index + 1);
+        return text;
+    }
+
+    static Syntax.SyntaxException NothingMissing(string text, int at)
+    {
+        int open = at > 1 ? text.LastIndexOf(text[at - 1] == ']' ? '[' : text[at - 1] == ')' ? '(' : '{', at - 1) : -1;
+        string closed = text[(open >= 0 ? open : at - 1)..at].Replace(QuestionMark, '?');
+        return new($"`{closed}?`: after a bracket a `?` says that the bracket may be missing, and is so of one that holds one column, with another column after it (`[{{NAME}}]? {{内容}}`, `({{NAME}})? {{内容}}`). A `?` the line itself writes there: `{closed}\\?`");
+    }
+
+    /// <summary>What a line writes, as a format writes it: its braces twice, and a `?` after what closes as `\?`.</summary>
+    public static string Written(string text) => Regex.Replace(text.Replace("{", "{{").Replace("}", "}}"), @"(?<=[}\])])\?", @"\?");
+
+    public static string FromFormat(string format)
     {
         static string Of(string type) => type switch
         {
@@ -141,6 +162,7 @@ public static partial class PatternRows
         {
             char ch = format[i];
             if ((ch == '{' || ch == '}') && i + 1 < format.Length && format[i + 1] == ch) { written.Append(ch); i++; continue; }
+            if (ch == '\\' && i > 0 && Closes(format[i - 1]) && i + 1 < format.Length && format[i + 1] == '?') { written.Append(QuestionMark); i++; continue; }
             if (ch == '}') throw new Syntax.SyntaxException("a `}` closes no column: write `}}` for a brace");
             if (ch != '{') { written.Append(ch); continue; }
             int close = format.IndexOf('}', i);
@@ -192,10 +214,13 @@ public static partial class PatternRows
             }
         // (`{発信}? {内容}`: a `?` after a column that no bracket holds was a letter no line writes there, and the format
         // read no line at all, which was all that was said. DESIGN.md §11.153.)
-        for (int k = 0; k + 1 < parts.Count; k++)
-            if (parts[k].Name is { } maybe && optional[k] == null && parts[k + 1] is { Name: null, Text: ['?', ..] } then && (then.Text.Length == 1 || char.IsWhiteSpace(then.Text[1]))
-                && !(part && k + 2 == parts.Count - 1 && parts[k + 2].Name == Unkept && then.Text.Trim() == "?"))
-                throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?` or `({{{maybe}}})?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
+        for (int k = 0; k < parts.Count; k++)
+        {
+            if (parts[k] is not { Name: null, Text: var then }) continue;
+            if (then.StartsWith('?') && k > 0 && parts[k - 1].Name is { } left && optional[k - 1] == null && (left == TakenName ? "" : left) is var maybe)
+                throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?` or `({{{maybe}}})?`. A `?` the line itself writes there: `{{{maybe}}}\\?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
+            for (int j = 1; j < then.Length; j++) if (then[j] == '?' && Closes(then[j - 1])) throw NothingMissing(then, j);
+        }
         var rx = new StringBuilder("^");
         // A column of a width, `{発信:6}`, `{重さ:level 21}`: so many characters of the line, whatever they are, without
         // the blanks around what they hold; empty where they are blanks. A log written in columns (Windows' setup and
@@ -263,7 +288,7 @@ public static partial class PatternRows
         rx.Append(parts.Count == last + 1 ? "$" : @"\s*$");
         // (Each column of a width, closed: or the line ends in it.)
         while (shorter.Count > 0) rx.Append(shorter.Pop());
-        return rx.ToString();
+        return rx.Replace(QuestionMark.ToString(), @"\?").ToString();
     }
 
     // The zone a time is written with, after it: `+09:00`, `-0500`, `Z`, `UTC`, `GMT`, a blank before it or none. Not the
@@ -356,6 +381,8 @@ public static partial class PatternRows
         var names = braces.Where(b => b.Name != Unkept).Select(b => b.Name).ToList();
         if (names.Count == 0) throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find 内容 \"result hr={結果:hex}\"");
         if (names.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new Syntax.SyntaxException($"'{twice.Key}' is named twice: a column each");
+        // (What cannot be read is said of the line as it is written, once: not of each cell, by names it does not have.)
+        _ = FromFormat(format.TrimEnd() + " {" + Unkept + "}");
         return [.. names.Select(n => (n, Rewritten(format, (name, type) => name == n ? Brace("", type) : Brace(Unkept, type))))];
     }
 
@@ -387,8 +414,8 @@ public static partial class PatternRows
     {
         string rx;
         if (!format.Replace("{{", "").Contains('{'))
-            rx = "^" + string.Concat(Regex.Split(format.Replace("{{", "{").Replace("}}", "}").Trim(), @"(\s+)").Where(r => r.Length > 0).Select(r => char.IsWhiteSpace(r[0]) ? @"\s+" : Regex.Escape(r))) + ".*$";
-        else rx = FromFormat(format.TrimEnd() + " {" + Unkept + "}", part: true) is var read && read.EndsWith(@"\s+(?:.*)$", StringComparison.Ordinal) ? read[..^@"\s+(?:.*)$".Length] + ".*$" : read;
+            rx = "^" + string.Concat(Regex.Split(Lettered(format).Replace("{{", "{").Replace("}}", "}").Trim(), @"(\s+)").Where(r => r.Length > 0).Select(r => char.IsWhiteSpace(r[0]) ? @"\s+" : Regex.Escape(r).Replace(QuestionMark.ToString(), @"\?"))) + ".*$";
+        else rx = FromFormat(format.TrimEnd() + " {" + Unkept + "}") is var read && read.EndsWith(@"\s+(?:.*)$", StringComparison.Ordinal) ? read[..^@"\s+(?:.*)$".Length] + ".*$" : read;
         rx = @"^[ \t]*" + rx[1..];
         return keep ? rx : Regex.Replace(rx, @"\(\?<([^<>!=]+)>", "(?:");
     }

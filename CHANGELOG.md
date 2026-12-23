@@ -21,6 +21,19 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A `?` a line writes after `}`, `]` or `)` is `\?` in a format** (DESIGN §11.405): `find 内容 "Client/{版}\?"`.
+  There a `?` says that a tag may be missing, `[{x}]?`, in `format`, `start`, `end`, `find` and `filename` alike, and one
+  that says so of nothing is refused with what to write. At the end of a `find` alone it was the letter.
+- `[books]` **`sort r.時刻` under a pivot, of a column that holds a row, puts its rows in that order** (DESIGN §11.405): it was
+  passed over without a word, and the rows stood by their keys. `sort 時刻.date` under a table is read too, and a name
+  a pivot has not is told, SR205.
+- `[books]` `[mcp]` `[cli]` A question of groups is read as the pivot it is (DESIGN §11.405): its keys run by steps, `by 日 =
+  時刻.date every day`, so a page can claim "every day"; what is shown reads the other names shown, `r = first(…), t =
+  r.時刻`; and `largest(T show … by K, FORMULA)` is answered in a question as in the book.
+- `[books]` A column a file names in two parts, `http.status`, is read by that name in a formula (DESIGN §11.405).
+- `[books]` A sentence of "every day" (毎日, 毎週, …) with no claim is told, SR298, and a row picked by the same formula twice
+  on one line of a page, SR287; beside the recovery of one row of several, the formula of the last recovery of all is
+  a row, to star and to quote (DESIGN §11.405).
 - `[books]` **A row found by a condition that is the same whatever row asks is found once** (DESIGN §11.404): `元 =
   first(logs where 時刻.date = 2026-12-22).元`, a condition with a column of a mark, of another table's row or of what
   another table adds up to. A question of 16,541 lines took 32 seconds and takes 1.2, most of it reading them.

@@ -1040,6 +1040,10 @@ public class RandomEditTests
                     6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
                     // (A question of groups within an aggregate: a table of the book's own, of no line of it. DESIGN.md §11.399.)
                     7 when rng.Next(2) == 0 => $"value {Name("v")} = max({t.Name} show count() where {c2} is not empty by {c})\nvalue {Name("v")} = count({t.Name} show n = count(), 大 = max({c2}) by k = text({c}) having n > {rng.Next(4)})\n\ntable {Name("t")} from {t.Name}\n  col 率 = count({t.Name} by {c}) / max({t.Name} show count() by {c})",
+                    // (A row a group holds, sorted by a column of it, in a pivot and in such a question; and keys that run by
+                    // steps. DESIGN.md §11.405.)
+                    7 when rng.Next(2) == 0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  col 行 = first({t.Name} by {c})\n  sort 行.{c2} desc\n\nvalue {Name("v")} = first({t.Name} show 行 = last({t.Name} by {c}), n = count() by {c} sort 行.{c2}).n\nvalue {Name("v")} = largest({t.Name} show 行 = first({t.Name} by {c}) by {c}, 行.{c2}).行.{c}"
+                        + (wb!.TimesOf(t) is { } runs ? $"\nvalue {Name("v")} = count({t.Name} show n = count() by 日 = {runs.Name}.date every day having n = 0)\n\nabout\n  {{{{ {t.Name} show n = count() by 日 = {runs.Name}.date every day top 3 }}}}" : ""),
                     7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
                     8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
