@@ -160,8 +160,19 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   completion, tool description and of both handbooks are in English names; a book made of a CSV file from the
   editor is in English though the editor is in Japanese. Names a writer gives are theirs as ever, in any language,
   and what Soro reads of Japanese data (levels, headers, `万`, `2027年1月`, units) is read as before.
-- `[books]` `[mcp]` `[cli]` **A pair of runs `by K` says how many runs its rows are by the time alone** (DESIGN §11.432,
-  trial r127): one outage that two processes wrote of in two files, two seconds apart, was two rows of `pair … by file`
+- `[books]` `[mcp]` `[cli]` **`same K` asked by a row of a pair that is of more than one K is told: SR326** (DESIGN
+  §11.434, trial r129): under `pair episodes from failed` with `run began to ended gap 10min`, `col recovered =
+  first(succeeded after this within 2min same file)` kept the rows of the file the run began in, where two processes
+  had written of one outage into two files, and `check all(episodes, recovered is not empty)` was a ✓ that had never
+  looked at the other. A row of a pair has the columns of the row that begins it, and so the K of `same K`: where some
+  row of the pair is of more than one (a run's rows hold two, a start and its end differ), a warning says on how many
+  rows, the first of them, and the two ways to write it, `by K` under the pair or `where K = this.ended.K`. In a
+  column or a check under the pair, a claim of a page over its rows, and before the answer of a question. Not of a
+  pair `by K`, nor of `same K` after a row named (`after this.ended same K`).
+- `[mcp]` `[cli]` **An overview's rows that name no id say what is so in their first sentence** (DESIGN §11.434): how
+  many stand between two rows of one id and how many where one ended and another begun, then a line each for the
+  column, the rows that are a guess, and how to ask by it. It was one paragraph of five sentences with the counts in
+  the third.
 - `[mcp]` `[cli]` **A claim is asked as a page says it: `check NAME`, `check EXPRESSION`** (DESIGN §11.433, trial r128): a
   question answers with the sign the page would show (`0 rows ✓` with `show`), the line of a check asked by its name, and
   what the finding would say where it does not hold, the rows, the first of them and the question that lists them.
@@ -176,6 +187,8 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   same file)`, and the question that shows them among their neighbours. (255 errors of a log: 244 between, and the 11
   a claim by the column failed on were the rest.) `next(id after this …)`, `prev(id before this …)` are told the
   `first(…)` and `last(…)` they meant.
+- `[books]` `[mcp]` `[cli]` **A pair of runs `by K` says how many runs its rows are by the time alone** (DESIGN §11.432,
+  trial r127): one outage that two processes wrote of in two files, two seconds apart, was two rows of `pair … by file`
   with `run began to ended gap 10min`, and a page counted "3 happenings" of 2. Where runs of different K stand within
   the gap of one another, the line of the pair in an answer says so, with the first of them: `pair episodes: 3 rows
   from failed; by the time alone, without `by file`, 2 runs: …`. No finding: whether they are one thing or several at

@@ -875,7 +875,7 @@ public sealed partial class Workbook
         SayEmptiesTaken();
         SayNumbersAsText();
         SayEmptyKeys();
-        SayFewToBeUsual(); SayOfEveryKey(); SayAsManyEach(); SayEveryUnheld();
+        SayFewToBeUsual(); SayOfEveryKey(); SaySameOfOneEnd(); SayAsManyEach(); SayEveryUnheld();
         SayAskedAgain();
         SayRowsNamedAsColumns();
         SayMatchesAsFinds();

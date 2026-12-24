@@ -149,6 +149,8 @@ public sealed partial class Workbook
         foreach (var few in FewToBeUsualBy(text)) answer = $"({few})\n{answer}";
         // (A pair `by K` whose rows count its source by the time alone: SR318, DESIGN.md §11.415.)
         foreach (var every in OfEveryKeyBy(text)) answer = $"({every})\n{answer}";
+        // (`same K` asked by a row of a pair that is of more than one K: SR326, DESIGN.md §11.434.)
+        foreach (var oneEnd in SameOfOneEndBy(text)) answer = $"(SR326: {oneEnd})\n{answer}";
         // (An average of counts that are all one number: how "each has so many" is said. SR319, DESIGN.md §11.419.)
         foreach (var each in AsManyEachBy(text)) answer = $"({each})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)

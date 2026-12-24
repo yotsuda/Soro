@@ -115,9 +115,13 @@ public class HundredTwentyEighthTimeTests
     {
         string book = Lf(Read).Replace("  find message \"WebClient({id:hex})\"\n", "");
         string said = new Workbook(book, Downloads()).Query("logs overview");
-        Assert.Contains("which one each is of is taken to be the one named last before it in its file", said);
+        Assert.Contains("\n  Which one each is of, taken to be the one named last before it in its file", said);
         Assert.Contains("`col owner = id ?? if(writer = \"Chk\", last(id before this same file), empty)`", said);
-        Assert.Contains("27 of those rows stand between two rows of one of them, and are of it. 3 stand where the one before and the one after are not the same, one ended and another begun: of those the column is a guess, and the one named next is `first(id after this same file)`.", said);
+        // (The counts in the sentence that begins it, and each thing to write on a line of its own. Soro-Lab r129.)
+        Assert.Contains("\n30 rows name none and stand among the rows of one of them (", said);
+        Assert.Contains("): 27 between two rows of one, and of it; 3 where one ended and another begun, and which of the two such a row is of is a guess.\n", said);
+        Assert.Contains("\n  Of the 3 guessed, the one named next is `first(id after this same file)`.", said);
+        Assert.Contains("\n  What became of the one a row is of is then asked by the column (`any(logs where … same owner)`)", said);
         string rows = "logs show time, message around (logs where writer = \"Chk\" and last(id before this same file) != first(id after this same file)) within 3 rows";
         Assert.Contains($"`{rows}`", said);
         // The question it gives is read, once the book has the column: the rows of the two downloads about each.
@@ -125,8 +129,9 @@ public class HundredTwentyEighthTimeTests
         Assert.Contains("within 3 rows of 3 rows", about);
         // Each between the rows of one: no other to be of.
         string sure = new Workbook(book, Downloads(everyNth: 0)).Query("logs overview");
-        Assert.Contains("Each of those rows stands between two rows of one of them: there is no other for it to be of.", sure);
+        Assert.Contains("): each between two rows of one, which it is of: there is no other for it to be of.\n", sure);
         Assert.DoesNotContain("is a guess", sure);
+        Assert.DoesNotContain("guessed", sure);
     }
 
     [Fact]

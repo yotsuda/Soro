@@ -73,12 +73,14 @@ public sealed partial class Workbook
             int all = stood.Sum(k => k.Rows), apart = all - stood.Sum(k => k.Between);
             string after = $"first({column} after this{(ofFile == null ? "" : $" same {ofFile.Name}")})";
             string which = writers == null ? $"{column} is empty and " : $"{writer!.Name} {(writers.Count == 1 ? $"= {Syntax.Lexer.Literal(writers[0])}" : $"in ({string.Join(", ", writers.Select(Syntax.Lexer.Literal))})")} and ";
-            string sure = apart == 0 ? " Each of those rows stands between two rows of one of them: there is no other for it to be of."
-                : $" {all - apart:#,0} of those rows stand between two rows of one of them, and are of it. {apart:#,0} stand where the one before and the one after are not the same, one ended and another begun: of those the column is a guess, "
-                + $"and the one named next is `{after}`. Which of the two such a row is of is read from the rows about it, before the column is relied on: `{t.Name} show {(TimeOf(t) is { } at ? at.Name + ", " : "")}{message.Name} around ({t.Name} where {which}{before} != {after}) within 3 rows`.";
-            among = $"\nRows that name none stand among the rows of one of them ({all:#,0} rows: {string.Join("; ", stood.Take(3).Select(k => $"{(k.Kind.Length > 70 ? k.Kind[..69] + "…" : k.Kind)} ({k.Rows:#,0})"))}{(stood.Count > 3 ? $"; and {stood.Count - 3} more kinds" : "")}): "
-                + $"which one each is of is taken to be the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {formula}`.{narrow}{sure} "
-                + $"What became of the one such a row is of is then asked by it (`any({t.Name} where … same {whose})`), not by a window of time, which another of them may fall in.";
+            // (What is so first, in one sentence, and each thing to write on a line of its own: the paragraph was one run of
+            // five sentences with the counts in its middle, and was read twice. Soro-Lab r129, DESIGN.md §11.434.)
+            string sure = apart == 0 ? "each between two rows of one, which it is of: there is no other for it to be of"
+                : $"{all - apart:#,0} between two rows of one, and of it; {apart:#,0} where one ended and another begun, and which of the two such a row is of is a guess";
+            among = $"\n{all:#,0} rows name none and stand among the rows of one of them ({string.Join("; ", stood.Take(3).Select(k => $"{(k.Kind.Length > 70 ? k.Kind[..69] + "…" : k.Kind)} ({k.Rows:#,0})"))}{(stood.Count > 3 ? $"; and {stood.Count - 3} more kinds" : "")}): {sure}."
+                + $"\n  Which one each is of, taken to be the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {formula}`.{narrow}"
+                + (apart == 0 ? "" : $"\n  Of the {apart:#,0} guessed, the one named next is `{after}`. Which of the two is read from the rows about them, before the column is relied on: `{t.Name} show {(TimeOf(t) is { } at ? at.Name + ", " : "")}{message.Name} around ({t.Name} where {which}{before} != {after}) within 3 rows`.")
+                + $"\n  What became of the one a row is of is then asked by the column (`any({t.Name} where … same {whose})`), not by a window of time, which another of them may fall in.";
         }
         return Said() + among;
         string Said() => $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. One of them from its start to its end, the usual {usual.Value:#,0} rows: "

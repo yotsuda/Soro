@@ -106,11 +106,11 @@ pair episodes from connectFailed
 - A condition reads `has`, `has any ("a", "b")` (one of them), `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same file`: of its file. Outside them a name is
   the row's own, under a pair too: `began.message`, `recovery.time - began`; inside, `this.began.message`.
-- `after this` of a row of a pair is after it ended (after `ended`, not after its first row), `before this` before it began, `during this` from the one to the other.
+- `after this` of a row of a pair is after it ended, `before this` before it began, `during this` from the one to the other.
 - Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(connectFailed same id)`, not `in`. By an id the lines name, not by a window of time: `any(finished same id)`.
-- Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as the log wrote it.
-- A pair `by file` is a row for each run of each file (one outage two files write of is two rows: the pair's line in the answer says how many by the time alone), and `during this`, `after this` still go by the time alone, over every file: with `by file`,
-  `count(connectFailed during this same file)`, `first(succeeded after this same file)`.
+- Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as written.
+- A pair `by file` is a row for each run of each file (one outage two files write of is two rows: its line in the answer says how many by the time alone); `during this`, `after this` still go over every file:
+  `count(connectFailed during this same file)`, `first(succeeded after this same file)`. With no `by file`, `same file` on a run of two files is its first row's (SR326).
 - A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")`; a number the lines say,
   in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one); the largest of one id's,
   `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code read

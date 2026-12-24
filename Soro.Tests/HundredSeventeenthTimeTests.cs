@@ -40,8 +40,10 @@ public class HundredSeventeenthTimeTests
         return wb.Query(question);
     }
 
+    // (Without what is said before the answer: `same 段` asked by a run that goes through several steps is that of the
+    // step it began at, and SR326 says so. DESIGN.md §11.434.)
     static string Column(string formula) =>
-        string.Join(" ", Asked($"回 show x = {formula}").Replace("\r\n", "\n").Split('\n').Skip(2).Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l.Split(' ')[0]));
+        string.Join(" ", Asked($"回 show x = {formula}").Replace("\r\n", "\n").Split('\n').SkipWhile(l => l.StartsWith('(')).Skip(2).Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l.Split(' ')[0]));
 
     [Theory]
     [InlineData("first(成功 after this.終了 same wc).at", "a.log:5 b.log:4 a.log:10")]

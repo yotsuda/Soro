@@ -122,7 +122,7 @@ public class HundredTwentyThirdTimeTests
         }
         File.WriteAllText(Path.Combine(dir, "a.log"), sb.ToString());
         string said = new Workbook(Lf(Plain), dir).Query("logs overview");
-        Assert.Contains("Rows that name none stand among the rows of one of them (25 rows: boom failed with <n> (25))", said);
+        Assert.Contains("25 rows name none and stand among the rows of one of them (boom failed with <n> (25))", said);
         const string column = "col owner = id ?? last(id before this same 元)";
         Assert.Contains($"`{column}`", said);
         var wb = new Workbook(Lf(Plain) + "  find message \"Req({id:hex})\"\n  " + column + "\n", dir);

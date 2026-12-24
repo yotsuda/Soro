@@ -39,7 +39,7 @@ public class HundredTwentyFourthTimeTests
     {
         var dir = Requests();
         string said = new Workbook(Lf(Read), dir).Query("logs overview");
-        Assert.Contains("Rows that name none stand among the rows of one of them (25 rows: boom failed with <n> (25))", said);
+        Assert.Contains("25 rows name none and stand among the rows of one of them (boom failed with <n> (25))", said);
         const string column = "col owner = id ?? if(writer = \"Chk\", last(id before this same 元), empty)";
         Assert.Contains($"`{column}`. (Of the rows Chk writes, which stand so: a row of another writer between them is of none.)", said);
         Assert.Contains("(`any(logs where … same owner)`)", said);

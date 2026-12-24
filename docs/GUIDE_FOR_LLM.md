@@ -620,7 +620,7 @@ pair jobs from sessions
 
 - The row that ends one is the next that ends, of the same `by`, before another begins.
 - `col took = ended - began` is empty where it did not end.
-- The other columns are those of the row that begins (`began.COLUMN` too); a `col` of the pair by a name that row has is the pair's (`col exitCode = ended.exitCode`), and the row's stays `began.exitCode`. Shown: `by`, the two times, its `col`s
+- The other columns are those of the row that begins (`began.COLUMN` too; so is the K of `same K` asked by its row: where a row is of more than one K, SR326 says so); a `col` of the pair by a name that row has is the pair's (`col exitCode = ended.exitCode`), and the row's stays `began.exitCode`. Shown: `by`, the two times, its `col`s
   (`show *` for all). A table made from the pair shows the same, and what it calculates itself.
 - `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
 - The name of an end is its row: its time as a value, and after a point a column of that row,

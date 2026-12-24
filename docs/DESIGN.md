@@ -14536,3 +14536,49 @@ Soro-Lab の `trials/r128_20261224`（OneDrive の setup ログ、45 本・16,85
 - 問いの書き方についての文を足すときは、`Workbook.Unreadable`（MCP が本を読む前に呼ぶ）が同じ問いに何を言うかを必ず見る。CLI（`soro query`）は `Unreadable` を通らないので、CLI で確かめただけでは AI が見る文は分からない: `Assert.Equal(wb.Query(q), Workbook.Unreadable(q))` をテストに書く。
 - `Claimed` は `QuotedNow` を直に呼ぶ（`Quoted` の覚えを通さない: 問いは版をまたいで覚えない）。ページの check の印や所見を変えたら、問いの答えも同じに変わる。
 
+### 11.434 r129: 対の行の `same K` が、複数の K にまたがる行で始まりの行の K だけを読むことを言う（SR326）、overview の「id の無い行」は最初の 1 文で言う（2026-12-24）
+
+Soro-Lab の `trials/r129_20261224`（OneDrive の setup ログ、45 本・16,859 行。以前の本を見ない回で、inspectFile 1・proposeBook 5・query 12、手引きは `tasks:logs` だけ）。利用者:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。提案を、その本の写し（書き手が最初に書いた形に戻したもの）と実物のログ（この機械の同じフォルダ）で試してから決めた。**足した語・消した語は無い**。新しい所見は **SR326**（warning）。
+
+| 提案 | 決めたこと | 理由 |
+|---|---|---|
+| 1 対の行の `same file` が、始まりと終わりが別のファイルの行で黙って片方を選ぶ。所見で言うか、`same began.file`／`same ended.file` と書かせる | **所見 SR326 を入れた**（下の 1）。裸の `same K` を断る形にはしない | 再現した（実物で 2 行のうち 1 行が Update と Install にまたがり、`recovered` は Update 側の成功だけ、check は ✓）。対の行のほかの列は「始まりの行のもの」（§11.255 より前からの決まり、手引き `write` 3.5）で、`by K` の対や、データが 1 つの K に収まる対では `same K` はそのとおり正しい。断ると、正しい本の大半が書き直しになる。誤るのは「その行が複数の K にまたがる」ときだけで、それはデータで分かる（SR318・SR323・SR324 と同じ: 答えが食い違うときだけ言う）。`same began.file` は、`same` の後ろが「読む行の列」である決まり（§11.407）と合わない: 終わりの行のものは前から `where file = this.ended.file` |
+| 1' 対を書いた時点で「id で分けられる」と言う | SR326 が `by file` を言う。どの列で分けるべきかは式からは決まらない（`same K` を書いたときに初めて、書き手が気にする K が分かる）。run の対の行に「2 つのファイルにまたがる回」の 1 句を足す案は見送り | ローテーションするログや、1 つの出来事を数プロセスが書くログでは、またがるのがふつうで、直すものがあるとは限らない。§11.432 の句（`by K` の対が時だけなら何回か）は書き手が `by` を書いたときだけ出る。`by` の無い run すべてに出る句は、初めての要望では足さない |
+| 2 `only(countDistinct(logs.file) by kind)`（集計に `by` を付けて群ごとの値の並びに） | **足さない**（6 回目: §11.347・§11.358・§11.399・§11.423 の B-1・§11.426 の 3.5・§11.428 の 4） | 実物で `only(logs show countDistinct(file) by kind)` は 15、`max(…)` も同じ形、主張は `check all(logs by kind, countDistinct(file) = 15)` が ✓。書き手もこの形で書けた（「少し異質」）。群を作る書き方は本・問い・ページ・集計の中のどこでも `T show … by K` の 1 つ（§11.293・§11.399）: 問いで確かめた字をそのまま `only(…)` で包める。`集計(… by K)` を足すと、同じ群に 2 つ目の書き方ができ、`by` を括弧の内に書くか外に書くかでも割れる。断りの文は、書いた式からこの形を組み立てて言う（§11.423。今回も実物で見た） |
+| 3 `any(upToDate in burst same file)`、`between "A" and "B"` | **足さない**（`burst` は 2 回目: §11.425 の 3） | 「一度に書かれた行のかたまり」は `pair … run … gap 10ms` の行、「始まりと終わりの行の間」は `start`／`end` の対で、ある行がその中にあることは前から `any(calls at this same file)`。窓で書くなら overview が言った幅のまま `around this within 10ms same file`（実物で ✓）。2 つ目の書き方 |
+| 4 表の下の `zone`（書かれた時計）と余白の `zone`（話す時計）で語を分ける（`written in +00:00`／`tell in local`） | **足さない**（2 回目: §11.425 の 1 は `show zone`） | 余白の `zone` は「話す時計」だけではない: ゾーンを書かないログを読む時計でもある（§11.178。多くの本は余白の 1 行だけ）。`zone` は「その範囲の時刻の時計」の 1 語で、範囲が表か本か。語を 2 つにすると、余白 1 行の本が「読む」と「話す」の 2 行になるか、片方がもう片方を兼ねる決まりが要る。書き手は取り違えていない（下書きが注釈つきで書く: §11.425） |
+| 5 16 進の比較、`during … to …` の案内、`subset` の入れ子と `others` | 変えない（良かった点） | |
+| 道具: SR268 の書き方の並びを、数字が何かを推し量って（近くの語「個」「ファイル」）合う 1 つを先頭に | **しない** | 語を見て決めるのは §11.411 でやめた。データで決める（本の中で 15 になる式を探して勧める）と、たまたま同じ数になる別の式を勧める: 「たまたま合った引用」は §11.419 が直そうとした誤りそのもの。並びは §11.419 で頻度の順にしてある（「いくつ」、対の中、「どの組も同じ数」） |
+| 道具: overview の「Rows that name none stand among …」の段落が読みにくい | **直した**（下の 2） | |
+| 道具: inspectFile の後に「この folder を読む本はすでに … にある」と空いている置き場所を言う | **見送り、利用者に聞く** | どの本がどのフォルダを読むかを道具が知るには、書いた本の控え（機械に残る新しい状態）か、利用者のフォルダの走査が要る。どちらも `docs/SECURITY-REVIEW.md` の「何を読み、何を残すか」を変える。上書きそのものは前から断り、読んでいない本の置き換えは利用者に尋ね、元を残す（§11.422・§11.426）。今回の回は「以前の本を見ない」という試用の約束があった: ふだんは、同じログの前の本は見つけて使うほうが良い。入れるなら、その向き（前の本を勧める）で設計する |
+
+**1. SR326: `same K` を尋ねる対の行が、複数の K にまたがる**（`Workbook.SameOfOneEnd.cs`）
+
+- r129 の最初の本: `pair downloadEpisodes from downloadFailed`、`run began to ended gap 10min`、`col recovered = first(downloaded after this within 2min same file)`。2026-10-24 の失敗は Update と Install の 2 つのファイルに同時に書かれ、1 つの回になった（始まりは `Update_…:944`、終わりは `Install_…:500`）。`same file` は始まりの行のファイルで、Install 側が回復したかは誰も見ないまま、`check all(downloadEpisodes, recovered is not empty)` は ✓ だった。
+- 言うのは、**対の行が尋ねる `same K`** で、K が対の `by` でも対の自分の `col` でもなく、**その K が 1 つでない行が対にあるとき**:
+  - run の対: その回を作った元の表の行に K が 2 つ以上（`countDistinct(元.K during this [same 対の by]) > 1`。始まりと終わりが同じ K でも、間に別の K の行があれば言う）。
+  - `start`／`end` の対: 終わりの行の K が始まりの行の K と違う。
+  - 言わないもの: `end … = next` と `gap` の対（もう一方の端は「次の行」で、この行の一部ではない）、直前に行を名指した `same K`（`after this.ended same K` はその行の K: §11.415）、式の鍵（`same find(…)`）、10 万行を超える対。
+- 文: 何行のうち何行でそうか、最初の行の場所、「そこではその 1 つの K の行だけが残り、ほかについては何も尋ねていない」、直し方 2 つ（`by K` を対の下に: 対に `by` があれば並べて言う。終わりの行のものは `where K = this.ended.K`）。実物で、`by file` にした本は回が 3 行になり（r129 の書き手の直した形は `by file, id`）、`where file = this.ended.file` は Install 側の成功（`Install_…:519`）を読む。
+- どこで: 対（と対の行を残す表・subset）の下の `col` と check、`value`、本の check、ページの引用（`{{ check all(対, any(T after this same K)) }}`、`対 show x = …`）、問いの答えの前（`(SR326: …)`）。集計の括弧の中では、尋ねる行は「その集計が読む表の行」: 対（かその subset）を読む集計の中の `same K` を見る（`PairBehind`）。
+- 警告にした: SR318（時だけで数えた、info）は「どちらもありうる」。こちらは、書き手が「この回は 1 つの K のもの」と思って書いた式が、データではそうでない。SR323・SR324 と同じ重さ。
+- 作りは SR318 と同じ（`Made(LeafKey, Green)` の中で `Evaluate` を 3 回: 読んだものは `Evaluate` が記録する）。
+
+**2. overview の「id の無い行」は、最初の 1 文が数を言い、書くものは 1 行ずつ**（`Workbook.OfOneThing.cs`）
+
+- §11.425・§11.426・§11.433 で足した文が 1 段落の 5 文になり、数（244 と 11）は 3 文目の中にあった。r129 の書き手は 2 回読んだ。
+- 最初の 1 文: 「255 rows name none and stand among the rows of one of them (…): 244 between two rows of one, and of it; 11 where one ended and another begun, and which of the two such a row is of is a guess.」続けて字下げの 3 行: 列の式（前の id）、推測の行の「次の id」の式と行で確かめる問い（境の行があるときだけ）、「その後どうなったかはこの列で尋ねる」。言っている中身は同じ。
+
+**手引き**: `tasks:logs` の `by file` の対の行に 1 文（`by file` が無いと、2 つのファイルにまたがる回の `same file` は最初の行のもの: SR326。上限 15,000 字の際なので、同じ段の 3 か所を縮めて収めた）、`write` 3.5 の「ほかの列は始まりの行のもの」に 1 句。
+
+**変えたテスト**: `HundredSeventeenthTimeTests.Same_after_an_end_is_of_that_row` の 2 行（`first(成功 after this same wc, 段)`、`count(成功 same 段 after this.終了 same 段)`）は、`by wc` の回が 3 つの 段 を通る本で「尋ねる行の 段 は始まりの行のもの」を見ていた: 問いの答えの前に SR326 が出る（正しく当たっている）。答えの値は同じで、テストは注の行を読み飛ばすようにした。`HundredTwentyThird`・`Fourth`・`Eighth` の overview の文面。
+
+**答えが変わる本**: 無い（値は同じ。所見が 1 つ増えうる）。**読めなくなる本**: 無い。
+
+**確かめたこと**: `HundredTwentyNinthTimeTests` 3 件（run の対、`by file`、`this.ended`、名指した行、1 つのファイル、対の自分の列、`start`／`end` の対、ページ、問い）。r129 の本の写しと実物のログで、最初の形に SR326（1 of 2 rows、`Update_…:944`）、書き手が直した形（`by file, id`）には何も出ないこと、問いの答えの前の `(SR326: …)`、`where file = this.ended.file` の答えを CLI で見た。Lab の試用の本と見本 183 冊に当てて SR326 は 0 個（Lab の本の多くは §11.431 の名前の変更で表が読めない: 読める r128・r129 と見本で 0）。提案 2・3 の今の書き方（`only(logs show countDistinct(file) by kind)` が 15、`max(…)`、`check all(logs by kind, countDistinct(file) = 15)` と `around this within 10ms same file` が ✓、`only(countDistinct(logs.file) by kind)` の断りが書ける形を言う）も実物で見た。全テストとランダム編集は HANDOFF。
+
+**触るときの注意**
+
+- 「尋ねる行がどの表の行か」を式の木から決めるときは、集計ごとに 1 段ずつ（`SameOfOneEnd` の `Walk`: 表を名指す集計の中ではその表、名指さない集計の中では今の行の表）。`AggregatesIn` は平らに並べるので、入れ子の集計の尋ねる行は分からない。
+- 対の行が持つ「始まりの行の列」を、対の自分の列と取り違えない: 対の `by` と、対の下に書いた `col`（`c.For == null`）だけが対のもの。
+
