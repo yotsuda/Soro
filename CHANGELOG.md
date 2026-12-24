@@ -117,6 +117,18 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   column was being looked for by reading the cells that are left out). The column of times itself is not left out by
   a time (said). Said better: `all(logs, ms > 3)` and `count(logs)` within a question of the groups of `logs` were told
   to write `all(where logs, ms > 3)`, which nothing reads: `all(where true, ms > 3)`, `count()`.
+- `[books]` **`all(TABLE, CONDITION)` and `count(TABLE where CONDITION)` of the same words, in one book, took each
+  other's rows** (DESIGN §11.447; of a table of a file): whichever was worked out first, the other read its rows. `check
+  all(logs, level = "Info")` beside `value n = count(logs where level = "Info")` (or a subset, a pair's `start`, a mark
+  of those words): the check failed with "an empty cell leaves it untold" of every row, or the count was 0, and a
+  question said "no row has level = "Info": it has "Info"". Each has its own rows now. Found by asking the rows of a
+  pair, of its runs and of a pivot what §11.446 asked those of a table. **Answers that change, where nothing was
+  said**: `count(where at outage)` in a pivot of a pair, or a question of its groups, was 0 (it asked the row of the
+  file the pair's row began with, not the times the row lasted). **Refused now**: another table's column in the
+  condition of an aggregate of a group, `count(where other.n > 3)` under a pivot: it counted the rows of `other`, the
+  same number for every group; it is a whole column there (SR207), and the rows of `other` are `count(other where n >
+  3)`. And a `mark where` that cannot be told of some rows (under a pair, `mark where any(logs after this)`, the last
+  of whose rows has not ended) says which, as a table's `where` does: those rows were left unmarked without a word.
 - `[editor]` **A count of rows `around` the times of a column follows the column** (DESIGN §11.442; random edits, number
   1686): `count(logs around falls.when within 30min)` kept its number in an open book after the formula of `when` came
   to fail, and a pair of `end … = next` none of whose rows had begun one went on with no end and no word after the

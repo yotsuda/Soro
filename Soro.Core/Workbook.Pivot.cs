@@ -471,6 +471,11 @@ public sealed partial class Workbook
         bool OfTheFile(Expr where)
         {
             if (Aggregate(where) != null || SaysThis(where)) return false;
+            // (As of a table's `where` over a file's table, OfFile: a row of a pair is `at` the times it lasted, the row
+            // of the file it began with at its own; rows are counted along the source; `SOURCE.column` is of its row.
+            // `count(where at 印)` in a pivot of a pair, and in a question of its groups, counted the rows of the file
+            // written at that time, none, where `count(PAIR where at 印)` found the row going on then. DESIGN.md §11.447.)
+            if (!ReferenceEquals(_file, _source) && (SaysAt(where) || SaysRowsFrom(where) || _wb.ByTable(where, _source))) return false;
             foreach (var name in Names(where))
                 if (_source.Find(name) is { } c ? InFile(c)?.Name != name : _file!.Find(name) != null && !ReferenceEquals(_file, _source)) return false;
             return true;

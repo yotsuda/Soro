@@ -1033,6 +1033,18 @@ public sealed partial class Workbook
                         Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
                 }
                 else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at \"KEY\"", m.At, t.Name);
+                // (Told of the first row, and not of others: a row it fails on was not marked, with nothing said, where
+                // a table's `where` of the same words says which rows it leaves out. `mark where any(logs after this)`
+                // under a pair, the last of whose rows has not ended. Of a file's table the chunks tell, as they do
+                // for the rows marked. DESIGN.md §11.447.)
+                else if (t.RowCount > 1 && KeptByChunks(m.Condition.Root, m.Condition, t) == null)
+                {
+                    (int First, int Count, ErrorValue? Why) untold = (-1, 0, null);
+                    for (int r = 1; r < t.RowCount; r++)
+                        if (Chooses(Eval(m.Condition.Root, new Ctx(t, r, null, m.Condition, null))) is ErrorValue failed && untold.Count++ == 0) (untold.First, untold.Why) = (r, failed);
+                    if (untold.Why != null)
+                        Error(untold.Why.Code, $"mark: `where {m.Condition.Text}` cannot be told for {(untold.Count > 1 ? $"{untold.Count:#,0} of the {t.RowCount:#,0} rows of '{t.Name}' (the first: {Quote(RowLabel(t, untold.First))}); they are not marked" : $"the row {Quote(RowLabel(t, untold.First))} of '{t.Name}'; it is not marked")}: {untold.Why.Message}", m.At, t.Name);
+                }
             }
     }
 }

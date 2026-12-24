@@ -110,7 +110,7 @@ public class OneMeaningTests
     {
         string said = Lf(wb.Query(question));
         int at = said.LastIndexOf("=> ", StringComparison.Ordinal);
-        if (at < 0 && System.Text.RegularExpressions.Regex.Match(said, @"\n  sum\((桁計?|札数)\)[^\n]*\n[ -]*\n?\s*([^\n]+)") is { Success: true } one) return one.Groups[2].Value.Trim();
+        if (at < 0 && System.Text.RegularExpressions.Regex.Match(said, @"\n  sum\((桁計?|札数?)\)[^\n]*\n[ -]*\n?\s*([^\n]+)") is { Success: true } one) return one.Groups[2].Value.Trim();
         return (at >= 0 ? said[(at + 3)..].Split('\n')[0] : "?? " + said.Replace("\n", " | ")).Trim();
     }
 
@@ -371,6 +371,179 @@ public class OneMeaningTests
         Assert.True(all.Count == 0, string.Join("\n", all));
     }
 
+    // A table whose rows stand for rows of T (a pair, its runs, a pivot), asked as T is above: its name, the column
+    // that tells its rows apart and what each row holds of it (in the order of its rows), a column to make groups of
+    // one row by, a number to fit against, and the book with lines under the table and after the book.
+    // (`Marked`: the row the book marks, 札, where it is one of them.)
+    sealed record Rows(string Name, string Tag, long[] Tags, string Key, string X, long Marked, Func<string, string, string> Book);
+
+    static string Under(string end, string under) => Lf(Book).Replace(end, end + (under.Length > 0 ? under.TrimEnd('\n') + "\n" : ""));
+
+    static string NoneMarked(string said) => said.Contains(": 0 of ") && said.Contains("are marked") ? "0" : said;
+
+    static readonly Rows OfPairs = new("組", "桁", [1, 2, 4, 64], "番", "番", 0, (under, after) => Under("  end 終 = 種 = \"成\"\n  by 元\n", under) + after);
+    static readonly Rows OfRuns = new("回", "桁計", [1, 6, 8, 16, 32, 64, 128], "桁計", "桁計", 32, (under, after) => Under("  run 初 to 末 gap 1h\n  by 元\n", "  col 桁計 = sum(桁)\n" + under) + after);
+    static readonly Rows OfPivot = new("P", "札", [1, 2, 4], "元", "札", 0, (under, after) => Lf(Book) + Named + (under.Length > 0 ? under.TrimEnd('\n') + "\n" : "") + after);
+
+    static string SaidBy(string text, string question)
+    {
+        try
+        {
+            var wb = new Workbook(text, dir);
+            var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error);
+            if (wrong != null) return $"{wrong.Code} {Short(wrong.Message)}".Replace("\n", " ");
+            string said = Ask(wb, question);
+            return System.Text.RegularExpressions.Regex.Match(said, @"error (SR\d+)[^:]*: (.*)") is { Success: true } e ? $"{e.Groups[1].Value} {Short(e.Groups[2].Value)}" : said.Length > 200 ? said[..200] : said;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return $"EXCEPTION {e.GetType().Name} {Short(e.Message)}"; }
+    }
+
+    static string CheckedBy(Rows g, string under)
+    {
+        try
+        {
+            var wb = new Workbook(g.Book(under, ""), dir);
+            var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && d.Code != "SR401");
+            if (wrong != null) return $"{wrong.Code} {Short(wrong.Message)}".Replace("\n", " ");
+            var check = wb.Checks.Single(c => c.Table == g.Name);
+            return $"{check.FailedRows.Sum(r => g.Tags[r])}" + (check.NotEvaluated > 0 ? $" ({check.NotEvaluated} untold)" : "") + (check.Failed != check.FailedRows.Count ? $" ({check.Failed} of {check.FailedRows.Count})" : "");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return $"EXCEPTION {e.GetType().Name} {Short(e.Message)}"; }
+    }
+
+    static (string Place, Func<string> Says, Func<long, string> Of)[] PlacesAskedOf(Rows g, string c)
+    {
+        string t = g.Name, tag = g.Tag;
+        long full = g.Tags.Sum();
+        string Q(string under, string after, string q) => SaidBy(g.Book(under, after), q);
+        IEnumerable<long> In(long b) => g.Tags.Where(x => (b & x) == x);
+        Func<long, string> many = b => $"{In(b).Count()}", first = b => In(b).Select(x => $"{x}").FirstOrDefault("empty"), last = b => In(b).Select(x => $"{x}").LastOrDefault("empty");
+        return
+        [
+            ("mark", () => NoneMarked(Q($"  mark where {c}", "", $"{t} show sum({tag}) marked")), b => $"{b | g.Marked}"),
+            ("marked subset", () => NoneMarked(Q($"  marked subset X where {c}", "", $"{t} show sum({tag}) marked")), b => $"{b | g.Marked}"),
+            ("check", () => CheckedBy(g, $"  check not ({c})"), Those),
+            ("ask where first", () => Q("", "", $"{t} where {c} show sum({tag})"), Those),
+            ("any of a group", () => Q("", "", $"sum({t} by {g.Key}, if(any(where {c}), only({tag}), 0))"), Those),
+            ("count of a group", () => Q("", "", $"sum({t} by {g.Key}, count(where {c}) * only({tag}))"), Those),
+            ("none of a group", () => Q("", "", $"{full} - sum({t} by {g.Key}, if(none(where {c}), only({tag}), 0))"), Those),
+            ("all of a group", () => Q("", "", $"sum({t} by {g.Key}, if(all(where true, {c}), only({tag}), 0))"), Those),
+            ("count of a pivot", () => Q("", $"\npivot X from {t}\n  rows {g.Key}\n  col s = count(where {c}) * only({tag})\n", "sum(X.s)"), Those),
+            ("col of another", () => Q("", $"\ntable Y from {t}\n  col X = {c}\n", $"sum(Y.{tag} where X)"), Those),
+            ("subset of another", () => Q("", $"\ntable Y from {t}\n  subset X where {c}\n", $"sum(X.{tag})"), Those),
+            ("two wheres", () => Q("", $"\ntable X from {t}\n  where true\n  where {c}\n", $"sum(X.{tag})"), Those),
+            ("table of a table", () => Q("", $"\ntable Y from {t}\n\ntable X from Y\n  where {c}\n", $"sum(X.{tag})"), Those),
+            ("fit", () => Q("", $"\nfit X from {t}\n  y {tag}\n  x {g.X}\n  where {c}\n", "X.n"), b => In(b).Count() < 2 ? "refused" : many(b)),
+            ("count", () => Q("", "", $"count({t} where {c})"), many),
+            ("first", () => Q("", "", $"first({t} where {c}).{tag}"), first),
+            ("mark of the book", () => Q("", $"\nmark M = first({t} where {c})\n", $"M.{tag}"), first),
+            ("last", () => Q("", "", $"last({t} where {c}).{tag}"), last),
+            ("largest", () => Q("", "", $"largest({t} where {c}, {tag}).{tag}"), last),
+            ("any", () => Q("", "", $"any({t} where {c})"), b => b != 0 ? "true" : "false"),
+            ("none", () => Q("", "", $"none({t} where {c})"), b => b == 0 ? "true" : "false"),
+            ("all", () => Q("", "", $"all({t}, {c})"), b => b == full ? "true" : "false"),
+        ];
+    }
+
+    // What does not come to what it is due, of one condition asked of such rows. `apart`: the places that refuse it;
+    // `skip`: those that read it of other rows, and are not asked.
+    static string Unlike(Rows g, string c, string[] apart, Func<string, bool> skip)
+    {
+        string kept = SaidBy(g.Book("", ""), $"sum({g.Name}.{g.Tag} where {c})");
+        bool refused = !long.TryParse(kept.Replace(",", ""), out long rows);
+        var said = PlacesAskedOf(g, c).Where(p => !skip(p.Place)).Select(p => (p.Place, Says: p.Says(), Due: refused || apart.Contains(p.Place) ? "refused" : p.Of(rows))).ToList();
+        var off = said.Where(s => s.Due == "refused" ? !Wrong(s.Says)
+            // (The first of the rows a condition holds of is found before a row further on that it cannot be told of.)
+            && !(refused && s.Place is "first" or "mark of the book")
+            : s.Says != s.Due
+            // (Empty on some rows: a check, and a column of true and false, are told. As Untold of T.)
+            && !(s.Place is "check" or "col of another" && s.Says.StartsWith("SR301", StringComparison.Ordinal))).ToList();
+        return off.Count == 0 ? "" : $"{c}: {kept}\n" + string.Join("\n", off.GroupBy(s => (s.Says, s.Due)).Select(g => $"    [{string.Join(", ", g.Select(s => s.Place))}] {g.Key.Says}  (due: {g.Key.Due})")) + "\n";
+    }
+
+    static readonly string[] OfATableMade = ["col of another", "subset of another", "table of a table"];
+
+    // A window goes along the rows it stands among: within an aggregate of a group, the group's.
+    static bool Along(string c) => System.Text.RegularExpressions.Regex.IsMatch(c, @"\b(prev|next|changed|runs|rank|cumsum)\(");
+
+    // What adds up the rows a row stands for (`count()`, `max(値)`, `any(where …)`, no table named): of a table made from
+    // a pair of runs or a pivot, a table as any other, it is of that table's rows (DESIGN.md §11.445).
+    static bool AddsUpItsRows(string c) => System.Text.RegularExpressions.Regex.IsMatch(c, @"\b(count|countDistinct|max|sum|any|last|only)\((?!T\b|回|元別)");
+
+    // The rows of a pair, of its runs and of a pivot, asked as those of T are above: a mark, a check, a question that
+    // begins with the condition, an aggregate of a group of them, a table made from them, a fit, and what else is asked
+    // of the rows kept. DESIGN.md §11.447.
+    [Fact]
+    public void What_is_asked_of_the_rows_of_a_pair_and_of_a_pivot_a_condition_keeps_is_of_those_rows()
+    {
+        var unlike = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(PairConditions, c => unlike.Add(Unlike(OfPairs, c, c switch
+        {
+            // (On a row of a table that takes the rows of the pair, the column is the name alone: SR207.)
+            "組.値 > 1" => OfATableMade,
+            _ => [],
+        },
+        // (Of the rows of the group: a window, and what adds up the rows it stands among.)
+        place => OfGroups.Contains(place) && (Along(c) || c is "count() > 3" or "値 > avg(値)" or "始 = min(始 same 元)"))));
+        Parallel.ForEach(RunConditions, c => unlike.Add(Unlike(OfRuns, c, [], place => OfGroups.Contains(place) && Along(c) || OfATableMade.Contains(place) && AddsUpItsRows(c))));
+        Parallel.ForEach(PivotConditions, c => unlike.Add(Unlike(OfPivot, c,
+            // (A pivot's rows stand for many: no condition marks them. SR110.)
+            ["mark", "marked subset"],
+            // (A table made from a pivot has the times of its column of times, not those its rows stood for.)
+            place => OfGroups.Contains(place) && Along(c) || OfATableMade.Contains(place) && (AddsUpItsRows(c) || c == "at 札"))));
+        Assert.True(unlike.All(u => u.Length == 0), string.Concat(unlike.Order()));
+    }
+
+
+    // `all(T, C)` is read as "no row of which C is not so", with a `not` that is written nowhere: the rows that one keeps
+    // are not those `count(T where C)` keeps, whichever of the two a book works out first. (They were kept by the words
+    // of the condition, the same for both.)
+    [Fact]
+    public void Every_row_and_how_many_are_asked_of_one_condition_in_one_book()
+    {
+        foreach (var (first, then) in new[] { ("all(T, 全 = \"x\")", "count(T where 全 = \"x\")"), ("count(T where 全 = \"x\")", "all(T, 全 = \"x\")") })
+        {
+            var wb = new Workbook(Lf(Book), dir);
+            var said = new[] { first, then }.ToDictionary(q => q, q => Lf(wb.Query(q)));
+            Assert.Contains("=> true", said["all(T, 全 = \"x\")"]);
+            Assert.DoesNotContain("no row of", said["all(T, 全 = \"x\")"]);
+            Assert.Contains("=> 8", said["count(T where 全 = \"x\")"]);
+        }
+        // (In a book: a subset, a pair's start and a check of the same words.)
+        Assert.Equal("true", Of(dir, "", "\nvalue X = all(失, 種 = \"失\")\n", "X"));
+        Assert.Equal("true", Of(dir, "", "\nvalue n = count(T where 種 = \"失\")\nvalue X = all(組, 種 = \"失\")\n", "X"));
+        Assert.Equal("false", Of(dir, "", "\nvalue X = all(T, 種 = \"失\")\nvalue n = count(T where 種 = \"失\")\n", "X"));
+        Assert.Equal("4", Of(dir, "", "\nvalue X = all(T, 種 = \"失\")\nvalue n = count(T where 種 = \"失\")\n", "n"));
+        Assert.Equal("true", Of(dir, "", "\nvalue n = count(T where 値 > 0 and 種 = \"失\")\nvalue X = all(T where 値 > 0, 値 > 0 and 種 = \"失\" or 種 != \"失\")\n", "X"));
+    }
+
+    // A row of a pair is `at` the times it lasted, within an aggregate of a group of such rows as anywhere: in a pivot of
+    // the pair and in a question of its groups it was asked of the row of the file the pair's row began with, at its own
+    // time. (The first of B, begun on row 2, has not ended: it is going on at 札, and at 2026-01-04.)
+    [Fact]
+    public void A_row_of_a_pair_is_at_the_times_it_lasted_within_a_group_too()
+    {
+        foreach (string at in new[] { "at 札", "at 札.時刻", "at 2026-01-04", "true and at 2026-01-04" })
+        {
+            Assert.Equal((at, "2"), (at, SaidBy(OfPairs.Book("", ""), $"sum(組.桁 where {at})")));
+            Assert.Equal((at, "2"), (at, SaidBy(OfPairs.Book("", ""), $"sum(組 by 元, sum(桁 where {at}))")));
+            Assert.Equal((at, "2"), (at, SaidBy(OfPairs.Book("", $"\npivot X from 組\n  rows 元\n  col s = sum(桁 where {at})\n  col n = count(where {at})\n"), "sum(X.s) * sum(X.n)")));
+        }
+        Assert.Equal("3", SaidBy(OfPairs.Book("", ""), "sum(組 by 元, count(where at \"t.csv:4\"))"));
+    }
+
+    // A mark's condition that cannot be told of some rows says so, as a table's `where` does: those rows were not
+    // marked, with nothing said. (The last of the pair has not ended, and nothing is after it.)
+    [Fact]
+    public void A_mark_that_cannot_be_told_of_a_row_says_so()
+    {
+        var wrong = new Workbook(OfPairs.Book("  mark where any(T where 種 = \"再\" after this)", ""), dir).Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+        Assert.Contains("mark: `where any(T where 種 = \"再\" after this)` cannot be told for the row", Assert.Single(wrong).Message);
+        Assert.Contains("it is not marked: 'this' has not ended", wrong[0].Message);
+        Assert.DoesNotContain(new Workbook(OfPairs.Book("  mark where 終 is empty", ""), dir).Diagnostics, d => d.Severity == Severity.Error);
+        Assert.DoesNotContain(new Workbook(Lf(Book).Replace("  subset 失 where", "  mark where 次値 > 3\n  subset 失 where"), dir).Diagnostics, d => d.Severity == Severity.Error);
+    }
+
     // Within an aggregate of a group, the table the groups are of, named before a column of the condition, is the row's
     // own column, as in every condition of its rows: the aggregate stays of the group's rows. Named with the column the
     // aggregate works on, it is the whole table. (旗 is true of rows 1, 3, 4, 7, 8; 値 > 3 of rows 2, 5, 6, 7.)
@@ -390,6 +563,10 @@ public class OneMeaningTests
         Assert.Equal("228", Of(dir, "", "\npivot X from T\n  rows 旗\n  col s = sum(T.桁 where 値 > 3)\n", "sum(X.s)"));
         // (What is told of the whole table named in a question of groups: of the table the groups are of, its rows in a
         // group with no name before them; of a subset, the rows of the group that are of it.)
+        // (Another table's column there is of no row of the group: a whole column, as in any condition of the rows.)
+        Assert.Contains("SR207", Of(dir, "", "", "sum(T by 旗, count(where 元別.n > 3))"));
+        Assert.Contains("SR207", Of(dir, "", "\npivot X from T\n  rows 旗\n  col n = count(where 部表.限 > 3)\n", "sum(X.n)"));
+        Assert.Contains("SR207", SaidBy(OfPairs.Book("", ""), "sum(組 by 元, count(where T.値 > 3))"));
         Assert.Contains("`all(where true, 値 > 3)`", Of(dir, "", "", "sum(T by 元, if(all(T, 値 > 3), 1, 0))"));
         Assert.Contains("`count()`", Of(dir, "", "", "sum(T by 元, count(T))"));
         Assert.Contains("`count(where 値 > 3)`", Of(dir, "", "", "sum(T by 元, count(T where 値 > 3))"));

@@ -2047,11 +2047,19 @@ public sealed partial class Workbook
     Keeping KeptIn(TableData source, Segment s, Formula where) => KeptIn(source, s, where, where.Root);
 
     Keeping KeptIn(TableData source, Segment s, Formula formula, Expr condition) =>
-        OfChunk(source, s, ("where", formula.Slice(condition)), () => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
+        OfChunk(source, s, ("where", KeptAs(formula, condition)), () => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
+
+    // What the rows a condition keeps in a chunk are kept by: the condition as it is written, so that a table's `where`
+    // and a count of the same words read the one unit. But the condition `all(T, C)` is read with, "not C", is written
+    // nowhere, and by where it stands it is C: `all(logs, level = "Info")` and `count(logs where level = "Info")` in
+    // one book took each other's rows, whichever was worked out first (all of them "untold" for the one, none for the
+    // other), with nothing said. DESIGN.md §11.447.
+    static string KeptAs(Formula formula, Expr condition) =>
+        (condition is UnaryExpr { OfAll: true } || condition is BinaryExpr { Op: "and", Right: UnaryExpr { OfAll: true } } ? "\u0001all " : "") + formula.Slice(condition);
 
     // (Those of all the chunks, side by side where they can be, before they are asked for one by one.)
     void KeptBeside(TableData source, Formula formula, Expr condition) =>
-        ChunksBeside(source, ("where", formula.Slice(condition)), s => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
+        ChunksBeside(source, ("where", KeptAs(formula, condition)), s => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
 
     Keeping RowsKept(Formula formula, Expr condition, TableData source, int first, int count)
     {
