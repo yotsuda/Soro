@@ -452,6 +452,8 @@ public sealed class TableDecl(string name, Statement at)
 
     /// <summary>`each message_content`: of rows of JSON, a row for each item of the array in that column (see JsonRows). DESIGN.md §11.240.</summary>
     public string? Each { get; set; }
+    /// <summary>`each file`: a row for each of the files themselves, of what their folder says of them (see FilesEach). An array of that name is `each "file"`. DESIGN.md §11.417.</summary>
+    public bool EachFile { get; set; }
     /// <summary>`range B3:F40`: of a sheet of Excel, the cells read (see Sheets). Null: from its first row that holds anything.</summary>
     public Sheets.Range? Range { get; set; }
     /// <summary>`pattern "(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)"`: the file is a text, each line read by this regular expression (see PatternRows). Null: it is not.</summary>
@@ -499,7 +501,7 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
     /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>
     public bool ZoneLocal { get; set; }
-    public bool ReadsText => Widths != null || Pattern != null;
+    public bool ReadsText => Widths != null || Pattern != null || EachFile;
     /// <summary>A `format` or a `pattern` was written under the table and could not be read: its file is not read another way (as fields with commas between, a finding for every line).</summary>
     public bool Unread { get; set; }
 

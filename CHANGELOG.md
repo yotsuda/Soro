@@ -21,6 +21,12 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`each file`: a row for each of the files themselves**, read or not (DESIGN §11.417): under `table 未読 from "*.bin"`,
+  its name, size and when it was written, so that a page says how many files were not read with `{{ count(未読) }}`.
+- `[books]` **Several files are each in quotes of its own** (DESIGN §11.417): `from "a b.csv", "*.txt"`. One pair of quotes about
+  them all, `"a.csv, b.csv"`, is refused with the way to write it. An array of JSON called `file` is `each "file"`.
+- `[books]` `soro explain` takes a row by what it is, `first(回).回復`, `last(回 where …).長さ`, `印.重さ`, and shows the row of a pair
+  from its start to its end (DESIGN §11.417). `id in 失敗.id` and `where same id as 失敗` are told of `any(失敗 same id)`.
 - `[books]` **A claim of so many rows that is not so says how many it takes** (DESIGN §11.416): `any(U before this within 3 rows)`
   tells the farthest of the nearest, as `within 1min` did, and, where every row has one on the other side, how far that is.
 - `[books]` **What follows from a line that cannot be read is not said** (DESIGN §11.416): a `find`, `col` or `subset` that is

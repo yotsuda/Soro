@@ -795,7 +795,23 @@ public sealed partial class Workbook
 
         // (What could not be explained says why, and is marked so as a question is: §11.235. A cell that is an error
         // is explained all the same: how it came to be one is the answer.)
-        const string usage = "name a cell as TABLE[KEY].COLUMN, or a value by its name";
+        const string usage = "name a cell as TABLE[KEY].COLUMN, or by what its row is, first(TABLE where …).COLUMN, MARK.COLUMN; or a value by its name";
+        // (`first(回 where …).回復`, `印.重さ`: the row by what it is, as a formula takes it. `回[1].回復` was refused with those
+        // words, and they were refused in turn. Soro-Lab r119, DESIGN.md §11.417.)
+        var (said, of) = formula.Root switch
+        {
+            MemberExpr { Names: [var last], Of: CallExpr { IsAggregate: true } call } => ((Expr?)call, last),
+            PathExpr { Segs: [NameSeg mark, NameSeg last] } when _values.ContainsKey(mark.Name) => (new PathExpr([mark], 0, 0), last.Name),
+            _ => (null, ""),
+        };
+        if (said != null)
+        {
+            var one = Eval(said, new Ctx(null, 0, null, formula, null));
+            if (one is ErrorValue none) return No(none.Message);
+            if (one is EmptyValue) return No($"no row is `{cell.Trim()[..^(of.Length + 1)].TrimEnd()}`, so no cell of it can be explained");
+            if (one is not RowValue at || Of(at) is not { } its) return No(usage);
+            return its.Find(of) is { } its1 ? ExplainCell(its, at.Row, its1) : No($"'{its.Name}' has no column '{of}' (columns: {ColumnNames(its)})");
+        }
         if (formula.Root is not PathExpr path) return No(usage);
         var head = ((NameSeg)path.Segs[0]).Name;
         var sb = new StringBuilder();
@@ -853,7 +869,7 @@ public sealed partial class Workbook
                 sb.AppendLine($"{label} = {f.Text}   (line {LineOf(column.Decl.At)})");
                 if (column.CellIndex >= 0 && table.Groups != null)
                     sb.AppendLine($"  over the {table.Groups.Rows(row, column.CellIndex).Count} rows of '{table.Source!.Name}' where {table.Decl.PivotCols} is {column.Name}");
-                foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, table)}");
+                foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, table)}{(text == This ? ToItsEnd(table, row, f) : "")}");
                 break;
             }
             case ColumnKind.Linked:
@@ -869,6 +885,22 @@ public sealed partial class Workbook
         }
         sb.Append($"  => {Result(result, column.Name, table)}");
         return sb.ToString();
+    }
+
+    // Of the row of a pair that asks, named by the row that begins it: where it ends, and what `before`, `after` and `during`
+    // are from. `this = Update.log:944` was read as "after this is after its first row", and `after this.終了` asked for as a
+    // change of the grammar, which it was not. Soro-Lab r119, DESIGN.md §11.417.
+    string ToItsEnd(TableData table, int row, Formula f)
+    {
+        if (PairOf(table)?.Decl.PairEnd is not { } end) return "";
+        var at = Eval(ExprParser.Parse($"{end.Name}.at").Root, RowCtx(table, row, f, null));
+        string from = $"`before {This}` is before the first of them, `after {This}` after the last, `during {This}` from the one to the other";
+        return at switch
+        {
+            EmptyValue => $", which has not ended (`before {This}` is before it)",
+            ErrorValue => "",
+            _ => $" to {Format(at)} ({from})",
+        };
     }
 
     string Result(Value v, string of, TableData? t) => v is ErrorValue e ? $"error {e.Code}: {Hidden(e.Message)}" : Seen(v, of, t) + SpanOnPage(v);

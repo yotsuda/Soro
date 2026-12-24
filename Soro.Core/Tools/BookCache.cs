@@ -46,8 +46,8 @@ public sealed class BookInputs
         {
             foreach (var (file, length, written) in read.Files)
                 if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written || BookSources.TooLate(written, _at, BookSources.RacyAll)) return false;
-            foreach (var (pattern, found) in read.Listings)
-                if (!Workbook.Glob(pattern).Order(StringComparer.Ordinal).SequenceEqual(found)) return false;
+            foreach (var (pattern, found, whole) in read.Listings)
+                if (!Workbook.Glob(pattern, whole).Order(StringComparer.Ordinal).SequenceEqual(found)) return false;
         }
         foreach (var pattern in _foundNothing)
             if (Workbook.Glob(pattern).Length > 0) return false;

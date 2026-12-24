@@ -451,6 +451,8 @@ public sealed partial class Workbook
             return v is NumberValue { Unit: var plain } share && (plain.IsNone || plain.IsAny) ? share with { Percent = true, Unit = Unit.None }
                 : Err("SR302", $"'{said} in %' shows a share as a percentage, but '{said}' is {Kind(v)}: a share is a plain number, of two of the same unit (A / B)");
         Unit.TryParse(to, out var unit);
+        // (`id in 失敗`, a table where a unit is written: whether a row of it has the same.)
+        if (_tables.ContainsKey(to)) return Err("SR303", ExprParser.OneOfTheirs(said, to, "", false));
         if (v is not NumberValue { Percent: false } n) return Err("SR303", $"'{said} in {to}' turns a number of a unit into another, but '{said}' is {Kind(v)}");
         if (n.Unit.IsAny) return n with { Unit = unit };
         if (Factor(n.Unit, unit) is null)
@@ -882,7 +884,7 @@ public sealed partial class Workbook
                 // is no value of a row. Told to give the subset another name, it was not told what the name is. §11.349.)
                 if (OfSubset(found.Table!.Find(head)))
                     return Err("SR207", $"'{head}.{seg.Name}' is a whole column of the rows of the subset '{head}': of all of them, min({head}.{seg.Name}), max({head}.{seg.Name}), countDistinct({head}.{seg.Name}); of one, first({head}).{seg.Name}, last({head}).{seg.Name}"
-                        + (found.Table.Find(seg.Name) != null ? $"; of this row, `{seg.Name}`" : ""));
+                        + (found.Table.Find(seg.Name) != null ? $"; of this row, `{seg.Name}`; whether one of them has what this row has, any({head} same {seg.Name})" : ""));
                 return Err("SR209", $"'{head}' is read here as the column '{head}' of '{found.Table!.Name}', {Kind(before)}, not as the table '{head}': on a row, a name is a column of the row before it is a table. "
                     + (found.Table.Find(seg.Name) != null ? $"Of this row, write the column alone (`{seg.Name}`, not `{head}.{seg.Name}`); or give" : "Give") + " the column or the table another name");
             }

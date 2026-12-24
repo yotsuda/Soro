@@ -115,7 +115,8 @@ public static class Packed
     /// (`*`, `?` within a name, `**` for any folders), each unpacked when first named, a `.gz` among them unpacked too.
     /// InvalidDataException: it cannot be read as one.
     /// </summary>
-    public static FileInfo[] Files(FileInfo archive, string[] rest)
+    /// <param name="whole">The files themselves (`each file`): a `.gz` or a log of events among them is itself, not what it holds.</param>
+    public static FileInfo[] Files(FileInfo archive, string[] rest, bool whole = false)
     {
         if (IsGz(archive.Name)) return rest.Length == 0 ? [Gz(archive)] : [];
         if (Evtx.Is(archive.Name)) return rest.Length == 0 ? [Evtx.Table(archive)] : [];
@@ -137,7 +138,7 @@ public static class Packed
                 var target = Path.Combine([folder, .. names]);
                 Unpack(target, entry.Length, temp => entry.ExtractToFile(temp, overwrite: true));
                 var info = new FileInfo(target);
-                found.Add(IsGz(info.Name) ? Gz(info) : Evtx.Is(info.Name) ? Evtx.Table(info) : info);
+                found.Add(whole ? info : IsGz(info.Name) ? Gz(info) : Evtx.Is(info.Name) ? Evtx.Table(info) : info);
             }
         }
         catch (InvalidDataException e) { throw new InvalidDataException($"{archive.Name} cannot be read as a zip: {e.Message}", e); }

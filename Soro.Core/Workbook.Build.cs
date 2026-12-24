@@ -1242,7 +1242,7 @@ public sealed partial class Workbook
         var d = t.Decl;
         var decl = new TableDecl(d.Name, d.At)
         {
-            SourceFile = d.SourceFile, Widths = d.Widths, Range = d.Range, Pattern = d.Pattern, Lines = d.Lines, ColumnNames = d.ColumnNames, Each = d.Each,
+            SourceFile = d.SourceFile, Widths = d.Widths, Range = d.Range, Pattern = d.Pattern, Lines = d.Lines, ColumnNames = d.ColumnNames, Each = d.Each, EachFile = d.EachFile,
             MaskSecrets = d.MaskSecrets, ReadOnly = d.ReadOnly,
             // (How its lines are read, all of it: without these a table with a `sort` under it read its times of a day
             // without their day, its levels as written, and the lines under a row not into the column `rest` names.)

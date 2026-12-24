@@ -37,7 +37,9 @@ Then read what the work in hand needs, when it needs it:
    from, a table for each kind (with its `format`), one table of them all by time, and a `pair` where
    rows begin and end something; read on a few files, with what is wrong with it. `soro_proposeBook`
    with that text. (On a file or a pattern of files: that kind alone, with its first lines.)
-2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read.
+2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. Files
+   Soro cannot read (a program's binary logs) are said in the page, counted by a table of the files
+   themselves: `table 未読 from "*.bin", "*.dat"` with `each file` under it, and `{{ count(未読) }}`.
 3. **`soro_query` `全体 overview`**, before anything else is asked: who wrote and when, how often each
    writes and where it was silent for long against that (with the rows a silence stands between),
    the levels, the commonest kinds of row. Do not start from the levels. Where it says a kind of
@@ -74,7 +76,7 @@ value 窓 = 5min
 page 所見
   # 所見
 
-  Warn 以上の {{ count(警告以上) }} 行は、下の種類に分けきれる {{ check count(残り) = 0 show "（残り {} 行）" }}。
+  Warn 以上の {{ count(警告以上) }} 行は、下の種類に分けきれ、残りは {{ check count(残り) = 0 show "{} 行" }}。
 
   1. **接続の失敗** {{ count(接続失敗) }} 行、{{ count(回) }} 回の出来事。どの行にも {{ 窓 }} 以内に、同じファイルで成功が続く {{ check all(接続失敗, any(成功 after this within 窓 same 元)) }}。
 
@@ -102,6 +104,9 @@ pair 回 from 接続失敗
 - A condition reads `has`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file. Outside them a name is
   the row's own, under a pair too: `開始.内容`, `回復.時刻 - 開始`; inside, `this.開始.内容`.
+- `after this` of a row of a pair is after it ended (after 終了, not after its first row), `before this` before it began, `during this` from the one to the other.
+- Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(接続失敗 same id)`, not `in`.
+- Lines whose Warn is of no matter: a `subset 無害 where …` beside, and `where 重さ >= "Warn" and not 無害` in 警告以上: the level stays as the log wrote it.
 - A pair `by 元` is a row for each run of each file, and `during this`, `after this` still go by the time alone, over every file: with `by 元`,
   `count(接続失敗 during this same 元)`, `first(成功 after this same 元)`.
 - A part of a text: `find 内容 "Client/{版} ("` under the table, a column (up to the `?` of an address, `"Client/{版}\?"`); in a formula, `find(内容, "Client/{} (")`; a number a line says,
@@ -331,7 +336,7 @@ table 全体 from designer, agent, auth, 実行
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have, "すべて同じ日" | `only(失敗.機器)`, `only(失敗.時刻.date)` (more than one: said, SR307): the quote is the claim |
-| the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. |
+| the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307). It is of the whole table, on whatever row it stands: no `this` in it (of each 回, a pivot whose first key is the 回, `rows 回目 = first(回 at this.時刻).開始.at, 元`). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. |
 | that it is so of every day, "毎日出る" | `{{ check all(全体 by 日 = 時刻.date every day, any(where 拒否)) }}` (a day of no line is one of them) |
 | the n-th, "5 回目で回復" | `{{ count(試行 before 回復 same 元) + 1 }} 回目` (`回復` a mark; the attempts of its file). Where the lines number themselves, that number and no count: `find 内容 "attempt #{試行:int}"`, `{{ 回復.試行 }} 回目` (`+ 1` where they begin at 0) |
 | that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`); the very next row, `after this within 1 rows same 元`, or one of the next 3, `within 3 rows` (by rows other lines between count; by time they do not); before it or after it, `around this within 3 rows same 元` |
@@ -671,7 +676,7 @@ table 全体 from "C:/Logs/**/*.log"
    before it; where it fails, for how many rows and where the first is), `{{ check not any(agent
    where 内容 has "Shutdown" after 最後の心拍) }}`. With `show` at its end it is the number and the
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
-    (`show "（失敗のまま {} 件）"`: the number at the `{}`, where `0 行が残る ✓` would read wrong; `show` alone: `0 ✓`. The 0 is not typed beside it).
+    (`show "計 {} 件"`: the number at the `{}`; `show` alone: `0 ✓`. The sign comes after the words, so end the sentence with the number, `残りは 0 行 ✓。`. The 0 is not typed beside it).
    Where the sentence itself says "none" (「1 行もない」, "not one"), leave `show` out: `…には 1 行もない
    {{ check count(…) = 0 }}。` → `…には 1 行もない ✓。` (the full stop last), and ✗ with the number where it comes not to hold
    (`✓?`: it holds, and a finding says it may say less than the sentence, SR282; `–`: it holds

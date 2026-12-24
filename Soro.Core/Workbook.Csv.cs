@@ -265,7 +265,8 @@ public sealed partial class Workbook
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern, the cells of a
     // sheet `range` says); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
-        t.Decl.Range is { } range ? Sheets.Csv(file.FullName, range)
+        t.Decl.EachFile ? FilesEach.Csv(file)
+        : t.Decl.Range is { } range ? Sheets.Csv(file.FullName, range)
         : t.Decl.ColumnNames == null && Sheets.Laid(file.FullName)?.Titled(Packed.Shown(file.FullName) is var shown ? $"{Path.GetFileName(Path.GetDirectoryName(shown))}/{Path.GetFileName(shown)}" : "") is { } titled ? throw new InvalidDataException(titled)
         : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections])
         // (`each`: a row of each item of an array of the rows of JSON. DESIGN.md §11.240.)
@@ -314,7 +315,7 @@ public sealed partial class Workbook
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
     /// Logs and in every folder under it). Which folder a row is from: `folder()`, `folderPath()`.
     /// </summary>
-    public static string[] Glob(string full) => [.. GlobFiles(full).Select(f => f.FullName)];
+    public static string[] Glob(string full, bool whole = false) => [.. GlobFiles(full, whole).Select(f => f.FullName)];
 
     // The folder a pattern lists, and the folders under it (the part before the first `*` or `?`); null: not a pattern.
     // (A path into an archive, `case.zip/logs/Robot.log` or `app.1.log.gz`, is listed as a pattern is: the folder is the
@@ -334,13 +335,15 @@ public sealed partial class Workbook
 
     // The files a pattern names, as the folders list them: with their sizes, which the listing gives without asking each
     // file (the largest of a table's files is read first).
-    internal static FileInfo[] GlobFiles(string full)
+    // (`whole`: the files themselves, `each file`: a database or a `.gz` is one file, not the tables or the log it holds.)
+    internal static FileInfo[] GlobFiles(string full, bool whole = false)
     {
         var parts = full.Replace('\\', '/').Split('/');
         int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
+        if (whole && first < 0 && File.Exists(full)) return [new FileInfo(full)];
         // (Into an archive before any pattern: what it holds, as the rest of the path names it.)
         if (Packed.Into(first < 0 ? full : string.Join(Path.DirectorySeparatorChar, parts[..first])) is { } into)
-            return Packed.Files(into.Archive, [.. into.Inside, .. first < 0 ? [] : parts[first..]]);
+            return Packed.Files(into.Archive, [.. into.Inside, .. first < 0 ? [] : parts[first..]], whole);
         if (first < 0) return File.Exists(full) ? [new FileInfo(full)] : [];
         var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
         if (root.Length == 0 || root.EndsWith(':')) root += Path.DirectorySeparatorChar;
@@ -378,13 +381,14 @@ public sealed partial class Workbook
                 // (A zip the pattern goes on into, `logs/*.zip/**/*.log`: as a folder.)
                 // (A workbook too, as a folder of its sheets: `提出/*/成績.xlsx/課題1`.)
                 // (And a database, as a folder of its tables: `cases/*/state.db/jobs`. DESIGN.md §11.317.)
-                else if (e is FileInfo zip && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name) || Databases.Is(zip))) found.AddRange(Packed.Files(zip, parts[(i + 1)..]));
+                else if (e is FileInfo zip && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name) || Databases.Is(zip))) found.AddRange(Packed.Files(zip, parts[(i + 1)..], whole));
             }
         }
         // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`. A workbook is its one sheet, a
         // database its one table.)
         void Add(FileInfo f)
         {
+            if (whole) { found.Add(f); return; }
             // (Not what Excel writes beside a workbook it has open, `~$成績.xlsx`: no workbook.)
             if (Sheets.Is(f.Name)) { if (!Sheets.IsOwner(f.Name)) found.AddRange(Packed.Files(f, [])); }
             else if (Databases.Is(f)) found.AddRange(Packed.Files(f, []));
@@ -426,7 +430,7 @@ public sealed partial class Workbook
     /// what its rows came to (<see cref="FileRows"/>): a table whose rows are taken from the version before read what that
     /// version read, so what a book read is known without asking the disk again (<see cref="BookInputs"/>).
     /// </summary>
-    internal sealed record ReadFiles(IReadOnlyList<(string File, long Length, DateTime Written)> Files, IReadOnlyList<(string Pattern, string[] Found)> Listings);
+    internal sealed record ReadFiles(IReadOnlyList<(string File, long Length, DateTime Written)> Files, IReadOnlyList<(string Pattern, string[] Found, bool Whole)> Listings);
 
     // The patterns and the names of files (full paths) that found no file: the tables of them have no rows, and a file that
     // comes there later is a change.
@@ -453,6 +457,12 @@ public sealed partial class Workbook
                 : $"'{rest}' is a group of the pattern already: `rest` names another column, the one the lines under a row go into", t.Decl.At, t.Name);
             return;
         }
+        // (`each file` reads nothing the files hold: a line that says how they are read says something else is meant.)
+        if (t.Decl.EachFile && (t.Decl.Pattern != null ? "format` or `pattern" : t.Decl.Widths != null ? "widths" : t.Decl.Range != null ? "range" : t.Decl.ColumnNames != null ? "names" : t.Decl.Lines != null ? "lines" : t.Decl.Rest != null ? "rest" : null) is { } reads)
+        {
+            Error("SR229", $"`each file` makes a row of each file of '{t.Name}' (its columns {string.Join(", ", FilesEach.Columns)}) and reads nothing the files hold, and `{reads}` says how they are read: one of the two. For both, a table of each", t.Decl.At, t.Name);
+            return;
+        }
         // (`lines` of a file that is not read line by line was read past, with nothing said, and every row was there.
         // Of a file that turns out to be such a one: TextRows. Soro-Lab c02, DESIGN.md §11.392.)
         if (t.Decl.Lines != null && t.Decl.Pattern == null && (t.Decl.Widths != null || t.Decl.Range != null))
@@ -472,7 +482,7 @@ public sealed partial class Workbook
         // what a file is made into is named by its size and time without asking each file again.)
         var listed = new Dictionary<string, FileInfo>(PathComparer);
         FileInfo Listed(string file) => listed.TryGetValue(file, out var info) ? info : new FileInfo(file);
-        var listings = new List<(string Pattern, string[] Found)>();
+        var listings = new List<(string Pattern, string[] Found, bool Whole)>();
         foreach (var part in parts)
         {
             var full = Path.GetFullPath(Path.Combine(FilesDir, part));
@@ -482,7 +492,7 @@ public sealed partial class Workbook
                 var folder = FolderOf(full)!;
                 lock (_listedFolders) _listedFolders.Add(folder);
                 FileInfo[] infos;
-                try { infos = _sources.Found(full, folder, () => GlobFiles(full)); }
+                try { infos = FoundBy(t.Decl, full, folder); }
                 catch (InvalidDataException e)
                 {
                     // (An archive that cannot be read: said, as a file that cannot be. It is listed again when it changes.)
@@ -505,7 +515,7 @@ public sealed partial class Workbook
                     }
                 }
                 Array.Sort(of, StringComparer.Ordinal);
-                listings.Add((full, of));
+                listings.Add((full, of, t.Decl.EachFile));
                 // (Read in the order of the names they are known by: of several zips, the folder each is unpacked into is
                 // named by a hash.)
                 if (of.Any(Packed.IsUnpacked)) of = [.. of.OrderBy(Packed.Shown, StringComparer.Ordinal)];
@@ -544,7 +554,7 @@ public sealed partial class Workbook
         string[] files = [.. found];
         // (Files that are few bytes all told are read whole all the same: 0.5 MB of logs read 5 of 12 files, and the
         // numbers the book showed were not those its questions answered with. DESIGN.md §11.102.)
-        if (SampleFiles.Value is int sample && files.Length > sample && files.Sum(f => Listed(f).Length) > (SampleAbove.Value ?? 32L << 20))
+        if (!t.Decl.EachFile && SampleFiles.Value is int sample && files.Length > sample && files.Sum(f => Listed(f).Length) > (SampleAbove.Value ?? 32L << 20))
         {
             // Some of each kind: the largest file, then one from each folder in turn (the names alone would take the first
             // folder's, which may be the smallest), in the order of the files.
@@ -710,7 +720,7 @@ public sealed partial class Workbook
                 if (!ReadAsPattern(full)) { read.Add(full); continue; }
                 var within = FolderOf(full)!;
                 lock (_listedFolders) _listedFolders.Add(within);
-                string[] found = [.. _sources.Found(full, within, () => GlobFiles(full)).Select(f => f.FullName)];
+                string[] found = [.. FoundBy(other, full, within).Select(f => f.FullName)];
                 read.UnionWith(other.Except.Count > 0 ? LeftAfter(other, within, found, asking) : found);
             }
             asking.Remove(table);
@@ -719,11 +729,16 @@ public sealed partial class Workbook
         return of;
     }
 
+    // The files a pattern of a table finds: those it reads, or, `each file`, the files themselves (kept apart).
+    FileInfo[] FoundBy(TableDecl d, string full, string folder) =>
+        _sources.Found(d.EachFile ? full + "\u0001file" : full, folder, () => GlobFiles(full, d.EachFile));
+
     void WithoutFiles(TableData t)
     {
         var names = new List<string>();
         void Named(string name) { if (!names.Contains(name)) names.Add(name); }
-        if (t.Decl.ColumnNames != null) foreach (var name in t.Decl.ColumnNames) Named(name);
+        if (t.Decl.EachFile) foreach (var name in FilesEach.Columns) Named(name);
+        else if (t.Decl.ColumnNames != null) foreach (var name in t.Decl.ColumnNames) Named(name);
         else if (t.Decl.Pattern is { } pattern)
         {
             foreach (var name in PatternRows.Names(pattern)) Named(name);

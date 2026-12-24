@@ -1009,7 +1009,10 @@ public sealed partial class Workbook
         // (A row of what was written out as a table, of a sheet, a database or a log of Windows events: its place is no
         // line of the file (an event's number, a rowid), and the row is its cells, each that holds something by its
         // column: an event of 383 columns, nearly all empty. It was "has no line 26240". DESIGN.md §11.324.)
-        if (Sheets.Laid(file) != null)
+        // (Nor is a file that is a row itself, `each file`, a text to show.)
+        var root = FindTable(asked.Groups[1].Value);
+        while (root is { Decl.EachFile: false, Source: { } under }) root = under;
+        if (Sheets.Laid(file) != null || root is { Decl.EachFile: true })
         {
             if (RowAtPlace(FindTable(asked.Groups[1].Value)!, $"{FileName(file)}:{line}", out var wrong) is not { } placed) return No(wrong ?? $"{FileName(file)} has no row {line}");
             var of = _tables[placed.Table];
@@ -2350,7 +2353,7 @@ public sealed partial class Workbook
             if (counted.Count > 0)
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
-                string how = "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.時刻.date`)" : "")
+                string how = "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.時刻.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
                     + "; the one count each of some groups has, {{ only(TABLE show count() where … by COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; "
                     + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + Within()
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
@@ -3646,7 +3649,7 @@ public sealed partial class Workbook
         void NoRowAsks(Formula f)
         {
             if (AsksOutside(f.Root))
-                throw new SyntaxException($"`{f.Text.Trim()}`: the groups within {call}(…) are those of the whole table, the same whatever row asks: no `this.` there. Of the rows of the row that asks, a pivot with a column of it (`rows`), read by its key");
+                throw new SyntaxException($"`{f.Text.Trim()}`: the groups within {call}(…) are those of the whole table, the same whatever row asks: no `this` there. Of each row that asks, a pivot whose keys name that row too (of a pair 回, `rows 回目 = first(回 at this.時刻).開始.at, 元`), and {(TakesRows(call) ? "count(PIVOT where 回目 = this.開始.at)" : $"{call}(PIVOT.n where 回目 = this.開始.at)")}");
         }
         List<(string, string)> Items(List<string> items)
         {

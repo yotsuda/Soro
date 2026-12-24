@@ -463,7 +463,7 @@ public static class BookTools
     [Description("Shows how one cell got its value: its formula, the value of every name in it for that row, and the result. Name the cell as in a formula: 明細[\"設計\"].金額, 月次[2027-01, \"外注費\"].実績, or the name of a `value`.")]
     public static string Explain(
         [Description("The book's absolute path (.soro).")] string path,
-        [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes.")] string cell,
+        [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes; or its row by what it is, first(TABLE where …).COLUMN, MARK.COLUMN; or a value by its name.")] string cell,
         [Description("Optional: the name of a scenario or the title of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null,
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_explain", () =>

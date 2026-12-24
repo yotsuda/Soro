@@ -164,7 +164,7 @@ public sealed partial class Workbook
     (string File, int Line, TableData Table)? Raw(EvidenceRow e) =>
         e.Place is var (file, line, table) && !Sheet(table, file) && MaskOf(table).Columns.Count == 0 && MaskOf(e.Table).Columns.Count == 0 ? (file, line, table) : null;
 
-    static bool Sheet(TableData table, string file) => Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) != null;
+    static bool Sheet(TableData table, string file) => table.Decl.EachFile || Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) != null;
 
     // A row by its cells, the columns its table shows, as the book shows them (what it masks, masked).
     string CellsOf(TableData t, int row)

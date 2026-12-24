@@ -1261,7 +1261,12 @@ public static partial class Inspector
             // ending, and 45 logs among the rest were not seen to be unread. Soro-Lab r82.)
             static string Why(FileInfo f) => f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "binary, no text";
             var endings = unread.GroupBy(f => (Ending: f.Extension.ToLowerInvariant(), Why: Why(f))).OrderByDescending(g => g.Count()).ToList();
+            // (Those of bytes, by their endings, where no file that is read has the same: a pattern that finds them alone.)
+            string Whole() => string.Join(", ", unread.Where(f => Why(f) == "binary, no text" && f.Extension.Length > 0 && !kinds.Any(k => k.Files.Any(r => r.Extension.Equals(f.Extension, StringComparison.OrdinalIgnoreCase))))
+                .GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(4).Select(g => Syntax.Lexer.Literal((g.Any(f => Rel(f).Contains('/')) ? "**/*" : "*") + g.Key)));
             sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", endings.Take(8).Select(g => g.Count() == 1 ? $"{Rel(g.First())} ({g.Key.Why})" : $"{(g.Key.Ending.Length > 0 ? g.Key.Ending : "no ending")} ×{g.Count():#,0} ({g.Key.Why}, as {Rel(g.First())})"))}{(endings.Count > 8 ? ", …" : "")}."
+                // (A row for each, to count them by: "{{ 21 }} files are not read" was typed. Soro-Lab r119, DESIGN.md §11.417.)
+                + (Whole() is { Length: > 0 } those ? $" How many they are is said in a page by a table of the files themselves, `table 未読 from {those}` with `each file` under it (its columns file, size, modified): {{{{ count(未読) }}}}." : "")
                 // (Said for the reader of the page too: the logs that were read may not be the ones that tell. Soro-Lab r117.)
                 + (unread.Any(f => f.Length > 0 && Workbook.Database(f) == null) ? " What is binary is written in a form of its program's own, which that program's tools read and Soro does not: where such files are the program's logs, say in the page that they were not read." : ""));
         }

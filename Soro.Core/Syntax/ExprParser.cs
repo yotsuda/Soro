@@ -385,6 +385,10 @@ public sealed class ExprParser
     // A comparison, or what may be one side of it: what `by` and `sort` go by, which is no `after …`.
     Expr Compared()
     {
+        // (`logs where same id as 失敗`: `same` follows a row or a table named, and a condition of a table's rows names none. It was
+        // "unexpected 'id'". Soro-Lab r119, DESIGN.md §11.417.)
+        if (AtSame())
+            throw Here($"`same {_tokens[_pos + 1].Text}` follows what it is the same as, a row (after 印 same {_tokens[_pos + 1].Text}) or the table of an aggregate, whose rows are held against this one: the rows whose {_tokens[_pos + 1].Text} a row of another table has are `where any({(At(2, "as") && _tokens[_pos + 3].Kind == Tok.Name ? _tokens[_pos + 3].Text : "TABLE")} same {_tokens[_pos + 1].Text})`");
         var left = Add();
         // `長さ in m`: what is to its left, as so many of another unit of its kind (cm as m, ms as s, a length of time as
         // min). Before a comparison: `長さ in m > 0.5m`. DESIGN.md §11.190.
@@ -398,6 +402,14 @@ public sealed class ExprParser
             if (unit.Text != "%" && (!Unit.TryParse(unit.Text, out var parsed) || parsed.IsNone))
                 throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, 長さ in m, 濃度 in mg/L, 時間 in min");
             left = new CallExpr("in", false, [left, new TextLit(unit.Text, unit.Start, unit.End)], null, null, [], null, left.Start, unit.End);
+        }
+        // (`id in 失敗.id`, SQL's `in (SELECT …)`: whether a row of the other table has the same is `any`, with `same`. It was
+        // "unexpected 'in'". Soro-Lab r119, DESIGN.md §11.417.)
+        int over = IsWord("in") ? 1 : IsWord("not") && At(1, "in") ? 2 : 0;
+        if (over > 0 && _tokens[_pos + over] is { Kind: Tok.Name } those)
+        {
+            string its = At(over + 1, ".") && _tokens[_pos + over + 2] is { Kind: Tok.Name } column ? column.Text : "";
+            throw SyntaxException.At(OneOfTheirs(Said(left, "COLUMN"), those.Text, its, over == 2), Cur.Start, those.End);
         }
         // `終了 is empty`, `終了 is not empty`: whether the cell holds nothing. Asked with a word of its own: it is no
         // comparison with a value (it is said of every cell, where a comparison is said of what a cell holds), and
@@ -552,6 +564,10 @@ public sealed class ExprParser
 
     /// <summary>A cell's text as a formula compares a column with it: in quotes, and a code in hex as the number it is.</summary>
     public static string Compared(string text) => CodeInQuotes(new TextLit(text, 0, 0)) ?? Lexer.Literal(text);
+
+    /// <summary>That a value is one of those a column of another table holds, as it is written: by a row of that table that has the same.</summary>
+    internal static string OneOfTheirs(string value, string table, string column, bool not) =>
+        $"whether a row of '{table}' has the same {(column.Length > 0 ? column : value)} is {(not ? "not " : "")}{(column.Length == 0 || column == value ? $"any({table} same {value})" : $"any({table} where {column} = this.{value})")} (`in` is followed by the values themselves, {value} in (A, B), or by a unit)";
 
     // What is written there, as it is; the other word where it cannot be cut out of the text.
     string Said(Expr e, string or) => e.Start >= 0 && e.End <= _text.Length && e.Start < e.End ? _text[e.Start..e.End].Trim() : or;

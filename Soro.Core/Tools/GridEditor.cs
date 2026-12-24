@@ -402,7 +402,7 @@ public static partial class GridEditor
             return new GridChange(true, "", [Col(type is { Length: > 0 } ? $"col {name} : {type}" : $"col {name}")]);
         }
         if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: add the column in the files.");
-        if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
+        if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Decl));
         if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
         if (t.Decl.ColumnNames != null) return GridChange.Refuse($"The book names the columns of '{t.Name}' (`names`): add the name there.");
         var file = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n');
@@ -495,7 +495,7 @@ public static partial class GridEditor
         while (data.Source != null) { if (data.Decl.Joins.Count > 0) return GridChange.Refuse($"'{t.Name}' is joined from other tables: delete the row in the table it belongs to."); data = data.Source; }
         if (data.Decl.Joins.Count > 0) return GridChange.Refuse($"'{t.Name}' is joined from other tables: delete the row in the table it belongs to.");
         for (var held = t; held != null; held = held.Source) if (ReadOnly(wb, held) is { } why) return GridChange.Refuse(why);
-        if (data.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(data.Name));
+        if (data.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(data.Decl));
         if (data.Files.Any(JsonRows.Is)) return GridChange.Refuse(JsonRows.ReadOnly(data.Name));
         var first = t.Columns.FirstOrDefault(IsData);
         var gone = new SortedSet<(string File, int Line)>();
@@ -616,7 +616,7 @@ public static partial class GridEditor
         else if (IsData(column) && t.Decl.SourceFile != null && column.Decl?.Written == null)
         {
             if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: rename the column in the files.");
-            if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
+            if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Decl));
             if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
             // (What is read out of a database, a workbook, an archive is no file to write in.)
             if (Packed.Shown(t.Files[0]) != t.Files[0]) return GridChange.Refuse(NamedByFile(t, column, name));
@@ -715,7 +715,7 @@ public static partial class GridEditor
             return new GridChange(true, "", edits) { Cuts = cuts };
         }
         if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: delete the column in the files.");
-        if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
+        if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Decl));
         if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
         if (Packed.Shown(t.Files[0]) != t.Files[0]) return GridChange.Refuse($"'{column.Name}' is a column of a file Soro reads and does not write: hide it here (`hide {column.Name}`). Nothing was deleted.");
         if (t.Decl.ColumnNames != null) return GridChange.Refuse($"The book names the columns of '{t.Name}' (`names`): take the name out there, and the column out of the file.");
@@ -1152,7 +1152,7 @@ public static partial class GridEditor
                 if (ReadOnly(wb, home) is { } held) return GridChange.Refuse(held);
                 var (file, line, _) = wb.Locate(t, row, column);
                 if (file == null) return GridChange.Refuse($"The rows of '{home.Name}' are written in the book, not in a CSV file: change them there.");
-                if (home.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(home.Name));
+                if (home.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(home.Decl));
                 if (JsonRows.Is(file)) return GridChange.Refuse(JsonRows.ReadOnly(home.Name));
                 if (!lines.TryGetValue((file, line), out var fields)) lines[(file, line)] = fields = [];
                 fields[home.Columns.Where(c => c.Raw != null).ToList().IndexOf(origin)] = value;
@@ -1164,7 +1164,7 @@ public static partial class GridEditor
             else
             {
                 if (!added.TryGetValue(row, out var cells)) added[row] = cells = [.. Enumerable.Repeat("", header.Count)];
-                if (data.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(data.Name));
+                if (data.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(data.Decl));
                 if (data.Files.Any(JsonRows.Is)) return GridChange.Refuse(JsonRows.ReadOnly(data.Name));
                 cells[field] = value;
             }

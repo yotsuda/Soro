@@ -1873,10 +1873,13 @@ public static partial class BookParser
                 case "each":
                 {
                     // each message_content: of rows of JSON, a row for each item of the array the column holds (DESIGN.md §11.240).
-                    if (table.SourceFile == null) throw new SyntaxException("`each` makes a row of each item of an array in rows of JSON: it stands under `table NAME from FILE`");
-                    if (table.Each != null) throw new SyntaxException("`each` is said once for a table: a row is made of the items of one array");
+                    if (table.SourceFile == null) throw new SyntaxException("`each` makes a row of each item of an array in rows of JSON (`each message_content`), or of each file (`each file`): it stands under `table NAME from FILE`");
+                    if (table.Each != null || table.EachFile) throw new SyntaxException("`each` is said once for a table: a row is made of the items of one array, or of each file");
+                    // (`each file`: of any files, a row for each of them, and what it holds not read. An array a file names so is
+                    // written in quotes, as a column a file names is after `from`. DESIGN.md §11.417.)
+                    if (rest.Trim() == "file") { table.EachFile = true; return null; }
                     if (table.Widths != null || table.Pattern != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `widths` or `pattern`");
-                    table.Each = RequireName(rest.Trim());
+                    table.Each = rest.Trim() == "\"file\"" ? "file" : RequireName(rest.Trim());
                     return null;
                 }
 
@@ -2417,7 +2420,12 @@ public static partial class BookParser
             tail = but.Groups[1].Value;
             if (tail.IndexOfAny(['*', '?']) < 0) throw new SyntaxException("`except` leaves out some of the files a pattern finds: from \"*.txt\" except \"cef_log*\"");
         }
-        var source = Unquoted(tail[5..].Trim());
+        // (Of several files each is in quotes of its own where one is, `from "*.odl", "*.aodl"`, as after `except`. One pair of
+        // quotes about them all was read as well, and theirs were not: a quote holds one file. DESIGN.md §11.417.)
+        static bool InQuotesWhole(string one) => one is ['"', .., '"'] && one.IndexOf('"', 1) == one.Length - 1;
+        var files = SplitOutside(tail[5..], ',').Select(p => p.Trim()).ToList();
+        bool quoted = files.Any(InQuotesWhole);
+        var source = files.Count == 1 ? Unquoted(files[0]) : tail[5..].Trim();
         // A file by its ending: .csv, or .tsv and .tab (tabs between the fields), or rows of JSON (.jsonl, .ndjson,
         // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
         // under the table: see FixedRows). Anything else names a table.
@@ -2432,14 +2440,16 @@ public static partial class BookParser
         // under another, with the columns the table says for each (`col 時刻 = web.timestamp, db.日時`).
         // A table of the book is named by its own name when it says none (`from studio, uia, exec`, DESIGN.md §11.102); a
         // file is named with `as`. Files alone, with no `as`, are one table read from all of them, as above.
-        var named = SplitOutside(source, ',').Select(p => p.Trim()).ToList();
-        if (named.Any(p => (" " + p + " ").Contains(" as ", StringComparison.Ordinal)) || named.Count > 1 && named.Any(p => !IsFile(Unquoted(p))))
+        if (files.Count == 1 && quoted && source.Split(',') is { Length: > 1 } several && several.All(p => IsFile(p.Trim()) || p.IndexOfAny(['*', '?']) >= 0))
+            throw new SyntaxException($"a quote holds one file: write each in quotes of its own, from {string.Join(", ", several.Select(p => Lexer.Literal(p.Trim())))}");
+        var named = files;
+        if (named.Any(p => !InQuotesWhole(p) && (" " + p + " ").Contains(" as ", StringComparison.Ordinal)) || named.Count > 1 && named.Any(p => !InQuotesWhole(p) && !IsFile(p)))
         {
             const string how = "write: table NAME from TABLE, TABLE, or FILE as NAME (a file has a name of its own; a table is named by its name)";
             foreach (var one in named)
             {
                 int at = (" " + one).LastIndexOf(" as ", StringComparison.Ordinal);
-                if (at < 0 && !IsFile(Unquoted(one)))
+                if (at < 0 && !InQuotesWhole(one) && !IsFile(one))
                 {
                     var table = RequireName(one);
                     if (parts.Any(p => p.Alias == table)) throw new SyntaxException($"'{table}' names two sources: each has a name of its own");
@@ -2458,7 +2468,7 @@ public static partial class BookParser
         // (Which files there are is found when the book is calculated: a part that is none is said there.)
         // (A name in quotes is a file, whatever its ending, or none: a log is `messages`, `syslog`, `app.log.1`. No table
         // is named in quotes. DESIGN.md §11.148.)
-        bool quoted = tail[5..].Trim() is ['"', .., '"'] said && said.IndexOf('"', 1) == said.Length - 1;
+        if (named.Count > 1) source = string.Join(", ", named.Select(Unquoted));
         return IsFile(source) || quoted ? new TableHead(name, source, null, parts) { Except = except } : new TableHead(name, null, RequireName(source), parts);
     }
 

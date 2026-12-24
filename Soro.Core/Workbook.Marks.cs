@@ -496,7 +496,7 @@ public sealed partial class Workbook
     /// its line in the file (from 1) as it stands: rows of JSON, columns at fixed places that the book names. Else the
     /// line under it is.
     /// </summary>
-    internal static bool Headless(TableData table, string file) => table.Decl.Pattern != null || JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+    internal static bool Headless(TableData table, string file) => table.Decl.EachFile || table.Decl.Pattern != null || JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
 
     /// <summary>
     /// The line a place names (`db.csv:3`, `成績.xlsx/課題1:7`) of a row that starts on a line of the file read (from 0): of a CSV
