@@ -1058,6 +1058,36 @@ public class EditsOfEachKindTests
             .Book("  by shop\n", "")
             .Book("  time at\n", "  by shop\n  time at\n");
 
+    // (A row of a pair of runs is the rows of its run: what it counts of them follows a row that joins a run or leaves
+    // it, a run cut in two by its gap, and the `by` taken out and put back. DESIGN.md §11.435.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_rows_of_a_run_as_its_rows_and_its_gap_and_its_by_change(string how) =>
+        new Edited(how, """
+            table items from items.csv
+              key id
+              col inRuns = count(visits at this.at)
+
+            pair visits from items
+              by shop
+              time at
+              run began to ended gap 90min
+              col n = count()
+              col most = max(qty)
+              col ones = count(where qty = 1)
+              col firstId = began.id
+              subset long where n > 1
+            """, ("items.csv", "id,shop,at,qty\nr1,s1,2027-01-01 01:00,1\nr2,s2,2027-01-01 02:00,1\nr3,s1,2027-01-01 02:10,5\nr4,s1,2027-01-01 04:00,1\nr5,s2,2027-01-01 05:00,3\n"))
+            .Is("visits", 0, "n", "2")
+            .File("items.csv", "r4,s1,2027-01-01 04:00,1", "r4,s1,2027-01-01 03:00,7")
+            .Is("visits", 0, "n", "3")
+            .Is("visits", 0, "most", "7")
+            .Book("gap 90min", "gap 30min")
+            .Book("  by shop\n", "")
+            .Book("  time at\n", "  by shop\n  time at\n")
+            .File("items.csv", "r3,s1,2027-01-01 02:10,5", "r3,s2,2027-01-01 02:10,5")
+            .Book("gap 30min", "gap 90min")
+            .Book("  col n = count()\n", "  col n = count(where qty > 1)\n");
+
     // (The column of the dates of `holidays` is found by reading the cells of its columns, and a column there that reads a
     // table worked out by the calendar, `col f_1 = count(工程.余裕 where …)`, met a cell being worked out. What was so only
     // while the column was looked for was kept: the book made from the one before said "'工程.終了' depends on itself" of

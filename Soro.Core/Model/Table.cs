@@ -295,6 +295,12 @@ public sealed class TableData(TableDecl decl)
     public TableData? Source { get; internal set; }
 
     /// <summary>
+    /// Of a pair of runs (and the table its `where` is asked in): the pair. Each of its rows is the rows of its run in
+    /// <see cref="Source"/>, which an aggregate that names no table goes over (Workbook.RunRows). Null: any other table.
+    /// </summary>
+    internal Syntax.TableDecl? RunsOf { get; set; }
+
+    /// <summary>
     /// Of a table that reads a file (or has rows in the book) and chooses some of them (`where`, `sort`, `top`): the table
     /// without a name that reads them, with its columns, which this one is made from (DESIGN.md §11.47). A column, a row
     /// or a cell of its data is changed there. Null for any other table.

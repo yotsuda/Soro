@@ -1031,6 +1031,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (DESIGN.md §11.124): `count(where 金額 > avg(金額))`. Over the whole column it would be of every row.)
         if (source == null && s is { Array: true, Table: { } on, Outer.Table: { Decl.IsPivot: true, Source: { } behindRow } } && ReferenceEquals(on, behindRow))
             throw No("an aggregate of the rows behind a pivot's row, within another");
+        // (On a row of a pair of runs: the rows of its run, which the sheet of the pair does not hold. Workbook.RunRows.)
+        if (source == null && s.Table is { RunsOf: not null }) throw No("an aggregate over the rows of a run, which are rows of the table the pair is made from");
         source ??= s.Table ?? throw No($"'{c.Name}' has no table here");
 
         var inner = new Scope(source, true, s);

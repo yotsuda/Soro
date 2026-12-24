@@ -14582,3 +14582,54 @@ Soro-Lab の `trials/r129_20261224`（OneDrive の setup ログ、45 本・16,85
 - 「尋ねる行がどの表の行か」を式の木から決めるときは、集計ごとに 1 段ずつ（`SameOfOneEnd` の `Walk`: 表を名指す集計の中ではその表、名指さない集計の中では今の行の表）。`AggregatesIn` は平らに並べるので、入れ子の集計の尋ねる行は分からない。
 - 対の行が持つ「始まりの行の列」を、対の自分の列と取り違えない: 対の `by` と、対の下に書いた `col`（`c.For == null`）だけが対のもの。
 
+### 11.435 run の対の行は、その回の行（群）。文法の点検で見つけた継ぎ目 1（2026-12-24、利用者と相談）
+
+r129 の後、利用者:「なかなか要望が減らないね」「先に、今の文法が妥当であることを確認したい。つぎはぎを当ててきて、なにか一貫しない形になっていないだろうか。あるいは、正しく機能追加できず、よりエレガントに書ける文法を見逃していないだろうか」。手引き `write` の 1〜5 章を通読し、疑った所を r129 の本と実物のログに問いで当てた（6 章の途中から 9 章は見ていない）。§11.406・§11.407 の決まり（`by` は分ける・`same` は残す、時の語は条件の 1 つ、`at` は場所でも行でも時刻でも同じ）は崩れていなかった。継ぎ目は 3 つ:
+
+| 継ぎ目 | 実物で見たこと | 決めたこと |
+|---|---|---|
+| 1 run の対の行が、群なのに「最初の 1 行」として振る舞う | 対の行の上の `count()` は 2（対の行の数）、`countDistinct(file)` は 2・2、裸の `message` は最初の行のもの。同じ回を `by r = runs(time gap 10min)` の群で尋ねると `count()` は 16・8、`countDistinct(file)` は 2・1 | **この節で直した** |
+| 2 「群ごとに」の書き方が集計で違う | `all(logs by kind, countDistinct(file) = 15)` は通り、`max(logs by kind, countDistinct(file))`・`count(logs by kind)` は断られて `… show … by …` と書く | 次に直す（`only(集計 by K)` が 6 回来た根。§11.434 の表の 2 の理由「群を作る書き方は 1 つ」は、`all` が既に破っていた） |
+| 3 同じ値に 2 つの書き方 | `last(logs.version sort time)` は通り、`first(logs where … sort time)` は断られて `largest(…)`。前者は `largest(logs where version is not empty, time).version` と同じ値 | 次に直す |
+
+決めていないもの（直すほどか分からない）: ピボットの `where` は元の行・対の `where` は対の行で、ピボットの塊に `having` が無い。`each file` と `each 列`（`file` という列は `each "file"`）。ファイルの名前が裸でも引用符でも書ける。`mark NAME = 行` が名付けと ★ を兼ねる。
+
+**利用者の指示（同じ日）: 古い文法に固有な、移行を促す警告・エラーは入れない。** 無くした形は、ほかの読めない式・無い名前と同じに、一般の文で断られるだけ。「前は X と書いた、今は Y」を言うための文を足さない。
+
+**継ぎ目 1: なぜ起きたか**。run の対は r112（§11.408）で「何回起きたか」を書きやすくするために足し、行の意味を `start`／`end` の対から借りた: 「行は始まりの行で、終わりの時刻が隣にある。ほかの列は始まりの行のもの」。`start`／`end` ではそれが自然（ジョブの属性は開始行にある）。run は行の集まりで、「始まりの行」はその 1 つにすぎない。借りた意味のために、
+
+- 回の行の数は `count(失敗 during this)` と書き、`by K` があれば `same K` を足し忘れると別の K の行まで数えた（r117 → SR318）。
+- `count()` は対の行の数で、「この回を作った行の数に」という要望（r127 の C）は「`start`／`end` の対と意味が割れる」と見送った。
+- `same file` は最初の行のファイルを読み、2 つのファイルにまたがる回で片方だけを見た（r129 → SR326）。
+
+一方、同じ回は前から群としても書けた（`pivot … rows r = runs(time gap 10min)`、問いの `by r = runs(…)`）: そこでは `count()` がその回の行の数。**同じものに 2 つの形があり、意味が違っていた。**
+
+**決めたこと: run の対の行は、ピボットの行と同じ「群」**。
+
+- **表を名指さない集計は、その回の行を読む**: `col n = count()`、`col files = countDistinct(file)`、`col fatal = count(where level = "Fatal")`、`col worst = max(level)`、`last(message)`。`by K` の対では、その K の、その回の行（時間で重なる別の K の行は入らない）。対の `col`・check、対の行を並べる問いの `show`・`where`、対の行の上で読まれる条件（`count(回 where count() > 3)`、`all(回, countDistinct(file) = 1)`）、対の subset の行で同じ。
+- **行が持つ列は、`by` の鍵と、対が計算する列（2 つの端と `col`）だけ**。最初の行は `began`（`began.message`、`began.at`）、最後の行は `ended`。裸の `message`、`by` でない K の `same K` は、その名前の列が無いので、ほかの無い名前と同じに断られる（`unknown name 'file' (columns of 'downloadEpisodes': began, ended, n, …)`）。
+- 変わらないもの: 表を名指す集計（`count(失敗 during this)`、`first(成功 after this same file)`: 表の全部の行から、条件が残すもの）、`count(回)`（対の行の数）、窓（`prev(ended by writer)`: 対の行に沿う）、`after this`・`before this`・`during this`（回の終わりの後・始まりの前・その間）、`start`／`end`・`end = next`・`gap` の対（行は始まりの行。SR326 はここだけに残る）。
+- 集計だけを見せる問い（`回 show count()`）は、前からの決まりのとおり、並べた行を合わせた 1 行（対の行の数）。ピボットも同じ。
+
+**これで要らなくなったもの**: run の対の `count(元 during this same K)` という回り道。SR326 の run の枝（§11.434 で入れ、同じ日に外した: `same K` の K が鍵でなければ名前が無い）。SR318 は残る（`by K` の対で `count(元 during this)` と元の表を名指せば、今も全部の K を数える）が、「その行自身のもの」として言う式は run の対では `count()`。
+
+**作り**（`Workbook.RunRows.cs`）
+
+- `BookParser` が run の対の元の表に、もう 1 つ隠れた列を作る: `{対}_{始まり}_run = runs(時刻 gap G where 時刻 is not empty by K)`（`TableDecl.PairRunOf`）。回は「`by` の鍵と、この番号が同じ行」。
+- `Aggregate`（`Workbook.Eval.cs`）: 表を名指さず、窓でなく、尋ねる行が run の対（か、その subset）の行のとき、その行の元の行から `MatchedBy`（鍵＋番号）で回の行を引き、`RowSet` として `ctx.Amid` に渡す。問いの群（`ctx.Group`）の枝と同じ形。鍵の索引は前からのもの（`IndexOfGroups`）で、読んだものの記録もそこがする。
+- 名前の事前の確かめ（`AggregateWrong`）も同じ表を見る（`RunSource`）。
+- 列: 対の表（`Choose`）と、対の `where` を読む間の表（`among`）は、元の表の列のうち、対のために作ったものと `by` の鍵だけを持つ（`TableData.RunsOf` が対を指す）。`began.X` は前から、`began` の列の元をたどって元の表の行を読む（`Member`）ので、対に列が無くても読める。
+- Excel への書き出し: run の対の下の、表を名指さない集計は値で書く（回の行は対のシートに無い）。
+- 合わせて直した前からの不具合: 対の下の `subset` が、対の既定の `show` に入り、「見せない列を show で言った」と対ごと断られていた（`BookParser.Pair` が `col` の名前を並べるとき subset を除く）。
+
+**答えが変わる本**: run の対の下で、表を名指さない集計を書いていた本（`count()` が対の行の数から回の行の数に、など）。**読めなくなる本**: run の対の行の上で、`by` でない元の列を裸で読んでいた本（`message`、`same file`）: `began.message`、`by file` か `where file = this.ended.file`。Lab と見本に当てた結果は「確かめたこと」。
+
+**手引き**: `write` 3.9 の `run` の行（「行はその回の行」と `count()`・`countDistinct(file)`・`max(level)`、`began.message`）、「ほかの列は始まりの行のもの」は `start`／`end` の対のこと、と書き分けた。`tasks:logs` の見本の本の `col n = count()`、run の段、`tasks` の表の「何回起きたか」、`active` の見本。`FEATURES.md`。
+
+**確かめたこと**: `RunRowsTests` 3 件（回の行を読む集計と、群の問い・`during this` との一致、`by file`、対の subset、端の行、無い名前の文）。`HundredTwentyNinthTimeTests` は `start`／`end` の対の SR326 に書き直した。実物のログ（r129 の本の写し）で `count()` 16・8、`countDistinct(file)` 2・1、`all(downloadEpisodes, countDistinct(file) = 1)` が false と最初の行、を CLI で見た。全テスト・ランダム編集・Lab の本との比べは HANDOFF。
+
+**触るときの注意**
+
+- 「この表の行が尋ねる、表を名指さない集計はどの行を読むか」は 3 か所が同じに答える: `Aggregate`（Eval）、`AggregateWrong`（名前の確かめ）、`ExcelFormula.Aggregate`。枝を足すときは 3 つとも。
+- run の対の表に元の列は無い。対の行から元の列を読む内部の式は、`began.列`（`Member` が元をたどる）か、元の表の行（`pair.SourceRow(row)` を `pair.Source` の上で）で書く。
+

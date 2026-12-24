@@ -3,17 +3,14 @@ using Soro.Syntax;
 
 namespace Soro;
 
-// `same K` asked by a row of a pair that is of more than one K. `pair downloadEpisodes from downloadFailed`, `run began
-// to ended gap 10min`, and under it `col recovered = first(downloaded after this within 2min same file)`: a failure was
-// written by two processes into two files in the same minutes, the run began in one file and ended in the other, and
-// `same file` kept the rows of the file it began in. Whether the download of the other file recovered was never looked
-// at, and `check all(downloadEpisodes, recovered is not empty)` was a ✓ (Soro-Lab r129). A row of a pair has the
-// columns of the row that begins it, so `same K` there is that row's K: right where every row of the pair is of one K
-// (`by K`, or the data has it so), and where it is not, a claim of the part is read as one of the whole. Told by the
-// data alone, where some row of the pair is of more than one: of a run, the rows it is made of; of a start and an end,
-// the two rows. Not of `end … = next` nor of a `gap`, whose other end is the next row, not a part of this one; not of
-// a K the pair is `by`, nor of a column of the pair's own; not of `same K` after a row named (`after this.ended same
-// K`: of that row). DESIGN.md §11.434. SR326.
+// `same K` asked by a row of a pair whose two ends are of different K. A row of a pair of a `start` and an `end` has the
+// columns of the row that begins it, so `same K` there is that row's K: right where the row that ends it has the same
+// (`by K`, or the data has it so), and where it does not, what is asked after it ended (`first(T after this same
+// file)`) is asked of the file it began in, and a claim of the part is read as one of the whole. Told by the data alone,
+// where on some row of the pair the two differ. Not of `end … = next` nor of a `gap`, whose other end is the next row,
+// not a part of this one; not of a K the pair is `by`, nor of a column of the pair's own; not of `same K` after a row
+// named (`after this.ended same K`: of that row). (A row of a pair of runs has no column but what it is `by` and what
+// it calculates: there `same K` of another K is no name. Workbook.RunRows.) Soro-Lab r129, DESIGN.md §11.434. SR326.
 public sealed partial class Workbook
 {
     static bool MaySaySame(string text) => text.Contains(" same ", StringComparison.Ordinal);
@@ -67,22 +64,11 @@ public sealed partial class Workbook
         string? Said(CallExpr c, string key, TableDecl pair)
         {
             if (key.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal) || pair.PairBy.Contains(key) || pair.Cols.Any(col => col.Name == key && col.For == null)
-                || pair.PairEndsAtNext || pair.PairGap != null || pair.SourceTable is not { } from || !_tables.TryGetValue(from, out var source) || source.Find(key) == null
+                || pair.PairEndsAtNext || pair.PairGap != null || pair.PairRun != null || pair is not { PairStart: var (start, _, _), PairEnd: var (end, _, _) }
+                || pair.SourceTable is not { } from || !_tables.TryGetValue(from, out var source) || source.Find(key) == null
                 || !_tables.TryGetValue(pair.Name, out var t) || !t.Built || t.RowCount is 0 or > 100_000) return null;
-            string k = BookParser.Said(key), written = Regex.Replace(f.Slice(c), @"\s+", " ").Trim(), ends, apart, how;
-            if (pair.PairRun is var (began, ended, _, _))
-            {
-                ends = ended;
-                apart = $"countDistinct({from}.{k} during this{(pair.PairBy.Count > 0 ? " same " + string.Join(", ", pair.PairBy.Select(BookParser.Said)) : "")}) > 1";
-                how = $"the rows of '{from}' it is made of hold more than one {k}";
-            }
-            else if (pair is { PairStart: var (start, _, _), PairEnd: var (end, _, _) })
-            {
-                ends = end;
-                apart = $"{end} is not empty and {start}.{k} != {end}.{k}";
-                how = $"the row that ends it holds another {k} than the row that begins it";
-            }
-            else return null;
+            string k = BookParser.Said(key), written = Regex.Replace(f.Slice(c), @"\s+", " ").Trim();
+            string apart = $"{end} is not empty and {start}.{k} != {end}.{k}";
             lock (_units)
             {
                 _asked = true;
@@ -90,11 +76,9 @@ public sealed partial class Workbook
                 {
                     if (Evaluate($"count({pair.Name} where {apart})") is not NumberValue { N: > 0 and var n } || Evaluate($"count({pair.Name})") is not NumberValue { N: var all }
                         || Evaluate($"first({pair.Name} where {apart})") is not RowValue first) return null;
-                    string by = string.Join(", ", pair.PairBy.Select(BookParser.Said).Append(k));
                     return $"`same {k}` in `{written}` is of the row that asks, a row of '{pair.Name}', and a row of a pair has the {k} of the row that begins it: "
-                        + $"on {n:#,0} of its {all:#,0} rows {how} (the first, the row at {PlaceName(t, first.Row) ?? RowLabel(t, first.Row)}). "
-                        + $"There the rows of that one {k} are kept, and nothing is asked of the others. "
-                        + $"A row for each {k}: `by {by}` under `pair {pair.Name}`. Of the row that ends it: `where {k} = this.{ends}.{k}` in place of `same {k}`";
+                        + $"on {n:#,0} of its {all:#,0} rows the row that ends it holds another {k} (the first, the row at {PlaceName(t, first.Row) ?? RowLabel(t, first.Row)}). "
+                        + $"There the rows of the {k} it began in are kept, and nothing is asked of the one it ended in: of that one, `where {k} = this.{end}.{k}` in place of `same {k}`";
                 });
             }
         }

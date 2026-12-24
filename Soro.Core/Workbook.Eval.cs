@@ -6262,6 +6262,12 @@ public sealed partial class Workbook
         if (source != null) { rows = Solid(source) ?? new AllRows(source.RowCount); entire = true; ctx = ctx.Amid(among = null); }
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
+        // (On a row of a pair of runs: the rows of its run, as the rows behind a row of a pivot. DESIGN.md §11.435.)
+        else if (!window && RunSource(ctx.Table) is { } ofRuns)
+        {
+            if (RunRows(ctx.Table!, ctx.Row, ofRuns, ctx.Formula, out var run) is { } wrong) return wrong;
+            source = ofRuns; rows = run.Rows; ctx = ctx.Amid(run);
+        }
         else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? (window ? null : Solid(source)) ?? new AllRows(source.RowCount); entire = among == null; }
         // (One row by its name, `count(完了後の待ち)` of `mark 完了後の待ち = first(…)`: said as what it is. It was "unknown
         // name", with a table of a name near it offered and the name itself among the values listed. Soro-Lab r59.)

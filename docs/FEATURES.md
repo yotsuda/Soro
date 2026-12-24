@@ -265,7 +265,8 @@ check sum(items.amount) * (1 + taxRate) <= budget
   the last before it went quiet, as conditions of the rows.
 - **How many times something happened, and when each was**: a `pair` with `run began to ended gap 10min` under it is a
   row for each run of rows close in time (of each `by`), from the first of them to the last, both rows by name:
-  `count(episodes)`, `episodes.ended.at`, `count(failed during this)`, `first(succeeded after this)`.
+  `count(episodes)`, `episodes.ended.at`, `first(succeeded after this)`. Its row is the rows of the run, as a pivot's
+  row is the rows behind it: `col n = count()`, `col files = countDistinct(file)` under the pair.
 - **Files that may not be there**: `table tray? from logs "Tray/*.log"` is of no rows where a case has no such
   file, with the columns its lines name; without the `?`, no file found is an error, said once.
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over

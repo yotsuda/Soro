@@ -30,7 +30,7 @@ public class HundredTwentySecondTimeTests
         return new((before + Read + more).Replace("\r\n", "\n"), dir);
     }
 
-    const string Pair = "pair 回 from 警告\n  run 開始 to 終わり gap 1min\n";
+    const string Pair = "pair 回 from 警告\n  by 元\n  run 開始 to 終わり gap 1min\n";
 
     [Fact]
     public void A_column_that_asks_for_a_row_and_finds_none_on_any_row_is_told()

@@ -40,10 +40,8 @@ public class HundredSeventeenthTimeTests
         return wb.Query(question);
     }
 
-    // (Without what is said before the answer: `same 段` asked by a run that goes through several steps is that of the
-    // step it began at, and SR326 says so. DESIGN.md §11.434.)
     static string Column(string formula) =>
-        string.Join(" ", Asked($"回 show x = {formula}").Replace("\r\n", "\n").Split('\n').SkipWhile(l => l.StartsWith('(')).Skip(2).Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l.Split(' ')[0]));
+        string.Join(" ", Asked($"回 show x = {formula}").Replace("\r\n", "\n").Split('\n').Skip(2).Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l.Split(' ')[0]));
 
     [Theory]
     [InlineData("first(成功 after this.終了 same wc).at", "a.log:5 b.log:4 a.log:10")]
@@ -54,14 +52,14 @@ public class HundredSeventeenthTimeTests
     [InlineData("first(成功 after this.終了 same wc, 段).at", "a.log:6 b.log:4 a.log:10")]
     [InlineData("first(成功 after this.終了.時刻 same wc, 段).at", "a.log:6 b.log:4 a.log:10")]
     [InlineData("first(成功 after this.開始 same wc, 段).at", "a.log:5 b.log:4 a.log:10")]
-    [InlineData("first(成功 after this same wc, 段).at", "a.log:5 b.log:4 a.log:10")]
     [InlineData("count(成功 after this.終了 same 段)", "1 3 1")]
     // By a formula, of that row.
     [InlineData("first(成功 after this.終了 same find(内容, \"wc={}\"), find(内容, \"step={}\")).at", "a.log:6 b.log:4 a.log:10")]
     [InlineData("first(成功 after this.終了.時刻 same find(内容, \"wc={}\")).at", "a.log:5 b.log:4 a.log:10")]
     // The row that asks, and the row it names, each by its own key.
     [InlineData("count(成功 same wc after this.終了 same wc)", "2 1 1")]
-    [InlineData("count(成功 same 段 after this.終了 same 段)", "0 3 1")]
+    // (A run goes through several steps and is of none of them: the step of the row it began with is that row's.)
+    [InlineData("count(成功 where 段 = this.開始.段 after this.終了 same 段)", "0 3 1")]
     public void Same_after_an_end_is_of_that_row(string formula, string comes) => Assert.Equal(comes, Column(formula));
 
     [Fact]
@@ -100,7 +98,7 @@ public class HundredSeventeenthTimeTests
     public void A_pair_that_counts_its_rows_by_the_time_alone_is_told()
     {
         Assert.Equal("`count(失敗 during this)` goes by the time alone, over the rows of every wc, where '回' is `by wc`: on 2 of its 3 rows it comes to another answer than over the row's own (the first, the row at a.log:1). "
-            + "Of the row's own: `count(失敗 during this same wc)`. Of the others: `失敗 where wc != this.wc`", Told("count(失敗 during this)")!.Message);
+            + "Of the row's own: `count()`. Of the others: `失敗 where wc != this.wc`", Told("count(失敗 during this)")!.Message);
         Assert.Contains("`all(失敗 during this same wc, 段 = \"1\")`", Told("all(失敗 during this, 段 = \"1\")")!.Message);
         Assert.Contains("`any(失敗 after this within 5min same wc)`", Told("any(失敗 after this within 5min)")!.Message);
         // (B's run ends at 06, and A writes at 07.)

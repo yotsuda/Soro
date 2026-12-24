@@ -160,15 +160,26 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   completion, tool description and of both handbooks are in English names; a book made of a CSV file from the
   editor is in English though the editor is in Japanese. Names a writer gives are theirs as ever, in any language,
   and what Soro reads of Japanese data (levels, headers, `万`, `2027年1月`, units) is read as before.
-- `[books]` `[mcp]` `[cli]` **`same K` asked by a row of a pair that is of more than one K is told: SR326** (DESIGN
-  §11.434, trial r129): under `pair episodes from failed` with `run began to ended gap 10min`, `col recovered =
-  first(succeeded after this within 2min same file)` kept the rows of the file the run began in, where two processes
-  had written of one outage into two files, and `check all(episodes, recovered is not empty)` was a ✓ that had never
-  looked at the other. A row of a pair has the columns of the row that begins it, and so the K of `same K`: where some
-  row of the pair is of more than one (a run's rows hold two, a start and its end differ), a warning says on how many
-  rows, the first of them, and the two ways to write it, `by K` under the pair or `where K = this.ended.K`. In a
-  column or a check under the pair, a claim of a page over its rows, and before the answer of a question. Not of a
-  pair `by K`, nor of `same K` after a row named (`after this.ended same K`).
+- `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
+  `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
+  goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =
+  max(level)`, `count(where …)`; with `by file`, the rows of that file's run. And the row has what a group has, what it
+  is `by` and what the pair calculates: the row it began with is `began` (`began.message`), the last `ended`. It was
+  the row that begins it with the time it ended beside it, as a row of a `start` and an `end` is: `count()` counted
+  the rows of the pair, how many rows a run has was written `count(failed during this same file)`, and `same file`
+  asked by a run that two files wrote of kept the file of its first row (trials r117, r127, r129). **Answers change**
+  of aggregates that name no table under such a pair, and **a book is read otherwise** where a row of one read a
+  column of its first row by its name alone (`message`, `same file` without `by file`): that is no name there now. A
+  table named is the table as ever (`count(failed during this)`), and what goes along the rows goes along the pair's
+  (`prev(ended)`). To Excel such a column goes as values.
+- `[books]` `[mcp]` `[cli]` **`same K` asked by a row of a pair that begins in one K and ends in another is told:
+  SR326** (DESIGN §11.434, trial r129): a row of a pair of a `start` and an `end` has the columns of the row that
+  begins it, and so the K of `same K`. Where on some row the row that ends it holds another, what is asked after it
+  ended, `first(T after this same file)`, is asked of the file it began in: a warning says on how many rows, the first
+  of them, and how to ask of the other, `where K = this.ended.K`. In a column or a check under the pair, a claim of a
+  page over its rows, and before the answer of a question. Not of a pair `by K`, nor of `same K` after a row named
+  (`after this.ended same K`).
+- `[books]` A `subset` under a pair no longer has the pair refused for showing a column that is not shown.
 - `[mcp]` `[cli]` **An overview's rows that name no id say what is so in their first sentence** (DESIGN §11.434): how
   many stand between two rows of one id and how many where one ended and another begun, then a line each for the
   column, the rows that are a guess, and how to ask by it. It was one paragraph of five sentences with the counts in

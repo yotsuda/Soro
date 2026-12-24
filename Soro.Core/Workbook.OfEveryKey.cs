@@ -58,6 +58,9 @@ public sealed partial class Workbook
         string keys = string.Join(", ", pair.PairBy.Select(BookParser.Said)), written = Plain(f.Slice(call));
         // (What `all` holds the rows to, and what `largest` goes by, stand after the time: `same` is of the time.)
         string alike = Plain($"{f.Text[call.Start..time.End]} same {keys}{f.Text[time.End..call.End]}");
+        // (Of a run, the row's own rows are the rows of the row: no table named, no time. RunRows.)
+        string own = pair.PairRun != null && call is { Args.Count: 0, Arg: PathExpr { Segs: var said } } && ReferenceEquals(TimeOfThis(call.Where), call.Where) && time.Name == "during" && time.Args.Count == 1
+            ? $"{call.Name}({string.Join(".", said.Skip(1).OfType<NameSeg>().Select(s => s.Name))})" : alike;
         // (Kept with what it read, as SR316's counts are.)
         lock (_units)
         {
@@ -68,7 +71,7 @@ public sealed partial class Workbook
                 if (Evaluate($"count({pair.Name} where {apart})") is not NumberValue { N: > 0 and var n } || Evaluate($"count({pair.Name})") is not NumberValue { N: var all }
                     || Evaluate($"first({pair.Name} where {apart})") is not RowValue first || FindTable(pair.Name) is not { } t) return null;
                 return $"`{written}` goes by the time alone, over the rows of every {keys}, where '{pair.Name}' is `by {keys}`: on {n:#,0} of its {all:#,0} rows it comes to another answer than over the row's own (the first, the row at {PlaceName(t, first.Row) ?? RowLabel(t, first.Row)}). "
-                    + $"Of the row's own: `{alike}`"
+                    + $"Of the row's own: `{own}`"
                     + (pair.PairBy is [var one] ? $". Of the others: `{from} where {BookParser.Said(one)} != this.{BookParser.Said(one)}`" : "");
             });
         }

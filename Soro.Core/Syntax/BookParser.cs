@@ -822,6 +822,7 @@ public static partial class BookParser
             if (pair.PairRun is var (_, _, apart, _))
             {
                 string first = $"{pair.Name}_{startName}_first", last = $"{pair.Name}_{startName}_last", of = $"({time} gap {apart} where {time} is not empty{by})";
+                string run = pair.PairRunOf = $"{pair.Name}_{startName}_run";
                 pair.PairLost = null;
                 (starts, ends) = (ExprParser.Parse(first), ExprParser.Parse(last));
                 (pair.PairStart, pair.PairEnd) = ((startName, starts, startAt), (endName, ends, endAt));
@@ -829,6 +830,7 @@ public static partial class BookParser
                 [
                     (first, $"runStart{of}", startAt, null),
                     (last, $"runEnd{of}", startAt, null),
+                    (run, $"runs{of}", startAt, null),
                     (Made(pair.Name, startName), $"if({first}, {time}, empty)", startAt, startName),
                     (Made(pair.Name, endName), $"if({first}, if({last}, {time}, next({time} where {last}{by})), empty)", endAt, endName),
                 ];
@@ -864,7 +866,9 @@ public static partial class BookParser
             // begins are there to calculate with, and to show (`show *`).
             if (pair.Show.Count == 0)
             {
-                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Select(c => c.Name)).Distinct());
+                // (Not a subset under it, a condition by a name and no column shown: it was named here, and the pair was
+                // refused for showing what is not shown.)
+                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Where(c => !c.Subset).Select(c => c.Name)).Distinct());
                 pair.ShowAt = startAt;
             }
         }

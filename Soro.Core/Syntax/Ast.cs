@@ -424,6 +424,13 @@ public sealed class TableDecl(string name, Statement at)
     public (string Start, string End, string Gap, Statement At)? PairRun { get; set; }
 
     /// <summary>
+    /// Of a pair of runs: the column its source calculates for it that says which run of its <see cref="PairBy"/> a row
+    /// is in. A row of the pair is the rows of its run, as a row of a pivot is the rows behind it: an aggregate that
+    /// names no table goes over them (Workbook.RunRows). DESIGN.md §11.435.
+    /// </summary>
+    public string? PairRunOf { get; set; }
+
+    /// <summary>
     /// A `compare`: the rows of its source, each beside the one row of another table that holds the same in the `on`
     /// columns (the first with the first, the second with the second), and the rows of either no row of the other goes
     /// with, alone. It is a table made from its source with one <see cref="Joins"/> of the kind "compare"; the table

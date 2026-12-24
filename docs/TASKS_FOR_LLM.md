@@ -97,7 +97,7 @@ table logs from "*.log"
 
 pair episodes from connectFailed
   run began to ended gap 10min
-  col n = count(connectFailed during this)
+  col n = count()
 ````
 
 - A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave.
@@ -109,8 +109,7 @@ pair episodes from connectFailed
 - `after this` of a row of a pair is after it ended, `before this` before it began, `during this` from the one to the other.
 - Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(connectFailed same id)`, not `in`. By an id the lines name, not by a window of time: `any(finished same id)`.
 - Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as written.
-- A pair `by file` is a row for each run of each file (one outage two files write of is two rows: its line in the answer says how many by the time alone); `during this`, `after this` still go over every file:
-  `count(connectFailed during this same file)`, `first(succeeded after this same file)`. With no `by file`, `same file` on a run of two files is its first row's (SR326).
+- A row of a `run` is its rows: `count()`, `countDistinct(file)`, `count(where …)` under the pair are of them, and it has no column of one row (`began.message`). `by file`: a row for each run of each file (one outage two files write of is two rows: its line in the answer says how many by time alone), then `same file` is the run's: `first(succeeded after this same file)`; `after this` alone goes over every file.
 - A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")`; a number the lines say,
   in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one); the largest of one id's,
   `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code read
@@ -328,7 +327,7 @@ table all from designer, agent, auth, sessions
 | the rows while something ran | `all where level >= "Warn" during outage` (a row of a pair) |
 | what was running at a time (the job, the run a line was written in) | `jobs at 2026-11-12 14:53:22`, `active at outage.since`: the rows of a pair or a pivot that time is in; in a column, `col job = first(jobs at this.time).jobId` |
 | the rows where a column changes (a version, a state) | `agent show time, writer, version, at where changed(version by writer)` (held to the last row that has a value: rows that leave version empty are passed over, and are no change; the first row of each writer is none); how many times it changed, `count(agent where changed(version by writer))` (not `count(byVersion) - 1`; without `by`, two writers that each say their own version, one after the other, change it at every turn) |
-| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once), when each was, how long, what followed | a pair of them, `pair episodes from failed` with `run began to ended gap 10min`, and `count(episodes)`, `episodes show began, ended, ended.at`, `col n = count(failed during this)`, `col recovery = first(succeeded after this)`, `col wait = recovery.time - began`. Of each file apart, `by file` under it, and then `same file` in each of these, `count(failed during this same file)`, `first(succeeded after this same file)`: the time says when, for the rows of every file, `same` whose (SR318). The length is yours to say (`value pause = 10min`, `gap pause`, quoted in the page); `gap usual` is of what writes all the while, and of fewer than 20 rows tells nothing (SR316). In a question, `failed show earliest = min(time), latest = max(time), n = count() by runs(time gap 10min)` |
+| how many times something happened, its rows close in time as one (8 rows of failure within a minute: once), when each was, how long, what followed | a pair of them, `pair episodes from failed` with `run began to ended gap 10min`, and `count(episodes)`, `episodes show began, ended, ended.at`, `col n = count()` (its row is the rows of the run: `count(where …)`, `countDistinct(file)`), `col recovery = first(succeeded after this)`, `col wait = recovery.time - began`. Of each file apart, `by file` under it, and then `same file` of what is asked of other rows, `first(succeeded after this same file)`: the time says when, for the rows of every file, `same` whose (SR318). The length is yours to say (`value pause = 10min`, `gap pause`, quoted in the page); `gap usual` is of what writes all the while, and of fewer than 20 rows tells nothing (SR316). In a question, `failed show earliest = min(time), latest = max(time), n = count() by runs(time gap 10min)` |
 | where each group begins, in a pivot | `col place = first(at)`, `col earliest = min(time)` (`min(at)` is refused: a place is a text, `…:1000` before `…:991`) |
 | the lines each came up at, and went quiet after | `all show time, source, message, at where runStart(time gap usual by source)`, `… where runEnd(time gap usual by source)` |
 | what each writes as it comes up (a line of its version, of its process id: the line that says a start, 5) | `all show count() where runStart(time gap usual by source) by source, form = shape(firstLine(message))`: a kind written at many of them; then how often it is written at all, `all show count() where message starts "…" by source` (seldom elsewhere: it says a start) |
@@ -446,7 +445,7 @@ length guessed cuts other runs. Of failures and other things that happen now and
 pair active from all
   by writer
   run began to ended gap usual
-  col n = count(all during this same writer)
+  col n = count()
   col idleBefore = began - prev(ended by writer)
 ```
 

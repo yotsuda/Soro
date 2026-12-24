@@ -1197,6 +1197,7 @@ public sealed partial class Workbook
     void Choose(TableData t, TableData source)
     {
         bool chooses = t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null;
+        if (OfRuns(t.Decl)) t.RunsOf = t.Decl;
         // (Of a pivot by two columns or more, the combinations that have rows, as it is listed: `table 写し from 稼働`
         // showed twelve rows of a pivot shown as seven, five of them of nothing. DESIGN.md §11.171.)
         if (chooses || source.Groups is { Sets.Length: >= 2 } || Sorts(source))
@@ -1228,6 +1229,8 @@ public sealed partial class Workbook
             // Soro-Lab r62, DESIGN.md §11.296.)
             if (!own && OwnOfPair(t, c.Name)) continue;
             if (!own && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
+            // (A row of a pair of runs is its run, not the row that begins it: it has what a group has. DESIGN.md §11.435.)
+            if (!own && OfRuns(t.Decl) && !t.Decl.PairBy.Contains(c.Name)) continue;
             t.Columns.Add(new Column(own ? made.Col!.As! : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = own ? c.Name : null });
         }
     }
@@ -1748,7 +1751,7 @@ public sealed partial class Workbook
 
         var decl = new TableDecl(t.Name, t.Decl.At) { SourceTable = source.Name };
         decl.Cols.AddRange(needed);
-        var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount };
+        var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount, RunsOf = OfRuns(t.Decl) ? t.Decl : null };
         Keyed(among, $"{t.Key}/among");
         among.Rows = Stand(new RowsKey(among.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
         // (Of a pair: what its source calculates for it by the names the pair has them, which its own columns say, and
@@ -1758,6 +1761,7 @@ public sealed partial class Workbook
             var made = t.Decl.IsPair ? source.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == t.Name).Col : null;
             if (made == null && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
             if (made == null && OwnOfPair(t, c.Name)) continue;
+            if (made == null && OfRuns(t.Decl) && !t.Decl.PairBy.Contains(c.Name)) continue;
             among.Columns.Add(new Column(made?.As ?? c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = made?.As != null ? c.Name : null });
         }
         // What is wrong with a column is said of the table itself, where the column is calculated again for the rows it has.

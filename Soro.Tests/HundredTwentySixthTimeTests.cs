@@ -24,6 +24,7 @@ public class HundredTwentySixthTimeTests
           subset 失敗 where level >= "Error"
 
         pair 回 from 失敗
+          by 元
           run began to ended gap 1s
 
         """;

@@ -302,7 +302,8 @@ public sealed partial class Workbook
             else if (QualifiedHere(c, s, ref untold) is { } qualified) source = qualified;
             else if (s.Pivot != null) source = s.Table!.Source;
             else if (s.Group is { } asked) source = asked.Source;
-            else source = s.Table;
+            // (On a row of a pair of runs: the rows of its run. RunRows.)
+            else source = RunSource(s.Table) ?? s.Table;
         }
         if (untold || source == null) return null;
         if (UnsureNoted(source)) { untold = true; return null; }

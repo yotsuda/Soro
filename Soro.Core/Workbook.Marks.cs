@@ -860,8 +860,10 @@ public sealed partial class Workbook
         if (e is not BinaryExpr { Op: "/", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } left, Right: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg per] }, Where: null } }) return null;
         if (counted.Name == per.Name || !_tables.TryGetValue(per.Name, out var rows) || !_tables.ContainsKey(counted.Name) || rows.Groups == null && PairOf(rows) == null) return null;
         string condition = left.Where is { } w ? $" where {quoted.Slice(w)}" : "";
+        // (Of the runs of those very rows, a row is its rows: RunRows.)
+        string each = rows.RunsOf != null && rows.Decl.SourceTable == counted.Name ? $"count({condition.TrimStart()})" : $"count({counted.Name}{condition} during this)";
         return $"`{text.Trim()}` is how many rows of '{counted.Name}' there are for each row of '{per.Name}' on the whole, not that each has so many: "
-            + $"the count each has is a column of it, `col n = count({counted.Name}{condition} during this)` under {per.Name}, and {{{{ only({per.Name}.n) }}}} gives the one number they all have (or says they differ), "
+            + $"the count each has is a column of it, `col n = {each}` under {per.Name}, and {{{{ only({per.Name}.n) }}}} gives the one number they all have (or says they differ), "
             + $"{{{{ min({per.Name}.n) }}}} and {{{{ max({per.Name}.n) }}}} how far apart they are";
     }
 

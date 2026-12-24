@@ -1,8 +1,9 @@
 namespace Soro.Tests;
 
 /// <summary>
-/// The 129th trial (DESIGN.md §11.434): `same K` asked by a row of a pair that is of more than one K is told (SR326);
-/// the overview's rows that name no id say what is so in the sentence that begins them (HundredTwentyEighthTimeTests).
+/// The 129th trial (DESIGN.md §11.434, §11.435): `same K` asked by a row of a pair whose two ends are of different K
+/// is told (SR326); a row of a pair of runs is the rows of its run (RunRowsTests); the overview's rows that name no id
+/// say what is so in the sentence that begins them (HundredTwentyEighthTimeTests).
 /// </summary>
 public class HundredTwentyNinthTimeTests
 {
@@ -12,76 +13,65 @@ public class HundredTwentyNinthTimeTests
         table logs from "*.log"
           format "{time:datetime} [{level:level}] {writer}: {message}"
           col file = file()
-          subset failed where level >= "Error"
-          subset ok where message = "done"
+          subset working where message = "working"
+
+        pair jobs from logs
+          start began = message = "start"
+          end ended = message = "stop"
 
         """;
 
-    const string Runs = "pair runs from failed\n  run began to ended gap 10min\n";
-
-    // One outage that two files write of, two seconds apart, of which one says that it was over; and one a day later
-    // that one of them writes of.
-    static string Outages()
+    // A job that starts in one file and stops in the other; `both`: and one that does both in the first.
+    static string Jobs(bool both = true, bool across = true)
     {
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-01-01 10:00:00 [ERROR] Up: failed\n2026-01-01 10:01:00 [ERROR] Up: failed\n2026-01-01 10:01:30 [INFO] Up: done\n2026-01-02 10:00:00 [ERROR] Up: failed\n2026-01-02 10:00:01 [INFO] Up: done\n");
-        File.WriteAllText(Path.Combine(dir, "b.log"), "2026-01-01 10:00:02 [ERROR] In: failed\n2026-01-01 10:01:02 [ERROR] In: failed\n");
+        File.WriteAllText(Path.Combine(dir, "a.log"), (both ? "2026-01-01 09:00:00 [INFO] Up: start\n2026-01-01 09:00:05 [INFO] Up: working\n2026-01-01 09:00:09 [INFO] Up: stop\n" : "")
+            + (across ? "2026-01-01 10:00:00 [INFO] Up: start\n2026-01-01 10:00:05 [INFO] Up: working\n" : ""));
+        File.WriteAllText(Path.Combine(dir, "b.log"), across ? "2026-01-01 10:00:09 [INFO] In: working\n2026-01-01 10:00:10 [INFO] In: stop\n2026-01-01 10:00:11 [INFO] In: working\n" : "2026-01-01 08:00:00 [INFO] In: working\n");
         return dir;
     }
 
     [Fact]
-    public void The_same_K_of_a_run_of_rows_of_two_K_is_told()
+    public void The_same_K_of_a_row_that_begins_in_one_K_and_ends_in_another_is_told()
     {
-        var wb = new Workbook(Lf(Read) + Runs + "  col recovered = first(ok after this within 2min same file)\n", Outages());
+        var wb = new Workbook(Lf(Read) + "  col next = first(working after this same file).at\n", Jobs());
         var told = Assert.Single(wb.Diagnostics, d => d.Code == "SR326");
         Assert.Equal(Severity.Warning, told.Severity);
-        Assert.StartsWith("`same file` in `first(ok after this within 2min same file)` is of the row that asks, a row of 'runs', and a row of a pair has the file of the row that begins it: "
-            + "on 1 of its 2 rows the rows of 'failed' it is made of hold more than one file (the first, the row at a.log:1).", told.Message);
-        Assert.EndsWith("A row for each file: `by file` under `pair runs`. Of the row that ends it: `where file = this.ended.file` in place of `same file`", told.Message);
-        // As it says: a row for each file, and nothing to tell; b.log's has no end said.
-        var each = new Workbook(Lf(Read) + Runs.Replace("  run", "  by file\n  run") + "  col recovered = first(ok after this within 2min same file)\n", Outages());
-        Assert.DoesNotContain(each.Diagnostics, d => d.Code == "SR326");
-        Assert.Contains("1", each.Query("count(runs where recovered is empty)"));
-        // And of the row that ends it, by its name.
-        var ended = new Workbook(Lf(Read) + Runs + "  col recovered = first(ok where file = this.ended.file after this within 2min)\n", Outages());
+        Assert.StartsWith("`same file` in `first(working after this same file)` is of the row that asks, a row of 'jobs', and a row of a pair has the file of the row that begins it: "
+            + "on 1 of its 2 rows the row that ends it holds another file (the first, the row at a.log:4).", told.Message);
+        Assert.EndsWith("of that one, `where file = this.ended.file` in place of `same file`", told.Message);
+        // As it says: the row written after it ended, in the file it ended in.
+        var ended = new Workbook(Lf(Read) + "  col next = first(working where file = this.ended.file after this).at\n", Jobs());
         Assert.DoesNotContain(ended.Diagnostics, d => d.Code == "SR326");
-        Assert.Contains("1", ended.Query("count(runs where recovered is empty)"));
+        Assert.Contains("b.log:3", ended.Query("jobs show next where began > 2026-01-01 09:30"));
     }
 
     [Fact]
-    public void Not_of_a_row_named_nor_of_runs_that_are_each_of_one_K()
+    public void Not_of_a_row_named_nor_of_rows_that_begin_and_end_in_one_K()
     {
         // The row named before it: its K, as written.
-        var named = new Workbook(Lf(Read) + Runs + "  col recovered = first(ok after this.ended within 2min same file)\n", Outages());
+        var named = new Workbook(Lf(Read) + "  col next = first(working after this.ended same file).at\n", Jobs());
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR326");
-        // Runs each of one file (a gap that keeps the two files' rows apart is none here: one file alone).
-        var dir = Outages();
-        File.Delete(Path.Combine(dir, "b.log"));
-        var one = new Workbook(Lf(Read) + Runs + "  col recovered = first(ok after this within 2min same file)\n", dir);
+        // Each begins and ends in one file.
+        var one = new Workbook(Lf(Read) + "  col next = first(working after this same file).at\n", Jobs(across: false));
         Assert.DoesNotContain(one.Diagnostics, d => d.Code == "SR326");
+        // `by file`: a row is of one file, and one that ends in another has no end.
+        var each = new Workbook(Lf(Read).Replace("  start", "  by file\n  start") + "  col next = first(working after this same file).at\n", Jobs());
+        Assert.DoesNotContain(each.Diagnostics, d => d.Code == "SR326");
         // A column of the pair's own by that name is the pair's.
-        var own = new Workbook(Lf(Read) + Runs + "  col writer = ended.writer\n  col n = count(failed during this same writer)\n", Outages());
+        var own = new Workbook(Lf(Read) + "  col writer = ended.writer\n  col n = count(logs during this same writer)\n", Jobs());
         Assert.DoesNotContain(own.Diagnostics, d => d.Code == "SR326");
     }
 
     [Fact]
-    public void Of_a_start_and_an_end_in_two_files_and_where_a_page_or_a_question_asks()
+    public void Where_a_page_or_a_question_asks()
     {
-        var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-01-01 10:00:00 [INFO] Up: start\n2026-01-01 10:00:05 [INFO] Up: working\n");
-        File.WriteAllText(Path.Combine(dir, "b.log"), "2026-01-01 10:00:09 [INFO] In: working\n2026-01-01 10:00:10 [INFO] In: stop\n");
-        var jobs = new Workbook(Lf(Read) + "pair jobs from logs\n  start began = message = \"start\"\n  end ended = message = \"stop\"\n  col n = count(logs during this same file)\n", dir);
-        var told = Assert.Single(jobs.Diagnostics, d => d.Code == "SR326");
-        Assert.Contains("on 1 of its 1 rows the row that ends it holds another file than the row that begins it (the first, the row at a.log:1)", told.Message);
-        Assert.EndsWith("`where file = this.ended.file` in place of `same file`", told.Message);
-
-        // In a page, of the rows of the pair a claim goes over; and before the answer of a question.
-        var page = new Workbook(Lf(Read) + Runs + "\npage findings\n  Each was over {{ check all(runs, any(ok after this within 2min same file)) }}.\n", Outages());
-        Assert.Contains(page.Diagnostics, d => d.Code == "SR326" && d.Message.StartsWith("`same file` in `any(ok after this within 2min same file)` is of the row that asks, a row of 'runs'"));
-        var wb = new Workbook(Lf(Read) + Runs, Outages());
-        Assert.StartsWith("(SR326: `same file` in `first(ok after this within 2min same file)`", wb.Query("runs show began, r = first(ok after this within 2min same file).at"));
-        Assert.StartsWith("(SR326: ", wb.Query("all(runs, any(ok after this within 2min same file))"));
+        var page = new Workbook(Lf(Read) + "\npage findings\n  Each went on {{ check all(jobs, any(working after this same file)) }}.\n", Jobs());
+        Assert.Contains(page.Diagnostics, d => d.Code == "SR326" && d.Message.StartsWith("`same file` in `any(working after this same file)` is of the row that asks, a row of 'jobs'"));
+        var wb = new Workbook(Lf(Read), Jobs());
+        Assert.StartsWith("(SR326: `same file` in `first(working after this same file)`", wb.Query("jobs show began, r = first(working after this same file).at"));
+        Assert.StartsWith("(SR326: ", wb.Query("all(jobs, any(working after this same file))"));
         // Not where the rows that ask are no pair's.
-        Assert.DoesNotContain("SR326", wb.Query("all(failed, any(ok after this within 2min same file))"));
+        Assert.DoesNotContain("SR326", wb.Query("all(working, any(logs after this same file))"));
     }
 }
