@@ -123,7 +123,7 @@ public class HundredTwentyThirdTimeTests
         File.WriteAllText(Path.Combine(dir, "a.log"), sb.ToString());
         string said = new Workbook(Lf(Plain), dir).Query("logs overview");
         Assert.Contains("Rows that name none stand among the rows of one of them (25 rows: boom failed with <n> (25))", said);
-        const string column = "col 所属 = id ?? last(logs where id is not empty before this same 元).id";
+        const string column = "col 所属 = id ?? last(id before this same 元)";
         Assert.Contains($"`{column}`", said);
         var wb = new Workbook(Lf(Plain) + "  find 内容 \"Req({id:hex})\"\n  " + column + "\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);

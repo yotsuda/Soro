@@ -384,8 +384,21 @@ public sealed partial class Workbook
         if (FindTable(table) is not { } t) return No($"unknown table '{table}' (tables: {TableNames()})");
         // (A book calculated on part of its files would be read whole.)
         if (Sampled.Count > 0) return No($"the book was calculated on part of its files, and a question adds no column to it: write `col {columns[0].Name} = …` under '{table}' in the book");
+        // (Of a subset: the columns are of the table it is rows of, written under that one, and what a formula of them
+        // reads of other rows is of the subset's rows, as `show NAME = …` of it and a condition of it read them: the
+        // table asked is the table (DESIGN.md §11.359). The lines went in after the subset's own, columns of its table,
+        // and `BITS注記 col n = count()` was the 16,777 rows of logs where `BITS注記 show n = count()` is 254; said to go
+        // "under `table BITS注記`", which nothing can. Soro-Lab r125, DESIGN.md §11.428.)
+        var under = CountedAlong(t);
+        var written = columns.ToList();
+        if (!ReferenceEquals(under, t))
+            for (int i = 0; i < columns.Count; i++)
+            {
+                if (OfSubsetRows(columns[i].Formula, t, under, out var unsaid) is { } ofIts) columns[i] = (columns[i].Name, ofIts);
+                else if (unsaid != null) return No(unsaid);
+            }
         var lines = columns.Select(c => $"  col {c.Name} = {c.Formula}").ToList();
-        int head = LineOf(t.Decl.At);
+        int head = LineOf(under.Decl.At);
         if (head <= 0) return No($"'{table}' is made by the book, and a question adds no column to it: ask of the table it is made of");
         string key = table + "\n" + string.Join("\n", lines);
         Workbook with;
@@ -407,18 +420,46 @@ public sealed partial class Workbook
         var answer = new StringBuilder(with.Query(table + rest, maxRows, places));
         // (An answer that begins with what was asked says it as it was asked, its columns too.)
         if (answer.ToString().StartsWith(table + rest, StringComparison.Ordinal))
-            answer.Remove(0, table.Length).Insert(0, $"{table} col {string.Join(", ", columns.Select(c => $"{c.Name} = {c.Formula}"))}");
+            answer.Remove(0, table.Length).Insert(0, $"{table} col {string.Join(", ", written.Select(c => $"{c.Name} = {c.Formula}"))}");
         // What went wrong in its cells, as the book would say it of the line; then the lines to keep, before the pivot
         // that reads them.
         var kept = new StringBuilder();
         // (Not that it searches a text that is cut: the answer says so before it.)
         foreach (var d in with.Diagnostics.Where(d => Added(d) && d.Code != "SR258")) kept.Append($"  {d.Code}, {lines[d.Line - head - 1].Trim()}: {d.Message}\n");
-        kept.Append($"In the book, under `{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : "table")} {table}`:\n{string.Join("\n", lines)}\n");
+        kept.Append($"In the book, under `{(under.Decl.IsPivot ? "pivot" : under.Decl.IsPair ? "pair" : under.Decl.IsCompare ? "compare" : "table")} {under.Name}`{(ReferenceEquals(under, t) ? "" : $", which '{table}' is rows of")}:\n{string.Join("\n", lines)}\n");
         int pivot = answer.ToString().IndexOf("In the book, as a pivot", StringComparison.Ordinal);
         return pivot >= 0 ? answer.Insert(pivot, kept.ToString()).ToString() : answer.Append('\n').Append(kept).ToString().TrimEnd();
     }
 
     (string Key, Workbook Book)? _withColumns;
+
+    // A column asked of a subset, as it is written under the subset's table: an aggregate that names no table goes over
+    // the subset's rows, the subset named in it (`count()` is `count(BITS注記)`, `last(id before this)` is
+    // `last(BITS注記.id before this)`). Null with `unsaid`: a window, which goes along the rows of the table its column
+    // is of, and a column of the subset there is none; null without: nothing to change.
+    string? OfSubsetRows(string formula, TableData subset, TableData whole, out string? unsaid)
+    {
+        unsaid = null;
+        Formula f;
+        try { f = ExprParser.Parse(formula); }
+        catch (SyntaxException) { return null; }
+        string said = formula;
+        foreach (var r in RowReaders(f, f.Root).OrderByDescending(r => r.Node.Start))
+        {
+            if (r.OfTable || r.Of is PathExpr { Segs: [NameSeg { Name: var first }, ..] segs } && first != This && FindTable(first) != null && (!r.Window || segs.Count > 1)) continue;
+            string written = f.Slice(r.Node), call = Regex.Replace(written, @"\s+", " ").Trim();
+            if (!r.Window && r.Call != null && AggregateOfAll(written, r.Call, subset.Name) is { } ofIts)
+            {
+                said = said[..r.Node.Start] + ofIts + said[r.Node.End..];
+                continue;
+            }
+            string? all = r.Call != null ? AggregateOfAll(written, r.Call, whole.Name) : null;
+            unsaid = $"`{call}` reads rows other than its own, and a column is of '{whole.Name}', which '{subset.Name}' is rows of: say which rows it {(r.Window ? "goes along" : "goes over")}. "
+                + $"All of '{whole.Name}', {(all != null ? $"`{Regex.Replace(all, @"\s+", " ").Trim()}`" : $"the table named in it, `{whole.Name}.COLUMN`")}; those of '{subset.Name}' alone, in `show`: `{subset.Name} show NAME = {call}`";
+            return null;
+        }
+        return said == formula ? null : said;
+    }
 
     // The book as it reads for a question whose aggregates put their rows in order by a formula the book sorts nothing by
     // (`cumsum(t.金額 sort len(名前))`, `largest(t, 金額 * 2)`): the version after this one, the same text, with those
@@ -1261,6 +1302,7 @@ public sealed partial class Workbook
             {
                 sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows; of them together:");
                 Together(sb, t, once.Value.Made, once.Value.Values);
+                foreach (var note in EmptyAmongAsked(t, text)) sb.AppendLine($"  (SR323: {note})");
                 return sb.ToString().TrimEnd();
             }
             // (Of `top N`, how many the question kept before it: "8 of 16,058 rows" said nothing of the 58 the condition
@@ -1291,13 +1333,16 @@ public sealed partial class Workbook
                     + (same.Any(g => g.Count() > 1) ? $"; `has` takes no heed of capitals, and {string.Join(", ", same.Where(g => g.Count() > 1).Select(g => string.Join(" and ", g.Select(Lexer.Literal))))} are one word" : "") + ")");
             }
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
-            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null));
+            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only,
+                // (Not beside a place the question shows itself, `show 開始, 件数, 開始.at`: the same place twice. r125.)
+                places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null && only?.Any(c => c.Name == "at" || c.Name.EndsWith(".at", StringComparison.Ordinal)) != true));
             // (More rows than are shown: what to ask next, said. Fifty wide rows of 279 came back in the order of time, nine
             // in ten of them of no use, and the next question was the same one narrowed by guessing. Soro-Lab F0015.)
             if (rows.Count > maxRows)
                 sb.AppendLine($"  (the first {maxRows} of {rows.Count:#,0}, in the table's order. To see what they are before reading them: `{t.Name} show count() by COLUMN where …` counts them by a column, `… by shape(COLUMN)` by what a text says; `… sort COLUMN desc top 20` takes the largest)");
             Mistakes(sb, t, rows.Take(maxRows), only);
             if (shadowed != null) sb.AppendLine($"  ({shadowed})");
+            foreach (var note in EmptyAmongAsked(t, text)) sb.AppendLine($"  (SR323: {note})");
             return sb.ToString().TrimEnd();
         }
         if (said != null) return No(said);
@@ -1320,7 +1365,27 @@ public sealed partial class Workbook
                     catch (SyntaxException wrong) { unread ??= (one, wrong.Message); }
                 if (unread is var (part, why)) return No(read > 0 ? $"cannot read '{part}': {why}" : $"cannot read '{text}': {ex.Message}");
                 // (One of them asked of a scenario, `g, g in 外れ値も入れた場合`: that one there, as it is asked alone.)
-                return string.Join("\n\n", each.Select(one => InScenario(one) != null ? Query(one, maxRows, places) : Asked(one, maxRows, places)));
+                // (One of them that goes unanswered is said so under itself, and the others are answers: the whole was
+                // marked not answered, ten answers of eleven read as an error for one name. All of them: not answered.
+                // Soro-Lab r125, DESIGN.md §11.428.)
+                var asker = NotAnswered.Value;
+                var answers = new List<string>();
+                int unanswered = 0;
+                foreach (var one in each)
+                {
+                    var its = new System.Runtime.CompilerServices.StrongBox<bool>();
+                    NotAnswered.Value = its;
+                    try { answers.Add(InScenario(one) != null ? Query(one, maxRows, places) : Asked(one, maxRows, places)); }
+                    finally { NotAnswered.Value = asker; }
+                    if (its.Value)
+                    {
+                        unanswered++;
+                        // (Why, alone, says nothing of which: under what was asked.)
+                        if (!answers[^1].StartsWith(one, StringComparison.Ordinal)) answers[^1] = $"{one}\n  not answered: {answers[^1]}";
+                    }
+                }
+                if (unanswered == each.Count) No("");
+                return (unanswered > 0 && unanswered < each.Count ? $"({unanswered} of the {each.Count} asked {(unanswered == 1 ? "is" : "are")} not answered, as said under {(unanswered == 1 ? "it" : "each")}; the rest are.)\n\n" : "") + string.Join("\n\n", answers);
             }
             return No($"cannot read '{text}': {ex.Message}");
         }
@@ -1342,7 +1407,7 @@ public sealed partial class Workbook
         else if (result is BoolValue { B: true } && AsManyRowsApart(formula) is { } many) answer.Append($"\n  ({many})");
         // (Rows of the very time of the row `after` or `before` names, which it leaves out: §11.300.)
         if (result is not ErrorValue)
-            foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(OneOfSeveral(formula)).Concat(SilencesAsEver(formula))) answer.Append($"\n  ({note})");
+            foreach (var note in SameMoments(formula).Concat(RowsOfAnotherFile(formula)).Concat(OneOfSeveral(formula)).Concat(SilencesAsEver(formula)).Concat(EmptyAmong(formula, null).Select(n => "SR323: " + n))) answer.Append($"\n  ({note})");
         // (A name that is not there, a formula that cannot be read as the book reads it: not answered. An error of the
         // data, `#SR301` of a division by zero, is the answer.)
         if (result is ErrorValue { Code: var code } && (code.StartsWith("SR1", StringComparison.Ordinal) || code.StartsWith("SR2", StringComparison.Ordinal))) No("");
@@ -2274,6 +2339,12 @@ public sealed partial class Workbook
                     else if (!code && SectionNumbered().Match(line) is { Success: true } numbered) sections.Add(numbered.Groups["n"].Value);
             }
             bool NamesASection(string upTo) => EndsInNumber().Match(upTo) is { Success: true } m && sections.Contains(m.Groups["n"].Value);
+            // (How many numbered sections the page has, `1.` to `4.`, said before the first of them, "下の 4 種類": of the
+            // page as it is written, as how many items a list under the line has. It was a number typed, and nothing of
+            // the data says it. Soro-Lab r125, DESIGN.md §11.428.)
+            int toCome = 0;
+            while (sections.Contains((toCome + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))) toCome++;
+            if (toCome < 2) toCome = -1;
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             bool bracedSo = false;
             // The numbers and the days the formulas of a sentence are written with (`within 30s`, `>= 3`): the same number
@@ -2320,6 +2391,7 @@ public sealed partial class Workbook
                 {
                     if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
                     if (block) continue;
+                    if (toCome > 0 && SectionNumbered().IsMatch(lines[i])) toCome = -1;
                     // (What is quoted, put as a sign that is no letter: `{{ n }} 回` is not a number before 回, nor part of one.)
                     // (Each as long as it was: where a number stands says which sentence it is of.)
                     int row = i;
@@ -2334,7 +2406,7 @@ public sealed partial class Workbook
                     // (Without the number of its own section, the tags of HTML, and the days, said above.)
                     string words = Regex.Replace(SectionNumbered().Replace(plain, m => new string(' ', m.Length)), @"<[^<>]*>", m => new string(' ', m.Length));
                     int under = ItemsUnder(lines, i);
-                    string[] numbers = [.. NumbersTyped(words, sections).Where(n => n.N != under && !AskedAt(row, n.At).Numbers.Contains(n.N) && !NamesARow(words, n.At)).Select(n => n.Written)];
+                    string[] numbers = [.. NumbersTyped(words, sections).Where(n => n.N != under && n.N != toCome && !AskedAt(row, n.At).Numbers.Contains(n.N) && !NamesARow(words, n.At)).Select(n => n.Written)];
                     if (numbers.Length + braced.Length > 0) counted.Add((text, i, [.. numbers, .. braced]));
                     // (What one sentence quotes is held together, SR300.)
                     foreach (var sentence in sentences)
@@ -2388,7 +2460,7 @@ public sealed partial class Workbook
                     + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + (paired ? "" : Within())
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
                     + "one the lines of the data write, {{ only(find(TABLE.COLUMN, \"retry in {:int} s\")) }} (of every line that says it, held to be the same), of one row {{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}";
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, how many numbered sections the page goes on to, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
         }

@@ -95,6 +95,28 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   otherwise than the name reads. An empty column said nothing.
 - `[books]` `[mcp]` `[cli]` A claim of so many rows that does not hold, `all(T, any(U around this within 3 rows same 元))`,
   says how long the farthest of the rows it missed is away as well as how many rows: the window is then written in
+- `[books]` `[mcp]` `[cli]` **An aggregate over the rows of a subset, of a column empty on every one of them, is told**
+  (SR323, warning, DESIGN §11.428, trial r125): `count(注記 where last(id before this same 元) = 所属)` reads the rows of
+  the subset 注記, as an aggregate that names no table does wherever a row of a subset is read, and none of them has
+  an `id`: it came to 0 with nothing said, a nought to believe, and in a page a ✓ of nothing. Said where it is written
+  in a book and under the answer to a question, with how many rows of the subset's table have one and the formula over
+  all of them (`last(logs.id before this same 元)`). Not of `count(SUBSET.COLUMN)`, where none is a number.
+- `[mcp]` `[cli]` **A column asked of a subset reads the subset's rows** (DESIGN §11.428): `注記 col n = count() show n`
+  was the count of every row of the subset's table, where `注記 show n = count()` is that of the subset; and it was
+  said to go "under `table 注記`", which nothing can. An aggregate in it that names no table is of the subset's rows
+  (**answers of such questions change**), the lines to keep are said as they are written under the subset's table
+  (`col n = count(注記)`), and a window that names no table is refused with the two ways to say which rows
+  (`prev(logs.内容 by 元)`; `注記 show NAME = prev(内容 by 元)`).
+- `[mcp]` `[cli]` **Of several things asked with commas between them, one that goes unanswered leaves the others
+  answers** (DESIGN §11.428): the whole was marked an error (`isError`, exit 1) for one name that was not there. A
+  line at the head says how many are not answered; all of them, and the whole is. A question that shows a place
+  (`show 開始, 開始.at`) is not given the column `at` beside it again.
+- `[books]` **How many numbered sections a page goes on to is no number typed** (SR268, DESIGN §11.428): "下の 4 種類"
+  before `## 1.` to `## 4.`, as how many items the list under a line has. After the first of them a number is told as
+  ever.
+- `[mcp]` `[cli]` An overview's column of the id a row without one is of asks for the value, `last(id before this same
+  元)`, not for the row (`last(logs where id is not empty before this same 元).id`: the same, twice as long); the book a
+  folder is started from says that the time a `filename` reads is told by the `zone` of the lines.
   time by what the data say, not by a guess. `nearest(…)`, `closest(…)`, `previous(…)` are told the row they mean,
   `last(TABLE before this)`, `first(TABLE after this)`. `only(countDistinct(T.元) by 種類)` is told the question of
   groups it is as it is written, `only(T show countDistinct(元) by 種類)` (DESIGN §11.423).

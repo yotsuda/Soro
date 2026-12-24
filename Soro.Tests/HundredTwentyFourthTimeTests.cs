@@ -40,7 +40,7 @@ public class HundredTwentyFourthTimeTests
         var dir = Requests();
         string said = new Workbook(Lf(Read), dir).Query("logs overview");
         Assert.Contains("Rows that name none stand among the rows of one of them (25 rows: boom failed with <n> (25))", said);
-        const string column = "col 所属 = id ?? if(発信 = \"Chk\", last(logs where id is not empty before this same 元).id, empty)";
+        const string column = "col 所属 = id ?? if(発信 = \"Chk\", last(id before this same 元), empty)";
         Assert.Contains($"`{column}`. (Of the rows Chk writes, which stand so: a row of another writer between them is of none.)", said);
         Assert.Contains("(`any(logs where … same 所属)`)", said);
         Assert.Contains("its columns say what became of each (`col 回数 = count(where …)`, `col 結果 = last(COLUMN where …)`), and a row of logs reads them of its own, `Req別[元, id].結果`", said);

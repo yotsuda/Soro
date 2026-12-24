@@ -866,6 +866,7 @@ public sealed partial class Workbook
         SayEmptyInAFile();
         SayFindsNothing();
         SayFindsNoRow();
+        SayEmptyAmong();
         SayMarkNowhere();
         SayTypedTimes();
         SayTypedInLabels();
