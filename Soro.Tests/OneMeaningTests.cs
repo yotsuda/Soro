@@ -991,29 +991,51 @@ public class OneMeaningTests
     public void What_a_formula_comes_to_does_not_turn_on_what_is_written_beside_it()
     {
         var differing = new List<string>();
-        // Where a formula is written, the word before its colon, and what is asked for its answer: a column of T (T), of
-        // the pair (組), of a pivot of T (群), of a pivot of the pair (組群), of a table of some rows of T (絞); a value
-        // (値); and a condition, as a subset of T (条) and as the `where` of a table from T (表).
-        static (string Line, string Ask) Written(string kind, string n, string f) => kind switch
+        // Where a formula is written, the word before its colon, and what tells its answer: a column of T (T), of the
+        // pair (組), of the pair of runs (回), of a pivot of T (群), of a pivot of the pair (組群), of a table of some rows
+        // of T (絞); a value (値); a question, written nowhere and asked of the book (問); and a condition, as a subset
+        // of T (条), as the `where` of a table from T (表), as a check of each row of T (検) or of the book (験), as what
+        // marks rows of T (印), as what leaves cells of T out (除), and as what begins (始) or ends (終) a row of a pair.
+        static (string Line, Func<Workbook, string> Says) Written(string kind, string n, string f)
         {
-            "T" or "組" or "群" or "組群" or "絞" => ($"  col {n} = {f}\n", $"{kind} show {n}"),
-            "条" => ($"  subset {n} where {f}\n", $"sum(T.桁 where {n})"),
-            "値" => ($"value {n} = {f}\n", n),
-            "表" => ($"\ntable {n} from T\n  where {f}\n", $"sum({n}.桁)"),
-            _ => throw new ArgumentException(kind),
-        };
+            Func<Workbook, string> Asked(string question) => wb => Lf(wb.Query(question));
+            Func<Workbook, string> Checked(string? table) => wb => wb.Checks.FirstOrDefault(c => c.Table == table && c.Decl.Formula.Text.Trim() == f) is { } c
+                ? $"{(c.Passed ? "holds" : "fails")}: of {c.Rows}, {c.Failed} fail ({string.Join(",", c.FailedRows)}), {c.NotEvaluated} untold" : "error SR: no such check";
+            return kind switch
+            {
+                "T" or "組" or "回" or "群" or "組群" or "絞" => ($"  col {n} = {f}\n", Asked($"{kind} show {n}")),
+                "値" => ($"value {n} = {f}\n", Asked(n)),
+                "問" => ("", Asked(f)),
+                "条" => ($"  subset {n} where {f}\n", Asked($"sum(T.桁 where {n})")),
+                "表" => ($"\ntable {n} from T\n  where {f}\n", Asked($"sum({n}.桁)")),
+                "検" => ($"  check {f}\n", Checked("T")),
+                "験" => ($"check {f}\n", Checked(null)),
+                "印" => ($"  mark where {f}\n", Asked("T show 番 marked")),
+                "除" => ($"  exclude 重さ where {f} \"left out\"\n", Asked("T show 番 where 重さ is empty")),
+                "始" => ($"\npair {n} from T\n  start 始 = {f}\n  end 終 = 種 = \"成\"\n", Asked($"{n} show 始.番, 終.番")),
+                "終" => ($"\npair {n} from T\n  start 始 = 種 = \"失\"\n  end 終 = {f}\n", Asked($"{n} show 始.番, 終.番")),
+                _ => throw new ArgumentException(kind),
+            };
+        }
         void Beside(string place, string[] items)
         {
             var kinds = items.Select(item => item[..item.IndexOf(": ", StringComparison.Ordinal)]).ToArray();
             var formulas = items.Select(item => item[(item.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToArray();
-            string Said(Workbook wb, int i) => Lf(wb.Query(Written(kinds[i], $"c{i}", formulas[i]).Ask));
-            Workbook With(IEnumerable<int> which)
+            string Said(Workbook wb, int i) => Written(kinds[i], $"c{i}", formulas[i]).Says(wb);
+            // (The marks of a table are one set of rows, and so are the cells left out of a column: one of each in a book.)
+            List<int> OneOfEach(IEnumerable<int> which)
+            {
+                var once = new HashSet<string>();
+                return [.. which.Where(i => kinds[i] is not ("印" or "除") || once.Add(kinds[i]))];
+            }
+            Workbook With(List<int> which)
             {
                 // (In the order given, where they are written: the columns of a table are worked out in the order of its lines.)
                 string Lines(params string[] of) => string.Concat(which.Where(i => of.Contains(kinds[i])).Select(i => Written(kinds[i], $"c{i}", formulas[i]).Line));
                 string Block(string kind, string head) => Lines(kind) is { Length: > 0 } cols ? head + cols : "";
-                return new Workbook(Lf(Book).Replace("  subset 失 where", Lines("T", "条") + "  subset 失 where").Replace("  by 元\n\npair 回", "  by 元\n" + Lines("組") + "\npair 回")
-                    + "\n" + Lines("値") + Lines("表") + Block("群", "\npivot 群 from T\n  rows 元\n") + Block("絞", "\ntable 絞 from T\n  where 値 > 1\n") + Block("組群", "\npivot 組群 from 組\n  rows 元\n"), dir);
+                return new Workbook(Lf(Book).Replace("  subset 失 where", Lines("T", "条", "検", "印", "除") + "  subset 失 where").Replace("  by 元\n\npair 回", "  by 元\n" + Lines("組") + "\npair 回")
+                    .Replace("  by 元\n\npivot 元別", "  by 元\n" + Lines("回") + "\npivot 元別")
+                    + "\n" + Lines("値", "験") + Lines("表", "始", "終") + Block("群", "\npivot 群 from T\n  rows 元\n") + Block("絞", "\ntable 絞 from T\n  where 値 > 1\n") + Block("組群", "\npivot 組群 from 組\n  rows 元\n"), dir);
             }
             // (Each is a formula the book reads and can tell, alone: what is wrong of itself is not what is looked at here,
             // and a line that is not read would leave the others beside nothing.)
@@ -1021,7 +1043,9 @@ public class OneMeaningTests
             for (int i = 0; i < items.Length; i++)
             {
                 var wb = With([i]);
-                Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), $"{place}: {items[i]}: {wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error)?.Message}");
+                // (A check that does not hold is an answer, not a line that is wrong.)
+                var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && !(kinds[i] is "検" or "験" && d.Message.StartsWith("check ", StringComparison.Ordinal)));
+                Assert.True(wrong == null, $"{place}: {items[i]}: {wrong?.Message}");
                 alone[i] = Said(wb, i);
                 Assert.False(alone[i].Contains("error SR", StringComparison.Ordinal) || alone[i].Contains("has no column", StringComparison.Ordinal), $"{place}: {items[i]}: {alone[i]}");
             }
@@ -1034,14 +1058,20 @@ public class OneMeaningTests
             // anew is the first worked out.)
             foreach (var order in new[] { Enumerable.Range(0, items.Length), Enumerable.Range(0, items.Length).Reverse() })
             {
-                var all = With(order);
-                foreach (int i in order) Same(all, i, "");
+                var written = OneOfEach(order);
+                var all = With(written);
+                foreach (int i in written) Same(all, i, "");
             }
             // (And two by two, where one of many may be hidden by a third worked out before both: the one written first
-            // is worked out first, and the other is the one looked at.)
+            // is worked out first, a question by being asked, and the other is the one looked at.)
             for (int i = 0; i < items.Length; i++)
                 for (int j = 0; j < items.Length; j++)
-                    if (i != j) Same(With([j, i]), i, $" after {items[j]}");
+                {
+                    if (i == j || OneOfEach([j, i]) is not { Count: 2 } both) continue;
+                    var two = With(both);
+                    if (kinds[j] == "問") Said(two, j);
+                    Same(two, i, $" after {items[j]}");
+                }
         }
         Beside("a column of T", [.. ColumnsBeside.Select(f => "T: " + f)]);
         Beside("a column of a pivot", [.. GroupsBeside.Select(f => "群: " + f)]);
@@ -1050,6 +1080,9 @@ public class OneMeaningTests
         Beside("a column of a table of some rows", [.. KeptBesideThem.Select(f => "絞: " + f)]);
         // (One condition in every place that takes one, and counted, and asked of every row.)
         Beside("one condition", [.. ConditionsBeside.SelectMany(c => new[] { $"条: {c}", $"表: {c}", $"値: count(T where {c})", $"値: all(T, {c})", $"値: sum(T.桁 where {c})", $"群: count(where {c})", $"群: all(桁, {c})", $"群: sum(桁 where {c})" })]);
+        Beside("one condition, further", [.. FurtherBeside.SelectMany(c => (string[])[$"条: {c}", $"検: {c}", $"験: all(T, {c})", $"験: count(T where {c}) > 2", $"印: {c}", .. (c.StartsWith("changed", StringComparison.Ordinal) ? Array.Empty<string>() : [$"除: {c}"]), $"始: {c}", $"終: {c}", $"値: count(T where {c})", $"値: all(T, {c})"])]);
+        Beside("a column of the runs", [.. RunsBeside.Select(f => "回: " + f)]);
+        Beside("a question", [.. QuestionsBeside.Select(f => "問: " + f), "値: count(T where 旗)", "値: all(T, 旗)", "T: changed(旗)", "T: prev(値 where 旗)", "群: all(桁, 旗)", "群: sum(桁 where 旗)", "条: 旗"]);
         if (Environment.GetEnvironmentVariable("SORO_MEANING_OUT") is { Length: > 0 } to) File.WriteAllLines(Path.Combine(to, "beside.txt"), differing);
         Assert.True(differing.Count == 0, $"{differing.Count} differ:\n" + string.Join("\n", differing.Take(12)));
     }
@@ -1064,6 +1097,18 @@ public class OneMeaningTests
     static readonly string[] KeptBesideThem = [
         "prev(空 where 旗)", "changed(旗)", "changed(空 where 旗)", "prev(値 where 旗)", "changed(値 where 旗)", "cumsum(1 where 旗)", "count(where 旗)", "count(絞 where 旗)", "all(絞, 旗)", "sum(絞.桁 where 旗)", "all(絞.桁, 旗)",
         "count(T where 旗)", "all(T, 旗)", "count(絞 where 値 > 1)", "all(絞, 値 > 1)", "all(T, 値 > 1)", "count(T where 値 > 1)", "count(絞 where 値 > this.値 and 旗)", "all(絞 where 値 > this.値, 旗)",
+    ];
+
+    static readonly string[] FurtherBeside = ["旗", "種 = \"失\"", "changed(空)", "changed(旗)"];
+
+    static readonly string[] RunsBeside = [
+        "count()", "count(where 旗)", "all(where true, 旗)", "sum(桁 where 旗)", "all(桁, 旗)", "max(値 where 旗)", "count(T where 旗)", "all(T, 旗)", "count(T where 旗 during this)", "all(T during this, 旗)", "count(where not 旗)", "any(where 旗)",
+    ];
+
+    static readonly string[] QuestionsBeside = [
+        "T show n = count(where 旗) by 元", "T show n = all(where true, 旗) by 元", "T show s = sum(桁 where 旗) by 元", "T show a = all(桁, 旗) by 元", "count(T where 旗)", "all(T, 旗)", "sum(T.桁 where 旗)", "T show 番 where 旗", "T show 番 where not 旗",
+        "T show 番 where changed(旗)", "T show p = prev(値 where 旗)", "T show c = changed(旗)", "T show c = changed(空 where 旗)", "T show p = prev(空 where 旗)", "sum(T by 元, count(where 旗))", "sum(T by 元, sum(桁 where 旗))", "T show n = count(where 旗) by 元 having all(where true, 旗)",
+        "T show n = count() by 元 having count(where 旗) > 2", "T show 番, 値 where 旗 top 2", "T show 番 where 旗 marked",
     ];
 
     static readonly string[] ConditionsBeside = ["旗", "種 = \"失\"", "値 > 1", "changed(空)", "空 is not empty", "値 > 境", "changed(旗)"];
