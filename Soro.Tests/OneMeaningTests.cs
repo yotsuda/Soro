@@ -155,8 +155,111 @@ public class OneMeaningTests
     // (a column of true and false, `if`) it is neither, and is said (SR301).
     static readonly HashSet<string> Untold = ["次値 > 3", "後.値 > 3", "後.時刻 - 時刻 > 1h", "prev(値) > 2", "prev(T.値) > 2", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3"];
 
+    // (Looking over: what each place says of each thing, written to the file SORO_MEANING_OUT names.)
+    static void Tell(string name, IReadOnlyList<string> of, Func<string, (string Place, Func<string> Says)[]> places)
+    {
+        if (Environment.GetEnvironmentVariable("SORO_MEANING_OUT") is not { Length: > 0 } to) return;
+        var told = new string[of.Count];
+        Parallel.For(0, of.Count, i =>
+        {
+            var said = places(of[i]).Select(p => (p.Place, Says: p.Says())).ToList();
+            told[i] = (said.Select(s => Wrong(s.Says) ? "refused" : s.Says).Distinct().Count() == 1 ? "  " : "!!") + " " + of[i] + "\n"
+                + string.Join("\n", said.GroupBy(s => s.Says).Select(g => $"       [{string.Join(", ", g.Select(s => s.Place))}] {g.Key}"));
+        });
+        File.WriteAllText(Path.Combine(to, name + ".txt"), string.Join("\n", told) + "\n", new UTF8Encoding(false));
+    }
+
+    static readonly string[] Takers = ["after {0}", "before {0}", "at {0}", "during {0}", "around {0} within 3d", "around {0} within 1 rows", "after {0} within 2d", "during {0} to next", "during 札 to {0}", "during {0} to 札"];
+
+    static readonly string[] Taken = [
+        "札", "first(T where 種 = \"再\")", "first(失)", "後", "first(組)", "last(組)", "first(組).始", "first(組).終", "first(回)", "first(回).初", "first(回).末", "元別[\"A\"]", "元別[\"B\"].終行", "元別[\"A\"].最後",
+        "\"t.csv:4\"", "2026-01-02", "2026-01-02T00:00", "札.時刻", "max(T.時刻 where 種 = \"成\")", "失", "組", "回", "元別", "(T where 種 = \"再\")", "T", "this", "境", "nonesuch", "this.後", "this.時刻", "時刻", "元別[\"A\"].元", "組[1]",
+    ];
+
+    // (What is a time, and no row: nothing is counted from it by rows, and it has no next.)
+    static readonly HashSet<string> Moments = ["first(組).始", "first(組).終", "first(回).初", "first(回).末", "元別[\"A\"].最後", "2026-01-02", "2026-01-02T00:00", "札.時刻", "max(T.時刻 where 種 = \"成\")"];
+
+    // What no place takes: `taker` of `taken`.
+    static bool NotTaken(string taker, string taken) => taken switch
+    {
+        // (A column of the rows asked of, by its name alone or of a row that does not ask; a number; no name; a row of a
+        // table without times; a row counted to in a table without a key.)
+        "後" or "境" or "nonesuch" or "this.後" or "this.時刻" or "時刻" or "元別[\"A\"].元" or "組[1]" => true,
+        // (The rows of a pivot stand for times from one to another: no moments.)
+        "元別" => true,
+        // (Rows, not one row: the moments of `around`.)
+        "失" or "組" or "回" or "(T where 種 = \"再\")" or "T" => !taker.StartsWith("around"),
+        // (A row of a pivot is the time from the first of its rows to the last: no one moment, no row to count from, and
+        // `to next` is of a row with a next.)
+        "元別[\"A\"]" => taker is "at {0}" or "around {0} within 3d" or "around {0} within 1 rows" or "during {0} to next",
+        // (The row that asks: none, but of a pivot's column, whose row asks. At it and about it is no row but itself.)
+        "this" => taker is "at {0}" or "around {0} within 3d" or "around {0} within 1 rows" or "during {0} to next",
+        // (The last of the pair has not ended.)
+        "last(組)" => taker.StartsWith("after"),
+        _ when Moments.Contains(taken) => taker is "during {0}" or "during {0} to next" or "around {0} within 1 rows",
+        // (`during ROW` is of a row that began and ended: of a pair, of a pivot.)
+        _ => taker == "during {0}" && taken is not ("first(組)" or "first(回)"),
+    };
+
+    // What `after`, `before`, `at`, `during` and `around` take, a row of each kind of table, a time, a place, wherever the
+    // condition stands. DESIGN.md §11.445. (SORO_MEANING_OUT: a folder to write what every place says into.)
     [Fact]
-    public void A_condition_keeps_the_same_rows_wherever_it_stands() => Same(Conditions, c =>
+    public void A_time_is_said_by_the_same_rows_and_times_wherever_it_stands()
+    {
+        var all = Taken.SelectMany(r => Takers.Select(t => (Said: string.Format(t, r), Taker: t, Taken: r))).DistinctBy(a => a.Said).ToList();
+        var of = all.ToDictionary(a => a.Said);
+        Tell("taken", [.. all.Select(a => a.Said)], PlacesOfT);
+        Same([.. all.Select(a => a.Said)], PlacesOfT,
+            c => of[c].Taken switch
+            {
+                // (A subset's rows are those of the whole table, of a group's rows it is said otherwise: SR216.)
+                "first(失)" => ["pivotcol", "groupcol"],
+                // (No row asks, but where the formula is a pivot's column: its row, the time its rows are of.)
+                "this" => [.. PlacesOfT(c).Select(p => p.Place).Where(p => p is not ("pivotcol" or "groupcol"))],
+                _ => [],
+            },
+            [.. all.Where(a => NotTaken(a.Taker, a.Taken)).Select(a => a.Said)]);
+    }
+
+    // A row of a pivot is no one moment, whichever of its columns of times stands first.
+    [Fact]
+    public void A_row_of_a_pivot_is_no_moment_whatever_its_columns()
+    {
+        foreach (string columns in new[] { "  col 最後 = max(時刻)\n  col 最初 = min(時刻)\n", "  col 最初 = min(時刻)\n  col 最後 = max(時刻)\n", "  col n = count()\n" })
+        {
+            string pivot = $"\npivot P from T\n  rows 元\n{columns}";
+            Assert.Contains("'P[\"A\"]' is a row of the pivot 'P', which stands for the time", Of(dir, "", pivot, "sum(T.桁 where at P[\"A\"])"));
+            Assert.Contains("'P[\"A\"]' is a row of the pivot 'P', which stands for the time", Of(dir, "", pivot, "sum(T.桁 where around P[\"A\"] within 3d)"));
+            Assert.Contains("'P[\"A\"]' is a row of the pivot 'P', which stands for the time", Of(dir, "", pivot, "T show sum(桁) where around P[\"A\"] within 3d"));
+            // (A is of rows 1, 5, 6 and 7: after it, 8; during it, the seven; before it, none.)
+            Assert.Equal("128", Of(dir, "", pivot, "sum(T.桁 where after P[\"A\"])"));
+            Assert.Equal("127", Of(dir, "", pivot, "sum(T.桁 where during P[\"A\"])"));
+            Assert.Equal("0", Of(dir, "", pivot, "sum(T.桁 where before P[\"A\"])"));
+        }
+        const string Both = "\npivot P from T\n  rows 元\n  col 最後 = max(時刻)\n  col 最初 = min(時刻)\n";
+        Assert.Equal("1", Of(dir, "", Both, "sum(T.桁 where at P[\"A\"].最初)"));
+        Assert.Equal("64", Of(dir, "", Both, "sum(T.桁 where at P[\"A\"].最後)"));
+        Assert.Equal("31", Of(dir, "", Both, "sum(T.桁 where around P[\"A\"].最初 within 3d)"));
+    }
+
+    [Fact]
+    public void A_condition_keeps_the_same_rows_wherever_it_stands() => Same(Conditions, PlacesOfT,
+    c => c switch
+    {
+        _ when Untold.Contains(c) => ["col", "if"],
+        // (Of what the aggregate goes over, the same on each of its rows, where the formula it adds up says it: SR216.)
+        "値 > avg(値)" or "時刻 = max(時刻)" or "全 = only(全)" => ["if"],
+        // (Empty on a row, and nothing else said with it: a column that is empty there; `if` has to be told.)
+        "prev(旗 by 元)" => ["if"],
+        // (Of the groups, where there are some: `having`.)
+        "count() > 3" => ["if", "pivot", "groups", "groups before"],
+        // (A subset's rows are those of the whole table, of a group's rows it is said otherwise: SR216.)
+        "after last(失)" => ["pivotcol", "groupcol"],
+        _ => [],
+    },
+    ["T.a.b = 5", "this.値 > 3", "this.this = 札", "値 / 0 > 1", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "source() = \"t.csv\""]);
+
+    static (string Place, Func<string> Says)[] PlacesOfT(string c) =>
     [
         ("table", () => Of(dir, "", $"\ntable X from T\n  where {c}\n", "sum(X.桁)")),
         ("subset", () => Of(dir, $"  subset X where {c}", "", "sum(X.桁)")),
@@ -174,21 +277,7 @@ public class OneMeaningTests
         ("if", () => Of(dir, "", "", $"sum(T.桁 * if({c}, 1, 0))")),
         ("brackets", () => Of(dir, "", "", $"sum(T.桁 where ({c}))")),
         ("with and", () => Of(dir, "", "", $"sum(T.桁 where true and ({c}))")),
-    ],
-    c => c switch
-    {
-        _ when Untold.Contains(c) => ["col", "if"],
-        // (Of what the aggregate goes over, the same on each of its rows, where the formula it adds up says it: SR216.)
-        "値 > avg(値)" or "時刻 = max(時刻)" or "全 = only(全)" => ["if"],
-        // (Empty on a row, and nothing else said with it: a column that is empty there; `if` has to be told.)
-        "prev(旗 by 元)" => ["if"],
-        // (Of the groups, where there are some: `having`.)
-        "count() > 3" => ["if", "pivot", "groups", "groups before"],
-        // (A subset's rows are those of the whole table, of a group's rows it is said otherwise: SR216.)
-        "after last(失)" => ["pivotcol", "groupcol"],
-        _ => [],
-    },
-    ["T.a.b = 5", "this.値 > 3", "this.this = 札", "値 / 0 > 1", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "source() = \"t.csv\""]);
+    ];
 
     [Fact]
     public void A_time_is_a_condition_as_any_other()
@@ -343,20 +432,7 @@ public class OneMeaningTests
     ];
 
     [Fact]
-    public void A_condition_keeps_the_same_rows_of_a_pair_wherever_it_stands() => Same(PairConditions, c =>
-    [
-        // (Under a pair of its own, which names itself X.)
-        ("where", () => OfPair("組", "", $"\npair X from T\n  start 始 = 種 = \"失\"\n  end 終 = 種 = \"成\"\n  by 元\n  where {c.Replace("組", "X")}\n", "sum(X.桁)")),
-        ("subset", () => OfPair("組", $"  subset X where {c}", "", "sum(X.桁)")),
-        ("col", () => OfPair("組", $"  col X = {c}", "", "sum(組.桁 where X)")),
-        ("table", () => OfPair("組", "", $"\ntable X from 組\n  where {c}\n", "sum(X.桁)")),
-        ("agg", () => OfPair("組", "", "", $"sum(組.桁 where {c})")),
-        ("value", () => OfPair("組", "", $"\nvalue X = sum(組.桁 where {c})\n", "X")),
-        ("ask", () => OfPair("組", "", "", $"組 show sum(桁) where {c}")),
-        ("pivot", () => OfPair("組", "", $"\npivot X from 組\n  rows 全\n  col s = sum(桁)\n  where {c}\n", "sum(X.s)")),
-        ("groups", () => OfPair("組", "", "", $"sum(組 where {c} by 全, sum(桁))")),
-        ("if", () => OfPair("組", "", "", $"sum(組.桁 * if({c}, 1, 0))")),
-    ],
+    public void A_condition_keeps_the_same_rows_of_a_pair_wherever_it_stands() => Same(PairConditions, PlacesOfPair,
     c => c switch
     {
         // (Empty on a row that did not end: `where` leaves it out; a column of true and false, and `if`, are told. As Untold.)
@@ -372,6 +448,21 @@ public class OneMeaningTests
     // table the pair is made from, by its name, is a whole column on a row of the pair.)
     ["any(T where 種 = \"再\" after this)", "any(T after this same 元)", "none(T where 種 = \"成\" after this same 元)", "first(T after this).種 = \"再\"", "during 札", "this.値 > 1", "T.値 > 3"]);
 
+    static (string Place, Func<string> Says)[] PlacesOfPair(string c) =>
+    [
+        // (Under a pair of its own, which names itself X.)
+        ("where", () => OfPair("組", "", $"\npair X from T\n  start 始 = 種 = \"失\"\n  end 終 = 種 = \"成\"\n  by 元\n  where {c.Replace("組", "X")}\n", "sum(X.桁)")),
+        ("subset", () => OfPair("組", $"  subset X where {c}", "", "sum(X.桁)")),
+        ("col", () => OfPair("組", $"  col X = {c}", "", "sum(組.桁 where X)")),
+        ("table", () => OfPair("組", "", $"\ntable X from 組\n  where {c}\n", "sum(X.桁)")),
+        ("agg", () => OfPair("組", "", "", $"sum(組.桁 where {c})")),
+        ("value", () => OfPair("組", "", $"\nvalue X = sum(組.桁 where {c})\n", "X")),
+        ("ask", () => OfPair("組", "", "", $"組 show sum(桁) where {c}")),
+        ("pivot", () => OfPair("組", "", $"\npivot X from 組\n  rows 全\n  col s = sum(桁)\n  where {c}\n", "sum(X.s)")),
+        ("groups", () => OfPair("組", "", "", $"sum(組 where {c} by 全, sum(桁))")),
+        ("if", () => OfPair("組", "", "", $"sum(組.桁 * if({c}, 1, 0))")),
+    ];
+
     // The rows of 元別 (a pivot by 元: A and B of four rows each, C of none), told apart by 札数, a power of two each.
     static readonly string[] PivotConditions = [
         "n > 3", "count() > 3", "max(値) > 5", "sum(値) > 12", "any(where 種 = \"再\")", "count(where 値 > 4) > 1", "元 = \"A\"", "元.部 = \"西\"", "最後 > 2026-02-01T12:00", "終行.番 = 8",
@@ -380,7 +471,17 @@ public class OneMeaningTests
     ];
 
     [Fact]
-    public void A_condition_keeps_the_same_rows_of_a_pivot_wherever_it_stands() => Same(PivotConditions, c =>
+    public void A_condition_keeps_the_same_rows_of_a_pivot_wherever_it_stands() => Same(PivotConditions, PlacesOfPivot,
+    c => c switch
+    {
+        // (Empty on the row of no rows, C: `where` leaves it out; a column of true and false, and `if`, are told. As Untold.)
+        "max(値) > 5" or "最後 > 2026-02-01T12:00" or "last(値 sort 時刻) > 3" => ["col", "if"],
+        _ => [],
+    },
+    // (A column of the rows behind a row is of several rows; another pivot's column, and the source's by its name, whole columns.)
+    ["値 > 3", "種 = \"失\"", "this.n > 3", "during 札", "元別.n > 3", "T.値 > 3"]);
+
+    static (string Place, Func<string> Says)[] PlacesOfPivot(string c) =>
     [
         ("col", () => Of(dir, "", $"\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札数 = 2 ^ cumsum(1)\n  col X = {c}\n", "sum(P.札数 where X)")),
         ("subset", () => Of(dir, "", $"\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札数 = 2 ^ cumsum(1)\n  subset X where {c}\n", "sum(X.札数)")),
@@ -390,15 +491,7 @@ public class OneMeaningTests
         ("ask", () => Of(dir, "", Tagged, $"P show sum(札数) where {c}")),
         ("groups", () => Of(dir, "", Tagged, $"sum(P where {c} by 元, sum(札数))")),
         ("if", () => Of(dir, "", Tagged, $"sum(P.札数 * if({c}, 1, 0))")),
-    ],
-    c => c switch
-    {
-        // (Empty on the row of no rows, C: `where` leaves it out; a column of true and false, and `if`, are told. As Untold.)
-        "max(値) > 5" or "最後 > 2026-02-01T12:00" or "last(値 sort 時刻) > 3" => ["col", "if"],
-        _ => [],
-    },
-    // (A column of the rows behind a row is of several rows; another pivot's column, and the source's by its name, whole columns.)
-    ["値 > 3", "種 = \"失\"", "this.n > 3", "during 札", "元別.n > 3", "T.値 > 3"]);
+    ];
 
     const string Tagged = "\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札数 = 2 ^ cumsum(1)\n";
 
@@ -410,7 +503,12 @@ public class OneMeaningTests
     ];
 
     [Fact]
-    public void A_condition_keeps_the_same_runs_of_a_pair_wherever_it_stands() => Same(RunConditions, c =>
+    public void A_condition_keeps_the_same_runs_of_a_pair_wherever_it_stands() => Same(RunConditions, PlacesOfRuns,
+    c => [],
+    // (A run has no column of one of its rows: the first is `初.値`. A window is put in order by a formula of each row.)
+    ["during 札", "rank(sort sum(値)) = 1", "値 > 1", "種 = \"失\"", "this.元 = \"A\""]);
+
+    static (string Place, Func<string> Says)[] PlacesOfRuns(string c) =>
     [
         ("where", () => OfPair("回", "", $"\npair X from T\n  run 初 to 末 gap 1h\n  by 元\n  col 桁計 = sum(桁)\n  where {c}\n", "sum(X.桁計)")),
         ("subset", () => OfPair("回", $"  col 桁計 = sum(桁)\n  subset X where {c}", "", "sum(X.桁計)")),
@@ -421,10 +519,133 @@ public class OneMeaningTests
         ("ask", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"回 show sum(桁計) where {c}")),
         ("groups", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"sum(回 where {c} by 元, sum(桁計))")),
         ("if", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"sum(回.桁計 * if({c}, 1, 0))")),
+    ];
+
+    // Each thing said alike by every place: one answer of them all, or none of any. (Which of the two is not said here:
+    // a place that refuses alone, or answers otherwise, is what is looked for.)
+    static void Alike(string name, IReadOnlyList<string> of, Func<string, (string Place, Func<string> Says)[]> places, Func<string, string[]>? apart = null)
+    {
+        Tell(name, of, places);
+        var unlike = new string?[of.Count];
+        Parallel.For(0, of.Count, i =>
+        {
+            var told = apart?.Invoke(of[i]) ?? [];
+            var said = places(of[i]).Select(p => (p.Place, Says: p.Says())).ToList();
+            // (`apart`: the places that do not read it, each for a reason said where they are listed, and say so.)
+            if (said.Where(s => !told.Contains(s.Place)).Select(s => Wrong(s.Says) ? "refused" : s.Says).Distinct().Count() == 1
+                && said.Where(s => told.Contains(s.Place)).All(s => Wrong(s.Says)) && (told.Length == 0 || said.Any(s => !Wrong(s.Says)))) return;
+            unlike[i] = of[i] + "\n" + string.Join("\n", said.GroupBy(s => s.Says).Select(g => $"    [{string.Join(", ", g.Select(s => s.Place))}] {g.Key}"));
+        });
+        var all = unlike.Where(u => u != null).ToList();
+        Assert.True(all.Count == 0, string.Join("\n", all));
+    }
+
+    // The rows of a pair, of its runs and of a pivot asked of each time (`after`, `before`, `at`, `during`, `around` of a
+    // row of each kind of table, a time, a place): the same rows wherever the condition stands. A place is the line
+    // written there, whichever table is asked: of the rows of a pair it was the row of the pair begun on that line where
+    // each row was asked, and the line where the condition was read on the file's rows. DESIGN.md §11.445.
+    [Fact]
+    public void A_time_keeps_the_same_rows_of_a_pair_and_of_a_pivot_wherever_it_stands()
+    {
+        string[] all = [.. Taken.SelectMany(r => Takers.Select(t => string.Format(t, r))).Distinct()];
+        Alike("taken of a pair", all, PlacesOfPair);
+        Alike("taken of runs", all, PlacesOfRuns);
+        Alike("taken of a pivot", all, PlacesOfPivot);
+        // (The pair's rows begin on lines 2, 3, 4 and 8 of t.csv, the two of B in one second: before line 4, the first two;
+        // after it, the last; from it to the next line, the one begun on it.)
+        Assert.Equal("3", OfPair("組", "", "", "sum(組.桁 * if(before \"t.csv:4\", 1, 0))"));
+        Assert.Equal("3", OfPair("組", "", "", "sum(組.桁 where before \"t.csv:4\")"));
+        Assert.Equal("64", OfPair("組", "", "", "sum(組.桁 * if(after \"t.csv:4\", 1, 0))"));
+        Assert.Equal("4", OfPair("組", "  col X = during \"t.csv:4\" to next", "", "sum(組.桁 where X)"));
+        // (A line no row of the pair begins on is a line as any: it was the row of the pair where there was one.)
+        Assert.Equal("7", OfPair("組", "", "", "sum(組.桁 * if(before \"t.csv:5\", 1, 0))"));
+        Assert.Equal("7", OfPair("組", "", "", "sum(組.桁 where before \"t.csv:5\")"));
+        // (The row of the pair, by itself: after it ended, on line 5.)
+        Assert.Equal("64", OfPair("組", "", "", "sum(組.桁 * if(after first(組 where 桁 = 4), 1, 0))"));
+        // (Its own name in the moments its `where` ends with is the pair, every row of it.)
+        Assert.Equal("7", OfPair("組", "", "\npair X from T\n  start 始 = 種 = \"失\"\n  end 終 = 種 = \"成\"\n  by 元\n  where around first(X) within 3d\n", "sum(X.桁)"));
+        Assert.Equal("71", OfPair("組", "", "\npair X from T\n  start 始 = 種 = \"失\"\n  end 終 = 種 = \"成\"\n  by 元\n  where around X within 1 rows\n", "sum(X.桁)"));
+    }
+
+    // ---- the order of rows that are times, and of groups ----
+
+    static readonly string[] PairOrders = [
+        "始", "始 desc", "終", "終 desc", "終 - 始", "終 - 始 desc", "値", "値 desc", "元", "元 desc, 始 desc", "元.部", "始.date", "終.値", "桁 desc", "番 * -1", "種, 値", "倍", "空",
+        "count(T during this)", "count(T during this) desc", "prev(始)", "rank(sort 値)", "count(組 same 元)", "avg(値 same 元)", "終 is empty", "T.値", "組.値", "nonesuch", "at", "this.値", "始.値 desc",
+    ];
+
+    const string PairLines = "\npair X from T\n  start 始 = 種 = \"失\"\n  end 終 = 種 = \"成\"\n  by 元\n";
+
+    [Fact]
+    public void An_order_puts_the_rows_of_a_pair_the_same_way_wherever_it_stands() => Alike("orders of a pair", PairOrders, o =>
+    [
+        ("pair", () => OfPair("組", "", $"{PairLines}  sort {o.Replace("組", "X")}\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("table", () => OfPair("組", "", $"\ntable X from 組\n  sort {o}\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("table of table", () => OfPair("組", "", $"\ntable P from 組\n  sort {o}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("table of pair", () => OfPair("組", "", $"{PairLines.Replace("pair X", "pair P")}  sort {o.Replace("組", "P")}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("window", () => OfPair("組", $"  col i = cumsum(1 sort {o})", "", "sum(組.番 * 10 ^ 組.i)")),
     ],
-    c => [],
-    // (A run has no column of one of its rows: the first is `初.値`. A window is put in order by a formula of each row.)
-    ["during 札", "rank(sort sum(値)) = 1", "値 > 1", "種 = \"失\"", "this.元 = \"A\""]);
+    o => o switch
+    {
+        // (The pair by its own name, over the rows `sort` puts in order: SR234, as of any table.)
+        "count(組 same 元)" => ["pair", "table of pair", "window"],
+        // (Within a window: by one column or formula, of each row, no aggregate; and the table the pair is made from by its
+        // name is a whole column there, where a `sort` line reads the row's own. Left so: DESIGN.md §11.445.)
+        _ when o.Contains(", ") || o.StartsWith("count(T during this)") || o == "T.値" => ["window"],
+        _ => [],
+    });
+
+    static readonly string[] RunOrders = [
+        "初", "初 desc", "末", "末 desc", "末 - 初", "末 - 初 desc", "count()", "count() desc", "sum(値)", "sum(値) desc", "max(値) desc, 初", "元", "元 desc, 初 desc", "元.部", "初.値", "末.値 desc", "初.date",
+        "桁計", "桁計 desc", "count(T during this)", "prev(初)", "rank(sort 桁計)", "count(回 same 元)", "値", "種", "nonesuch", "at", "countDistinct(種) desc, 初",
+    ];
+
+    const string RunLines = "\npair X from T\n  run 初 to 末 gap 1h\n  by 元\n  col 桁計 = sum(桁)\n";
+
+    [Fact]
+    public void An_order_puts_the_runs_of_a_pair_the_same_way_wherever_it_stands() => Alike("orders of runs", RunOrders, o =>
+    [
+        ("pair", () => OfPair("回", "", $"{RunLines}  sort {o.Replace("回", "X")}\n  col i = cumsum(1)\n", "sum(X.桁計 * 1000 ^ X.i)")),
+        ("table", () => OfPair("回", "  col 桁計 = sum(桁)", $"\ntable X from 回\n  sort {o}\n  col i = cumsum(1)\n", "sum(X.桁計 * 1000 ^ X.i)")),
+        ("table of table", () => OfPair("回", "  col 桁計 = sum(桁)", $"\ntable P from 回\n  sort {o}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.桁計 * 1000 ^ X.i)")),
+        ("table of pair", () => OfPair("回", "", $"{RunLines.Replace("pair X", "pair P")}  sort {o.Replace("回", "P")}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.桁計 * 1000 ^ X.i)")),
+        ("window", () => OfPair("回", $"  col 桁計 = sum(桁)\n  col i = cumsum(1 sort {o})", "", "sum(回.桁計 * 1000 ^ 回.i)")),
+    ],
+    o => o switch
+    {
+        "count(回 same 元)" => ["pair", "table of pair", "window"],
+        // (What a run adds up of its rows: the pair's own `sort` reads it, a table made from the pair and a window do
+        // not. Left so: DESIGN.md §11.445.)
+        _ when System.Text.RegularExpressions.Regex.IsMatch(o, @"^(count|sum|max|countDistinct)\((値|種)?\)") => ["table", "table of table", "window"],
+        _ when o.Contains(", ") || o.StartsWith("count(T during this)") => ["window"],
+        _ => [],
+    });
+
+    static readonly string[] PivotOrders = [
+        "n", "n desc", "最後", "最後 desc", "元", "元 desc", "元.部", "元.部, n desc", "count()", "count() desc", "max(値)", "max(値) desc", "sum(値) desc", "終行.番", "終行.時刻 desc", "n * -1",
+        "count(T same 元)", "prev(n)", "rank(sort n)", "avg(P.n)", "値", "種", "nonesuch", "at", "countDistinct(種) desc, 元", "last(値 sort 時刻)", "n is empty", "札 desc",
+    ];
+
+    [Fact]
+    public void An_order_puts_the_rows_of_a_pivot_the_same_way_wherever_it_stands() => Alike("orders of a pivot", PivotOrders, o =>
+    [
+        ("pivot", () => Of(dir, "", $"{Named}  sort {o}\n  col i = cumsum(1)\n", "sum(P.札 * 10 ^ P.i)")),
+        ("table", () => Of(dir, "", $"{Named}\ntable X from P\n  sort {o}\n  col i = cumsum(1)\n", "sum(X.札 * 10 ^ X.i)")),
+        ("table of table", () => Of(dir, "", $"{Named}\ntable Q from P\n  sort {o}\n\ntable X from Q\n  col i = cumsum(1)\n", "sum(X.札 * 10 ^ X.i)")),
+        ("table of pivot", () => Of(dir, "", $"{Named}  sort {o}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.札 * 10 ^ X.i)")),
+        ("window", () => Of(dir, "", $"{Named}  col i = cumsum(1 sort {o})\n", "sum(P.札 * 10 ^ P.i)")),
+    ],
+    o => o switch
+    {
+        // (What a group adds up of its rows, and what goes along the groups by an order of its own: the pivot's own `sort`
+        // reads it, a table made from the pivot and a window do not. Left so: DESIGN.md §11.445.)
+        _ when System.Text.RegularExpressions.Regex.IsMatch(o, @"^(count|sum|max|countDistinct)\((値|種)?\)|^rank\(|^last\(") => ["table", "table of table", "window"],
+        _ when o.Contains(", ") || o is "count(T same 元)" or "avg(P.n)" => ["window"],
+        _ => [],
+    });
+
+    // (The rows of the pivot told apart by 札, of what each is and not of where it stands: A 1, B 2, C 4.)
+    const string Named = "\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札 = if(元 = \"A\", 1, 元 = \"B\", 2, 4)\n";
 
     // A `where` that reads nothing of a row, only adds all of them up, keeps all or none: it is of the groups (`having`).
     [Fact]

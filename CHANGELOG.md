@@ -88,6 +88,23 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   - began)`); what adds up the rows of a group (`count() > 3`, `max(amount) > 5`) on the rows of a pivot or a run, in
   a pivot's `where`, in the `where` of the groups of an aggregate and within an `if` that is added up; and the name of
   a pair in its own `where`, which is every row of it (`where count(visits same shop) > 1`).
+- `[books]` **What `after`, `before`, `at`, `during` and `around` take means the same wherever it is written, and whatever
+  rows are asked** (DESIGN §11.445: ten ways to say a time, of a row of each kind of table, a time and a place, in
+  every place that takes a condition, over the rows of a table, a pair, its runs and a pivot). **Answers that change,
+  where nothing was said**: a place, `"Agent.log:120"`, is the line written there, whichever table is asked. Asked of
+  the rows of a pair in a column, a subset, an `if` or a question's `where`, it was the row of the pair begun on that
+  line where there was one (`after` it: after that one ended), and the line where there was none; in a table's `where`
+  and an aggregate's it was the line already. A row of a pair is said by itself (`first(jobs where …)`, a mark).
+  **Refused now**: a row of a pivot as one moment, `at byDay[d]`, `around byDay[d] within 1h`: it was the row's cell in
+  whichever column of times the pivot happened to list first (`col latest = max(time)` above or below `col earliest =
+  min(time)`: two answers). It stands for the time from the first of its rows to the last, as `after`, `before` and
+  `during` it read it; one moment of it is a column, `byDay[d].latest`. And `sort amount` under a pair of runs, by a
+  column of one row: it went by each run's first row (that is `sort began.amount`). **Read now, as it was elsewhere**:
+  `during "Agent.log:120" to next` (a place, as the other words of time take it), and the pair's own name in the
+  moments its `where` ends with (`where … around first(visits) within 3d`; `around visits within 1 rows` kept no row,
+  with nothing said). Said better: `after (logs where level = "Error")` was "unknown function 'rowsKept'", and a
+  column of the rows asked of written alone after a word of time (`count(logs where after began)`) "unknown name",
+  with the book's values listed.
 - `[editor]` **A count of rows `around` the times of a column follows the column** (DESIGN §11.442; random edits, number
   1686): `count(logs around falls.when within 30min)` kept its number in an open book after the formula of `when` came
   to fail, and a pair of `end … = next` none of whose rows had begun one went on with no end and no word after the

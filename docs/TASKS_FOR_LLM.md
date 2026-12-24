@@ -550,7 +550,7 @@ pair jobs from sessions
   `first(jobs where writer = this.writer at this.time)`; the run a silence began in, `first(active at outage.since)`; none
   was running: empty, and `none(jobs at this.time)`. Where two can be going on at once (a pair
   `by` a job's id), `first` is the one of them begun earliest and `last` the one begun latest: say
-  which you mean, by `where` (its own writer, as above) or by which of the two. A time, a row (by its time), or its place, `active at "Agent.log:120"`. Not a column
+  which you mean, by `where` (its own writer, as above) or by which of the two. A time, a row (by its time), or its place, `active at "Agent.log:120"` (a place is the line written there, whatever table is asked; a row of a pivot is no one moment: a column of it, `byDay[d].latest`). Not a column
   of the row held against the time (`began <= T and ended >= T` leaves out one that did not end), and not
   the row's number.
 - **The rows counted are placed by their time**: a row of a pair by when it began (its `began`). So

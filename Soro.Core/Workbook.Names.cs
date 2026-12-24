@@ -512,7 +512,8 @@ public sealed partial class Workbook
             {
                 // (The rows of a table as moments, `around 落ち`, `around 終わらない.開始`: no one value, and meant so.)
                 if (c.Name is "around" or ExprParser.RowsFrom && (a is CallExpr { Name: ExprParser.RowsKept } || ManyMoments(a, on.Table!) != null)) continue;
-                if (NameWrong(a, outer, ref untold) is { } inMoment) return inMoment;
+                if (NameWrong(a, outer, ref untold) is { } inMoment)
+                    return c.Name == ExprParser.RowsFrom || !ReferenceEquals(a, c.Args[0]) && !(c.Args[0] is CallExpr { Name: ExprParser.Moments } several && several.Args.Contains(a)) ? inMoment : (ErrorValue)OfTheRowsAsked(inMoment, a, on.Table, outer, c.Name);
             }
             return null;
         }

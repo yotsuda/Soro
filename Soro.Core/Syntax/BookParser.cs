@@ -743,6 +743,11 @@ public static partial class BookParser
                 // are not made yet. DESIGN.md §11.443.)
                 if (pair.Where is { } keeps && pair.Cols.All(c => c.Name != pair.Name) && Renamed(keeps.Text, new Dictionary<string, string> { [pair.Name] = whole }) is var asked && asked != keeps.Text)
                     pair.Where = ExprParser.Parse(asked);
+                // (And in the moments its `where` ends with, `where … around first(X) within 3d`, `around X within 1
+                // rows`: they were "read while the tables are made", "no column of times", and of rows counted, no row
+                // kept with nothing said. DESIGN.md §11.445.)
+                if (pair.Around is var (moments, saidAt) && pair.Cols.All(c => c.Name != pair.Name) && Renamed(moments.Text, new Dictionary<string, string> { [pair.Name] = whole }) is var about && about != moments.Text)
+                    pair.Around = (ExprParser.Around(about), saidAt);
                 (pair.IsPair, pair.RowsOfPair, pair.SourceTable) = (false, true, whole);
                 (pair.PairStart, pair.PairEnd, pair.PairGap, pair.PairRun, pair.PairTime, pair.PairEndsAtNext) = (null, null, null, null, null, false);
                 pair.PairBy.Clear();

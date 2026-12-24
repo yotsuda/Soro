@@ -420,7 +420,7 @@ public sealed partial class Workbook
     // The row at a place, as a time is asked of it (`around "Robot0.log:37245"`, `after "Robot0.log:37245"`): of the table
     // looked in, or, when it reads no such row, of the first table of the book that does (the place an overview of one
     // table gave, asked about in another). Null with what is wrong, as the table looked in says it.
-    RowValue? RowAtPlace(TableData t, string place, out string? wrong)
+    RowValue? RowAtPlace(TableData t, string place, out string? wrong, bool line = false)
     {
         (int row, wrong) = RowAt(t, place);
         // (A row is named by its table's name, and that name is the book's table: of the rows a table with a `where` reads
@@ -440,10 +440,24 @@ public sealed partial class Workbook
         if (_making is { } making) making.Loose = true;
         foreach (var other in _tables.Values)
         {
-            if (ReferenceEquals(other, t) || !other.Built || other.Decl.IsPivot || other.Keys.Count > 0) continue;
+            if (ReferenceEquals(other, t) || !other.Built || other.Decl.IsPivot || other.Keys.Count > 0 || line && PairOf(other) != null) continue;
             if (RowAt(other, place) is (>= 0 and var there, _)) { wrong = null; return new RowValue(other.Name, there); }
         }
         return null;
+    }
+
+    // The line at a place, as a time is said by it (`after "Robot0.log:37245"`, `at`, `around`, `during … to next`, `within
+    // 3 rows` of it): a place is a line of a file, one moment, with the lines of its second before it and after it. Asked
+    // of the rows of a pair it is that line too, the row of the table the pair is made from, not the row of the pair
+    // that began on it, which is a time from one moment to another: `count(jobs where after "Robot0.log:120")` was the
+    // jobs begun after the line where the condition was read on the file's rows (a `where`, an aggregate's), and after
+    // the job begun on that line had ended where each row of the pair was asked (a column, `if`, a subset); and the one
+    // or the other by whether a job began on that very line. A row of a pair is said by itself, `first(jobs where …)`.
+    // DESIGN.md §11.445.
+    RowValue? LineAt(TableData t, string place, out string? wrong)
+    {
+        for (int depth = 0; depth < 32 && PairOf(t) is { Source: { } from }; depth++) t = from;
+        return RowAtPlace(t, place, out wrong, true);
     }
 
     // Of a text where a moment is asked that is no place, `logs at "Update_2026-12-22"`: how a place is written, and,

@@ -2021,7 +2021,12 @@ public sealed partial class Workbook
         var keys = new List<(Column Column, bool Descending)>();
         foreach (var (name, descending) in sort)
         {
-            if (source.Find(name) is { } c) keys.Add((c, descending));
+            // (A run has the columns a group has, what it is `by` and what the pair calculates, not those of one of its
+            // rows: `sort 値` under a pair of runs went by the 値 of each run's first row, a cell no other line under the
+            // pair reads, and a table made from the pair said there is no such column. DESIGN.md §11.435, §11.445.)
+            if (OfRuns(t.Decl) && source.Find(name) is { } ofOneRow && ofOneRow.Decl?.For != t.Name && !t.Decl.PairBy.Contains(name) && t.Decl.Cols.All(own => own.Name != name))
+                Error("SR205", $"'{t.Name}' has no column '{BookParser.Said(name)}' to sort by (columns: {string.Join(", ", t.Decl.PairBy.Append(t.Decl.PairStart!.Value.Name).Append(t.Decl.PairEnd!.Value.Name).Concat(t.Decl.Cols.Where(own => !own.Subset && !own.Hidden && !own.Name.StartsWith(BookParser.SortedBy, StringComparison.Ordinal)).Select(own => own.Name)).Distinct())})", t.Decl.SortAt, t.Name);
+            else if (source.Find(name) is { } c) keys.Add((c, descending));
             else Error("SR205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortAt, t.Name);
         }
         // (Of a file's table, chunk by chunk, each chunk's rows kept put in order by a unit of its own: DESIGN.md §11.29.)

@@ -2327,7 +2327,7 @@ public sealed partial class Workbook
     {
         if (c is not { Name: "after" or "before", Args.Count: 1 or 2 }) return null;
         var than = Eval(c.Args[0], outer.Asked());
-        if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place) && RowAtPlace(t, place, out _) is { } there) than = there;
+        if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place) && LineAt(t, place, out _) is { } there) than = there;
         if (than is not RowValue row || Of(row) is not { Groups: null } of || PairOf(of) != null) return null;
         return OfFile(of, row.Row) is { } found ? new LinePlace(found.File, found.Row, SegmentAt(found.File, found.Row)) : null;
     }
@@ -2411,17 +2411,18 @@ public sealed partial class Workbook
             return null;
         }
         var than = Eval(part, outer.Asked());
-        if (than is ErrorValue) { wrong = than; return null; }
+        if (than is ErrorValue) { wrong = OfTheRowsAsked(than, part, asked, outer, "around"); return null; }
         if (than is EmptyValue) return [];
         // (`around "Robot0.log:37245"`: the row written there, by its place as `at` and an overview say it. DESIGN.md §11.170.)
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
         {
-            if (RowAtPlace(asked, place, out var nowhere) is not { } there) { wrong = Err("SR310", nowhere!); return null; }
+            if (LineAt(asked, place, out var nowhere) is not { } there) { wrong = Err("SR310", nowhere!); return null; }
             than = there;
         }
         // (A row: its time, of a row of a pair when it began.)
         if (than is RowValue row && Of(row) is var of2)
         {
+            if (of2.Groups != null) { wrong = OfSeveralTimes(said, of2); return null; }
             if (TimeOf(of2) is not { } time) { wrong = Err("SR303", $"'{said}' is a row of '{of2.Name}', which has no column of times to look about"); return null; }
             than = Read(of2, row.Row, time);
             if (than is ErrorValue) { wrong = than; return null; }
@@ -2432,6 +2433,28 @@ public sealed partial class Workbook
             + NoPlace(asked, than));
         return null;
     }
+
+    // A column of the rows asked of, written by its name alone where `after`, `before`, `at`, `during` and `around` take
+    // what they are told by (`count(T where after 開始)`, 開始 a column of T): that is read where the formula stands, one
+    // row or time for all the rows asked of, and the name is none there. It was "unknown name '開始' (values: …)", the
+    // values of the book listed, of a name the table has. DESIGN.md §11.445.
+    Value OfTheRowsAsked(Value wrong, Expr said, TableData? asked, Ctx outer, string word)
+    {
+        if (wrong is not ErrorValue { Code: "SR201" } || asked == null || said is not PathExpr { Segs: [NameSeg { Name: var name }, ..] } || name == This
+            || asked.Find(name) == null || _values.ContainsKey(name)) return wrong;
+        // (A column of the row that asks too, a table over its own rows: that it is `this.COLUMN` is what was said. UnknownName.)
+        if (outer.Table?.Find(name) != null) return wrong;
+        return Err("SR201", $"'{name}' is a column of '{asked.Name}', the rows asked of: `{word}` takes one row or time for all of them, read where the formula stands (a time, a value or a mark of the book; within an aggregate, the row that asks: this.{name}). "
+            + $"Each row against its own '{name}' is a comparison of its columns (of two times, `TIME > {outer.Formula.Slice(said)}`)");
+    }
+
+    // A row of a pivot said as one moment (`around ROW within W`, `at ROW`): it stands for the time from the first of
+    // its rows to the last (Held), as `after`, `before` and `during` it take it, and which moment of that is meant is
+    // not said. It was the row's cell in the first column of the pivot that holds times, whichever that was: `col 最後 =
+    // max(時刻)` written above `col 最初 = min(時刻)` or below it, another answer with nothing said. As of all the rows
+    // of a pivot (TimesAsMoments). DESIGN.md §11.445.
+    static ErrorValue OfSeveralTimes(string said, TableData pivot) =>
+        Err("SR303", $"'{said}' is a row of the pivot '{pivot.Name}', which stands for the time from the first of its rows to the last: which moment of it is said by a column of its times, {said}.COLUMN (`col began = min(TIME)` under the pivot); the rows written from its first to its last are `during {said}`");
 
     // Whether the row asked of is about one of several moments: as `around X` of each, the rows of a table found once
     // for all the rows that ask (by where the row's time falls among their times).
@@ -2556,13 +2579,13 @@ public sealed partial class Workbook
         // the book by its name, the row that asks by `this`.)
         outer = outer.Asked();
         var than = Eval(asked ??= c.Args[0], outer);
-        if (than is ErrorValue) { atOnce = than; return null; }
+        if (than is ErrorValue) { atOnce = OfTheRowsAsked(than, asked, t, outer, c.Name); return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
         // (`after "Robot0.log:37245"`, or the place of the row that asks (`after at`, `at` no column): the row written
         // there, by its place as `at` and an overview say it. DESIGN.md §11.170.)
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
         {
-            if (RowAtPlace(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
+            if (LineAt(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
             than = there;
         }
         DateTime? moment;
@@ -4003,8 +4026,16 @@ public sealed partial class Workbook
             return (first, last);
         }
         var than = Eval(c.Args[0], outer);
-        if (than is ErrorValue) { atOnce = than; return null; }
+        if (than is ErrorValue) { atOnce = OfTheRowsAsked(than, c.Args[0], asked, outer, "during"); return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
+        // (`during "Agent.log:120" to next`: the row written there, as after `after`, `before`, `at`, `around` and in
+        // `during A to B`. It was "a text", where every other of them took the place. DESIGN.md §11.445.)
+        if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
+        {
+            string? nowhere = null;
+            if (asked == null || LineAt(asked, place, out nowhere) is not { } there) { atOnce = Err("SR310", nowhere ?? $"'{place}' names no row here"); return null; }
+            than = there;
+        }
         // (A row of a pivot: from the first of the rows it is made of to the last, both among them. `rows 区間 =
         // runs(時刻 gap 10min)` makes a row of each time something ran, and `during` it is what was written meanwhile.
         // It had to be said by two columns of the row, `after 開始 before 終了`, which leaves the two rows at its ends
@@ -4097,12 +4128,12 @@ public sealed partial class Workbook
     {
         atOnce = null;
         var v = Eval(said, outer);
-        if (v is ErrorValue) { atOnce = v; return null; }
+        if (v is ErrorValue) { atOnce = OfTheRowsAsked(v, said, asked, outer, "during"); return null; }
         if (v is EmptyValue) { atOnce = BoolValue.False; return null; }
         if (v is TextValue { S: var place } && PlaceSaid().IsMatch(place))
         {
             string? wrong = null;
-            if (asked == null || RowAtPlace(asked, place, out wrong) is not { } there) { atOnce = Err("SR310", wrong ?? $"'{place}' names no row here"); return null; }
+            if (asked == null || LineAt(asked, place, out wrong) is not { } there) { atOnce = Err("SR310", wrong ?? $"'{place}' names no row here"); return null; }
             v = there;
         }
         if (v is RowValue row)
@@ -4218,15 +4249,19 @@ public sealed partial class Workbook
         atOnce = null;
         outer = outer.Asked();
         var than = Eval(c.Args[0], outer);
-        if (than is ErrorValue) { atOnce = than; return null; }
+        if (than is ErrorValue) { atOnce = OfTheRowsAsked(than, c.Args[0], t, outer, "at"); return null; }
         if (than is EmptyValue) { atOnce = BoolValue.False; return null; }
         // (`first(稼働 at "Agent.log:120")`: the row written there, as after `after`, `before`, `during` and `around`.)
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
         {
-            if (RowAtPlace(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
+            if (LineAt(t, place, out var wrong) is not { } there) { atOnce = Err("SR310", wrong!); return null; }
             than = there;
         }
-        if (than is RowValue row && Of(row) is var of) than = TimeOf(of) is { } theirs ? Read(of, row.Row, theirs) : than;
+        if (than is RowValue row && Of(row) is var of)
+        {
+            if (of.Groups != null) { atOnce = OfSeveralTimes(outer.Formula.Slice(c.Args[0]), of); return null; }
+            than = TimeOf(of) is { } theirs ? Read(of, row.Row, theirs) : than;
+        }
         if (than is ErrorValue) { atOnce = than; return null; }
         DateTime? moment = Moment(than);
         if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(active at outage.since)`: the row of active that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}{NoPlace(t, than)}");
@@ -5801,6 +5836,14 @@ public sealed partial class Workbook
         // (`長さ(cm) / 100`: the file's column of that name, which a formula cannot write. DESIGN.md §11.185.)
         if (ctx.Table?.Columns.FirstOrDefault(x => x.Kind == ColumnKind.Data && x.Name.StartsWith(c.Name + "(", StringComparison.Ordinal)) is { } file)
             return Err("SR216", $"'{file.Name}' is a column of the file, and a formula cannot write its name (it reads '{c.Name}(…)' as a function): give it a name under the table, col {c.Name} from \"{file.Name}\", and write {c.Name}");
+        // (`after (T where C)`: the rows a condition keeps, read as they are written after `around`, where one row or one
+        // time is taken. It was "unknown function 'rowsKept'", a name no book writes.)
+        if (c is { Name: ExprParser.RowsKept, Arg: PathExpr { Segs: [NameSeg of, ..] } })
+        {
+            string said = ctx.Formula.Slice(c);
+            string rows = c.Where is { } kept ? $"{of.Name} where {ctx.Formula.Slice(kept)}" : of.Name;
+            return Err("SR206", $"'{said}' is the rows a condition keeps, not one row or one time: one of them is first({rows}) or last({rows}); all of them are the moments of `around` (around {said} within 30s)");
+        }
         return Err("SR216", UnknownFunction(c.Name));
     }
 

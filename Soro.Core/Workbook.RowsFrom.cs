@@ -204,7 +204,7 @@ public sealed partial class Workbook
         if (than is EmptyValue) return null;
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
         {
-            if (RowAtPlace(along, place, out var nowhere) is not { } there) return Err("SR310", nowhere!);
+            if (LineAt(along, place, out var nowhere) is not { } there) return Err("SR310", nowhere!);
             than = there;
         }
         if (than is not RowValue row)
