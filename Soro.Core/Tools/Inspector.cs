@@ -25,7 +25,7 @@ public static partial class Inspector
         foreach (var line in lines.Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
         sb.AppendLine();
         sb.AppendLine("A start for the book (check the pattern against the lines above, and change the names):");
-        sb.AppendLine($"table <name> from {name}");
+        sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
         // (No `lines` in the start: the lines without a time are mostly what goes on a row, a stack trace or the message
         // under its time, and `lines` would leave them out. It is said below as a choice, with that. DESIGN.md §11.102.)
         bool below = PatternRows.MessageOnNextLine(path);
@@ -301,7 +301,7 @@ public static partial class Inspector
             foreach (var line in PatternRows.AllLines(path).Take(14).Select(Workbook.WithoutSecrets)) written.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
             written.AppendLine();
             written.AppendLine("A start for the book (check it against the lines above, and change the names):");
-            written.AppendLine($"table <name> from {name}");
+            written.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
             foreach (var l in sections) written.AppendLine(l);
             written.AppendLine();
             written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(message, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `message line has all (\"a\", \"b\")` for a line that holds both; the lines themselves as rows, `table NAME from <name> lines \"^!!!\"` (with the columns of the section each is in; a `format` under it for its own), and what such a line stands under, `col device = above(\"\\{Update Device: ([^}]+)\\}\")`; `col kind = leftOf(title, \" - \")`.");
@@ -314,7 +314,7 @@ public static partial class Inspector
         foreach (var line in PatternRows.AllLines(path).Take(12).Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
         sb.AppendLine();
         sb.AppendLine("A start for the book (write the pattern from the lines above):");
-        sb.AppendLine($"table <name> from {name}");
+        sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
         sb.AppendLine("  pattern \"^(?<time>…) (?<message>.*)$\"");
         LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();
@@ -393,7 +393,7 @@ public static partial class Inspector
     static string StartOf(string described, string name)
     {
         var lines = described.Replace("\r\n", "\n").Split('\n');
-        int at = Array.FindIndex(lines, l => l == $"table <name> from {name}");
+        int at = Array.FindIndex(lines, l => l == $"table <name> from {Syntax.Lexer.Literal(name)}");
         return at < 0 ? described : string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     }
 
@@ -491,12 +491,12 @@ public static partial class Inspector
             if (inside.Length > 0 && Evtx.Is(inside[^1]) && Packed.Files(archive, inside) is [_])
             {
                 var copy = new FileInfo(Path.Combine([Packed.Unpacked(archive), .. inside]));
-                return OfEventLog(copy).Replace($" from {copy.Name}", $" from \"{string.Join('/', [archive.Name, .. inside])}\"");
+                return OfEventLog(copy).Replace($" from {Syntax.Lexer.Literal(copy.Name)}", $" from \"{string.Join('/', [archive.Name, .. inside])}\"");
             }
             // (Its start reads it from the zip: `from "case.zip/logs/app.log"`, a book beside the zip.)
             if (inside.Length > 0 && Packed.Files(archive, inside) is [var one])
                 return Regex.Replace(Said(Describe(one.FullName), one.FullName, Packed.Shown(one.FullName)),
-                    $@"(?<= from ){Regex.Escape(one.Name)}(?=\r?$)", $"\"{string.Join('/', [archive.Name, .. inside])}\"", RegexOptions.Multiline);
+                    $@"(?<= from ){Regex.Escape(Syntax.Lexer.Literal(one.Name))}(?=\r?$)", $"\"{string.Join('/', [archive.Name, .. inside])}\"", RegexOptions.Multiline);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(archive.FullName))
                 if (zip.Entries.Count > MostFolderFiles) return $"{path} holds more than {MostFolderFiles:#,0} files: ask of one of its folders, or of a pattern of files ({path.TrimEnd('/', '\\').Replace('\\', '/')}/**/*.log).";
             var files = Packed.Files(archive, [.. inside, "**"]);
@@ -530,7 +530,7 @@ public static partial class Inspector
         if (times.Count > 0) sb.Append($", from {times[0]} to {times[^1]}");
         sb.AppendLine(skipped > 0 ? $". {skipped:#,0} records could not be read (a log copied while it was written ends so): left out." : ".");
         sb.AppendLine("Read as a table of its events, a row each, in the order of their numbers (a row's place: " + $"{evtx.Name}:{events.LastOrDefault()?.GetValueOrDefault("RecordId") ?? "1"}" + "). Its columns: those Get-WinEvent names (TimeCreated, Id, Level, ProviderName, LogName, MachineName, RecordId, ProcessId, ThreadId, UserId, Task, Opcode, Keywords, …), then what each event holds, by its name (EventData's `<Data Name=\"…\">`; one without a name Data1, Data2, …). The message Event Viewer shows is not: it is put together of the programs installed where it is read, and the values it is made of are the columns.");
-        if (events.Count == 0) { sb.AppendLine().AppendLine("A start for the book:").AppendLine($"table <name> from {evtx.Name}"); return sb.ToString().TrimEnd(); }
+        if (events.Count == 0) { sb.AppendLine().AppendLine("A start for the book:").AppendLine($"table <name> from {Syntax.Lexer.Literal(evtx.Name)}"); return sb.ToString().TrimEnd(); }
         sb.AppendLine();
         sb.AppendLine("Levels: " + string.Join(", ", events.GroupBy(e => e.GetValueOrDefault("Level") ?? "(none)").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count():#,0}")));
         string[] system = ["TimeCreated", "Id", "Level", "ProviderName", "LogName", "MachineName", "RecordId", "ProcessId", "ThreadId", "UserId", "Task", "Opcode", "Keywords", "Version", "Qualifiers", "ActivityId", "RelatedActivityId"];
@@ -548,7 +548,7 @@ public static partial class Inspector
         if (kinds.Count > most) sb.AppendLine($"  … {kinds.Count - most:#,0} more kinds, {kinds.Skip(most).Sum(k => k.Count()):#,0} events");
         sb.AppendLine();
         sb.AppendLine("A start for the book (`Level` as every log's level is written: Critical is Fatal, Warning Warn, Information Info, Verbose Trace; `where Level >= \"Warn\"`):");
-        sb.AppendLine($"table <name> from {evtx.Name}");
+        sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(evtx.Name)}");
         sb.AppendLine("  col TimeCreated : datetime");
         // (In UTC, as the log keeps them, and nothing said of it: the nights a machine slept were read as its afternoons.
         // The clock it was written by is not in the log. DESIGN.md §11.331.)
@@ -667,7 +667,7 @@ public static partial class Inspector
             var more = kinds[0].Key == "\0rows of JSON"
                 ? kinds[0].SelectMany(d => StartOf(d.Said, d.File.Name).Split('\n')).Where(l => ColumnTyped(l) is { } n && typed.Add(n)).ToList()
                 : [];
-            sb.Append(WithFileName(WithLevel(said, files.Select(f => f.FullName)), files.Select(f => f.Name)).Replace($"table <name> from {largest.Name}", $"table <name> from \"{pattern}\"" + string.Concat(more.Select(l => "\n" + l))));
+            sb.Append(WithFileName(WithLevel(said, files.Select(f => f.FullName)), files.Select(f => f.Name)).Replace($"table <name> from {Syntax.Lexer.Literal(largest.Name)}", $"table <name> from \"{pattern}\"" + string.Concat(more.Select(l => "\n" + l))));
             return sb.ToString().TrimEnd();
         }
         sb.AppendLine($"They are not read alike: {kinds.Count} kinds, each a table of its own (or one table of them as sources: table <name> from A, B). One file of each kind follows{(kinds.Count > 3 ? ", of the three kinds with the most files" : "")}.");
@@ -1230,7 +1230,7 @@ public static partial class Inspector
             foreach (var (name, time) in timed.Select(x => (x.Name, x.Time)))
             {
                 if (wb.Tables.FirstOrDefault(x => x.Name == name) is not { } table || table.Find(time) is not { } column || wb.ClockFound(table, column) is not var (_, clock, taken, tells)) continue;
-                var head = Regex.Match(draft, $@"(?m)^table {Regex.Escape(name)} from .*\n");
+                var head = Regex.Match(draft, $@"(?m)^table {Regex.Escape(name)} from "".*""\n");
                 if (!head.Success) continue;
                 string writtenBy = Workbook.ZoneWritten(clock);
                 draft = draft[..(head.Index + head.Length)] + $"  zone {writtenBy}\n  // its times say no zone: of {(clock == TimeSpan.Zero ? "UTC" : writtenBy)}, it seems ({tells}). {(wb.Decl.Zone != null ? "Moved to the clock of the book as they are read" : $"Told as written; by the clock of this machine ({Workbook.ZoneWritten(taken)}), `zone local` at the margin of the book: each time is then moved to it as it is read")}\n" + draft[(head.Index + head.Length)..];
@@ -1715,7 +1715,7 @@ public static partial class Inspector
         }
         sb.AppendLine();
         sb.AppendLine("A start for the book (a column without a line keeps the type found above):");
-        sb.AppendLine($"table <name> from {name}");
+        sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
         if (widths != null) sb.AppendLine($"  widths {string.Join(", ", widths)}");
         // (Not of a log: rows of JSON, or rows each at a moment, are events, and any value of them may come again. A
         // column that happens to have no value twice in what was read is no name of a row.)

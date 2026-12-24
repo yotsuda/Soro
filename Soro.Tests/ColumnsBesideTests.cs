@@ -11,7 +11,7 @@ public class ColumnsBesideTests
     const int Rows = 70_000;     // (more than four blocks of rows)
 
     const string Book = """
-        table sales from sales.csv
+        table sales from "sales.csv"
           col amount = qty * price
           col kind = match(item, "^(\w)")
           col big = amount > 200000
@@ -121,7 +121,7 @@ public class ColumnsBesideTests
         var text = new StringBuilder("id,note\n");
         for (int i = 1; i <= Rows; i++) text.Append($"{i},{(i is 20_000 or 50_000 or 69_000 ? "password=hunter2hunter2" : "nothing to see here at all")}\n");
         File.WriteAllText(Path.Combine(dir, "notes.csv"), text.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table notes from notes.csv\n  mask secrets\n", dir);
+        var wb = new Workbook("table notes from \"notes.csv\"\n  mask secrets\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR227");
         Assert.StartsWith("3 rows of 'notes' in 1 files seem to hold a secret (a password or key written out, the first at", said.Message);
         Assert.Contains("20001", said.Message.Replace(",", ""));

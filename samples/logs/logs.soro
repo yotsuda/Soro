@@ -8,7 +8,7 @@ about
 
   {{ errors show timeStamp, fileName, message, waited }}
 
-table logs from 2026-11-07_Execution.log
+table logs from "2026-11-07_Execution.log"
   col day = timeStamp.date
   col hour = timeStamp.hour
   // The time since the line before: where the robot waited.

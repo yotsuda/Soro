@@ -20,7 +20,7 @@
       }
     },
     {
-      "comment": "table NAME from FILE.csv | table NAME from TABLE | pivot NAME from TABLE",
+      "comment": "table NAME from \"FILE.csv\" | table NAME from TABLE | pivot NAME from TABLE",
       "match": "^(table|pivot|pair|fit|view|chart|page|solve|scenario|test)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\??(?:\\s+(from)\\s+(\\S.*?))?\\s*(?=//|$)",
       "captures": {
         "1": { "name": "keyword.control.soro" },

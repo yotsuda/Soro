@@ -11,8 +11,8 @@ public class FortySeventhTimeTests
         + "2026-12-01 10:05:01 [INFO] [svc] [00-99eccd0741c172ce227ff10b5ef34d2-166c6541b1e611dc-01] Application is shutting down...\n"
         + "2026-12-01 10:05:02 [INFO] [svc] [-] Hosting stopped\n";
     const string Other = "2026-12-01 10:04:00 [INFO] opened\n2026-12-01 10:04:30 [INFO] asked to stop\n2026-12-01 10:06:00 [INFO] closed\n";
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level}] [{writer}] [{トレース}] {message}\"\n"
-        + "table studio from studio.log\n  format \"{time:datetime} [{level}] {message}\"\n"
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level}] [{writer}] [{トレース}] {message}\"\n"
+        + "table studio from \"studio.log\"\n  format \"{time:datetime} [{level}] {message}\"\n"
         + "mark 停止 = first(app where message has \"Session ending\")\n";
 
     static Workbook Calc(string more = "")

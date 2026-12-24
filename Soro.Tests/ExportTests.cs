@@ -45,7 +45,7 @@ public class ExportTests
         var longText = new string('あ', 40_000);
         File.WriteAllText(Path.Combine(dir, "log.csv"), $"id,message\n1,{log}\n2,_x0041_ as written\n3,{longText}\n", new System.Text.UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "book.soro"), """
-            table ログ from log.csv
+            table ログ from "log.csv"
             """);
         var target = Path.Combine(dir, "book.xlsx");
         var result = XlsxExport.Write(Workbook.Load(Path.Combine(dir, "book.soro")), target);
@@ -397,7 +397,7 @@ public class ExportTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "price.csv"), "下限,単価\n1,100\n10,90\n100,80\n");
         File.WriteAllText(Path.Combine(dir, "order.csv"), "品,数量\na,5\nb,50\n");
-        const string book = "table 価格表 from price.csv\ntable 注文 from order.csv\n"
+        const string book = "table 価格表 from \"price.csv\"\ntable 注文 from \"order.csv\"\n"
             + "  col 単価 = largest(価格表 where 下限 <= this.数量, 下限).単価\n"
             + "  col 最初 = first(価格表 where 下限 <= this.数量).単価\n";
         var result = XlsxExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.xlsx"));
@@ -446,7 +446,7 @@ public class ExportTests
 
               {{ 全体 show 内容, 長さ }}
 
-            table 全体 from app/web.log as web, db.csv as db
+            table 全体 from "app/web.log" as web, "db.csv" as db
               col 時刻
                 of web = timestamp
                 of db = 日時
@@ -494,14 +494,14 @@ public class ExportTests
         // (A note to a column was 273 of them for a book of one log with eleven subsets. DESIGN.md §11.378.)
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "名,額\nx,1\ny,2\nz,3\n");
-        var wb = new Workbook("table 明細 from a.csv\n  col 倍 = 額 * 2\n  subset 大 where 額 > 1\n  subset 小 where 額 < 3\n", dir);
+        var wb = new Workbook("table 明細 from \"a.csv\"\n  col 倍 = 額 * 2\n  subset 大 where 額 > 1\n  subset 小 where 額 < 3\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var notes = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx")).Notes;
         var said = Assert.Single(notes, n => n.Contains("written as values"));
         Assert.Contains("every column of '大', '小'", said);
         Assert.DoesNotContain("'大.", said);
         // One column alone is named, as ever.
-        var one = new Workbook("table 明細 from a.csv\n  col 前 = prev(額)\n", dir);
+        var one = new Workbook("table 明細 from \"a.csv\"\n  col 前 = prev(額)\n", dir);
         Assert.Contains(XlsxExport.Write(one, Path.Combine(dir, "one.xlsx")).Notes, n => n.StartsWith("'明細.前' is written as values, not as a formula: ", StringComparison.Ordinal));
     }
 

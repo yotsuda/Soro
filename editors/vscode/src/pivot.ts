@@ -37,15 +37,15 @@ export function booksOf(csv: vscode.Uri): string[] {
         let text: string;
         try { text = fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
         for (const line of text.split(/\r?\n/)) {
-            const from = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(line);
+            const from = /^table\s+\S+\s+from\s+(.*)$/.exec(line);
             if (!from) continue;
             // Only a file of this folder is looked for: a path that leads elsewhere names another file.
-            // (Several files with commas between: any of them.)
+            // (A file is what stands in quotes, first or after a comma: any of them.)
             const reads = (one: string): boolean => {
                 const said = one.trim().replace(/^\.[\\/]/, '').toLowerCase();
                 return new RegExp('^' + said.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(name);
             };
-            if (reads(from[1]) || from[1].split(',').some(reads)) { found.push(path.join(dir, file)); break; }
+            if ([...from[1].replace(/\s+except\s.*$/, '').matchAll(/(?:^|,\s*)"([^"]+)"/g)].some(quote => reads(quote[1]))) { found.push(path.join(dir, file)); break; }
         }
     }
     return found;

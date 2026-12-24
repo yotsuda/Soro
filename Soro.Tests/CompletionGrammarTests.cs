@@ -14,7 +14,7 @@ namespace Soro.Tests;
 [Collection("server settings")]
 public class CompletionGrammarTests
 {
-    const string Head = "value limit = 250円\ntable kinds from kinds.csv\n  key kind\ntable items from items.csv\n  key id\n  col price : 円\n  col twice = price * 2\npivot byKind from items\n  rows kind\n  col all = sum(price)\n\n";
+    const string Head = "value limit = 250円\ntable kinds from \"kinds.csv\"\n  key kind\ntable items from \"items.csv\"\n  key id\n  col price : 円\n  col twice = price * 2\npivot byKind from items\n  rows kind\n  col all = sum(price)\n\n";
 
     static string Dir()
     {

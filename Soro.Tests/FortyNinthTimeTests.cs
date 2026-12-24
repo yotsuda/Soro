@@ -7,7 +7,7 @@ public class FortyNinthTimeTests
 {
     const string Log = "2026-12-01 10:00:00 [INFO] [svc] up\n2026-12-01 10:01:00 [INFO] [svc] beat\n2026-12-02 10:30:30 [WARN] [js] Connect timed out\n"
         + "2026-12-03 11:00:00 [INFO] [svc] up\n2026-12-03 11:00:30 [WARN] [js] Connect timed out\n2026-12-03 11:01:00 [INFO] [svc] beat\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] [{発信}] {内容}\"\n  col 失敗 = 内容 has \"timed out\"\n";
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ}] [{発信}] {内容}\"\n  col 失敗 = 内容 has \"timed out\"\n";
 
     static Workbook Calc(string more = "")
     {

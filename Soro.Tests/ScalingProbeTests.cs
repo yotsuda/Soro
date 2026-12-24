@@ -39,7 +39,7 @@ public class ScalingProbeTests
           - d, Dates, 4
           - e, Eggs, 5
 
-        table t from big.csv
+        table t from "big.csv"
           key id
           col price : int
           col qty : int
@@ -113,14 +113,14 @@ public class ScalingProbeTests
         ("where on a computed column", "  col big = price * qty > 2000\n", "table u from t\n  where big\n  col r = prev(price)\n"),
         ("join small", "", "table j from t\n  join kinds on kind\n  col w = price * weight\n"),
         ("join groups", "", "pivot g from t\n  rows gid\n  col n = count()\n\ntable j from t\n  join g on gid\n  col share = 1 / n\n"),
-        ("join same size", "", "table other from big2.csv\n  key id\n\ntable j from t\n  join other on id\n"),
-        ("left join same size", "", "table other from big2.csv\n  key id\n\ntable j from t\n  left join other on id\n"),
-        ("compare same size", "", "table other from big2.csv\n  key id\n\ncompare c from t with other on id\n  col more = other.price - price\n"),
-        ("compare by a column of few values", "", "table other from big2.csv\n\ncompare c from t with other on kind\n  except id\n"),
+        ("join same size", "", "table other from \"big2.csv\"\n  key id\n\ntable j from t\n  join other on id\n"),
+        ("left join same size", "", "table other from \"big2.csv\"\n  key id\n\ntable j from t\n  left join other on id\n"),
+        ("compare same size", "", "table other from \"big2.csv\"\n  key id\n\ncompare c from t with other on id\n  col more = other.price - price\n"),
+        ("compare by a column of few values", "", "table other from \"big2.csv\"\n\ncompare c from t with other on kind\n  except id\n"),
         ("another table added up by a column", "", "table per from kinds\n  col n = count(t.id same kind)\n  col s = sum(t.price same kind)\n  col m = max(t.at same kind)\n"),
         ("another table: a condition of the row asking", "", "table per from kinds\n  col n = count(t.id where qty > this.weight)\n"),
-        ("big asks big by a column", "", "table other from big2.csv\n  col n = count(t.id same gid)\n  col s = sum(t.price same who)\n"),
-        ("big asks big: first by", "", "table other from big2.csv\n  col p = first(t where kind = \"a\" same gid).price\n"),
+        ("big asks big by a column", "", "table other from \"big2.csv\"\n  col n = count(t.id same gid)\n  col s = sum(t.price same who)\n"),
+        ("big asks big: first by", "", "table other from \"big2.csv\"\n  col p = first(t where kind = \"a\" same gid).price\n"),
         ("pivot few", "", "pivot p from t\n  rows kind\n  across who\n  cell sum(price)\n  col n = count()\n  col med = median(price)\n  col d = countDistinct(gid)\n  total cell, n\n"),
         ("pivot many groups", "", "pivot p from t\n  rows gid\n  col n = count()\n  col s = sum(price)\n  col m = max(at)\n  col med = median(price)\n  col f = first(id)\n"),
         ("pivot two keys", "", "pivot p from t\n  rows who, kind\n  col n = count()\n  col s = sum(price)\n"),
@@ -137,11 +137,11 @@ public class ScalingProbeTests
         ("the row that ends a pair", "  col endOf = first(jobs at this.at).ended.price\n", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col endId = ended.id\n"),
         ("held against a column of a pair", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col e = ended.price\n  col more = count(t where price > this.e)\n"),
         ("held against the row that ends a pair", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col more = count(t where price > this.ended.price)\n"),
-        ("several sources", "", "table other from big2.csv\n\ntable all from t as a, other as b\n  col when\n    of a = at\n    of b = at\n  col n\n    of a = price\n    of b = price\n  sort when\n  col gap = when - prev(when)\n"),
+        ("several sources", "", "table other from \"big2.csv\"\n\ntable all from t as a, other as b\n  col when\n    of a = at\n    of b = at\n  col n\n    of a = price\n    of b = price\n  sort when\n  col gap = when - prev(when)\n"),
         ("quotes", "", "about\n  {{ count(t.id) }} {{ sum(t.price where kind = \"a\") }}\n\n  {{ t show id, price where price > 990 }}\n\n  {{ t show who, count() by who }}\n\n  {{ t show gid, count() by gid }}\n\n  {{ t show id, msg around 2027-01-01 01:00:00 within 1min }}\n"),
         ("view and chart", "", "pivot p from t\n  rows who\n  across kind\n  cell sum(price)\n  col s = sum(price)\n\nchart c from p\n  kind bar\n  y s\n"),
-        ("big asks big: where a column equals the asking row's", "", "table other from big2.csv\n  col mine = gid\n  col n = count(t.id where gid = this.mine)\n"),
-        ("big asks big: where a column is over the asking row's", "", "table other from big2.csv\n  col least = price\n  col n = count(t.id where price > this.least)\n"),
+        ("big asks big: where a column equals the asking row's", "", "table other from \"big2.csv\"\n  col mine = gid\n  col n = count(t.id where gid = this.mine)\n"),
+        ("big asks big: where a column is over the asking row's", "", "table other from \"big2.csv\"\n  col least = price\n  col n = count(t.id where price > this.least)\n"),
         ("same table: where a column equals a formula of the row", "  col half = qty\n  col n = count(where qty = this.half)\n", ""),
         ("first sort", "  col a = smallest(t where kind = \"a\", price).id\n  col b = largest(t same who, price).id\n", ""),
         ("has any, in", "  col a = msg has any (\"failed\", \"timed\")\n  col b = kind in (\"a\", \"b\")\n  col n = count(where kind in (\"a\", \"b\"))\n", ""),
@@ -164,14 +164,14 @@ public class ScalingProbeTests
         ("a condition with an aggregate in it", "  col a = count(where price > avg(price))\n  col b = sum(qty where price >= median(price))\n", ""),
         ("a condition with an aggregate by a column in it", "  col a = count(where price > avg(price same kind))\n", ""),
         ("a condition with a window in it", "  col a = count(where price > prev(price))\n", ""),
-        ("big asks big: an aggregate in the condition", "", "table other from big2.csv\n  col n = count(t.id where price > avg(price))\n"),
-        ("big asks big: two columns of the row asking", "", "table other from big2.csv\n  col least = price\n  col mine = kind\n  col n = count(t.id where price > this.least and kind = this.mine)\n  col f = first(t where gid = this.gid2 and qty >= this.few).id\n  col gid2 = gid\n  col few = qty\n"),
-        ("big asks big: equal on two columns", "", "table other from big2.csv\n  col k2 = kind\n  col w2 = who\n  col n = count(t.id where kind = this.k2 and who = this.w2)\n"),
+        ("big asks big: an aggregate in the condition", "", "table other from \"big2.csv\"\n  col n = count(t.id where price > avg(price))\n"),
+        ("big asks big: two columns of the row asking", "", "table other from \"big2.csv\"\n  col least = price\n  col mine = kind\n  col n = count(t.id where price > this.least and kind = this.mine)\n  col f = first(t where gid = this.gid2 and qty >= this.few).id\n  col gid2 = gid\n  col few = qty\n"),
+        ("big asks big: equal on two columns", "", "table other from \"big2.csv\"\n  col k2 = kind\n  col w2 = who\n  col n = count(t.id where kind = this.k2 and who = this.w2)\n"),
         ("sum after", "  col a = sum(qty after this.at)\n  col b = avg(price before this.at)\n", ""),
         ("sum after within", "  col a = sum(qty after this.at within 1h)\n  col b = max(price before this.at within 1h)\n", ""),
         ("a formula added up after", "  col a = sum(price * qty after this.at)\n  col b = max(price * qty before this.at within 1h)\n  col c = avg(price - qty after this.at)\n", ""),
         ("min max after", "  col a = max(price after this.at)\n  col b = min(price before this.at)\n", ""),
-        ("big asks big: sum over", "", "table other from big2.csv\n  col least = price\n  col s = sum(t.qty where price > this.least)\n  col m = max(t.qty where price <= this.least)\n"),
+        ("big asks big: sum over", "", "table other from \"big2.csv\"\n  col least = price\n  col s = sum(t.qty where price > this.least)\n  col m = max(t.qty where price <= this.least)\n"),
         ("pair: sum during", "", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col s = sum(t.price during this to next)\n"),
         ("first after, a table not in time order", "", "table u from t\n  sort price\n  col a = first(u where kind = \"b\" after this.at).id\n  col b = last(u before this.at).id\n"),
         ("same table: this row's column, over and equal", "  col run = sum(qty where at <= this.at)\n  col dearer = count(where kind = this.kind and price > this.price)\n  col same = count(where who = this.who)\n", ""),

@@ -24,7 +24,7 @@ public class SixtySecondTimeTests
     const string Net = "2026-12-01 09:59:50 [net] logon OK\n2026-12-01 10:00:00 [net] dropped\n2026-12-01 10:00:00 [app] failed 0\n2026-12-01 10:00:01 [app] failed 1\n"
         + "2026-12-01 10:00:02 [app] failed 2\n2026-12-01 10:00:05 [app] failed 3\n2026-12-01 10:00:05 [net] logon OK\n2026-12-01 10:00:09 [app] failed 4\n2026-12-02 08:00:00 [app] failed 5\n";
 
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col 失敗 = 内容 starts \"failed\"\n"
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col 失敗 = 内容 starts \"failed\"\n"
         + "mark 切断 = first(app where 内容 = \"dropped\")\nmark 復帰 = first(app where 内容 = \"logon OK\" after 切断)\n";
 
     // `after 切断 before 復帰` is between the two lines, neither of them. What was written in the second of either was
@@ -69,7 +69,7 @@ public class SixtySecondTimeTests
             log.Append($"{at.AddMinutes(10 * job + 2):yyyy-MM-dd HH:mm:ss} [job] end {job}\n");
             log.Append($"{at.AddMinutes(10 * job + 5):yyyy-MM-dd HH:mm:ss} [job] idle\n");
         }
-        var wb = new Workbook("table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
+        var wb = new Workbook("table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
             + "pair ジョブ from app\n  start 開始 = 内容 starts \"start\"\n  end 終了 = 内容 starts \"end\"\n  col ここまで = count(app during first(ジョブ) to this)\n", Dir(("app.log", log.ToString())));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // The second job to the third: its start, the lines between, the end of the third.
@@ -87,18 +87,18 @@ public class SixtySecondTimeTests
     public void A_pair_of_a_table_of_several_sources_goes_by_the_time_of_its_sources()
     {
         string a = "2026-12-01 10:00:00 start 1\n2026-12-01 10:00:09 end 1\n", b = "[2026-12-01T10:00:03] web said hello\n";
-        string sources = "table a from a.log\n  format \"{時刻:datetime} {内容}\"\ntable b from b.log\n  format \"[{when:datetime}] {内容}\"\n";
+        string sources = "table a from \"a.log\"\n  format \"{時刻:datetime} {内容}\"\ntable b from \"b.log\"\n  format \"[{when:datetime}] {内容}\"\n";
         string pair = "pair 走り from 全体\n  start 開始 = 内容 starts \"start\"\n  end 終了 = 内容 starts \"end\"\n  col 間 = count(全体 during this)\n";
         var wb = new Workbook(sources + "table 全体 from a, b\n  col 元 = source()\n  col 時刻\n    of b = when\n  col 内容\n  sort 時刻\n" + pair, Dir(("a.log", a), ("b.log", b)));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("2026-12-01 10:00:09", Asked(wb, "first(走り).終了"));
         Assert.Contains("=> 3", Asked(wb, "first(走り).間"));
         // A column all the sources have by one name, with no line for it.
-        var plain = new Workbook("table a from a.log\n  format \"{時刻:datetime} {内容}\"\ntable b from b.log\n  format \"[{時刻:datetime}] {内容}\"\ntable 全体 from a, b\n  sort 時刻\n" + pair, Dir(("a.log", a), ("b.log", b)));
+        var plain = new Workbook("table a from \"a.log\"\n  format \"{時刻:datetime} {内容}\"\ntable b from \"b.log\"\n  format \"[{時刻:datetime}] {内容}\"\ntable 全体 from a, b\n  sort 時刻\n" + pair, Dir(("a.log", a), ("b.log", b)));
         Assert.DoesNotContain(plain.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("=> 3", Asked(plain, "first(走り).間"));
         // No column of times at all: said once, at the pair, and nothing of each of its lines.
-        var none = new Workbook("table t from t.csv\npair 走り from t\n  start 開始 = n = 1\n  end 終了 = n = 2\n", Dir(("t.csv", "n,what\n1,a\n2,b\n")));
+        var none = new Workbook("table t from \"t.csv\"\npair 走り from t\n  start 開始 = n = 1\n  end 終了 = n = 2\n", Dir(("t.csv", "n,what\n1,a\n2,b\n")));
         Assert.Contains("a pair holds the times of its rows", Assert.Single(none.Diagnostics, d => d.Severity == Severity.Error).Message);
     }
 
@@ -134,7 +134,7 @@ public class SixtySecondTimeTests
     public void A_pair_has_a_column_of_its_own_by_a_name_its_row_that_begins_has()
     {
         const string log = "2026-12-01 10:00:00 start pid=7\n2026-12-01 10:00:05 stop pid=7 code=-1073741819\n2026-12-01 10:01:00 start pid=8\n2026-12-01 10:01:09 stop pid=8 code=0\n";
-        var wb = new Workbook("table app from app.log\n  format \"{時刻:datetime} {内容}\"\n  col pid = match(内容, \"pid=(\\d+)\")\n  col 終了コード = match(内容, \"code=(-?\\d+)\")\n"
+        var wb = new Workbook("table app from \"app.log\"\n  format \"{時刻:datetime} {内容}\"\n  col pid = match(内容, \"pid=(\\d+)\")\n  col 終了コード = match(内容, \"code=(-?\\d+)\")\n"
             + "pair 実行 from app\n  by pid\n  start 開始 = 内容 starts \"start\"\n  end 終了 = 内容 starts \"stop\"\n  col 終了コード = 終了.終了コード\n  col 始めの = 開始.終了コード\n  col 始めのpid = 開始.pid\n",
             Dir(("app.log", log)));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -143,7 +143,7 @@ public class SixtySecondTimeTests
         Assert.Matches(@"8\s+0\s+8", rows);
         Assert.Contains("=> 1", Asked(wb, "count(実行 where 終了コード = \"0\")"));
         // A table made from another is as it was: its formula would read itself.
-        Assert.Contains(new Workbook("table app from app.log\n  format \"{時刻:datetime} {内容}\"\ntable b from app\n  col 内容 = 1\n", Dir(("app.log", log))).Diagnostics, d => d.Code == "SR204");
+        Assert.Contains(new Workbook("table app from \"app.log\"\n  format \"{時刻:datetime} {内容}\"\ntable b from app\n  col 内容 = 1\n", Dir(("app.log", log))).Diagnostics, d => d.Code == "SR204");
     }
 
     // A book checked on some of its files says so where its findings are; once a question has read them all, an edit
@@ -155,7 +155,7 @@ public class SixtySecondTimeTests
         var dir = Dir([.. Enumerable.Range(1, BookWriter.TrialFiles + 1).Select(i => ($"a{i}.log", $"2026-12-01 1{i}:00:00 hello, a line of the file {i}\n")),
             ($"a{BookWriter.TrialFiles + 2}.log", "2026-12-01 23:00:00 x\n")]);
         string path = Path.Combine(dir, "b.soro");
-        string book = "table a from a*.log\n  format \"{時刻:datetime} {内容}\"\nmark 印 = first(a where 内容 = \"x\")\nvalue 一 = 1\n";
+        string book = "table a from \"a*.log\"\n  format \"{時刻:datetime} {内容}\"\nmark 印 = first(a where 内容 = \"x\")\nvalue 一 = 1\n";
         Workbook.SampleAbove.Value = 0;
         try
         {
@@ -170,7 +170,7 @@ public class SixtySecondTimeTests
             Assert.DoesNotContain("part of the files", said);
             Assert.Contains("gone: warning SR254", said);
             // An edit that reads the files otherwise: on part of them again.
-            (written, said) = BookWriter.Propose(path, null, [new TextEdit("table a from a*.log", "table a from \"a*.log\"", false, null)]);
+            (written, said) = BookWriter.Propose(path, null, [new TextEdit("table a from \"a*.log\"", "table a from \"a?*.log\"", false, null)]);
             Assert.True(written, said);
             Assert.Contains("Checked on part of the files", said);
         }
@@ -183,13 +183,13 @@ public class SixtySecondTimeTests
     {
         var dir = Dir(("t.csv", "n\n1\n"));
         string path = Path.Combine(dir, "b.soro");
-        Assert.True(BookWriter.Propose(path, "table t from t.csv\nvalue a = 1\nvalue b = 2\n", null).Written);
+        Assert.True(BookWriter.Propose(path, "table t from \"t.csv\"\nvalue a = 1\nvalue b = 2\n", null).Written);
         var (written, said) = BookWriter.Propose(path, null, [new TextEdit("value a = 1", "value a = sum(t.n) +", false, null), new TextEdit("value b = 2", "value b = 3", false, null)]);
         Assert.False(written);
         Assert.Contains("give `edits` with `draft: true`", said);
         (written, said) = BookWriter.Propose(path, null, [new TextEdit("value a = sum(t.n) +", "value a = sum(t.n) + 1", false, null)], draft: true);
         Assert.True(written, said);
-        Assert.Equal("table t from t.csv\nvalue a = sum(t.n) + 1\nvalue b = 3\n", File.ReadAllText(path).Replace("\r\n", "\n"));
+        Assert.Equal("table t from \"t.csv\"\nvalue a = sum(t.n) + 1\nvalue b = 3\n", File.ReadAllText(path).Replace("\r\n", "\n"));
     }
 
     // A folder of a log that writes its times in UTC beside one that writes none: the clock of the other is told by

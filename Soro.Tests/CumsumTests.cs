@@ -19,7 +19,7 @@ public class CumsumTests
     }
 
     const string Book = """
-        table all from data.csv
+        table all from "data.csv"
           key n
           col amount : 円
           col run = cumsum(amount ?? 0円)
@@ -98,7 +98,7 @@ public class CumsumTests
         // A stock that orders more when it ran low the day before: what is ordered reads the sum of the day before, and the
         // sum of the day adds up what was ordered. The rows before a row are added up as far as it, no further.
         const string book = """
-            table days from days.csv
+            table days from "days.csv"
               key day
               col ordered = if((prev(stock) ?? 10) < 5, 20, 0)
               col stock = 10 + cumsum(ordered - use)

@@ -10,7 +10,7 @@ public class BookSourceTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, dataName), data, encoding);
         var book = Path.Combine(dir, "book.soro");
-        File.WriteAllText(book, $"table 売上 from {dataName}\n  key 品目\n  col 金額 : 円\n\ncheck sum(売上.金額) = 600円\ncheck 売上[\"みかん, 大\"].金額 = 200円\n");
+        File.WriteAllText(book, $"table 売上 from \"{dataName}\"\n  key 品目\n  col 金額 : 円\n\ncheck sum(売上.金額) = 600円\ncheck 売上[\"みかん, 大\"].金額 = 200円\n");
         return Workbook.Load(book);
     }
 

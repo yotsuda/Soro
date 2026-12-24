@@ -9,7 +9,7 @@ namespace Soro.Tests;
 public class CallRecordTests
 {
     const string ItemsBook = """
-        table items from items.csv
+        table items from "items.csv"
           key id
           col price : 円
         """;

@@ -291,13 +291,13 @@ public class CsvStoreTests
         var path = Path.Combine(dir, "mac.csv");
         File.WriteAllText(path, "id,name\r1,a\r2,b\r");
         Assert.Contains("ends its lines with CR alone", CsvStore.Open(path).Notice);
-        var wb = new Workbook("table t from mac.csv\n", dir);
+        var wb = new Workbook("table t from \"mac.csv\"\n", dir);
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR223" && d.Message.StartsWith("mac.csv ends its lines with CR alone"));
 
         // Lines of CRLF or LF are no such file, nor a CR inside a quoted field.
         File.WriteAllText(path, "id,name\r\n1,\"a\rb\"\r\n");
         Assert.Null(CsvStore.Open(path).Notice);
-        Assert.DoesNotContain(new Workbook("table t from mac.csv\n", dir).Diagnostics, d => d.Code == "SR223");
+        Assert.DoesNotContain(new Workbook("table t from \"mac.csv\"\n", dir).Diagnostics, d => d.Code == "SR223");
     }
 
 

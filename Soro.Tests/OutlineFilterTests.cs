@@ -8,7 +8,7 @@ public class OutlineFilterTests
     const string Sales = "region,product,kind,amount\nEast,pen,new,100\nEast,pen,old,50\nEast,ink,new,300\nWest,pen,new,20\nWest,cap,old,7\nNorth,ink,old,1000\n";
 
     const string Book = """
-        table sales from sales.csv
+        table sales from "sales.csv"
           col amount : USD
         pivot byPlace from sales
           rows region, product
@@ -69,12 +69,12 @@ public class OutlineFilterTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "files.csv"), "file,kind,lines\n" + string.Concat(Enumerable.Range(0, 60_000).Select(i => $"f{i}.txt,k{i % 3},{i % 97}\n")));
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table files from files.csv\npivot byKind from files\n  rows kind\n  across file\n  cell sum(lines)\n", dir);
+        var wb = new Workbook("table files from \"files.csv\"\npivot byKind from files\n  rows kind\n  across file\n  cell sum(lines)\n", dir);
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR224" && d.Message.Contains("would have 60,000 columns") && d.Message.Contains("Put it in `rows`"));
         // (Alone it takes half a second; beside the other tests, up to 12. What it guards against took minutes.)
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(30), $"it took {started.Elapsed.TotalSeconds:N1} s to say so");
         // As many as can be read are spread.
-        var few = new Workbook("table files from files.csv\npivot byLines from files\n  rows kind\n  across lines\n  cell count()\n", dir);
+        var few = new Workbook("table files from \"files.csv\"\npivot byLines from files\n  rows kind\n  across lines\n  cell count()\n", dir);
         Assert.DoesNotContain(few.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(1 + 97, few.FindTable("byLines")!.Columns.Count);
     }

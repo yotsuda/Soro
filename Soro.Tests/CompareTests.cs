@@ -119,7 +119,7 @@ public class CompareTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "id,name,amount\n1,x,10\n2,y,20\n3,w,5\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "id,name,amount\n1,x,10\n2,z,25\n");
-        const string book = "table a from a.csv\n\ntable b from b.csv\n\ncompare c from a with b on id\n  col more = b.amount - amount\n";
+        const string book = "table a from \"a.csv\"\n\ntable b from \"b.csv\"\n\ncompare c from a with b on id\n  col more = b.amount - amount\n";
         var wb = new Workbook(book, dir);
         // A row of a compare is named by where it is written (it has no key: what pairs its rows may be there twice).
         var how = wb.Explain("c[\"a.csv:3\"].differs").Replace("\r\n", "\n");
@@ -132,7 +132,7 @@ public class CompareTests
         Assert.Contains("=> empty", wb.Explain("c[\"a.csv:4\"].more"));
         Assert.Equal(["0", "5", ""], Cells(wb, "c", "more"));
 
-        var masked = new Workbook(book.Replace("table b from b.csv\n", "table b from b.csv\n  mask name\n"), dir);
+        var masked = new Workbook(book.Replace("table b from \"b.csv\"\n", "table b from \"b.csv\"\n  mask name\n"), dir);
         Assert.Equal(["‹masked›", "‹masked›", ""], Cells(masked, "c", "b.name"));
         // (A column masked in one of the tables is masked by its name in what is made of them, the other's of that name too: as of a `join`.)
         Assert.Equal(["‹masked›", "‹masked›", "‹masked›"], Cells(masked, "c", "name"));

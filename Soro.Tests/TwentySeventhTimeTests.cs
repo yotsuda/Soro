@@ -32,7 +32,7 @@ public class TwentySeventhTimeTests
     public void A_format_reads_columns_of_a_width_blank_on_some_lines()
     {
         var dir = Dir(("setupact.log", Setup));
-        var wb = new Workbook("table act from setupact.log\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n", dir);
+        var wb = new Workbook("table act from \"setupact.log\"\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n", dir);
         NoErrors(wb);
         Assert.Equal(["MOUPG", "", "IBS", "CSI", "CSI", "SP"], Column(wb, "act", "writer"));
         Assert.Equal(["Info", "Info", "Info", "Error", "Info", "Warn"], Column(wb, "act", "level"));
@@ -40,7 +40,7 @@ public class TwentySeventhTimeTests
         Assert.Equal("InstallWindows:Setup Phase = 4", Column(wb, "act", "message")[2]);
         Assert.StartsWith("(843)", Column(wb, "act", "message")[4]);
         // The room whole, to keep what else it holds: level() reads its first word.
-        var kept = new Workbook("table act from setupact.log\n  format \"{time:datetime}, {levelText:21} {writer:6} {message}\"\n  col level = level(levelText)\n  col tag = match(levelText, \"\\[(.*)\\]\")\n", dir);
+        var kept = new Workbook("table act from \"setupact.log\"\n  format \"{time:datetime}, {levelText:21} {writer:6} {message}\"\n  col level = level(levelText)\n  col tag = match(levelText, \"\\[(.*)\\]\")\n", dir);
         NoErrors(kept);
         Assert.Equal(["Info", "Info", "Info", "Error", "Info", "Warn"], Column(kept, "act", "level"));
         Assert.Equal("0x0601c2", Column(kept, "act", "tag")[2]);
@@ -60,7 +60,7 @@ public class TwentySeventhTimeTests
     public void A_question_mark_after_a_column_no_bracket_holds_is_said()
     {
         var dir = Dir(("setupact.log", Setup));
-        var wb = new Workbook("table act from setupact.log\n  format \"{time:datetime}, {level:level} {writer:word}? {message}\"\n", dir);
+        var wb = new Workbook("table act from \"setupact.log\"\n  format \"{time:datetime}, {level:level} {writer:word}? {message}\"\n", dir);
         // (The letter, which no line writes there: said of the format that reads none. DESIGN.md §11.418.)
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR256").Message;
         Assert.Contains("The `?` after `{writer:word}` is a letter the line writes", said);
@@ -72,11 +72,11 @@ public class TwentySeventhTimeTests
     public void A_group_of_a_pattern_says_its_level_and_its_time()
     {
         var dir = Dir(("a.log", "12/13/2026 10:00:00 WARNING one\n12/13/2026 10:00:01 I two\n"));
-        var wb = new Workbook("table a from a.log\n  pattern \"^(?<time:datetime MM/dd/yyyy HH:mm:ss>\\S+ \\S+) (?<level:level>\\w+) (?<message>.*)$\"\n", dir);
+        var wb = new Workbook("table a from \"a.log\"\n  pattern \"^(?<time:datetime MM/dd/yyyy HH:mm:ss>\\S+ \\S+) (?<level:level>\\w+) (?<message>.*)$\"\n", dir);
         NoErrors(wb);
         Assert.Equal(["Warn", "Info"], Column(wb, "a", "level"));
         Assert.Equal("2026-12-13 10:00:01", Column(wb, "a", "time")[1]);
-        var other = new Workbook("table a from a.log\n  pattern \"^(?<time>\\S+ \\S+) (?<n:int>\\w+) (?<message>.*)$\"\n", dir);
+        var other = new Workbook("table a from \"a.log\"\n  pattern \"^(?<time>\\S+ \\S+) (?<n:int>\\w+) (?<message>.*)$\"\n", dir);
         Assert.Contains("'int' is not said of a group of a pattern", Assert.Single(other.Diagnostics, d => d.Severity == Severity.Error).Message);
     }
 
@@ -86,7 +86,7 @@ public class TwentySeventhTimeTests
         // (`CSI` and all it says under it, past what a row keeps: it was not found again, and said to be gone.)
         var under = string.Concat(Enumerable.Range(0, 30).Select(i => $"  ({i})  Install:  tlc: [dual_{i}.inf, version 10.0.26100.1, arch amd64]\n"));
         var dir = Dir(("setupact.log", "2026-09-11 09:33:40, Info                  CSI    \n" + under + "2026-09-11 09:33:41, Info                  SP     done\n"));
-        var wb = new Workbook("table act from setupact.log\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n", dir);
+        var wb = new Workbook("table act from \"setupact.log\"\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n", dir);
         NoErrors(wb);
         var answer = Asked(wb, "count(act where message has \"dual_29.inf\")");
         Assert.Contains("=> 1", answer);
@@ -97,7 +97,7 @@ public class TwentySeventhTimeTests
     public void The_conditions_of_first_are_written_in_either_order_and_a_mark_may_be_named_as_a_column_is()
     {
         var dir = Dir(("setupact.log", Setup));
-        const string table = "table act from setupact.log\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n";
+        const string table = "table act from \"setupact.log\"\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n";
         var wb = new Workbook("mark began = first(act)\nmark 後 = first(act after began where writer = \"CSI\")\nmark 前 = first(act where writer = \"CSI\" after began)\n"
             + "pivot active from act\n  rows writer\n  col began = min(time)\n  col ended = max(time)\n  col 長さ = ended - began\n" + table, dir);
         NoErrors(wb);
@@ -118,7 +118,7 @@ public class TwentySeventhTimeTests
     {
         var dir = Dir(("setupact.log", Setup));
         var wb = new Workbook("page findings\n  Errors: {{ count(act where level = \"Error\") }} {{ check count(act where level = \"Error\") = 1 }} and {{ check count(act) = 0 }}\n\n"
-            + "table act from setupact.log\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n", dir);
+            + "table act from \"setupact.log\"\n  format \"{time:datetime}, {level:level 21} {writer:6} {message}\"\n", dir);
         var said = TextReport.Render(wb).Replace("\r\n", "\n");
         Assert.Contains("checks: 0 of 0 hold; claims of the texts ({{ check … }}): 1 of 2 hold", said);
     }

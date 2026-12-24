@@ -34,7 +34,7 @@ public class SixtiethTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] {内容}\"\n  subset 心拍 where 内容 has \"beat\"\n  subset 過多か where 内容 has \"response 429\"\n  sort 時刻\n";
+    const string App = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] {内容}\"\n  subset 心拍 where 内容 has \"beat\"\n  subset 過多か where 内容 has \"response 429\"\n  sort 時刻\n";
 
     // `内容 has "timeout" = false` was "unexpected '='": the place, and no way on. What was meant is said as Soro
     // writes it, in the words that were written.

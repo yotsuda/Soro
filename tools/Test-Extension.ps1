@@ -56,7 +56,7 @@ if ($Restricted) {
         ConvertTo-Json | Set-Content (Join-Path $settings 'settings.json') -Encoding utf8
     $folder = Join-Path $scratch 'untrusted'
     New-Item -ItemType Directory $folder -Force | Out-Null
-    "table sales from sales.csv`n  col 税込 = 金額 * 1.1`n" | Set-Content (Join-Path $folder 'book.soro') -Encoding utf8
+    "table sales from `"sales.csv`"`n  col 税込 = 金額 * 1.1`n" | Set-Content (Join-Path $folder 'book.soro') -Encoding utf8
     "品,金額`nりんご,100`n" | Set-Content (Join-Path $folder 'sales.csv') -Encoding utf8
     $opened = @("`"$folder`"")
     $trust = $null

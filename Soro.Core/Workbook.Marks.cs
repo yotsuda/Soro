@@ -989,9 +989,17 @@ public sealed partial class Workbook
                 else if (named.Count == 1 && BookMarks.Contains(m) && !_keyed.Values.Concat(Tables).Any(t => t.Files.Contains(named[0], Workbook.PathComparer) && NamedRows(t, [place.Replace('\\', '/')]).Count > 0))
                     Say(new Diagnostic("SR254", Severity.Warning, $"no row begins at line {place[(colon + 1)..]} of {FileName(named[0])}: the mark marks nothing (a line under a row's first, or past the end). Copy the place as a question's `at` gives it", 0), m.At);
                 if (named.Count > 1)
-                    Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at {FileName(named[0])}:{place[(colon + 1)..]}", 0), m.At);
+                    Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at \"{FileName(named[0])}:{place[(colon + 1)..]}\"", 0), m.At);
             }
         }
+        // (A place under a table, `mark at "db.csv:3"`: in quotes it is written as a key is, and names no row by one. A row
+        // of a file is marked at the margin, where it is that row in every table that reads the file. DESIGN.md §11.441.)
+        foreach (var t in Tables)
+            foreach (var m in t.Decl.Marks)
+                foreach (var said in m.Named)
+                    if (Lexer.WholeText(said, out _) is { } key && key.LastIndexOf(':') is > 0 and var colon && int.TryParse(key[(colon + 1)..], out _)
+                        && files.Any(f => Names(key[..colon], f)) && !(t.Keys.Count > 0 && Enumerable.Range(0, t.RowCount).Any(r => RowLabel(t, r) == key)))
+                        Error("SR254", $"'{key}' is a row of a file: it is marked at the margin of the book, not under a table (it is that row in every table that reads the file). Write `mark at \"{key}\"` on a line of its own, set at the margin", m.At, t.Name);
         foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0))
             // (Those written under the table: the rows of a mark with a name, `mark 切断 = robot where …`, are a table's,
             // and what is wrong with its condition is said there, of its `where`. It was said twice.)
@@ -1010,7 +1018,7 @@ public sealed partial class Workbook
                     if (t.RowCount == 0 || !t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, 0, c) is ErrorValue own && own.Message == e.Message))
                         Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
                 }
-                else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.At, t.Name);
+                else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at \"KEY\"", m.At, t.Name);
             }
     }
 }

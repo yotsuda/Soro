@@ -823,7 +823,7 @@ public static partial class GridEditor
 
     /// <summary>
     /// A row bookmarked from the preview, or its bookmark taken away. A row of a file is named at the margin of the
-    /// book (`mark at db.csv:3`): it is that row in every table that reads the file. A row of no file is named by
+    /// book (`mark at "db.csv:3"`): it is that row in every table that reads the file. A row of no file is named by
     /// its key, under its table. A row that a condition marks is named too, apart from it (DESIGN.md §11.71): taken away,
     /// the name goes, and the condition still marks it.
     /// </summary>
@@ -1014,8 +1014,8 @@ public static partial class GridEditor
 
     // Whether a name in a `mark at` line names this row (a place as `at` says it, or a key in quotes).
     static bool SameName(string written, string name) => string.Equals(written.Replace('\\', '/'), name.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
-    // (A place with a blank or a comma in it is written in quotes, as `from` writes a path: the book reads it without them.)
-    static string Spelled(string one) => one.StartsWith('"') || !one.Any(c => char.IsWhiteSpace(c) || c is ',' or '"') ? one : "\"" + one.Replace("\"", "\"\"") + "\"";
+    // (A place is written in quotes, as `from` writes a file: the book reads it without them. A key is kept in the quotes it has.)
+    static string Spelled(string one) => one.StartsWith('"') ? one : "\"" + one.Replace("\"", "\"\"") + "\"";
 
     /// <summary>
     /// A row of a CSV file bookmarked from the file's own grid, or its bookmark taken away: by the file and the line
@@ -1109,7 +1109,7 @@ public static partial class GridEditor
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         int last = lines.Length - 1;
         while (last > 0 && lines[last].Trim().Length == 0) last--;
-        string says = (lines[last].Trim().Length == 0 ? "" : "\n\n") + $"table {name} from {name}.csv";
+        string says = (lines[last].Trim().Length == 0 ? "" : "\n\n") + $"table {name} from \"{name}.csv\"";
         return (new GridChange(true, "", [new LineEdit(bookPath, last, lines[last].Length, lines[last].Length, says)]), File.Exists(file) ? null : file);
     }
 

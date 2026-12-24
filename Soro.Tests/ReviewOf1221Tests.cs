@@ -116,7 +116,7 @@ public class ReviewOf1221Tests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "logs.csv"), "kind,n\na,1\nb,2\na,3\n");
-        var wb = new Workbook("table logs from logs.csv\n"
+        var wb = new Workbook("table logs from \"logs.csv\"\n"
             + "pivot 種類別 from logs\n  rows kind\n  col 件数 = count()\n  col 自分 = count(logs where this.at is empty)\n"
             + "table 写し from 種類別\n  col 場所 = at\n"
             + "value 最初 = first(種類別).at\nvalue 元 = first(logs).at\n", dir);
@@ -176,7 +176,7 @@ public class ReviewOf1221Tests
             lines.Append(i == 5 ? "bad" : at.ToString("yyyy-MM-dd HH:mm:ss")).Append(",x\n");
         }
         File.WriteAllText(Path.Combine(dir, "log.csv"), lines.ToString());
-        var wb = new Workbook("table log from log.csv\n  col 時刻 : datetime\n  col 始 = runStart(時刻 gap usual)\n", dir);
+        var wb = new Workbook("table log from \"log.csv\"\n  col 時刻 : datetime\n  col 始 = runStart(時刻 gap usual)\n", dir);
         var starts = Column(wb, "log", "始");
         Assert.Equal("true", starts[15]);
         Assert.Equal("false", starts[20]);
@@ -272,7 +272,7 @@ public class ReviewOf1221Tests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "n,g,v\n1,a,1\n2,b,2\n3,a,3\n4,x,4\n5,b,5\n6,a,6\n");
-        var wb = new Workbook("table t from t.csv\n  key n\n  col g : text\n  col v : number\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key n\n  col g : text\n  col v : number\n"
             + "  col gg = if(g = \"x\", 1 / 0, g)\n"
             + "  col 前 = prev(v by gg)\n  col 次 = next(v by gg)\n  col 累 = cumsum(v by gg)\n"
             + "  col 次大 = next(v where if(n = 2, 1 / 0, v) > 0)\n  col w = 7 - n\n  col 次順 = next(n by gg sort w)\n", dir);

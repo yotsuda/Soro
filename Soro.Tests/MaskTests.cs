@@ -98,8 +98,8 @@ public class MaskTests
         """;
 
     [Theory]
-    [InlineData("table log from log.csv\n  key id\n  mask secrets\n  mask pin")]
-    [InlineData("mask secrets\n\ntable log from log.csv\n  key id\n  mask pin")]
+    [InlineData("table log from \"log.csv\"\n  key id\n  mask secrets\n  mask pin")]
+    [InlineData("mask secrets\n\ntable log from \"log.csv\"\n  key id\n  mask pin")]
     public void Nothing_that_shows_the_book_shows_what_it_masks(string head)
     {
         var wb = new Workbook(head + Rest, Dir());
@@ -126,7 +126,7 @@ public class MaskTests
     {
         // (2nd code review, H: a row named by its key in a finding, a value quoted by an error of `number()`, a column
         // calculated of the masked one.)
-        var wb = new Workbook("table log from log.csv\n  key pin\n  mask pin\n  col up = upper(pin)\n  col low = lower(up)\n  col num = number(pin)\n  col total = sum(num)\n  col size = len(pin)\n", Dir());
+        var wb = new Workbook("table log from \"log.csv\"\n  key pin\n  mask pin\n  col up = upper(pin)\n  col low = lower(up)\n  col num = number(pin)\n  col total = sum(num)\n  col size = len(pin)\n", Dir());
         var shown = Shown(wb).Concat(new[] { "log show up, low, num", "first(log).up", "first(log).low", "log show pin, up by at" }.Select(q => (q, wb.Query(q))))
             .Append(("explain", wb.Explain("log[1].up") + wb.Explain("log[1].num")));
         foreach (var (where, text) in shown)
@@ -138,7 +138,7 @@ public class MaskTests
     [Fact]
     public void A_workbook_of_a_book_that_masks_holds_what_is_shown_and_no_formula()
     {
-        var wb = new Workbook("table log from log.csv\n  key id\n  mask secrets\n  mask pin" + Rest, Dir());
+        var wb = new Workbook("table log from \"log.csv\"\n  key id\n  mask secrets\n  mask pin" + Rest, Dir());
         var dir = TestDirs.New();
         var result = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx"));
         Assert.Equal(0, result.Formulas);
@@ -147,14 +147,14 @@ public class MaskTests
         // (A book that masks nothing it reads keeps its formulas: `mask secrets` where no secret is found.)
         var clean = TestDirs.New();
         File.WriteAllText(Path.Combine(clean, "log.csv"), "id,at,text,pin\n1,x,a,b\n");
-        var plain = new Workbook("mask secrets\n\ntable log from log.csv\n  key id\n  col twice = id * 2", clean);
+        var plain = new Workbook("mask secrets\n\ntable log from \"log.csv\"\n  key id\n  col twice = id * 2", clean);
         Assert.True(XlsxExport.Write(plain, Path.Combine(dir, "plain.xlsx")).Formulas > 0);
     }
 
     [Fact]
     public void Without_a_mask_everything_is_shown()
     {
-        var wb = new Workbook("table log from log.csv\n  key id" + Rest, Dir());
+        var wb = new Workbook("table log from \"log.csv\"\n  key id" + Rest, Dir());
         Assert.Contains(Secret, TextReport.Render(wb));
         Assert.Contains(Secret, wb.Explain("head"));
         Assert.Contains(Pin, wb.Query("log at \"log.csv:2\""));
@@ -166,10 +166,10 @@ public class MaskTests
     {
         var dir = Dir();
         var sources = new BookSources();
-        var before = new Workbook("table log from log.csv\n  key id" + Rest, dir, sources);
+        var before = new Workbook("table log from \"log.csv\"\n  key id" + Rest, dir, sources);
         Assert.Contains(Pin, string.Join("\n", before.Diagnostics));
         _ = BookModel.Build(before);
-        var after = new Workbook("mask secrets\ntable log from log.csv\n  key id\n  mask pin" + Rest, dir, sources, previous: before);
+        var after = new Workbook("mask secrets\ntable log from \"log.csv\"\n  key id\n  mask pin" + Rest, dir, sources, previous: before);
         foreach (var (where, text) in Shown(after)) Assert.False(text.Contains(Secret) || text.Contains(Pin, StringComparison.OrdinalIgnoreCase), $"{where}:\n{text}");
     }
 
@@ -185,7 +185,7 @@ public class MaskTests
     public void What_stands_for_a_secret_is_not_written_into_the_file()
     {
         var dir = Dir();
-        const string book = "mask secrets\ntable log from log.csv\n  key id\n";
+        const string book = "mask secrets\ntable log from \"log.csv\"\n  key id\n";
         var path = Path.Combine(dir, "log.csv");
         var was = File.ReadAllText(path);
         var (written, message) = RowEditor.Apply(book, dir, "log", [new RowOp("set", "1", "text", "login password= ‹secret› OK")]);

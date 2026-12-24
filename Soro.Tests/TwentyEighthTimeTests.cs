@@ -91,7 +91,7 @@ public class TwentyEighthTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), Head + Section("A", "SUCCESS", 1), new UTF8Encoding(false));
-        string Wrong(string under) => string.Join("\n", new Workbook("table 節 from a.log\n" + under, dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+        string Wrong(string under) => string.Join("\n", new Workbook("table 節 from \"a.log\"\n" + under, dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
         Assert.Contains("`encoding` is not written: how a file is written is told from the file", Wrong("  start \">>>  [{題}]\"\n  encoding 932\n"));
         Assert.Contains("`end` says where a section ends: it goes with `start`", Wrong("  format \">>>  [{題}]\"\n  end \"<<<\"\n"));
         Assert.Contains("a `find` names what it finds, a column in braces", Wrong("  start \">>>  [{題}]\"\n  find \"Section start\"\n"));

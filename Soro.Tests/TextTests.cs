@@ -21,7 +21,7 @@ public class TextTests
           # Costs of the month
           What was *spent*. // not a comment here
 
-        table items from data.csv
+        table items from "data.csv"
           about
             One row a purchase.
 
@@ -82,16 +82,16 @@ public class TextTests
     [Theory]
     [InlineData("about\nvalue x = 1\n", "SR112", "`about` says nothing")]
     [InlineData("page p\n", "SR112", "`page p` says nothing")]
-    [InlineData("table t from data.csv\n  about\n   text\n", "SR112", "is indented 3 spaces: a text is indented two spaces further than its `about` line (4 spaces)")]
+    [InlineData("table t from \"data.csv\"\n  about\n   text\n", "SR112", "is indented 3 spaces: a text is indented two spaces further than its `about` line (4 spaces)")]
     [InlineData("value x = 1\n  about\n    text\n", "SR112", "the line above takes nothing under it")]
     // (One way: a text of the book is at the margin. Indented under `book` it was the book's too, and a `colors` line put
     // between them made it a text under nothing.)
     [InlineData("book \"Sales\"\n  about\n    text\n", "SR112", "a text of the book is written at the margin, not under `book`")]
     // (A text named is a page: one word for a tab of text, as for a tab of rows.)
     [InlineData("about 所見\n  text\n", "SR110", "a tab of text alone is a page: page 所見")]
-    [InlineData("table t from data.csv\n  about 所見\n    text\n", "SR110", "a page is written at the margin, page NAME")]
+    [InlineData("table t from \"data.csv\"\n  about 所見\n    text\n", "SR110", "a page is written at the margin, page NAME")]
     // (A line of the text written two spaces short ends it: it is said as the line it is, and as one of the text.)
-    [InlineData("table t from data.csv\n  about\n    One row a purchase.\n  amount is in 円\n", "SR110", "If it is a line of the text above, indent it two spaces further")]
+    [InlineData("table t from \"data.csv\"\n  about\n    One row a purchase.\n  amount is in 円\n", "SR110", "If it is a line of the text above, indent it two spaces further")]
     public void A_text_that_is_not_written_so_is_said_with_how_it_is_written(string book, string code, string says)
     {
         var wb = Calc(book);
@@ -123,7 +123,7 @@ public class TextTests
           Nothing: {{ items where amount > 9999円 }}
           Wrong: {{ sum(items.nothing) }} and {{ nobody where x }} and {{ }}
 
-        table items from data.csv
+        table items from "data.csv"
           key id
           col amount : 円
           show id, amount
@@ -163,7 +163,7 @@ public class TextTests
         // More rows than a text shows: the first of them, and how many more there are.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "data.csv"), "id,n\n" + string.Concat(Enumerable.Range(0, 50).Select(i => $"r{i},{i}\n")));
-        var many = new Workbook("table rows from data.csv\nabout\n  {{ rows where n >= 10 }}\n", dir);
+        var many = new Workbook("table rows from \"data.csv\"\nabout\n  {{ rows where n >= 10 }}\n", dir);
         var quoted = many.Embed(many.Decl.Texts.Single().Text);
         Assert.Equal(Workbook.MaxQuotedRows, quoted.Split('\n').Count(l => l.StartsWith("| r")));
         Assert.EndsWith("*… 20 more rows of 40*", quoted);
@@ -174,7 +174,7 @@ public class TextTests
     [Fact]
     public void A_pivot_that_is_filtered_in_its_preview_is_still_a_pivot_there()
     {
-        var wb = Calc("table items from data.csv\n  col amount : 円\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n");
         var pivot = wb.FindTable("byKind")!;
         var filter = new TableFilter(pivot.RowCount, [new ColumnFilter(0, "tool", null)], null, false);
         var model = BookModel.Build(wb, viewed: t => t == pivot ? (wb.Viewed(pivot, filter.Filters), filter) : null).Tables.Single(t => t.Name == "byKind");
@@ -187,7 +187,7 @@ public class TextTests
     [Fact]
     public void The_totals_of_a_table_that_is_filtered_are_of_the_rows_that_are_shown()
     {
-        var wb = Calc("table items from data.csv\n  col amount : 円\n  total amount\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n  total total\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n  total amount\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n  total total\n");
         var items = wb.FindTable("items")!;
         Assert.Equal("1,500 円", wb.Format(items.Totals["amount"]));
         Assert.Equal("1,200 円", wb.Format(wb.Viewed(items, [new ColumnFilter(1, "server", null)]).Totals["amount"]));
@@ -204,7 +204,7 @@ public class TextTests
     [Fact]
     public void A_text_quotes_the_columns_it_names_of_a_table_in_that_order()
     {
-        var wb = Calc("table items from data.csv\n  col amount : 円\n  col double = amount * 2\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n  col double = amount * 2\n");
         Assert.Equal("| amount | id |\n|---:|---|\n| 300 円 | a |\n| 1,200 円 | b |", wb.Embed("{{ items show amount, id }}"));
         Assert.Equal("| double | kind |\n|---:|---|\n| 2,400 円 | server |", wb.Embed("{{ items show double,kind where amount > 1000円 }}"));
         // (The names there are to choose from are the finding's, SR257: in a sentence they made it a paragraph. Soro-Lab r77.)
@@ -226,7 +226,7 @@ public class TextTests
     {
         // (So that a click on a block of a text in the preview goes to its line: a table quoted is several lines of one,
         // and the empty lines around it are made one.)
-        var wb = Calc("table items from data.csv\n  col amount : 円\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n");
         var written = "\n# Items\n\nThere are {{ count(items.id) }}.\n\n{{ items show id }}\n\nThe end.\n";
         var (text, lines) = wb.Embedded(written);
         Assert.Equal(wb.Embed(written), text);
@@ -236,15 +236,15 @@ public class TextTests
         // Quoting nothing, each line is its own.
         Assert.Equal(("# Plain\ntext", (int[]?)null), wb.Embedded("# Plain\ntext"));
         // The preview is given them with the text shown, and only then.
-        var model = BookModel.Build(Calc("table items from data.csv\nabout\n  There are {{ count(items.id) }}.\nabout\n  Plain.\n"));
+        var model = BookModel.Build(Calc("table items from \"data.csv\"\nabout\n  There are {{ count(items.id) }}.\nabout\n  Plain.\n"));
         Assert.Equal([0], model.Texts![0].ShownLines);
         Assert.Null(model.Texts[1].ShownLines);
     }
 
     [Theory]
-    [InlineData("table t from data.csv\n  page report\n    text\n", "SR110", "unknown keyword 'page'")]
+    [InlineData("table t from \"data.csv\"\n  page report\n    text\n", "SR110", "unknown keyword 'page'")]
     [InlineData("page two words\n  text\n", "SR110", "is not a name")]
-    [InlineData("table report from data.csv\npage report\n  text\n", "SR202", "'report' is defined twice")]
+    [InlineData("table report from \"data.csv\"\npage report\n  text\n", "SR202", "'report' is defined twice")]
     [InlineData("page a\n  text\npage a\n  more\n", "SR202", "'a' is defined twice")]
     public void A_page_that_is_not_written_so_is_said(string book, string code, string says)
     {
@@ -256,7 +256,7 @@ public class TextTests
     public void A_text_opened_with_more_backticks_holds_fences_of_its_own()
     {
         // Opened with four, closed with four: a line of three inside is the Markdown's own fence (a score of Lily#, a query).
-        var wb = Calc("about\n  The tune:\n\n  ```lily#\n  score { c'4 }\n  ```\n\n  and on.\n\ntable items from data.csv\n  about\n    ```sql\n    select 1\n    ```\n  key id\n");
+        var wb = Calc("about\n  The tune:\n\n  ```lily#\n  score { c'4 }\n  ```\n\n  and on.\n\ntable items from \"data.csv\"\n  about\n    ```sql\n    select 1\n    ```\n  key id\n");
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
         Assert.Equal("The tune:\n\n```lily#\nscore { c'4 }\n```\n\nand on.", wb.Decl.Texts.Single().Text);
         var items = wb.Decl.Tables.Single();

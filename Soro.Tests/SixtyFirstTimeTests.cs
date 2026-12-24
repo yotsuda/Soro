@@ -28,7 +28,7 @@ public class SixtyFirstTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  subset サービス where 発信 = \"Svc\"\n";
+    const string App = "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  subset サービス where 発信 = \"Svc\"\n";
     const string Silence = "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n";
 
     // `mark 途絶 = largest(沈黙 where 発信 = "Svc", 長さ)` under a book whose table of the lines has `col サービス = 発信
@@ -62,7 +62,7 @@ public class SixtyFirstTimeTests
         var log = new StringBuilder("2026-12-01 10:00:00 [Svc] begin 1\n");
         for (int i = 0; i < 20; i++) log.Append($"2026-12-01 10:00:01 [Svc] Could not load file or assembly 'C:\\lib\\dep{i}.dll' or one of its dependencies\n");
         log.Append("2026-12-01 10:00:02 [Svc] the one to see\n2026-12-01 11:00:00 [Svc] begin 2\n");
-        var wb = Calc(log.ToString(), "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n");
+        var wb = Calc(log.ToString(), "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n");
         var said = wb.Query("app around 2026-12-01 10:00:00, 2026-12-01 11:00:00 within 5s", 20).Replace("\r\n", "\n");
         Assert.True(said.Contains("are given by their first: app.log:2 ×20 (Could not load file or assembly 'C:\\lib\\…))"), said);
     }

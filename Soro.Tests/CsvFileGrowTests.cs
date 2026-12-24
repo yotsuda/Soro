@@ -127,7 +127,7 @@ public class CsvFileGrowTests
         Assert.False(store.Reload());
 
         // A book over the file in outline (a large file by itself): its sum follows the file.
-        var book = $"table log from {Path.GetFileName(path)}\n  key id\n  col amount : int\n\nvalue 合計 = sum(log.amount)\n";
+        var book = $"table log from \"{Path.GetFileName(path)}\"\n  key id\n  col amount : int\n\nvalue 合計 = sum(log.amount)\n";
         var sources = new BookSources { OutlineOver = 1 << 20 };
         string Total() => Assert.Single(new Workbook(book, Path.GetDirectoryName(path)!, sources).Values.Where(v => v.Name == "合計")).Value.ToString()!;
         var was = Total();

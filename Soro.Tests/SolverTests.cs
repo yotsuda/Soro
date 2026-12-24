@@ -132,7 +132,7 @@ public class SolverTests
         // The rate that brings the cost of the rows to a budget: the values varied reach the answer through a table.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
-        string book = "value 単価 = 5万円\n\ntable work from work.csv\n  key task\n  col cost = days * 単価\n  total cost\n\nsolve 予算内\n  vary 単価\n  subject to sum(work.cost) = 430万円\n";
+        string book = "value 単価 = 5万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n  total cost\n\nsolve 予算内\n  vary 単価\n  subject to sum(work.cost) = 430万円\n";
         var result = Solver.Solve(book, dir);
         Assert.Equal(("found", "100000円"), (result.Status, result.Values.Single().Now));
         Assert.Equal("4,300,000 円", new Workbook(result.Text!, dir).Query("sum(work.cost)").Split("=> ")[^1]);

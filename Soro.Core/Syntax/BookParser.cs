@@ -1429,10 +1429,10 @@ public static partial class BookParser
                         book.Marks.Add(s.Read("mark", () => new MarkDecl(null, [], s) { Row = naming.Groups[1].Value }));
                         return null;
                     }
-                    // At the margin: rows of files, named by the file and the line (`mark at web.log:120, db.csv:3`).
+                    // At the margin: rows of files, named by the file and the line (`mark at "web.log:120", "db.csv:3"`).
                     book.Marks.Add(s.Read("mark", () =>
                     {
-                        const string how = "at the margin a mark names rows of files, mark at FILE:LINE, FILE:LINE, or gives one row a name, mark NAME = TABLE[\"FILE:LINE\"] (a mark by a condition stands under its table: mark where CONDITION)";
+                        const string how = "at the margin a mark names rows of files, each place in quotes, mark at \"FILE:LINE\", \"FILE:LINE\", or gives one row a name, mark NAME = TABLE[\"FILE:LINE\"] (a mark by a condition stands under its table: mark where CONDITION)";
                         // (`mark 失敗 at Robot.log:120`, the name before `at`: that form is not taken, as the name of a row needs
                         // the table whose columns it reads. It is said how the name is written. DESIGN.md §11.115.)
                         if (MarkNamedAt().Match(rest) is { Success: true } namedAt && namedAt.Groups[1].Value != "at")
@@ -1441,10 +1441,10 @@ public static partial class BookParser
                         // which it was. The name is what is wrong, and is said as `value` says it. DESIGN.md §11.166.)
                         if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\p{Nd}[\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } digits) RequireName(digits.Groups[1].Value);
                         if (rest != "at" && !rest.StartsWith("at ", StringComparison.Ordinal)) throw new SyntaxException(how);
-                        // (A place in quotes, as `from` writes a path: `mark at "OneDrive - UiPath/Robot.log:120"`, the
-                        // quotes not part of it. Without them, as `at` gives it. DESIGN.md §11.112.)
+                        // (A place is in quotes, as `from` writes a file and an expression a place, `all["Robot.log:120"]`:
+                        // `mark at "OneDrive - UiPath/Robot.log:120"`, the quotes not part of it. DESIGN.md §11.112, §11.441.)
                         var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0)
-                            .Select(n => TextOf(n)?.Trim() ?? n).ToList();
+                            .Select(n => TextOf(n)?.Trim() ?? throw new SyntaxException(how)).ToList();
                         if (named.Count == 0 || named.Any(one => !LineOfFile().IsMatch(one))) throw new SyntaxException(how);
                         return new MarkDecl(null, named, s);
                     }));
@@ -2077,7 +2077,7 @@ public static partial class BookParser
                 case "pattern":
                 {
                     // `pattern "REGEX"`: each line of a text file read by a regular expression, its named groups the columns.
-                    if (table.SourceFile == null) throw new SyntaxException("`pattern` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
+                    if (table.SourceFile == null) throw new SyntaxException("`pattern` says how the lines of a text file are read: it stands under `table NAME from \"FILE.log\"`");
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `pattern`, not both");
                     if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `pattern`");
@@ -2114,7 +2114,7 @@ public static partial class BookParser
                 case "format":
                 {
                     // `format "{時刻:datetime} => [{重さ}] {内容}"`: the same, said as the line is written (DESIGN.md §11.104).
-                    if (table.SourceFile == null) throw new SyntaxException("`format` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
+                    if (table.SourceFile == null) throw new SyntaxException("`format` says how the lines of a text file are read: it stands under `table NAME from \"FILE.log\"`");
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `format`, not both");
                     if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `format`");
@@ -2166,7 +2166,7 @@ public static partial class BookParser
                 {
                     // `lines "REGEX"`: the lines of a text that are read at all (a log whose lines of time are wanted, not the
                     // bodies of the answers between them).
-                    if (table.SourceFile == null) throw new SyntaxException("`lines` says which lines of a text file are read: it stands under `table NAME from FILE.log`, with `pattern`");
+                    if (table.SourceFile == null) throw new SyntaxException("`lines` says which lines of a text file are read: it stands under `table NAME from \"FILE.log\"`, with `pattern`");
                     if (table.Lines != null) throw new SyntaxException("`lines` is said once for a table");
                     var text = TextOf(rest) ?? throw new SyntaxException("write the lines to read as a pattern in quotes: lines \"^\\d\\d:\\d\\d\"");
                     // (Tried once for the statement: not each time the book is read again.)
@@ -2187,7 +2187,7 @@ public static partial class BookParser
                 {
                     // `day fileDate()`: the day of the times of a day a format reads (DESIGN.md §11.105).
                     const string how = "day fileDate() (the day the name of the file or its folder says), or day 2026-12-01";
-                    if (table.SourceFile == null) throw new SyntaxException("`day` gives a day to the times of a text file: it stands under `table NAME from FILE.log`, with `format`");
+                    if (table.SourceFile == null) throw new SyntaxException("`day` gives a day to the times of a text file: it stands under `table NAME from \"FILE.log\"`, with `format`");
                     if (table.Day != null) throw new SyntaxException("`day` is said once for a table");
                     var said = rest.Trim();
                     table.Day = FileDateCall().IsMatch(said) ? "fileDate()"
@@ -2202,7 +2202,7 @@ public static partial class BookParser
                 // section). The lines of a section are in `内容`, or the column `rest` names. DESIGN.md §11.154, §11.156.
                 case "start":
                 {
-                    if (table.SourceFile == null) throw new SyntaxException("`start` says the line a section of a text file begins with: it stands under `table NAME from FILE.log`");
+                    if (table.SourceFile == null) throw new SyntaxException("`start` says the line a section of a text file begins with: it stands under `table NAME from \"FILE.log\"`");
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format`, `pattern` or `start`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `start`, not both");
                     var text = TextOf(rest) ?? throw new SyntaxException("write the line a section starts with in quotes, as a format: start \">>>  [{title}]\" (the rows that start and end something are a pair's: `pair NAME from TABLE`, with `start NAME = CONDITION` under it)");
@@ -2218,7 +2218,7 @@ public static partial class BookParser
                 }
                 case "end":
                 {
-                    if (table.SourceFile == null) throw new SyntaxException("`end` says the line a section of a text file ends with: it stands under `table NAME from FILE.log`, with `start`");
+                    if (table.SourceFile == null) throw new SyntaxException("`end` says the line a section of a text file ends with: it stands under `table NAME from \"FILE.log\"`, with `start`");
                     if (table.Sections.Any(x => x.StartsWith("\tend\t", StringComparison.Ordinal))) throw new SyntaxException("`end` is said once for a table: the line a section ends with");
                     var text = TextOf(rest) ?? throw new SyntaxException("write how the line a section ends with begins, in quotes: end \"<<<  [Exit status\"");
                     table.Sections = [.. table.Sections, "\tend\t" + PatternRows.LineBegins(text)];
@@ -2229,7 +2229,7 @@ public static partial class BookParser
                     // `level "^!!!" Error, "^!\s" Warn`: how grave a row of many lines is, by the lines it holds: the first
                     // written that finds a line, else Info. A column 重さ, as the rows of other logs have one: a section
                     // that ends well with lines of `!!!` in it is found by `重さ = "Error"`. DESIGN.md §11.157.
-                    if (table.SourceFile == null) throw new SyntaxException("`level` says how grave a row is by the lines it holds: it stands under `table NAME from FILE.log`, with `start` (or `format` or `pattern`)");
+                    if (table.SourceFile == null) throw new SyntaxException("`level` says how grave a row is by the lines it holds: it stands under `table NAME from \"FILE.log\"`, with `start` (or `format` or `pattern`)");
                     if (table.LevelBy.Count > 0) throw new SyntaxException("`level` is said once for a table, the gravest first: level \"^!!!\" Error, \"^!\\s\" Warn");
                     const string how = "write each pattern in quotes with the level of a row that holds such a line, the gravest first: level \"^!!!\" Error, \"^!\\s\" Warn";
                     var said = SplitOutside(rest, ',').Select(p => p.Trim()).ToList();
@@ -2271,7 +2271,7 @@ public static partial class BookParser
                 }
                 case "find":
                 {
-                    if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from FILE.log`, with `start` (or `format` or `pattern`)");
+                    if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from \"FILE.log\"`, with `start` (or `format` or `pattern`)");
                     var text = TextOf(rest) ?? throw new SyntaxException("write the line to find in quotes, as a format, its columns in braces: find \"Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
                     // (Read here, so that what is wrong with it is said at its line.)
                     _ = PatternRows.Found(text);
@@ -2284,7 +2284,7 @@ public static partial class BookParser
                 case "rest":
                 {
                     // `rest 本文`: the lines under a row go into a column of their own, not into the last group.
-                    if (table.SourceFile == null) throw new SyntaxException("`rest` names the column the lines under a row go into: it stands under `table NAME from FILE.log`, with `pattern`");
+                    if (table.SourceFile == null) throw new SyntaxException("`rest` names the column the lines under a row go into: it stands under `table NAME from \"FILE.log\"`, with `pattern`");
                     if (table.Rest != null) throw new SyntaxException("`rest` is said once for a table");
                     table.Rest = RequireName(rest.Trim());
                     return null;
@@ -2413,7 +2413,7 @@ public static partial class BookParser
         var tail = space < 0 ? "" : rest[(space + 1)..].Trim();
         var parts = new List<PartDecl>();
         if (tail.Length == 0) return new TableHead(name, null, null, parts);
-        if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
+        if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from \"FILE.csv\", or table NAME from TABLE");
         // (A name in quotes is as written: a path with spaces, or one that starts with a drive, C:/Logs/**/*.log.)
         static string Unquoted(string s) => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
         // `table 印行 from 節 lines "^!!!"`: the lines inside the rows of a table that reads files (the sections of a log),
@@ -2434,7 +2434,7 @@ public static partial class BookParser
         // (`from "*.txt" except "cef_log*", "runprocess_log.txt"`: all the files of a folder that are written alike, but
         // for those written otherwise. Forty-five tables of one format were written, one a file. DESIGN.md §11.149.)
         var except = new List<string>();
-        if (System.Text.RegularExpressions.Regex.Match(tail, "^(from\\s+(?:\"[^\"]*\"|\\S+))\\s+except\\s+(.+)$") is { Success: true } but)
+        if (System.Text.RegularExpressions.Regex.Match(tail, "^(from\\s+\"[^\"]*\")\\s+except\\s+(.+)$") is { Success: true } but)
         {
             foreach (var written in SplitOutside(but.Groups[2].Value, ',').Select(p => p.Trim()))
             {
@@ -2452,53 +2452,49 @@ public static partial class BookParser
         // (Of several files each is in quotes of its own where one is, `from "*.odl", "*.aodl"`, as after `except`. One pair of
         // quotes about them all was read as well, and theirs were not: a quote holds one file. DESIGN.md §11.417.)
         static bool InQuotesWhole(string one) => one is ['"', .., '"'] && one.IndexOf('"', 1) == one.Length - 1;
-        var files = SplitOutside(tail[5..], ',').Select(p => p.Trim()).ToList();
-        bool quoted = files.Any(InQuotesWhole);
-        var source = files.Count == 1 ? Unquoted(files[0]) : tail[5..].Trim();
-        // A file by its ending: .csv, or .tsv and .tab (tabs between the fields), or rows of JSON (.jsonl, .ndjson,
-        // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
-        // under the table: see FixedRows). Anything else names a table.
-        // Several files, with commas between (`from A.csv, B.csv`): read as one table, one after another.
-        // (A workbook of Excel, .xlsx or .xlsm, and a sheet of one, `成績.xlsx/課題1`: see Sheets. A database by an ending
-        // SQLite's are written with (Databases.Endings), and a table of one, `app.db/events`: see Databases. One of another
-        // name, Chrome's `History`, is a file in quotes, `"History/urls"`.)
+        // After `from`, a name alone is a table of the book and what is in quotes is a file: `from 明細`, `from "items.csv"`,
+        // `from "runs/*.csv"`. No file is written without quotes and no table in them, so which of the two a source is
+        // is read off the line, not off an ending, and a path ends where its quote does. DESIGN.md §11.441.
+        // Several files, with commas between (`from "A.csv", "B.csv"`): read as one table, one after another.
+        // (How a file is read is by its ending: .csv, .tsv and .tab, rows of JSON, columns at fixed places, a sheet of a
+        // workbook `"成績.xlsx/課題1"`, a table of a database `"app.db/events"`. Any other ending, or none, is a log:
+        // `"messages"`, `"app.log.1"`. DESIGN.md §11.148.)
+        const string how = "after `from`, a table by its name or a file in quotes: table NAME from TABLE, table NAME from \"items.csv\", table NAME from \"logs/*.log\" (several with commas between, each file in quotes of its own)";
+        var named = SplitOutside(tail[5..], ',').Select(p => p.Trim()).ToList();
+        // (One pair of quotes about several files was read as well: a quote holds one file. DESIGN.md §11.417.)
         string[] endings = [".csv", ".tsv", ".tab", ".txt", ".dat", ".prn", ".xlsx", ".xlsm", ".evtx", .. Databases.Endings, .. JsonRows.Endings];
-        bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase))
-            || ((string[])[".xlsx", ".xlsm", .. Databases.Endings]).Any(into => name.Contains(into + "/", StringComparison.OrdinalIgnoreCase));
-        // Several sources of different shapes, each with a name (`from web.log as web, db.csv as db`): put one
+        if (named.Count == 1 && InQuotesWhole(named[0]) && Unquoted(named[0]).Split(',') is { Length: > 1 } several
+            && several.All(p => endings.Any(end => p.Trim().EndsWith(end, StringComparison.OrdinalIgnoreCase)) || p.IndexOfAny(['*', '?']) >= 0))
+            throw new SyntaxException($"a quote holds one file: write each in quotes of its own, from {string.Join(", ", several.Select(p => Lexer.Literal(p.Trim())))}");
+        // Each source: what it is, the name it is given with `as` (or none), and whether it is a file.
+        var sources = new List<(string What, string? Alias, bool File)>();
+        foreach (var one in named)
+        {
+            string what = one;
+            string? alias = null;
+            if (!InQuotesWhole(one) && (" " + one).LastIndexOf(" as ", StringComparison.Ordinal) is >= 0 and var at)
+                (what, alias) = (one[..at].Trim(), RequireName(one[(at + 3)..].Trim()));
+            bool file = InQuotesWhole(what);
+            if (file ? what.Length == 2 : !Lexer.IsName(what)) throw new SyntaxException(how);
+            sources.Add((file ? Unquoted(what) : what, alias, file));
+        }
+        // Files alone, with no `as`, are one table read from all of them. (Which files there are is found when the book
+        // is calculated: a part that is none is said there.)
+        if (sources.All(p => p.File && p.Alias == null))
+            return new TableHead(name, string.Join(", ", sources.Select(p => p.What)), null, parts) { Except = except };
+        if (sources is [{ File: false, Alias: null }]) return new TableHead(name, null, sources[0].What, parts);
+        // Several sources of different shapes, each with a name (`from "web.log" as web, "db.csv" as db`): put one
         // under another, with the columns the table says for each (`col 時刻 = web.timestamp, db.日時`).
         // A table of the book is named by its own name when it says none (`from studio, uia, exec`, DESIGN.md §11.102); a
-        // file is named with `as`. Files alone, with no `as`, are one table read from all of them, as above.
-        if (files.Count == 1 && quoted && source.Split(',') is { Length: > 1 } several && several.All(p => IsFile(p.Trim()) || p.IndexOfAny(['*', '?']) >= 0))
-            throw new SyntaxException($"a quote holds one file: write each in quotes of its own, from {string.Join(", ", several.Select(p => Lexer.Literal(p.Trim())))}");
-        var named = files;
-        if (named.Any(p => !InQuotesWhole(p) && (" " + p + " ").Contains(" as ", StringComparison.Ordinal)) || named.Count > 1 && named.Any(p => !InQuotesWhole(p) && !IsFile(p)))
+        // file is named with `as`.
+        foreach (var (what, alias, file) in sources)
         {
-            const string how = "write: table NAME from TABLE, TABLE, or FILE as NAME (a file has a name of its own; a table is named by its name)";
-            foreach (var one in named)
-            {
-                int at = (" " + one).LastIndexOf(" as ", StringComparison.Ordinal);
-                if (at < 0 && !InQuotesWhole(one) && !IsFile(one))
-                {
-                    var table = RequireName(one);
-                    if (parts.Any(p => p.Alias == table)) throw new SyntaxException($"'{table}' names two sources: each has a name of its own");
-                    parts.Add(new PartDecl(table, table, false, s));
-                    continue;
-                }
-                if (at < 0) throw new SyntaxException($"'{one}' has no name: {how}");
-                string what = Unquoted(one[..Math.Max(at, 0)].Trim()), alias = one[(at + 3)..].Trim();
-                if (what.Length == 0) throw new SyntaxException(how);
-                if (!IsFile(what)) RequireName(what);
-                if (parts.Any(p => p.Alias == alias)) throw new SyntaxException($"'{alias}' names two sources: each has a name of its own");
-                parts.Add(new PartDecl(what, RequireName(alias), IsFile(what), s));
-            }
-            return new TableHead(name, null, null, parts);
+            if (file && alias == null) throw new SyntaxException($"\"{what}\" has no name: write: table NAME from TABLE, TABLE, or \"FILE\" as NAME (a file has a name of its own; a table is named by its name)");
+            var by = alias ?? what;
+            if (parts.Any(p => p.Alias == by)) throw new SyntaxException($"'{by}' names two sources: each has a name of its own");
+            parts.Add(new PartDecl(what, by, file, s));
         }
-        // (Which files there are is found when the book is calculated: a part that is none is said there.)
-        // (A name in quotes is a file, whatever its ending, or none: a log is `messages`, `syslog`, `app.log.1`. No table
-        // is named in quotes. DESIGN.md §11.148.)
-        if (named.Count > 1) source = string.Join(", ", named.Select(Unquoted));
-        return IsFile(source) || quoted ? new TableHead(name, source, null, parts) { Except = except } : new TableHead(name, null, RequireName(source), parts);
+        return new TableHead(name, null, null, parts);
     }
 
     // join TABLE [as NAME] [on COLUMN | COLUMN = COLUMN, …]; `left join`, `full join` keep the rows that have none.
@@ -2604,11 +2600,11 @@ public static partial class BookParser
             // and at the margin of the book: it is that row in every table that reads the file, so it is said
             // once, of no table.)
             var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
-            if (named.Count == 0) throw new SyntaxException("write: mark at \"KEY\", or mark where CONDITION (a row of a file is marked at the margin of the book: mark at FILE:LINE)");
+            if (named.Count == 0) throw new SyntaxException("write: mark at \"KEY\", or mark where CONDITION (a row of a file is marked at the margin of the book: mark at \"FILE:LINE\")");
             foreach (var one in named)
             {
                 if (LineOfFile().IsMatch(one) && !Lexer.IsTextMark(one[0]))
-                    throw new SyntaxException($"'{one}' is a row of a file: it is marked at the margin of the book, not under a table (it is that row in every table that reads the file). Write `mark at {one}` on a line of its own, set at the margin");
+                    throw new SyntaxException($"'{one}' is a row of a file: it is marked at the margin of the book, not under a table (it is that row in every table that reads the file). Write `mark at \"{one}\"` on a line of its own, set at the margin");
                 if (TextOf(one) == null)
                     throw new SyntaxException($"'{one}' names no row: under a table a row is named by its key in quotes (\"design\")");
             }

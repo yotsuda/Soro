@@ -22,7 +22,7 @@ public class NamedFromFileTests
     public void A_column_of_the_file_is_named_by_the_book_and_typed_and_calculated_with_as_any_other()
     {
         var (wb, _) = Open("""
-            table 振り子 from 振り子.csv
+            table 振り子 from "振り子.csv"
               key 長さ
               col 長さ from "長さ(cm)" : cm
               col t1 from "1回目(s)"
@@ -54,31 +54,31 @@ public class NamedFromFileTests
     [InlineData("  col L = 長さ(cm) / 100\n", "SR216", "col 長さ from \"長さ(cm)\"")]
     public void What_cannot_be_is_said_with_what_to_write(string lines, string code, string says)
     {
-        var (wb, _) = Open("table 振り子 from 振り子.csv\n" + lines);
+        var (wb, _) = Open("table 振り子 from \"振り子.csv\"\n" + lines);
         Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
     }
 
     [Fact]
     public void It_is_of_a_table_that_reads_a_file()
     {
-        var (wb, _) = Open("table 振り子 from 振り子.csv\n\npivot p from 振り子\n  rows 長さ\n  col x from \"1回目(s)\"\n");
+        var (wb, _) = Open("table 振り子 from \"振り子.csv\"\n\npivot p from 振り子\n  rows 長さ\n  col x from \"1回目(s)\"\n");
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("stands under `table NAME from FILE`"));
     }
 
     [Fact]
     public void A_name_the_file_has_for_another_column_is_refused()
     {
-        var (wb, _) = Open("table t from 振り子.csv\n  col b from \"a b\"\n", "a b,b\n1,2\n");
+        var (wb, _) = Open("table t from \"振り子.csv\"\n  col b from \"a b\"\n", "a b,b\n1,2\n");
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR223" && d.Message.Contains("is a column of the file already"));
     }
 
     [Fact]
     public void A_cell_of_it_is_changed_in_the_file_by_the_name_the_book_gives()
     {
-        var (wb, dir) = Open("table 振り子 from 振り子.csv\n  key 長さ\n  col 長さ from \"長さ(cm)\" : cm\n  col t3 from \"3回目(s)\"\n");
+        var (wb, dir) = Open("table 振り子 from \"振り子.csv\"\n  key 長さ\n  col 長さ from \"長さ(cm)\" : cm\n  col t3 from \"3回目(s)\"\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string path = Path.Combine(dir, "b.soro");
-        File.WriteAllText(path, "table 振り子 from 振り子.csv\n  key 長さ\n  col 長さ from \"長さ(cm)\" : cm\n  col t3 from \"3回目(s)\"\n");
+        File.WriteAllText(path, "table 振り子 from \"振り子.csv\"\n  key 長さ\n  col 長さ from \"長さ(cm)\" : cm\n  col t3 from \"3回目(s)\"\n");
         var (ok, message) = RowEditor.Apply(path, "振り子", [new RowOp("set", "90", "t3", "19.05")], null);
         Assert.True(ok, message);
         string[] lines = File.ReadAllLines(Path.Combine(dir, "振り子.csv"));

@@ -14,7 +14,7 @@ table app from logs "app*.log"
   mark where level = "ERROR"
 
 // What the codes the service writes mean: one list beside this book, for every case.
-table codes from codes.csv
+table codes from "codes.csv"
   key code
 
 pair requests from app

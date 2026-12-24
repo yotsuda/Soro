@@ -7,7 +7,7 @@ public class TwentyThirdTimeTests
 {
     const string Log = "2026-12-01 10:00:00 [INFO] job a start\n2026-12-01 10:00:06 [WARN] slow\n2026-12-01 10:00:18.867 [INFO] job a end\n"
         + "2026-12-01 10:05:00 [INFO] job b start\n2026-12-01 10:05:01 [ERROR] failed\n2026-12-01 10:10:24 [INFO] job c start\n2026-12-01 10:10:30 [INFO] job c end\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
         + "pair ジョブ from app\n  by 名\n  start 開始 = 内容 ends \"start\"\n  end 終了 = 内容 ends \"end\"\n  col 所要 = 終了 - 開始\n";
 
     static Workbook Calc(string more = "", string before = "")
@@ -118,7 +118,7 @@ public class TwentyThirdTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [INFO] a\n2026-12-05 10:00:00 [INFO] a\n", new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "b.log"), "2026-12-02 10:00:00 [INFO] beat\n2026-12-04 10:00:00 [INFO] other\n", new UTF8Encoding(false));
-        const string logs = "table a from a.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\ntable b from b.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\ntable 全体 from a, b\n  col 時刻\n  col 内容\n";
+        const string logs = "table a from \"a.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\ntable b from \"b.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\ntable 全体 from a, b\n  col 時刻\n  col 内容\n";
         // (The same `if(日 < robotの初日, empty, …)` was written on three columns, with a value at the margin for it, and
         // the days after the log's last were not kept empty at all.)
         var wb = new Workbook(logs + "pivot 日別 from 全体\n  rows 日 = 時刻.date every day\n  col 全部 = count()\n  col 心拍 = count(where 内容 has \"beat\") of b\n", dir);

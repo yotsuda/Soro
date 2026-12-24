@@ -13,7 +13,7 @@ public class FiftiethTimeTests
         + "2026-12-01 10:30:00 [INFO] [svc] [25.10.20] Started\n"
         + "2026-12-01 10:30:01 [ERROR] [svc] [25.10.20] System.IO.FileNotFoundException: Could not load file or assembly 'Microsoft.Management.Infrastructure, Culture=neutral, PublicKeyToken=31bf3856ad364e35'. The system cannot find the file specified.\n"
         + "2026-12-01 10:30:02 [ERROR] [svc] [25.10.20] System.IO.FileNotFoundException: Could not load file or assembly 'Microsoft.Management.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'. The system cannot find the file specified.\n";
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level}] [{writer}] [{版}] {message}\"\n";
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level}] [{writer}] [{版}] {message}\"\n";
 
     static Workbook Calc(string more = "", string before = "")
     {
@@ -73,7 +73,7 @@ public class FiftiethTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "helm.log"), "2026-12-02 15:08:30.860 +09:00 [INF] up\n2026-12-02 06:08:31 UTC [INF] far\n2026-12-02 15:08:32 Zone [INF] opened\n", new UTF8Encoding(false));
-        var wb = new Workbook("zone +09:00\ntable h from helm.log\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
+        var wb = new Workbook("zone +09:00\ntable h from \"helm.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (Each told by the book's clock: the one written in UTC is moved to it. A word that begins with Z is no zone.)
         Assert.Equal("2026-12-02 15:08:30.860", Q(wb, "{{ first(h).time }}"));
@@ -88,7 +88,7 @@ public class FiftiethTimeTests
         // after the time, and `UTC` with a colon, are still the zone. DESIGN.md §11.365.)
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-02 15:08:30 Z: started\n2026-12-02 06:08:31Z far\n2026-12-02 06:08:32 UTC: farther\n", new UTF8Encoding(false));
-        var wb = new Workbook("zone +09:00\ntable h from app.log\n  format \"{time:datetime} {message}\"\n", dir);
+        var wb = new Workbook("zone +09:00\ntable h from \"app.log\"\n  format \"{time:datetime} {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("2026-12-02 15:08:30", Q(wb, "{{ first(h).time }}"));
         Assert.Equal("Z: started", Q(wb, "{{ first(h).message }}"));

@@ -71,7 +71,7 @@ public class ThirtiethTimeTests
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-09-11 10:25:40 [INFO] started\n2026-09-11 10:25:42 [ERROR] failed\n");
         // (A table of them all needs no line to say which column is which.)
         const string book = "table 節 from \"setupapi.app.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  end \"<<<  [Exit status\"\n"
-            + "table app from app.log\n  format \"{time:datetime} [{level:level}] {message}\"\n"
+            + "table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n"
             + "table all from 節, app\n  col 元 = source()\n  col time\n  col message\n  sort time\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);

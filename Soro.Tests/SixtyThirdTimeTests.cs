@@ -62,7 +62,7 @@ public class SixtyThirdTimeTests
     {
         var log = new StringBuilder();
         for (var day = new DateTime(2026, 11, 16); day < new DateTime(2026, 11, 30); day = day.AddDays(1)) log.Append($"[{day:yyyy-MM-dd} 07:00:00] x\n");
-        var wb = new Workbook("table logs from app.log\n" + Format + "  col 曜日 = 時刻.weekday\n", Dir(("app.log", log.ToString())));
+        var wb = new Workbook("table logs from \"app.log\"\n" + Format + "  col 曜日 = 時刻.weekday\n", Dir(("app.log", log.ToString())));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("=> \"Mon\"", Asked(wb, "first(logs).曜日"));
         Assert.Contains("=> \"Sun\"", Asked(wb, "last(logs).曜日"));
@@ -84,7 +84,7 @@ public class SixtyThirdTimeTests
         for (int i = 1; i < 15; i++) a.Append($"[2026-11-18 08:00:{i:00}] [INFO] y\n");
         for (int i = 2; i < 15; i++) b.Append($"[2026-11-18 08:00:{i:00}] w\n");
         var dir = Dir(("a.log", a.ToString()), ("b.log", b.ToString()));
-        var wb = new Workbook("table a from a.log\n  format \"[{時刻:datetime}] [{重さ:level}] {内容}\"\ntable b from b.log\n" + Format
+        var wb = new Workbook("table a from \"a.log\"\n  format \"[{時刻:datetime}] [{重さ:level}] {内容}\"\ntable b from \"b.log\"\n" + Format
             + "table 全体 from a, b\n  col 元 = source()\n  col 時刻\n  col 重さ?\n  col 内容\n  sort 時刻\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string overview = Asked(wb, "全体 overview");
@@ -98,7 +98,7 @@ public class SixtyThirdTimeTests
     public void A_condition_with_a_time_of_the_book_written_out_again_is_told()
     {
         var dir = Dir(("app.log", "[2026-11-18 08:00:00] up\n[2026-11-18 08:01:00] dropped\n[2026-11-18 08:01:01] fail\n[2026-11-18 08:01:02] fail\n[2026-11-18 08:02:00] back\n[2026-11-18 08:03:00] fail\n"));
-        string head = "table logs from app.log\n" + Format + "  col 失敗 = 内容 = \"fail\"\n"
+        string head = "table logs from \"app.log\"\n" + Format + "  col 失敗 = 内容 = \"fail\"\n"
             + "mark 切断 = first(logs where 内容 = \"dropped\")\nmark 再接続 = first(logs where 内容 = \"back\")\n";
         // (Named under the table, as a subset: the copies are told its name.)
         var wb = new Workbook(head.Replace("  col 失敗 = 内容 = \"fail\"\n", "  col 失敗 = 内容 = \"fail\"\n  subset 連打 where 失敗 during 切断 to 再接続\n")

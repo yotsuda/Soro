@@ -79,7 +79,7 @@ public class JsonRowsTests
         File.WriteAllText(Path.Combine(dir, "day1.log"), "09:00 Info {\"message\":\"a\",\"level\":\"Information\"}\n09:01 Info {\"message\":\"b\",\"level\":\"Error\",\"code\":7}\n");
         // Another day: a key of its own, and the same keys in another order.
         File.WriteAllText(Path.Combine(dir, "day2.log"), "09:00 Info {\"level\":\"Error\",\"robot\":\"r2\",\"message\":\"c\"}\n");
-        var wb = new Workbook("table logs from day*.log\ntable errors from logs\n  where level = \"Error\"\n", dir);
+        var wb = new Workbook("table logs from \"day*.log\"\ntable errors from logs\n  where level = \"Error\"\n", dir);
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
         var logs = wb.FindTable("logs")!;
         Assert.Equal("message level code robot", string.Join(" ", logs.Columns.Select(c => c.Name)));
@@ -95,7 +95,7 @@ public class JsonRowsTests
     {
         var path = Write("run.log", Log);
         var book = """
-            table logs from run.log
+            table logs from "run.log"
               col day = timeStamp.date
               col hour = timeStamp.hour
               col second = timeStamp.second
@@ -125,7 +125,7 @@ public class JsonRowsTests
         Assert.Equal("0:00:01.907", values["took"]);      // (the nearest thousandth, not cut off)
         Assert.Equal("2026-11-07 10:24:21", values["last"]);
         // A part a day and a time has not, and one a date has not.
-        Assert.Contains("SR209", new Workbook("table logs from run.log\n  col x = timeStamp.quarter\n", Path.GetDirectoryName(path)!).Diagnostics.Select(d => d.Code));
+        Assert.Contains("SR209", new Workbook("table logs from \"run.log\"\n  col x = timeStamp.quarter\n", Path.GetDirectoryName(path)!).Diagnostics.Select(d => d.Code));
     }
 
     // (That Excel calculates the same from them was seen with Excel itself: tools/Check-Xlsx.ps1 samples/logs/logs.soro.)
@@ -175,17 +175,17 @@ public class JsonRowsTests
         File.WriteAllText(Path.Combine(dir, "a.jsonl"), "{\"type\":\"x\",\"n\":1}\n{\"type\":\"y\",\"n\":2}\n");
         File.WriteAllText(Path.Combine(dir, "b.jsonl"), "");
         File.WriteAllText(Path.Combine(dir, "c.jsonl"), "{\"type\":\"x\",\"n\":3}\n");
-        var wb = new Workbook("table t from *.jsonl\n", dir);
+        var wb = new Workbook("table t from \"*.jsonl\"\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         Assert.Equal(3, wb.FindTable("t")!.RowCount);
 
         File.WriteAllText(Path.Combine(dir, "d.jsonl"), "started\nstopped\n");
-        wb = new Workbook("table t from *.jsonl\n", dir);
+        wb = new Workbook("table t from \"*.jsonl\"\n", dir);
         Assert.Single(wb.Diagnostics, d => d.Code == "SR223" && d.Message.StartsWith("d.jsonl holds no rows of JSON"));
         Assert.Equal(3, wb.FindTable("t")!.RowCount);
 
         // Alone, an empty file has no columns either, and is said to be empty, as an empty CSV file is.
-        Assert.Contains(new Workbook("table e from b.jsonl\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("'b.jsonl' is empty"));
+        Assert.Contains(new Workbook("table e from \"b.jsonl\"\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("'b.jsonl' is empty"));
     }
 
     // (DESIGN.md §11.237: the ids of the tool calls in Claude Code's logs were 230,000 columns, 200 GB of CSV.)
@@ -201,7 +201,7 @@ public class JsonRowsTests
                 var wide = string.Join(",", Enumerable.Range(0, 100).Select(k => $"\"m{k}\":{k + i}"));
                 return $"{{\"n\":{id},\"inputs\":{{\"toolu_{id:D4}\":{{\"file\":\"a{id}.cs\"}}}},\"metrics\":{{{wide}}}}}";
             }));
-        var wb = new Workbook("table t from s*.jsonl\n  col total = sum(n)\n", dir);
+        var wb = new Workbook("table t from \"s*.jsonl\"\n  col total = sum(n)\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var t = wb.FindTable("t")!;
         var names = t.Columns.Select(c => c.Name).ToList();
@@ -212,7 +212,7 @@ public class JsonRowsTests
         Assert.Equal("{\"toolu_0041\":{\"file\":\"a41.cs\"}}", wb.Format(wb.GetCell(t, 41, t.Find("inputs")!)));
         Assert.Equal("100", wb.Format(wb.GetCell(t, 41, t.Find("metrics_m99")!)));
         // One file of them by itself has too few ids to tell: its keys are columns.
-        Assert.Contains("inputs_toolu_0000_file", new Workbook("table t from s0.jsonl\n", dir).FindTable("t")!.Columns.Select(c => c.Name));
+        Assert.Contains("inputs_toolu_0000_file", new Workbook("table t from \"s0.jsonl\"\n", dir).FindTable("t")!.Columns.Select(c => c.Name));
     }
 
     // (DESIGN.md §11.238: a log of 18 kinds by `type`, 933 columns told one by one, and its files said to be two kinds.)
@@ -254,7 +254,7 @@ public class JsonRowsTests
             "{\"id\":\"b\",\"msg\":\"x\"}\n" +
             "{\"id\":\"c\",\"msg\":\"y\\r\\nz\"}\n" +
             "{\"id\":\"d\",\"msg\":\"w\"}\n");
-        var wb = new Workbook("table t from run.jsonl\nmark at run.jsonl:4\n", dir);
+        var wb = new Workbook("table t from \"run.jsonl\"\nmark at \"run.jsonl:4\"\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var t = wb.FindTable("t")!;
         Assert.Equal(["run.jsonl:1", "run.jsonl:3", "run.jsonl:4", "run.jsonl:5"], Enumerable.Range(0, t.RowCount).Select(r => wb.PlaceName(t, r)));
@@ -278,7 +278,7 @@ public class JsonRowsTests
             "{\"id\":\"m3\",\"message\":{\"content\":[\"plain\",{\"type\":\"tool_use\",\"name\":\"Grep\"}]}}\n" +
             "{\"id\":\"m4\"}\n");
         var wb = new Workbook("""
-            table items from log.jsonl
+            table items from "log.jsonl"
               each message_content
             value tools = count(items where message_content_type = "tool_use")
             """, dir);
@@ -293,14 +293,14 @@ public class JsonRowsTests
         Assert.Equal(["log.jsonl:1", "log.jsonl:1", "log.jsonl:2", "log.jsonl:3", "log.jsonl:3", "log.jsonl:4"], Enumerable.Range(0, t.RowCount).Select(r => wb.PlaceName(t, r)));
 
         // With a `where` under it too (the table that reads the file is another then, and `each` went missing there).
-        var chosen = new Workbook("table t from log.jsonl\n  each message_content\n  where message_content_type = \"tool_use\"\n", dir).FindTable("t")!;
+        var chosen = new Workbook("table t from \"log.jsonl\"\n  each message_content\n  where message_content_type = \"tool_use\"\n", dir).FindTable("t")!;
         Assert.Equal(2, chosen.RowCount);
 
         // A column the rows have not, and a file of no JSON: said, once.
-        var none = new Workbook("table t from log.jsonl\n  each content\n", dir);
+        var none = new Workbook("table t from \"log.jsonl\"\n  each content\n", dir);
         Assert.Single(none.Diagnostics, d => d.Code == "SR223" && d.Message.Contains("have no column content"));
         File.WriteAllText(Path.Combine(dir, "a.csv"), "x\n1\n");
-        Assert.Contains(new Workbook("table t from a.csv\n  each x\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("rows of JSON"));
+        Assert.Contains(new Workbook("table t from \"a.csv\"\n  each x\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("rows of JSON"));
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public class JsonRowsTests
     {
         var path = Write("run.log", Log);
         var book = """
-            table logs from run.log
+            table logs from "run.log"
               col rows : int
             table errors from logs
               where level = "Error"

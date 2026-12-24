@@ -2,7 +2,7 @@
 // web.log は JSON の行、db.csv は CSV。列の名前も違う: 表が「この列は、それぞれのログでは何か」を言う。
 book "ログを時系列で"
 
-table 全体 from app/web.log as web, db.csv as db
+table 全体 from "app/web.log" as web, "db.csv" as db
   col 時刻
     of web = timestamp
     of db = 日時

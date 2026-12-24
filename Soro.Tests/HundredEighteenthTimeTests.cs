@@ -101,10 +101,10 @@ public class HundredEighteenthTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "名\n" + string.Concat(Enumerable.Range(0, 20).Select(i => $"Update_{i * 7919 % 1000:000}_{i * 104729 % 100000:00000}\n")) + "WebClient\n");
-        var wb = new Workbook("table t from t.csv\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n", dir);
         Assert.Contains("near it is \"WebClient\")", wb.Query("t where 名 = \"Web\""));
         Assert.Contains("near it is \"Update_919_04729\")", wb.Query("t where 名 = \"Update_919_04792\""));
-        var masked = new Workbook("table t from t.csv\n  mask 名\n", dir).Query("t where 名 = \"Web\"");
+        var masked = new Workbook("table t from \"t.csv\"\n  mask 名\n", dir).Query("t where 名 = \"Web\"");
         Assert.DoesNotContain("WebClient", masked);
     }
 

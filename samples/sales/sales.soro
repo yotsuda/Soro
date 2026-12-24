@@ -1,4 +1,4 @@
-table orders from orders.csv
+table orders from "orders.csv"
   key id
   col qty : int
   col price : USD

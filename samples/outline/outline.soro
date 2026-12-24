@@ -3,7 +3,7 @@
 // ▾ で畳める。担当の行の ▸ を押すと、その行に集約された売上の明細が出る。
 book "地域と担当の売上"
 
-table 売上 from sales.csv
+table 売上 from "sales.csv"
   col 金額 : 円
   col 原価 : 円
   col 月 = 日付.yearMonth

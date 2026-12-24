@@ -3,7 +3,7 @@ book "作業の見積もり"
 
 value 単価 = 5万円/人日
 
-table work from work.csv
+table work from "work.csv"
   key task
   col days : 人日
   col cost = days * 単価

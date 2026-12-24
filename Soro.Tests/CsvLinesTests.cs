@@ -61,15 +61,15 @@ public class CsvLinesTests
     public void A_cell_of_a_line_with_inches_in_it_is_written_into_its_own_place()
     {
         var dir = Dir("pipes.csv", "a,b,c\n5\",6\",x\n");
-        Assert.Equal("a,b,c\n5\",6\",y\n", Set(dir, "table t from pipes.csv\n", "c", "y"));
+        Assert.Equal("a,b,c\n5\",6\",y\n", Set(dir, "table t from \"pipes.csv\"\n", "c", "y"));
     }
 
     [Fact]
     public void A_cell_of_a_file_of_semicolons_is_written_between_its_semicolons()
     {
         var dir = Dir("items.csv", "a;b;c\n1;2;3\n");
-        Assert.Equal("a;b;c\n1;2;\"4,5\"\n", Set(dir, "table t from items.csv\n", "c", "4,5"));
-        Assert.Equal("a;b;c\n1;\"x;y\";3\n", Set(dir, "table t from items.csv\n", "b", "x;y"));
+        Assert.Equal("a;b;c\n1;2;\"4,5\"\n", Set(dir, "table t from \"items.csv\"\n", "c", "4,5"));
+        Assert.Equal("a;b;c\n1;\"x;y\";3\n", Set(dir, "table t from \"items.csv\"\n", "b", "x;y"));
     }
 
     [Fact]

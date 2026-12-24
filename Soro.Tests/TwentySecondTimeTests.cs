@@ -28,7 +28,7 @@ public class TwentySecondTimeTests
         + "2026-12-03 12:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
         + "2026-12-03 12:05:34.250 => [INFO] [Svc] [25.10.0] stop\n";
 
-    static Workbook Calc(string more = "") => new("table robot from Robot.log\n" + Format + more, Dir(("Robot.log", Robot)));
+    static Workbook Calc(string more = "") => new("table robot from \"Robot.log\"\n" + Format + more, Dir(("Robot.log", Robot)));
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
     static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n");
     static string Cell(Workbook wb, string table, int row, string column) => wb.Format(wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!)).Trim();
@@ -43,7 +43,7 @@ public class TwentySecondTimeTests
             ("d_App.Project.log", "2026-12-01 10:05:00 => [INFO] [P] [1] p1\n2026-12-01 10:15:00 => [INFO] [P] [1] p2\n"));
         // (Files named one by one: they are read in the order the book writes them in. Those a pattern finds are put
         // together by time, and there is nothing to say: DESIGN.md §11.139, §11.152.)
-        const string book = "table app from d_App.log, d_App.Project.log\n" + Format;
+        const string book = "table app from \"d_App.log\", \"d_App.Project.log\"\n" + Format;
         var wb = new Workbook(book, dir);
         // (`first(studio where 時刻 >= 2026-12-10)` gave a row of 14:15:20, where one of 14:13:41 was: the sentence beside it said "just after".)
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR261");
@@ -188,7 +188,7 @@ public class TwentySecondTimeTests
         string wide = string.Join(",", Enumerable.Range(1, 14).Select(i => $"c{i}")) + "\n" + string.Join(",", Enumerable.Range(1, 14)) + "\n";
         var dir = Dir(("Robot.log", Robot), ("wide.csv", wide));
         string path = Path.Combine(dir, "book.soro");
-        var first = BookWriter.Propose(path, "table robot from Robot.log\n" + Format + "table w from wide.csv\npivot p from robot\n  rows 発信\n  col n = count()\npage 所見\n  {{ count(robot) }} rows\n", null);
+        var first = BookWriter.Propose(path, "table robot from \"Robot.log\"\n" + Format + "table w from \"wide.csv\"\npivot p from robot\n  rows 発信\n  col n = count()\npage 所見\n  {{ count(robot) }} rows\n", null);
         Assert.True(first.Written, first.Message);
         // (Three rows of twenty-three columns side by side are read by nobody.)
         Assert.Contains("table w: 1 rows from wide.csv\n  columns: c1, c2,", first.Message.Replace("\r\n", "\n"));

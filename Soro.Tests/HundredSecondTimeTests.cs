@@ -101,7 +101,7 @@ public class HundredSecondTimeTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "t,x\n2026-12-01 10:00:00,1\n2026-12-01 10:00:02,2\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "t,x\n2026-12-01 10:00:01,1\n");
         File.WriteAllText(Path.Combine(dir, "c.csv"), "t,x\n2026-12-01 10:00:01,1\n");
-        var wb = new Workbook("table a from a.csv\ntable b from b.csv\ntable c from c.csv\ntable all from a, b\n", dir);
+        var wb = new Workbook("table a from \"a.csv\"\ntable b from \"b.csv\"\ntable c from \"c.csv\"\ntable all from a, b\n", dir);
         Assert.EndsWith("=> true", wb.Query("first(all where x = 2) = last(a)"));
         Assert.EndsWith("=> false", wb.Query("first(all where x = 2) = first(b)"));
         Assert.Contains("cannot compare", wb.Query("first(all) = first(c)"));
@@ -125,7 +125,7 @@ public class HundredSecondTimeTests
         for (int burst = 0; burst < 10; burst++)   // (nine waits, eight of twelve hours)
             for (int i = 0; i < 5; i++) lines.Append($"{from.AddHours(burst < 9 ? 12 * burst : 12 * burst + 40):yyyy-MM-dd HH:mm:ss} {(i == 4 ? "Y" : "X")}: line {i} of the burst {burst} is written\n");
         File.WriteAllText(Path.Combine(dir, "a.log"), lines.ToString());
-        const string read = "table logs from a.log\n  format \"{time:datetime yyyy-MM-dd HH:mm:ss} {writer}: {message}\"\n";
+        const string read = "table logs from \"a.log\"\n  format \"{time:datetime yyyy-MM-dd HH:mm:ss} {writer}: {message}\"\n";
         var told = new Workbook(read, dir).Query("logs overview").Replace("\r\n", "\n");
         Assert.Contains("bursts 12h apart", told);
         int at = told.IndexOf("pair silences from logs", StringComparison.Ordinal);

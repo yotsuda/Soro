@@ -54,7 +54,7 @@ table rates
   - build, 70000
   - testing, 60000
 
-table items from items.csv
+table items from "items.csv"
   key item
   col role : rates
   col effort : 人日
@@ -88,8 +88,8 @@ At the left edge:
 |---|---|
 | `book "TITLE"` | the title, if any; `note "TEXT"` under it: what it is for |
 | `value NAME = EXPRESSION` | one value: a rate, a budget; or a row, `first(TABLE where …)`: 3.6 |
-| `table NAME from FILE.csv` | reads a file: 3.1 |
-| `table NAME from FILE.log` with `format "…"` | reads a log written as text: 3.2 |
+| `table NAME from "FILE.csv"` | reads a file: 3.1 |
+| `table NAME from "FILE.log"` with `format "…"` | reads a log written as text: 3.2 |
 | `table NAME` | a small table in the book, rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns; with `where`, `sort`, `top`, `join`: 3.4 |
 | `table NAME from A, B` | sources of different shapes, one under another: 3.3 |
@@ -102,7 +102,7 @@ At the left edge:
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
 | `about`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check NAME EXPRESSION`: by a name, which it is shown by and a page says, `{{ check NAME }}`. `"LABEL"` after the name (or alone) is shown in its place, for words a name cannot be (no day, count or length read off the data: SR290) |
-| `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
+| `mark at "FILE:LINE"`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is not shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
 | `use "common/acme.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
@@ -146,28 +146,28 @@ Under `table`:
 
 | the file | the table |
 |---|---|
-| CSV (`.csv`, `.tsv`, `.tab`) | `table NAME from FILE.csv`: its encoding and separator are found |
+| CSV (`.csv`, `.tsv`, `.tab`) | `table NAME from "FILE.csv"`: its encoding and separator are found |
 | a CSV file without a line of names | `names A, B, C` under it: the first line is then a row |
 | a CSV file whose names a formula cannot write (`length(cm)`, `unit price`) | `col length from "length(cm)" : cm` under it, a line for each such column (not `names`: the first line stays the names) |
-| several with the same header | `from runs/*.csv`, or a list (`from A.csv, "a b.csv"`: in that order, a quote holds one) |
+| several with the same header | `from "runs/*.csv"`, or a list (`from "A.csv", "B.csv"`: in that order) |
 | the files themselves, read or not (a program's binary logs) | `each file` under `table unread from "*.bin"`: a row for each, `file`, `size` (bytes), `modified`; nothing in them is read |
 | files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"`; a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named in it (`case.zip/logs/Agent.log:120`) |
-| a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "grades.xlsx/task1"`, `from "*/grades.xlsx/task1"`; of one sheet, `from grades.xlsx`. `range B3:F40` under the table says which cells (`range B3`: to the last held), past a title over the table (refused without it) and a row of totals. A cell is what Excel shows (a formula's value, a date by its format). Rows are named by their row of the sheet (`task1:7`). Read only; `soro_inspectFile` writes the `range` |
+| a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "grades.xlsx/task1"`, `from "*/grades.xlsx/task1"`; of one sheet, `from "grades.xlsx"`. `range B3:F40` under the table says which cells (`range B3`: to the last held), past a title over the table (refused without it) and a row of totals. A cell is what Excel shows (a formula's value, a date by its format). Rows are named by their row of the sheet (`task1:7`). Read only; `soro_inspectFile` writes the `range` |
 | a database (SQLite; LiteDB 5); a Windows event log (`.evtx`) | a folder of its tables (`from "History/urls"`, rows by rowid); the table of its events (`tasks:logs2`). Read only |
-| all the files a pattern finds but for some | `from "*.txt" except cef, overlay, "runprocess_log.txt"` (`col file = stem()` says which); a name alone is a table of the book, whose files are left out; a file or a pattern in quotes. A kind of file with columns of its own is a table of its own, left out so |
-| rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns (`outer_inner`); an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array (one called file, `each "file"`), the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). `lines "PATTERN"`: those lines alone (`"^(?!.*Heartbeat)"`: without the word). Rows are named by file line (`log.jsonl:53`). Read only |
+| all the files a pattern finds but for some | `from "*.txt" except cef, overlay, "runprocess_log.txt"` (`col file = stem()` says which); a name alone is a table, whose files are left out. A kind of file with columns of its own is a table of its own, left out so |
+| rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from "FILE.log"`: each object a row, its keys the columns (`outer_inner`); an array, or an object whose keys are data (ids, paths), is one column of its JSON text (`has`/`match`); text before a line's `{` is left out. `each message_content` under the table: a row for each item of that array (one called file, `each "file"`), the rest of its row with it, the item's keys its columns `message_content_type`, … (no items: one row). `lines "PATTERN"`: those lines alone (`"^(?!.*Heartbeat)"`: without the word). Rows are named by file line (`log.jsonl:53`). Read only |
 | one object of JSON over several lines (`.json`: settings) | a row for each value in it, at its line: `path` (`Sinks[0].Name`), `key` (`Name`), `value`. `{{ first(settings where path = "Helper.Elevated").value }}` |
-| columns at fixed places | `table NAME from FILE.txt` with `widths 8, 22, 6` under it. Read only |
+| columns at fixed places | `table NAME from "FILE.txt"` with `widths 8, 22, 6` under it. Read only |
 | a log written as text | `format` or `pattern` under it: 3.2. Read only |
 
 - **`widths`**: each column that wide in places of the line (a full-width letter takes two), the
   last taking what is left. The first line names the columns, or `names A, B, C` does. Empty lines
   and lines that only rule the table off (`----`) are no rows.
-- **Where the files are**: `*` and `?` within a name, `**` for any folders below
-  (`from Logs/**/*.log`). A path in quotes is as written (spaces, a drive):
-  `from "C:/Data/Logs/*.log"`. The book need not stand beside the data. In quotes a name is a file
-  whatever its ending, or with none (`from "messages"`, `from "app.log.1"`), read by the `format`
-  under it.
+- **Where the files are**: a file is always in quotes; a name alone is a table
+  (`from "items.csv"`, `from items`). `*` and `?` within a name, `**` for any folders below
+  (`from "Logs/**/*.log"`); a path is as written (spaces, a drive): `from "C:/Data/Logs/*.log"`.
+  The book need not stand beside the data. A name is a file whatever its ending, or with none
+  (`from "messages"`, `from "app.log.1"`), read by the `format` under it.
 - **`folder "C:/Data/Logs"`** at the margin, once: the folder every `from` that is not a whole path
   is found in. A place every PC has in its user's own folder is written so:
   `folder "%LOCALAPPDATA%/Acme/Logs"` or `~/…` (any variable of the environment, in a `from` too),
@@ -211,7 +211,7 @@ Under `table`:
 
 ### 3.2 A log written as text
 
-`soro_inspectFile` gives the `format`. Under `table NAME from FILE.log`:
+`soro_inspectFile` gives the `format`. Under `table NAME from "FILE.log"`:
 
 | line | meaning |
 |---|---|
@@ -337,7 +337,7 @@ a table of theirs: `table traces from robot lines "^\["` with its `format` (as t
 **The order of the rows** of a pattern's files (`Agent*.log`): by time. Files written over the same
 hours (`…Designer.log` and `…Designer.Project.log` of a day) are put together by their times, each file's
 own order kept, and `first`, `last`, `after`, `prev`, `next` go by that order: nothing to write.
-Files named one by one (`from a.log, b.log`) are read in the order written, as the book says; where
+Files named one by one (`from "a.log", "b.log"`) are read in the order written, as the book says; where
 that is not the order of time, SR261 says so, and what to write.
 
 What `shape(message)` takes out (3.8): a path in quotes is `'<path>'` (not an address, `'https://…'`); each run of
@@ -357,7 +357,7 @@ capitals then at most five digits: `NU1801`, `CS0246`; and the three digits of a
 ### 3.3 A table of several sources
 
 ```
-table all from app, db.csv as db
+table all from app, "db.csv" as db
   zone +09:00
   col source = source()
   col time
@@ -492,7 +492,7 @@ number, a time or a length copied from a table.
 | line | where | marks |
 |---|---|---|
 | `mark where CONDITION` | under a table | the rows it holds for (`mark where message has "timeout"`) |
-| `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
+| `mark at "FILE:LINE", …` | at the margin | the row of a file at that line, in every table that reads the file |
 | `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on: a row of a file, of a pair, of a pivot (`mark cameBack = first(active where …)`, then `cameBack.began`), starred where it stands. A row named only to find another by is `value NAME = ROW`: the same name, no star |
 | `mark at "design"` | under a table | a row of no file, by its key |
 
@@ -506,10 +506,9 @@ A condition is said with `where`, as every condition of a table is: `mark where 
   (`{{ lastHeartbeat.time }}` at `{{ lastHeartbeat.at }}` in a page), and the row is marked: the page and
   the ★ are of one row. A row of a pivot by its keys too, read for several of its columns: `mark storm =
   byDay[dropped.time.date, "inventory"]`, then `storm.n`, `storm.earliest` (one written out again is told, SR287). One that finds no row is said (SR254).
-- **By a place**: a file of a name the book reads in more than one folder by as much of its path
-  as tells it (`mark at internal/Agent.log:120`; a name that is more than one file is told, SR235).
-  A place with a blank in its path is in quotes: `mark at "OneDrive - Acme/Agent.log:120"`. A
-  place that marks no row is told (SR254).
+- **By a place**, in quotes: a file of a name the book reads in more than one folder by as much of
+  its path as tells it (`mark at "internal/Agent.log:120"`; a name that is more than one file is
+  told, SR235). A place that marks no row is told (SR254).
 - **A place moves when its log turns over**: `connection_log.txt:6150` is `connection_log.previous.txt:6150`
   the next day, and line 6150 of the new file another row, with nothing said. In a folder whose logs
   are written in turn (`.previous`, `.old`, `app.log.1` beside them) a place is told (SR286) with the
@@ -687,7 +686,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 | `count(all where failed during prevLogon to cameBack)` | from one row or time to another, both of it: from when the first began (a row of a pair or a pivot) or was written to when the second was over, a line written in the very second of either among them (`after A before B` is between the two, neither of it). Rows, times (`during 2026-11-18 to 2026-11-19`: two whole days), or places (`during "app.log:120" to "app.log:480"`). A name for such rows: `subset whileDown where during firstDrop to cameBack` under all, then `count(whileDown where failed)` |
 | `first(TABLE where … after ROW to next)` | from when the row was over until the next of its `by` begins (a `by` that begins once, a job id: the next row of the pair): what came after a job ended, before the next (`during ROW to next`: from its start, ended or not). **Of a row of any other table** (a line that says a restart, a deploy: `subset stopped where …`): until that table's next row, with no end after its last: `col startCount = count(all where kind = "start" during this to next)` under stopped, `after this to next` without the row itself. The next of each writer's: a pair, `by file` with `end ended = next` |
 | `first(active at outage.since)`, `count(jobs at this.time)` | the rows a time is in: of a `pair` or a pivot, those going on then (a row written then would be `during` them); of another table, those of that time. A time, or a row by its time; no `within` |
-| `where level >= "Warn" during outage`, `where after restart before startFailed` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `agent show time, message after restart before startFailed` (there beside `where`, in any order). A row by its place, in quotes as a text is, in a formula and a question alike: `after "Agent0.log:37245"`, `all around "Agent0.log:37245" within 30s`, `all at "Agent0.log:37245"` (the row whole; of a pivot or a pair, the row it is in). A line of the book that names files takes it bare, `mark at Agent0.log:37245` |
+| `where level >= "Warn" during outage`, `where after restart before startFailed` | `after`, `before`, `during` and `at` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `agent show time, message after restart before startFailed` (there beside `where`, in any order). A row by its place, in quotes as a text is, in a formula and a question alike: `after "Agent0.log:37245"`, `all around "Agent0.log:37245" within 30s`, `all at "Agent0.log:37245"` (the row whole; of a pivot or a pair, the row it is in). So too in the line of the book that bookmarks it, `mark at "Agent0.log:37245"` |
 
 - **A time that is empty** (`before this.following` on the last row, `following = next(time)`): a count or a sum is SR306, not 0, for which
   rows those are is not known: `after this to next`, or `this.following ?? TIME`. `first`, `max` are empty.

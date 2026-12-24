@@ -29,7 +29,7 @@ public class BookOutlineTests
     const string Book = """
         value 上限 = 200
 
-        table ログ from big.csv
+        table ログ from "big.csv"
           key id
           col amount : int
           col 倍 = amount * 2
@@ -122,7 +122,7 @@ public class BookOutlineTests
         var sb = new StringBuilder("id,kind,いつ,量,メモ\n");
         for (int i = 0; i < 3000; i++) sb.Append($"{i},{(i % 3 == 0 ? "a" : "b")},2027-01-05 {i / 3600:00}:{i / 60 % 60:00}:{i % 60:00},{i % 7},memo {i}\n");
         File.WriteAllText(Path.Combine(dir, "big.csv"), sb.ToString(), new UTF8Encoding(false));
-        const string book = "table t from big.csv\n  key id\npivot p from t\n  rows kind\n  col n = count()\n";
+        const string book = "table t from \"big.csv\"\n  key id\npivot p from t\n  rows kind\n  col n = count()\n";
         var whole = new Workbook(book, dir, new BookSources { OutlineOver = long.MaxValue });
         var outlined = new Workbook(book, dir, new BookSources { OutlineOver = 0 });
         var t = outlined.FindTable("t")!;

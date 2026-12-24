@@ -20,7 +20,7 @@ public class FortyFirstTimeTests
         return sb.ToString();
     }
 
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n"
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n"
         + "mark 最初のJs = first(app where writer = \"Js\")\nmark 道具 = first(app where writer = \"Tool\")\n"
         + "pair silences from app\n  by writer\n  time time\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\nmark outage = first(silences where writer = \"Svc\")\n";
 
@@ -114,7 +114,7 @@ public class FortyFirstTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.log"),
             "2026-12-01 10:00:00 [INFO] [Svc] [req=0001] [Op.Run] did 1\n2026-12-01 10:00:01 [INFO] [Svc] [Op.Run] did 2\n2026-12-01 10:00:02 [INFO] [Svc] did 3\n", new UTF8Encoding(false));
-        const string book = "table t from t.log\n  format \"{time:datetime} [{level:level}] [{writer}] [req={要求}]? [{操作}]? {message}\"\n";
+        const string book = "table t from \"t.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [req={要求}]? [{操作}]? {message}\"\n";
         var wb = new Workbook(book, dir);
         Assert.Empty(wb.Diagnostics);
         Assert.Matches(@"0001\s+Op\.Run\s+did 1\s+t\.log:1\n\s+Op\.Run\s+did 2\s+t\.log:2\n\s+did 3\s+t\.log:3", Asked(wb, "t show 要求, 操作, message"));

@@ -145,7 +145,7 @@ pair episodes from connectFailed
 ### Where to write, and how much to read
 
 - **Start small.** Many files or a large one: look at one small file first, write the book for one
-  folder (`from Server4/*.log`), check the format and the columns, then widen it (`from **/*.log`).
+  folder (`from "Server4/*.log"`), check the format and the columns, then widen it (`from "**/*.log"`).
 - **Logs sent packed are read as they came**: do not unpack them. A zip is a folder in a path
   (`from "case.zip/Logs/*.log"`; `soro_inspectFile` on the zip answers as on a folder and its start
   reads the zip), and a rotated `app.1.log.gz` is the log it holds (`from "app*.log*"`). Places,
@@ -205,7 +205,7 @@ table designer from "*_Designer*.log"
   format "{time:time} => [{level:level}] [{writer}] [{thread}] {message}"
 table agent from "internal/Agent*.log"
   format "{time:datetime} => [{level:level}] [{writer}] [{tag2}] [{version}] [{tag4}]? [{tag5}]? [{tag6}]? {message}"
-table auth from internal/Auth.log
+table auth from "internal/Auth.log"
   rest body
   format "{time:datetime} => [{level:level}] [{writer}] {message}"
 table sessions from "*_Jobs.log"
@@ -246,7 +246,7 @@ moves as the file is written on.
 
 **The Windows event log** is read as it is saved (`.evtx`: Event Viewer's *Save All Events As*, or
 `wevtutil epl System System.evtx`; the files of `C:\Windows\System32\winevt\Logs` are held by Windows):
-`table sys from System.evtx`, an event a row, named by its number (`System.evtx:26240`), on any machine;
+`table sys from "System.evtx"`, an event a row, named by its number (`System.evtx:26240`), on any machine;
 several logs, System and Application, one table of the columns of them all, `table ev from "*.evtx"`.
 `TimeCreated` is UTC, as the log keeps it: `zone +09:00` at the margin tells it by the clock of the machine
 that wrote it (the nights it slept are not its afternoons).
@@ -408,7 +408,7 @@ but `!=`, `not has`, `not in` take it: `hr != 0x0` of a column `match` fills on 
 ### 4. Marks, and the rows about them
 
 - The ways to mark are in `write:logs` 3.6: `mark where CONDITION` under a table, and at the margin
-  `mark at FILE:LINE` and `mark NAME = first(all where …)` (then `NAME.time`, `NAME.at`). A row is
+  `mark at "FILE:LINE"` and `mark NAME = first(all where …)` (then `NAME.time`, `NAME.at`). A row is
   marked in every table that reads its file (starred in `agent` and in `all`). Copy a place as `at`
   gives it, with its folder (a name found in several folders is not enough: SR235).
 - A mark is a star on rows a reader is to look at, the few a finding rests on. The rows a condition
@@ -753,7 +753,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    writes the pair itself for a log whose rows say so by their columns: "Its rows begin and end
    something"). An id joins them (`by request`):
    ```
-   table app from app.log
+   table app from "app.log"
      format "{time:datetime} [{level}] {message}"
      col request = match(message, "req=(\w+)")
 

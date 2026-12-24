@@ -15,7 +15,7 @@ public class FiftySixthTimeTests
         File.WriteAllText(Path.Combine(dir, "app.log"),
             "2026-12-01 10:00:00 [Job] start 1\n2026-12-01 10:00:10 [Job] end 1\n2026-12-01 10:01:00 [Job] start 2\n"
             + "2026-12-01 16:00:00 [Job] start 3\n2026-12-01 16:00:10 [Job] end 3\n", new UTF8Encoding(false));
-        return new Workbook("table app from app.log\n  format \"{時刻:datetime} [{発信}] {動作} {番号}\"\n"
+        return new Workbook("table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {動作} {番号}\"\n"
             + "pair ジョブ from app\n  by 番号\n  time 時刻\n  start 開始 = 動作 = \"start\"\n  end 終了 = 動作 = \"end\"\n" + book, dir);
     }
 

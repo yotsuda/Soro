@@ -18,7 +18,7 @@ public class FiftyEighthTimeTests
         + "2026-12-01 10:00:05 [App] version 1.0\n2026-12-01 10:00:06 [App] ready\n"
         + "2026-12-01 12:00:00 [App] version 1.1\n2026-12-01 12:00:01 [App] no license\n";
 
-    const string StartsBook = "table app from app.log\n  format \"{time:datetime} [{writer}] {message}\"\n"
+    const string StartsBook = "table app from \"app.log\"\n  format \"{time:datetime} [{writer}] {message}\"\n"
         + "pair 起動 from app\n  time time\n  start began = message starts \"version\"\n  end ended = next\n"
         + "  col 行数 = count(app during this)\n  col 無免許 = count(app where message has \"no license\" during this)\n";
 
@@ -78,7 +78,7 @@ public class FiftyEighthTimeTests
     public void The_time_over_the_rows_about_a_moment_is_said_as_the_book_says_its_times()
     {
         var wb = Calc(Starts.Replace(":00 [App] version", ":00.531 [App] version"),
-            "times \"yyyy-MM-dd HH:mm:ss\"\ntable app from app.log\n  format \"{time:datetime} [{writer}] {message}\"\n"
+            "times \"yyyy-MM-dd HH:mm:ss\"\ntable app from \"app.log\"\n  format \"{time:datetime} [{writer}] {message}\"\n"
             + "page findings\n  {{ app show message around (app where message starts \"version\").time within 1s }}\n");
         string page = CsvExport.Page(wb, wb.Decl.Pages[0]);
         Assert.Contains("**2026-12-01 10:00:00**", page);

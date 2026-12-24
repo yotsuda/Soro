@@ -9,7 +9,7 @@ public class PivotEditorTests
 
     const string Book = """
         // sales
-        table data from sales.csv
+        table data from "sales.csv"
           col month = day.yearMonth
 
         pivot summary from data
@@ -64,7 +64,7 @@ public class PivotEditorTests
         Assert.Null(PivotEditor.Fields(new Workbook(Book, Dir()), "data"));
     }
 
-    const string Several = "table data from sales.csv\n\npivot summary from data\n  rows region\n  col lines = count()\n  col most = max(amount)\n";
+    const string Several = "table data from \"sales.csv\"\n\npivot summary from data\n  rows region\n  col lines = count()\n  col most = max(amount)\n";
 
     [Fact]
     public void A_pivot_of_several_columns_of_its_own_has_no_one_value_to_choose()
@@ -82,7 +82,7 @@ public class PivotEditorTests
     [Fact]
     public void A_pivot_that_counts_its_rows_says_count_of_no_column()
     {
-        var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col lines = count()\n", Dir()), "summary")!;
+        var fields = PivotEditor.Fields(new Workbook("table data from \"sales.csv\"\n\npivot summary from data\n  rows region\n  col lines = count()\n", Dir()), "summary")!;
         Assert.Equal(("count", null, null), (fields.Function, fields.Column, fields.Own));
     }
 
@@ -93,7 +93,7 @@ public class PivotEditorTests
         Assert.Equal("pivot summary from data\n  rows owner, region\n  across month\n  cell sum(amount)\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total cell, total\n  note \"by region\"", Pivot(text));
         Assert.Equal(4, wb.FindTable("summary")!.RowCount);
         // The lines around the pivot are as they were.
-        Assert.StartsWith("// sales\ntable data from sales.csv\n  col month = day.yearMonth\n\npivot summary", text);
+        Assert.StartsWith("// sales\ntable data from \"sales.csv\"\n  col month = day.yearMonth\n\npivot summary", text);
         Assert.EndsWith("\n\ncheck sum(summary.total) = sum(data.amount)\nvalue n = count(data.day)\n", text);
 
         // Another column across.
@@ -131,7 +131,7 @@ public class PivotEditorTests
         Assert.Contains("  rows region\n  across owner\n  cell sum(amount)\n  col total = sum(amount)", back);
 
         // A pivot with nothing but its rows gets a column that says what is calculated.
-        const string bare = "table data from sales.csv\n\npivot summary from data\n  rows region\n  across owner\n  cell sum(amount)\n";
+        const string bare = "table data from \"sales.csv\"\n\npivot summary from data\n  rows region\n  across owner\n  cell sum(amount)\n";
         Assert.Contains("pivot summary from data\n  rows region\n  col total = max(amount)", After(["region"], null, "max", "amount", bare).Text);
     }
 
@@ -154,7 +154,7 @@ public class PivotEditorTests
         // amount: 300, 1200, 500, 700 (east: 300, 500; west: 1200, 700). cost: 100, (empty), 200, 300.
         string Cells(string function, string column)
         {
-            var (text, wb) = After(["region"], null, function, column, "table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = sum(amount)\n");
+            var (text, wb) = After(["region"], null, function, column, "table data from \"sales.csv\"\n\npivot summary from data\n  rows region\n  col v = sum(amount)\n");
             var t = wb.FindTable("summary")!;
             return text.Split('\n').Single(l => l.StartsWith("  col v")).Trim()[8..] + " -> " + string.Join(" | ", Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("v")!))));
         }
@@ -178,7 +178,7 @@ public class PivotEditorTests
         Assert.Equal("stdev(cost where cost is not empty) -> 70.7107 | ", Cells("stdev", "cost"));
 
         // And each is read back from the line as what it is.
-        var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = stdevp(cost where cost is not empty)\n", Dir()), "summary")!;
+        var fields = PivotEditor.Fields(new Workbook("table data from \"sales.csv\"\n\npivot summary from data\n  rows region\n  col v = stdevp(cost where cost is not empty)\n", Dir()), "summary")!;
         Assert.Equal(("stdevp", "cost"), (fields.Function, fields.Column));
     }
 
@@ -213,7 +213,7 @@ public class PivotEditorTests
     [Fact]
     public void The_shade_of_a_tables_stripes_is_a_line_of_the_book()
     {
-        const string book = "table data from sales.csv\n  col amount : int\n\ntable own\n  key id\n  - a\n  - b\n\npivot summary from data\n  rows region\n  col n = count()\n";
+        const string book = "table data from \"sales.csv\"\n  col amount : int\n\ntable own\n  key id\n  - a\n  - b\n\npivot summary from data\n  rows region\n  col n = count()\n";
         var dir = Dir();
         string Apply(string text, string table, string? shade)
         {
@@ -231,11 +231,11 @@ public class PivotEditorTests
         }
         // Written at the end of the table's lines; in a table that holds its own rows, before them.
         var blue = Apply(book, "data", "blue");
-        Assert.StartsWith("table data from sales.csv\n  col amount : int\n  stripes blue\n\ntable own", blue);
+        Assert.StartsWith("table data from \"sales.csv\"\n  col amount : int\n  stripes blue\n\ntable own", blue);
         Assert.Contains("table own\n  key id\n  stripes off\n  - a\n  - b\n", Apply(book, "own", "off"));
         // Chosen again: the line says the other shade. Taken away: the line goes, and the table is as the reader's setting says.
         var green = Apply(blue, "data", "green");
-        Assert.StartsWith("table data from sales.csv\n  col amount : int\n  stripes green\n\ntable own", green);
+        Assert.StartsWith("table data from \"sales.csv\"\n  col amount : int\n  stripes green\n\ntable own", green);
         Assert.Equal(book, Apply(green, "data", null));
         Assert.Equal(book, Apply(book, "data", null));
 

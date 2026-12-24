@@ -18,8 +18,8 @@ public class SixtyNinthTimeTests
 
     static string Asked(Workbook wb, string question) => (Workbook.Unreadable(question) ?? wb.Query(question)).Replace("\r\n", "\n");
 
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
-        + "table jobs from jobs.csv\n  col at : datetime\n"
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
+        + "table jobs from \"jobs.csv\"\n  col at : datetime\n"
         + "table 全体 from app, jobs\n  col 元 = source()\n  col 時刻\n    of jobs = at\n  col 重さ\n    of jobs = level(level)\n    of app = level(\"Info\")\n";
 
     // r69 asked `execution show … where 重さ != "Info"`, 重さ a column of 全体 alone, and was told only the tables that
@@ -43,7 +43,7 @@ public class SixtyNinthTimeTests
     [Fact]
     public void A_condition_named_as_SR283_says_is_hidden_as_it_says()
     {
-        var wb = Calc("table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
+        var wb = Calc("table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
             + "value a = count(app where 発信 = \"Svc\" and 内容 has \"fail\")\n\nvalue b = first(app where 発信 = \"Svc\" and 内容 has \"fail\").時刻\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
         Assert.Contains("`subset NAME where 発信 = \"Svc\" and 内容 has \"fail\"`, and say `app where NAME`", said.Message);

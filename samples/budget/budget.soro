@@ -1,12 +1,12 @@
 // 月次の予算と実績。数字は架空。
 book "2027 予算と実績"
 
-table 取引 from actual.csv
+table 取引 from "actual.csv"
   col 金額 : 円
   col 月 = 日付.yearMonth
 
 // 土台は予算の表。取引が 0 件の月と科目も行として残る。
-table 月次 from budget.csv
+table 月次 from "budget.csv"
   key 月, 科目
   col 予算 : 円
   col 実績 = sum(取引.金額 same 月, 科目)

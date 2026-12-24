@@ -8,7 +8,7 @@ public class WhereSortTests
     const string Csv = "id,kind,amount,day\na,tool,300,2027-01-05\nb,server,1200,2027-01-03\nc,tool,,2027-02-01\nd,travel,50,2027-01-20\ne,server,700,2027-02-10\n";
 
     const string Head = """
-        table all from data.csv
+        table all from "data.csv"
           key id
           col amount : 円
           col month = day.yearMonth

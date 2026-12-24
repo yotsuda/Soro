@@ -26,7 +26,7 @@ public class QuickFixTests
     public void A_name_that_is_not_there_is_offered_the_near_names_it_lists()
     {
         var dir = Dir();
-        const string book = "table items from items.csv\n  col price : 円\n  col total = prise * amount\n";
+        const string book = "table items from \"items.csv\"\n  col price : 円\n  col total = prise * amount\n";
         var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR201");
         var fix = Assert.Single(said.Fixes);
         Assert.Equal("Change 'prise' to 'price'", fix.Title);
@@ -37,9 +37,9 @@ public class QuickFixTests
 
     [Theory]
     // Two letters swapped, small and capital letters, a table's name: each a slip of the one listed.
-    [InlineData("table items from items.csv\n  col total = price * amonut\n", "amonut", "amount")]
-    [InlineData("table items from items.csv\n  col total = Price * amount\n", "Price", "price")]
-    [InlineData("table items from items.csv\npivot p from itmes\n  rows id\n  col n = count()\n", "itmes", "items")]
+    [InlineData("table items from \"items.csv\"\n  col total = price * amonut\n", "amonut", "amount")]
+    [InlineData("table items from \"items.csv\"\n  col total = Price * amount\n", "Price", "price")]
+    [InlineData("table items from \"items.csv\"\npivot p from itmes\n  rows id\n  col n = count()\n", "itmes", "items")]
     public void A_slip_of_a_name_is_offered_the_name(string book, string written, string meant)
     {
         var dir = Dir();
@@ -49,8 +49,8 @@ public class QuickFixTests
     }
 
     [Theory]
-    [InlineData("table items from items.csv\nvalue s = sun(items.price)\n", "sun", "sum")]
-    [InlineData("table items from items.csv\n  col r = rond(price)\n", "rond", "round")]
+    [InlineData("table items from \"items.csv\"\nvalue s = sun(items.price)\n", "sun", "sum")]
+    [InlineData("table items from \"items.csv\"\n  col r = rond(price)\n", "rond", "round")]
     public void A_function_that_is_not_there_is_offered_the_near_functions(string book, string written, string meant)
     {
         var dir = Dir();
@@ -73,7 +73,7 @@ public class QuickFixTests
     public void A_name_is_changed_in_what_the_line_says_not_in_its_comment_or_its_texts()
     {
         var dir = Dir();
-        const string book = "table items from items.csv\n  col total = if(prise > 0, \"prise\", \"x\") // prise: a slip\n";
+        const string book = "table items from \"items.csv\"\n  col total = if(prise > 0, \"prise\", \"x\") // prise: a slip\n";
         var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR201");
         Assert.Equal("  col total = if(price > 0, \"prise\", \"x\") // prise: a slip", Applied(book, said, said.Fixes[0]).Split('\n')[1]);
     }
@@ -81,7 +81,7 @@ public class QuickFixTests
     [Fact]
     public void A_name_far_from_every_listed_one_is_offered_nothing()
     {
-        var said = Assert.Single(new Workbook("table items from items.csv\n  col total = 単価 * amount\n", Dir()).Diagnostics, d => d.Code == "SR201");
+        var said = Assert.Single(new Workbook("table items from \"items.csv\"\n  col total = 単価 * amount\n", Dir()).Diagnostics, d => d.Code == "SR201");
         Assert.Empty(said.Fixes);
     }
 
@@ -105,7 +105,7 @@ public class QuickFixTests
     public void And_and_or_are_offered_the_parentheses_as_read_and_the_other_way()
     {
         var dir = Dir();
-        const string book = "table items from items.csv\n  check price > 0 or price < 10 and amount > 1\n";
+        const string book = "table items from \"items.csv\"\n  check price > 0 or price < 10 and amount > 1\n";
         var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR237");
         Assert.Equal(["Write it as it is read: price > 0 or (price < 10 and amount > 1)", "Write it as (price > 0 or price < 10) and amount > 1"], said.Fixes.Select(f => f.Title));
         foreach (var fix in said.Fixes)
@@ -120,7 +120,7 @@ public class QuickFixTests
     [InlineData("price > 0 or price < 10 and amount > 1 and amount < 5")]
     public void And_and_or_of_more_ways_than_two_are_offered_the_way_they_are_read(string formula)
     {
-        var said = Assert.Single(new Workbook($"table items from items.csv\n  check {formula}\n", Dir()).Diagnostics, d => d.Code == "SR237");
+        var said = Assert.Single(new Workbook($"table items from \"items.csv\"\n  check {formula}\n", Dir()).Diagnostics, d => d.Code == "SR237");
         Assert.StartsWith("Write it as it is read: ", Assert.Single(said.Fixes).Title);
     }
 
@@ -141,7 +141,7 @@ public class QuickFixTests
     {
         // (What an AI that proposes a book is told: the fix under the error.)
         var path = Path.Combine(Dir(), "book.soro");
-        var (written, message) = BookWriter.Propose(path, "table items from items.csv\n  col total = prise * amount\n", null);
+        var (written, message) = BookWriter.Propose(path, "table items from \"items.csv\"\n  col total = prise * amount\n", null);
         Assert.False(written);
         Assert.Contains("unknown name 'prise'", message);
         Assert.Contains("\n  fix: Change 'prise' to 'price'", message);
@@ -150,7 +150,7 @@ public class QuickFixTests
     [Fact]
     public void The_report_says_each_fix_under_its_finding()
     {
-        var report = TextReport.Render(new Workbook("table items from items.csv\n  col total = prise * amount\n", Dir()), 5);
+        var report = TextReport.Render(new Workbook("table items from \"items.csv\"\n  col total = prise * amount\n", Dir()), 5);
         Assert.Contains("error SR201 line 2 (items.total): unknown name 'prise'", report);
         Assert.Contains("\n  fix: Change 'prise' to 'price'\n", report.Replace("\r\n", "\n"));
     }

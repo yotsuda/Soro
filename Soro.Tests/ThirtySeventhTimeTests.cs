@@ -28,7 +28,7 @@ public class ThirtySeventhTimeTests
     public void A_column_of_numbers_counted_from_1970_is_read_as_the_times_they_are()
     {
         // (`col 時刻 = 1970-01-01 09:00:00 + timestamp * 1ms`: the nine hours of one machine, written into the book.)
-        string book = "zone +09:00\ntable h from history.jsonl\n  col timestamp : datetime unixms\n  col seconds : datetime unix\n  col 日 = timestamp.date\n";
+        string book = "zone +09:00\ntable h from \"history.jsonl\"\n  col timestamp : datetime unixms\n  col seconds : datetime unix\n  col 日 = timestamp.date\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal(["2023-11-15 07:13:20", "2023-11-15 07:13:21", "2023-11-29 07:13:20"], Column(wb, "h", "timestamp"));
@@ -54,7 +54,7 @@ public class ThirtySeventhTimeTests
     [Fact]
     public void A_count_read_by_the_wrong_unit_is_told_with_the_right_one()
     {
-        var ms = new Workbook("table h from history.jsonl\n  col timestamp : datetime unix\n  col seconds : datetime unixms\n", Dir());
+        var ms = new Workbook("table h from \"history.jsonl\"\n  col timestamp : datetime unix\n  col seconds : datetime unixms\n", Dir());
         var h = ms.FindTable("h")!;
         var asSeconds = Assert.IsType<ErrorValue>(ms.GetCell(h, 0, h.Find("timestamp")!));
         Assert.Contains("a count of milliseconds, which is `unixms` (2023-11-14 so)", asSeconds.Message);
@@ -62,14 +62,14 @@ public class ThirtySeventhTimeTests
         Assert.Contains("a count of seconds, which is `unix` (2023-11-14 so)", asMillis.Message);
 
         // What is no way a time is written, and the word alone.
-        Assert.Contains(new Workbook("table h from history.jsonl\n  col timestamp : datetime epoch\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("`datetime unix` (seconds), `datetime unixms` (milliseconds) or `datetime unixus` (microseconds)"));
-        Assert.Contains(new Workbook("table h from history.jsonl\n  col timestamp : unixms\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("col timestamp : datetime unixms"));
+        Assert.Contains(new Workbook("table h from \"history.jsonl\"\n  col timestamp : datetime epoch\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("`datetime unix` (seconds), `datetime unixms` (milliseconds) or `datetime unixus` (microseconds)"));
+        Assert.Contains(new Workbook("table h from \"history.jsonl\"\n  col timestamp : unixms\n", Dir()).Diagnostics, d => d.Code == "SR218" && d.Message.Contains("col timestamp : datetime unixms"));
     }
 
     [Fact]
     public void A_number_is_made_a_time_in_a_formula()
     {
-        string book = "zone +09:00\ntable h from history.jsonl\n  col at = datetime(timestamp, \"unixms\")\n  col s = datetime(seconds, \"unix\")\n  col d = date(timestamp, \"unixms\")\n  col t = datetime(text(seconds), \"unix\")\n";
+        string book = "zone +09:00\ntable h from \"history.jsonl\"\n  col at = datetime(timestamp, \"unixms\")\n  col s = datetime(seconds, \"unix\")\n  col d = date(timestamp, \"unixms\")\n  col t = datetime(text(seconds), \"unix\")\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal(["2023-11-15 07:13:20", "2023-11-15 07:13:21", "2023-11-29 07:13:20"], Column(wb, "h", "at"));
@@ -94,7 +94,7 @@ public class ThirtySeventhTimeTests
     public void The_week_of_a_day_is_its_Monday_and_weeks_run_without_a_gap()
     {
         // (`時刻.date - ((時刻.date - 2026-09-14).days - 7 * round(…)) * 1d`, with a Monday typed by hand.)
-        string book = "zone +09:00\ntable h from history.jsonl\n  col timestamp : datetime unixms\n  col 週 = timestamp.week\n\npivot 週別 from h\n  rows 週 every week\n  col 入力 = count()\n";
+        string book = "zone +09:00\ntable h from \"history.jsonl\"\n  col timestamp : datetime unixms\n  col 週 = timestamp.week\n\npivot 週別 from h\n  rows 週 every week\n  col 入力 = count()\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal(["2023-11-13", "2023-11-13", "2023-11-27"], Column(wb, "h", "週"));
@@ -114,7 +114,7 @@ public class ThirtySeventhTimeTests
     {
         // (As the guide writes it: nine conditions were one `if` of a line, where a table of words did it already.)
         string book = "table 話題表\n  col 語 : text\n  col 話題 : text\n  - .lys, Lily#\n  - deck, Kakiwari\n  - .kwr, Slides\n\n"
-            + "table h from history.jsonl\n  col 話題 = first(話題表 where this.display has 語).話題 ?? \"other\"\n";
+            + "table h from \"history.jsonl\"\n  col 話題 = first(話題表 where this.display has 語).話題 ?? \"other\"\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         // The first row that fits says the name: `a deck, x.kwr` holds two of the words.
@@ -127,7 +127,7 @@ public class ThirtySeventhTimeTests
         // (`mark 秘密の行 = 履歴["history.jsonl:2144"]`: the place a finding named, typed, which moves as the file is written on.)
         var dir = Dir();
         File.AppendAllText(Path.Combine(dir, "history.jsonl"), $"{{\"display\":\"use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk\",\"timestamp\":{Moment + Day},\"seconds\":1}}\n");
-        string book = "mask secrets\ntable h from history.jsonl\n  col 秘密 = secret(display)\nmark 秘密の行 = first(h where secret(display) is not empty)\n";
+        string book = "mask secrets\ntable h from \"history.jsonl\"\n  col 秘密 = secret(display)\nmark 秘密の行 = first(h where secret(display) is not empty)\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal(["", "", "", "a JWT"], Column(wb, "h", "秘密"));
@@ -139,7 +139,7 @@ public class ThirtySeventhTimeTests
     [Fact]
     public void A_column_grouped_by_that_is_empty_on_every_row_asked_of_is_said()
     {
-        string book = "table h from history.jsonl\n  col 機器 = match(display, \"device (\\w+)\")\n  col 拡張子 = match(display, \"\\.(\\w+)\")\n";
+        string book = "table h from \"history.jsonl\"\n  col 機器 = match(display, \"device (\\w+)\")\n  col 拡張子 = match(display, \"\\.(\\w+)\")\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         var said = Asked(wb, book, "h show n = count() by seconds, 機器");
@@ -162,7 +162,7 @@ public class ThirtySeventhTimeTests
         Assert.DoesNotContain("pasted__2_id", said);
         Assert.Contains("\n  hide pasted__*\n", said);
         // The book of it says them as one too, each time it is written.
-        var wb = new Workbook("table h from h.jsonl\n  hide pasted__*\n", dir);
+        var wb = new Workbook("table h from \"h.jsonl\"\n  hide pasted__*\n", dir);
         NoErrors(wb);
         Assert.Contains("not shown: pasted__*_{id, type, content} (15 columns)", TextReport.Render(wb, 3));
         Assert.Equal(["a", "q*_score (4 columns)", "b2"], TextReport.Folded(["a", "q1_score", "q2_score", "q3_score", "b2", "q10_score"]));
@@ -178,7 +178,7 @@ public class ThirtySeventhTimeTests
         File.WriteAllText(Path.Combine(dir, "setupapi.dev.log"), log.ToString(), new UTF8Encoding(false));
         var said = Inspector.Describe(Path.Combine(dir, "setupapi.dev.log")).Replace("\r\n", "\n");
         Assert.Contains("\n  level \"^!!!\" Error, \"^!\\s\" Warn   // level", said);
-        var wb = new Workbook("table s from setupapi.dev.log\n" + string.Join("\n", said.Split('\n').SkipWhile(l => !l.StartsWith("table <name>")).Skip(1).TakeWhile(l => l.StartsWith("  "))) + "\n", dir);
+        var wb = new Workbook("table s from \"setupapi.dev.log\"\n" + string.Join("\n", said.Split('\n').SkipWhile(l => !l.StartsWith("table <name>")).Skip(1).TakeWhile(l => l.StartsWith("  "))) + "\n", dir);
         NoErrors(wb);
         Assert.Equal("Error", Column(wb, "s", "level")[0]);
 

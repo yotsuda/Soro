@@ -18,7 +18,7 @@ public class ReviewOf1217Tests
         return new Workbook(book, dir);
     }
 
-    const string Format = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n";
+    const string Format = "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n";
 
     static string Asked(Workbook wb, string question) => (Workbook.Unreadable(question) ?? wb.Query(question)).Replace("\r\n", "\n").TrimEnd();
 
@@ -35,7 +35,7 @@ public class ReviewOf1217Tests
             at = at.AddSeconds(random.Next(0, 40));
             lines.Append($"{at:yyyy-MM-dd HH:mm:ss} [w{random.Next(4)}] r{i} {(random.Next(3) switch { 0 => "start", 1 => "end", _ => "beat" })}\n");
         }
-        var wb = Calc(lines.ToString(), "table app from app.log\n  format \"{時刻:datetime} [{発信}] {id} {内容}\"\n  col id2 = id\n"
+        var wb = Calc(lines.ToString(), "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {id} {内容}\"\n  col id2 = id\n"
             + "pair ジョブ from app\n  time 時刻\n  by 発信\n  start 開始 = 内容 = \"start\"\n  end 終了 = 内容 = \"end\"\n  col 終わりの行 = 終了.id\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string ended = Asked(wb, "count(ジョブ where 終了 is not empty)");
@@ -152,7 +152,7 @@ public class ReviewOf1217Tests
     public void A_row_whose_time_is_none_is_not_where_a_run_begins_or_ends()
     {
         var dir = TestDirs.New();
-        const string book = "table t from t.csv\n  key id\n  col 時刻 : datetime\n  col 始 = runStart(時刻 gap 5min)\n  col 終 = runEnd(時刻 gap 5min)\n";
+        const string book = "table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\n  col 始 = runStart(時刻 gap 5min)\n  col 終 = runEnd(時刻 gap 5min)\n";
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,時刻\n1,x\n2,2027-01-01 10:00:00\n3,2027-01-01 10:01:00\n4,2027-01-01 12:00:00\n5,x\n", new UTF8Encoding(false));
         var failed = new Workbook(book, dir);
         Assert.Equal(["#SR320", "#SR320", "false", "true", "#SR320"], Column(failed, "t", "始"));
@@ -298,8 +298,8 @@ public class ReviewOf1217Tests
             ("組前", "内容 = \"error\" and 組 = this.組 before this.時刻 within 1h", "(内容 = \"error\" and 組 = this.組 and 時刻 < this.時刻 and 時刻 >= this.時刻 - 1h) or false"),
             ("その時", "組 = this.組 at this.時刻", "(組 = this.組 and 時刻 = this.時刻) or false"),
         ];
-        var book = new StringBuilder("table t from t.csv\n  key id\n  col 時刻 : datetime\n  col 組 : int\n"
-            + "table q from q.csv\n  key n\n  col 時刻 : datetime\n  col 組 : int\n");
+        var book = new StringBuilder("table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\n  col 組 : int\n"
+            + "table q from \"q.csv\"\n  key n\n  col 時刻 : datetime\n  col 組 : int\n");
         foreach (var (name, fast, each) in conditions)
             foreach (var (how, said) in new[] { ("", fast), ("_each", each) })
                 book.Append($"  col {name}数{how} = count(t where {said})\n  col {name}初{how} = first(t where {said}).id\n  col {name}終{how} = last(t where {said}).id\n");
@@ -328,7 +328,7 @@ public class ReviewOf1217Tests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,時刻,組\n1,2027-01-01 10:00:00,a\n2,x,a\n3,2027-01-01 10:10:00,a\n4,2027-01-01 11:00:00,b\n5,2027-01-01 11:05:00,b\n", new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "u.csv"), "id,時刻\n1,2027-01-01 10:05:00\n2,2027-01-01 11:00:00\n3,2027-01-01 11:05:00\n", new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 時刻 : datetime\ntable u from u.csv\n  key id\n  col 時刻 : datetime\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\ntable u from \"u.csv\"\n  key id\n  col 時刻 : datetime\n"
             + "pivot p from t\n  rows 組\n  col 行数 = count(u during this)\n", dir);
         string[] counted = Column(wb, "p", "行数");
         Assert.StartsWith("#", counted[0]);
@@ -343,14 +343,14 @@ public class ReviewOf1217Tests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "時刻,内容,数\n2026-12-01 10:00:00,start,1\n2026-12-01 10:01:00,work,1\n"
             + "2026-12-01 10:02:00,start,x\n2026-12-01 10:03:00,work,1\n2026-12-01 10:04:00,start,1\n2026-12-01 10:05:00,stop,1\n", new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  col 時刻 : datetime\n  col 数 : int\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  col 時刻 : datetime\n  col 数 : int\n"
             + "pair 起動 from t\n  time 時刻\n  start 開始 = 内容 = \"start\" and 数 > 0\n  end 終了 = 内容 = \"stop\"\n  col 行数 = count(t during this)\n", dir);
         // (Which row ends which is told by the rows that begin or end one, and that row may be either: the row begun
         // before it does not say how long it lasted. The one begun after it does: it ends by the stop after it, whatever
         // that row was (code review of 2026-12-21, low). The row itself is left out of the pair, and said.)
         Assert.Equal(["#SR320", "2"], Column(wb, "起動", "行数"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR233");
-        var next = new Workbook("table t from t.csv\n  col 時刻 : datetime\n  col 数 : int\n"
+        var next = new Workbook("table t from \"t.csv\"\n  col 時刻 : datetime\n  col 数 : int\n"
             + "pair 起動 from t\n  time 時刻\n  start 開始 = 内容 = \"start\" and 数 > 0\n  end 終了 = next\n  col 行数 = count(t during this)\n", dir);
         Assert.Equal(["#SR320", "2"], Column(next, "起動", "行数"));
     }

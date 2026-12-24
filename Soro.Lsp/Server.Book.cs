@@ -555,7 +555,7 @@ public sealed partial class Server
             // A book of one table over the file, as a reader would write it; the table is named after the file when that is a name.
             var name = Path.GetFileNameWithoutExtension(file);
             if (!Lexer.IsName(name)) name = "data";
-            var book = new Workbook($"table {name} from {Path.GetFileName(file)}\n", Path.GetDirectoryName(file) ?? ".", new BookSources(OpenTree));
+            var book = new Workbook($"table {name} from {Soro.Syntax.Lexer.Literal(Path.GetFileName(file))}\n", Path.GetDirectoryName(file) ?? ".", new BookSources(OpenTree));
             if (book.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error) is { } wrong) return new { error = wrong.Message };
             if (book.Tables.Count == 0 || book.Tables[0].RowCount > most)
                 return new { error = $"The file has more rows than a sheet holds ({most:N0})." };

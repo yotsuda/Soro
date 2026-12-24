@@ -28,7 +28,7 @@ public class SixtyEighthTimeTests
         return sb.ToString();
     }
 
-    const string App = "table app from app.log\n  format \"{time:datetime} [{writer}] {message}\"\n";
+    const string App = "table app from \"app.log\"\n  format \"{time:datetime} [{writer}] {message}\"\n";
     const string Runs = "pivot active from app\n  where writer = \"Svc\" and message has \"beat\"\n  rows runs(app.time gap 10min)\n  col began = min(time)\n";
     const string Silence = "pair silences from app\n  by writer\n  time time\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n";
 

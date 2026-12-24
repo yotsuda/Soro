@@ -17,7 +17,7 @@ public class GroupRowsTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), Beats, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "b.csv"), "時刻\n2026-12-01 00:00:05\n2026-12-01 00:30:00\n", new UTF8Encoding(false));
-        return new Workbook("table t from a.csv\n  col 時 = 時刻.hour\ntable u from b.csv\n" + book, dir);
+        return new Workbook("table t from \"a.csv\"\n  col 時 = 時刻.hour\ntable u from \"b.csv\"\n" + book, dir);
     }
 
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
@@ -178,7 +178,7 @@ public class GroupRowsTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), Beats, new UTF8Encoding(false));
         var path = Path.Combine(dir, "a.soro");
-        const string book = "table t from a.csv\npivot p from t\n  rows 発信\n  col n = count()\n";
+        const string book = "table t from \"a.csv\"\npivot p from t\n  rows 発信\n  col n = count()\n";
         // The first: every table with its rows.
         var first = BookWriter.Propose(path, book + "page 所見\n  {{ count(t) }} 行\n", null);
         Assert.True(first.Written);
@@ -213,7 +213,7 @@ public class GroupRowsTests
         var dir = TestDirs.New();
         string body = string.Concat(Enumerable.Range(0, 30).Select(i => $"part{i:00}-x "));     // 270 letters
         File.WriteAllText(Path.Combine(dir, "a.csv"), $"k,内容\n1,{body}\n2,{body}\n", new UTF8Encoding(false));
-        var wb = new Workbook("table t from a.csv\npivot p from t\n  rows 型 = left(内容, 200)\n  col n = count()\n", dir);
+        var wb = new Workbook("table t from \"a.csv\"\npivot p from t\n  rows 型 = left(内容, 200)\n  col n = count()\n", dir);
         // (`left(内容, 300)` was cut at 120 places, with `…`, though it asked for 300.)
         Assert.Contains(body.TrimEnd(), Asked(wb, "t show k, left(内容, 300)"));
         Assert.Contains(body[..200], Asked(wb, "t show n = count() by 型 = left(内容, 200)"));

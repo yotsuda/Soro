@@ -551,7 +551,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
     // (A moment after the start, and never in its way: whether Claude Code is there is asked of the `claude` command.)
     setTimeout(() => { void offerMcpToClaudeCode(context); }, 5000);
 
-    // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it, in the
+    // The name of a file in a book (`table 取引 from "actual.csv"`) is a link to the file: Ctrl+click opens it, in the
     // grid, in the pane the files of the book are opened in (DESIGN.md §11.81, as from its preview: §11.77). A name with *
     // in it is a link too: to a list of the files it stands for, to choose one from. A file that is not there is nothing
     // to open (the book says so on that line): no link. Of several names, each is one.
@@ -563,14 +563,13 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
             const to = (args: Record<string, string>): vscode.Uri => vscode.Uri.parse('command:soro.openDataFile?' + encodeURIComponent(JSON.stringify([{ book: document.uri.toString(), ...args }])));
             for (let line = 0; line < document.lineCount; line++) {
                 const text = document.lineAt(line).text;
-                const found = /^table\s+(\S+)\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(text);
+                const found = /^table\s+(\S+)\s+from\s+(.*)$/.exec(text);
                 if (!found) continue;
-                // Several files with commas between (from A.csv, B.csv): each name is the link to its file.
-                let at = text.indexOf(found[2], text.indexOf(' from ') + 6);
-                for (const part of fs.existsSync(path.resolve(dir, found[2])) ? [found[2]] : found[2].split(',')) {
-                    const name = part.trim().replace(/\s+as\s+\S+$/i, ''), start = at + part.indexOf(name);
-                    at += part.length + 1;
-                    if (!name) continue;
+                // A file is what stands in quotes, first or after a comma (from "A.csv", "B.csv"): each is the link to its
+                // file. (Not a path in a folder the book names, `from logs "A.log"`, nor what `except` leaves out.)
+                const sources = found[2].replace(/\s+except\s.*$/, ''), base = text.length - found[2].length;
+                for (const quote of sources.matchAll(/(?:^|,\s*)"([^"]+)"/g)) {
+                    const name = quote[1], start = base + quote.index + quote[0].length - name.length - 1;
                     const range = new vscode.Range(line, start, line, start + name.length);
                     if (/[*?]/.test(name)) {
                         const link = new vscode.DocumentLink(range, to({ table: found[1], pattern: name }));
@@ -703,7 +702,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
                     const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
                     const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
                     const names = chosen.header ? '' : `  names ${chosen.widths.map((_, i) => 'c' + (i + 1)).join(', ')}\n`;
-                    const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`);
+                    const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${quoted(path.basename(picked.fsPath))}\n  widths ${chosen.widths.join(', ')}\n${names}`);
                     await placeBook(vscode.Uri.file(target), picked);
                     return { message: '', bad: false };
                 }
@@ -714,7 +713,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
             // and what was said of the file.
             const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
             const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
-            const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`);
+            const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${quoted(path.basename(picked.fsPath))}\n`);
             await placeBook(vscode.Uri.file(target), picked);
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;
@@ -753,7 +752,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
         // The line over `widths`: where the columns are is said again, on the page that asked the first time.
         vscode.commands.registerCommand('soro.chooseWidths', async (uri: string, line: number, said?: ColumnsSaid) => {
             const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
-            const from = /^table\s+\S+\s+from\s+(\S.*?)\s*(?:\/\/.*)?$/.exec([...Array(line).keys()].reverse().map(i => document.lineAt(i).text).find(text => /^table\s/.test(text)) ?? '');
+            const from = /^table\s+\S+\s+from\s+"([^"]+)"/.exec([...Array(line).keys()].reverse().map(i => document.lineAt(i).text).find(text => /^table\s/.test(text)) ?? '');
             const now = /^(\s*)widths\s+(.*)$/.exec(document.lineAt(line).text);
             if (!from || !now || !client) return;
             const file = vscode.Uri.file(path.resolve(path.dirname(document.uri.fsPath), from[1]));

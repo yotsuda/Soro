@@ -15,7 +15,7 @@ public class EightyFirstTimeTests
         + "2026-12-01 11:30:00,svc,work\n";
 
     const string Book = """
-        table ログ from log.csv
+        table ログ from "log.csv"
           col time : datetime
 
         pair 起動 from ログ
@@ -80,7 +80,7 @@ public class EightyFirstTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,kind\n1,a\n2,\n3,a\n");
-        var wb = new Workbook("table t from t.csv\npivot kind別 from t\n  rows kind\n  col 数 = count()\n"
+        var wb = new Workbook("table t from \"t.csv\"\npivot kind別 from t\n  rows kind\n  col 数 = count()\n"
             + "page findings\n  {{ kind別 }}\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("(empty)", wb.Query("kind別"));

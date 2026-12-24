@@ -124,7 +124,7 @@ public class HundredSixteenthTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,n\n" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"r{i},{i % 10}\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table t from t.csv\n  key id\n  col n : int\n  subset s where n < 9\n\ntable u from s\n  col 多 = count(s where n = max(s.n))\n  col 全 = count(t where n = max(t.n))\n\nvalue 多い = max(u.多)\nvalue 全部 = max(u.全)\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col n : int\n  subset s where n < 9\n\ntable u from s\n  col 多 = count(s where n = max(s.n))\n  col 全 = count(t where n = max(t.n))\n\nvalue 多い = max(u.多)\nvalue 全部 = max(u.全)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.EndsWith("=> 300", wb.Query("多い").Trim());
         Assert.EndsWith("=> 300", wb.Query("全部").Trim());
@@ -139,7 +139,7 @@ public class HundredSixteenthTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,n\n" + string.Concat(Enumerable.Range(0, 5000).Select(i => $"r{i},{i}\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table t from t.csv\n  key id\n  col n : int\n  subset s where n >= 2500\n  col 前 = count(t where n < 9 after first(t where n = this.n) within 2 rows)\n\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col n : int\n  subset s where n >= 2500\n  col 前 = count(t where n < 9 after first(t where n = this.n) within 2 rows)\n\n"
             + "value 近い = count(t where n >= 0 around s, first(t) before 1 rows after 2 rows)\nvalue 頭 = count(t where n >= 0 after first(t where n > 9) within 3 rows)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.EndsWith("=> 2,504", wb.Query("近い").Trim());
@@ -171,7 +171,7 @@ public class HundredSixteenthTimeTests
             File.WriteAllText(Path.Combine(dir, "t.csv"), rows);
             string Where(string equal) => $"\n  col 数{(equal.StartsWith('(') ? "全" : "")} = count(where {rest} and {equal})\n  col 後{(equal.StartsWith('(') ? "全" : "")} = count(where {equal} and {rest})"
                 + $"\n  col 初{(equal.StartsWith('(') ? "全" : "")} = first(t where {rest} and {equal}).id\n  col 末{(equal.StartsWith('(') ? "全" : "")} = last(t where {equal} and {rest}).id\n  col 大{(equal.StartsWith('(') ? "全" : "")} = largest(t where {rest} and {equal}, n).id";
-            var wb = new Workbook($"table t from t.csv\n  key id\n  col n : int\n  col m : int\n  col good = n > 1\n  col key = {made}{Where("key = this.key")}{Where("(key = this.key or 1 = 2)")}\n", dir);
+            var wb = new Workbook($"table t from \"t.csv\"\n  key id\n  col n : int\n  col m : int\n  col good = n > 1\n  col key = {made}{Where("key = this.key")}{Where("(key = this.key or 1 = 2)")}\n", dir);
             var t = wb.FindTable("t")!;
             foreach (string of in new[] { "数", "後", "初", "末", "大" })
                 for (int r = 0; r < t.RowCount; r++)
@@ -188,7 +188,7 @@ public class HundredSixteenthTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,k,n\n" + string.Concat(Enumerable.Range(0, 8000).Select(i => $"r{i},k{i % 4000},{i}\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table t from t.csv\n  key id\n  col n : int\n  col 数 = count(t where n + this.n > 0 and k = this.k)\n\nvalue 計 = sum(t.数)\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col n : int\n  col 数 = count(t where n + this.n > 0 and k = this.k)\n\nvalue 計 = sum(t.数)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (Two rows of each k; all but r0 with itself are over nought.)
         Assert.EndsWith("=> 15,999", wb.Query("計").Trim());

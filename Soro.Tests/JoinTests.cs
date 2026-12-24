@@ -9,9 +9,9 @@ public class JoinTests
     const string Customers = "customer,name,region\nc1,Aoki,east\nc2,Baba,west\nc3,Chiba,east\n";
 
     const string Head = """
-        table orders from orders.csv
+        table orders from "orders.csv"
           key id
-        table customers from customers.csv
+        table customers from "customers.csv"
           key customer
         table items
           key code
@@ -127,7 +127,7 @@ public class JoinTests
               - a, Tokyo
               - b, Osaka
               - c, Fukuoka
-            table trips from trips.csv
+            table trips from "trips.csv"
             table legs from trips
               join places as origin on start = code
               join places as goal on end = code
@@ -167,7 +167,7 @@ public class JoinTests
     [InlineData("table lines from orders\n  join customers customer\n", "SR110", "write: join TABLE on COLUMN")]
     [InlineData("table lines from orders\n  left customers on customer\n", "SR110", "after `left` comes `join`")]
     [InlineData("pivot p from orders\n  join customers on customer\n  rows item\n", "SR110", "make a table with the join")]
-    [InlineData("table more from orders.csv\n  join customers on customer\n", "SR240", "a `join` is written in a table made from another")]
+    [InlineData("table more from \"orders.csv\"\n  join customers on customer\n", "SR240", "a `join` is written in a table made from another")]
     public void What_cannot_be_joined_is_said(string more, string code, string says)
     {
         var (wb, _) = Calc(more);

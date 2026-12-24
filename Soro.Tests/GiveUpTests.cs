@@ -19,7 +19,7 @@ public class GiveUpTests
     static string Heavy(string dir, int rows = 400_000)
     {
         File.WriteAllText(Path.Combine(dir, "big.csv"), "id,kind,amount\n" + string.Concat(Enumerable.Range(0, rows).Select(i => $"{i},k{i % 50},{i % 977}\n")), new UTF8Encoding(false));
-        return "table big from big.csv\n  col twice = amount * 2 + id\n  total twice\npivot byKind from big\n  rows kind\n  col all = sum(twice)\n";
+        return "table big from \"big.csv\"\n  col twice = amount * 2 + id\n  total twice\npivot byKind from big\n  rows kind\n  col all = sum(twice)\n";
     }
 
     [Fact]

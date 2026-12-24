@@ -47,7 +47,7 @@ public class EditsOfEachKindTests
           - b, Bread
           - c, Cheese
 
-        table items from items.csv
+        table items from "items.csv"
           key id
           col kind : kinds
           col price : int
@@ -354,11 +354,11 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_join_put_in_changed_and_taken_out(string how) =>
         new Edited(how, """
-            table orders from orders.csv
+            table orders from "orders.csv"
               key no
               col qty : int
 
-            table customers from customers.csv
+            table customers from "customers.csv"
               key customer
 
             table lines from orders
@@ -376,8 +376,8 @@ public class EditsOfEachKindTests
             .File("orders.csv", "3,c9,1", "3,c2,1")
             .Book("  left join customers on customer\n", "  join customers on customer = town\n")   // pairs nothing
             .Book("  rows town\n", "  rows no\n")
-            .Book("table customers from customers.csv", "table clients from customers.csv").Says("SR201")     // the table joined is not there
-            .Book("table clients from customers.csv", "table customers from customers.csv").Clean()        // and is there again
+            .Book("table customers from \"customers.csv\"", "table clients from \"customers.csv\"").Says("SR201")     // the table joined is not there
+            .Book("table clients from \"customers.csv\"", "table customers from \"customers.csv\"").Clean()        // and is there again
             .Book("  join customers on customer = town\n", "  join customers on customer = nothing\n")       // nor the column joined on
             .File("customers.csv", "town", "nothing")
             .File("customers.csv", "nothing", "town")
@@ -387,7 +387,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Where_a_table_reads_from_and_the_files_a_pattern_finds(string how) =>
         new Edited(how, """
-            table runs from runs/*.csv
+            table runs from "runs/*.csv"
               col ms : int
               col slow = ms > 100
 
@@ -396,7 +396,7 @@ public class EditsOfEachKindTests
               col n = count()
               col most = max(ms)
 
-            table one from a.csv
+            table one from "a.csv"
 
             check count(runs.ms) > 0
             """, ("runs/1.csv", "subject,ms\nopen,90\nsave,120\n"), ("runs/2.csv", "subject,ms\nopen,95\nsave,140\n"), ("a.csv", "x,y\n1,2\n"), ("b.csv", "x,z\n5,6\n7,8\n")).Clean()
@@ -405,10 +405,10 @@ public class EditsOfEachKindTests
             .Gone("runs/2.csv").Is("bySubject", 0, "n", "2")
             .Gone("runs/1.csv").Gone("runs/3.csv")                                  // the pattern finds nothing
             .FileIs("runs/9.csv", "subject,ms\nopen,1\n")
-            .Book("from runs/*.csv", "from runs/9.csv")
-            .Book("table one from a.csv", "table one from b.csv")
-            .Book("table one from b.csv", "table one from nothing.csv").Says("SR222")
-            .Book("table one from nothing.csv", "table one from a.csv")
+            .Book("from \"runs/*.csv\"", "from \"runs/9.csv\"")
+            .Book("table one from \"a.csv\"", "table one from \"b.csv\"")
+            .Book("table one from \"b.csv\"", "table one from \"nothing.csv\"").Says("SR222")
+            .Book("table one from \"nothing.csv\"", "table one from \"a.csv\"")
             .Back();
 
     [Theory, MemberData(nameof(Hows))]
@@ -462,7 +462,7 @@ public class EditsOfEachKindTests
     public void What_calculates_nothing_makes_nothing_again(string how)
     {
         var edited = Start(how);
-        foreach (var (was, now) in new[] { ("value rate = 10%", "// a comment\nvalue rate = 10%"), ("table items from items.csv", "\n\ntable items from items.csv"),
+        foreach (var (was, now) in new[] { ("value rate = 10%", "// a comment\nvalue rate = 10%"), ("table items from \"items.csv\"", "\n\ntable items from \"items.csv\""),
             ("col amount = price * qty", "col amount = price * qty   "), ("col amount = price * qty   ", "col amount = price * qty // how much"), ("in all, the dearest", "altogether, the dearest") })
         {
             var before = edited.Now;
@@ -537,7 +537,7 @@ public class EditsOfEachKindTests
     // A table of no rows: what finds a column of it reads no cell, and so no unit of the column.
     [Theory, MemberData(nameof(Hows))]
     public void A_column_taken_out_of_a_table_of_no_rows_and_put_back(string how) =>
-        new Edited(how, "table t from t.csv\n  col double = n * 2\n  total double\n  check double >= 0\n\npivot p from t\n  rows n\n  col most = max(double)\n  total most\n", ("t.csv", "n\n")).Clean()
+        new Edited(how, "table t from \"t.csv\"\n  col double = n * 2\n  total double\n  check double >= 0\n\npivot p from t\n  rows n\n  col most = max(double)\n  total most\n", ("t.csv", "n\n")).Clean()
             .Book("  col double = n * 2\n", "").Says("SR205")
             .Book("  total double\n", "  col double = n * 2\n  total double\n").Clean()
             .Book("  col most = max(double)\n", "").Says("SR205")
@@ -552,7 +552,7 @@ public class EditsOfEachKindTests
         new Edited(how, """
             value floor = 100
 
-            table items from many.csv
+            table items from "many.csv"
               col price : int
               col above = count(where price > floor)
               col ofX = sum(price where kind = "x")
@@ -579,7 +579,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_row_that_asks_is_this_whatever_columns_the_rows_read_have(string how) =>
         new Edited(how, """
-            table items from many.csv
+            table items from "many.csv"
               col price : int
 
             table limits
@@ -606,7 +606,7 @@ public class EditsOfEachKindTests
 
               {{ kept show id, price around 2027-01-02 10:00:00 within 1d }}
 
-            table kept from few.csv
+            table kept from "few.csv"
               key id
               col price : int
               where price > 100
@@ -627,10 +627,10 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_table_read_before_it_is_made_and_then_not(string how) =>
         new Edited(how, """
-            table rows from actual.csv
+            table rows from "actual.csv"
               col amount : int
 
-            table months from budget.csv
+            table months from "budget.csv"
               key month
               col budget : int
               col spent = sum(rows.amount same month)
@@ -675,9 +675,9 @@ public class EditsOfEachKindTests
         Start(how)
             .Book("mark where price >= 250", "mark where price >= 100")
             .Book("  mark where price >= 100\n", "")
-            .Book("check sum(byMonth.total)", "mark at items.csv:3\n\ncheck sum(byMonth.total)")
+            .Book("check sum(byMonth.total)", "mark at \"items.csv:3\"\n\ncheck sum(byMonth.total)")
             .File("items.csv", "r1,", "r0,2027-01-01,b,10,9,new\nr1,")                          // the marked line is another row's now
-            .Book("mark at items.csv:3\n", "mark at items.csv:300\n")
+            .Book("mark at \"items.csv:3\"\n", "mark at \"items.csv:300\"\n")
             .Back();
 
     [Theory, MemberData(nameof(Hows))]
@@ -700,7 +700,7 @@ public class EditsOfEachKindTests
             value income = price * sold
             value cost = 100
 
-            table sales from sales.csv
+            table sales from "sales.csv"
               col qty : int
 
             solve even
@@ -754,11 +754,11 @@ public class EditsOfEachKindTests
 
               {{ app where level = "ERROR" }}
 
-            table web from web.jsonl
+            table web from "web.jsonl"
               col slow = ms > 100
               col gap = ts - prev(ts)
 
-            table app from app.log
+            table app from "app.log"
               format "{time:datetime} [{level}] {message}"
               col n = line()
               mark where level = "ERROR"
@@ -791,9 +791,9 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_same_file_read_by_two_tables_and_a_table_read_by_many(string how) =>
         new Edited(how, """
-            table a from data.csv
+            table a from "data.csv"
               col double = n * 2
-            table b from data.csv
+            table b from "data.csv"
               where n > 1
               col half = n / 2
             table both from a as a, b as b
@@ -809,9 +809,9 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_sources_of_a_table_of_several_one_more_another_order_one_less(string how) =>
         new Edited(how, """
-            table a from a.csv
-            table b from b.csv
-            table c from c.csv
+            table a from "a.csv"
+            table b from "b.csv"
+            table c from "c.csv"
             table all from a as a, b as b
               col n = n * 2
               col word
@@ -833,8 +833,8 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_key_of_a_table_gone_where_a_row_was_named_by_a_key_that_is_a_mistake(string how) =>
         new Edited(how, """
-            table orders from orders.csv
-            table targets from targets.csv
+            table orders from "orders.csv"
+            table targets from "targets.csv"
               key region
             pivot byProduct from orders
               rows product
@@ -847,7 +847,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_line_a_section_begins_with_and_the_line_it_ends_with(string how) =>
         new Edited(how, """
-            table 節 from setup.log
+            table 節 from "setup.log"
               start ">>>  [{題}]"
               end "<<<  [Exit"
               col 行数 = lineCount()
@@ -873,7 +873,7 @@ public class EditsOfEachKindTests
 
               {{ jobs }}
 
-            table app from app.log
+            table app from "app.log"
               format "{time:datetime} [{level}] {job} {message}"
 
             pair jobs from app
@@ -883,7 +883,7 @@ public class EditsOfEachKindTests
               end ended = message = "end"
               col took = ended - began
 
-            table data from data.csv
+            table data from "data.csv"
             """,
             ("app.log", "2027-03-14 09:58:00 [INFO] j1 start\n2027-03-14 09:59:30 [ERROR] j1 failed\n2027-03-14 10:03:00 [INFO] j1 end\n2027-03-14 10:04:00 [INFO] j2 start\n"),
             ("data.csv", "n\n1\n"), ("sub/data.csv", "n\n2\n3\n")).Clean()
@@ -905,7 +905,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_zone_at_the_margin_moves_the_times_counted_from_1970(string how) =>
         new Edited(how, """
-            table events from events.csv
+            table events from "events.csv"
               col ts : datetime unixms
               col said : datetime "yyyy/MM/dd HH:mm zzz"
               col day = ts.date
@@ -956,10 +956,10 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_key_twice_in_a_file_table_with_a_where_is_said_in_one_order(string how) =>
         new Edited(how, """
-            table shops from shops.csv
+            table shops from "shops.csv"
               key shop
 
-            table items from items.csv
+            table items from "items.csv"
               key id
               col shop : shops
               col town = shop.town
@@ -981,11 +981,11 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_key_column_that_comes_to_be_of_its_own_table_says_a_key_twice_once(string how) =>
         new Edited(how, """
-            table shops from shops.csv
+            table shops from "shops.csv"
               key shop
               col bigger = size * 2
 
-            table items from items.csv
+            table items from "items.csv"
               key id
               col shop : shops
               col town = shop.town
@@ -1043,7 +1043,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_by_of_a_pair_that_ends_at_the_next_taken_out_and_put_back(string how) =>
         new Edited(how, """
-            table items from items.csv
+            table items from "items.csv"
               key id
               col openAt = count(opens where shop = this.shop at this.at)
               col heldAt = count(opens at this.at)
@@ -1063,7 +1063,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_rows_of_a_run_as_its_rows_and_its_gap_and_its_by_change(string how) =>
         new Edited(how, """
-            table items from items.csv
+            table items from "items.csv"
               key id
               col inRuns = count(visits at this.at)
 
@@ -1093,7 +1093,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void The_rows_a_pairs_where_keeps_as_the_condition_and_its_rows_change(string how) =>
         new Edited(how, """
-            table items from items.csv
+            table items from "items.csv"
               key id
 
             pair visits from items
@@ -1143,7 +1143,7 @@ public class EditsOfEachKindTests
               - 2026-12-31, 年末休暇
               - 2027-01-01, 元日
 
-            table 工程 from tasks.csv
+            table 工程 from "tasks.csv"
               key 作業
               col 開始 : date
               col 日数 : int
@@ -1160,7 +1160,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_window_over_a_column_that_looks_for_the_times_of_a_table_of_none(string how) =>
         new Edited(how, """
-            table t from app.csv as app, db.csv as db
+            table t from "app.csv" as app, "db.csv" as db
               col what
               col file = file()
               col f_1 = count(t where what is not empty during this.what to this.file)
@@ -1174,7 +1174,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_cell_that_cannot_be_read_and_is_then_left_out_is_said_no_more(string how) =>
         new Edited(how, """
-            table 点 from points.csv
+            table 点 from "points.csv"
               key id
               col v : int
               col 倍 = (v ?? 0) * 2
@@ -1191,7 +1191,7 @@ public class EditsOfEachKindTests
         new Edited(how, """
             value 上限 = 9
 
-            table 点 from points.csv
+            table 点 from "points.csv"
               key id
               col v : int
               exclude v where n > 上限 "too many"
@@ -1217,7 +1217,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_column_of_a_pair_named_as_the_key_of_its_source(string how) =>
         new Edited(how, """
-            table items from items.csv
+            table items from "items.csv"
               key 長さ
               col at : datetime
 
@@ -1242,7 +1242,7 @@ public class EditsOfEachKindTests
 
               {{ 点 }}
 
-            table 点 from points.csv
+            table 点 from "points.csv"
               key 組, 月
               col v : number
               check v < 3
@@ -1270,7 +1270,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void Of_a_row_a_full_join_added_the_column_of_a_source_is_empty(string how) =>
         new Edited(how, """
-            table 全体 from a.csv as 甲, b.csv as 乙
+            table 全体 from "a.csv" as 甲, "b.csv" as 乙
               col 番
                 of 甲 = k
                 of 乙 = k
@@ -1279,7 +1279,7 @@ public class EditsOfEachKindTests
               full join 相手 on 番 = 相手番
               col 品 = 甲.m
 
-            table 相手 from c.csv
+            table 相手 from "c.csv"
               col 相手番 from "k"
 
             value 数 = count(突合.甲.m)
@@ -1295,7 +1295,7 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_pivot_an_aggregate_goes_over_that_can_be_made_no_more(string how) =>
         new Edited(how, """
-            table 受注 from items.csv
+            table 受注 from "items.csv"
               col 数量 : int
 
             pivot 担当別 from 受注
@@ -1340,13 +1340,13 @@ public class EditsOfEachKindTests
               sort f_2 desc
               top 2
 
-            table 標準液 from items.csv
+            table 標準液 from "items.csv"
               key 濃度
               subset s_1 where 濃度 is not empty during first(標準液) to last(標準液 where 吸光度 is not empty)
               col f_2 = count(s_1 before this)
               col f_6 = largest(t_5, len(text(濃度))).濃度
 
-            table 他 from other.csv
+            table 他 from "other.csv"
             """, ("items.csv", "濃度,吸光度\n0.0,0.002\n0.5,0.103\n1.0,0.201\n"), ("other.csv", "a,b\n1,2\n"))
             .File("other.csv", "1,2", "1,3")
             .File("other.csv", "1,3", "1,4");
@@ -1361,10 +1361,10 @@ public class EditsOfEachKindTests
         var rows = new System.Text.StringBuilder("id,shop,qty,at\n");
         for (int i = 0; i < 300; i++) rows.Append($"r{i},{(i % 2 == 0 ? "s0" : "s9")},1,{new DateTime(2027, 1, 1).AddMinutes(i):yyyy-MM-dd HH:mm:ss}\n");
         var edited = new Edited(how, """
-            table shops from shops.csv
+            table shops from "shops.csv"
               key shop
 
-            table items from items.csv
+            table items from "items.csv"
               key openAt
               col shop : shops
               col qty : int

@@ -9,7 +9,7 @@ table 科目表
   - 原価, 費用
   - 販管費, 費用
 
-table 取引 from entries.csv
+table 取引 from "entries.csv"
   col 科目 : 科目表
   col 金額 : 円
   col 月 = 日付.yearMonth

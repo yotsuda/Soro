@@ -1103,7 +1103,7 @@ public class RandomEditTests
                         : "",
                     // (The slots none is in, a row each.)
                     28 => $"pivot {Name("p")} from {t.Name}\n  rows 区間 = {(rng.Next(2) == 0 ? $"{Day(t)}.yearMonth every month" : $"floor({Number(t)}, 50) every 50")}\n  col n = count()\n  col 計 = sum({Number(t)})\n  col 前 = prev(n)",
-                    _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at {place}" : $"check count({t.Name}.{c}) > 0",
+                    _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at \"{place}\"" : $"check count({t.Name}.{c}) > 0",
                 };
                 what = "a block more: " + block.Replace("\n", " ⏎ ");
                 return rng.Next(4) == 0 ? block + "\n\n" + text : text.TrimEnd('\n') + "\n\n" + block + "\n";
@@ -1197,10 +1197,10 @@ public class RandomEditTests
               - c, Cheese, 3
               - d, Dates, 4
 
-            table shops from shops.csv
+            table shops from "shops.csv"
               key shop
 
-            table items from items.csv
+            table items from "items.csv"
               key id
               col kind : kinds
               col shop : shops

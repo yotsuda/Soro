@@ -12,7 +12,7 @@ public class FortySecondTimeTests
         + "2026-12-01 10:05:00 [INFO] job b start\n2026-12-01 10:05:01 [ERROR] failed\n2026-12-01 10:10:24 [INFO] job c start\n2026-12-01 10:10:30 [INFO] job c end\n"
         + "2026-12-01 10:15:00 [INFO] job d start\n2026-12-01 10:20:00 [ERROR] late\n";
     // (INFO runs four times, ERROR twice, WARN once: seven of the twelve combinations have rows.)
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level}] {message}\"\n"
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level}] {message}\"\n"
         + "pivot active from app\n  rows level, stretch = runs(time gap 1min)\n  col began = min(time)\n  col ended = max(time)\n  col n = count()\n";
 
     static Workbook Calc(string more = "")

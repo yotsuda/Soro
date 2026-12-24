@@ -108,7 +108,7 @@ public class FormulaEdgeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "log.csv"), "time,message\n2027-01-31 10:24:19.0931,a\n2027-01-31 10:24:19.0937,b\n");
         var wb = new Workbook("""
-            table ログ from log.csv
+            table ログ from "log.csv"
               key time
             value 何通り = countDistinct(ログ.time)
             """, dir);
@@ -134,7 +134,7 @@ public class FormulaEdgeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "wide.csv"), string.Join(",", Enumerable.Range(1, 60).Select(i => $"n{i}")) + ",content_text\n" + string.Join(",", Enumerable.Repeat("1", 61)) + "\n");
-        var wb = new Workbook("table wide from wide.csv\ntable all\n  col content\n  - x\n", dir);
+        var wb = new Workbook("table wide from \"wide.csv\"\ntable all\n  col content\n  - x\n", dir);
         var said = wb.Query("wide show n1 where content has \"x\"");
         Assert.Contains("like 'content': content_text", said);
         Assert.Contains("the first of 61: n1, n2,", said);
@@ -153,7 +153,7 @@ public class FormulaEdgeTests
         // (With and without the type: the same.)
         foreach (var typed in new[] { "  col ts : datetime\n", "" })
         {
-            var wb = new Workbook("table a from a.csv\n" + typed + "table b from b.csv\ntable all from a as a, b as b\n  zone +09:00\n  sort ts\n", dir);
+            var wb = new Workbook("table a from \"a.csv\"\n" + typed + "table b from \"b.csv\"\ntable all from a as a, b as b\n  zone +09:00\n  sort ts\n", dir);
             Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
             // (The two tables by themselves are of two zones, and the book says none at its margin: that alone is said.)
             Assert.Contains("at the margin: zone +09:00", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
@@ -164,7 +164,7 @@ public class FormulaEdgeTests
         }
         // (In one table, times of two zones are said, whether the book says the type or not.)
         File.WriteAllText(Path.Combine(dir, "c.csv"), "ts\n2026-12-08T09:44:21Z\n2026-12-08T18:44:22+09:00\n");
-        Assert.Contains(new Workbook("table c from c.csv\n  col ts : datetime\n", dir).Diagnostics, d => d.Code == "SR228");
+        Assert.Contains(new Workbook("table c from \"c.csv\"\n  col ts : datetime\n", dir).Diagnostics, d => d.Code == "SR228");
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class FormulaEdgeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "id,bad\n1,true\n2,false\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "id\n3\n");
-        const string book = "table a from a.csv\ntable b from b.csv\ntable all from a as a, b as b\ntable those from all\n";
+        const string book = "table a from \"a.csv\"\ntable b from \"b.csv\"\ntable all from a as a, b as b\ntable those from all\n";
         foreach (var where in new[] { "a.bad", "a.bad ?? false" })
         {
             var so = new Workbook(book + $"  where {where}\n", dir);
@@ -190,7 +190,7 @@ public class FormulaEdgeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,other\n");
         File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01 10:00:00.500,cancel\n2027-01-01 12:30:00,cancel\n");
-        var wb = new Workbook("table robot from robot.csv\ntable uw from uw.csv\n", dir);
+        var wb = new Workbook("table robot from \"robot.csv\"\ntable uw from \"uw.csv\"\n", dir);
         Assert.EndsWith("=> 1", wb.Query("count(robot where message has \"timeout\" and not any(uw where message has \"cancel\" after this.time - 1s before this.time + 1s))"));
     }
 
@@ -204,7 +204,7 @@ public class FormulaEdgeTests
             "2027-01-01T10:00:01+09:00 => [INFO] [Host] [Start] [] [00-bb-01] an empty one\n" +
             "2027-01-01T10:00:02+09:00 => [INFO] [Host] [Start] [00-cc-01] without it\n" +
             "2027-01-01T10:00:03+09:00 => [INFO] [Host] none of them\n");
-        var wb = new Workbook("table r from r.log\n  format \"{time:datetime} => [{level:level}] [{writer}] [{操作}]? [robot-request-id={要求ID}]? [{トレース}]? {message}\"\n", dir);
+        var wb = new Workbook("table r from \"r.log\"\n  format \"{time:datetime} => [{level:level}] [{writer}] [{操作}]? [robot-request-id={要求ID}]? [{トレース}]? {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var r = wb.FindTable("r")!;
         string[] Of(string column) => [.. Enumerable.Range(0, r.RowCount).Select(i => wb.Format(wb.GetCell(r, i, r.Find(column)!)).Trim())];
@@ -224,7 +224,7 @@ public class FormulaEdgeTests
             mark outage = largest(silences, 長さ)
             table 再開 from robot
               where message starts "Started" after outage within 3h
-            table robot from r.csv
+            table robot from "r.csv"
             pair silences from robot
               by writer
               time time
@@ -248,11 +248,11 @@ public class FormulaEdgeTests
         File.WriteAllText(Path.Combine(dir, "sales.csv"), "店舗ID,金額\n1,800\n2,700\n");
         var wb = new Workbook("""
             value 上限 = max(目標.目安)
-            table 店舗 from stores.csv
+            table 店舗 from "stores.csv"
               where 上限 > 1000
-            table 目標 from targets.csv
+            table 目標 from "targets.csv"
               col 目安 = sum(売上.金額)
-            table 売上 from sales.csv
+            table 売上 from "sales.csv"
               col 金額 : int
             """, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -320,7 +320,7 @@ public class FormulaEdgeTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "id,kind\n1,x\n2,y\n3,x\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "id,kind\n4,y\n");
         const string pivot = "\npivot p from all\n  rows kind\n  col n = count()\n";
-        string straight = "table all from a.csv as a, b.csv as b\n" + pivot, ring = "table all from a.csv as a, b.csv as b, p as c\n" + pivot;
+        string straight = "table all from \"a.csv\" as a, \"b.csv\" as b\n" + pivot, ring = "table all from \"a.csv\" as a, \"b.csv\" as b, p as c\n" + pivot;
         var first = new Workbook(straight, dir, null, default, null);
         Assert.Equal(2, first.FindTable("p")!.RowCount);
         var inRing = new Workbook(ring, dir, null, default, first);
@@ -358,7 +358,7 @@ public class FormulaEdgeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01T19:00:00.000+09:00,timeout\n2027-01-01T20:00:00.000+09:00,timeout\n");
         File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01T10:00:00.500Z,cancel\n2027-01-01T20:00:00.500Z,cancel\n2027-01-02T03:00:00+0100,cancel\n2027-01-02 12:00:00,cancel\n");
-        const string tables = "table robot from robot.csv\n  col 近く = any(uw around this.time within 1s)\n  col 後 = (first(uw after this.time).time - time)\ntable uw from uw.csv\n";
+        const string tables = "table robot from \"robot.csv\"\n  col 近く = any(uw around this.time within 1s)\n  col 後 = (first(uw after this.time).time - time)\ntable uw from \"uw.csv\"\n";
         var wb = new Workbook("zone +09:00\n\n" + tables, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
         var (robot, uw) = (wb.FindTable("robot")!, wb.FindTable("uw")!);
@@ -397,7 +397,7 @@ public class FormulaEdgeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,timeout\n2027-01-01 13:00:00,timeout\n");
         File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01 09:59:59.950,cancel\n2027-01-01 11:00:00.100,cancel\n2027-01-01 12:00:00,cancel\n2027-01-01 13:00:00.101,cancel\n");
-        var wb = new Workbook("table robot from robot.csv\n  col 近く = any(uw where message has \"cancel\" around this.time within 100ms)\n  col 数 = count(uw around this.time within 1h)\ntable uw from uw.csv\n", dir);
+        var wb = new Workbook("table robot from \"robot.csv\"\n  col 近く = any(uw where message has \"cancel\" around this.time within 100ms)\n  col 数 = count(uw around this.time within 1h)\ntable uw from \"uw.csv\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var robot = wb.FindTable("robot")!;
         Assert.Equal(["true", "true", "true", "false"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(robot, r, robot.Find("近く")!)).Trim()));
@@ -409,7 +409,7 @@ public class FormulaEdgeTests
         // (How far is always said; and what is no length of time is no `within`.)
         var none = Assert.Throws<SyntaxException>(() => ExprParser.Parse("count(uw around time)"));
         Assert.Contains("around this.time within 100ms", none.Message);
-        var wrong = new Workbook("table robot from robot.csv\n  col 数 = count(uw around this.time within 3)\ntable uw from uw.csv\n", dir);
+        var wrong = new Workbook("table robot from \"robot.csv\"\n  col 数 = count(uw around this.time within 3)\ntable uw from \"uw.csv\"\n", dir);
         Assert.Equal("SR303", Assert.IsType<ErrorValue>(wrong.GetCell(wrong.FindTable("robot")!, 0, wrong.FindTable("robot")!.Find("数")!)).Code);
     }
 
@@ -430,7 +430,7 @@ public class FormulaEdgeTests
         Assert.Contains("3 of 9 lines with a time end in `{` alone (the first: line 3)", said);
         // (What it says to write reads the lines under the bracket.)
         var format = System.Text.RegularExpressions.Regex.Match(said, "(?m)^  (format|pattern) .*$").Value;
-        var wb = new Workbook($"table w from worker.log\n{format}\n  col 文 = match(message, \"message\\x22: *\\x22([^\\x22]*)\")\n", dir);
+        var wb = new Workbook($"table w from \"worker.log\"\n{format}\n  col 文 = match(message, \"message\\x22: *\\x22([^\\x22]*)\")\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var w = wb.FindTable("w")!;
         Assert.Equal("Request to host1 failed", wb.Format(wb.GetCell(w, 2, w.Find("文")!)).Trim());
@@ -512,7 +512,7 @@ public class FormulaEdgeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "s.csv"), "日付,金額\n2026-03-01,100\n2027-05-01,200\n");
         var wb = new Workbook("""
-            table 売上 from s.csv
+            table 売上 from "s.csv"
               col 年 = 日付.year
             value 最大 = max(売上.年)
             value 行ごと = max(売上.年 where 金額 > 0)
@@ -531,7 +531,7 @@ public class FormulaEdgeTests
         File.WriteAllText(Path.Combine(dir, "log.csv"), "日,量\n" + string.Concat(Enumerable.Range(0, Rows).Select(i => $"{(i % 2 == 0 ? $"2027-01-{i % 3 + 1:00}" : $"2027-01-{i % 3 + 1:00} 00:00:00")},1\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var wb = new Workbook("""
-            table ログ from log.csv
+            table ログ from "log.csv"
               col 日 : text
               col 時 = if(日 has ":", datetime(日), date(日))
               col 同じ日 = sum(ログ.量 same 時)

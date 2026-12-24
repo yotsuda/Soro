@@ -20,7 +20,7 @@ public class EighteenthTimeTests
         + "2026-12-01 12:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
         + "2026-12-01 12:00:30 => [INFO] [Svc] [25.10.0] stop\n";
 
-    const string Book = "table robot from Robot.log\n  format \"{time:datetime} => [{level:level}] [{writer}] [{版}] {message}\"\n";
+    const string Book = "table robot from \"Robot.log\"\n  format \"{time:datetime} => [{level:level}] [{writer}] [{版}] {message}\"\n";
 
     static string Dir()
     {
@@ -41,20 +41,20 @@ public class EighteenthTimeTests
     {
         var dir = Dir();
         // (It was read, and x was `Svc25.9.0`: the two put together, as a time and its zone are.)
-        var twice = new Workbook("table r from Robot.log\n  format \"{time:datetime} => [{level:level}] [{x}] [{x}] {message}\"\n", dir);
+        var twice = new Workbook("table r from \"Robot.log\"\n  format \"{time:datetime} => [{level:level}] [{x}] [{x}] {message}\"\n", dir);
         Assert.Contains(twice.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("'x' is written 2 times in the format") && d.Message.Contains("{_}"));
         // What is read and not kept: as often as it is written, and no column.
-        var wb = new Workbook("table r from Robot.log\n  format \"{time:datetime} => [{level:level}] [{_}] [{_}] {message}\"\n", dir);
+        var wb = new Workbook("table r from \"Robot.log\"\n  format \"{time:datetime} => [{level:level}] [{_}] [{_}] {message}\"\n", dir);
         NoErrors(wb);
         Assert.Equal(["time", "level", "message"], wb.FindTable("r")!.Columns.Select(c => c.Name));
         Assert.Equal("beat Duration:00:00:01", Cell(wb, "r", 1, "message"));
         Assert.Equal(@"^\[(?:[^\]]*)]\s+(?<a>\S+)\s+(?:[+-]?\d+)\s*(?<b>.*)$", PatternRows.FromFormat("[{_}] {a} {_:int} {b}"));
         // A tag some lines write, not kept either.
-        var some = new Workbook("table r from Robot.log\n  format \"{time:datetime} => [{level:level}] [{writer}] [{_}]? {message}\"\n", dir);
+        var some = new Workbook("table r from \"Robot.log\"\n  format \"{time:datetime} => [{level:level}] [{writer}] [{_}]? {message}\"\n", dir);
         NoErrors(some);
         Assert.Equal("start", Cell(some, "r", 0, "message"));
         // Nothing kept is no table.
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{_} {_}\"\n", dir).Diagnostics, d => d.Message.Contains("name the columns of a line in braces"));
+        Assert.Contains(new Workbook("table r from \"Robot.log\"\n  format \"{_} {_}\"\n", dir).Diagnostics, d => d.Message.Contains("name the columns of a line in braces"));
         // (A time's zone is read with it, a blank after it or none: no column of its own, and no name written twice.)
         Assert.Matches(PatternRows.FromFormat("{time:datetime} {message}"), "2026-12-02 15:08:30.860 +09:00 started");
         Assert.Equal("2026-12-02 15:08:30.860 +09:00", System.Text.RegularExpressions.Regex.Match("2026-12-02 15:08:30.860 +09:00 started", PatternRows.FromFormat("{time:datetime} {message}")).Groups["time"].Value);
@@ -302,7 +302,7 @@ public class EighteenthTimeTests
         string book = Book + "table 後 from robot\n  where time > 境.time\npivot 数 from robot\n  rows writer\n  col n = count()\nmark 境 = first(robot where message = \"start\")\nvalue 率 = 10%\n";
         Assert.True(BookWriter.Propose(path, book, null).Written);
         // (A mark added that pointed at one row gave every table of the book with its rows.)
-        var at = BookWriter.Propose(path, null, [new TextEdit("", "mark at Robot.log:3")]);
+        var at = BookWriter.Propose(path, null, [new TextEdit("", "mark at \"Robot.log:3\"")]);
         Assert.True(at.Written, at.Message);
         Assert.Contains("No table changed", at.Message);
         var named = BookWriter.Propose(path, null, [new TextEdit("", "mark 終 = last(robot where message = \"stop\")")]);

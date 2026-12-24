@@ -4,13 +4,13 @@ about
   Three logs of one minute, side by side by time: the application, the web server and the database.
   The slowest request took **{{ max(all.took) }}**; p95 **{{ percentile(all.took, 95%) }}**.
 
-table app from app.log
+table app from "app.log"
   format "{time:datetime} [{level}] [{thread}] {message}"
   col request = match(message, "req=(\w+)")
   col took = timespan(match(message, "(\d+ms)"))
   mark where level = "ERROR"
 
-table all from app as app, web.jsonl as web, db.csv as db
+table all from app as app, "web.jsonl" as web, "db.csv" as db
   col time
     of app = time
     of web = ts

@@ -41,7 +41,7 @@ public class AsideTimesTests
     }
 
     // (`ts` is not named: left aside, the table has no column of times, and `around last(app)` cannot be told.)
-    const string Book = "table app from big.csv\n\ntable t_1 from app\n  where msg = \"start\" around last(app) within 10min\n\nvalue n = count(t_1)\n";
+    const string Book = "table app from \"big.csv\"\n\ntable t_1 from app\n  where msg = \"start\" around last(app) within 10min\n\nvalue n = count(t_1)\n";
 
     [Theory]
     [InlineData("// ts\n")]

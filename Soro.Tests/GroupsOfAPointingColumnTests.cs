@@ -18,7 +18,7 @@ public class GroupsOfAPointingColumnTests
           - 実装, 70000
           - 試験, 60000
 
-        table 明細 from items.csv
+        table 明細 from "items.csv"
           key 品目
           col 役割 : 単価表
           col 工数 : 人日

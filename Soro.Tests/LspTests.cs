@@ -49,7 +49,7 @@ public class LspTests
 
     const string Book = """
         value limit = 250円
-        table items from items.csv
+        table items from "items.csv"
           key id
           col price : 円
           col twice = price * 2
@@ -128,7 +128,7 @@ public class LspTests
     [Fact]
     public async Task What_a_book_masks_is_not_shown_by_its_preview_or_its_editor()
     {
-        const string book = "mask secrets\nvalue head = first(items).note\ntable items from items.csv\n  key id\n  mask price\n  check note is empty\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
+        const string book = "mask secrets\nvalue head = first(items).note\ntable items from \"items.csv\"\n  key id\n  mask price\n  check note is empty\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "items.csv"), "id,price,note\na,secretprice,password=hunter2hunter2\nb,secretprice,plain\n");
         var uri = UriOf(Path.Combine(dir, "book.soro"));
@@ -171,7 +171,7 @@ public class LspTests
         // (DESIGN.md §11.33: typed fast, the versions queued up and were shown one by one, each letter in turn.)
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "big.csv"), "n\n" + string.Concat(Enumerable.Range(0, 300_000).Select(i => $"{i}\n")));
-        string Book(int rate) => $"value rate = {rate}\ntable big from big.csv\n  col n : int\n  col x = n * rate\n  total x\n";
+        string Book(int rate) => $"value rate = {rate}\ntable big from \"big.csv\"\n  col n : int\n  col x = n * rate\n  total x\n";
         var uri = UriOf(Path.Combine(dir, "book.soro"));
         var (rpc, client) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
@@ -201,7 +201,7 @@ public class LspTests
         // letter's book holding up the next: the versions were calculated one by one again.)
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "big.csv"), "n\n" + string.Concat(Enumerable.Range(0, 300_000).Select(i => $"{i}\n")));
-        string Book(int rate) => $"value rate = {rate}\ntable big from big.csv\n  col n : int\n  col x = n * rate\n  total x\n";
+        string Book(int rate) => $"value rate = {rate}\ntable big from \"big.csv\"\n  col n : int\n  col x = n * rate\n  total x\n";
         var uri = UriOf(Path.Combine(dir, "book.soro"));
         var (rpc, client) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
@@ -346,7 +346,7 @@ public class LspTests
     {
         const string book = """
             value limit = 250円
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = price * 2
@@ -392,7 +392,7 @@ public class LspTests
     public async Task A_column_named_in_a_pattern_leads_to_its_name_there()
     {
         const string book = """
-            table log from app.log
+            table log from "app.log"
               pattern "^(?<time>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+(?'message'.*)$"
               col time : time
               col 長さ = length(message)
@@ -468,7 +468,7 @@ public class LspTests
             page findings
               unsortedは無い {{ check unsorted無し }}。{{ check unsorted無し show label }}、{{ check 上限 = 3 }}、{{ check 小さい }}、{{ 上限 in 予備 }}
 
-            table 数 from items.csv
+            table 数 from "items.csv"
               key id
               check 小さい id < 上限 * 100
 
@@ -507,7 +507,7 @@ public class LspTests
 
             folder ログ "logs"
 
-            table items from items.csv
+            table items from "items.csv"
               key id
               col double = price * 2
 
@@ -686,7 +686,7 @@ public class LspTests
         // (DESIGN.md §3.44.)
         const string book = """
             value limit = 250円
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = prise * 2
@@ -747,7 +747,7 @@ public class LspTests
     {
         const string book = """
             value limit = 250円
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = price * 2
@@ -797,7 +797,7 @@ public class LspTests
     public async Task F2_on_a_column_a_pattern_names_renames_it_in_the_pattern()
     {
         const string book = """
-            table log from app.log
+            table log from "app.log"
               pattern "^(?<time>\d{2}:\d{2}:\d{2})\s+(?<message>.*?)(?:\s+\k<message>)?$"
               col time : time
               col 長さ = length(message)
@@ -992,7 +992,7 @@ public class LspTests
     public async Task A_table_shows_the_columns_it_says_in_the_order_it_says_and_calculates_with_all_of_them()
     {
         const string book = """
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = price * 2
@@ -1002,7 +1002,7 @@ public class LspTests
               rows note
               col sum = sum(price)
 
-            table wrong from items.csv
+            table wrong from "items.csv"
               show id, nothing
             """;
         var (rpc, client, uri, csv) = await Open(book);
@@ -1039,7 +1039,7 @@ public class LspTests
     {
         // Sorted (b comes first) and narrowed (`where`): the lines of the file are 3 and 2, or 3 alone, not a count.
         const string book = """
-            table items from items.csv
+            table items from "items.csv"
 
             table dear from items
               sort price desc
@@ -1058,7 +1058,7 @@ public class LspTests
     [Fact]
     public async Task A_book_asked_for_again_is_calculated_again_only_when_what_it_reads_has_changed()
     {
-        var (rpc, client, uri, csv) = await Open("table items from items.csv\n");
+        var (rpc, client, uri, csv) = await Open("table items from \"items.csv\"\n");
         int Rows(JsonElement preview) => preview.GetProperty("book").GetProperty("tables")[0].GetProperty("rowCount").GetInt32();
         Assert.Equal(2, Rows(Take(client.Previews)));
         // Asked again with nothing changed (the window came back to the front): the book as it was is shown again.
@@ -1087,7 +1087,7 @@ public class LspTests
         Directory.CreateDirectory(Path.Combine(dir, "logs"));
         File.WriteAllText(Path.Combine(dir, "logs", "a.csv"), "n\n1\n2\n");
         string uri = UriOf(Path.Combine(dir, "book.soro"));
-        const string book = "table runs from logs/*.csv\n";
+        const string book = "table runs from \"logs/*.csv\"\n";
         var (rpc, client) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { }, initializationOptions = new { tellsFileChanges = true } });
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
@@ -1135,7 +1135,7 @@ public class LspTests
     [Fact]
     public async Task A_row_marked_at_the_end_of_the_book_shows_at_once_among_the_marked_rows()
     {
-        const string book = "table items from items.csv\n  key id\n  col price : int\n";
+        const string book = "table items from \"items.csv\"\n  key id\n  col price : int\n";
         var (rpc, client, uri, _) = await Open(book);
         Take(client.Previews);
         async Task<int[]> Shown() =>
@@ -1153,16 +1153,16 @@ public class LspTests
             Take(client.Previews);
         }
         // Marked from the preview: a line at the end, which the book takes as it is (only marks changed).
-        Assert.Equal("\n\nmark at items.csv:3", await Mark(1));
-        string one = book + "\nmark at items.csv:3\n";
+        Assert.Equal("\n\nmark at \"items.csv:3\"", await Mark(1));
+        string one = book + "\nmark at \"items.csv:3\"\n";
         await Typed(2, one);
         // Only the marked rows shown; then another marked on that line: what is shown follows it, though the book was
         // not calculated again (the rows shown before are not kept); and with the marks taken away, none.
         var only = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table = "items", around = 0 });
         Assert.True(only.GetProperty("ok").GetBoolean(), only.GetProperty("message").GetString());
         Assert.Equal([2], await Shown());
-        Assert.Equal(", items.csv:2", await Mark(0, whole: true));      // (a, which is not shown: the row of the table itself)
-        await Typed(3, one.Replace("items.csv:3", "items.csv:3, items.csv:2"));
+        Assert.Equal(", \"items.csv:2\"", await Mark(0, whole: true));      // (a, which is not shown: the row of the table itself)
+        await Typed(3, one.Replace("\"items.csv:3\"", "\"items.csv:3\", \"items.csv:2\""));
         Assert.Equal([1, 2], await Shown());
         var next = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/nextMark", new { uri, table = "items", row = -1, back = false });
         Assert.Equal(2, next.GetProperty("count").GetInt32());
@@ -1674,7 +1674,7 @@ public class LspTests
     public async Task After_show_and_hide_the_columns_another_show_or_hide_of_the_block_names_are_not_offered()
     {
         // (Joined, not one literal: the blank the cursor stands after, at the end of a line, is kept.)
-        string[] lines = ["table items from items.csv", "  key id", "  col price : 円", "  col twice = price * 2", "  hide note", "  show id, ", "  hide ", "  // show price",
+        string[] lines = ["table items from \"items.csv\"", "  key id", "  col price : 円", "  col twice = price * 2", "  hide note", "  show id, ", "  hide ", "  // show price",
             "view v from items", "  show "];
         var (rpc, _, uri, _) = await Open(string.Join("\n", lines));
         async Task<List<string>> At(string text)
@@ -1696,7 +1696,7 @@ public class LspTests
     {
         // Each line ends where the cursor is asked about; the book is one being typed, with lines that say nothing yet.
         const string book = """
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = price * 2
@@ -1822,8 +1822,8 @@ public class LspTests
         string uri = UriOf(Path.Combine(dir, "big.soro")), other = UriOf(Path.Combine(dir, "small.soro"));
         var (rpc, _) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table big from big.csv\n  col twice = price * 2\n" } });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = other, languageId = "soro", version = 1, text = "table small from small.csv\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table big from \"big.csv\"\n  col twice = price * 2\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = other, languageId = "soro", version = 1, text = "table small from \"small.csv\"\n" } });
         async Task<int> Rows(string of, string table) => (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = of, table, from = 0, count = 1 }).WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("total").GetInt32();
         Assert.Equal(1000, await Rows(uri, "big"));
         Assert.Equal(1, await Rows(other, "small"));
@@ -1952,7 +1952,7 @@ public class LspTests
     {
         const string book = """
             value limit = 250円
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = price * 2
@@ -2037,7 +2037,7 @@ public class LspTests
     public async Task After_a_date_and_a_point_its_parts_are_offered()
     {
         const string book = """
-            table items from items.csv
+            table items from "items.csv"
               col day = 2027-01-05
               col cut = day.yearMonth
               col a = day.
@@ -2061,7 +2061,7 @@ public class LspTests
     public async Task What_a_place_takes_is_offered_with_what_it_is_like()
     {
         const string book = """
-            table items from items.csv
+            table items from "items.csv"
               key id
               col price : 円
               col twice = price * 2
@@ -2142,7 +2142,7 @@ public class LspTests
     {
         string[] lines =
         [
-            "table items from items.csv",
+            "table items from \"items.csv\"",
             "table sizes",
             "  key id",
             "  col size",
@@ -2289,9 +2289,9 @@ public class LspTests
         Assert.Equal(0, (await At(0)).GetProperty("row").GetInt32());
         Assert.False((await At(0)).GetProperty("header").GetBoolean());
         Assert.Equal(-1, (await At(3)).GetProperty("row").GetInt32());
-        // The error's row bookmarked from the grid, which says its line 3: the book is told `mark at api.jsonl:3`.
+        // The error's row bookmarked from the grid, which says its line 3: the book is told `mark at "api.jsonl:3"`.
         var bookUri = UriOf(Path.Combine(dir, "api.soro"));
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = bookUri, languageId = "soro", version = 1, text = "table api from api.jsonl\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = bookUri, languageId = "soro", version = 1, text = "table api from \"api.jsonl\"\n" } });
         JsonElement marked = default;
         for (int tries = 0; tries < 100; tries++)
         {
@@ -2299,7 +2299,7 @@ public class LspTests
             if (marked.GetProperty("ok").GetBoolean()) break;
             await Task.Delay(50);       // (the book is being calculated: until it is, no book reads the file)
         }
-        Assert.Contains("mark at api.jsonl:3", marked.GetRawText());
+        Assert.Contains("mark at \\u0022api.jsonl:3\\u0022", marked.GetRawText());
         rpc.Dispose();
     }
 
@@ -2552,7 +2552,7 @@ public class LspTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
         File.WriteAllText(Path.Combine(dir, "begun.csv"), "");
-        string book = Book + "\n\ntable begun from begun.csv\n";
+        string book = Book + "\n\ntable begun from \"begun.csv\"\n";
         string uri = UriOf(Path.Combine(dir, "book.soro")), empty = UriOf(Path.Combine(dir, "begun.csv"));
         var (rpc, client) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
@@ -2579,7 +2579,7 @@ public class LspTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
         File.WriteAllText(Path.Combine(dir, "begun.csv"), "");
-        string book = Book + "\n\ntable begun from begun.csv\n";
+        string book = Book + "\n\ntable begun from \"begun.csv\"\n";
         string uri = UriOf(Path.Combine(dir, "book.soro")), empty = UriOf(Path.Combine(dir, "begun.csv"));
         var (rpc, client) = Start();
         Server.DataPause = TimeSpan.FromMilliseconds(150);
@@ -2608,7 +2608,7 @@ public class LspTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
         File.WriteAllText(Path.Combine(dir, "begun.csv"), "");
-        string book = Book + "\n\ntable begun from begun.csv\n";
+        string book = Book + "\n\ntable begun from \"begun.csv\"\n";
         string uri = UriOf(Path.Combine(dir, "book.soro")), empty = UriOf(Path.Combine(dir, "begun.csv"));
         var (rpc, client) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
@@ -2661,7 +2661,7 @@ public class LspTests
         var (rpc, _) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from \"items.csv\"\n  col qty : int\n" } });
         Assert.True((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/shape", new { uri = file, what = "insertRows", row = 0, count = 1 })).GetProperty("ok").GetBoolean());
         // The book reads the grid as it now is: a is its row 1.
         for (int i = 0; i < 100; i++)
@@ -2695,7 +2695,7 @@ public class LspTests
         var (rpc, _) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from \"items.csv\"\n  col qty : int\n" } });
         async Task<JsonElement> Rows(int total)
         {
             JsonElement rows = default;
@@ -2748,7 +2748,7 @@ public class LspTests
         var (rpc, _) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n  where qty = 1\n  sort id desc\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from \"items.csv\"\n  col qty : int\n  where qty = 1\n  sort id desc\n" } });
         JsonElement shown = default;
         for (int i = 0; i < 100; i++)
         {
@@ -2782,7 +2782,7 @@ public class LspTests
         var (rpc, client) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from \"items.csv\"\n  col qty : int\n" } });
         JsonElement Next(Func<JsonElement, bool> wanted)
         {
             for (var end = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < end;)
@@ -2816,7 +2816,7 @@ public class LspTests
         string book = UriOf(Path.Combine(dir, "book.soro"));
         var (rpc, _) = Start();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
-        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table big from big.csv\n  col qty : int\ntable small from small.csv\n  col qty : int\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table big from \"big.csv\"\n  col qty : int\ntable small from \"small.csv\"\n  col qty : int\n" } });
         async Task<JsonElement> Set(string table)
         {
             for (int i = 0; i < 200; i++)
@@ -2843,8 +2843,8 @@ public class LspTests
         var dir = TestDirs.New();
         var csv = Path.Combine(dir, "log.csv");
         File.WriteAllText(csv, "time,text\n3,ok\n1,timeout here\n2,ok\n");
-        string one = "table log from log.csv\n\ntable sorted from log\n  sort time\n  mark where text has \"TIMEOUT\"\n";
-        string two = "mark at log.csv:4\n\ntable again from log.csv\n";
+        string one = "table log from \"log.csv\"\n\ntable sorted from log\n  sort time\n  mark where text has \"TIMEOUT\"\n";
+        string two = "mark at \"log.csv:4\"\n\ntable again from \"log.csv\"\n";
         string file = UriOf(csv), first = UriOf(Path.Combine(dir, "one.soro")), second = UriOf(Path.Combine(dir, "two.soro"));
         var (rpc, client) = Start();
         Server.MarkStretch = 1;
@@ -2876,7 +2876,7 @@ public class LspTests
             await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = first } });
             await Until("2: | 3:two.soro N | 4:");
             // A row named by a name: the grid of the file says the name.
-            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = second, version = 3 }, contentChanges = new[] { new { text = "mark 遅い = again[\"log.csv:3\"]\n\ntable again from log.csv\n" } } });
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = second, version = 3 }, contentChanges = new[] { new { text = "mark 遅い = again[\"log.csv:3\"]\n\ntable again from \"log.csv\"\n" } } });
             await Until("2: | 3:two.soro N=遅い | 4:");
         }
         finally { Server.MarkStretch = 20_000; }

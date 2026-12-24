@@ -19,7 +19,7 @@ public class TwentyFirstTimeTests
         + "2026-12-01 12:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
         + "2026-12-01 12:05:34.075 => [INFO] [Svc] [25.10.0] stop\n";
 
-    const string Book = "table robot from Robot.log\n  format \"{time:datetime} => [{level:level}] [{writer}] [{版}] {message}\"\n";
+    const string Book = "table robot from \"Robot.log\"\n  format \"{time:datetime} => [{level:level}] [{writer}] [{版}] {message}\"\n";
 
     static string Dir(string log = Robot)
     {
@@ -78,7 +78,7 @@ public class TwentyFirstTimeTests
         const string pair = "  by jobId\n  time timeStamp\n  start began = initiatedBy is not empty\n  end ended = totalSeconds is not empty\n  col took = ended - began\n";
         Assert.Contains("pair <begun> from <name>\n" + pair, said);
         // As it says: each beginning with its end and how long it took; what is not ended; and what came next, of each.
-        var wb = new Workbook("table sessions from run.jsonl\npair ジョブ from sessions\n" + pair + "  col 次の誤り = first(sessions where level = \"Error\" after this.timeStamp).jobId\n  col 前 = last(sessions where initiatedBy is not empty before this.timeStamp).jobId\n", dir);
+        var wb = new Workbook("table sessions from \"run.jsonl\"\npair ジョブ from sessions\n" + pair + "  col 次の誤り = first(sessions where level = \"Error\" after this.timeStamp).jobId\n  col 前 = last(sessions where initiatedBy is not empty before this.timeStamp).jobId\n", dir);
         NoErrors(wb);
         Assert.Equal(["0:00:03", "", "0:00:07"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "took")));
         Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, began where ended is empty"));
@@ -173,7 +173,7 @@ public class TwentyFirstTimeTests
     {
         var dir = Dir("2026-12-01 10:00:00 => [INFO] [Svc] [1.0] head\n" + new string('a', 400) + "\n" + new string('b', 400) + " needle\n");
         File.WriteAllText(Path.Combine(dir, "Other.log"), "2026-12-01 09:00:00 => [INFO] [Ui] [2.0] head\n" + new string('c', 700) + " needle\n", new UTF8Encoding(false));
-        var wb = Calc("table other from Other.log\n  format \"{time:datetime} => [{level:level}] [{writer}] [{版}] {message}\"\ntable 全 from robot, other\n  sort time\n", dir);
+        var wb = Calc("table other from \"Other.log\"\n  format \"{time:datetime} => [{level:level}] [{writer}] [{版}] {message}\"\ntable 全 from robot, other\n  sort time\n", dir);
         // (Four lines before nine answers of thirteen: each table with where a row of it is read whole.)
         var said = Asked(wb, "count(全 where lower(message) has \"needle\")").Split('\n')[0];
         Assert.Equal("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 1 row of robot (robot at \"Robot.log:1\" gives it whole), 1 row of other: the text searched is made of the cell as it is kept. Searched itself, `message has …` or match(message, …), a cell is read whole from its file.)", said);

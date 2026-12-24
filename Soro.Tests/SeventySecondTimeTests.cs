@@ -11,7 +11,7 @@ public class SeventySecondTimeTests
     const string Rows = "時刻,種類\n2026-12-01 10:00:00,a\n2026-12-01 10:00:10,b\n2026-12-01 10:00:20,a\n2026-12-01 10:01:20,b\n2026-12-01 10:03:20,a\n";
 
     const string Book = """
-        table t from t.csv
+        table t from "t.csv"
           col 時刻 : datetime
           subset a where 種類 = "a"
           col 次の同じ種類まで = max(next(時刻) - 時刻 same 種類)
@@ -22,7 +22,7 @@ public class SeventySecondTimeTests
         value 種類ごとa = first(p where 種類 = "a").間
         value 種類ごとb = first(p where 種類 = "b").間
 
-        table u from t.csv
+        table u from "t.csv"
           col 時刻 : datetime
           col 次まで = next(時刻) - 時刻
 
@@ -67,7 +67,7 @@ public class SeventySecondTimeTests
     [Fact]
     public void A_column_of_hidden_col_is_not_shown_and_a_hide_of_no_column_is_said_at_its_line()
     {
-        string book = "table t from t.csv\n  subset a where 種類 = \"a\"\n  subset b where 種類 = \"b\"\n";
+        string book = "table t from \"t.csv\"\n  subset a where 種類 = \"a\"\n  subset b where 種類 = \"b\"\n";
         var wb = new Workbook(book, Dir());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity != Severity.Info);
         Assert.Equal(["時刻", "種類"], wb.FindTable("t")!.Shown.Select(c => c.Name));
@@ -82,7 +82,7 @@ public class SeventySecondTimeTests
     public void An_old_not_in_the_book_says_where_it_nearly_is()
     {
         string path = Path.Combine(Dir(), "b.soro");
-        File.WriteAllText(path, "table t from t.csv\n  col a = 種類 = \"a\"\n  hide a\n");
+        File.WriteAllText(path, "table t from \"t.csv\"\n  col a = 種類 = \"a\"\n  hide a\n");
         string blanks = BookWriter.Propose(path, null, [new TextEdit("col a = 種類 = \"a\"\nhide a", "x")]).Message;
         Assert.Contains("It is at line 2 with other blanks at the start or end of its lines", blanks);
         string parted = BookWriter.Propose(path, null, [new TextEdit("  col a = 種類 = \"a\"\n  hide b", "x")]).Message;

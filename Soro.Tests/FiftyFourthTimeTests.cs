@@ -23,7 +23,7 @@ public class FiftyFourthTimeTests
         return sb.ToString();
     }
 
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n"
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n"
         + "pair silences from app\n  by writer\n  time time\n  gap 前 to 後 over usual\n"
         + "pivot active from app\n  where writer = \"Svc\"\n  rows runs(time gap usual where writer = \"Svc\")\n  col began = min(time)\n  col ended = max(time)\n";
 

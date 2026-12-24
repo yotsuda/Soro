@@ -60,10 +60,10 @@ public class OtherLogsTests
         Assert.Equal("host sshd[123]: Closed", Cell(syslog, 1, "message"));
         // By hand, any way a time is written, with its zone; a way that is none is said.
         var web = File_("access.log", "[13/Dec/2026:10:00:00 +0900] GET /a 200\n[13/Dec/2026:10:00:02 +0900] GET /b 500\n");
-        var book = new Workbook("table t from access.log\n  format \"[{time:datetime dd/MMM/yyyy:HH:mm:ss zzz}] {方式} {道} {状態:int}\"\n", Path.GetDirectoryName(web)!);
+        var book = new Workbook("table t from \"access.log\"\n  format \"[{time:datetime dd/MMM/yyyy:HH:mm:ss zzz}] {方式} {道} {状態:int}\"\n", Path.GetDirectoryName(web)!);
         Assert.True(book.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", book.Diagnostics.Select(d => d.Message)));
         Assert.Equal(("2026-12-13 10:00:02", "500"), (Cell(book, 1, "time"), Cell(book, 1, "状態")));
-        Assert.Contains(new Workbook("table t from access.log\n  format \"{time:datetime %Q} {message}\"\n", Path.GetDirectoryName(web)!).Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains(new Workbook("table t from \"access.log\"\n  format \"{time:datetime %Q} {message}\"\n", Path.GetDirectoryName(web)!).Diagnostics, d => d.Severity == Severity.Error);
     }
 
     [Fact]

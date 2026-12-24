@@ -19,7 +19,7 @@ public class JoinedNamesTests
         string original = File.ReadAllText(Path.Combine(logs, "incident.soro")).Replace("\r\n", "\n");
         string joined = original.TrimEnd('\n') + "\n\ntable t_1 from slow\n  join all on took = line\n  col f_2 = prev(all.time by took)\n";
         // (The sources by other names: 'all' has no `time` then, the join fails, and `all.time` is no column.)
-        string broken = joined.Replace("table all from app as app, web.jsonl as web, db.csv as db", "table all from app as web, web.jsonl as app, db.csv as db");
+        string broken = joined.Replace("table all from app as app, \"web.jsonl\" as web, \"db.csv\" as db", "table all from app as web, \"web.jsonl\" as app, \"db.csv\" as db");
         Assert.NotEqual(joined, broken);
         static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
         foreach (var text in new[] { original, joined, broken, joined })

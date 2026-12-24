@@ -4,7 +4,7 @@ about
   Orders of the first half, by region and month, against each region's target.
   Sales so far: **{{ sum(orders.amount) }}**.
 
-table orders from orders.csv
+table orders from "orders.csv"
   key id
   col qty : int
   col price : USD
@@ -14,7 +14,7 @@ table orders from orders.csv
   check price > 0USD
   stripes blue
 
-table targets from targets.csv
+table targets from "targets.csv"
   key region
   col target : USD
 

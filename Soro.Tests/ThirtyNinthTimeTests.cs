@@ -9,7 +9,7 @@ public class ThirtyNinthTimeTests
     const string Log = "2026-12-01 10:00:00 [INFO] job a start\n2026-12-01 10:00:06 [WARN] slow\n2026-12-01 10:00:18 [INFO] job a end\n"
         + "2026-12-01 10:05:00 [INFO] job b start\n2026-12-01 10:05:01 [ERROR] failed\n2026-12-01 10:10:24 [INFO] job c start\n2026-12-01 10:10:30 [INFO] job c end\n"
         + "2026-12-01 10:15:00 [INFO] job d start\n2026-12-01 10:20:00 [ERROR] late\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
         + "pair ジョブ from app\n  by 名\n  start 開始 = 内容 ends \"start\"\n  end 終了 = 内容 ends \"end\"\n  col 所要 = 終了 - 開始\n";
 
     static Workbook Calc(string more = "", string before = "")
@@ -102,7 +102,7 @@ public class ThirtyNinthTimeTests
         for (int i = 0; i < 20; i++) log.Append($"2026-12-01 10:00:01 [WARN] Could not load 'C:\\lib\\dep{i}.dll'\n");
         log.Append("2026-12-01 10:00:02 [ERROR] the one to see\n2026-12-01 11:00:00 [INFO] begin 2\n2026-12-01 11:00:01 [INFO] fine\n");
         File.WriteAllText(Path.Combine(dir, "app.log"), log.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        var wb = new Workbook("table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
         var said = wb.Query("app around 2026-12-01 10:00:00, 2026-12-01 11:00:00 within 5s", 20).Replace("\r\n", "\n");
         Assert.Contains("rows alike one after another as one", said);
         Assert.Contains("the one to see", said);

@@ -21,7 +21,7 @@ public class UseTests
             book "Shop"
             folder orders "sample"
 
-            table prices from prices.csv
+            table prices from "prices.csv"
               key item
 
             table orders from orders "orders.csv"
@@ -189,7 +189,7 @@ public class UseTests
         // (A row of a file bookmarked: at this book's margin.)
         var marked = GridEditor.Mark(wb, bookPath, text, orders, orders, 1);
         Assert.True(marked.Ok, marked.Message);
-        Assert.Contains("mark at orders.csv:3", marked.Edits.Single().Text);
+        Assert.Contains("mark at \"orders.csv:3\"", marked.Edits.Single().Text);
     }
 
     [Fact]

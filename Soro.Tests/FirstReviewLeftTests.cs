@@ -35,7 +35,7 @@ public class FirstReviewLeftTests
     public void A_cell_with_digits_other_than_0_to_9_is_a_text_and_the_book_is_calculated()
     {
         // (`１０:００`: the pattern took any digit, int.Parse took none but 0 to 9, and the whole book was SR191.)
-        var wb = Book("table t from t.csv\n  key k\n", new() { ["t.csv"] = "k,at\na,2027-01-31 １０:００\nb,2027-01-31 10:00\n" });
+        var wb = Book("table t from \"t.csv\"\n  key k\n", new() { ["t.csv"] = "k,at\na,2027-01-31 １０:００\nb,2027-01-31 10:00\n" });
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR191");
         var t = wb.FindTable("t")!;
         Assert.Equal(2, t.RowCount);
@@ -119,7 +119,7 @@ public class FirstReviewLeftTests
         Assert.Contains("numbers of more than 15 digits (123456789012345678)", inspected);
         Assert.Contains("`col id : text` keeps them as written", inspected);
 
-        File.WriteAllText(Path.Combine(dir, "book.soro"), "table t from t.csv\n  key id\n");
+        File.WriteAllText(Path.Combine(dir, "book.soro"), "table t from \"t.csv\"\n  key id\n");
         var wb = Workbook.Load(Path.Combine(dir, "book.soro"));
         Assert.Equal("223,456,789,012,345,678", wb.Format(wb.GetCell(wb.FindTable("t")!, 1, wb.FindTable("t")!.Find("id")!)));   // exact in the book
         var notes = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx")).Notes;
@@ -128,7 +128,7 @@ public class FirstReviewLeftTests
         Assert.DoesNotContain(notes, n => n.StartsWith("'t.n' "));
 
         // Typed as text, it is written as it is, and nothing is said.
-        File.WriteAllText(Path.Combine(dir, "book.soro"), "table t from t.csv\n  key id\n  col id : text\n");
+        File.WriteAllText(Path.Combine(dir, "book.soro"), "table t from \"t.csv\"\n  key id\n  col id : text\n");
         Assert.DoesNotContain(XlsxExport.Write(Workbook.Load(Path.Combine(dir, "book.soro")), Path.Combine(dir, "typed.xlsx")).Notes, n => n.StartsWith("'t.id' "));
 
         Assert.False(Workbook.PastExcelDigits(123456789012345m));

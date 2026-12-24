@@ -132,7 +132,7 @@ public class HundredThirdTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "n.csv"), "id,n,c\n1,16,0x10\n2,17,0x11\n");
-        var wb = new Workbook("table t from n.csv\n  key id\n  col 数 = (n = 0x10)\n  col 符 = (c = 0x10)\n", dir);
+        var wb = new Workbook("table t from \"n.csv\"\n  key id\n  col 数 = (n = 0x10)\n  col 符 = (c = 0x10)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.EndsWith("=> 1", wb.Query("count(t where 数 and 符)"));
         var t = wb.FindTable("t")!;

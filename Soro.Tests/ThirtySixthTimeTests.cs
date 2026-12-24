@@ -19,7 +19,7 @@ public class ThirtySixthTimeTests
         "[12/04/26 06:52:00.100][Updater:core][1:1][Installing][display name: Edge again][app id: {56EB18F8-AAAA}]\n";
 
     const string Edge =
-        "table edge from Updater.log\n  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{writer}][{thread}][{関数}]{message}\"\n" +
+        "table edge from \"Updater.log\"\n  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{writer}][{thread}][{関数}]{message}\"\n" +
         "  col アプリID = match(message, \"\\{([0-9A-F-]+)\\}\")\n  col 表示名 = match(message, \"display name: ([^\\]]+)\")\n";
 
     static string Dir()

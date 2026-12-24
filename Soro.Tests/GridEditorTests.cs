@@ -3,7 +3,7 @@ namespace Soro.Tests;
 public class GridEditorTests
 {
     const string Book = """
-        table items from items.csv
+        table items from "items.csv"
           key id
           col qty : int
           col price : 円
@@ -104,7 +104,7 @@ public class GridEditorTests
     // ---- one cell typed in the preview ----
 
     const string Typed = """
-        table items from items.csv
+        table items from "items.csv"
           key id
           col qty : int
           col price : 円
@@ -215,7 +215,7 @@ public class GridEditorTests
         var (made, create) = GridEditor.NewTable(new Workbook(book, dir), path, book, "prices");
         Assert.Equal(csv, create);
         book = Applied(book, Assert.Single(made.Edits));
-        Assert.Equal("book \"b\"\n\ntable prices from prices.csv\n", book);
+        Assert.Equal("book \"b\"\n\ntable prices from \"prices.csv\"\n", book);
         File.WriteAllText(csv, "");
         var wb = new Workbook(book, dir);
         // (An empty file is a table not begun: said, and no error.)
@@ -241,7 +241,7 @@ public class GridEditorTests
         // A calculated column: NAME = FORMULA, a line of the book.
         wb = new Workbook(book, dir);
         book = Applied(book, Assert.Single(GridEditor.AddColumn(wb, path, book, wb.FindTable("prices")!, "double = item").Edits));
-        Assert.Equal("book \"b\"\n\ntable prices from prices.csv\n  col double = item\n", book);
+        Assert.Equal("book \"b\"\n\ntable prices from \"prices.csv\"\n  col double = item\n", book);
 
         // What cannot be: a name that is taken, a name that is none, a file there already (it is read, not made).
         wb = new Workbook(book, dir);
@@ -275,7 +275,7 @@ public class GridEditorTests
         Assert.Contains("'big' is made from 'items'", GridEditor.Clear(other, "big", 0, 0, ["qty"]).Message);
         Assert.True(GridEditor.Set(other, otherPath, made, other.Viewed(other.FindTable("items")!, [], 1, true), 0, "qty", "5").Ok);
         // A table that reads its file and chooses rows of its own (a `where` of its own) reads the file itself: typed.
-        string own = Typed.Replace("table items from items.csv\n  key id\n", "table items from items.csv\n  key id\n  where qty >= 1\n");
+        string own = Typed.Replace("table items from \"items.csv\"\n  key id\n", "table items from \"items.csv\"\n  key id\n  where qty >= 1\n");
         var (third, _, thirdPath) = OpenTyped(own);
         Assert.DoesNotContain(third.Diagnostics, d => d.Severity == Severity.Error);
         Assert.True(GridEditor.Typed(third, third.FindTable("items")!));
@@ -293,7 +293,7 @@ public class GridEditorTests
     }
 
     const string Shaped = """
-        table items from items.csv
+        table items from "items.csv"
           key id
           col qty : int
           col price : 円   // each
@@ -363,7 +363,7 @@ public class GridEditorTests
             page 所見
               計は {{ sum(items.price where price > 0) }}、{{ items where price > 0 show id, price }}、最初は {{ first(items).price }}。price は語。
 
-            table items from items.csv
+            table items from "items.csv"
               key id
 
             table 別
@@ -386,7 +386,7 @@ public class GridEditorTests
             page 所見
               計は {{ sum(items.単価 where 単価 > 0) }}、{{ items where 単価 > 0 show id, 単価 }}、最初は {{ first(items).単価 }}。price は語。
 
-            table items from items.csv
+            table items from "items.csv"
               key id
 
             table 別
@@ -549,28 +549,28 @@ public class GridEditorTests
         Assert.Empty(gone.Cuts);
 
         // With its `col` line, when it has one; a field in the middle; the first field of rows written in the book.
-        string book = "table items from items.csv\n  col price : 円\n\ntable rates\n  col grade\n  col rate : 円\n  col since\n  - a, 50000, 2027\n  - b, 70000\n";
+        string book = "table items from \"items.csv\"\n  col price : 円\n\ntable rates\n  col grade\n  col rate : 円\n  col since\n  - a, 50000, 2027\n  - b, 70000\n";
         var (other, otherCsv, otherPath) = OpenTyped(book);
         var price = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("items")!, "price");
         Assert.Equal("id,qty,when\na,1,2027-01-05\nb,2,2027-01-06\n", GridEditor.Apply(other, price.Edits)[otherCsv].Replace("\r\n", "\n"));
-        Assert.Equal("table items from items.csv\n\ntable rates", Cut(book, price.Cuts)[..39]);
+        Assert.Equal("table items from \"items.csv\"\n\ntable rates", Cut(book, price.Cuts)[..41]);
         var grade = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("rates")!, "grade");
         Assert.Contains("  col rate : 円\n  col since\n  - 50000, 2027\n  - 70000\n", Cut(AppliedAll(book, grade.Edits), grade.Cuts));
         var rate = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("rates")!, "rate");
         Assert.Contains("  col grade\n  col since\n  - a, 2027\n  - b\n", Cut(AppliedAll(book, rate.Edits), rate.Cuts));
         // A calculated column: its line of the book.
-        string made = "table items from items.csv\n  col amount = qty * price\n";
+        string made = "table items from \"items.csv\"\n  col amount = qty * price\n";
         var (third, _, thirdPath) = OpenTyped(made);
         var amount = GridEditor.DeleteColumn(third, thirdPath, made, third.FindTable("items")!, "amount");
         Assert.Empty(amount.Edits);
         // Its place in a `show` or a `hide` line is no use of it: it is taken out of there with it.
-        string listed = "table items from items.csv\n  col amount = qty * price\n  show id, when, amount\n";
+        string listed = "table items from \"items.csv\"\n  col amount = qty * price\n  show id, when, amount\n";
         var (fourth, fourthCsv, fourthPath) = OpenTyped(listed);
         var when = GridEditor.DeleteColumn(fourth, fourthPath, listed, fourth.FindTable("items")!, "when");
         Assert.True(when.Ok, when.Message);
         Assert.Contains("  show id, amount\n", AppliedAll(listed, when.Edits.Where(e => e.File == fourthPath)));
         Assert.StartsWith("id,qty,price", GridEditor.Apply(fourth, [.. when.Edits.Where(e => e.File == fourthCsv)])[fourthCsv]);
-        Assert.Equal("table items from items.csv\n", Cut(made, amount.Cuts));
+        Assert.Equal("table items from \"items.csv\"\n", Cut(made, amount.Cuts));
     }
 
     [Fact]
@@ -615,7 +615,7 @@ public class GridEditorTests
         File.WriteAllText(csv, "");
         var store = CsvStore.Open(csv, null);
         var tree = store.WholeTree();
-        var wb = new Workbook("table begun from begun.csv\n", dir, new BookSources(path => string.Equals(path, csv, StringComparison.OrdinalIgnoreCase) ? tree : null));
+        var wb = new Workbook("table begun from \"begun.csv\"\n", dir, new BookSources(path => string.Equals(path, csv, StringComparison.OrdinalIgnoreCase) ? tree : null));
         Assert.Equal(("SR226", Severity.Warning), (wb.Diagnostics.Single().Code, wb.Diagnostics.Single().Severity));
         Assert.Empty(wb.FindTable("begun")!.Columns);
         Assert.True(BookModel.Build(wb).Tables.Single().Typed);
@@ -770,7 +770,7 @@ public class GridEditorTests
     public void A_file_with_nothing_in_it_is_begun_in_its_grid_by_its_first_column_and_its_first_row()
     {
         var dir = TestDirs.New();
-        string path = Path.Combine(dir, "book.soro"), csv = Path.Combine(dir, "begun.csv"), book = "table begun from begun.csv\n";
+        string path = Path.Combine(dir, "book.soro"), csv = Path.Combine(dir, "begun.csv"), book = "table begun from \"begun.csv\"\n";
         File.WriteAllText(csv, "");
         var store = CsvStore.Open(csv, null);
         Workbook Read() { var tree = store.WholeTree(); return new Workbook(book, dir, new BookSources(p => string.Equals(p, csv, StringComparison.OrdinalIgnoreCase) ? tree : null)); }
@@ -798,19 +798,19 @@ public class GridEditorTests
         Workbook Read(string from) => new($"table t from {from}\n  total n\n", dir);
         string Ids(Workbook wb) => string.Join("", Enumerable.Range(0, wb.FindTable("t")!.RowCount).Select(r => wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find("id")!))));
         // In the order they are written, with or without a blank after the comma; a pattern among them; a file named twice once.
-        var two = Read("A.csv,B.csv");
+        var two = Read("\"A.csv\",\"B.csv\"");
         Assert.Empty(two.Diagnostics);
         Assert.Equal("abc", Ids(two));
         Assert.Equal("6", two.Format(two.FindTable("t")!.Totals["n"]));
-        Assert.Equal("cab", Ids(Read("B.csv, A.csv")));
-        Assert.Equal("dabc", Ids(Read("C.csv, *.csv")));
-        Assert.Equal("ab", Ids(Read("A.csv, A.csv")));
+        Assert.Equal("cab", Ids(Read("\"B.csv\", \"A.csv\"")));
+        Assert.Equal("dabc", Ids(Read("\"C.csv\", \"*.csv\"")));
+        Assert.Equal("ab", Ids(Read("\"A.csv\", \"A.csv\"")));
         Assert.Equal(2, two.FindTable("t")!.FilesRead.Count);
         // One that is not there is named; the others are not read without it.
-        var missing = Read("A.csv, Z.csv").Diagnostics[0];
+        var missing = Read("\"A.csv\", \"Z.csv\"").Diagnostics[0];
         Assert.Equal(("SR222", true), (missing.Code, missing.Message.Contains("no file matches 'Z.csv'")));
         // A cell typed into such a table goes into the file its row is in.
-        var change = GridEditor.Set(two, Path.Combine(dir, "b.soro"), "table t from A.csv,B.csv\n  total n\n", two.FindTable("t")!, 2, "n", "9");
+        var change = GridEditor.Set(two, Path.Combine(dir, "b.soro"), "table t from \"A.csv\",\"B.csv\"\n  total n\n", two.FindTable("t")!, 2, "n", "9");
         Assert.Equal(Path.Combine(dir, "B.csv"), Assert.Single(change.Edits).File);
     }
 }

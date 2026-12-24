@@ -39,7 +39,7 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
   column `_line`). **Open as a Grid** (the file's right-click menu, or the button at the top right of a `.log`
   or `.jsonl` open as text) shows it; it is filtered, sorted, searched, copied and exported, and nothing is
   typed into it: Soro does not write to such a file. A book reads it as it reads a CSV file
-  (`table logs from run.log`). The file is set out as CSV in the temp folder first, which takes a moment for a
+  (`table logs from "run.log"`). The file is set out as CSV in the temp folder first, which takes a moment for a
   large one (about three seconds for 280 MB).
 - Column widths by dragging the line between two names (they are kept for the next time); the sum, average and count of a
   selection in the status line.
@@ -84,7 +84,7 @@ table rates
   - build, 70000
   - testing, 60000
 
-table items from items.csv
+table items from "items.csv"
   key item
   col role : rates
   col effort : 人日
@@ -208,11 +208,11 @@ check sum(items.amount) * (1 + taxRate) <= budget
   found, none, no end, not solvable). What is linear in the values is solved to the best, with
   whole numbers where a value says `: int`; one value that makes an equation hold is found when it
   is not. The preview shows how each solve stands, with a button that solves it.
-- **Sources of different shapes in one table**: `table all from web.log as web, db.csv as db` puts the
+- **Sources of different shapes in one table**: `table all from "web.log" as web, "db.csv" as db` puts the
   rows of several files (or tables) one under another, though their columns differ: `col time`, and under it
   `of web = timestamp` and `of db = moment`, says what a column is in each. With `sort time`, the logs of several
   applications are read as one, by time. `file()`, `line()`, `source()` and their like say what each row
-  is read from (in any table that reads files: also `from *.csv`), and `+` puts texts together.
+  is read from (in any table that reads files: also `from "*.csv"`), and `+` puts texts together.
 - **Bookmarks**: rows are marked by where they are written, at the margin of the book (`mark at
   web.log:120`: that row in every table that reads the file), or by a condition under a table (`mark
   message has "timeout"`). The preview shows a mark by each, and a switch

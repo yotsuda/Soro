@@ -21,7 +21,7 @@ public class FortiethTimeTests
         return sb.ToString();
     }
 
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n";
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n";
 
     static Workbook Calc(string more = "", string book = Book)
     {

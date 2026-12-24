@@ -2,14 +2,14 @@
 book "注文の明細"
   note "注文に、顧客と商品を結ぶ"
 
-table 注文 from orders.csv
+table 注文 from "orders.csv"
   key 番号
   col 数量 : int
 
-table 顧客 from customers.csv
+table 顧客 from "customers.csv"
   key 顧客ID
 
-table 商品 from products.csv
+table 商品 from "products.csv"
   key コード
   col 単価 : 円
 

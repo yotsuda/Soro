@@ -119,7 +119,7 @@ public static partial class XlsxExport
                         throw new NotSupportedException("the table joins the rows of others (`join`), which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && t.RowMap != null)
                         throw new NotSupportedException("the table takes some of the rows of another, or in another order (`where`, `sort`), which a formula of a table cannot say");
-                    // (`from app/web.log as web, db.csv as db`: the rows of several sources, one after another.)
+                    // (`from "app/web.log" as web, "db.csv" as db`: the rows of several sources, one after another.)
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && !tableNames.ContainsKey(t.Source))
                         throw new NotSupportedException("the table puts together the rows of several sources, which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null)

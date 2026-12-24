@@ -17,7 +17,7 @@ public class QuotedWordsTests
     [Fact]
     public void A_note_and_a_title_are_texts_in_quotes()
     {
-        var wb = new Workbook("book \"保守見積\"\n  note \"2027 年度\"\ntable items from items.csv\n  key id\n  note `the \"price\" of each`\n  col price : number\n    note \"税抜き\"\n", Dir());
+        var wb = new Workbook("book \"保守見積\"\n  note \"2027 年度\"\ntable items from \"items.csv\"\n  key id\n  note `the \"price\" of each`\n  col price : number\n    note \"税抜き\"\n", Dir());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("保守見積", wb.Decl.Title);
         Assert.Equal("the \"price\" of each", wb.FindTable("items")!.Decl.Note);
@@ -28,8 +28,8 @@ public class QuotedWordsTests
 
     [Theory]
     [InlineData("book 保守見積\nvalue a = 1\n", "write what it says in quotes: book \"保守見積\"")]
-    [InlineData("table items from items.csv\n  note 品目ごとの単価\n", "write what it says in quotes: note \"品目ごとの単価\"")]
-    [InlineData("table items from items.csv\n  note\n", "write: note \"WHAT IT SAYS\"")]
+    [InlineData("table items from \"items.csv\"\n  note 品目ごとの単価\n", "write what it says in quotes: note \"品目ごとの単価\"")]
+    [InlineData("table items from \"items.csv\"\n  note\n", "write: note \"WHAT IT SAYS\"")]
     public void A_word_that_takes_words_unquoted_is_refused_with_how_it_is_written(string book, string said)
     {
         var wrong = Assert.Single(new Workbook(book, Dir()).Diagnostics, d => d.Severity == Severity.Error);
@@ -41,7 +41,7 @@ public class QuotedWordsTests
     [Fact]
     public void A_line_of_a_text_written_not_deep_enough_is_no_note()
     {
-        var wb = new Workbook("table items from items.csv\n  key id\n  about\n    単価の表。\n  note これは税抜きの単価\n", Dir());
+        var wb = new Workbook("table items from \"items.csv\"\n  key id\n  about\n    単価の表。\n  note これは税抜きの単価\n", Dir());
         var wrong = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Contains("write what it says in quotes: note \"これは税抜きの単価\". If it is a line of the text above, indent it two spaces further than its `about`", wrong.Message);
         Assert.Null(wb.FindTable("items")?.Decl.Note);

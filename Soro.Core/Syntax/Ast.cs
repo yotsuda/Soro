@@ -179,7 +179,7 @@ public sealed class ColDecl(string name, Statement at)
     public string? TypeText { get; init; }
     public Formula? Formula { get; init; }
     /// <summary>
-    /// In a table of several sources (`from web.log as web, db.csv as db`): a formula for each of them, in their order
+    /// In a table of several sources (`from "web.log" as web, "db.csv" as db`): a formula for each of them, in their order
     /// (said on lines under the column: `web = timestamp`, `db = 日時`). Null: one formula for every row (<see cref="Formula"/>), or none.
     /// </summary>
     public List<Formula>? ByPart { get; init; }
@@ -292,7 +292,7 @@ public sealed class ColDecl(string name, Statement at)
 /// </summary>
 /// <summary>
 /// `mark` under a table: rows that are bookmarked, to be looked at alone or with the rows about them. By a condition
-/// (`mark where 内容 has "timeout"`, any formula a `where` takes), or named (`mark at web.log:120, db.csv:3`: the file and
+/// (`mark where 内容 has "timeout"`, any formula a `where` takes), or named (`mark at "web.log:120", "db.csv:3"`: the file and
 /// the line of each; `mark at "設計"`: the key of a row).
 /// </summary>
 public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> Named, Statement At)
@@ -347,7 +347,7 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>Before a name in <see cref="Except"/>: not a file but a table of the book, `except cef`: the files that table reads are left out.</summary>
     public const string ExceptTable = "\u0002";
     /// <summary>
-    /// `from web.log as web, db.csv as db`: the sources the table puts one under another, each a file or a table, with
+    /// `from "web.log" as web, "db.csv" as db`: the sources the table puts one under another, each a file or a table, with
     /// the name its columns are read by under the table (`web.timestamp`). Empty: the table has one source, or none.
     /// </summary>
     public List<PartDecl> Parts { get; } = [];

@@ -42,7 +42,7 @@ public class OpenFileSignTests
         var dir = TestDirs.New();
         string path = Path.Combine(dir, "t.csv");
         File.WriteAllText(path, Semicolons, new UTF8Encoding(false));
-        const string book = "table t from t.csv\n  key id\n  col amount : int\n\ncheck sum(t.amount) = 30\n";
+        const string book = "table t from \"t.csv\"\n  key id\n  col amount : int\n\ncheck sum(t.amount) = 30\n";
         var closed = new Workbook(book, dir);
         var open = new Workbook(book, dir, new BookSources(file => string.Equals(Path.GetFullPath(file), path, StringComparison.OrdinalIgnoreCase) ? CsvTree.Read(Semicolons, ".csv") : null));
         foreach (var wb in new[] { closed, open })
@@ -65,7 +65,7 @@ public class OpenFileSignTests
         var dir = TestDirs.New();
         string path = Path.Combine(dir, "d.csv");
         File.WriteAllText(path, text, new UTF8Encoding(false));
-        const string book = "table d from d.csv\n";
+        const string book = "table d from \"d.csv\"\n";
         var closed = new Workbook(book, dir);
         var open = new Workbook(book, dir, new BookSources(file => string.Equals(Path.GetFullPath(file), path, StringComparison.OrdinalIgnoreCase) ? CsvTree.Read(text, ".csv") : null));
         Assert.Equal(closed.Query("d"), open.Query("d"));

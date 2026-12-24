@@ -32,7 +32,7 @@ public class GrammarReviewTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "e.csv"), "file,ms,status,msg\na.log,120,401,x\nb.log,300,200,\nc.log,90,401,y\na.log,50,500,z\n");
-        return new Workbook("table e from e.csv\n\npivot byFile from e\n  rows file\n  col n = count()\n", dir);
+        return new Workbook("table e from \"e.csv\"\n\npivot byFile from e\n  rows file\n  col n = count()\n", dir);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class GrammarReviewTests
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,code,text\n2027-01-01,500,two\n");
         // In any order; a formula of the source's columns by their names; a source with no line: its column of that
         // name; `: TYPE` on the column's line; a note before or after the lines.
-        string book = "table all from a.csv as a, b.csv as b\n  col time : date\n    of b = at\n    of a = when\n  col level\n    note \"how bad\"\n    of a = upper(level)\n    of b = if(code >= 500, \"ERROR\", \"INFO\")\n  col said\n    of a = text + \"!\"\n    of b = text\n  sort time\n";
+        string book = "table all from \"a.csv\" as a, \"b.csv\" as b\n  col time : date\n    of b = at\n    of a = when\n  col level\n    note \"how bad\"\n    of a = upper(level)\n    of b = if(code >= 500, \"ERROR\", \"INFO\")\n  col said\n    of a = text + \"!\"\n    of b = text\n  sort time\n";
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("all")!;
@@ -174,7 +174,7 @@ public class GrammarReviewTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "jobs.csv"), "id,started,ended\n1,2027-01-31 09:00:00,2027-01-31 10:30:00\n2,2027-02-03 23:50:00,2027-02-04 00:05:30\n");
-        var wb = new Workbook("table jobs from jobs.csv\n  key id\n  col took = (ended - started).minutes\n  col day = (started + 1h).date.day\n\nvalue last = max(jobs.ended).date\nvalue year = date(\"2027-03-04\", \"yyyy-MM-dd\").yearMonth.month\n", dir);
+        var wb = new Workbook("table jobs from \"jobs.csv\"\n  key id\n  col took = (ended - started).minutes\n  col day = (started + 1h).date.day\n\nvalue last = max(jobs.ended).date\nvalue year = date(\"2027-03-04\", \"yyyy-MM-dd\").yearMonth.month\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("jobs")!;
         Assert.Equal(["90", "15.5"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(t, r, t.Find("took")!))));
@@ -203,7 +203,7 @@ public class GrammarReviewTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "m.csv"), "at,n\n2027-01,1\n2027-03,2\n");
-        var wb = new Workbook("table m from m.csv\n  col at : yearMonth\n  col y = at.year\n", dir);
+        var wb = new Workbook("table m from \"m.csv\"\n  col at : yearMonth\n  col y = at.year\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("m")!;
         Assert.Equal("2027", wb.Format(wb.GetCell(t, 0, t.Find("y")!)));
@@ -334,7 +334,7 @@ public class GrammarReviewTests
         var said = Inspector.Describe(Path.Combine(dir, "Robot.log"));
         Assert.StartsWith("Robot.log is a text: no rows of JSON", said);
         Assert.Contains("Service started", said);
-        Assert.Contains("table <name> from Robot.log", said);
+        Assert.Contains("table <name> from \"Robot.log\"", said);
     }
 
     [Fact]
@@ -348,12 +348,12 @@ public class GrammarReviewTests
         Workbook.SampleAbove.Value = 0;
         try
         {
-            var part = new Workbook("table d from d*.csv\n", dir);
+            var part = new Workbook("table d from \"d*.csv\"\n", dir);
             Assert.StartsWith("> ⚠ The numbers below are of part of the files only: d: 1 of 3 files", part.Embed("All: {{ sum(d.n) }}"));
             Assert.EndsWith("All: ≈1", part.Embed("All: {{ sum(d.n) }}"));
             Assert.Equal("No number here.", part.Embed("No number here."));
         }
         finally { Workbook.SampleFiles.Value = null; Workbook.SampleAbove.Value = null; }
-        Assert.Equal("All: 6", new Workbook("table d from d*.csv\n", dir).Embed("All: {{ sum(d.n) }}"));
+        Assert.Equal("All: 6", new Workbook("table d from \"d*.csv\"\n", dir).Embed("All: {{ sum(d.n) }}"));
     }
 }

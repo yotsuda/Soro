@@ -38,7 +38,7 @@ public class SeventyThirdTimeTests
     public void A_level_takes_the_colon_or_the_bang_written_after_it()
     {
         var wb = new Workbook("""
-            table ログ from nvtopps.log
+            table ログ from "nvtopps.log"
               format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
 
             """, Dir());
@@ -49,7 +49,7 @@ public class SeventyThirdTimeTests
         Assert.Equal("NvAPI_InitializeEx", Column(wb, "ログ", "message")[2]);
         // A format that writes the colon itself says it: the lines with `!` are no rows of it.
         var colon = new Workbook("""
-            table ログ from nvtopps.log
+            table ログ from "nvtopps.log"
               format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level}: [{writer}]: {message}"
 
             """, Dir());
@@ -71,7 +71,7 @@ public class SeventyThirdTimeTests
     public void Int_makes_the_whole_number_a_text_writes()
     {
         var wb = new Workbook("""
-            table ログ from nvtopps.log
+            table ログ from "nvtopps.log"
               format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
               col attempts = int(match(message, "attempts: (\d+)"))
 
@@ -87,7 +87,7 @@ public class SeventyThirdTimeTests
     public void What_a_table_hides_stays_hidden_in_a_table_made_of_it_that_hides_more()
     {
         var wb = new Workbook("""
-            table ログ from nvtopps.log
+            table ログ from "nvtopps.log"
               format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
               subset 失敗 where level = "Error"
 
@@ -109,7 +109,7 @@ public class SeventyThirdTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "time,subsystemId\n1797184229247894,1393954856\n");
-        var wb = new Workbook("table t from t.csv\n  col time : datetime unixus\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n  col time : datetime unixus\n", dir);
         Assert.Equal("", Errors(wb));
         Assert.StartsWith("2026-12-13 17:50:29", Column(wb, "t", "time")[0]);
         var said = Inspector.Describe(Path.Combine(dir, "t.csv"));
@@ -117,7 +117,7 @@ public class SeventyThirdTimeTests
         // An id of ten figures is no time because it falls in the years.
         Assert.DoesNotContain("subsystemId : datetime", said);
         // Read the wrong way, the way that reads it is said.
-        var ms = new Workbook("table t from t.csv\n  col time : datetime unixms\n", dir);
+        var ms = new Workbook("table t from \"t.csv\"\n  col time : datetime unixms\n", dir);
         Assert.Contains(ms.Diagnostics, d => d.Message.Contains("`unixus`"));
     }
 
@@ -143,7 +143,7 @@ public class SeventyThirdTimeTests
     public void A_count_of_places_written_by_hand_is_said()
     {
         var wb = new Workbook("""
-            table ログ from nvtopps.log
+            table ログ from "nvtopps.log"
               format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
 
             page findings

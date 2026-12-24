@@ -131,7 +131,7 @@ public sealed partial class Server
         ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit curve)"), ("error", "error COLUMN, …: how far each value of `y` may be off, a column for each in its order: a bar through each value"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (conc / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("xmin", "xmin 0: where the bottom begins at most (along a column of numbers, or of a histogram)"), ("ymin", "ymin 0: where the side begins at most"), ("xlog", "xlog: the bottom in powers of ten (1, 10, 100 as far apart; along a column of numbers)"), ("ylog", "ylog: the side in powers of ten (of a line or a scatter)"), ("bins", "bins 0.05s: how wide each bin of a `kind hist` is (left out: a width found from the values)"), ("legend", "legend \"…\", \"…\": what each thing drawn is called, in the order drawn"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
-        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("compare", "compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other, each beside the one row of the other that holds the same in COLUMN; its columns state (same, differs, only in TABLE) and differs (which columns). A check of the book: that they all agree"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
+        ("table", "table NAME from \"FILE.csv\", or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("compare", "compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other, each beside the one row of the other that holds the same in COLUMN; its columns state (same, differs, only in TABLE) and differs (which columns). A check of the book: that they all agree"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
         ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written in Markdown on the lines under it, indented"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
@@ -203,7 +203,7 @@ public sealed partial class Server
         ("line", "line(): the line of the file the row is written on"),
         ("formula", "formula(COLUMN): of a row read from a sheet of Excel, the formula of its cell in that column (=D4*2); empty where what is in the cell was typed"),
         ("lineCount", "lineCount(): how many lines of the file the row is, its own and those under it up to the next row (a stack trace under an error): sum(lineCount()) of a group is how much of the log it is"),
-        ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
+        ("source", "source(): the name of the source the row is of, in a table of several (from \"web.log\" as web, \"db.csv\" as db)"),
     ];
     // What is called with nothing in its brackets, ever; and what may be called with nothing or with something (folder(),
     // folder(2); count(), count(column)).
@@ -509,29 +509,34 @@ public sealed partial class Server
         if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\??\s+\p{L}*$"))
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
-        // After `from `: the tables of the book, and for a table the CSV files beside it.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
+        // After `from `: the tables of the book, and for a table the files beside it, each in quotes as a book writes a
+        // file (`from "items.csv"`); inside a quote, the files and folders of the path typed so far. DESIGN.md §11.441.
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+(?<own>\S+)\s+from\s+(?:(?<quote>"")(?<path>[^""]*)|(?<path>[^\s""]*))$");
         if (from.Success)
         {
-            // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
-            var typedPath = from.Groups[2].Value.Replace('\\', '/');
+            // (What is typed so far may lead into a folder: `"runs/`, `"../data/`. The list is of that folder, and what is put in is the name alone.)
+            bool quoted = from.Groups["quote"].Success;
+            var typedPath = quoted ? from.Groups["path"].Value.Replace('\\', '/') : "";
             string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
             // (Any table but the one this line names: the block the line is in is this line itself, not the one before it.)
-            var items = into.Length > 0 ? [] : (book?.Tables ?? []).Where(t => t.Name != from.Groups["own"].Value)
+            var items = quoted ? [] : (book?.Tables ?? []).Where(t => t.Name != from.Groups["own"].Value)
                 .Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
             if (from.Groups[1].Value == "table")
                 try
                 {
                     // (From the book's `folder` when it says one: the files of `from` are found there.)
                     var folder = Path.GetFullPath(Path.Combine(book?.FilesDir ?? doc.Dir, into));
+                    // (Outside a quote the quotes are put in with the name: a file whole, a folder with its quote left open.)
+                    string Whole(string name) => quoted ? name : "\"" + name + "\"";
+                    string Open(string name) => quoted ? name : "\"" + name;
                     // (A .gz, as what it holds; a zip, as a folder: `case.zip/` and the files in it. DESIGN.md §11.224.)
                     static bool Read(string name) => Path.GetExtension(name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn";
-                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Read(f) || Packed.IsGz(f) && Read(f[..^3])).Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
-                    items.AddRange(Directory.EnumerateFiles(folder, "*.zip").Order().Select((f, i) => Item(Path.GetFileName(f) + "/", 19 /* folder */, "a zip: read as a folder, `" + Path.GetFileName(f) + "/**/*.log`", order: 200 + i)));
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Read(f) || Packed.IsGz(f) && Read(f[..^3])).Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, insert: Whole(Path.GetFileName(f)), order: i)));
+                    items.AddRange(Directory.EnumerateFiles(folder, "*.zip").Order().Select((f, i) => Item(Path.GetFileName(f) + "/", 19 /* folder */, "a zip: read as a folder, `\"" + Path.GetFileName(f) + "/**/*.log\"`", Open(Path.GetFileName(f) + "/"), order: 200 + i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
-                        .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", again: true, order: 300 + i)));
-                    if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", again: true, order: 900));
+                        .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", Open(d + "/"), again: true, order: 300 + i)));
+                    if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", Open("../"), again: true, order: 900));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
             return items;
@@ -853,7 +858,7 @@ public sealed partial class Server
             if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^mark\s+\p{L}*$"))
             {
                 if (under) return kind is "table" or "pair" or "compare" ? Choose(("where", "the rows a condition keeps: mark where level = \"Error\""), ("at", "a row by its key: mark at \"design\"")) : null;
-                var marks = Choose(("at", "rows of files: mark at Agent.log:120, db.csv:3"));
+                var marks = Choose(("at", "rows of files: mark at \"Agent.log:120\", \"db.csv:3\""));
                 marks.Add(Fill("name = …", "a row by a name (mark outage = largest(silences where …, length)), or the rows a condition keeps (mark drops = robot where …)", "${1:name} = $0"));
                 return marks;
             }

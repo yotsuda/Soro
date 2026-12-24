@@ -15,7 +15,7 @@ public class SameAndSubsetsTests
         return dir;
     }
 
-    const string Read = "table T from a.csv\n  key 番\n  col 時刻 : datetime\n  col 値 : number\n  col 失敗 = 種 = \"失\"\n";
+    const string Read = "table T from \"a.csv\"\n  key 番\n  col 時刻 : datetime\n  col 値 : number\n  col 失敗 = 種 = \"失\"\n";
 
     static Workbook Book(string more = "") => new(Read + more.Replace("\r\n", "\n"), Folder());
 
@@ -83,7 +83,7 @@ public class SameAndSubsetsTests
     {
         string dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "s.csv"), "same,k\n3,a\n4,a\n5,b\n");
-        var wb = new Workbook("table s from s.csv\n  col 計 = sum(same same k)\n", dir);
+        var wb = new Workbook("table s from \"s.csv\"\n  col 計 = sum(same same k)\n", dir);
         Assert.Empty(Said(wb));
         Assert.Equal("12", Answer(wb, "sum(s.same)"));
         Assert.Equal("7", Answer(wb, "max(s.計)"));

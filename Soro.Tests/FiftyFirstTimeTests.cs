@@ -10,7 +10,7 @@ public class FiftyFirstTimeTests
         + "2026-12-01 10:01:00 [INFO] [svc] [503] heartbeat\n"
         + "2026-12-02 09:00:00 [WARN] [svc] [] The server connection was terminated\n"
         + "2026-12-02 09:00:09 [INFO] [svc] [200] heartbeat\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] [{発信}] [{状態}] {内容}\"\n";
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ}] [{発信}] [{状態}] {内容}\"\n";
 
     static Workbook Calc(string more = "")
     {

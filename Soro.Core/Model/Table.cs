@@ -317,7 +317,7 @@ public sealed class TableData(TableDecl decl)
     /// <summary>The table whose rows are those of its file, one for one: itself, or the one it <see cref="Reads"/>.</summary>
     public TableData Own => Reads ?? this;
 
-    /// <summary>For one of the sources of a table that has several (`from web.log as web, …`): the name it has there.</summary>
+    /// <summary>For one of the sources of a table that has several (`from "web.log" as web, …`): the name it has there.</summary>
     internal string? PartAlias { get; set; }
 
     /// <summary>For a pivot: which rows of the source table stand behind each of its rows and cells.</summary>

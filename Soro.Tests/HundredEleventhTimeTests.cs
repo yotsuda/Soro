@@ -61,7 +61,7 @@ public class HundredEleventhTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "d.csv"), "http.status,v\n500,x\n200,y\n");
-        var wb = new Workbook("table d from d.csv\n  sort http.status\n", dir);
+        var wb = new Workbook("table d from \"d.csv\"\n  sort http.status\n", dir);
         NoErrors(wb);
         Assert.Equal("\"y\"", Ask(wb, "first(d).v"));
         Assert.Equal("1", Ask(wb, "count(d where http.status = 500)"));
@@ -73,7 +73,7 @@ public class HundredEleventhTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "id,名前\n1,x\n2,y\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "id,名前\n1,z\n2,a\n");
-        var wb = new Workbook("table a from a.csv\n  key id\n\ntable b from b.csv\n  key id\n\ntable 両 from a\n  join b on id = id\n  sort b.名前\n", dir);
+        var wb = new Workbook("table a from \"a.csv\"\n  key id\n\ntable b from \"b.csv\"\n  key id\n\ntable 両 from a\n  join b on id = id\n  sort b.名前\n", dir);
         NoErrors(wb);
         Assert.Equal("\"y\"", Ask(wb, "first(両).名前"));
     }

@@ -28,7 +28,7 @@ public class ThirtySecondTimeTests
         var dir = Dir();
         // (`{種類}` ran to the next blank: `Delete` of `Delete Device - …`, and the line was no row. 126 sections of 130
         // were gone, with no finding.) To the ` - `, blanks and all.
-        var wb = new Workbook("table s from setupapi.dev.log\n  start \">>>  [{kind} - {対象}]\"\n" + Rest, dir);
+        var wb = new Workbook("table s from \"setupapi.dev.log\"\n  start \">>>  [{kind} - {対象}]\"\n" + Rest, dir);
         NoErrors(wb);
         Assert.Equal(["Delete Device", "Delete Device", "Device Install (Hardware initiated)", "SetupVerifyInfFile", "Delete Device"], Column(wb, "s", "kind"));
         Assert.Equal("usb\\1", Column(wb, "s", "対象")[0]);
@@ -38,8 +38,8 @@ public class ThirtySecondTimeTests
         Assert.Contains("1 line of the files of 's' begins as a section does, and is not read by its `start` (at setupapi.dev.log:28)", said.Message);
         Assert.Contains("`col kind = leftOf(title, \" - \")`", said.Message);
         // A `start` that reads every one of them says nothing; one that reads none says them all.
-        Assert.DoesNotContain(new Workbook("table s from setupapi.dev.log\n  start \">>>  [{題}]\"\n" + Rest, dir).Diagnostics, d => d.Code == "SR259");
-        var none = new Workbook("table s from setupapi.dev.log\n  start \">>>  [{kind} = {対象}]\"\n" + Rest, dir);
+        Assert.DoesNotContain(new Workbook("table s from \"setupapi.dev.log\"\n  start \">>>  [{題}]\"\n" + Rest, dir).Diagnostics, d => d.Code == "SR259");
+        var none = new Workbook("table s from \"setupapi.dev.log\"\n  start \">>>  [{kind} = {対象}]\"\n" + Rest, dir);
         Assert.Contains("6 lines of the files of 's' begin as a section does", Assert.Single(none.Diagnostics, d => d.Code == "SR259").Message);
     }
 
@@ -47,7 +47,7 @@ public class ThirtySecondTimeTests
     public void A_code_written_in_hex_is_a_number_where_it_is_compared()
     {
         var dir = Dir();
-        const string book = "table s from setupapi.dev.log\n  start \">>>  [{題}]\"\n" + Rest + "  col 数 = hex(code)\n";
+        const string book = "table s from \"setupapi.dev.log\"\n  start \">>>  [{題}]\"\n" + Rest + "  col 数 = hex(code)\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         // (As it is written, a text: what is looked for in the log. `コード = "0x00000103"`, its eight digits, was the
@@ -62,7 +62,7 @@ public class ThirtySecondTimeTests
         Assert.Contains("is no number in hex", Asked(wb, book, "0x1g"));
         // A column of a format read as one: as it is written.
         File.WriteAllText(Path.Combine(dir, "c.log"), "2026-09-11 10:00:00 0x00000103 failed\n2026-09-11 10:00:01 5h done\n");
-        var typed = new Workbook("table c from c.log\n  format \"{time:datetime} {code:hex} {message}\"\n", dir);
+        var typed = new Workbook("table c from \"c.log\"\n  format \"{time:datetime} {code:hex} {message}\"\n", dir);
         NoErrors(typed);
         Assert.Equal(["0x00000103", "5h"], Column(typed, "c", "code"));
     }

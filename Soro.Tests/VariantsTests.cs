@@ -119,7 +119,7 @@ public class VariantsTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
-        string book = "value 単価 = 5万円\n\ntable work from work.csv\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  given 単価 = 6万円\n\ntest 単価が 10 万円なら 430 万円\n  given 単価 = 10万円\n  expect 総額 = 430万円\n";
+        string book = "value 単価 = 5万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  given 単価 = 6万円\n\ntest 単価が 10 万円なら 430 万円\n  given 単価 = 10万円\n  expect 総額 = 430万円\n";
         var wb = new Workbook(book, dir);
         Assert.Equal("総額|2,150,000 円|2,580,000 円", string.Join("|", Variants.Compared(wb)!.Rows.Single(r => r[0] == "総額")));
         Assert.True(Variants.Tests(wb).Single().Passed);
@@ -128,7 +128,7 @@ public class VariantsTests
     const string Rows = """
         value 単価 = 5万円/人日
 
-        table work from work.csv
+        table work from "work.csv"
           key task
           col days : 人日
           col cost = days * 単価

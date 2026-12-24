@@ -99,7 +99,7 @@ public class SheetsTests
         // (By as much of its path as tells it from the other files the book reads, as a file of a zip is.)
         Assert.Equal(["課題2:4", "課題2:5", "課題2:7"],Enumerable.Range(0, 3).Select(r => wb.PlaceName(t, r)));
         // A place names its row.
-        var marked = new Workbook("table t from \"成績.xlsx/課題2\"\nmark at 課題2:7\n", dir);
+        var marked = new Workbook("table t from \"成績.xlsx/課題2\"\nmark at \"課題2:7\"\n", dir);
         Assert.DoesNotContain(marked.Diagnostics, d => d.Severity != Severity.Info);
         Assert.Equal([7 - 3 + 1 + 1], marked.MarkedAtMargin().Select(m => m.Line));
     }
@@ -128,7 +128,7 @@ public class SheetsTests
             ("A1", "at"), ("B1", "rate"), ("C1", "took"), ("D1", "bad"), ("E1", "todo"), ("G1", "far"),
             ("A2", "n:2:46387.5"), ("B2", "n:3:0.125"), ("C2", "n:4:1.0625"), ("D2", "#DIV/0!"), ("E2", "=A2+1"), ("G2", "x"),
         ]));
-        var wb = new Workbook("table t from b.xlsx\n", dir);
+        var wb = new Workbook("table t from \"b.xlsx\"\n", dir);
         var t = wb.FindTable("t")!;
         Assert.Equal("", Errors(wb));
         Assert.Equal(["at", "rate", "took", "bad", "todo", "F", "far"], t.Columns.Select(c => c.Name));
@@ -218,13 +218,13 @@ public class SheetsTests
             using var write = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
             write.Write(xml);
         }
-        var wb = new Workbook("table t from b.xlsx\n  col f = formula(y)\n  col typed = formula(y) is empty\nvalue typedCount = count(t where typed)\n", dir);
+        var wb = new Workbook("table t from \"b.xlsx\"\n  col f = formula(y)\n  col typed = formula(y) is empty\nvalue typedCount = count(t where typed)\n", dir);
         Assert.Equal("", Errors(wb));
         Assert.Equal(["=A2*2", "", "=A4*2"], Column(wb, "t", "f"));
         Assert.Equal("1", Value(wb, "typedCount"));
         // Of a table that reads no sheet, it is said.
         File.WriteAllText(Path.Combine(dir, "c.csv"), "y\n1\n");
-        var csv = new Workbook("table t from c.csv\n  col f = formula(y)\n", dir);
+        var csv = new Workbook("table t from \"c.csv\"\n  col f = formula(y)\n", dir);
         Assert.Contains(csv.Diagnostics, d => d.Message.Contains("sheet of Excel"));
     }
 
@@ -233,9 +233,9 @@ public class SheetsTests
     {
         var dir = TestDirs.New();
         Xlsx(Path.Combine(dir, "b.xlsx"), ("s", [("A1", "id"), ("B1", "n"), ("A2", "a"), ("B2", "1")]));
-        var wb = new Workbook("table t from b.xlsx\n  key id\n", dir);
+        var wb = new Workbook("table t from \"b.xlsx\"\n  key id\n", dir);
         Assert.Equal("", Errors(wb));
-        var (written, said) = RowEditor.Apply("table t from b.xlsx\n  key id\n", dir, "t", [new RowOp("set", "a", "n", "2")]);
+        var (written, said) = RowEditor.Apply("table t from \"b.xlsx\"\n  key id\n", dir, "t", [new RowOp("set", "a", "n", "2")]);
         Assert.False(written);
         Assert.Contains("b.xlsx", said);
     }

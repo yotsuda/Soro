@@ -77,7 +77,7 @@ public static class JsonRows
     /// it stands (and kept: see MadeFiles), and again when the file has changed. InvalidDataException when the file
     /// holds no object.
     /// <para>
-    /// <paramref name="together"/>: the files it is read with as one table (`from logs/*.log`). Then each has the
+    /// <paramref name="together"/>: the files it is read with as one table (`from "logs/*.log"`). Then each has the
     /// columns of them all, in the same order (the keys as they first come, file after file), so that their rows
     /// stand under the same names; a file gets the columns again when another of them has gained a key. Whether an
     /// object is a dictionary is told by them all, so that it is one in each.

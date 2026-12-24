@@ -1906,7 +1906,7 @@ public sealed partial class Workbook
     /// <summary>
     /// What a row is read from, said in a formula: the file (its name, its name without the ending, the ending, its
     /// path), the folder it is in (its name, its path; with a number, so many folders up), the line of the file, and
-    /// the name a source has in a table of several (`from web.log as web`).
+    /// the name a source has in a table of several (`from "web.log" as web`).
     /// </summary>
     public static readonly string[] PlaceFunctions = ["file", "stem", "series", "ext", "path", "folder", "folderPath", "fileDate", "line", "lineCount", "source"];
 
@@ -2168,7 +2168,7 @@ public sealed partial class Workbook
             return Err("SR216", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (rowOf(section).title)");
         var on = ctx;
         while (on != null && on.Table == null) on = on.Outer;
-        if (on?.Table is not { } t) return Err("SR216", "rowOf(TABLE) is said of a row of a table that reads a file: under `table NAME from FILE.log`, col title = rowOf(section).title");
+        if (on?.Table is not { } t) return Err("SR216", "rowOf(TABLE) is said of a row of a table that reads a file: under `table NAME from \"FILE.log\"`, col title = rowOf(section).title");
         if (!of.Built) return Unmade(of);
         // (Through the tables made of the one that reads the file: where the row is written.)
         if (RowPlace(t, on.Row) is not var (file, line)) return EmptyValue.NoRow;

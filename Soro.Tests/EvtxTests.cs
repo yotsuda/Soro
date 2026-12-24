@@ -178,7 +178,7 @@ public class EvtxTests
     {
         var dir = TestDirs.New();
         Log(dir);
-        var wb = new Workbook("zone +09:00\n\ntable sys from System.evtx\n  col TimeCreated : datetime\n\nvalue 致命 = count(sys where Level >= \"Error\")\n", dir);
+        var wb = new Workbook("zone +09:00\n\ntable sys from \"System.evtx\"\n  col TimeCreated : datetime\n\nvalue 致命 = count(sys where Level >= \"Error\")\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var sys = wb.FindTable("sys")!;
         Assert.Equal(3, sys.RowCount);
@@ -276,7 +276,7 @@ public class EvtxTests
         Assert.StartsWith("System.evtx: a log of Windows events, 3 events, from 2026-12-14T02:29:21.0000000Z to 2026-12-14T02:29:23.0000000Z.", said);
         Assert.Contains("Levels: Info 2, Fatal 1", said);
         Assert.Contains("Service Control Manager 7036 ×1 (Info): param1, Data_ProcessID, Data1, Data2", said);
-        Assert.Contains("table <name> from System.evtx\n  col TimeCreated : datetime", said.Replace("\r\n", "\n"));
+        Assert.Contains("table <name> from \"System.evtx\"\n  col TimeCreated : datetime", said.Replace("\r\n", "\n"));
         // In a folder: a kind of file of its own, read as a table.
         var folder = Inspector.Describe(dir);
         Assert.DoesNotContain("no text", folder);
@@ -289,7 +289,7 @@ public class EvtxTests
         var dir = TestDirs.New();
         var none = Path.Combine(dir, "x.evtx");
         File.WriteAllText(none, "not a log");
-        var wb = new Workbook("table t from x.evtx\n", dir);
+        var wb = new Workbook("table t from \"x.evtx\"\n", dir);
         Assert.Contains(wb.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("no log of Windows events"));
         // A record cut short (as a log copied while it was written): left out and counted; the others read.
         var path = Log(dir, "cut.evtx");
@@ -302,7 +302,7 @@ public class EvtxTests
         Assert.Equal(1, skipped);
         Assert.Equal(["11", "12"], events.Select(e => e["RecordId"]));
         // A book that reads it is told so.
-        var cut = new Workbook("table t from cut.evtx\n", dir);
+        var cut = new Workbook("table t from \"cut.evtx\"\n", dir);
         Assert.Equal(2, cut.FindTable("t")!.RowCount);
         Assert.Contains(cut.Diagnostics, d => d.Code == "SR291" && d.Message.StartsWith("1 record of cut.evtx could not be read"));
     }
@@ -314,7 +314,7 @@ public class EvtxTests
         var header = new byte[4096];
         Encoding.ASCII.GetBytes("ElfFile\0").CopyTo(header, 0);
         File.WriteAllBytes(Path.Combine(dir, "Empty.evtx"), header);
-        var wb = new Workbook("table t from Empty.evtx\n", dir);
+        var wb = new Workbook("table t from \"Empty.evtx\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(0, wb.FindTable("t")!.RowCount);
         Assert.NotNull(wb.FindTable("t")!.Find("TimeCreated"));

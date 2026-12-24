@@ -15,7 +15,7 @@ public class SeventyFourthTimeTests
         + "2026-12-01 12:00:00,jpac,update failed\n";
 
     const string Book = """
-        table ログ from log.csv
+        table ログ from "log.csv"
           col 時刻 : datetime
           subset 失敗 where 内容 has "failed"
 
@@ -74,7 +74,7 @@ public class SeventyFourthTimeTests
     [Fact]
     public void Hide_alone_is_told_how_the_column_above_it_is_not_shown()
     {
-        var wb = new Workbook("table t from log.csv\n  col 失敗 = 内容 has \"failed\"\n  hide\n", Dir());
+        var wb = new Workbook("table t from \"log.csv\"\n  col 失敗 = 内容 has \"failed\"\n  hide\n", Dir());
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("the column above it is not shown written `hidden col 失敗 …`"));
     }
 
@@ -104,7 +104,7 @@ public class SeventyFourthTimeTests
         for (int i = 0; i < 3000; i++) csv.Append($"{10001 + i},2025-{i % 12 + 1:00}-01,{regions[i % 4]},R,{items[i % 5]},{i * 7 % 400 + 1},{(i % 5 + 1) * 10}\n");
         File.WriteAllText(Path.Combine(dir, "sales.csv"), csv.ToString());
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table orders from sales.csv\n  col price : USD\n  col amount = qty * price\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\n", dir);
+        var wb = new Workbook("table orders from \"sales.csv\"\n  col price : USD\n  col amount = qty * price\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\n", dir);
         var p = wb.FindTable("byProduct")!;
         Assert.Equal(3000, p.RowCount);
         // (Every cell worked out: an empty one is 0 USD, the one of its row the mistake of its amount.)
@@ -130,10 +130,10 @@ public class SeventyFourthTimeTests
     {
         var dir = Dir();
         var at = dir.Replace('\\', '/');
-        var named = new Workbook($"folder nv \"{at}\"\ntable a from nv \"log.csv\"\ntable b from nv \"log.csv\"\ntable c from nv \"log.csv\"\ntable d from log.csv\n", dir);
+        var named = new Workbook($"folder nv \"{at}\"\ntable a from nv \"log.csv\"\ntable b from nv \"log.csv\"\ntable c from nv \"log.csv\"\ntable d from \"log.csv\"\n", dir);
         Assert.Null(named.OneFolder());
         // Whole paths, and a file beside the book: the folder is named.
-        var whole = new Workbook($"table a from \"{at}/log.csv\"\ntable b from \"{at}/log.csv\"\ntable c from \"{at}/log.csv\"\ntable d from log.csv\n", dir);
+        var whole = new Workbook($"table a from \"{at}/log.csv\"\ntable b from \"{at}/log.csv\"\ntable c from \"{at}/log.csv\"\ntable d from \"log.csv\"\n", dir);
         Assert.Contains("`folder logs \"", whole.OneFolder());
         Assert.Contains("`from logs \"log.csv\"`", whole.OneFolder());
     }

@@ -11,7 +11,7 @@ public class IncrementalBookTests
 {
     const string Book = """
         value rate = 10%
-        table items from items.csv
+        table items from "items.csv"
           col price : 円
           col taxed = price * (1 + rate)
           col month = day.yearMonth
@@ -116,7 +116,7 @@ public class IncrementalBookTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,k\n1,a\n2,a\n3,b\n");
         const string asks = "table asks\n  col mine : text\n  col n = count(t where k = mine)\n  - a\n  - b\n";
-        string before = "table t from t.csv\n" + asks, now = "table t from t.csv\n  col mine = \"b\"\n" + asks;
+        string before = "table t from \"t.csv\"\n" + asks, now = "table t from \"t.csv\"\n  col mine = \"b\"\n" + asks;
         Equivalence.Same(new Workbook(now, dir), new Workbook(now, dir, previous: new Workbook(before, dir)), "t given a column 'mine'");
         Equivalence.Same(new Workbook(before, dir), new Workbook(before, dir, previous: new Workbook(now, dir)), "t's column 'mine' taken out");
     }
@@ -128,7 +128,7 @@ public class IncrementalBookTests
         // of no rows. Nothing could be told of `g - c` while the pivot was not made, and that was kept: the book made on
         // said nothing of 'c', where the book opened anew says it is the source's. DESIGN.md §11.302.)
         var dir = TestDirs.New();
-        const string book = "table t from t.csv\n\npivot p from t\n  rows m\n  across k\n  cell sum(v)\n  col g = a - b\n  col h = g - c\n";
+        const string book = "table t from \"t.csv\"\n\npivot p from t\n  rows m\n  across k\n  cell sum(v)\n  col g = a - b\n  col h = g - c\n";
         var csv = Path.Combine(dir, "t.csv");
         File.WriteAllText(csv, "m,k,v,v\n1,a,1,1\n");
         var before = new Workbook(book, dir);
@@ -144,7 +144,7 @@ public class IncrementalBookTests
         // (As the one above, of the rows an aggregate goes over: `count(p where levle = 1)` of a table of no rows, with p
         // not made, said nothing, and that was kept when p was made. DESIGN.md §11.303.)
         var dir = TestDirs.New();
-        const string book = "table t from t.csv\n\npivot p from t\n  rows m\n  col n = count()\n\ntable e from e.csv\n  col c = count(p where levle = 1)\n";
+        const string book = "table t from \"t.csv\"\n\npivot p from t\n  rows m\n  col n = count()\n\ntable e from \"e.csv\"\n  col c = count(p where levle = 1)\n";
         var csv = Path.Combine(dir, "t.csv");
         File.WriteAllText(Path.Combine(dir, "e.csv"), "x\n");
         File.WriteAllText(csv, "m,v,v\n1,1,1\n");
@@ -187,7 +187,7 @@ public class IncrementalBookTests
     {
         // What is worked out chunk by chunk (DESIGN.md §11.5, §11.8): the keys of a pivot, its subtotals, a column added
         // up, the keys of the rows, a check, the rows a `where` keeps.
-        string book = Book.Replace("table items from items.csv\n", "table items from items.csv\n  key id\n")
+        string book = Book.Replace("table items from \"items.csv\"\n", "table items from \"items.csv\"\n  key id\n")
             + "\n\ntable dear from items\n  where taxed > 3000円\n";
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(book);
@@ -250,7 +250,7 @@ public class IncrementalBookTests
     static string Thread(int i) => i < 100 && i % 10 == 0 ? "z" : "a" + i % 4;
 
     const string Windows = """
-        table items from items.csv
+        table items from "items.csv"
           col answer = next(n where res by thr)
           col asked = prev(n where res = false by thr)
           col after = next(n)
@@ -370,7 +370,7 @@ public class IncrementalBookTests
     [Fact]
     public void A_row_that_comes_where_there_was_none_is_seen_by_the_difference_with_it()
     {
-        const string book = "table items from items.csv\n  col gap = next(n by thr) - n\n";
+        const string book = "table items from \"items.csv\"\n  col gap = next(n by thr) - n\n";
         var desk = new Desk(Log(5000));
         string Gap(Workbook wb, int row) => wb.GetCell(wb.FindTable("items")!, row, wb.FindTable("items")!.Find("gap")!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(wb.FindTable("items")!, row, wb.FindTable("items")!.Find("gap")!));
         var before = desk.Calculate(book);
@@ -428,7 +428,7 @@ public class IncrementalBookTests
         $"r{i},{(i % 3 == 1 ? "true" : "false")},{Thread(i)},{i},{i % 5}{(i % 7 == 0 ? ".0" : "")},2026-01-{i % 3 + 1:00},{(i % 13 == 0 ? "" : "g" + i % 4)}\n";
 
     const string GroupedBook = """
-        table items from items.csv
+        table items from "items.csv"
           col gx = if(n < 1600, g, g ?? "")
           col mixed = if(n = 777, 1, thr)
           col byNum = next(n by num)
@@ -520,7 +520,7 @@ public class IncrementalBookTests
     }
 
     const string KeyedBook = """
-        table items from items.csv
+        table items from "items.csv"
           col up = next(n by thr sort at)
           col down = prev(n where res by thr sort at)
           col byNum = prev(n sort num)
@@ -823,7 +823,7 @@ public class IncrementalBookTests
     public void After_a_secret_is_typed_only_its_chunk_is_looked_through_for_secrets()
     {
         // (DESIGN.md §11.20: the rows that seem to hold a secret are counted chunk by chunk.)
-        const string book = "table items from items.csv\n  mask secrets\n";
+        const string book = "table items from \"items.csv\"\n  mask secrets\n";
         var csv = new StringBuilder("id,note\n");
         for (int i = 0; i < 5000; i++) csv.Append('r').Append(i).Append(',').Append(i % 1000 == 7 ? "password=hunter2hunter2" : "nothing here at all").Append('\n');
         var desk = new Desk(csv.ToString());
@@ -911,7 +911,7 @@ public class IncrementalBookTests
         // every cell of it said SR215. Opened anew, its cells are worked out after the tables are made.
         static string Of(int low) => $$"""
             value low = {{low}}
-            table items from items.csv
+            table items from "items.csv"
               col price : 円
               col qty : int
               col began = first(spans at this.day).started
@@ -944,7 +944,7 @@ public class IncrementalBookTests
         static string Of(int low) => $$"""
             value low = {{low}}
             value spanned = count(spans)
-            table items from items.csv
+            table items from "items.csv"
               col price : 円
               col qty : int
               col more = qty + spanned
@@ -1113,7 +1113,7 @@ public class IncrementalBookTests
         // changed back: both are the columns of the version before it, whole. Their statements were let go by the version
         // given up and given back to the next: read anew from that one's tree, they were other columns.)
         var desk = new Desk(Csv(100_000));
-        const string book = "table items from items.csv\n  col price : 円\n  col a = price * 2\n  col b = price * 3\n";
+        const string book = "table items from \"items.csv\"\n  col price : 円\n  col a = price * 2\n  col b = price * 3\n";
         var first = new Workbook(book, desk.Dir, desk.Sources);
         string changed = book.Replace("price * 2", "price * 4").Replace("price * 3", "price * 5");
         Calc? UnitOf(Workbook w, string column) => w.Units.GetValueOrDefault(new CellsKey("items", column));
@@ -1478,7 +1478,7 @@ public class IncrementalBookTests
     {
         // The index is made from the one before (DESIGN.md §11.8): a key is found where its row is now, a key said twice
         // is said, and once it is not, it is not.
-        string book = Book.Replace("table items from items.csv\n", "table items from items.csv\n  key id\n");
+        string book = Book.Replace("table items from \"items.csv\"\n", "table items from \"items.csv\"\n  key id\n");
         var desk = new Desk(Csv(5000));
         void Holds(Workbook wb, string key, int row)
         {
@@ -1583,7 +1583,7 @@ public class IncrementalBookTests
           - c, C
           - unused, U
 
-        table items from items.csv
+        table items from "items.csv"
           col kind : kinds
           col price : 円
           col month = day.yearMonth

@@ -21,7 +21,7 @@ public class OverviewTests
         return sb.ToString();
     }
 
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n";
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n";
 
     static Workbook Calc(string more = "")
     {

@@ -50,7 +50,7 @@ public class RowsFoundOnceTests
             ("二つ", "組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60", "(組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60) or false"),
             ("二つと後", "組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60 after this.時刻", "(組 = this.組 and 上限 >= this.下限 and 金額 < this.下限 + 60 and 時刻 > this.時刻) or false"),
         ];
-        var book = new StringBuilder("table t from t.csv\n  key id\n  col 時刻 : datetime\n  col 金額 : int\n  col 上限 : int\n  col 下限 = 上限 - 20\n");
+        var book = new StringBuilder("table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\n  col 金額 : int\n  col 上限 : int\n  col 下限 = 上限 - 20\n");
         void Columns()
         {
             foreach (var (name, fast, each) in conditions)
@@ -58,7 +58,7 @@ public class RowsFoundOnceTests
                     book.Append($"  col {name}数{how} = count(t where {said})\n  col {name}初{how} = first(t where {said}).id\n  col {name}終{how} = last(t where {said}).id\n");
         }
         Columns();
-        book.Append("table q from q.csv\n  key n\n  col 時刻 : datetime\n  col 下限 : int\n");
+        book.Append("table q from \"q.csv\"\n  key n\n  col 時刻 : datetime\n  col 下限 : int\n");
         Columns();
         var wb = new Workbook(book.ToString(), dir);
         var (apart, alike) = (new List<string>(), new List<string>());
@@ -90,7 +90,7 @@ public class RowsFoundOnceTests
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
         foreach (string listing in new[] { "", "  sort n desc\n", "  sort n desc\n  top 8\n", "  sort から\n  top 5\n" })
         {
-            var wb = new Workbook("table t from t.csv\n  key id\n  col 時刻 : datetime\n"
+            var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\n"
                 + "  col 初 = first(p at this.時刻).から\n  col 終 = last(p at this.時刻).から\n"
                 + "  col 初_each = first(p where (から <= this.時刻 and まで >= this.時刻) or false).から\n  col 終_each = last(p where (から <= this.時刻 and まで >= this.時刻) or false).から\n"
                 + "pivot p from t\n  rows 誰, 走り = runs(時刻 gap 90s)\n  col n = count()\n  col から = min(時刻)\n  col まで = max(時刻)\n" + listing, dir);

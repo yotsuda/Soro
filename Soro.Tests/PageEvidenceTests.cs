@@ -19,7 +19,7 @@ public class PageEvidenceTests
         """;
 
     const string Book = """
-        table app from app.log
+        table app from "app.log"
           format "{時刻:datetime} [{重さ}] {内容}"
 
         pair ジョブ from app
@@ -87,7 +87,7 @@ public class PageEvidenceTests
         var (wb, _) = Make("""
             mask secrets
 
-            table app from app.log
+            table app from "app.log"
               format "{時刻:datetime} [{重さ}] {内容}"
               mark where 内容 has "login"
 
@@ -103,7 +103,7 @@ public class PageEvidenceTests
 
         // A column masked by name: the row by its cells, that column not shown.
         (wb, _) = Make("""
-            table app from app.log
+            table app from "app.log"
               format "{時刻:datetime} [{重さ}] {内容}"
               mask 内容
               mark where 重さ = "ERROR"
@@ -122,7 +122,7 @@ public class PageEvidenceTests
     {
         var lines = string.Join("\n", Enumerable.Range(0, Workbook.MostEvidenceRows + 5).Select(i => $"2026-12-15 10:{i / 60:00}:{i % 60:00} [ERROR] e{i}"));
         var (wb, _) = Make("""
-            table app from app.log
+            table app from "app.log"
               format "{時刻:datetime} [{重さ}] {内容}"
               mark where 重さ = "ERROR"
 
@@ -134,7 +134,7 @@ public class PageEvidenceTests
         Assert.Contains("*… 5 rows more, not shown.*", page);
 
         (wb, _) = Make("""
-            table app from app.log
+            table app from "app.log"
               format "{時刻:datetime} [{重さ}] {内容}"
 
             page 報告

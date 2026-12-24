@@ -18,9 +18,9 @@ public class CompletionAuditTests
 
     const string Head = """
         value limit = 250円
-        table kinds from kinds.csv
+        table kinds from "kinds.csv"
           key kind
-        table items from items.csv
+        table items from "items.csv"
           key id
           col price : 円
           col twice = price * 2
@@ -194,7 +194,7 @@ public class CompletionAuditTests
         // (No pivot: the table. A column of numbers stands before the names, so what goes along the bottom is said.)
         var dir = Dir();
         File.WriteAllText(Path.Combine(dir, "sold.csv"), "qty,price,item\n3,100,pen\n5,250,ink\n");
-        string book = "table sold from sold.csv\n";
+        string book = "table sold from \"sold.csv\"\n";
         Assert.Equal("chart ${1:name} from ${2:sold}\n  kind bar\n  x ${4:item}\n  y ${3:qty}$0", await Put(book + "c", "chart", dir));
         var wb = new Workbook(book + "chart name from sold\n  kind bar\n  x item\n  y qty\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -425,13 +425,13 @@ public class CompletionAuditTests
     {
         var dir = Dir();
         foreach (var (label, put) in new[] { ("stem", "stem()"), ("line", "line()"), ("fileDate", "fileDate()"), ("folder", "folder($0)"), ("folderPath", "folderPath($0)"), ("count", "count($0)"), ("round", "round(") })
-            Assert.Equal(put, await Put("table items from items.csv\n  col f = " + label[..2], label, dir));
+            Assert.Equal(put, await Put("table items from \"items.csv\"\n  col f = " + label[..2], label, dir));
         // One that may be given something or nothing: the cursor between the brackets ($0 of a snippet), the list opened there.
         // One given nothing: the list not opened again.
         static string? Asks(JsonElement item) => item.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.Object ? c.GetProperty("command").GetString() : null;
-        var count = await Chosen("table items from items.csv\n  col f = co", "count", dir);
+        var count = await Chosen("table items from \"items.csv\"\n  col f = co", "count", dir);
         Assert.Equal((2, "editor.action.triggerSuggest"), (count.GetProperty("insertTextFormat").GetInt32(), Asks(count)));
-        var stem = await Chosen("table items from items.csv\n  col f = st", "stem", dir);
+        var stem = await Chosen("table items from \"items.csv\"\n  col f = st", "stem", dir);
         Assert.Equal((1, (string?)null), (stem.GetProperty("insertTextFormat").GetInt32(), Asks(stem)));
     }
 
@@ -504,7 +504,7 @@ public class CompletionAuditTests
             "table t from items\n  key ", "table t from items\n  total ", "table t from items\n  check ", "table t from items\n  show ", "table t from items\n  show id, ", "table t from items\n  hide ",
             "table t from items\n  where ", "table t from items\n  where kind = ", "table t from items\n  where kind = \"", "table t from items\n  sort ", "table t from items\n  sort price ",
             "table t from items\n  join ", "table t from items\n  join kinds ", "table t from items\n  join kinds on ", "table t from items\n  left ", "table t from items\n  stripes ", "table t from items\n  note ",
-            "table t from items.csv\n  widths ", "table t from items.csv\n  names ", "table t\n  col a\n  - ",
+            "table t from \"items.csv\"\n  widths ", "table t from \"items.csv\"\n  names ", "table t\n  col a\n  - ",
             "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  across ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
             "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart c from byKind\n  kind line\n  y ",
             "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  kind bar\n  ", "chart c from byKind\n  kind bar\n  y ", "chart c from byKind\n  kind line\n  y ", "chart c from byKind\n  kind bar\n  by ", "chart c from byKind\n  kind bar\n  x ",

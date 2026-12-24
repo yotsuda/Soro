@@ -16,7 +16,7 @@ public class OneWayOfWritingTests
         + "2026-12-01 10:01:00 [WARN] [svc] heartbeat\n"
         + "2026-12-01 10:09:00 [INFO] [js] start\n"
         + "2026-12-01 10:30:00 [INFO] [svc] start\n";
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
 
     static Workbook Calc(string more = "")
     {
@@ -59,7 +59,7 @@ public class OneWayOfWritingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,組,量,上限\n1,a,10,20\n2,a,30,20\n3,b,50,60\n4,b,70,60\n5,b,90,60\n");
-        var wb = new Workbook("table t from t.csv\n  key id\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n"
             + "  col 中 = percentile(量 same 組, 50%)\n"
             + "  col 上 = percentile(量 where 量 >= 30 same 組, 100%)\n"
             + "  col 皆 = all(t where 量 > 0 same 組, 量 <= this.上限)\n"
@@ -137,7 +137,7 @@ public class OneWayOfWritingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "setup.log"), ">>>  [Install - a]\n  line one\n<<<  [Exit status: SUCCESS]\n>>>  [Delete - b]\n!!! bad\n<<<  [Exit status: FAILURE]\n", new UTF8Encoding(false));
-        const string head = "table 節 from setup.log\n";
+        const string head = "table 節 from \"setup.log\"\n";
         var wb = new Workbook(head + "  start \">>>  [{題}]\"\n  end \"<<<  [Exit status\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(2, wb.FindTable("節")!.RowCount);
@@ -169,7 +169,7 @@ public class OneWayOfWritingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "events.csv"), "id,when,day,zoned\n1,12/17/2026 9:05:00 AM,17.12.2026,2026-12-17 09:05:00 +00:00\n2,12/17/2026 1:30:00 PM,18.12.2026,2026-12-17 13:30:00 +01:00\n");
-        const string book = "table e from events.csv\n  key id\n  col when : datetime \"M/d/yyyy h:mm:ss tt\"\n  col day : date \"dd.MM.yyyy\"\n  col zoned : datetime \"yyyy-MM-dd HH:mm:ss zzz\"\n";
+        const string book = "table e from \"events.csv\"\n  key id\n  col when : datetime \"M/d/yyyy h:mm:ss tt\"\n  col day : date \"dd.MM.yyyy\"\n  col zoned : datetime \"yyyy-MM-dd HH:mm:ss zzz\"\n";
         var wb = new Workbook(book + "  col later = e[2].when - when\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(new DateTime(2026, 12, 17, 13, 30, 0), Assert.IsType<DateTimeValue>(wb.Evaluate("e[2].when")).T);
@@ -183,11 +183,11 @@ public class OneWayOfWritingTests
 
         // A cell written otherwise is said at the cell, with the way it should be written.
         File.WriteAllText(Path.Combine(dir, "odd.csv"), "id,when\n1,12/17/2026 9:05:00 AM\n2,2026-12-17 13:30:00\n");
-        var odd = new Workbook("table o from odd.csv\n  key id\n  col when : datetime \"M/d/yyyy h:mm:ss tt\"\n  col hour = when.hour\n", dir);
+        var odd = new Workbook("table o from \"odd.csv\"\n  key id\n  col when : datetime \"M/d/yyyy h:mm:ss tt\"\n  col hour = when.hour\n", dir);
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR320" && d.Message.Contains("is not a time written as \"M/d/yyyy h:mm:ss tt\""));
 
         // Not so written: the way without its quotes, of what a formula makes, a way that says no year.
-        string Said(string line) => string.Join(" | ", new Workbook("table e from events.csv\n  key id\n" + line + "\n", dir).Diagnostics.Where(d => d.Code == "SR218").Select(d => d.Message));
+        string Said(string line) => string.Join(" | ", new Workbook("table e from \"events.csv\"\n  key id\n" + line + "\n", dir).Diagnostics.Where(d => d.Code == "SR218").Select(d => d.Message));
         Assert.Contains("how the column is written stands in quotes, col when : datetime \"M/d/yyyy h:mm:ss tt\"", Said("  col when : datetime M/d/yyyy h:mm:ss tt"));
         Assert.Contains("What a formula makes is made one in the formula: col t = datetime(…, \"M/d/yyyy\")", Said("  col t = when : datetime \"M/d/yyyy\""));
         Assert.Contains("\"h:mm:ss tt\" says no year (yyyy)", Said("  col when : datetime \"h:mm:ss tt\""));
@@ -211,7 +211,7 @@ public class OneWayOfWritingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "1700000000123 INFO started\n1700000060.5 WARN slow\n", new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "sec.log"), "1700000060.5 WARN slow\n", new UTF8Encoding(false));
-        const string book = "table l from app.log\n  format \"{time:datetime unixms} {level} {message}\"\ntable s from sec.log\n  format \"{time:datetime unix} {level} {message}\"\n";
+        const string book = "table l from \"app.log\"\n  format \"{time:datetime unixms} {level} {message}\"\ntable s from \"sec.log\"\n  format \"{time:datetime unix} {level} {message}\"\n";
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (No zone said: by UTC's clock, as a column typed `datetime unixms` is.)
@@ -220,7 +220,7 @@ public class OneWayOfWritingTests
         var inZone = new Workbook("zone +09:00\n" + book, dir);
         Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(inZone.Evaluate("first(l).time")).T);
         // (And in a pattern's group.)
-        var byPattern = new Workbook("zone +09:00\ntable l from app.log\n  pattern \"^(?<time:datetime unixms>\\d+) (?<message>.*)$\"\n", dir);
+        var byPattern = new Workbook("zone +09:00\ntable l from \"app.log\"\n  pattern \"^(?<time:datetime unixms>\\d+) (?<message>.*)$\"\n", dir);
         Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(byPattern.Evaluate("first(l).time")).T);
     }
 
@@ -235,7 +235,7 @@ public class OneWayOfWritingTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "t,m\n2026-12-01 10:00:00,x\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,msg\n2026-12-01 10:00:05,y\n");
         File.WriteAllText(Path.Combine(dir, "note.csv"), "at,msg\n2026-12-01 10:00:09,z\n");
-        const string head = "table all from a.csv as a, b.csv as b, note.csv as note\n";
+        const string head = "table all from \"a.csv\" as a, \"b.csv\" as b, \"note.csv\" as note\n";
         var wb = new Workbook(head + "  col time\n    of a = t\n    of b, note = at\n  col message\n    note \"what each said\"\n    of a = m\n    of b, note = msg\n  sort time\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(3, wb.FindTable("all")!.RowCount);
@@ -288,7 +288,7 @@ public class OneWayOfWritingTests
     [Fact]
     public void A_place_is_a_text_in_a_formula_and_a_question_alike()
     {
-        var wb = Calc("mark at app.log:2\n");
+        var wb = Calc("mark at \"app.log:2\"\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.StartsWith("app.log:1, the row whole", wb.Query("app at \"app.log:1\""));
         Assert.EndsWith("=> 5", wb.Query("count(app after \"app.log:1\")").Trim());

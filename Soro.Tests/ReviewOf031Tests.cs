@@ -71,8 +71,8 @@ public class ReviewOf031Tests
             ("無近く", "金額 > 1000 and 組 + this.組 > 3 around this.時刻 within 20min", "(金額 > 1000 and 組 + this.組 > 3 and 時刻 >= this.時刻 - 20min and 時刻 <= this.時刻 + 20min) or false"),
             ("無その時", "金額 > 1000 and 組 + this.組 > 3 at this.時刻", "(金額 > 1000 and 組 + this.組 > 3 and 時刻 = this.時刻) or false"),
         ];
-        var book = new StringBuilder("table t from t.csv\n  key id\n  col 時刻 : datetime\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
-            + "table q from q.csv\n  key n\n  col 時刻 : datetime\n  col 組 : int\n  col 下限 : int\n");
+        var book = new StringBuilder("table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
+            + "table q from \"q.csv\"\n  key n\n  col 時刻 : datetime\n  col 組 : int\n  col 下限 : int\n");
         foreach (var (name, fast, each) in conditions)
             foreach (var (how, said) in new[] { ("", fast), ("_each", each) })
                 book.Append($"  col {name}数{how} = count(t where {said})\n  col {name}初{how} = first(t where {said}).id\n  col {name}終{how} = last(t where {said}).id\n");
@@ -118,9 +118,9 @@ public class ReviewOf031Tests
         var all = new List<string>();
         foreach (string order in new[] { "  sort 数 desc\n", "  sort 数\n", "  sort 数 desc\n  top 6\n", "" })
         {
-            var wb = new Workbook("table t from t.csv\n  key id\n  col 時刻 : datetime\n"
+            var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 時刻 : datetime\n"
                 + "pivot p from t\n  rows 組\n  col 数 = count()\n  col 始 = min(時刻)\n  col 終 = max(時刻)\n  col 比 = 1 / (数 - 3)\n" + order
-                + "table q from q.csv\n  key n\n  col 時刻 : datetime\n"
+                + "table q from \"q.csv\"\n  key n\n  col 時刻 : datetime\n"
                 + "  col 初 = first(p where 比 > 0 at this.時刻).組\n  col 初_each = first(p where (比 > 0 and 始 <= this.時刻 and 終 >= this.時刻) or false).組\n"
                 + "  col 終 = last(p where 比 > 0 at this.時刻).組\n  col 終_each = last(p where (比 > 0 and 始 <= this.時刻 and 終 >= this.時刻) or false).組\n", dir);
             foreach (string of in new[] { "初", "終" })
@@ -144,9 +144,9 @@ public class ReviewOf031Tests
         File.WriteAllText(Path.Combine(dir, "log.csv"), "時刻,何,名\n2027-01-01 10:00:00,start,a\n2027-01-01 10:05:00,end,a\n2027-01-01 10:10:00,start,b\nx,end,b\n"
             + "2027-01-01 10:30:00,start,c\n2027-01-01 10:40:00,end,c\n", new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "q.csv"), "n,時刻\n1,2027-01-01 10:02:00\n2,2027-01-01 10:20:00\n3,2027-01-01 10:35:00\n4,2027-01-01 10:50:00\n", new UTF8Encoding(false));
-        var wb = new Workbook("table log from log.csv\n  col 時刻 : datetime\n"
+        var wb = new Workbook("table log from \"log.csv\"\n  col 時刻 : datetime\n"
             + "pair ジョブ from log\n  start 開始 = 何 = \"start\"\n  end 終了 = 何 = \"end\"\n  by 名\n"
-            + "table q from q.csv\n  key n\n  col 時刻 : datetime\n"
+            + "table q from \"q.csv\"\n  key n\n  col 時刻 : datetime\n"
             + "  col 中 = count(ジョブ at this.時刻)\n  col 済みの中 = count(ジョブ where 終了 is not empty at this.時刻)\n  col どれ = first(ジョブ at this.時刻).名\n"
             + "  col 間 = count(log during first(ジョブ where 名 = \"b\"))\n", dir);
         var ends = Column(wb, "ジョブ", "終了");

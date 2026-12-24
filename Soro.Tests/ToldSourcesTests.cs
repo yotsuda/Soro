@@ -6,7 +6,7 @@ namespace Soro.Tests;
 /// </summary>
 public class ToldSourcesTests
 {
-    const string Book = "table runs from logs/**/*.csv\n";
+    const string Book = "table runs from \"logs/**/*.csv\"\n";
 
     static string Folder()
     {

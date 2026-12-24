@@ -32,7 +32,7 @@ public class TrialC02Tests
         2026-12-01 09:01:00 start
 
         """;
-    const string Read = "table 全部 from app.log\n  format \"{時刻:datetime} {種類}\"\n\ntable 停止 from 全部\n  where 種類 = \"stop\"\n";
+    const string Read = "table 全部 from \"app.log\"\n  format \"{時刻:datetime} {種類}\"\n\ntable 停止 from 全部\n  where 種類 = \"stop\"\n";
 
     [Fact]
     public void A_row_of_any_table_lasts_to_the_next()
@@ -99,7 +99,7 @@ public class TrialC02Tests
     public void Lines_chooses_the_lines_of_rows_of_JSON()
     {
         var dir = Dir(("app.jsonl", Json), ("a.csv", "x\n1\n"), ("b.json", "[{\"x\":1}]"), ("c.json", "{\n  \"x\": 1\n}\n"));
-        var wb = new Workbook("table 全部 from app.jsonl\n\ntable 選ぶ from app.jsonl\n  lines \"^(?!.*DROP)\"\n", dir);
+        var wb = new Workbook("table 全部 from \"app.jsonl\"\n\ntable 選ぶ from \"app.jsonl\"\n  lines \"^(?!.*DROP)\"\n", dir);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal(["start", "end"], Column(wb, "選ぶ", "msg"));
         Assert.Equal(["start", "DROP", "end"], Column(wb, "全部", "msg"));
@@ -107,8 +107,8 @@ public class TrialC02Tests
         Assert.Null(wb.FindTable("選ぶ")!.Find("extra"));
         Assert.Equal("app.jsonl:3", wb.PlaceName(wb.FindTable("選ぶ")!, 1));
         foreach (var file in new[] { "a.csv", "b.json", "c.json" })
-            Assert.Contains(new Workbook($"table t from {file}\n  lines \"x\"\n", dir).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("`lines` chooses") && d.Message.Contains("`where …`"));
-        Assert.Contains(new Workbook("table t from a.csv\n  widths 3, 4\n  lines \"x\"\n", dir).Diagnostics, d => d.Code == "SR229" && d.Message.Contains("cut by `widths`"));
+            Assert.Contains(new Workbook($"table t from \"{file}\"\n  lines \"x\"\n", dir).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("`lines` chooses") && d.Message.Contains("`where …`"));
+        Assert.Contains(new Workbook("table t from \"a.csv\"\n  widths 3, 4\n  lines \"x\"\n", dir).Diagnostics, d => d.Code == "SR229" && d.Message.Contains("cut by `widths`"));
     }
 
     const string Settings = """
@@ -129,7 +129,7 @@ public class TrialC02Tests
     public void One_object_over_several_lines_is_a_row_for_each_value()
     {
         var dir = Dir(("s.json", Settings), ("one.json", "{\"a\":1,\"b\":{\"c\":2}}\n"), ("broken.json", "{\n  \"a\": \n"));
-        var wb = new Workbook("table 採取 from s.json\n\ntable 一行 from one.json\n", dir);
+        var wb = new Workbook("table 採取 from \"s.json\"\n\ntable 一行 from \"one.json\"\n", dir);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal(["Processes.Helper.PID", "Processes.Helper.Elevated", "Processes.Host.PID", "Processes.Host.Elevated", "Sinks[0].Name", "Sinks[1].Name", "None", "Nothing", "Password"], Column(wb, "採取", "path"));
         Assert.Equal(["100", "false", "200", "true", "file", "console", "[]", "", "‹secret›"], Column(wb, "採取", "value"));
@@ -141,7 +141,7 @@ public class TrialC02Tests
         Assert.Equal(1, wb.FindTable("一行")!.RowCount);
         Assert.NotNull(wb.FindTable("一行")!.Find("b_c"));
         Assert.Contains("one object of JSON over several lines", Inspector.Describe(Path.Combine(dir, "s.json")));
-        Assert.Contains(new Workbook("table t from broken.json\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("broken.json"));
+        Assert.Contains(new Workbook("table t from \"broken.json\"\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("broken.json"));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class TrialC02Tests
             2026-12-01 08:02:00 = [Info] odd
 
             """;
-        const string Table = "table 行 from robot.log\n  format \"{時刻:datetime} => [{重さ:level}] {内容}\"\n";
+        const string Table = "table 行 from \"robot.log\"\n  format \"{時刻:datetime} => [{重さ:level}] {内容}\"\n";
         const string Inside = "\ntable 中 from 行 lines \"^\\[\"\n  format \"[{記録:datetime}][{種類}] {文}\"\n";
         var dir = Dir(("robot.log", Robot));
         string Said(string book) => Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR259").Message;
@@ -172,10 +172,10 @@ public class TrialC02Tests
     public void The_columns_that_hold_a_secret_are_named()
     {
         var dir = Dir(("a.csv", "id,note,head\n1,password=hunter2hunter2,x\n2,nothing here at all,x\n3,password=hunter2hunter2,Bearer abcdefghijklmnopqrstuvwxyz\n"));
-        string said = Assert.Single(new Workbook("table t from a.csv\n  mask secrets\n", dir).Diagnostics, d => d.Code == "SR227").Message;
+        string said = Assert.Single(new Workbook("table t from \"a.csv\"\n  mask secrets\n", dir).Diagnostics, d => d.Code == "SR227").Message;
         Assert.Contains("in the columns 'note' (2), 'head' (1)", said);
         Assert.Contains("`t where secret(note) is not empty or secret(head) is not empty`", said);
-        Assert.Equal("2", Asked(new Workbook("table t from a.csv\n", dir), "count(t where secret(note) is not empty or secret(head) is not empty)"));
+        Assert.Equal("2", Asked(new Workbook("table t from \"a.csv\"\n", dir), "count(t where secret(note) is not empty or secret(head) is not empty)"));
     }
 
     // A finding that names lines of the book in its words is the same one when those lines have moved.

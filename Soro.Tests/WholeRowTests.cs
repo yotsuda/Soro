@@ -8,7 +8,7 @@ namespace Soro.Tests;
 /// </summary>
 public class WholeRowTests
 {
-    const string Book = "table robot from Robot.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
+    const string Book = "table robot from \"Robot.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
 
     static string Dir(string log)
     {
@@ -84,7 +84,7 @@ public class WholeRowTests
     {
         var dir = Dir(Log);
         File.WriteAllText(Path.Combine(dir, "Other.log"), "2026-12-01 09:00:00 => [INFO] [Ui] [2.0] other\n" + new string('d', 600) + "\nfar needle\n", new UTF8Encoding(false));
-        string book = Book + "  rest 本文\ntable other from Other.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n  lines \"^(2026|d|far)\"\ntable 全 from robot, other\n  col 文\n    of robot = 本文\n    of other = 内容\n  sort 時刻\n";
+        string book = Book + "  rest 本文\ntable other from \"Other.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n  lines \"^(2026|d|far)\"\ntable 全 from robot, other\n  col 文\n    of robot = 本文\n    of other = 内容\n  sort 時刻\n";
         var wb = new Workbook(book, dir);
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics));
         // (The lines under a row in a column of their own, `rest`; a source of several; a table whose `lines` leaves lines out.)

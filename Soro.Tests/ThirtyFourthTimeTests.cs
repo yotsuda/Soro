@@ -7,7 +7,7 @@ public class ThirtyFourthTimeTests
 {
     static string Asked(Workbook wb, string book, string question) => (Workbook.Unreadable(question) ?? Workbook.UnknownNames(book, question) ?? wb.Query(question)).Replace("\r\n", "\n").TrimEnd();
 
-    const string Book = "table t from t.csv\n  col 失敗 = 状態 = \"FAILURE\"\n";
+    const string Book = "table t from \"t.csv\"\n  col 失敗 = 状態 = \"FAILURE\"\n";
 
     static string Dir(string rows)
     {

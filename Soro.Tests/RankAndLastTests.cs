@@ -13,7 +13,7 @@ public class RankAndLastTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "s.csv"), Data);
-        return new Workbook("table s from s.csv\n" + book, dir);
+        return new Workbook("table s from \"s.csv\"\n" + book, dir);
     }
 
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => d.ToString())));
@@ -77,7 +77,7 @@ public class RankAndLastTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "m.csv"), "名前\na\nb\nc\n");
-        var wb = new Workbook("table m from m.csv\n  col 値 = if(名前 = \"b\", \"x\", 1)\n  col 順位 = rank(sort 値)\n  col 合計 = sum(名前)\n", dir);
+        var wb = new Workbook("table m from \"m.csv\"\n  col 値 = if(名前 = \"b\", \"x\", 1)\n  col 順位 = rank(sort 値)\n  col 合計 = sum(名前)\n", dir);
         var said = wb.Diagnostics.Select(d => d.ToString()).ToList();
         Assert.Contains(said, d => d.Contains("cannot rank by '値'") && d.Contains("3 rows, first 'm.csv:2'"));
         // A whole column's aggregate that fails: on every row, the first in the table's order named, whichever asked first

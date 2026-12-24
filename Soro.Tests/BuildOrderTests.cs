@@ -18,11 +18,11 @@ public class BuildOrderTests
     public void A_where_that_reads_a_pivot_written_after_the_table_it_reads_sees_its_rows()
     {
         var wb = Book("""
-            table 売上 from sales.csv
+            table 売上 from "sales.csv"
             pivot 店舗別 from 売上
               rows 店舗ID
               col 合計 = sum(金額)
-            table 店舗 from stores.csv
+            table 店舗 from "stores.csv"
               key 店舗ID
               where 店舗別[店舗ID].合計 > 1000
             """);
@@ -36,10 +36,10 @@ public class BuildOrderTests
     public void A_table_made_from_another_whose_where_reads_a_table_written_below_it_sees_its_rows()
     {
         var wb = Book("""
-            table 売上 from sales.csv
+            table 売上 from "sales.csv"
             table 大口 from 売上
               where 金額 >= 店舗[店舗ID].下限
-            table 店舗 from stores.csv
+            table 店舗 from "stores.csv"
               key 店舗ID
               col 下限 = 500
             """);
@@ -51,12 +51,12 @@ public class BuildOrderTests
     public void Two_tables_that_each_read_the_other_while_they_are_made_say_so()
     {
         var wb = Book("""
-            table 売上 from sales.csv
+            table 売上 from "sales.csv"
               col 名前 = 店舗[店舗ID].名前
             pivot 店舗別 from 売上
               rows 名前
               col 合計 = sum(金額)
-            table 店舗 from stores.csv
+            table 店舗 from "stores.csv"
               key 店舗ID
               where count(店舗別) > 0
             """);

@@ -13,7 +13,7 @@ public class FloorTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "log.csv"),
             "time,level,took\n2026-12-01 10:01:30,Error,120ms\n2026-12-01 10:04:59,Info,340ms\n2026-12-01 10:05:00,Error,90ms\n2026-12-01 10:21:10,Error,1200ms\n2026-12-02 00:00:01,Info,10ms\n");
-        return new Workbook("table log from log.csv\n  col time : datetime\n  col took : timespan\n" + book, dir);
+        return new Workbook("table log from \"log.csv\"\n  col time : datetime\n  col took : timespan\n" + book, dir);
     }
 
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => d.ToString())));

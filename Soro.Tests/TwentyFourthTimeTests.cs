@@ -7,7 +7,7 @@ public class TwentyFourthTimeTests
 {
     const string Log = "2026-12-01 10:00:00 [INFO] job a start\n2026-12-01 10:00:06 [WARN] slow 'C:\\x\\a.dll' timed out\n2026-12-01 10:00:18 [INFO] job a end\n"
         + "2026-12-01 10:05:00 [INFO] job b start\n2026-12-01 10:05:01 [ERROR] Completed timed out 'C:\\x\\b.dll'\n2026-12-01 10:10:24 [INFO] Completed fine at 'https://h/x'\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
+    const string Book = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
         + "pair ジョブ from app\n  by 名\n  start 開始 = 内容 ends \"start\"\n  end 終了 = 内容 ends \"end\"\n  col 所要 = 終了 - 開始\n";
 
     static Workbook Calc(string more = "")
@@ -88,7 +88,7 @@ public class TwentyFourthTimeTests
     public void The_time_of_a_row_is_read_one_way_whatever_its_column_is_named()
     {
         // (`.時刻` of a mark of one table and `.timeStamp` of another stood on one page.)
-        var wb = Calc("table ev from ev.csv\n  time when\ntable 全体 from app, ev\n  col 時刻\n    of ev = when\n  col 内容\n    of ev = what\n"
+        var wb = Calc("table ev from \"ev.csv\"\n  time when\ntable 全体 from app, ev\n  col 時刻\n    of ev = when\n  col 内容\n    of ev = what\n"
             + "mark 印 = first(ev)\nmark 誤り = first(app where 重さ = \"ERROR\")\nvalue 差 = 印.time - 誤り.time\nvalue 始 = first(ジョブ).time\ntable 終わらない from ジョブ\n  where 終了 is empty\n  col 文 = upper(内容)\n");
         NoErrors(wb);
         Assert.Contains("=> 2026-12-01 10:05:01", Asked(wb, "印.time"));

@@ -73,7 +73,7 @@ public class InTimeTests
         Assert.Null(apart.FindTable("app")!.Reads);
         Assert.Equal(["a1", "p1"], Column(apart, "app", "内容"));
         // Files named one by one: in the order the book names them, as it says (and SR261 says what that comes to).
-        var named = InTime("table app from d_App.Project.log, d_App.log\n" + Format, dir);
+        var named = InTime("table app from \"d_App.Project.log\", \"d_App.log\"\n" + Format, dir);
         Assert.Equal(["p1", "p2", "a1", "a2", "a3", "a4"], Column(named, "app", "内容").Select(c => c.Split('\n')[0]));
     }
 

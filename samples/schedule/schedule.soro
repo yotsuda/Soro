@@ -16,7 +16,7 @@ table 休み
   - 2027-01-11, 成人の日
   - 2027-02-11, 建国記念の日
 
-table 工程 from tasks.csv
+table 工程 from "tasks.csv"
   key 作業
   col 開始 : date
   col 日数 : int

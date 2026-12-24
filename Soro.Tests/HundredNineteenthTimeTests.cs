@@ -61,7 +61,7 @@ public class HundredNineteenthTimeTests
               each file
             table 無? from "*.none"
               each file
-            table 数 from rows.csv
+            table 数 from "rows.csv"
             table 大 from 未読
               where size > 10
             """), dir);
@@ -131,8 +131,8 @@ public class HundredNineteenthTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "r.jsonl"), "{\"id\":1,\"file\":[{\"n\":1},{\"n\":2}]}\n{\"id\":2,\"file\":[{\"n\":3}]}\n");
-        Assert.Contains("=> 3", new Workbook("table t from r.jsonl\n  each \"file\"\n", dir).Query("count(t)"));
-        Assert.Contains("=> 1", new Workbook("table t from r.jsonl\n  each file\n", dir).Query("count(t)"));
+        Assert.Contains("=> 3", new Workbook("table t from \"r.jsonl\"\n  each \"file\"\n", dir).Query("count(t)"));
+        Assert.Contains("=> 1", new Workbook("table t from \"r.jsonl\"\n  each file\n", dir).Query("count(t)"));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class HundredNineteenthTimeTests
         var dir = TestDirs.New();
         foreach (var name in new[] { "a b.csv", "c.csv" }) File.WriteAllText(Path.Combine(dir, name), "x\n1\n");
         Assert.Contains("=> 2", new Workbook("table t from \"a b.csv\", \"c.csv\"\n", dir).Query("count(t)"));
-        Assert.Contains("=> 2", new Workbook("table t from \"a b.csv\", c.csv\n", dir).Query("count(t)"));
+        Assert.Contains("a file in quotes", Assert.Single(new Workbook("table t from \"a b.csv\", c.csv\n", dir).Diagnostics).Message);
         Assert.Contains("from \"a b.csv\", \"c.csv\"", Assert.Single(new Workbook("table t from \"a b.csv, c.csv\"\n", dir).Diagnostics).Message);
     }
 

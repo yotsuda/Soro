@@ -21,7 +21,7 @@ public class ThirtyEighthTimeTests
         return dir;
     }
 
-    const string Table = "table c from clients.txt\n  format \"[{時刻:datetime}] [{重さ:level}] {内容}\"\n";
+    const string Table = "table c from \"clients.txt\"\n  format \"[{時刻:datetime}] [{重さ:level}] {内容}\"\n";
 
     [Fact]
     public void A_space_written_in_the_book_finds_a_space_of_another_kind()
@@ -72,7 +72,7 @@ public class ThirtyEighthTimeTests
         Assert.DoesNotMatch(AnySpace.Pattern(@"^[ \\-]+$"), "a");          // (an escaped `\` before it: the `-` still ends the class)
 
         // The lines a table reads, and the lines it keeps, by a pattern with a space.
-        var wb = new Workbook("table c from clients.txt\n  lines \"client Cubase16 with\"\n  pattern \"^\\[(?<時刻>[^\\]]+)\\] \\[info\\] Initialising client (?<製品>.+?) with senderID\"\n", Dir());
+        var wb = new Workbook("table c from \"clients.txt\"\n  lines \"client Cubase16 with\"\n  pattern \"^\\[(?<時刻>[^\\]]+)\\] \\[info\\] Initialising client (?<製品>.+?) with senderID\"\n", Dir());
         NoErrors(wb);
         Assert.Equal(["Cubase16", "Cubase16", "Cubase16", "Cubase16", "Cubase16"], Column(wb, "c", "製品"));
     }
@@ -155,7 +155,7 @@ public class ThirtyEighthTimeTests
         File.WriteAllText(Path.Combine(other, "b.csv"), "id,v\n3,30\n");
         // (Named after the tables that read them: a folder is found wherever in the book it is said.)
         string book = "table a from data \"Logs/*.csv\"\n  key id\ntable both from data \"Logs/a.csv\" as x, data \"b.csv\" as y\n  col v\n    of x = v\n    of y = v\n"
-            + Table.Replace("from clients.txt", "from here \"clients.txt\"") + $"folder data \"{other.Replace('\\', '/')}\"\nfolder here \".\"\n";
+            + Table.Replace("from \"clients.txt\"", "from here \"clients.txt\"") + $"folder data \"{other.Replace('\\', '/')}\"\nfolder here \".\"\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal(["10", "20"], Column(wb, "a", "v"));

@@ -14,8 +14,8 @@ public class LogReadingTests
         return dir;
     }
 
-    const string Robot = "table robot from Robot.log\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n\n";
-    const string Uia = "table uia from x_UIAutomation.log\n  pattern \"^\\[(?<time>[^\\]]+)\\]\\[(?<level>\\w+)\\] - (?<message>.*)$\"\n\n";
+    const string Robot = "table robot from \"Robot.log\"\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n\n";
+    const string Uia = "table uia from \"x_UIAutomation.log\"\n  pattern \"^\\[(?<time>[^\\]]+)\\]\\[(?<level>\\w+)\\] - (?<message>.*)$\"\n\n";
 
     [Fact]
     public void A_column_of_a_source_that_fails_on_every_row_is_said_once_with_the_source()
@@ -76,7 +76,7 @@ public class LogReadingTests
         var t = wb.FindTable("all")!;
         Assert.Equal(["INFO", "WARN", "INFORMATION", "INFO", "ERROR"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("level")!))));
         // Without a line under it: the formula reads the column of each source (the table's would be itself).
-        var two = new Workbook(Robot + Robot.Replace("table robot from Robot.log", "table robot2 from Robot.log") + "table all from robot as a, robot2 as b\n  col level = lower(level)\n", Logs());
+        var two = new Workbook(Robot + Robot.Replace("table robot from \"Robot.log\"", "table robot2 from \"Robot.log\"") + "table all from robot as a, robot2 as b\n  col level = lower(level)\n", Logs());
         Assert.DoesNotContain(two.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("info", two.Format(two.GetCell(two.FindTable("all")!, 3, two.FindTable("all")!.Find("level")!)));
         // file() and line() of such a table are those of the row it came from.
@@ -146,8 +146,8 @@ public class LogReadingTests
         return dir;
     }
 
-    const string RobotRest = "table r from Robot.log\n  rest body\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n";
-    const string Studio = "table s from Studio.log\n  pattern \"^(?<time>\\S+ \\S+) (?<level>\\w+) (?<message>.*)$\"\n";
+    const string RobotRest = "table r from \"Robot.log\"\n  rest body\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n";
+    const string Studio = "table s from \"Studio.log\"\n  pattern \"^(?<time>\\S+ \\S+) (?<level>\\w+) (?<message>.*)$\"\n";
 
     [Fact]
     public void A_log_whose_message_is_under_its_time_is_started_without_lines_and_with_rest()
@@ -177,14 +177,14 @@ public class LogReadingTests
         var lined = new Workbook(RobotRest + "  col 行 = line()\n", dir);
         Assert.Equal("8", lined.Format(lined.GetCell(lined.FindTable("r")!, 2, lined.FindTable("r")!.Find("行")!)));
         // Without a pattern, or of a group's name: said.
-        Assert.Contains(new Workbook("table r from Robot.log\n  rest message\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n", dir).Diagnostics, d => d.Code == "SR229" && d.Message.Contains("a group of the pattern already"));
+        Assert.Contains(new Workbook("table r from \"Robot.log\"\n  rest message\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n", dir).Diagnostics, d => d.Code == "SR229" && d.Message.Contains("a group of the pattern already"));
     }
 
     [Fact]
     public void A_line_of_tags_alone_is_shown_with_the_line_under_it_and_a_whole_cell_without_its_empty_lines()
     {
         var dir = RobotBelow();
-        var wb = new Workbook("table r from Robot.log\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n", dir);
+        var wb = new Workbook("table r from \"Robot.log\"\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n", dir);
         var report = TextReport.Render(wb, 5);
         Assert.Contains("[UiPath.Service.UserHost] [Orchestrator.SignalR.HubConnection] [25.10.19.0] ⏎ System.TimeoutException: Connect timed out (+1 lines)", report);
         var one = wb.Query("r where level = \"ERROR\"");
@@ -200,7 +200,7 @@ public class LogReadingTests
         var wb = new Workbook(RobotRest + Studio + "table u from r, s\n  col time\n  col level\n", dir);
         Assert.Equal(5, wb.FindTable("u")!.RowCount);
         Assert.Contains("table u: 5 rows from r, s", TextReport.Render(wb, 1));
-        var bad = new Workbook("table u from Robot.log as r, Studio.log as s\n  col time\n", dir);
+        var bad = new Workbook("table u from \"Robot.log\" as r, \"Studio.log\" as s\n  col time\n", dir);
         Assert.Equal(2, bad.Diagnostics.Count(d => d.Code == "SR223"));
         Assert.All(bad.Diagnostics.Where(d => d.Code == "SR223"), d => Assert.Contains("a log written as text, not rows of JSON", d.Message));
         Assert.DoesNotContain(bad.Diagnostics, d => d.Code == "SR205");
@@ -275,13 +275,13 @@ public class LogReadingTests
             Directory.CreateDirectory(Path.Combine(dir, folder, "internal"));
             File.WriteAllText(Path.Combine(dir, folder, "internal", "Robot.log"), $"2026-12-03 11:00:00 Info {folder}1\n2026-12-03 11:00:01 Info {folder}2\n");
         }
-        const string t = "table t from **/Robot.log\n  pattern \"^(?<time>\\S+ \\S+) (?<level>\\w+) (?<message>.*)$\"\n";
-        var wb = new Workbook("mark at b/internal/Robot.log:2\n" + t, dir);
+        const string t = "table t from \"**/Robot.log\"\n  pattern \"^(?<time>\\S+ \\S+) (?<level>\\w+) (?<message>.*)$\"\n";
+        var wb = new Workbook("mark at \"b/internal/Robot.log:2\"\n" + t, dir);
         var marked = Assert.Single(wb.Query("t marked").Split('\n'), l => l.StartsWith('★'));
         Assert.Contains("b2", marked);
         Assert.Contains("b/internal/Robot.log:2", marked);
         Assert.Equal("a/internal/Robot.log", wb.FileName(Path.Combine(dir, "a", "internal", "Robot.log")));
-        var two = new Workbook("mark at Robot.log:2\n" + t, dir);
+        var two = new Workbook("mark at \"Robot.log:2\"\n" + t, dir);
         Assert.Contains(two.Diagnostics, d => d.Code == "SR235" && d.Message.Contains("names 2 files"));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR235");
     }
@@ -294,12 +294,12 @@ public class LogReadingTests
         Directory.CreateDirectory(book);
         foreach (var at in new[] { dir, book }) File.WriteAllText(Path.Combine(at, "Robot.log"), $"2026-12-03 11:00:00 Info {(at == dir ? "out" : "in")}1\n2026-12-03 11:00:01 Info x\n");
         const string pattern = "  pattern \"^(?<time>\\S+ \\S+) (?<level>\\w+) (?<message>.*)$\"\n";
-        const string tables = "table a from Robot.log\n" + pattern + "table b from ../Robot.log\n" + pattern;
+        const string tables = "table a from \"Robot.log\"\n" + pattern + "table b from \"../Robot.log\"\n" + pattern;
         var outside = Path.Combine(dir, "Robot.log");
         var name = new Workbook(tables, book).FileName(outside);
         Assert.DoesNotContain("..", name);
         // (The name it gives is one a `mark at` line names the file by.)
-        var marked = Assert.Single(new Workbook($"mark at {name}:1\n" + tables, book).Query("b marked").Split('\n'), l => l.StartsWith('★'));
+        var marked = Assert.Single(new Workbook($"mark at \"{name}:1\"\n" + tables, book).Query("b marked").Split('\n'), l => l.StartsWith('★'));
         Assert.Contains("out1", marked);
     }
 
@@ -322,7 +322,7 @@ public class LogReadingTests
     public void A_row_with_its_stack_under_it_is_taken_apart_by_firstLine_body_and_exception()
     {
         var dir = RobotBelow();
-        var wb = new Workbook("table r from Robot.log\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n  col 頭 = firstLine(message)\n  col 下 = body(message)\n  col 例外 = exception(message)\n", dir);
+        var wb = new Workbook("table r from \"Robot.log\"\n  pattern \"^(?<time>\\S+) => \\[(?<level>\\w+)\\] (?<message>.*)$\"\n  col 頭 = firstLine(message)\n  col 下 = body(message)\n  col 例外 = exception(message)\n", dir);
         var r = wb.FindTable("r")!;
         string Cell(int row, string col) => wb.Format(wb.GetCell(r, row, r.Find(col)!));
         Assert.Equal("[UiPath.Service.UserHost] [Orchestrator.SignalR.HubConnection] [25.10.19.0]", Cell(1, "頭"));
@@ -365,15 +365,15 @@ public class LogReadingTests
             PatternRows.FromFormat("{time:datetime} => [{level}] {message}"));
         Assert.Equal(@"^(?<n>[+-]?\d+),(?<s>\S+)\s+(?<t>.*?)\s+end\s*$", PatternRows.FromFormat("{n:int},{s} {t:text} end"));
         var dir = RobotBelow();
-        var wb = new Workbook("table r from Robot.log\n  rest body\n  format \"{time:datetime} => [{level}] {message}\"\n", dir);
+        var wb = new Workbook("table r from \"Robot.log\"\n  rest body\n  format \"{time:datetime} => [{level}] {message}\"\n", dir);
         Assert.Empty(wb.Diagnostics);
         var r = wb.FindTable("r")!;
         Assert.Equal(3, r.RowCount);
         Assert.Equal("ERROR", wb.Format(wb.GetCell(r, 1, r.Find("level")!)));
         Assert.Contains("read as: time datetime", TextReport.Render(wb, 1));
         // What cannot be read is said; one of `format` and `pattern`.
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{time:when} {message}\"\n", dir).Diagnostics, d => d.Message.Contains("'when' is no type of a format"));
-        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{time} {message}\"\n  pattern \"(?<a>.*)\"\n", dir).Diagnostics, d => d.Message.Contains("one `format` or `pattern`"));
+        Assert.Contains(new Workbook("table r from \"Robot.log\"\n  format \"{time:when} {message}\"\n", dir).Diagnostics, d => d.Message.Contains("'when' is no type of a format"));
+        Assert.Contains(new Workbook("table r from \"Robot.log\"\n  format \"{time} {message}\"\n  pattern \"(?<a>.*)\"\n", dir).Diagnostics, d => d.Message.Contains("one `format` or `pattern`"));
         // The name in braces is where the column is named: renamed there.
         Assert.Equal([(11, 15), (28, 32)], PatternRows.NameSpans("  format \"{time:datetime} [{time}]\"", "time"));
         // (Its lines write two or three tags: the first, who wrote the line, is a column. DESIGN.md §11.105.)
@@ -404,7 +404,7 @@ public class LogReadingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "big.log"), string.Concat(Enumerable.Range(0, 1200).Select(i => $"2026-12-03 11:00:00 Info line {i}\n")));
-        var wb = new Workbook("table t from big.log\n  format \"{time:datetime} {level} {message}\"\n  col 行 = line()\n  show time, 行\n", dir);
+        var wb = new Workbook("table t from \"big.log\"\n  format \"{time:datetime} {level} {message}\"\n  col 行 = line()\n  show time, 行\n", dir);
         var report = TextReport.Render(wb, 3);
         Assert.Contains("not shown: level, message", report);
         Assert.DoesNotContain("line 0", report);
@@ -433,7 +433,7 @@ public class LogReadingTests
         // The time takes its offset only when written straight after it, and never gives it back: a line whose message
         // has brackets in it is read as the others are (the third line was read a column off, without a word).
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n", dir);
         var h = wb.FindTable("h")!;
         Assert.Equal(["Information", "Information", "Error"], Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(h, r, h.Find("level")!))));
         Assert.Equal("2026-12-02 15:08:49.915", wb.Format(wb.GetCell(h, 2, h.Find("time")!)));
@@ -446,7 +446,7 @@ public class LogReadingTests
         var inspected = Inspector.Describe(Path.Combine(dir, "Helm.log"));
         Assert.Contains("  format \"{time:datetime} [{level:level}] [{writer}] [{tag2}]? {message}\"", inspected);
         Assert.Contains("the lines write 1 to 2 [tags] after the level", inspected);
-        var zoned = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n", dir);
+        var zoned = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n", dir);
         var hz = zoned.FindTable("h")!;
         Assert.Empty(zoned.Diagnostics);
         Assert.Equal(Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(h, r, h.Find("time")!))), Enumerable.Range(0, 3).Select(r => zoned.Format(zoned.GetCell(hz, r, hz.Find("time")!))));
@@ -460,18 +460,18 @@ public class LogReadingTests
     {
         var dir = Helm();
         // (Read a column off on purpose: the level is the tag after it.)
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{x}] [{level}] {message}\"\ntable u from h\n  col 段 = level(level)\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{x}] [{level}] {message}\"\ntable u from h\n  col 段 = level(level)\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR236");
         Assert.Equal(Severity.Warning, said.Severity);
         Assert.Contains("made no level of 3 rows ('UiPath.Studio.Helm' 3; the first at Helm.log:1)", said.Message);
-        Assert.DoesNotContain(new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] {message}\"\ntable u from h\n  col 段 = level(level)\n", dir).Diagnostics, d => d.Code == "SR236");
+        Assert.DoesNotContain(new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] {message}\"\ntable u from h\n  col 段 = level(level)\n", dir).Diagnostics, d => d.Code == "SR236");
     }
 
     [Fact]
     public void And_and_or_without_parentheses_are_said_with_how_they_are_read()
     {
         var dir = Helm();
-        const string table = "table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
+        const string table = "table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
         var wb = new Workbook(table + "table e from h\n  where level = \"Error\" or level = \"Warn\" and writer = \"x\"\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR237");
         Assert.Contains("read as level = \"Error\" or (level = \"Warn\" and writer = \"x\")", said.Message);
@@ -485,7 +485,7 @@ public class LogReadingTests
     public void A_column_a_pivot_calculates_in_its_source_is_not_shown_there()
     {
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\npivot p from h\n  rows 型 = shape(message)\n  col n = count()\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\npivot p from h\n  rows 型 = shape(message)\n  col n = count()\n", dir);
         Assert.Empty(wb.Diagnostics);
         Assert.DoesNotContain(wb.FindTable("h")!.Shown, c => c.Name == "型");
         Assert.DoesNotContain("型", TextReport.Render(wb, 3).Split("pivot p")[0]);
@@ -496,7 +496,7 @@ public class LogReadingTests
     public void Marked_rows_are_shown_with_those_of_so_long_about_them()
     {
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n  mark where level = \"Error\"\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n  mark where level = \"Error\"\n", dir);
         var near = wb.Query("h marked within 30s");
         Assert.Contains("1 of 3 rows are marked; shown with the rows within 30s of each, by time (3 rows", near);
         var close = wb.Query("h marked within 5s");
@@ -522,7 +522,7 @@ public class LogReadingTests
     public void A_table_named_alone_is_counted_by_its_rows()
     {
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\ntable e from h\n  where level = \"Error\"\n\nvalue all = count(h)\nvalue errors = count(h where level = \"Error\")\nvalue kept = count(e)\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\ntable e from h\n  where level = \"Error\"\n\nvalue all = count(h)\nvalue errors = count(h where level = \"Error\")\nvalue kept = count(e)\n", dir);
         // (The condition of `e` written out again is told, with the name there is for those rows: SR283.)
         Assert.Contains("'e' (line 3) is those rows", Assert.Single(wb.Diagnostics).Message);
         Assert.Equal(["3", "1", "1"], new[] { "all", "errors", "kept" }.Select(v => wb.Embed("{{ " + v + " }}")));
@@ -537,7 +537,7 @@ public class LogReadingTests
     public void A_question_by_groups_is_given_as_the_pivot_that_keeps_it()
     {
         var dir = Helm();
-        const string table = "table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
+        const string table = "table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
         var wb = new Workbook(table, dir);
         var answer = wb.Query("h show count() where writer has \"Helm\" by level").Replace("\r\n", "\n");
         Assert.Contains("In the book, as a pivot:\n  pivot h_by_level from h\n    where writer has \"Helm\"\n    rows level\n    col count = count()\n    sort count desc", answer);
@@ -555,16 +555,16 @@ public class LogReadingTests
         var dir = Helm();
         var when = new DateTime(2026, 12, 11, 10, 44, 0);
         File.SetLastWriteTime(Path.Combine(dir, "Helm.log"), when);
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n", dir);
         Assert.Equal(when, Assert.IsType<DateTimeValue>(wb.Evaluate("asof()")).T);
         File.WriteAllBytes(Path.Combine(dir, "x.db"), [.. "SQLite format 3\0"u8.ToArray(), .. new byte[100]]);
-        var said = Assert.Single(new Workbook("table x from x.db\n", dir).Diagnostics, d => d.Code == "SR223");
+        var said = Assert.Single(new Workbook("table x from \"x.db\"\n", dir).Diagnostics, d => d.Code == "SR223");
         Assert.Contains("x.db cannot be read as a database of SQLite", said.Message);
     }
 
     // ---- the sixth time (DESIGN.md §11.106) ----
 
-    const string HelmAndStudio = "table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n"
+    const string HelmAndStudio = "table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n"
         + "table s from \"*_UiPath.Studio.log\"\n  day fileDate()\n  format \"{time:time} => [{level}] [{writer}] [{thread}] {message}\"\n"
         + "table u from h, s\n  col time\n  col level = level(level)\n  col message\n  sort time\n";
 
@@ -821,7 +821,7 @@ public class LogReadingTests
     [Fact]
     public void A_tag_some_lines_write_is_read_where_they_write_it_and_empty_where_they_do_not()
     {
-        var wb = new Workbook("table r from Robot.log\n  format \"{time:datetime} => [{level}] [{writer}] [{カテゴリ}] [{版}] [{操作}]? [{x}]? [{trace}]? {message}\"\n", Tagged(2));
+        var wb = new Workbook("table r from \"Robot.log\"\n  format \"{time:datetime} => [{level}] [{writer}] [{カテゴリ}] [{版}] [{操作}]? [{x}]? [{trace}]? {message}\"\n", Tagged(2));
         // (`[{x}]?` no line of these writes: said, the one finding. Round 9.)
         Assert.Equal("x", Assert.Single(wb.Diagnostics).Column);
         var r = wb.FindTable("r")!;
@@ -859,7 +859,7 @@ public class LogReadingTests
     public void Around_takes_so_long_before_and_so_long_after()
     {
         var dir = Helm();
-        var wb = new Workbook("table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n  mark where level = \"Error\"\n", dir);
+        var wb = new Workbook("table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n  mark where level = \"Error\"\n", dir);
         // (The times: 15:08:30.860, 15:08:30.867, 15:08:49.915.)
         Assert.Contains("h: 1 rows before 1s after 30s of 1 moments", wb.Query("h around 2026-12-02 15:08:49 before 1s after 30s"));
         Assert.Contains("h: 2 rows before 20s of 1 moments", wb.Query("h around 2026-12-02 15:08:49 before 20s"));
@@ -932,7 +932,7 @@ public class LogReadingTests
 
     // ---- the ninth time (DESIGN.md §11.109) ----
 
-    const string HelmBook = "table h from Helm.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n  mark where level = \"Error\"\n";
+    const string HelmBook = "table h from \"Helm.log\"\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n  mark where level = \"Error\"\n";
 
     [Fact]
     public void Where_narrows_the_table_around_and_marked_look_in()
@@ -986,12 +986,12 @@ public class LogReadingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 Info one\n2026-12-01 11:00:00 Info two\n2026-12-04 10:00:00 Info three\n");
-        var wb = new Workbook("table t from a.log\n  format \"{time:datetime} {level} {message}\"\npivot 日毎 from t\n  rows 日 = time.date every day\n  col n = count()\n", dir);
+        var wb = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} {level} {message}\"\npivot 日毎 from t\n  rows 日 = time.date every day\n  col n = count()\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var p = wb.FindTable("日毎")!;
         Assert.Equal(4, p.RowCount);
         Assert.Equal(["2", "0", "0", "1"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(p, r, p.Find("n")!)).Trim()));
-        var wrong = new Workbook("table t from a.log\n  format \"{time:datetime} {level} {message}\"\npivot level毎 from t\n  rows level every day\n  col n = count()\n", dir);
+        var wrong = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} {level} {message}\"\npivot level毎 from t\n  rows level every day\n  col n = count()\n", dir);
         Assert.Contains(wrong.Diagnostics, d => d.Code == "SR241");
     }
 
@@ -1000,7 +1000,7 @@ public class LogReadingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [Info] one\n2026-12-01 11:00:00 [Info] two\n");
-        var wb = new Workbook("table t from a.log\n  format \"{time:datetime} [{level}] [{操作}]? {message}\"\n", dir);
+        var wb = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} [{level}] [{操作}]? {message}\"\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR239");
         Assert.Equal("操作", said.Column);
     }
@@ -1026,11 +1026,11 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-08T10:00:00+09:00 => [INFO] latest\n");
         File.WriteAllText(Path.Combine(dir, "Robot0.log"), "2026-12-01T10:00:00+09:00 => [INFO] middle\n");
         File.WriteAllText(Path.Combine(dir, "Robot1.log"), "2026-11-25T10:00:00+09:00 => [INFO] oldest\n");
-        var wb = new Workbook("table r from Robot*.log\n  format \"{time:datetime} => [{level}] {message}\"\n", dir);
+        var wb = new Workbook("table r from \"Robot*.log\"\n  format \"{time:datetime} => [{level}] {message}\"\n", dir);
         Assert.Equal("\"Robot1.log:1\"", wb.Query("first(r).at").Split("=> ")[^1].Trim());
         Assert.Equal("latest", wb.Format(wb.Evaluate("last(r).message")));
         // (Files named one by one: in the order written.)
-        var named = new Workbook("table r from Robot.log, Robot1.log\n  format \"{time:datetime} => [{level}] {message}\"\n", dir);
+        var named = new Workbook("table r from \"Robot.log\", \"Robot1.log\"\n  format \"{time:datetime} => [{level}] {message}\"\n", dir);
         Assert.Equal("latest", named.Format(named.Evaluate("first(r).message")));
     }
 
@@ -1047,7 +1047,7 @@ public class LogReadingTests
         Assert.Contains("[{version}] [{tag4}]? [{tag5}]? [{tag6}]? {message}", said);
         Assert.DoesNotContain("rest body", said);
         Assert.Contains("it is message, for the format reads every [tag]", said);
-        var wb = new Workbook("table r from Robot.log\n  format \"{time:datetime} => [{level}] [{writer}] [{tag2}] [{版}] [{tag4}]? [{tag5}]? [{tag6}]? {message}\"\n", dir);
+        var wb = new Workbook("table r from \"Robot.log\"\n  format \"{time:datetime} => [{level}] [{writer}] [{tag2}] [{版}] [{tag4}]? [{tag5}]? [{tag6}]? {message}\"\n", dir);
         Assert.Equal("2,500", wb.Format(wb.Evaluate("count(r where message = \"System.TimeoutException: Connect timed out.\")")));
     }
 
@@ -1117,13 +1117,13 @@ public class LogReadingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 A one\n2026-12-01 10:01:00 B one\n2026-12-01 10:02:00 A two\n2026-12-01 11:00:00 A three\n2026-12-01 11:03:00 B two\n");
-        var wb = new Workbook("table t from a.log\n  format \"{time:datetime} {writer} {message}\"\n  col 塊 = runs(time gap 10min)\n  col 各 = runs(time gap 30min by writer)\npivot active from t\n  where writer = \"A\"\n  rows stretch = runs(time gap 5min where writer = \"A\")\n  col began = min(time)\n  col ended = max(time)\n", dir);
+        var wb = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} {writer} {message}\"\n  col 塊 = runs(time gap 10min)\n  col 各 = runs(time gap 30min by writer)\npivot active from t\n  where writer = \"A\"\n  rows stretch = runs(time gap 5min where writer = \"A\")\n  col began = min(time)\n  col ended = max(time)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("t")!;
         Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("塊")!)).Trim()));
         Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("各")!)).Trim()));
         Assert.Equal(2, wb.FindTable("active")!.RowCount);
-        Assert.Contains("write runs(time gap 5min)", new Workbook("table t from a.log\n  format \"{time:datetime} {writer} {message}\"\n  col 塊 = runs(time)\n", dir).Diagnostics.First(d => d.Code == "SR111").Message);
+        Assert.Contains("write runs(time gap 5min)", new Workbook("table t from \"a.log\"\n  format \"{time:datetime} {writer} {message}\"\n  col 塊 = runs(time)\n", dir).Diagnostics.First(d => d.Code == "SR111").Message);
     }
 
     [Fact]
@@ -1133,7 +1133,7 @@ public class LogReadingTests
         Directory.CreateDirectory(Path.Combine(dir, "internal"));
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 Info outer\n");
         File.WriteAllText(Path.Combine(dir, "internal", "a.log"), "2026-12-01 09:00:00 Info stop\n2026-12-01 09:05:00 Info start\n");
-        var wb = new Workbook("table t from a.log, internal/a.log\n  format \"{time:datetime} {level} {message}\"\nmark 停止 = t[\"internal/a.log:1\"]\nmark 起動 = t[\"internal/a.log:2\"]\nvalue 間 = 起動.time - 停止.time\nmark 二つ = t[\"a.log:1\"]\n", dir);
+        var wb = new Workbook("table t from \"a.log\", \"internal/a.log\"\n  format \"{time:datetime} {level} {message}\"\nmark 停止 = t[\"internal/a.log:1\"]\nmark 起動 = t[\"internal/a.log:2\"]\nvalue 間 = 起動.time - 停止.time\nmark 二つ = t[\"a.log:1\"]\n", dir);
         Assert.Equal("stop", wb.Format(wb.Evaluate("停止.message")).Trim());
         Assert.Equal("0:05:00", wb.Format(wb.Evaluate("間")).Trim());
         Assert.Contains("names 2 files", Assert.IsType<ErrorValue>(wb.Evaluate("二つ")).Message);
@@ -1152,7 +1152,7 @@ public class LogReadingTests
     [Fact]
     public void Show_goes_with_around_and_marked_and_the_rows_of_each_mark_come_under_it()
     {
-        var wb = new Workbook(TwoWritersBook + "mark at \"My Logs/a.log:3\", a.log:8\n", TwoWriters());
+        var wb = new Workbook(TwoWritersBook + "mark at \"My Logs/a.log:3\", \"a.log:8\"\n", TwoWriters());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var around = wb.Query("t show time, message where writer = \"Js\" around 2026-12-01 10:02:00, 2026-12-01 11:20:00 within 1min");
         Assert.Contains("― 2026-12-01 11:20:00: 1 rows", around);
@@ -1255,7 +1255,7 @@ public class LogReadingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "at,thr,n\n2026-12-01 10:00:00,a,100\n2026-12-01 10:00:10,b,110\n2026-12-01 10:00:40,a,99\n");
         string Column(Workbook wb, string name) => string.Join("|", Enumerable.Range(0, 3).Select(r => wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find(name)!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find(name)!)).Trim()));
-        var wb = new Workbook("table t from a.csv\n  col 次まで = next(at) - at\n  col 前から = at - prev(at by thr)\n  col 両側 = next(at) - prev(at)\n  col 秒 = (next(at) - at).seconds\n  col 分 = (next(at) - at) / 1min\n  col 伸び = round(n / prev(n) - 1, 2) : %\n  col 逆 = -(next(n) - n)\n  col 零 = (next(at) - at) ?? 0s\n"
+        var wb = new Workbook("table t from \"a.csv\"\n  col 次まで = next(at) - at\n  col 前から = at - prev(at by thr)\n  col 両側 = next(at) - prev(at)\n  col 秒 = (next(at) - at).seconds\n  col 分 = (next(at) - at) / 1min\n  col 伸び = round(n / prev(n) - 1, 2) : %\n  col 逆 = -(next(n) - n)\n  col 零 = (next(at) - at) ?? 0s\n"
             + "value 中央 = median(t.次まで)\nvalue 直接 = median(next(t.at) - t.at)\nvalue 最短 = min(t.次まで)\nvalue 平均 = avg(t.次まで where t.次まで is not empty)\n", dir);
         Assert.Equal("0:00:10|0:00:30|", Column(wb, "次まで"));
         Assert.Equal("||0:00:40", Column(wb, "前から"));
@@ -1269,7 +1269,7 @@ public class LogReadingTests
         // What is not of the two rows is said as it was: a sum that begins nowhere, a cell that is empty, a row that is there
         // with an empty cell, a comparison, and what reads the empty cell.
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,n\n2026-12-01 10:00:00,1\n,2\n2026-12-01 10:00:40,3\n");
-        var strict = new Workbook("table t from b.csv\n  col 次まで = next(at) - at\n  col 残 = prev(残) + n\n  col 長い = next(n) - n > 1\n  col 差 = next(n) - n\n  col 倍 = 差 * 2\n", dir);
+        var strict = new Workbook("table t from \"b.csv\"\n  col 次まで = next(at) - at\n  col 残 = prev(残) + n\n  col 長い = next(n) - n > 1\n  col 差 = next(n) - n\n  col 倍 = 差 * 2\n", dir);
         Assert.Equal("SR301|SR301|", Column(strict, "次まで"));
         Assert.StartsWith("SR301", Column(strict, "残"));
         Assert.Equal("false|false|SR301", Column(strict, "長い"));
@@ -1280,7 +1280,7 @@ public class LogReadingTests
     [Fact]
     public void A_place_that_marks_no_row_is_said()
     {
-        var wb = new Workbook(TwoWritersBook + "mark at a.log:3, a.log:99, b.log:1\n", TwoWriters());
+        var wb = new Workbook(TwoWritersBook + "mark at \"a.log:3\", \"a.log:99\", \"b.log:1\"\n", TwoWriters());
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Equal(2, said.Count);
         Assert.Contains(said, m => m.Contains("no row begins at line 99 of a.log"));
@@ -1292,7 +1292,7 @@ public class LogReadingTests
     {
         var dir = TwoWriters();
         Environment.SetEnvironmentVariable("SORO_TEST_LOGS_" + Path.GetFileName(dir), dir);
-        var wb = new Workbook($"folder \"%SORO_TEST_LOGS_{Path.GetFileName(dir)}%/My Logs\"\ntable t from a.log\n  format \"{{time:datetime}} {{level}} {{writer}} {{message}}\"\npivot 組 from t\n  rows writer, level\n  col n = count()\n  sort writer\n", Path.Combine(dir, "elsewhere"));
+        var wb = new Workbook($"folder \"%SORO_TEST_LOGS_{Path.GetFileName(dir)}%/My Logs\"\ntable t from \"a.log\"\n  format \"{{time:datetime}} {{level}} {{writer}} {{message}}\"\npivot 組 from t\n  rows writer, level\n  col n = count()\n  sort writer\n", Path.Combine(dir, "elsewhere"));
         Assert.Equal(9, wb.FindTable("t")!.RowCount);
         var report = TextReport.Render(wb, 5);
         Assert.DoesNotContain("combinations", report);
@@ -1342,7 +1342,7 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "time,writer,版,量\n" + string.Concat(Enumerable.Range(0, Rows).Select(i =>
             $"{new DateTime(2026, 12, 1).AddSeconds(i + (i < Rows / 2 ? 0 : 3600)):yyyy-MM-dd HH:mm:ss},{(i % 8 == 0 ? "Svc" : "Js")},{(i == 8 ? "" : i % 4 < 2 ? "1" : "2")},1\n")));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table t from a.csv\n  col 版 : text\n  col 割 = if(版 is empty, 1 / 0, 1)\n  col 同じ = sum(t.量 same writer, 版)\n  col 同じ割 = sum(t.量 same writer, 割)\n", dir);
+        var wb = new Workbook("table t from \"a.csv\"\n  col 版 : text\n  col 割 = if(版 is empty, 1 / 0, 1)\n  col 同じ = sum(t.量 same writer, 版)\n  col 同じ割 = sum(t.量 same writer, 割)\n", dir);
         var asked = wb.Query("t show n = count(), 終わり = max(time) by writer, 版, stretch = runs(time gap 10min) sort writer").Replace("\r\n", "\n");
         Assert.Matches(@"Js\s+1\s+1\s+3,000\s", asked);
         Assert.Matches(@"Js\s+1\s+2\s+3,000\s", asked);
@@ -1368,7 +1368,7 @@ public class LogReadingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "組,区,量\n" + string.Concat(Enumerable.Range(0, 200).Select(i => $"{(i % 2 == 0 ? "甲" : "乙")},x,{i / 2 + 1}\n")));
         File.WriteAllText(Path.Combine(dir, "b.csv"), "番,組,区,上限\n1,甲,x,10\n2,甲,x,20\n3,乙,x,10\n4,丙,x,10\n");
-        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 same 組, 区)\n  col 大 = count(t.量 where 量 > 90 same 組)\n  col 下 = sum(t.量 where 量 <= this.上限 same 組, 区)\n  col 率 = percentile(t.量 same 組, 50%)\n", dir);
+        var wb = new Workbook("table t from \"a.csv\"\ntable u from \"b.csv\"\n  key 番\n  col 全 = sum(t.量 same 組, 区)\n  col 大 = count(t.量 where 量 > 90 same 組)\n  col 下 = sum(t.量 where 量 <= this.上限 same 組, 区)\n  col 率 = percentile(t.量 same 組, 50%)\n", dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code is not ("SR303" or "SR304")));
         var u = wb.FindTable("u")!;
         string[] Cells(string column) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(u, r, u.Find(column)!)).Trim())];
@@ -1404,11 +1404,11 @@ public class LogReadingTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [INFO] up\n2026-12-01 10:01:00 [WARN] slow\n2026-12-01 10:02:00 [ERROR] down\n");
-        var raw = new Workbook("table t from a.log\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        var raw = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.Contains("\"INFO\" and \"Info\" are one level written two ways", raw.Query("count(t where level != \"Info\")"));
         Assert.Contains("{level:level}", raw.Query("count(t where level != \"Info\")"));
         Assert.Equal("2", raw.Query("count(t where level != \"INFO\")").Split("=> ")[^1].Trim());
-        var read = new Workbook("table t from a.log\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
+        var read = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
         Assert.Equal("2", read.Query("count(t where level in (\"Warn\", \"Error\"))").Split("=> ")[^1].Trim());
         Assert.Equal("Warn", read.Format(read.GetCell(read.FindTable("t")!, 1, read.FindTable("t")!.Find("level")!)));
         Assert.Contains("[{level:level}]", Inspector.Describe(Path.Combine(dir, "a.log")));
@@ -1441,10 +1441,10 @@ public class LogReadingTests
         // The line that bookmarks it, for a press on its ★ to go to; a `mark at` of the same row comes after the name's.
         Assert.Equal(["mark 落ちた = first(t where level = \"Fatal\")"], wb.MarksNaming(t, 7).Select(m => m.At.Text.Trim()));
         Assert.Empty(wb.MarksNaming(t, 6));
-        var both = new Workbook(TwoWritersBook + "mark at a.log:8, a.log:2\nmark 落ちた = first(t where level = \"Fatal\")\n", TwoWriters());
+        var both = new Workbook(TwoWritersBook + "mark at \"a.log:8\", \"a.log:2\"\nmark 落ちた = first(t where level = \"Fatal\")\n", TwoWriters());
         var looked = both.FindTable("t")!;
-        Assert.Equal(["mark 落ちた = first(t where level = \"Fatal\")", "mark at a.log:8, a.log:2"], both.MarksNaming(looked, 7).Select(m => m.At.Text.Trim()));
-        Assert.Equal(["mark at a.log:8, a.log:2"], Enumerable.Range(0, looked.RowCount).Where(r => r != 7).SelectMany(r => both.MarksNaming(looked, r)).Select(m => m.At.Text.Trim()));
+        Assert.Equal(["mark 落ちた = first(t where level = \"Fatal\")", "mark at \"a.log:8\", \"a.log:2\""], both.MarksNaming(looked, 7).Select(m => m.At.Text.Trim()));
+        Assert.Equal(["mark at \"a.log:8\", \"a.log:2\""], Enumerable.Range(0, looked.RowCount).Where(r => r != 7).SelectMany(r => both.MarksNaming(looked, r)).Select(m => m.At.Text.Trim()));
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Contains(said, m => m.Contains("'無い' finds no row"));
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR281" && d.Message.Contains("mark '数' is a plain number, not a row: a mark names a row"));
@@ -1457,7 +1457,7 @@ public class LogReadingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "x,ver\n1,v1\n2,v2\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "x\n3\n");
-        var wb = new Workbook("table u from a.csv as a, b.csv as b\n  col x\n", dir);
+        var wb = new Workbook("table u from \"a.csv\" as a, \"b.csv\" as b\n  col x\n", dir);
         Assert.Contains("'ver' is a column of a: `a.ver` here", wb.Query("u show count() by ver"));
         Assert.Contains("'ver' is a column of a: `a.ver` here", wb.Query("count(u where ver = \"v1\")"));
         Assert.Contains("v2", wb.Query("u show x, a.ver"));
@@ -1469,7 +1469,7 @@ public class LogReadingTests
         // (A tag only the later lines write was said "empty", and taken for one the format never reads. §11.115.)
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), string.Concat(Enumerable.Range(0, 30).Select(i => $"2026-12-01 10:{i:00}:00 [INFO] [Svc] beat\n")) + "2026-12-01 11:00:00 [INFO] [Svc] [Http] call\n");
-        var wb = new Workbook("table t from a.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{tag}]? {message}\"\n", dir);
+        var wb = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{tag}]? {message}\"\n", dir);
         var report = TextReport.Render(wb, 5);
         Assert.Contains("tag text (from row 31)", report);
         Assert.DoesNotContain("tag empty", report);

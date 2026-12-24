@@ -18,9 +18,18 @@ refused with the one to write in its place: the row that asks an aggregate is `t
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
 takes the zone written after it, a text with a quote in it stands between backquotes, a code in hex is compared without quotes, a column of one source of several
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
-and a condition by a name is a `subset`. Some answers change without a word: see
+a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A file is always in quotes, and a name alone is a table of the book** (DESIGN §11.441):
+  `table items from "items.csv"`, `from "runs/*.csv"`, `from "a.log", "b.log"`, `from "web.log" as web, "db.csv" as db`,
+  and a row of a file bookmarked at the margin, `mark at "Agent.log:120"` (as a formula writes a place,
+  `all["Agent.log:120"]`). Without quotes a file was told from a table by its ending, and its path ran on through
+  blanks to the end of the line; a folder's files, `use`, `except` and a place in a formula were in quotes already.
+  **A book that names a file without quotes is refused**, and told how a source is written. What Soro writes itself
+  (the draft of `soro_inspectFile`, `soro new`, a new book and a bookmark made in VS Code) writes it so; after `from`
+  VS Code offers a file with its quotes, and inside a quote the files of the path typed so far. A place in quotes under
+  a table, where a text is a key, is told to be the margin's (SR254).
 - `[mcp]` **What the MCP server may write turns on whose a file is, and the user is asked for what is theirs** (DESIGN
   §11.421, [docs/SECURITY-REVIEW.md](https://github.com/yotsuda/soro/blob/main/docs/SECURITY-REVIEW.md)): a new file is
   made anywhere, a file Soro wrote is written over anywhere, a file in the book's folder as before; any other file that

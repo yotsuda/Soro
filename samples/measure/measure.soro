@@ -3,7 +3,7 @@ book "振り子と検量線"
 // 学生実験の二つ: 振り子の周期から重力加速度、検量線から試料の濃度。
 // どちらも直線をデータに当てはめる（fit）。傾きの単位は y の単位 ÷ x の単位。
 
-table 振り子 from 振り子.csv
+table 振り子 from "振り子.csv"
   key 長さ
   col 長さ from "長さ(cm)" : cm
   col 一回目 from "1回目(s)" : s
@@ -29,7 +29,7 @@ value gの誤差 = g * 直線.slopeError / 直線.slope
 check 直線.r > 0.999
 check "数え間違いは 1 行だけ" count(振り子 where 数え間違い) = 1
 
-table 標準液 from 検量線.csv
+table 標準液 from "検量線.csv"
   key 濃度
   col 濃度 from "濃度(mg/L)" : mg/L
 
@@ -37,7 +37,7 @@ fit 検量線 from 標準液
   y 吸光度
   x 濃度
 
-table 測定 from 試料.csv
+table 測定 from "試料.csv"
 
 pivot 試料別 from 測定
   rows 試料

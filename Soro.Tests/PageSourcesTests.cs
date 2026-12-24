@@ -76,7 +76,7 @@ public class PageSourcesTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "標準液.csv"), "濃度,吸光度\n0,0.001\n1,0.2\n2,0.41\n");
         var wb = new Workbook("""
-            table 標準液 from 標準液.csv
+            table 標準液 from "標準液.csv"
               col 二倍 = 吸光度 * 2
 
             fit 検量線 from 標準液
@@ -97,7 +97,7 @@ public class PageSourcesTests
         var page = CsvExport.Page(wb, wb.Decl.Pages[0], sources: true);
         var lines = page.Split('\n');
         // A name alone says what it is first; the file is said once, in the line that names it.
-        Assert.Contains("[^1]: fit `検量線` of 標準液: y `二倍`, x `濃度`; `table 標準液 from 標準液.csv`: 3 rows; `標準液.二倍` = `吸光度 * 2`.", lines);
+        Assert.Contains("[^1]: fit `検量線` of 標準液: y `二倍`, x `濃度`; `table 標準液 from \"標準液.csv\"`: 3 rows; `標準液.二倍` = `吸光度 * 2`.", lines);
         Assert.Contains("[^2]: chart `図` of 標準液; `標準液`, fit `検量線`: see note 1.", lines);
         // The chart's mark is in its table of numbers, not on the line that says it is a chart (which a picture takes the place of).
         Assert.Contains(lines, l => l.StartsWith("**chart: 図**") && !l.Contains("[^"));

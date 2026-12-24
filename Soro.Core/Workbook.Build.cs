@@ -607,7 +607,7 @@ public sealed partial class Workbook
             return true;
         }
         if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
-            Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {TableNames()}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.At, t.Name);
+            Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {TableNames()}; a file is written in quotes: from \"items.csv\")", t.Decl.At, t.Name);
         else if (!source.Built) return false;
         // (A table joined is read while this one is made: it is made first.)
         else if (t.Decl.Joins.Any(j => _tables.TryGetValue(j.Table, out var joined) && !joined.Built && joined != t)) return false;
@@ -1280,7 +1280,7 @@ public sealed partial class Workbook
         return reads;
     }
 
-    // `table NAME from web.log as web, db.csv as db`: the rows of several sources, one under another, as a table without
+    // `table NAME from "web.log" as web, "db.csv" as db`: the rows of several sources, one under another, as a table without
     // a name (what `where` and `sort` are said of, and what the table shows the columns of). The sources need not be of
     // one shape: each is read as its own table (a file as its ending says, or a table of the book), and the table says
     // what each of its columns is in each of them: `col 時刻 = web.timestamp, db.日時`, a formula for each source in
@@ -1317,7 +1317,7 @@ public sealed partial class Workbook
                 _tables.TryGetValue(p.Source, out var source);
                 part.Rows = Stand(new RowsKey(part.Key!), new Green(p.At), [source?.Rows]);
                 if (source == null || !source.Built || source == t)
-                    Error("SR201", source == null ? $"unknown table '{p.Source}' (tables: {TableNames()}; a file name ends with .csv, .tsv, .tab, .jsonl, .log…)"
+                    Error("SR201", source == null ? $"unknown table '{p.Source}' (tables: {TableNames()}; a file is written in quotes: \"web.log\" as web)"
                         : $"'{p.Source}' cannot be a source of '{t.Name}': it is made from '{t.Name}'", p.At, t.Name);
                 else
                 {

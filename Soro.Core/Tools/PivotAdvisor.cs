@@ -65,7 +65,7 @@ public static class PivotAdvisor
             text.AppendLine("Under the table you can add a calculated column (`col NAME = FORMULA`) and a check (`check FORMULA`); once a column groups the rows, a pivot (`pivot NAME from " + data + "`).");
             plain.Append(Indented(text));
             plain.AppendLine();
-            plain.AppendLine($"table {data} from {name}");
+            plain.AppendLine($"table {data} from {Syntax.Lexer.Literal(name)}");
             if (added.Count > 0) plain.AppendLine($"  total {string.Join(", ", added)}");
             return new PivotAdvice(plain.ToString(), $"A book was made with the table and no pivot: {why}.");
         }
@@ -176,7 +176,7 @@ public static class PivotAdvisor
         md.AppendLine("To add a calculated column, write `col NAME = FORMULA` under the table.");
         sb.Append(Indented(md));
         sb.AppendLine();
-        sb.AppendLine($"table {table} from {csv}");
+        sb.AppendLine($"table {table} from {Syntax.Lexer.Literal(csv)}");
         if (date != null && date.Kind != "yearMonth") sb.AppendLine($"  col {month} = {date.Name}.{(date.Kind == "datetime" ? "date" : "yearMonth")}");
         sb.AppendLine();
         sb.AppendLine($"pivot {pivot} from {table}");

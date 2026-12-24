@@ -146,15 +146,15 @@ public class TwentySixthTimeTests
         // (One line with `Z` and one with no zone: with a zone said, the one is moved to it and the other is of it.
         // It was "more than one zone", and stayed so whatever was said. DESIGN.md §11.178.)
         var dir = Dir(("b.log", "2026-12-13T10:00:00Z [INFO] b\n2026-12-13 10:00:01 [INFO] c\n"));
-        var wb = new Workbook("zone local\ntable b from b.log\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        var wb = new Workbook("zone local\ntable b from \"b.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
         var here = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
         Assert.Equal([Workbook.DateTimeText(here), "2026-12-13 10:00:01"], Column(wb, "b", "time"));
-        var under = new Workbook("table b from b.log\n  zone +03:00\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        var under = new Workbook("table b from \"b.log\"\n  zone +03:00\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.DoesNotContain(under.Diagnostics, d => d.Code == "SR228");
         Assert.Equal(["2026-12-13 13:00:00", "2026-12-13 10:00:01"], Column(under, "b", "time"));
         // (No zone said: as each clock shows it, and said.)
-        var none = new Workbook("table b from b.log\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        var none = new Workbook("table b from \"b.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.Contains("those written with another are moved to it", Assert.Single(none.Diagnostics, d => d.Code == "SR228").Message);
         Assert.Equal(["2026-12-13 10:00:00", "2026-12-13 10:00:01"], Column(none, "b", "time"));
     }

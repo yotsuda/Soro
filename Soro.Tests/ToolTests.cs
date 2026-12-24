@@ -6,7 +6,7 @@ namespace Soro.Tests;
 public class ToolTests
 {
     const string ItemsBook = """
-        table items from items.csv
+        table items from "items.csv"
           key id
           col price : 円
           col twice = price * 2
@@ -460,7 +460,7 @@ public class ToolTests
         WriteGuard.Forget();
         var outside = Folder(("items.csv", ItemsCsv));
         var csv = Path.Combine(outside, "items.csv");
-        var work = Folder(("book.soro", ItemsBook.Replace("items.csv", "\"" + csv.Replace('\\', '/') + "\"")));
+        var work = Folder(("book.soro", ItemsBook.Replace("items.csv", csv.Replace('\\', '/'))));
         var book = Path.Combine(work, "book.soro");
         var guard = new WriteGuard(book, null, canAsk: true);
         var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], guard.Refuses);
@@ -687,7 +687,7 @@ public class ToolTests
     public void The_pictures_of_a_page_through_a_link_are_files_where_the_link_leads()
     {
         WriteGuard.Forget();
-        const string text = "table items from items.csv\n  key id\n\nchart 値段 from items\n  y price\n\npage findings\n  {{ 値段 }}\n";
+        const string text = "table items from \"items.csv\"\n  key id\n\nchart 値段 from items\n  y price\n\npage findings\n  {{ 値段 }}\n";
         var dir = Folder(("book.soro", text), ("items.csv", ItemsCsv));
         string book = Path.Combine(dir, "book.soro"), elsewhere = TestDirs.New();
         Func<string, string?> refused = new WriteGuard(book, null, false).Refuses;

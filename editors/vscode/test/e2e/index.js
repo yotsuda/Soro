@@ -798,7 +798,7 @@ async function run(clipboardWorks) {
         fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\n' + Array.from({ length: 30 }, (_, i) => `s${i % 5},${i * 10}`).join('\n') + '\n');
         fs.writeFileSync(path.join(place, 'other.csv'), 'a,b\n1,2\n');
         // A book of another file, and one that reads this file by a pattern: only the second is this file's.
-        fs.writeFileSync(path.join(place, 'a-other.soro'), 'table o from other.csv\n');
+        fs.writeFileSync(path.join(place, 'a-other.soro'), 'table o from "other.csv"\n');
         const uri = vscode.Uri.file(path.join(place, 'orders.csv'));
         const active = () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase();
         // No book reads it yet: one is made, with a pivot.
@@ -835,7 +835,7 @@ async function run(clipboardWorks) {
         fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\ns1,10\ns2,20\n');
         fs.writeFileSync(path.join(place, 'shops.csv'), 'shop,city\ns1,Tokyo\ns2,Osaka\n');
         const bookPath = path.join(place, 'orders.soro');
-        fs.writeFileSync(bookPath, 'table orders from orders.csv\n  col amount : int\ntable shops from shops.csv\n');
+        fs.writeFileSync(bookPath, 'table orders from "orders.csv"\n  col amount : int\ntable shops from "shops.csv"\n');
         const orders = vscode.Uri.file(path.join(place, 'orders.csv')), shops = vscode.Uri.file(path.join(place, 'shops.csv'));
         const all = () => vscode.window.tabGroups.all.flatMap(g => g.tabs);
         const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -893,7 +893,7 @@ async function run(clipboardWorks) {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-text-'));
         fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
         fs.writeFileSync(path.join(place, 'costs.soro'),
-            'book "Costs"\n\nabout\n  # Costs of the month\n  What was *spent*. <script>no</script>\n\ntable items from data.csv\n  about\n    One row a purchase: see [the rules](https://example.com/rules).\n  key id\n');
+            'book "Costs"\n\nabout\n  # Costs of the month\n  What was *spent*. <script>no</script>\n\ntable items from "data.csv"\n  about\n    One row a purchase: see [the rules](https://example.com/rules).\n  key id\n');
         const textDoc = await vscode.workspace.openTextDocument(path.join(place, 'costs.soro'));
         await vscode.window.showTextDocument(textDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
@@ -988,7 +988,7 @@ async function run(clipboardWorks) {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-mask-'));
         const csvText = 'id,note\na,password=hunter2hunter2\nb,plain\n';
         fs.writeFileSync(path.join(place, 'items.csv'), csvText);
-        fs.writeFileSync(path.join(place, 'items.soro'), 'mask secrets\ntable items from items.csv\n  key id\n');
+        fs.writeFileSync(path.join(place, 'items.soro'), 'mask secrets\ntable items from "items.csv"\n  key id\n');
         const maskDoc = await vscode.workspace.openTextDocument(path.join(place, 'items.soro'));
         await vscode.window.showTextDocument(maskDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
@@ -1066,7 +1066,7 @@ async function run(clipboardWorks) {
     await step('a chart in front is exported as a picture beside its book: PNG and SVG, standing by themselves', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-picture-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,cost\na,100,60\nb,200,150\nc,150,90\n');
-        fs.writeFileSync(path.join(place, 'shown.soro'), 'table items from items.csv\n  key id\nchart prices from items\n  kind bar\n  y price, cost\n  colors ocean\nchart shares from items\n  kind pie\n  y price\n');
+        fs.writeFileSync(path.join(place, 'shown.soro'), 'table items from "items.csv"\n  key id\nchart prices from items\n  kind bar\n  y price, cost\n  colors ocean\nchart shares from items\n  kind pie\n  y price\n');
         const uri = vscode.Uri.file(path.join(place, 'shown.soro'));
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview', uri);
@@ -1099,7 +1099,7 @@ async function run(clipboardWorks) {
         // written. Here it is seen that the server as the extension runs it has what draws. DESIGN.md §11.179.)
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-page-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price\na,100\nb,200\nc,150\n');
-        fs.writeFileSync(path.join(place, 'told.soro'), 'table items from items.csv\n  key id\nchart prices from items\n  kind bar\n  y price\npage report\n  Sum: {{ sum(items.price) }}\n\n  {{ prices }}\n');
+        fs.writeFileSync(path.join(place, 'told.soro'), 'table items from "items.csv"\n  key id\nchart prices from items\n  kind bar\n  y price\npage report\n  Sum: {{ sum(items.price) }}\n\n  {{ prices }}\n');
         const uri = vscode.Uri.file(path.join(place, 'told.soro'));
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview', uri);
@@ -1140,7 +1140,7 @@ async function run(clipboardWorks) {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-kind-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price\na,100\nb,200\n');
         // (A chart that says no kind: bars. DESIGN.md §11.96.)
-        fs.writeFileSync(path.join(place, 'kinds.soro'), 'table items from items.csv\n  key id\nchart prices from items\n  y price\n');
+        fs.writeFileSync(path.join(place, 'kinds.soro'), 'table items from "items.csv"\n  key id\nchart prices from items\n  y price\n');
         const doc = await vscode.workspace.openTextDocument(path.join(place, 'kinds.soro'));
         const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
         const kindLine = () => doc.lineAt(3).text;
@@ -1179,7 +1179,7 @@ async function run(clipboardWorks) {
         await editor.edit(edit => edit.delete(new vscode.Range(5, 0, 7, 0)));
         // On another line nothing is turned.
         await press('soro.chartKindAfter', 4);
-        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  key id\nchart prices from items\n  kind bar\n  y price\n');
+        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from "items.csv"\n  key id\nchart prices from items\n  kind bar\n  y price\n');
         await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     });
 
@@ -1187,17 +1187,17 @@ async function run(clipboardWorks) {
     await step('typed in a book: Enter after a table and after a column starts the next line indented, and the words and the columns are offered', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-type-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,note\na,100,x\nb,200,y\n');
-        fs.writeFileSync(path.join(place, 'typed.soro'), 'table items from items.csv');
+        fs.writeFileSync(path.join(place, 'typed.soro'), 'table items from "items.csv"');
         const typedDoc = await vscode.workspace.openTextDocument(path.join(place, 'typed.soro'));
         const editor = await vscode.window.showTextDocument(typedDoc, vscode.ViewColumn.One);
         const end = () => { const last = typedDoc.lineAt(typedDoc.lineCount - 1); editor.selection = new vscode.Selection(last.range.end, last.range.end); };
         const type = async text => { end(); await vscode.commands.executeCommand('type', { text }); };
         // Enter after the table's line: the next line starts indented. After a column's line: indented as it is.
         await type('\n');
-        assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  ');
+        assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from "items.csv"\n  ');
         await type('col price : int');
         await type('\n');
-        assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  col price : int\n  ');
+        assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from "items.csv"\n  col price : int\n  ');
         // At the start of the line: the words a line of a table starts with, in the order of the alphabet.
         // (Ours: not the words VS Code offers of itself from the text, which are of the kind Text.)
         const label = i => typeof i.label === 'string' ? i.label : i.label.label;
@@ -1391,7 +1391,7 @@ async function run(clipboardWorks) {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(scratch, 'soro-e2e-far-'));
         fs.writeFileSync(path.join(far, 'n.csv'), 'id,n\na,1\nb,2\n');
-        fs.writeFileSync(path.join(far, 'far.soro'), 'book "far"\n\ntable t from n.csv\n  key id\n  col n : int\n\ncheck sum(t.n) = 3\n');
+        fs.writeFileSync(path.join(far, 'far.soro'), 'book "far"\n\ntable t from "n.csv"\n  key id\n  col n : int\n\ncheck sum(t.n) = 3\n');
         const farDoc = await vscode.workspace.openTextDocument(path.join(far, 'far.soro'));
         await vscode.window.showTextDocument(farDoc, vscode.ViewColumn.One);
         const errors = () => vscode.languages.getDiagnostics(farDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error);
@@ -1416,21 +1416,21 @@ async function run(clipboardWorks) {
         assert.ok(said && !said.bad, 'a book with a pivot must be made for a file with a column to group by');
         const made = path.join(dir, 'newbook.soro');
         await until('the new book beside the CSV file', () => fs.existsSync(made));
-        assert.match(fs.readFileSync(made, 'utf8').replace(/\r\n/g, '\n'), /\ntable \S+ from newbook\.csv\n[\s\S]*\npivot /);
+        assert.match(fs.readFileSync(made, 'utf8').replace(/\r\n/g, '\n'), /\ntable \S+ from "newbook\.csv"\n[\s\S]*\npivot /);
         assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
         // A log of rows of JSON with nothing to group by: the book of the table alone, and it is said why there is no pivot.
         const logPath = path.join(dir, 'newbook_Execution.log');
         fs.writeFileSync(logPath, '10:00:00.0000 Info {"message":"one"}\n10:00:01.0000 Info {"message":"two"}\n');
         const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
         assert.ok(plain && !plain.bad && /no pivot/.test(plain.message), JSON.stringify(plain));
-        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nabout\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from newbook_Execution\.log\n$/);
+        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nabout\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from "newbook_Execution\.log"\n$/);
         // A text of columns at fixed places (no commas, no tabs): the reader says where the columns are (here it is handed
         // over, as the page that asks would say it), and the book says the widths and reads the file by them.
         const fixedPath = path.join(dir, 'stock.txt');
         fs.writeFileSync(fixedPath, '品番    品名            数量\n------  --------------  ----\nA-1001  ボールペン 黒   1200\nB-2001  コピー用紙 A4     85\n');
         const cut = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(fixedPath), { widths: [8, 16, 4], header: true });
         assert.ok(cut && !cut.bad);
-        assert.strictEqual(fs.readFileSync(path.join(dir, 'stock.soro'), 'utf8'), 'book "stock"\n\ntable stock from stock.txt\n  widths 8, 16, 4\n');
+        assert.strictEqual(fs.readFileSync(path.join(dir, 'stock.soro'), 'utf8'), 'book "stock"\n\ntable stock from "stock.txt"\n  widths 8, 16, 4\n');
         const stockUri = vscode.Uri.file(path.join(dir, 'stock.soro')).toString();
         const shown = await until('the preview of the book of the text', () => api.preview(stockUri));
         const rows = await until('the rows of the text', async () => { const answer = await shown.rows(0, 10, 'stock'); return answer && answer.rows.length === 2 ? answer.rows : null; });
@@ -1533,7 +1533,7 @@ async function run(clipboardWorks) {
         fs.writeFileSync(path.join(shop, 'b.csv'), 'k,w\nx,3\n');
         fs.writeFileSync(path.join(shop, 'c-1.csv'), 'k,u\nx,5\n');
         fs.writeFileSync(path.join(shop, 'c-2.csv'), 'k,u\ny,6\n');
-        fs.writeFileSync(path.join(shop, 'two.soro'), 'book "two"\n\ntable a from a.csv\n\ntable b from b.csv\n\ntable c from c-*.csv\n');
+        fs.writeFileSync(path.join(shop, 'two.soro'), 'book "two"\n\ntable a from "a.csv"\n\ntable b from "b.csv"\n\ntable c from "c-*.csv"\n');
         const two = vscode.Uri.file(path.join(shop, 'two.soro')), a = vscode.Uri.file(path.join(shop, 'a.csv')), b = vscode.Uri.file(path.join(shop, 'b.csv'));
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });

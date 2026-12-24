@@ -24,9 +24,9 @@ public static class Databases
     public const string ReadOnly = "A table of a database is read as a table: Soro does not write to it. Nothing was changed.";
 
     /// <summary>
-    /// The endings a database is written with, by which a name in a book without quotes is a file (`from app.db/events`)
-    /// and VS Code watches it (editors/vscode/src/extension.ts says them again). Which a file is, its bytes say: a
-    /// database of any other name, or of none, is read all the same, its name in quotes.
+    /// The endings a database is written with, by which VS Code watches it (editors/vscode/src/extension.ts says them
+    /// again) and a table of one is told in a path (`from "app.db/events"`). Which a file is, its bytes say: a
+    /// database of any other name, or of none, is read all the same.
     /// </summary>
     public static readonly string[] Endings = [".db", ".db3", ".s3db", ".sl3", ".sqlite", ".sqlite3", ".sqlitedb", ".vscdb"];
 

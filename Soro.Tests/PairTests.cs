@@ -19,7 +19,7 @@ public class PairTests
 
     const string Pair = "pair ジョブ from sessions\n  by id\n  start began = S is not empty\n  end ended = E is not empty\n  col took = ended - began\n";
 
-    static Workbook Book(string under, string rows = Rows, string table = "table sessions from ex.csv\n  col t: datetime\n")
+    static Workbook Book(string under, string rows = Rows, string table = "table sessions from \"ex.csv\"\n  col t: datetime\n")
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "ex.csv"), rows, new UTF8Encoding(false));
@@ -80,7 +80,7 @@ public class PairTests
         // The column of times is the one a format reads as a time; a table made from the pair reads its columns.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-01 10:00:00 [INFO] start req=a\n2026-12-01 10:00:05 [INFO] end req=a\n2026-12-01 10:01:00 [INFO] start req=b\n", new UTF8Encoding(false));
-        var log = new Workbook("table app from app.log\n  format \"{time:datetime} [{level}] {message}\"\n  col 要求 = match(message, \"req=(\\w+)\")\npair 要求ごと from app\n  by 要求\n  start began = message starts \"start\"\n  end ended = message starts \"end\"\n  col took = ended - began\ntable 終わらない from 要求ごと\n  where ended is empty\n", dir);
+        var log = new Workbook("table app from \"app.log\"\n  format \"{time:datetime} [{level}] {message}\"\n  col 要求 = match(message, \"req=(\\w+)\")\npair 要求ごと from app\n  by 要求\n  start began = message starts \"start\"\n  end ended = message starts \"end\"\n  col took = ended - began\ntable 終わらない from 要求ごと\n  where ended is empty\n", dir);
         Assert.DoesNotContain(log.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["0:00:05", ""], Column(log, "要求ごと", "took"));
         Assert.Equal(["b"], Column(log, "終わらない", "要求"));
@@ -90,7 +90,7 @@ public class PairTests
     [Fact]
     public void What_a_pair_lacks_is_said_with_how_it_is_written()
     {
-        string Said(string under, string table = "table sessions from ex.csv\n") => string.Join(" | ", Book(under, table: table).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+        string Said(string under, string table = "table sessions from \"ex.csv\"\n") => string.Join(" | ", Book(under, table: table).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
         Assert.Contains("a pair says what begins and what ends: `start began = CONDITION` and `end ended = CONDITION`", Said("pair ジョブ from sessions\n  by id\n  start began = S is not empty\n"));
         // (A CSV file's column of times is known when it is read, not when the book is: said, where no format names it.)
         Assert.Contains("say the column of 'sessions' they are in, `time COLUMN`", Said(Pair));

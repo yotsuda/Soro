@@ -153,7 +153,7 @@ public class SmallThingsOfMeasuringTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "p.csv"), "長さ,t1,t2\n20,a,b\n30,c,d\n");
-        var wb = new Workbook("table 振り子 from p.csv\n  col 差12 = abs(t1 - t2)\n  mark where 差12 > 1\n", dir);
+        var wb = new Workbook("table 振り子 from \"p.csv\"\n  col 差12 = abs(t1 - t2)\n  mark where 差12 > 1\n", dir);
         var errors = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
         var one = Assert.Single(errors);
         Assert.Equal(2, one.Line);
@@ -301,7 +301,7 @@ public class SmallThingsOfMeasuringTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2027-01-05 10:00:00 [INFO] a\n2027-01-05 10:00:10 [ERROR] b\n2027-01-05 10:05:00 [INFO] c\n");
-        var wb = new Workbook("table a from a.log\n  format \"{time:datetime} [{level:level}] {message}\"\n\nmark 誤り = first(a where level = \"Error\")\n", dir);
+        var wb = new Workbook("table a from \"a.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n\nmark 誤り = first(a where level = \"Error\")\n", dir);
         var said = wb.Query("a show message around 誤り within 30s");
         Assert.Contains("a: 2 rows within 30s of 1 moments", said);
         Assert.DoesNotContain("is no time", said);

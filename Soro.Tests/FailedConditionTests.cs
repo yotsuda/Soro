@@ -43,7 +43,7 @@ public class FailedConditionTests
         }
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n  col 高い = 金額 >= 500\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 数 : int\n  col 金額 : int\n  col 高い = 金額 >= 500\n"
             + "  col 後 = count(t where 高い after this.時刻)\n  col 前後 = count(t where 高い around this.時刻 within 5min)\n"
             + "  col 同じ = count(t where 高い and 種別 = this.種別)\n  col 上 = count(t where 高い and 数 > this.数)\n"
             + "  col 両方 = count(t where 高い and 種別 = this.種別 and 数 > this.数)\n  col その時 = count(t where 高い at this.時刻)\n"
@@ -109,7 +109,7 @@ public class FailedConditionTests
         }
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 数 : int\n  col 金額 : int\n  col 組 : int\n  col 目 : int\n"
             + "  col 上で同じ = count(t where 種別 = this.種別 and 金額 >= this.数 * 40)\n"
             + "  col 上で後 = count(t where 金額 >= this.数 * 40 after this.時刻 within 20min)\n"
             + "  col 組で後 = count(t where 組 = this.目 after this.時刻 within 40min)\n"
@@ -183,7 +183,7 @@ public class FailedConditionTests
         }
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 金額 : int\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 数 : int\n  col 金額 : int\n"
             + "  col 上 = count(where 数 > this.金額 and 種別 = this.種別)\n  col 無 = count(where 金額 = this.金額 and 種別 = \"z\")\n"
             + "  col 壊 = count(where 金額 > this.金額 and 数 > 15)\n  col 後 = count(where 数 >= this.金額 after this.時刻 within 3min)\n"
             + "  col 先 = first(t where 数 >= this.金額 and 種別 = this.種別).id\n  col 末 = last(t where 数 >= this.金額 after this.時刻).id\n"
@@ -246,7 +246,7 @@ public class FailedConditionTests
         }
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 組 : int\n  col 数 : int\n  col 金額 : int\n  col 上限 : int\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 組 : int\n  col 数 : int\n  col 金額 : int\n  col 上限 : int\n"
             + "  col A = count(where 金額 > this.数 and 組 = this.組)\n"
             + "  col B = count(where 組 = this.組 and 金額 >= this.数 and 上限 > this.数)\n"
             + "  col C = first(t where 金額 > this.数 and 組 = this.組).id\n"
@@ -316,7 +316,7 @@ public class FailedConditionTests
         }
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 組 : int\n  col 数 : int\n  col 上限 : int\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 組 : int\n  col 数 : int\n  col 上限 : int\n"
             + "  col A = count(where 数 = this.種別 and 組 = this.組)\n  col B = count(where 数 = this.種別 and 種別 = \"z\")\n"
             + "  col C = first(t where 数 > this.時刻 and 組 = this.組).id\n  col D = count(where 組 = this.組 and 数 >= this.種別 after this.時刻)\n"
             + "  col E = count(where 上限 = this.種別 and 組 = this.組)\n  col G = count(where 数 = this.種別)\n", dir);
@@ -353,7 +353,7 @@ public class FailedConditionTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), csv.ToString(), new UTF8Encoding(false));
         // (`名か`: the text "" where the cell is empty, which `=` holds the same as an empty cell.)
-        var wb = new Workbook("table t from t.csv\n  key id\n  col 数 : int\n  col 名か = 名 + \"\"\n"
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col 数 : int\n  col 名か = 名 + \"\"\n"
             + "  col 同じ組 = count(where 組 = this.組)\n  col 組と数 = count(where 組 = this.組 and 数 > this.数)\n"
             + "  col 組と名 = count(where 組 = this.組 and 名か = this.名)\n  col 組で後 = count(where 組 = this.組 after this.時刻 within 1h)\n"
             + "  col 組の最初 = first(t where 組 = this.組 and 数 > this.数).id\n  col 名で数 = count(where 名 = this.名か and 数 >= 10)\n", dir);

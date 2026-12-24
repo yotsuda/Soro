@@ -72,10 +72,10 @@ public class SeventyEighthTimeTests
         var names = Enumerable.Range(0, 30).Select(i => $"{(char)('a' + i % 26)}{(char)('a' + i / 26)}x").ToList();
         File.WriteAllText(Path.Combine(dir, "wide.csv"), string.Join(",", names) + "\n" + string.Join(",", names.Select((_, i) => i)) + "\n");
         string report(string book) => TextReport.Render(new Workbook(book, dir), 3);
-        string chosen = report("table w from wide.csv\n  show aax, bax\n");
+        string chosen = report("table w from \"wide.csv\"\n  show aax, bax\n");
         Assert.Contains("not shown: cax, dax, eax, fax, gax, hax, iax, jax, … and 20 more", chosen);
         // Without a `show`, a `hide` of a few: as before, each named.
-        Assert.Contains("not shown: cax, dax", report("table w from wide.csv\n  hide cax, dax\n"));
+        Assert.Contains("not shown: cax, dax", report("table w from \"wide.csv\"\n  hide cax, dax\n"));
     }
 
     // `{{ next(稼働.開始 where 開始 = 中断.開始) }}` in a page was told to write next(TABLE.column), which it had.

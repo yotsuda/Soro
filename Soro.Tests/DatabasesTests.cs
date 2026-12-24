@@ -71,13 +71,13 @@ public class DatabasesTests
         Assert.EndsWith("(35 bytes)", Column(wb, "u", "icon")[0]);
         Assert.Equal("", Column(wb, "u", "icon")[2]);
         // A place names its row.
-        var marked = new Workbook("table u from \"History/urls\"\nmark at urls:9\n", dir);
+        var marked = new Workbook("table u from \"History/urls\"\nmark at \"urls:9\"\n", dir);
         Assert.DoesNotContain(marked.Diagnostics, d => d.Severity != Severity.Info);
-        var before = new Workbook("table u from \"History/urls\"\nmark at urls:2\n", dir);
+        var before = new Workbook("table u from \"History/urls\"\nmark at \"urls:2\"\n", dir);
         // (The line of the CSV each starts on: row 2's title takes two.)
         Assert.Equal(Assert.Single(before.MarkedAtMargin()).Line + 2, Assert.Single(marked.MarkedAtMargin()).Line);
         // (The rowid of the row deleted names none.)
-        Assert.Contains(new Workbook("table u from \"History/urls\"\nmark at urls:5\n", dir).Diagnostics, d => d.Severity != Severity.Info);
+        Assert.Contains(new Workbook("table u from \"History/urls\"\nmark at \"urls:5\"\n", dir).Diagnostics, d => d.Severity != Severity.Info);
     }
 
     [Fact]
@@ -103,18 +103,18 @@ public class DatabasesTests
         var wrong = new Workbook("table t from \"History/visits\"\n", dir);
         Assert.Contains(wrong.Diagnostics, d => d.Message.Contains("no table 'visits': its tables are keywords, often, urls"));
         using (var db = Open(Path.Combine(dir, "one.sqlite"))) { Run(db, "CREATE TABLE jobs (name TEXT)"); Run(db, "INSERT INTO jobs VALUES ('x'), ('y')"); }
-        var one = new Workbook("table j from one.sqlite\n", dir);
+        var one = new Workbook("table j from \"one.sqlite\"\n", dir);
         Assert.Equal("", Errors(one));
         Assert.Equal(2, one.FindTable("j")!.RowCount);
         // (A table of one by its ending, without quotes, as a sheet of a workbook is.)
-        var unquoted = new Workbook("table j from one.sqlite/jobs\n", dir);
+        var unquoted = new Workbook("table j from \"one.sqlite/jobs\"\n", dir);
         Assert.Equal("", Errors(unquoted));
         Assert.Equal(2, unquoted.FindTable("j")!.RowCount);
         // (And by the other endings SQLite's are written with: VS Code's `state.vscdb`, an app's of iOS.)
         foreach (var ending in new[] { "vscdb", "sqlitedb", "s3db", "sl3", "db3" })
         {
             File.Copy(Path.Combine(dir, "one.sqlite"), Path.Combine(dir, "state." + ending));
-            var other = new Workbook($"table j from state.{ending}/jobs\n", dir);
+            var other = new Workbook($"table j from \"state.{ending}/jobs\"\n", dir);
             Assert.Equal("", Errors(other));
             Assert.Equal(2, other.FindTable("j")!.RowCount);
         }
@@ -176,7 +176,7 @@ public class DatabasesTests
         Assert.Equal(["LogMessage", "LogMessage"], Column(wb, "m", "f"));
         Assert.Equal("3.5", wb.Shown(wb.Values.First(v => v.Name == "took").Value, "took"));
         Assert.StartsWith("2026-12-19 01:02:03", Column(wb, "m", "At")[0]);
-        Assert.Contains(new Workbook("table m from queue.v5.db\n", dir).Diagnostics, d => d.Message.Contains("has 3 collections (Empty, LogMessage, ShrinkCounter)"));
+        Assert.Contains(new Workbook("table m from \"queue.v5.db\"\n", dir).Diagnostics, d => d.Message.Contains("has 3 collections (Empty, LogMessage, ShrinkCounter)"));
         // A collection of no document: no rows, and the columns the table's lines name, as of a table whose files are not there.
         var empty = new Workbook("table e from \"queue.v5.db/Empty\"\n  col Level : text\nvalue errors = count(e where Level = \"Error\")\n", dir);
         Assert.Equal("", Errors(empty));

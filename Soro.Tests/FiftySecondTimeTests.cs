@@ -21,7 +21,7 @@ public class FiftySecondTimeTests
         return sb.ToString();
     }
 
-    const string Book = "table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n"
+    const string Book = "table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n"
         + "mark 停止 = first(app where message = \"beat 38 ok\")\nmark 道具 = first(app where writer = \"Tool\")\n"
         + "pair silences from app\n  by writer\n  time time\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\nmark outage = first(silences where writer = \"Svc\")\n"
         + "pivot active from app\n  where writer = \"Svc\"\n  rows stretch = runs(time gap 10min where writer = \"Svc\")\n  col n = count()\n";
@@ -119,7 +119,7 @@ public class FiftySecondTimeTests
         for (int i = 0; i < 200; i++) sb.Append($"{at.AddHours(6).AddMinutes(30).AddSeconds(43 * i):yyyy-MM-dd HH:mm:ss} [INFO] [Js] [1.0.0] System.TimeoutException: Connect timed out.\n");
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), sb.ToString(), new UTF8Encoding(false));
-        var wb = new Workbook("table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n", dir);
+        var wb = new Workbook("table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n", dir);
         string said = Asked(wb, "app overview");
         Assert.Contains("Written only while another was silent", said);
         Assert.Contains("`System.TimeoutException: Connect timed out.` (Js), 400 rows: none while Svc was writing", said);
@@ -135,13 +135,13 @@ public class FiftySecondTimeTests
         Assert.Contains("What was written meanwhile, of the longest: `app after \"app.log:40\" before \"app.log:241\"`", said);
         Assert.Contains("count(app where writer = \"Js\" and shape(firstLine(message)) = \"System.TimeoutException: Connect timed out.\" during this)", block);
         Assert.DoesNotContain("…", block);
-        var kept = new Workbook("table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n\n" + block + "\n", dir);
+        var kept = new Workbook("table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n\n" + block + "\n", dir);
         Assert.Empty(kept.Diagnostics.Where(d => d.Severity != Severity.Info));
         Assert.Equal(2, kept.FindTable("active")!.RowCount);
         Assert.True(Assert.Single(kept.Checks).Passed);
         // Not where some of them were written while it wrote.
         File.AppendAllText(Path.Combine(dir, "app.log"), $"{at.AddHours(6).AddMinutes(6):yyyy-MM-dd HH:mm:ss} [INFO] [Js] [1.0.0] System.TimeoutException: Connect timed out.\n");
-        Assert.DoesNotContain("Written only while", Asked(new Workbook("table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n", dir), "app overview"));
+        Assert.DoesNotContain("Written only while", Asked(new Workbook("table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n", dir), "app overview"));
     }
 
     // `around ジョブ where 終了 is empty).開始`, the bracket that opens left out, said "unexpected 'where'".

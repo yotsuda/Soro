@@ -16,11 +16,11 @@ table 商品表
   - 机, 48000, 家具
   - 椅子, 22000, 家具
 
-table 目標 from targets.csv
+table 目標 from "targets.csv"
   key 月, 担当
   col 目標額 : 円
 
-table 受注 from orders.csv
+table 受注 from "orders.csv"
   key 番号
   col 商品 : 商品表
   col 数量 : int

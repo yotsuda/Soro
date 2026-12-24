@@ -39,7 +39,7 @@ public class PackedTests
     {
         var dir = TestDirs.New();
         Zip(Path.Combine(dir, "case.zip"), ("logs/a.csv", "id,n\na1,1\na2,2\n"), ("logs/sub/b.csv", "id,n\nb1,3\n"), ("readme.txt", "hello"));
-        var wb = new Workbook("table t from case.zip/logs/**/*.csv\n  key id\n  col f = file()\n  col p = path()\nvalue total = sum(t.n)\n", dir);
+        var wb = new Workbook("table t from \"case.zip/logs/**/*.csv\"\n  key id\n  col f = file()\n  col p = path()\nvalue total = sum(t.n)\n", dir);
         Assert.Equal("", Errors(wb));
         Assert.Equal(3, wb.FindTable("t")!.RowCount);
         Assert.Equal("6", wb.Shown(wb.Values.First(v => v.Name == "total").Value, "total"));
@@ -57,13 +57,13 @@ public class PackedTests
         var dir = TestDirs.New();
         Zip(Path.Combine(dir, "monday.zip"), ("app.csv", "n\n1\n"));
         Zip(Path.Combine(dir, "tuesday.zip"), ("app.csv", "n\n2\n"));
-        var wb = new Workbook("table t from *.zip/app.csv\n", dir);
+        var wb = new Workbook("table t from \"*.zip/app.csv\"\n", dir);
         Assert.Equal("", Errors(wb));
         var t = wb.FindTable("t")!;
         // In the order of the zips' names, each row by its zip.
         Assert.Equal(["monday.zip/app.csv:2", "tuesday.zip/app.csv:2"], Enumerable.Range(0, t.RowCount).Select(r => wb.PlaceName(t, r)));
         // A place said so names the row.
-        var marked = new Workbook("table t from *.zip/app.csv\nmark at tuesday.zip/app.csv:2\n", dir);
+        var marked = new Workbook("table t from \"*.zip/app.csv\"\nmark at \"tuesday.zip/app.csv:2\"\n", dir);
         Assert.DoesNotContain(marked.Diagnostics, d => d.Severity != Severity.Info);
         Assert.Equal([("tuesday.zip/app.csv", 2)], marked.MarkedAtMargin().Select(m => (Path.GetFileName(Path.GetDirectoryName(Packed.Shown(m.File)))! + "/" + Path.GetFileName(m.File), m.Line)));
     }
@@ -94,7 +94,7 @@ public class PackedTests
         var dir = TestDirs.New();
         var zip = Path.Combine(dir, "case.zip");
         Zip(zip, ("data/a.csv", "n\n1\n2\n"));
-        const string Book = "table t from case.zip/data/a.csv\n";
+        const string Book = "table t from \"case.zip/data/a.csv\"\n";
         var sources = new BookSources { Racy = TimeSpan.Zero };
         var first = new Workbook(Book, dir, sources);
         Assert.Equal("", Errors(first));
@@ -139,7 +139,7 @@ public class PackedTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "case.zip"), "not a zip at all, only text that is long enough to look at");
-        var wb = new Workbook("table t from case.zip/*.csv\n", dir);
+        var wb = new Workbook("table t from \"case.zip/*.csv\"\n", dir);
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR223" && d.Message.StartsWith("case.zip cannot be read as a zip"));
     }
 
@@ -148,7 +148,7 @@ public class PackedTests
     {
         var dir = TestDirs.New();
         Zip(Path.Combine(dir, "evil.zip"), ("../../outside.csv", "n\n1\n"), ("ok.csv", "n\n2\n"));
-        var wb = new Workbook("table t from evil.zip/**/*.csv\n", dir);
+        var wb = new Workbook("table t from \"evil.zip/**/*.csv\"\n", dir);
         Assert.Equal(1, wb.FindTable("t")!.RowCount);
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(MadeFiles.Root)!, "outside.csv", SearchOption.AllDirectories));
     }
@@ -160,7 +160,7 @@ public class PackedTests
         var zip = Path.Combine(dir, "case.zip");
         Zip(zip, ("a.csv", "id,n\nr1,1\n"));
         var bytes = File.ReadAllBytes(zip);
-        var (written, said) = RowEditor.Apply("table t from case.zip/a.csv\n  key id\n", dir, "t", [new RowOp("set", "r1", "n", "5")]);
+        var (written, said) = RowEditor.Apply("table t from \"case.zip/a.csv\"\n  key id\n", dir, "t", [new RowOp("set", "r1", "n", "5")]);
         Assert.False(written);
         Assert.Contains("read out of an archive", said);
         Assert.Equal(bytes, File.ReadAllBytes(zip));
@@ -195,7 +195,7 @@ public class PackedTests
     {
         var dir = TestDirs.New();
         Zip(Path.Combine(dir, "case.zip"), ("a.csv", "n\n1\n"));
-        var read = new Workbook("table t from case.zip/a.csv\n", dir).FindTable("t")!;
+        var read = new Workbook("table t from \"case.zip/a.csv\"\n", dir).FindTable("t")!;
         Assert.Equal(1, read.RowCount);
         var folder = Path.GetDirectoryName(read.Files[0])!;
         Assert.StartsWith("unpacked-", Path.GetFileName(folder));
@@ -204,6 +204,6 @@ public class PackedTests
         Assert.False(Directory.Exists(folder));
         // Read again, it is unpacked again.
         MadeFiles.Forget();
-        Assert.Equal(1, new Workbook("table t from case.zip/a.csv\n", dir).FindTable("t")!.RowCount);
+        Assert.Equal(1, new Workbook("table t from \"case.zip/a.csv\"\n", dir).FindTable("t")!.RowCount);
     }
 }

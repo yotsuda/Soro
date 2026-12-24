@@ -72,7 +72,7 @@ public class PivotAdvisorTests
         string[] kinds = ["server", "tool", "travel"];
         var csv = "id,date,kind,payee,amount,memo\n" + Rows(120, i => $"{i + 1},2027-{i % 6 + 1:00}-{i % 28 + 1:00},{kinds[i % 3]},p{i % 40},{(i * 37) % 900 + 100},m{i}");
         var (book, wb) = Advise(csv);
-        Assert.Contains("table data from sales.csv", book);
+        Assert.Contains("table data from \"sales.csv\"", book);
         Assert.Contains("  col month = date.yearMonth", book);
         // payee has more names than kind, and both come again: the one with more names goes down, the months across.
         Assert.Contains("pivot summary from data\n  rows payee\n  across month\n  cell sum(amount)\n  col total = sum(amount)\n  total cell, total", book.Replace("\r\n", "\n"));
@@ -111,7 +111,7 @@ public class PivotAdvisorTests
         // 計 and 月 are columns of the file already: the names made are others. 金額 has empty cells.
         var csv = "科目,担当,金額,計,月\n" + Rows(60, i => $"{(i % 2 == 0 ? "外注" : "通信")},{"田中,鈴木,佐藤".Split(',')[i % 3]},{(i % 7 == 0 ? "" : (i * 100).ToString())},x{i},2027-{i % 3 + 1:00}");
         var (book, wb) = Advise(csv, name: "経費.csv");
-        Assert.Contains("table data from 経費.csv", book);
+        Assert.Contains("table data from \"経費.csv\"", book);
         // 月 is a column of months as it is: used across without a formula. 担当 (three names) goes down; 科目 (two) is left.
         Assert.Contains("pivot summary from data\n  rows 担当\n  across 月\n  cell sum(金額 ?? 0)\n  col total = sum(金額 ?? 0)\n  total cell, total", book.Replace("\r\n", "\n"));
         Assert.DoesNotContain(".month", book);
@@ -158,7 +158,7 @@ public class PivotAdvisorTests
         Assert.Contains("rename the columns", Plain("Order Date,Unit Price\n2027-01-01,5\n2027-01-02,6\n").Message);
         // A file of two rows, a column of numbers: the table, with that column added up.
         var (small, said) = Plain("列1,列2,列3\nあいうえお,かきくけこ,35\nあいうえほえほえ,かきくけほえほえ,25\n");
-        Assert.Contains("table x from x.csv\n  total 列3\n", small.Replace("\r\n", "\n"));
+        Assert.Contains("table x from \"x.csv\"\n  total 列3\n", small.Replace("\r\n", "\n"));
         Assert.StartsWith("A book was made with the table and no pivot", said);
     }
 }

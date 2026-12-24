@@ -2,7 +2,7 @@
 // ここから変えていく: `rows`・`across`・`cell` を書き換えると、別の集計になる。プレビューは打つそばから変わる。
 book "actual"
 
-table データ from actual.csv
+table データ from "actual.csv"
   col 月 = 日付.yearMonth
 
 pivot 集計 from データ

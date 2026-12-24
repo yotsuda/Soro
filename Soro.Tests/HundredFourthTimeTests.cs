@@ -89,7 +89,7 @@ public class HundredFourthTimeTests
         Assert.Equal(6, Assert.Single(Taken(Book("pivot 別 from logs\n  rows level\n  col 失敗 = count(where 結果 != 0x0)\n"))).Line);
         Assert.Empty(Taken(Book("  subset 失敗 where 結果 is not empty and 結果 != 0x0\n")));
         // A cell of a file left empty is one not filled yet, and `!=` means it.
-        Assert.Empty(Taken(new Workbook("table 仕事 from tasks.csv\n  key id\n  subset unsorted where state != \"done\"\nvalue 数 = count(仕事 where state != \"done\")\n", Folder())));
+        Assert.Empty(Taken(new Workbook("table 仕事 from \"tasks.csv\"\n  key id\n  subset unsorted where state != \"done\"\nvalue 数 = count(仕事 where state != \"done\")\n", Folder())));
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public class RowsInTimeTests
     const string Book = """
         value limit = 2027-01-01 00:40:00
 
-        table t from t.csv
+        table t from "t.csv"
           col n : int
           col nextB = first(t where kind = "b" after this.at).id
           col lastB = last(t where kind = "b" before this.at).id
@@ -146,7 +146,7 @@ public class RowsInTimeTests
         File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows).Replace("id,at,kind,n", "id,when,kind,n"));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var wb = new Workbook("""
-            table t from t.csv
+            table t from "t.csv"
               col n : int
               col nextB = first(t where kind = "b" after this.at).id
               col nextB2 = first(t where kind = "b" after this).id
@@ -181,10 +181,10 @@ public class RowsInTimeTests
         var asking = Enumerable.Range(0, 400).Select(i => (Mine: "abcx"[i % 4].ToString(), Num: i % 13, Blank: "")).ToList();
         File.WriteAllText(Path.Combine(dir, "asks.csv"), "mine,num,blank\n" + string.Concat(asking.Select(a => $"{a.Mine},{a.Num},{a.Blank}\n")));
         var wb = new Workbook("""
-            table t from t.csv
+            table t from "t.csv"
               col n : int
 
-            table asks from asks.csv
+            table asks from "asks.csv"
               col num : int
               col count = count(t.id where kind = this.mine)
               col turned = count(t.id where this.mine = kind)
@@ -222,10 +222,10 @@ public class RowsInTimeTests
         var asking = Enumerable.Range(0, 300).Select(i => (Num: i % 14 - 1, When: start.AddSeconds(i * 61))).ToList();
         File.WriteAllText(Path.Combine(dir, "asks.csv"), "num,when,blank\n" + string.Concat(asking.Select(a => $"{a.Num},{a.When:yyyy-MM-dd HH:mm:ss},\n")));
         var wb = new Workbook("""
-            table t from t.csv
+            table t from "t.csv"
               col n : int
 
-            table asks from asks.csv
+            table asks from "asks.csv"
               col num : int
               col top = num + 3
               col over = count(t.id where n > this.num)
@@ -287,7 +287,7 @@ public class RowsInTimeTests
             ("count(t.id", "", "around this.when within 5min"), ("sum(t.n", "kind = this.mine", "around this.when within 30min"), ("max(t.n", "n > this.num", "around this.when within 10min"),
             ("count(where", "price > avg(price)", ""),
         ];
-        var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from t.csv\n  col n : int\n  col price = n * 3\n\ntable asks from asks.csv\n  col num : int\n  col top = num + 4\n");
+        var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from \"t.csv\"\n  col n : int\n  col price = n * 3\n\ntable asks from \"asks.csv\"\n  col num : int\n  col top = num + 4\n");
         for (int i = 0; i < cases.Length; i++)
         {
             var (asked, where, inTime) = cases[i];
@@ -319,7 +319,7 @@ public class RowsInTimeTests
         // turn: as deep as the rows looked at, until every such cell said its formulas were too deep.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,day,n\n" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"r{i},2027-01-{1 + i % 28:00},{i % 7}\n")));
-        var wb = new Workbook("table t from t.csv\n  col next = first(t where n > 3 after this.day).id\n  col through = next\n  col earlier = count(t before this.day)\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n  col next = first(t where n > 3 after this.day).id\n  col through = next\n  col earlier = count(t before this.day)\n", dir);
         var t = wb.FindTable("t")!;
         for (int r = 0; r < t.RowCount; r += 97)
             foreach (var column in new[] { "next", "earlier" })
@@ -344,7 +344,7 @@ public class RowsInTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
         var wb = new Workbook("""
-            table t from t.csv
+            table t from "t.csv"
               col n : int
               col wrong = count(t where kind > 3 after this.at)
               col own = count(t where n > n after at)

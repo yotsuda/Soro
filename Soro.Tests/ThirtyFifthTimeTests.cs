@@ -14,7 +14,7 @@ public class ThirtyFifthTimeTests
         "[12/03/26 06:52:01.851][Updater:core][21624:18164][Send response received][result [nested] here] and words\n" +
         "[12/03/26 06:52:02.001][Updater:ps][300:4][done]\n";
 
-    const string Edge = "table edge from Updater.log\n  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{writer}][{thread}][{関数}]{message}\"\n";
+    const string Edge = "table edge from \"Updater.log\"\n  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{writer}][{thread}][{関数}]{message}\"\n";
 
     static string Dir()
     {

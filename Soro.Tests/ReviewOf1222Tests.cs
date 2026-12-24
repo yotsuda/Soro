@@ -69,7 +69,7 @@ public class ReviewOf1222Tests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.csv"), "id,時刻,内容,A,B\n1,2027-01-01 10:00:00,start,x\u001fty,z\n2,2027-01-01 10:00:05,end,x,y\u001ftz\n3,2027-01-01 10:00:07,end,x\u001fty,z\n");
-        var wb = new Workbook("table app from app.csv\n  key id\n  col 時刻 : datetime\n  col 次 = next(id by A, B)\n"
+        var wb = new Workbook("table app from \"app.csv\"\n  key id\n  col 時刻 : datetime\n  col 次 = next(id by A, B)\n"
             + "pair ジョブ from app\n  by A, B\n  time 時刻\n  start 開始 = 内容 = \"start\"\n  end 終了 = 内容 = \"end\"\n  col 終わり = 終了.id\n", dir);
         Assert.Equal(["3", "", ""], Column(wb, "app", "次"));
         Assert.Equal(["3"], Column(wb, "ジョブ", "終わり"));

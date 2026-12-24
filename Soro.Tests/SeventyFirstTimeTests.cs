@@ -9,8 +9,8 @@ namespace Soro.Tests;
 /// </summary>
 public class SeventyFirstTimeTests
 {
-    const string Tables = "table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n\n"
-        + "table other from other.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n\n";
+    const string Tables = "table app from \"app.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n\n"
+        + "table other from \"other.log\"\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n\n";
 
     static string Logs()
     {

@@ -11,7 +11,7 @@ public class TimeSpanTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "jobs.csv"), Jobs, new UTF8Encoding(false));
-        return new Workbook("table jobs from jobs.csv\n  key id\n  col limit : timespan\n" + book, dir);
+        return new Workbook("table jobs from \"jobs.csv\"\n  key id\n  col limit : timespan\n" + book, dir);
     }
 
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));

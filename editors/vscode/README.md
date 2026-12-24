@@ -26,7 +26,7 @@ Press **Σ** at the top right of a CSV file's grid and Soro writes a first book 
 chosen from what the columns hold. Or write one: this is a book beside `orders.csv`.
 
 ```
-table orders from orders.csv
+table orders from "orders.csv"
   key id
   col qty : int
   col price : USD
@@ -92,11 +92,11 @@ in the preview, or by Ctrl+Shift+Up and Down. A chart is exported as a picture, 
 A book reads logs as tables, and puts several of them into one table, by time:
 
 ```
-table app from app.log
+table app from "app.log"
   format "{time:datetime} [{level}] [{thread}] {message}"
   col took = timespan(match(message, "(\d+ms)"))
 
-table all from app as app, web.jsonl as web, db.csv as db
+table all from app as app, "web.jsonl" as web, "db.csv" as db
   col time
     of app = time
     of web = ts

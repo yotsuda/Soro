@@ -240,8 +240,8 @@ public static partial class Lexer
             if (OneChar.Contains(c)) { tokens.Add(new Token(Tok.Sym, c.ToString(), i, i + 1)); i++; continue; }
 
             // (`after Agent.log:120`: where a row is written, copied from the column `at`. In a formula and a question a place is
-            // a text, as `全体["Agent.log:120"]` is; a line of the book that names files, `mark at`, `from`, takes it bare.
-            // DESIGN.md §11.321.)
+            // a text, as `全体["Agent.log:120"]` is, and so it is in the line of the book that bookmarks it, `mark at "Agent.log:120"`.
+            // DESIGN.md §11.321, §11.441.)
             if (c == ':' && PlaceBefore(s, i) is { } place)
                 throw SyntaxException.At($"a place is written in quotes, as a text: \"{place}\" (where a row is written, as the column `at` gives it)", i, i + 1);
             // (`"(\"key\"[\s\S]*)"`: the text ended at the first `\"`, and the `\` of the second stands outside any.)

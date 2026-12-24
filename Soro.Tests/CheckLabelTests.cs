@@ -53,7 +53,7 @@ public class CheckLabelTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "k,n\na,1\nb,-2\n");
-        var wb = new Workbook("value x = 5\ncheck \"x is small\" x < 3\n\ntable t from t.csv\n  key k\n  col n : int\n  warn \"no negative counts\" n >= 0\n", dir);
+        var wb = new Workbook("value x = 5\ncheck \"x is small\" x < 3\n\ntable t from \"t.csv\"\n  key k\n  col n : int\n  warn \"no negative counts\" n >= 0\n", dir);
         var book = wb.Diagnostics.Single(d => d.Code == "SR401");
         Assert.StartsWith("check \"x is small\" (`x < 3`) does not hold", book.Message);
         var rows = wb.Diagnostics.Single(d => d.Code == "SR402");

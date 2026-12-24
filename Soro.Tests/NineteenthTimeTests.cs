@@ -19,7 +19,7 @@ public class NineteenthTimeTests
         + "2026-12-01 12:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
         + "2026-12-01 12:00:30 => [INFO] [Svc] [25.10.0] stop\n";
 
-    const string Book = "table robot from Robot.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
+    const string Book = "table robot from \"Robot.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
 
     static string Dir(string log = Robot)
     {
@@ -184,7 +184,7 @@ public class NineteenthTimeTests
         // Counted of every line, as they are read: past what a row keeps of the lines under it, and in a file after the first.
         var far = Dir("2026-12-01 10:00:00 => [INFO] [Svc] [1.0] start\n");
         File.WriteAllText(Path.Combine(far, "Robot1.log"), "2026-12-02 10:00:10 => [ERROR] [Svc] [1.0] failed\n" + string.Concat(Enumerable.Repeat("   at " + new string('x', 90) + "\n", 8)) + "2026-12-02 10:00:20 [INFO] [Js] [1.0] other\n[2026-12-02 10:00:21] other still\n", new UTF8Encoding(false));
-        var both = new Workbook(Book.Replace("from Robot.log", "from \"Robot*.log\""), far);
+        var both = new Workbook(Book.Replace("from \"Robot.log\"", "from \"Robot*.log\""), far);
         Assert.Contains("2 lines of the files of 'robot' begin with a day and a time, as a row does, and are not read by the format (or pattern) (the first at Robot1.log:10)", Assert.Single(both.Diagnostics, d => d.Code == "SR259").Message);
         // Lines under a row that begin otherwise (a stack trace) are the row's: nothing is said.
         Assert.DoesNotContain(Calc(dir: Dir("2026-12-01 10:00:10 => [ERROR] [Svc] [1.0] failed\n   at A()\n   2026 was a year\n")).Diagnostics, d => d.Code == "SR259");
@@ -217,17 +217,17 @@ public class NineteenthTimeTests
     [Fact]
     public void A_format_that_reads_no_line_is_told_whatever_types_the_book_gives_its_columns()
     {
-        var wb = new Workbook("table robot from Robot.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  col 時刻 : datetime\n  col 版 : text\n", Dir());
+        var wb = new Workbook("table robot from \"Robot.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  col 時刻 : datetime\n  col 版 : text\n", Dir());
         // (Told by the columns found empty, of those without a type: with one typed in the book it was not told.)
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR256" && d.Message.Contains("reads none of its 8 lines"));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR239");
         // A pattern with `rest`: every line a row of its own, in that column.
-        var rest = new Workbook("table robot from Robot.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  rest 本文\n", Dir());
+        var rest = new Workbook("table robot from \"Robot.log\"\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  rest 本文\n", Dir());
         Assert.Contains(rest.Diagnostics, d => d.Code == "SR256" && d.Message.Contains("whole in '本文'"));
         // A pattern of one column: no column before it to be empty, and the lines read are counted all the same.
-        var one = new Workbook("table robot from Robot.log\n  pattern \"^\\d+ (?<内容>.*)$\"\n", Dir());
+        var one = new Workbook("table robot from \"Robot.log\"\n  pattern \"^\\d+ (?<内容>.*)$\"\n", Dir());
         Assert.Contains(one.Diagnostics, d => d.Code == "SR256" && d.Message.Contains("reads none of its 8 lines"));
-        Assert.DoesNotContain(new Workbook("table robot from Robot.log\n  pattern \"^\\S+ (?<内容>.*)$\"\n", Dir()).Diagnostics, d => d.Code == "SR256");
+        Assert.DoesNotContain(new Workbook("table robot from \"Robot.log\"\n  pattern \"^\\S+ (?<内容>.*)$\"\n", Dir()).Diagnostics, d => d.Code == "SR256");
     }
 
     // ---- what is of a source within a group ----
@@ -237,7 +237,7 @@ public class NineteenthTimeTests
     {
         var dir = Dir("2026-12-03 10:00:00 => [INFO] [Svc] [1.0] beat\n");
         File.WriteAllText(Path.Combine(dir, "Other.log"), "2026-12-01 09:00:00 => [INFO] [Ui] [2.0] open\n2026-12-03 09:00:00 => [INFO] [Ui] [2.0] open\n", new UTF8Encoding(false));
-        var wb = Calc("table other from Other.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\ntable 全 from robot, other\n  sort 時刻\n"
+        var wb = Calc("table other from \"Other.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\ntable 全 from robot, other\n  sort 時刻\n"
             + "pivot 日別 from 全\n  rows 日 = 時刻.date every day\n  col 心拍 = if(日 < min(robot.時刻).date, empty, count())\n", dir);
         // (It said to write `?? <value>`: that min(robot.時刻) was of the day's own rows of robot, not of robot whole, it did not.)
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR301");
@@ -279,7 +279,7 @@ public class NineteenthTimeTests
     {
         var dir = Dir();
         // (Without the `=>` the lines write: every line was a row of its own in 内容, and four findings said a column each was empty.)
-        string book = "table robot from Robot.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
+        string book = "table robot from \"Robot.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
         var wb = new Workbook(book, dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("SR256", said.Code);
@@ -290,13 +290,13 @@ public class NineteenthTimeTests
         Assert.False(proposed.Written);
         Assert.Contains("SR256", proposed.Message);
         // A format that reads the lines, one column of it empty on every row: that column is said, as before.
-        var some = new Workbook("table robot from Robot.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] [{無}]? {内容}\"\n", dir);
+        var some = new Workbook("table robot from \"Robot.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] [{無}]? {内容}\"\n", dir);
         NoErrors(some);
         Assert.Contains(some.Diagnostics, d => d.Code == "SR239" && d.Column == "無");
         // (`[{タグ}]*` was read with its `*` as a letter of the line, which no line writes: so it came to the above.)
         foreach (var repeat in new[] { "*", "+" })
         {
-            var run = new Workbook($"table robot from Robot.log\n  format \"{{時刻:datetime}} => [{{重さ:level}}] [{{タグ}}]{repeat} {{内容}}\"\n", dir);
+            var run = new Workbook($"table robot from \"Robot.log\"\n  format \"{{時刻:datetime}} => [{{重さ:level}}] [{{タグ}}]{repeat} {{内容}}\"\n", dir);
             Assert.Contains(run.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains($"`[{{タグ}}]{repeat}` reads no run of tags") && d.Message.Contains("[{タグ}]? [{タグ2}]?"));
         }
     }
@@ -359,7 +359,7 @@ public class NineteenthTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "errors.csv"), "file,status,ms,msg\na.log,401,120,denied\na.log,500,300,server fell over\nb.log,401,90,denied\n" + string.Concat(Enumerable.Repeat("c.log,200,10,ok\n", 12)), new UTF8Encoding(false));
-        var wb = new Workbook("table errors from errors.csv\n", dir);
+        var wb = new Workbook("table errors from \"errors.csv\"\n", dir);
         var groups = Asked(wb, "errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc");
         Assert.StartsWith("errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc — 1 groups of 3", groups);
         Assert.Matches(@"c\.log\s+12\s+10\n", groups);
@@ -371,7 +371,7 @@ public class NineteenthTimeTests
     {
         var dir = Dir("2026-12-03 10:00:00 => [INFO] [Svc] [1.0] beat\n2026-12-05 10:00:00 => [INFO] [Svc] [1.0] beat\n");
         File.WriteAllText(Path.Combine(dir, "Other.log"), "2026-12-01 09:00:00 => [INFO] [Ui] [2.0] open\n2026-12-05 09:00:00 => [INFO] [Ui] [2.0] open\n", new UTF8Encoding(false));
-        var wb = Calc("table other from Other.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\ntable 全 from robot, other\n  sort 時刻\n"
+        var wb = Calc("table other from \"Other.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\ntable 全 from robot, other\n  sort 時刻\n"
             + "pivot 日別 from 全\n  rows 日 = 時刻.date every day\n  col 数 = count(where 内容 has \"beat\")\n  col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has \"beat\"))\nvalue 記録の初日 = min(robot.時刻).date\n", dir);
         NoErrors(wb);
         // (Every day a 0, of days the log that writes the beats had no row left of: `every day` says no row was found.)
@@ -406,7 +406,7 @@ public class NineteenthTimeTests
         // The last record of a file that does not end with a line break: its lines all the same.
         var csv = TestDirs.New();
         File.WriteAllText(Path.Combine(csv, "d.csv"), "a,b\n1,x\n2,\"y\nz\"", new UTF8Encoding(false));
-        var ended = new Workbook("table d from d.csv\n  col n = lineCount()\n", csv);
+        var ended = new Workbook("table d from \"d.csv\"\n  col n = lineCount()\n", csv);
         NoErrors(ended);
         Assert.Equal(["1", "2"], [Cell(ended, "d", 0, "n"), Cell(ended, "d", 1, "n")]);
         // Of a row of no file: empty, as its line is.

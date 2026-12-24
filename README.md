@@ -62,7 +62,7 @@ Press **Σ** at the top right of the file's grid, and Soro writes a first book f
 chosen from the columns. Or write one yourself. This is `sales.soro`, beside the CSV file:
 
 ```
-table orders from orders.csv
+table orders from "orders.csv"
   key id
   col qty : int
   col price : USD
@@ -115,11 +115,11 @@ This book is in [`samples/sales`](samples/sales).
 A book reads each log as a table, and can put several of them into one table, by time:
 
 ```
-table app from app.log
+table app from "app.log"
   format "{time:datetime} [{level}] [{thread}] {message}"
   col took = timespan(match(message, "(\d+ms)"))
 
-table all from app as app, web.jsonl as web, db.csv as db
+table all from app as app, "web.jsonl" as web, "db.csv" as db
   col time
     of app = time
     of web = ts
@@ -307,7 +307,7 @@ Soro reads, writes and runs, and how the network was checked:
   have no such limit).
 - For a large CSV file (over 16 MB), a book reads only the columns it names; the others are shown
   but not checked. A large file edited in the grid reaches the book when it is saved. Several files
-  read together (`from runs/*.csv`) are read whole, and what a book reads is kept in memory: data
+  read together (`from "runs/*.csv"`) are read whole, and what a book reads is kept in memory: data
   larger than the machine's memory is not for Soro yet.
 - Units of one kind are converted only when asked (`長さ in m`), and there are no exchange rates:
   `USD` and `JPY` do not add up.

@@ -55,7 +55,7 @@ public class MeasuredDataTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,v\n1,9\n2,\n");
-        var wb = new Workbook("table t from t.csv\n  key id\n  col r = sqrt(v ?? 16)\n  col p = (v ?? 2) ^ 2\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col r = sqrt(v ?? 16)\n  col p = (v ?? 2) ^ 2\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.Tables.First(x => x.Name == "t");
         Assert.Equal(["3", "4"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(t, r, t.Find("r")!))));
@@ -67,7 +67,7 @@ public class MeasuredDataTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,L,y\n1,0.2,0.81\n2,0.4,1.62\n3,0.6,2.41\n");
-        var wb = new Workbook("table t from t.csv\n  key id\n  col L : m\n  col Ly = L * y\n\nvalue v = var(t.L)\nvalue s = sqrt(var(t.L))\nvalue 共分散 = (sum(t.Ly) - count(t) * avg(t.L) * avg(t.y)) / (count(t) - 1)\nvalue r = 共分散 / sqrt(var(t.L) * var(t.y))\ncheck s = stdev(t.L)\n", dir);
+        var wb = new Workbook("table t from \"t.csv\"\n  key id\n  col L : m\n  col Ly = L * y\n\nvalue v = var(t.L)\nvalue s = sqrt(var(t.L))\nvalue 共分散 = (sum(t.Ly) - count(t) * avg(t.L) * avg(t.y)) / (count(t) - 1)\nvalue r = 共分散 / sqrt(var(t.L) * var(t.y))\ncheck s = stdev(t.L)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string Of(string name) => wb.Format(wb.Values.First(x => x.Name == name).Value);
         Assert.Equal("0.04 m²", Of("v"));
@@ -80,7 +80,7 @@ public class MeasuredDataTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "id,v\n1,9\n2,16\n");
-        string book = "table t from t.csv\n  key id\n  col r = sqrt(v) * pi()\n  col p = v ^ 2 + exp(ln(v)) + log10(v)\n";
+        string book = "table t from \"t.csv\"\n  key id\n  col r = sqrt(v) * pi()\n  col p = v ^ 2 + exp(ln(v)) + log10(v)\n";
         string path = Path.Combine(dir, "b.soro");
         File.WriteAllText(path, book);
         var result = XlsxExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.xlsx"));
@@ -126,7 +126,7 @@ public class MeasuredDataTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "長さ(cm),1回目(s)\n70,16.74\n90,19.17\n");
-        var wb = new Workbook("table 振り子 from t.csv\n  names 長さcm, t1\n  where line() > 1\n  key 長さcm\n  col T = number(t1) / 10\n", dir);
+        var wb = new Workbook("table 振り子 from \"t.csv\"\n  names 長さcm, t1\n  where line() > 1\n  key 長さcm\n  col T = number(t1) / 10\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string explained = wb.Explain("振り子[\"70\"].T");
         Assert.Contains("= number(t1) / 10", explained);

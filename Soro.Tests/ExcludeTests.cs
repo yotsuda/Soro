@@ -10,7 +10,7 @@ public class ExcludeTests
     const string Pendulum = "長さ,一回目,二回目,三回目\n20,9.00,8.96,9.04\n60,15.59,15.61,15.58\n70,16.74,15.13,16.74\n80,17.87,18.01,17.91\n";
 
     const string Book = """
-        table 振り子 from 振り子.csv
+        table 振り子 from "振り子.csv"
           col 長さ : cm
           col 一回目 : s
           col 二回目 : s
@@ -106,7 +106,7 @@ public class ExcludeTests
         return sb.ToString();
     }
 
-    const string Big = "table t from t.csv\n  key id\n  EXCLUDE\n  col w = v * 2\n\nvalue s = sum(t.v)\nvalue n = count(t.v)\nvalue m = max(t.w)\n\ntable some from t\n  where v > 3\n\npivot p from t\n  rows len\n  col s = sum(v)\n";
+    const string Big = "table t from \"t.csv\"\n  key id\n  EXCLUDE\n  col w = v * 2\n\nvalue s = sum(t.v)\nvalue n = count(t.v)\nvalue m = max(t.w)\n\ntable some from t\n  where v > 3\n\npivot p from t\n  rows len\n  col s = sum(v)\n";
 
     [Theory]
     [InlineData("", "exclude v where len = 7 \"x\"")]

@@ -34,7 +34,7 @@ public class SeventiethTimeTests
         + "check 起動 \"窓 の内に起動\" count(app where 内容 has \"beat\") = 1\n"
         + "mark 失敗 = first(app where 内容 has \"fail\")\n\n"
         + "page 所見\n  {{ 窓 }} と {{ 復帰の窓 }} {{ check 起動 }} 窓 {{ 失敗.at }}\n\n"
-        + "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col 近い = 時刻 - first(app).時刻 <= 窓 // 窓\n";
+        + "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n  col 近い = 時刻 - first(app).時刻 <= 窓 // 窓\n";
 
     [Fact]
     public void A_name_is_renamed_where_the_book_says_it_and_nowhere_else()
@@ -66,7 +66,7 @@ public class SeventiethTimeTests
         Assert.Null(BookWriter.Renaming(wb, path, File.ReadAllText(path), "窓", "復帰の窓", out wrong));
         Assert.Contains("is a name of the book already", wrong);
         // A table a table of several sources reads: `source()` says it in quotes.
-        var several = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\ntable other from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
+        var several = "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\ntable other from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
             + "table all from app, other\n  col 元 = source()\n";
         var (wb2, path2) = Written(several);
         Assert.Null(BookWriter.Renaming(wb2, path2, several, "app", "アプリ", out wrong));

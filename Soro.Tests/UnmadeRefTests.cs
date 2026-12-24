@@ -17,7 +17,7 @@ public class UnmadeRefTests
           where 役割 = "実装"
           col f_2 = first(役割別 where 工数 is not empty).工数
 
-        table 明細 from items.csv
+        table 明細 from "items.csv"
           key 品目
           col 役割 : 単価表
           col 工数 : 人日
@@ -71,7 +71,7 @@ public class UnmadeRefTests
     public void A_type_of_a_table_in_a_ring_says_the_ring()
     {
         var work = Work();
-        const string ring = "table 甲 from 乙\n  key 役割\n\ntable 乙 from 甲\n  key 役割\n\ntable 明細 from items.csv\n  key 品目\n  col 役割 : 甲\n";
+        const string ring = "table 甲 from 乙\n  key 役割\n\ntable 乙 from 甲\n  key 役割\n\ntable 明細 from \"items.csv\"\n  key 品目\n  col 役割 : 甲\n";
         string undone = ring.Replace("table 甲 from 乙\n  key 役割\n", "table 甲\n  key 役割\n  - 設計\n  - 実装\n");
         var said = Said(new Workbook(ring, work));
         Assert.DoesNotContain("SR211", said);

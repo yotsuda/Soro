@@ -19,7 +19,7 @@ public class TwentiethTimeTests
         + "2026-12-01 12:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
         + "2026-12-01 12:00:30.041 => [INFO] [Svc] [25.10.0] stop\n";
 
-    const string Book = "table robot from Robot.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
+    const string Book = "table robot from \"Robot.log\"\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
 
     static Workbook Calc(string more = "")
     {

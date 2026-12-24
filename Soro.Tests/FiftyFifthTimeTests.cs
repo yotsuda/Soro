@@ -24,7 +24,7 @@ public class FiftyFifthTimeTests
         + "2026-12-01 10:00:20 [Studio] timeout 0\n2026-12-01 10:01:00 [Job] start 2\n2026-12-01 10:01:30 [Studio] timeout 0\n"
         + "2026-12-01 10:02:00 [Job] start 3\n2026-12-01 10:02:10 [Job] end 3\n2026-12-01 10:02:30 [Studio] timeout 0\n";
 
-    const string JobsBook = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {動作} {番号}\"\n"
+    const string JobsBook = "table app from \"app.log\"\n  format \"{時刻:datetime} [{発信}] {動作} {番号}\"\n"
         + "pair ジョブ from app\n  by 番号\n  time 時刻\n  start 開始 = 動作 = \"start\"\n  end 終了 = 動作 = \"end\"\n"
         + "  col 中 = count(app where 動作 = \"timeout\" during this)\n"
         + "  col 後 = count(app where 動作 = \"timeout\" after this to next)\n"
@@ -66,7 +66,7 @@ public class FiftyFifthTimeTests
         return sb.ToString();
     }
 
-    const string BeatsBook = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n"
+    const string BeatsBook = "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n"
         + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n";
 
     // "The service came up within a minute of each start of Studio" was checked as "some line of the service is
@@ -139,7 +139,7 @@ public class FiftyFifthTimeTests
         Assert.Contains("`app where 内容 has all (\"no\", \"license\")` is written out 3 times (lines 9, 11)", said.Message);
         Assert.Contains("`subset NAME where 内容 has all (\"no\", \"license\")`, and say `app where NAME`", said.Message);
         // Named, it is written once; a pivot's rows are asked for as they are.
-        var named = Calc(Beats(), "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
+        var named = Calc(Beats(), "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
             + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n"
             + "page 所見\n  {{ count(app where 無免許) }} 行、{{ countDistinct(app.時刻.date where 無免許) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n");
         Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
