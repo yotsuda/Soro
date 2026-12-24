@@ -117,7 +117,7 @@ pair 回 from 接続失敗
 - How many times a value changed: `count(logs where changed(版 by 発信))`, each writer apart (without `by`, two that each say
   their own change it to and fro). `count(版別)` of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
   (with `sort 最初` under the pivot): not `版別["26.2"]`, a key typed, which stays when the next version comes.
-- Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`, with its point: a bare `4` is a number typed); each "every" and "none" has its claim in the same
+- Each number of a sentence is quoted, `{{ … }}`, letters straight after it where the language has no blank, `{{ 窓 }}以内` (a section of the page is `4.`, with its point: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
   `none(T where C)`: no row; `all(T by 元, any(where C))`: of every file. "Every line of svc is a 拒否": `all(logs where 発信 = "svc", 拒否)`, not two
   counts held equal, which may be of other rows. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
@@ -129,7 +129,7 @@ pair 回 from 接続失敗
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
 - **"It is followed by …"**: name the row that follows, `subset 完了 where 内容 has "finished"`, and it is one short form
   everywhere (a `subset`, a `count`, a `check`): `any(完了 after this within 窓 same 元)`, "a 完了 comes within 窓, in the
-  same file"; `none(…)`, none does; `before this same 元`, one came before, however long; `around this within 3 rows same 元`, on either side. Those it is not so of:
+  same file"; `none(…)`, none does; `before this same 元`, one came before, however long (the nearest of them, `last(完了 before this same 元)`: its `.時刻`, `.at`); `around this within 3 rows same 元`, on either side. Those it is not so of:
   `subset 未完 where none(完了 after this within 窓 same 元)`.
 - "It was written during …" (a request, a job): not so many rows, which other threads write between, but the pair of them, `at` the row:
   `all(拒否, any(要求 at this same 元))`, one was going on then (`要求 where 開始.内容 has "BITS" at this`: such a one).

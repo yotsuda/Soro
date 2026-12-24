@@ -37,6 +37,15 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   colors, nothing is calculated, and a preview asked for is a page that says why, with the button that opens VS Code's
   page of trust; once the folder is trusted, it starts without the window being loaded again. VS Code did not start
   the extension at all there: a book was plain text, with no preview and no word of why.
+- `[books]` **A column that asks for a row and is given none on any row is told** (SR321, info, DESIGN §11.423):
+  `col 回復 = first(成功 after this within 10min same 元).時刻`, empty on every row of its table, with how many rows the
+  table looked among has. Either there is none to find, which is what the page is to say, or the rows are written
+  otherwise than the name reads. An empty column said nothing.
+- `[books]` `[mcp]` `[cli]` A claim of so many rows that does not hold, `all(T, any(U around this within 3 rows same 元))`,
+  says how long the farthest of the rows it missed is away as well as how many rows: the window is then written in
+  time by what the data say, not by a guess. `nearest(…)`, `closest(…)`, `previous(…)` are told the row they mean,
+  `last(TABLE before this)`, `first(TABLE after this)`. `only(countDistinct(T.元) by 種類)` is told the question of
+  groups it is as it is written, `only(T show countDistinct(元) by 種類)` (DESIGN §11.423).
 - `[books]` **A name that is a column of the row and a table of the book is refused where either could be meant** (SR203,
   DESIGN §11.419): `count(終了 during this)`, `any(終了 after this within 5min)`, `first(終了 …)`, `終了.元` in an aggregate,
   under a pair whose end is 終了 beside a `subset 終了`. The column was read, with nothing said: a count of 1 on every row,

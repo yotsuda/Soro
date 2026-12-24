@@ -1097,9 +1097,17 @@ public sealed class ExprParser
         string what = arg == null ? "" : _text[arg.Start..arg.End] + " ";
         string table = arg is PathExpr { Segs: [NameSeg t, ..] } ? t.Name : "TABLE";
         string shown = call == "count" ? "count()" : arg is PathExpr { Segs: [_, NameSeg c] } ? $"{call}({c.Name})" : "count()";
+        // (`only(countDistinct(logs.元) by 種類)`: the aggregate within is what a group shows, and the one about it what is
+        // asked of the groups. Said as it is to be written, not as `only(TABLE show count() by 種類)`. Soro-Lab r122, DESIGN.md §11.423.)
+        string over = "only";
+        if (arg is CallExpr { IsAggregate: true, By.Count: 0, Sort: null, Arg: PathExpr { Segs: [NameSeg of, ..] } counted } within && counted.Segs is [_] or [_, NameSeg])
+        {
+            (over, table) = (call, of.Name);
+            shown = (counted.Segs is [_, NameSeg col] ? $"{within.Name}({col.Name})" : $"{within.Name}()") + (within.Where is { } kept ? $" where {_text[kept.Start..kept.End]}" : "");
+        }
         if (IsWord("of")) return Here($"whose {keys} it is follows the row named: `after ROW same {keys}`, {call}({what}… after 印 same {keys}); with no time, `where {BookParser.Said(by[0])} = ROW.{BookParser.Said(by[0])}`");
         if (IsSym("=")) keys += " = …";
-        return SyntaxException.At($"`by` makes groups, one of each {keys}, and {call}(…) comes to one thing: of the rows alike the row that asks, `same`, {call}({what}… same {keys}); over the groups, only({table} show {shown} by {keys}), max(…), all({table} by {keys}, CONDITION OF A GROUP)", _tokens[byAt].Start, _tokens[_pos - 1].End);
+        return SyntaxException.At($"`by` makes groups, one of each {keys}, and {call}(…) comes to one thing: of the rows alike the row that asks, `same`, {call}({what}… same {keys}); over the groups, {over}({table} show {shown} by {keys}), {(over == "max" ? "only" : "max")}(…), all({table} by {keys}, CONDITION OF A GROUP)", _tokens[byAt].Start, _tokens[_pos - 1].End);
     }
 
     // `all(logs where 種類 = "X" by 元, any(where 拒否))`, where the parser stands at the `logs`: whether a condition holds for every group,

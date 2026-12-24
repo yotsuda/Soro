@@ -4475,11 +4475,18 @@ public sealed partial class Workbook
             measured = way;
         }
         catch (SyntaxException) { return ""; }
-        string Length(decimal far) => inRows ? $"{far:#,0} {(far == 1 ? "row" : "rows")}" : Format(new SpanValue(new TimeSpan((long)far)));
+        // (Of rows, how long that is too: the rows of other threads stand between, and the window is then said in time,
+        // whose length was the next guess, `within 5min` of rows never 5 seconds apart. Soro-Lab r122, DESIGN.md §11.423.)
+        Func<int, (bool Told, decimal? Own, decimal? Other)>? timed = null;
+        if (inRows)
+            try { timed = TimeAway(); }
+            catch (SyntaxException) { }
+        string Long(decimal far) => Format(new SpanValue(new TimeSpan((long)far)));
+        string Length(decimal far) => inRows ? $"{far:#,0} {(far == 1 ? "row" : "rows")}" : Long(far);
 
         Note(asking.Rows);
         var (all, has) = (0, 0);
-        (decimal Far, int Row) own = (-1, -1), other = (-1, -1);
+        (decimal Far, int Row) own = (-1, -1), other = (-1, -1), longest = (-1, -1);
         bool eachOther = side != "around";
         for (int r = 0; r < asking.RowCount; r++)
         {
@@ -4489,6 +4496,11 @@ public sealed partial class Workbook
             if (!told) return "";
             all++;
             if (near is { } n) { has++; if (n > own.Far) own = (n, r); }
+            if (timed != null)
+            {
+                if (timed(r) is not (true, var nearInTime, _)) timed = null;
+                else if (nearInTime is { } t && t > longest.Far) longest = (t, r);
+            }
             if (beyond is { } o) { if (o > other.Far) other = (o, r); }
             else eachOther = false;
         }
@@ -4496,10 +4508,11 @@ public sealed partial class Workbook
         if (all == 0 || all != failing) return "";
         int none = all - has;
         string from = side == "around" ? "from" : side;
+        string inTime = timed == null || longest.Far < 0 ? "" : failing == 1 ? $", {Long(longest.Far)} in time" : $", in time {Long(longest.Far)}{(longest.Row == own.Row ? "" : At(longest.Row))}";
         string said = failing == 1
-            ? has == 0 ? $"; it has none without `{within}` either" : $"; the nearest is {Length(own.Far)} {from} it"
+            ? has == 0 ? $"; it has none without `{within}` either" : $"; the nearest is {Length(own.Far)} {from} it{inTime}"
             : has == 0 ? $"; none of them has one without `{within}` either"
-            : $"; without `{within}`, {(none == 0 ? "each of them has one" : $"{has:#,0} of them {(has == 1 ? "has" : "have")} one and {none:#,0} {(none == 1 ? "has" : "have")} none")}, the farthest {Length(own.Far)} {from} its row{At(own.Row)}";
+            : $"; without `{within}`, {(none == 0 ? "each of them has one" : $"{has:#,0} of them {(has == 1 ? "has" : "have")} one and {none:#,0} {(none == 1 ? "has" : "have")} none")}, the farthest {Length(own.Far)} {from} its row{At(own.Row)}{inTime}";
         if (!eachOther || none == 0 && other.Far >= own.Far) return said;
         string away = side == "after" ? "before" : "after";
         return said + (failing == 1 ? $", and {Length(other.Far)} {away} it there is one" : $"; {away} it, each of them has one, the farthest {Length(other.Far)}{At(other.Row)}") + " (`around this` looks on both sides)";
@@ -4514,7 +4527,9 @@ public sealed partial class Workbook
             string Away(string side)
             {
                 string ends = side == "after" && asking.Decl is { IsPair: true } pair ? pair.PairRun?.End ?? pair.PairEnd?.Name ?? its.Name : its.Name;
-                string nearest = $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{f.Text[moment.End..any.End]}.{theirs.Name}";
+                // (Of rows, `within 3 rows same 元`, the keys are the moment's own.)
+                string alike = moment.By.Count > 0 ? " same " + string.Join(", ", moment.By.Select(BookParser.Said)) : "";
+                string nearest = $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{alike}{f.Text[moment.End..any.End]}.{theirs.Name}";
                 return side == "after" ? $"{nearest} - {ends}" : $"{ends} - {nearest}";
             }
             var (on, back) = (ExprParser.Parse(Away("after")), ExprParser.Parse(Away("before")));
@@ -5674,9 +5689,19 @@ public sealed partial class Workbook
     // the line of a table does. Soro-Lab r113, DESIGN.md §11.409.)
     const string CutsOut = "of a text between two others, find(TEXT, \"from {} to\") gives what stands at the {}; a column for every row of a table, the line `find COLUMN \"from {NAME} to\"` under it (`{NAME:int}` a number)";
 
+    // (`nearest(BITS開始 before this same 元)`: the row nearest before a row has a name, the last of those before it, and
+    // the list of functions did not say so. Soro-Lab r122, DESIGN.md §11.423.)
+    const string NearestRow = "the row nearest before a row is last(TABLE before this), the one nearest after it first(TABLE after this) (`same 元`: of its file), "
+        + "and its columns after a point, last(TABLE before this).時刻, .at; how long before, 時刻 - last(TABLE before this).時刻; that there is one, any(TABLE before this)";
+
     // The functions of other languages (Excel, SQL, Python) an AI or a person writes first, and what Soro writes for each.
     static readonly Dictionary<string, string> Instead = new()
     {
+        ["nearest"] = NearestRow,
+        ["closest"] = NearestRow,
+        ["previous"] = NearestRow + "; the row just above in the table's order, prev(COLUMN), prev(COLUMN by 元)",
+        ["preceding"] = NearestRow,
+        ["following"] = NearestRow,
         ["power"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
         ["pow"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
         ["log"] = "write ln(x) for the natural logarithm, log10(x) for that of 10 (of another base b: ln(x) / ln(b))",
