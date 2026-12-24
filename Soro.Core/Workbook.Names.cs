@@ -287,7 +287,7 @@ public sealed partial class Workbook
                 // it too. `true or avg(金額 sort k last this.金額) > 0` went by with nothing said. Code review of 2026-12-17.)
                 if (s.Table == null) return null;
                 if (ReadsAsking(c))
-                    return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+                    return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where month <= {This}.month), sum(amount where month <= {This}.month)");
                 if (c.Last != null && !SameForEveryRow(c.Last))
                     return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{s.Formula.Slice(c.Last)}'");
                 // (On a row of a subset, of the table its column is said of: AlongNamed.)
@@ -350,7 +350,7 @@ public sealed partial class Workbook
     ErrorValue? SameRowsWrong(CallExpr c, Formula f) =>
         c.IsWindow || OfTheSameRows(c.Arg) is not { } again ? null
         : Err("SR216", $"`{f.Slice(again)}` in {c.Name}(…) is of all the rows {c.Name} goes over, the same on each of them, and {c.Name} of it comes to it again: an aggregate is not taken of an aggregate of the same rows. "
-            + "Of smaller groups (each second, each id), make them rows first: a pivot with `rows 秒 = floor(時刻, 1s)` and `col n = count()`, then `max(PIVOT.n)`; in a question, `… show n = count() by 秒 = floor(時刻, 1s) sort n desc top 1`");
+            + "Of smaller groups (each second, each id), make them rows first: a pivot with `rows second = floor(time, 1s)` and `col n = count()`, then `max(PIVOT.n)`; in a question, `… show n = count() by second = floor(time, 1s) sort n desc top 1`");
 
     // `count(重さ = "Error")`, `count(エラー)` of a column of true and false: count(x) is how many rows hold a value of x,
     // and true and false are both values, so it came to every row (769 where 45 were meant) with nothing said. The rows

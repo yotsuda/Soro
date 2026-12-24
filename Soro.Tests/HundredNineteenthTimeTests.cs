@@ -24,7 +24,7 @@ public class HundredNineteenthTimeTests
     public void Each_file_is_a_row_of_what_the_folder_says_of_it()
     {
         var wb = new Workbook(Lf("""
-            page 所見
+            page findings
               読めないのは {{ count(未読) }} 個、{{ sum(未読.size) }} バイト。
 
             table 未読 from "*.bin", "*.dat"
@@ -120,7 +120,7 @@ public class HundredNineteenthTimeTests
     }
 
     [Theory]
-    [InlineData("  format \"{時刻:datetime} {内容}\"\n", "`format` or `pattern`")]
+    [InlineData("  format \"{time:datetime} {message}\"\n", "`format` or `pattern`")]
     [InlineData("  widths 3, 4\n", "`widths`")]
     [InlineData("  names a, b\n", "`names`")]
     public void Each_file_reads_nothing_of_them(string line, string said) =>
@@ -181,12 +181,12 @@ public class HundredNineteenthTimeTests
 
     const string Log = """
         table logs from "*.log"
-          format "{時刻:datetime} {重さ} {id} {内容}"
-          subset 失敗 where 重さ = "Error"
-          subset 成功 where 内容 has "ok"
+          format "{time:datetime} {level} {id} {message}"
+          subset 失敗 where level = "Error"
+          subset 成功 where message has "ok"
         pair 回 from 失敗
-          run 開始 to 終了 gap 10min
-          col 回復 = first(成功 after this).内容
+          run began to ended gap 10min
+          col 回復 = first(成功 after this).message
         mark 印 = last(失敗)
 
         """;
@@ -208,7 +208,7 @@ public class HundredNineteenthTimeTests
     }
 
     [Theory]
-    [InlineData("印.内容", "of 'logs', row 3")]
+    [InlineData("印.message", "of 'logs', row 3")]
     [InlineData("first(回).無", "has no column '無'")]
     [InlineData("first(回 where 回復 = \"x\").回復", "no row is `first(回 where 回復 = \"x\")`")]
     public void A_cell_is_named_by_what_its_row_is(string cell, string said) => Assert.Contains(said, Logs().Explain(cell));
@@ -220,7 +220,7 @@ public class HundredNineteenthTimeTests
     [InlineData("logs where id in (失敗.id)", "any(失敗 same id)")]
     [InlineData("logs where id in 回.番", "any(回 where 番 = this.id)")]
     [InlineData("logs where same id as 失敗", "where any(失敗 same id)")]
-    [InlineData("回 show m = max(失敗 show count() during this by id)", "`rows 回目 = first(回 at this.時刻).開始.at, 元`")]
+    [InlineData("回 show m = max(失敗 show count() during this by id)", "`rows episode = first(episodes at this.time).began.at, file`")]
     public void One_who_asks_so_is_told_how_it_is_written(string question, string told) => Assert.Contains(told, Logs().Query(question));
 
     [Fact]

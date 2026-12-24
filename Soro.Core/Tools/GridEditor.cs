@@ -392,7 +392,7 @@ public static partial class GridEditor
         if (eq >= 0)
         {
             string formula = typed[(eq + 1)..].Trim();
-            if (!Lexer.IsName(name) || formula.Length == 0) return GridChange.Refuse("A calculated column is typed as NAME = FORMULA (金額 = 数量 * 単価).");
+            if (!Lexer.IsName(name) || formula.Length == 0) return GridChange.Refuse("A calculated column is typed as NAME = FORMULA (amount = qty * price).");
             return new GridChange(true, "", [Col($"col {name} = {formula}")]);
         }
         if (t.Source != null) return GridChange.Refuse($"'{t.Name}' is made from '{t.Source.Name}': a column of the data is added there. Here, type NAME = FORMULA for a calculated one.");
@@ -954,7 +954,7 @@ public static partial class GridEditor
         if (wb.Tables.FirstOrDefault(t => t.Find(old) != null && t.Name != old) is { } with)
             return GridChange.Refuse($"'{with.Name}' has a column '{old}' too, and which of the two a place means is not guessed: rename one of them with `old` and `new`.");
         if (d.Tables.FirstOrDefault(t => t.Parts.Any(p => p.Source == old)) is { } several)
-            return GridChange.Refuse($"'{several.Name}' reads '{old}' among its sources, and `source()` says it in quotes (`元 = \"{old}\"`), which is not renamed: rename it with `old` and `new`, and those too.");
+            return GridChange.Refuse($"'{several.Name}' reads '{old}' among its sources, and `source()` says it in quotes (`file = \"{old}\"`), which is not renamed: rename it with `old` and `new`, and those too.");
         bool taken = d.Values.Any(v => v.Name == name) || d.Marks.Concat(d.Tables.SelectMany(t => t.Marks)).Any(m => m.Row == name)
             || d.Checks.Concat(d.Tables.SelectMany(t => t.Checks)).Any(c => c.Name == name) || d.Tables.Any(t => t.Name == name)
             || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Fits.Any(f => f.Name == name)

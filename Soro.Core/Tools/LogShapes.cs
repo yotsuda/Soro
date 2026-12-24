@@ -108,7 +108,7 @@ public static class LogShapes
         // (86 errors of a log were one group, `{`, by `shape(firstLine(内容))`: the line with the time ended in the
         // bracket, the JSON under it. Said here, before the first question is asked so. Soro-Lab F0008.)
         if (opened.Count > 0)
-            sb.AppendLine($"  {opened.Count:#,0} of {opened.Timed:#,0} lines with a time end in `{opened.Bracket}` alone (the first: line {opened.FirstLine}): what they say is in the lines under them (JSON over several lines), which are of their row. Of those rows firstLine(内容) is `{opened.Bracket}`, and shape(firstLine(内容)) one group: read what is under it, match(内容, \"message\\x22: *\\x22([^\\x22]*)\") (`\\x22` is a quotation mark) or 内容 has \"…\"");
+            sb.AppendLine($"  {opened.Count:#,0} of {opened.Timed:#,0} lines with a time end in `{opened.Bracket}` alone (the first: line {opened.FirstLine}): what they say is in the lines under them (JSON over several lines), which are of their row. Of those rows firstLine(message) is `{opened.Bracket}`, and shape(firstLine(message)) one group: read what is under it, match(message, \"message\\x22: *\\x22([^\\x22]*)\") (`\\x22` is a quotation mark) or message has \"…\"");
         foreach (var (kind, count, first) in secrets)
             sb.AppendLine($"  ! {count:#,0} lines seem to hold {kind} (the first: line {first}): keep them out of what is shown with `mask secrets` under the table, and tell the user");
         // (A no-break space between two words of a log looked like a space, and no search by a space found it: §11.166.)

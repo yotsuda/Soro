@@ -6,11 +6,11 @@ namespace Soro.Tests;
 public class PivotAdvisorTests
 {
     // The book made for a file, calculated: it must have no error, and its check (the pivot's total is the file's) must hold.
-    static (string Book, Workbook Calculated) Advise(string csv, bool japanese = false, string name = "sales.csv", string? by = null)
+    static (string Book, Workbook Calculated) Advise(string csv, string name = "sales.csv", string? by = null)
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, name), csv, new UTF8Encoding(false));
-        var advice = PivotAdvisor.For(Path.Combine(dir, name), japanese, by);
+        var advice = PivotAdvisor.For(Path.Combine(dir, name), by);
         Assert.NotNull(advice.Book);
         var wb = new Workbook(advice.Book!, dir);
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), advice.Book + "\n" + string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
@@ -54,14 +54,14 @@ public class PivotAdvisorTests
         Assert.Contains("chart trend from summary\n  kind line", monthly.Replace("\r\n", "\n"));
         Assert.DoesNotContain("byMonth", monthly);
 
-        // In Japanese: the names made are Japanese, and those that are taken are not used.
-        var (ja, jwb) = Advise("科目,担当,金額,日付\n" + Rows(60, i => $"{(i % 2 == 0 ? "外注" : "通信")},{"田中,鈴木,佐藤".Split(',')[i % 3]},{i * 100},2027-{i % 3 + 1:00}-05"), japanese: true, name: "経費.csv");
-        Assert.Contains("chart 集計グラフ from 集計\n  kind bar", ja.Replace("\r\n", "\n"));
-        Assert.Contains("pivot 月別 from データ", ja);
-        Assert.Contains("chart 推移 from 月別\n  kind line", ja.Replace("\r\n", "\n"));
-        Assert.Contains("pivot 科目別 from データ", ja);
-        Assert.Contains("金額 の合計は **{{ sum(データ.金額) }}**", ja);
-        Assert.Equal(2, jwb.Tables.Single(t => t.Name == "科目別").RowCount);
+        // Of a file in Japanese: the names made are English all the same (DESIGN.md §11.431), beside its own.
+        var (ja, jwb) = Advise("科目,担当,金額,日付\n" + Rows(60, i => $"{(i % 2 == 0 ? "外注" : "通信")},{"田中,鈴木,佐藤".Split(',')[i % 3]},{i * 100},2027-{i % 3 + 1:00}-05"), name: "経費.csv");
+        Assert.Contains("chart summaryChart from summary\n  kind bar", ja.Replace("\r\n", "\n"));
+        Assert.Contains("pivot byMonth from data", ja);
+        Assert.Contains("chart trend from byMonth\n  kind line", ja.Replace("\r\n", "\n"));
+        Assert.Contains("pivot by科目 from data", ja);
+        Assert.Contains("**{{ sum(data.金額) }}**", ja);
+        Assert.Equal(2, jwb.Tables.Single(t => t.Name == "by科目").RowCount);
     }
 
     static string Rows(int count, Func<int, string> row) => string.Concat(Enumerable.Range(0, count).Select(i => row(i) + "\n"));
@@ -106,16 +106,16 @@ public class PivotAdvisorTests
     }
 
     [Fact]
-    public void In_Japanese_with_names_that_are_taken_and_cells_that_are_empty()
+    public void Of_a_file_in_Japanese_with_cells_that_are_empty()
     {
         // 計 and 月 are columns of the file already: the names made are others. 金額 has empty cells.
         var csv = "科目,担当,金額,計,月\n" + Rows(60, i => $"{(i % 2 == 0 ? "外注" : "通信")},{"田中,鈴木,佐藤".Split(',')[i % 3]},{(i % 7 == 0 ? "" : (i * 100).ToString())},x{i},2027-{i % 3 + 1:00}");
-        var (book, wb) = Advise(csv, japanese: true, name: "経費.csv");
-        Assert.Contains("table データ from 経費.csv", book);
+        var (book, wb) = Advise(csv, name: "経費.csv");
+        Assert.Contains("table data from 経費.csv", book);
         // 月 is a column of months as it is: used across without a formula. 担当 (three names) goes down; 科目 (two) is left.
-        Assert.Contains("pivot 集計 from データ\n  rows 担当\n  across 月\n  cell sum(金額 ?? 0)\n  col 計2 = sum(金額 ?? 0)\n  total cell, 計2", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot summary from data\n  rows 担当\n  across 月\n  cell sum(金額 ?? 0)\n  col total = sum(金額 ?? 0)\n  total cell, total", book.Replace("\r\n", "\n"));
         Assert.DoesNotContain(".month", book);
-        Assert.Equal(3, wb.Tables.Single(t => t.Name == "集計").RowCount);
+        Assert.Equal(3, wb.Tables.Single(t => t.Name == "summary").RowCount);
     }
 
     [Fact]

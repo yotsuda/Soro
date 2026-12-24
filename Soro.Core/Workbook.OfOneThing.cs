@@ -52,8 +52,8 @@ public sealed partial class Workbook
         var (stood, writers) = AmongOneThing(t, rows, message, ofFile, writer, best.Name);
         if (stood.Count > 0)
         {
-            string whose = "所属";
-            for (int n = 2; t.Find(whose) != null; n++) whose = "所属" + n;
+            string whose = "owner";
+            for (int n = 2; t.Find(whose) != null; n++) whose = "owner" + n;
             // (Of the rows of the writers that write so, and of no other: every row without an id took the one before it,
             // an error of a writer that has nothing to do with it among them, and what was asked by the column was asked
             // of those too. Where the writers do not tell them apart, that is said. Soro-Lab r124, DESIGN.md §11.426.)
@@ -72,7 +72,7 @@ public sealed partial class Workbook
         return Said() + among;
         string Said() => $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. One of them from its start to its end, the usual {usual.Value:#,0} rows: "
             + $"`{t.Name} show {(TimeOf(t) is { } time ? time.Name + ", " : "")}{message.Name} where {message.Name} has {Syntax.Lexer.Literal(best.Name + usual.Key + close)}`. What one of them did is its rows together: "
-            + $"`find {message.Name} \"{best.Name}{{{column}{(best.Guid ? "" : ":hex")}}}{close}\"` under {t.Name}, then a row for each, `pivot {named.Replace('.', '_').Replace(':', '_')}別 from {t.Name}` with `where {column} is not empty` and `rows {file}{column}`; "
-            + $"its columns say what became of each (`col 回数 = count(where …)`, `col 結果 = last(COLUMN where …)`), and a row of {t.Name} reads them of its own, `{named.Replace('.', '_').Replace(':', '_')}別[{file}{column}].結果`.";
+            + $"`find {message.Name} \"{best.Name}{{{column}{(best.Guid ? "" : ":hex")}}}{close}\"` under {t.Name}, then a row for each, `pivot per_{named.Replace('.', '_').Replace(':', '_')} from {t.Name}` with `where {column} is not empty` and `rows {file}{column}`; "
+            + $"its columns say what became of each (`col tries = count(where …)`, `col result = last(COLUMN where …)`), and a row of {t.Name} reads them of its own, `per_{named.Replace('.', '_').Replace(':', '_')}[{file}{column}].result`.";
     }
 }

@@ -149,9 +149,20 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   written (`: datetime "yyyy/MM/dd HH:mm:ss"`) is moved to the book's clock as the others of its table are (**answers
   change** where the table and the book say two zones); SR323 is told of a formula of one empty column
   (`last(id ?? empty …)`), of `mark where …` and of the `where` of a table made from another.
-- `[mcp]` `[cli]` The book a folder is started from names the time a file's name says `ファイル時刻`, not `開始`: a pair
-  of the table names its ends `開始` and `終了`, and a row of the pair showed its own under that name, the file's
-  unseen behind it (DESIGN §11.429).
+- `[books]` `[mcp]` `[cli]` `[editor]` **The names Soro makes, and the names its words show, are English** (DESIGN
+  §11.431). A book started from a folder or a file wrote its columns in Japanese whatever the log and whoever read it
+  (`時刻`, `発信`, `内容`), and three names were of the language itself. **Books that say them are to be changed**: the
+  column a `level` line makes is `level` (was `重さ`), the one column of a log with no `format` is `message` (was
+  `内容`), the lines `rest` keeps go to `body` (was `本文`). A draft now writes `time`, `writer`, `message`, `level`,
+  `thread`, `tag`, `version`, `kind`, `num`, `day`, `fileTime`; a pair `began`, `ended`, `took`; the silences `pair
+  silences` with `gap since to until over usual`, `length`, `typical`; the table of several sources `all` with `col
+  source = source()`; an overview's questions `earliest`, `latest`, `n`. The examples of every finding, mistake,
+  completion, tool description and of both handbooks are in English names; a book made of a CSV file from the
+  editor is in English though the editor is in Japanese. Names a writer gives are theirs as ever, in any language,
+  and what Soro reads of Japanese data (levels, headers, `万`, `2027年1月`, units) is read as before.
+- `[mcp]` `[cli]` The book a folder is started from names the time a file's name says `fileTime`, not as a pair names
+  its beginning: a row of the pair showed the pair's own under that name, the file's unseen behind it (DESIGN
+  §11.429).
 - `[books]` `[mcp]` `[cli]` A claim of so many rows that does not hold, `all(T, any(U around this within 3 rows same 元))`,
   says how long the farthest of the rows it missed is away as well as how many rows: the window is then written in
   time by what the data say, not by a guess. `nearest(…)`, `closest(…)`, `previous(…)` are told the row they mean,

@@ -182,7 +182,7 @@ public class SmallThingsOfMeasuringTests
         Assert.Equal((1, 2, 0, 0), wb.Claims());
     }
 
-    const string Pendulum = "長さ(cm),1回目(s),2回目(s),3回目(s)\n20,9.00,8.96,9.04\n30,10.92,11.03,11.03\n40,12.73,12.60,12.83\n50,14.17,14.21,14.14\n60,15.59,15.61,15.58\n70,16.74,15.13,16.74\n80,17.87,18.01,17.91\n90,19.17,18.96,\n100,20.13,20.13,20.04\n";
+    const string Pendulum = "長さ(cm),1episode(s),2episode(s),3episode(s)\n20,9.00,8.96,9.04\n30,10.92,11.03,11.03\n40,12.73,12.60,12.83\n50,14.17,14.21,14.14\n60,15.59,15.61,15.58\n70,16.74,15.13,16.74\n80,17.87,18.01,17.91\n90,19.17,18.96,\n100,20.13,20.13,20.04\n";
 
     [Fact]
     public void Inspect_says_the_line_of_an_empty_cell_and_a_value_far_from_the_others_of_its_row()
@@ -191,16 +191,16 @@ public class SmallThingsOfMeasuringTests
         string file = Path.Combine(dir, "振り子.csv");
         File.WriteAllText(file, Pendulum);
         string said = Inspector.Describe(file);
-        Assert.Contains("3回目(s): number, 1 empty (line 9)", said);
-        Assert.Contains("! a value far from the others of its row, among 1回目(s), 2回目(s), 3回目(s)", said);
-        Assert.Contains("line 7, 2回目(s) 15.13 (the others 16.74, 16.74)", said);
+        Assert.Contains("3episode(s): number, 1 empty (line 9)", said);
+        Assert.Contains("! a value far from the others of its row, among 1episode(s), 2episode(s), 3episode(s)", said);
+        Assert.Contains("line 7, 2episode(s) 15.13 (the others 16.74, 16.74)", said);
         // (Only that one: the others of a row are close.)
         Assert.DoesNotContain("line 4,", said);
 
         // (Asked of the folder: what the file's description warns of, under its table.)
         string folder = Inspector.Describe(dir);
         Assert.Contains("! not usable as names in a formula", folder);
-        Assert.Contains("line 7, 2回目(s) 15.13", folder);
+        Assert.Contains("line 7, 2episode(s) 15.13", folder);
 
         // (Two apart in one row, or columns that are not numbers: nothing said.)
         File.WriteAllText(file, Pendulum.Replace("70,16.74,15.13,16.74", "70,16.74,15.13,18.40"));
@@ -216,10 +216,10 @@ public class SmallThingsOfMeasuringTests
         var typed = Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message;
         Assert.Contains("(line 5: `9.80`, `0.5`, `20`, `0.3`)", typed);
         // (A book of no times is not told of marks and times.)
-        Assert.DoesNotContain("時刻", typed);
+        Assert.DoesNotContain(".time", typed);
         Assert.Contains("{{ TABLE[KEY].COLUMN }}", typed);
         // (Quoted as a text, nothing is said of it, and it stands as written.)
-        Assert.Contains("{{ \"20 倍\" }}", typed);
+        Assert.Contains("{{ \"20 times\" }}", typed);
         Assert.Contains("20 倍 と 20 倍", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
         // (A row named by its key, `70 cm の回`: not said. Another number in cm is.)
         const string Keyed = "table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n";
@@ -301,13 +301,13 @@ public class SmallThingsOfMeasuringTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2027-01-05 10:00:00 [INFO] a\n2027-01-05 10:00:10 [ERROR] b\n2027-01-05 10:05:00 [INFO] c\n");
-        var wb = new Workbook("table a from a.log\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n\nmark 誤り = first(a where 重さ = \"Error\")\n", dir);
-        var said = wb.Query("a show 内容 around 誤り within 30s");
+        var wb = new Workbook("table a from a.log\n  format \"{time:datetime} [{level:level}] {message}\"\n\nmark 誤り = first(a where level = \"Error\")\n", dir);
+        var said = wb.Query("a show message around 誤り within 30s");
         Assert.Contains("a: 2 rows within 30s of 1 moments", said);
         Assert.DoesNotContain("is no time", said);
         // (`order by` and `limit` after a condition or a `sort`: said with how Soro writes them.)
-        Assert.Contains("write `sort A desc`", wb.Query("a show 内容 where 重さ = \"Info\" order by 時刻 desc limit 2"));
-        Assert.Contains("write `top N`", wb.Query("a sort 時刻 desc limit 2"));
+        Assert.Contains("write `sort A desc`", wb.Query("a show message where level = \"Info\" order by time desc limit 2"));
+        Assert.Contains("write `top N`", wb.Query("a sort time desc limit 2"));
     }
 
     [Fact]

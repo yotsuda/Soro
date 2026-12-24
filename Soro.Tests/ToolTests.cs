@@ -71,7 +71,7 @@ public class ToolTests
             chart 値段 from items
               y price
 
-            page 所見
+            page findings
               ## 値段
 
               合わせて **{{ sum(items.price) }}**、{{ check count(items) = 2 show "件" }}。
@@ -83,8 +83,8 @@ public class ToolTests
               {{ sum(items.nothing) }}
             """), ("items.csv", ItemsCsv));
         string book = Path.Combine(dir, "book.soro");
-        string said = BookTools.ExportTab(book, "所見", null, false);
-        string file = Path.Combine(dir, "book-所見.md");
+        string said = BookTools.ExportTab(book, "findings", null, false);
+        string file = Path.Combine(dir, "book-findings.md");
         Assert.StartsWith($"Written: {file}", said);
         string written = File.ReadAllText(file);
         // (A claim that holds, without its ✓ for the reader: DESIGN.md §11.195.)
@@ -95,9 +95,9 @@ public class ToolTests
         // (The answer ends with the page as it was written, and says what in it was not answered.)
         Assert.EndsWith(written, said);
         // (The chart it quotes: a picture beside the page, shown over its numbers. DESIGN.md §11.179.)
-        Assert.Contains("![値段](book-所見.files/値段.png)\n\n| id | price |", written);
+        Assert.Contains("![値段](book-findings.files/値段.png)\n\n| id | price |", written);
         Assert.DoesNotContain("**chart: 値段**", written);
-        string picture = Path.Combine(dir, "book-所見.files", "値段.png");
+        string picture = Path.Combine(dir, "book-findings.files", "値段.png");
         Assert.Contains(picture, said);
         Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], File.ReadAllBytes(picture).Take(4));
         Assert.Contains("<svg", File.ReadAllText(Path.ChangeExtension(picture, ".svg")));
@@ -105,15 +105,15 @@ public class ToolTests
         // (An .md alone is the page, when there is one; a table is a CSV file, and neither is written as the other.)
         string other = Path.Combine(dir, "sent.md");
         Assert.StartsWith($"Written: {other}", BookTools.ExportTab(book, null, other, false));
-        Assert.Equal(written.Replace("book-所見.files/", "sent.files/"), File.ReadAllText(other));
+        Assert.Equal(written.Replace("book-findings.files/", "sent.files/"), File.ReadAllText(other));
         Assert.Contains("2 rows of 'items'", BookTools.ExportTab(book, "items", null, false));
         Assert.Equal("id,price,note,twice", File.ReadLines(Path.Combine(dir, "book-items.csv")).First().TrimStart('﻿'));
-        Assert.Contains("the output must be an .md file", BookTools.ExportTab(book, "所見", Path.Combine(dir, "x.csv"), false));
+        Assert.Contains("the output must be an .md file", BookTools.ExportTab(book, "findings", Path.Combine(dir, "x.csv"), false));
         Assert.Contains("the output must be a .csv file", BookTools.ExportTab(book, "items", Path.Combine(dir, "x.md"), false));
-        Assert.Contains("It has: items, 所見", BookTools.ExportTab(book, "nothing", null, false));
+        Assert.Contains("It has: items, findings", BookTools.ExportTab(book, "nothing", null, false));
         // (Not over a file that is not Soro's, nor over one the book reads.)
         File.WriteAllText(other, "mine");
-        Assert.Contains("Ask the user", BookTools.ExportTab(book, "所見", other, false));
+        Assert.Contains("Ask the user", BookTools.ExportTab(book, "findings", other, false));
         Assert.Equal("mine", File.ReadAllText(other));
         Assert.Contains("a file the book reads", BookTools.ExportTab(book, "items", Path.Combine(dir, "items.csv"), true));
     }
@@ -145,8 +145,8 @@ public class ToolTests
             $"2026-11-27T11:12:{i + 10}.2395822+09:00 => [{(i == 5 ? "ERROR" : "INFO")}] [UiPath.Service.UserHost] [{i % 3 + 1}] [24.10.15.0]\n[Robot] step {i} of the job\n"));
         var dir = Folder(("UserMode-Robot.log", log));
         var said = Inspector.Describe(Path.Combine(dir, "UserMode-Robot.log"));
-        Assert.Contains("format \"{時刻:datetime} => [{重さ:level}]", said);
-        Assert.DoesNotContain("^\\[(?<時刻>", said);
+        Assert.Contains("format \"{time:datetime} => [{level:level}]", said);
+        Assert.DoesNotContain("^\\[(?<time>", said);
         Assert.DoesNotContain("no time Soro knows", Inspector.Describe(dir));
     }
 
@@ -329,9 +329,9 @@ public class ToolTests
         Assert.StartsWith("No book at", said);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.Query(book, "count(items")))).Failed);
         // A table the book does not have: said so, with those it has (it was "unexpected 'overview'", and no error).
-        (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, "全体 overview")));
+        (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, "all overview")));
         Assert.True(failed);
-        Assert.StartsWith("unknown table '全体' (tables: items)\n", said);
+        Assert.StartsWith("unknown table 'all' (tables: items)\n", said);
         Assert.Contains("; there is 'items'", (await BookTools.Marked(() => Now(() => BookTools.Query(book, "Items where price > 1")))).Answer);
         Assert.False((await BookTools.Marked(() => Now(() => BookTools.Query(book, "items where price > 1円")))).Failed);
         // A question that could not be answered as the book stands, its reason the answer (§11.235); one that finds
@@ -356,12 +356,12 @@ public class ToolTests
             (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Explain(book, answered)));
             Assert.False(failed, $"{answered}: {said}");
         }
-        foreach (var unanswered in new[] { "items[\"zz\"].twice", "items[\"a\"].nosuch", "全体[\"a\"].twice", "nosuch", "items", "items[\"a\"", "1 + 2" })
+        foreach (var unanswered in new[] { "items[\"zz\"].twice", "items[\"a\"].nosuch", "all[\"a\"].twice", "nosuch", "items", "items[\"a\"", "1 + 2" })
         {
             (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Explain(book, unanswered)));
             Assert.True(failed, $"{unanswered}: {said}");
         }
-        Assert.StartsWith("unknown table '全体' (tables: items)", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "全体[\"a\"].twice")))).Answer);
+        Assert.StartsWith("unknown table 'all' (tables: items)", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "all[\"a\"].twice")))).Answer);
         Assert.Contains("; there is 'items'", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "Items[\"a\"].twice")))).Answer);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.ExportTab(book, "nothing", null, false)))).Failed);
     }
@@ -526,7 +526,8 @@ public class ToolTests
         // The guide's first example must stay true: write it beside the sample's data and calculate it.
         int start = guide.IndexOf("```\n", StringComparison.Ordinal) + 4;
         var example = guide[start..guide.IndexOf("```", start, StringComparison.Ordinal)];
-        var dir = Folder(("items.csv", File.ReadAllText(SamplePath("estimate/items.csv"))));
+        // (The data of the sample, by the names the guide's example reads it by: the guide writes English names. DESIGN.md §11.431.)
+        var dir = Folder(("items.csv", "item,role,effort,specialPrice\ndesign,design,12,\nbuild,build,30,\nintegration test,testing,8,\nmigration,build,5,90000\n"));
         var wb = new Workbook(example, dir);
         Assert.Empty(wb.Diagnostics);
         Assert.All(wb.Checks, c => Assert.True(c.Passed));
@@ -684,26 +685,26 @@ public class ToolTests
     public void The_pictures_of_a_page_through_a_link_are_files_where_the_link_leads()
     {
         WriteGuard.Forget();
-        const string text = "table items from items.csv\n  key id\n\nchart 値段 from items\n  y price\n\npage 所見\n  {{ 値段 }}\n";
+        const string text = "table items from items.csv\n  key id\n\nchart 値段 from items\n  y price\n\npage findings\n  {{ 値段 }}\n";
         var dir = Folder(("book.soro", text), ("items.csv", ItemsCsv));
         string book = Path.Combine(dir, "book.soro"), elsewhere = TestDirs.New();
         Func<string, string?> refused = new WriteGuard(book, null, false).Refuses;
-        Assert.StartsWith("Written:", BookTools.ExportTab(book, "所見", null, false, refused: refused));
-        string files = Path.Combine(dir, "book-所見.files");
+        Assert.StartsWith("Written:", BookTools.ExportTab(book, "findings", null, false, refused: refused));
+        string files = Path.Combine(dir, "book-findings.files");
         Directory.Move(files, Path.Combine(elsewhere, "pictures"));
         string outside = Path.Combine(elsewhere, "pictures", "値段.png");
         Linked(files, Path.Combine(elsewhere, "pictures"));
         // (The picture out there, made otherwise: not Soro's.)
         File.WriteAllText(outside, "another's picture");
         var before = File.GetLastWriteTimeUtc(outside);
-        string said = BookTools.ExportTab(book, "所見", null, true, refused: refused);
+        string said = BookTools.ExportTab(book, "findings", null, true, refused: refused);
         Assert.StartsWith("Not written:", said);
         Assert.Contains("through a link", said);
         Assert.Equal(before, File.GetLastWriteTimeUtc(outside));
         // The chart taken out of the page: the page is written, and nothing is taken away out there.
         Exported.Write(Path.Combine(files, "古い.png"), stream => stream.WriteByte(1));
-        File.WriteAllText(book, text.Replace("{{ 値段 }}", "本文"));
-        Assert.StartsWith("Written:", BookTools.ExportTab(book, "所見", null, true, refused: refused));
+        File.WriteAllText(book, text.Replace("{{ 値段 }}", "body"));
+        Assert.StartsWith("Written:", BookTools.ExportTab(book, "findings", null, true, refused: refused));
         Assert.True(File.Exists(Path.Combine(elsewhere, "pictures", "古い.png")));
     }
 

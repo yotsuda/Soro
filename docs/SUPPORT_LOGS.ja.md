@@ -29,10 +29,10 @@ soro new case-12345.zip
 手で展開するものはありません。Soro は zip の中身を見て、隣に `case-12345.soro` を書き、計算して、概観を見せます。
 
 ```
-全体: 7,722 rows from 2027-03-02 00:00:25.259 to 2027-03-02 18:03:47 (18h 3min), by 時刻.
+all: 7,722 rows from 2027-03-02 00:00:25.259 to 2027-03-02 18:03:47 (18h 3min), by time.
 
 ## How often each writes, and its silences
-  元           rows   usual      silences  longest    last row
+  source       rows   usual      silences  longest    last row
   agent        6,189  5s         1         37min 43s  2027-03-02 18:00:01.174
   service      1,505  22s        0         40s        2027-03-02 09:00:21.380
   application  28     19min 50s  0         37min 27s  to the end
@@ -59,20 +59,20 @@ table application from "Application.csv"
   col 日時 : datetime
 
 table agent from "logs/Agent*.log"
-  format "[{時刻:datetime}] [{重さ:level}] {内容}"
+  format "[{time:datetime}] [{level:level}] {message}"
 
 table service from "logs/Service.log"
-  format "{時刻:datetime} {重さ:level} {内容}"
+  format "{time:datetime} {level:level} {message}"
 
-table 全体 from application, agent, service
-  col 元 = source()
-  col 時刻
+table all from application, agent, service
+  col source = source()
+  col time
     of application = 日時
-  col 重さ
+  col level
     of application = level(レベル)
-  col 内容
+  col message
     of application = メッセージ
-  sort 時刻
+  sort time
 ```
 
 - **`mask secrets`** があるのは、エージェントのログが URL にトークンを書いているからです。本を見せる所では
@@ -95,46 +95,46 @@ zone +09:00
 ## 3. 見つけたことを本に残す
 
 ```
-pair 沈黙 from 全体
-  by 元
-  time 時刻
-  gap 前 to 後 over usual
-  col 長さ = 後 - 前
+pair silences from all
+  by source
+  time time
+  gap since to until over usual
+  col length = until - since
 
-mark 途絶 = largest(沈黙 where 元 = "agent", 長さ)
+mark outage = largest(silences where source = "agent", length)
 
-check count(service where 内容 has "timed out" during 途絶) > 0
+check count(service where message has "timed out" during outage) > 0
 ```
 
-沈黙は 1 行です: 前の行、後の行、長さ。`途絶` は、エージェントのいちばん長い沈黙を、手で打った時刻ではなく
+沈黙は 1 行です: 前の行、後の行、長さ。`outage` は、エージェントのいちばん長い沈黙を、手で打った時刻ではなく
 「何であるか」で名指します。だから同じ行が、次のお客様のログでもそれを見つけます。check は結論を言い、
 成り立たなくなれば、その行を添えて外れます。
 
 問いは、本を変えずに尋ねます。
 
 ```
-soro query case-12345.soro "全体 show 時刻, 元, 重さ, 内容 around 途絶.前 within 30s"
-soro query case-12345.soro "全体 show count() by 元, 重さ"
+soro query case-12345.soro "all show time, source, level, message around outage.since within 30s"
+soro query case-12345.soro "all show count() by source, level"
 ```
 
 ## 4. 回答: 数はログから引用する
 
 ```
-page 回答
+page answer
   # 調査結果
 
-  {{ text(途絶.前, "M月d日 HH:mm") }} から {{ 途絶.長さ }}、エージェントがログを書いていない時間がありました。
-  その間に、管理サーバーへの接続がタイムアウトしています（{{ count(service where 内容 has "timed out" during 途絶) }} 回）。
+  {{ text(outage.since, "M月d日 HH:mm") }} から {{ outage.length }}、エージェントがログを書いていない時間がありました。
+  その間に、管理サーバーへの接続がタイムアウトしています（{{ count(service where message has "timed out" during outage) }} 回）。
 
-  {{ 全体 show 時刻, 元, 重さ, 内容 around 途絶.前 within 30s }}
+  {{ all show time, source, level, message around outage.since within 30s }}
 ```
 
 `{{ }}` の中は、ログから計算されます: 「3月2日 14:02 から 37min 43s … （31 回）」。手で写すものが無いので、
 写し間違いもありません。
 
 ```
-soro export case-12345.soro answer.md --tab 回答
-soro export case-12345.soro answer.pdf --tab 回答 --evidence --sources
+soro export case-12345.soro answer.md --tab answer
+soro export case-12345.soro answer.pdf --tab answer --evidence --sources
 soro export case-12345.soro case.xlsx
 ```
 
@@ -151,7 +151,7 @@ soro export case-12345.soro case.xlsx
 
 ```
 table agent from logs "logs/Agent*.log"
-  format "[{時刻:datetime}] [{重さ:level}] {内容}"
+  format "[{time:datetime}] [{level:level}] {message}"
 ```
 
 問い合わせごとの本がそれを取り込み、場所を言います（共通の本は、単独では読むフォルダが無く、そう言います）。
@@ -168,7 +168,7 @@ folder logs "case-12399.zip"
 
 ```
 table agent? from logs "logs/Agent*.log"
-  format "[{時刻:datetime}] [{重さ:level}] {内容}"
+  format "[{time:datetime}] [{level:level}] {message}"
 ```
 
 送られてこなかったログについてのページの主張（ファイルの無い表への `{{ check … }}`）は、✓ でなく `–` になり、警告（SR284）

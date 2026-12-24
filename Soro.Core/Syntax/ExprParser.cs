@@ -105,12 +105,12 @@ public sealed class ExprParser
     public static readonly IReadOnlyDictionary<string, string> Inner = new Dictionary<string, string>
     {
         ["ended"] = "`end` under a `pair` says what ends a row: its column of the row that ends it is the pair's",
-        ["lineHas"] = "what one line of a text holds is written `内容 line has \"x\"`",
+        ["lineHas"] = "what one line of a text holds is written `message line has \"x\"`",
         ["agree"] = "a `compare` is a check of the book itself: whether its two tables agree is said by it",
         ["compared"] = "a `compare` gives each row its `state` (same, differs, only in …)",
         ["differing"] = "a `compare` gives each row its `differs`, the columns that are not the same",
         [Moments] = "several moments are written after `around`, with commas: around A, B within 1s",
-        [RowsKept] = "the times of the rows of a table a condition keeps are written after `around`: around (ジョブ where 終了 is empty).開始 within 1s",
+        [RowsKept] = "the times of the rows of a table a condition keeps are written after `around`: around (jobs where ended is empty).began within 1s",
         [RowsFrom] = "the rows so many rows from one are written `after ROW within 3 rows`, `before ROW within 3 rows`, `around ROW within 3 rows`",
     };
 
@@ -187,12 +187,12 @@ public sealed class ExprParser
     // The ways of other languages (SQL, C#, KQL, JavaScript) an AI writes from habit, and how Soro writes each.
     static readonly (Regex Written, string How)[] OtherWays =
     [
-        (new(@"<>"), "`<>` is not how Soro says \"not equal\": write `!=` (種別 != \"RES\"), or `not (A = B)`"),
+        (new(@"<>"), "`<>` is not how Soro says \"not equal\": write `!=` (kind != \"RES\"), or `not (A = B)`"),
         (new(@"={2,}"), "`=` compares, once: status = 401"),
         (new(@"&&"), "write `and`"),
         (new(@"\|\|"), "write `or`"),
         (new(@"=~"), "write `has` (the text anywhere, large and small letters alike), or match(A, \"REGEX\")"),
-        (new(@"!\s*has\b"), "write `not has`: 型 not has \"Heartbeat\""),
+        (new(@"!\s*has\b"), "write `not has`: form not has \"Heartbeat\""),
         (new(@"!(?!=)"), "write `not (…)`; `!=` is not equal"),
         (new(@"\bis\s+not\s+null\b", RegexOptions.IgnoreCase), "write `A is not empty`"),
         (new(@"\bis\s+null\b", RegexOptions.IgnoreCase), "write `A is empty`"),
@@ -388,7 +388,7 @@ public sealed class ExprParser
         // (`logs where same id as 失敗`: `same` follows a row or a table named, and a condition of a table's rows names none. It was
         // "unexpected 'id'". Soro-Lab r119, DESIGN.md §11.417.)
         if (AtSame())
-            throw Here($"`same {_tokens[_pos + 1].Text}` follows what it is the same as, a row (after 印 same {_tokens[_pos + 1].Text}) or the table of an aggregate, whose rows are held against this one: the rows whose {_tokens[_pos + 1].Text} a row of another table has are `where any({(At(2, "as") && _tokens[_pos + 3].Kind == Tok.Name ? _tokens[_pos + 3].Text : "TABLE")} same {_tokens[_pos + 1].Text})`");
+            throw Here($"`same {_tokens[_pos + 1].Text}` follows what it is the same as, a row (after spot same {_tokens[_pos + 1].Text}) or the table of an aggregate, whose rows are held against this one: the rows whose {_tokens[_pos + 1].Text} a row of another table has are `where any({(At(2, "as") && _tokens[_pos + 3].Kind == Tok.Name ? _tokens[_pos + 3].Text : "TABLE")} same {_tokens[_pos + 1].Text})`");
         var left = Add();
         // `長さ in m`: what is to its left, as so many of another unit of its kind (cm as m, ms as s, a length of time as
         // min). Before a comparison: `長さ in m > 0.5m`. DESIGN.md §11.190.
@@ -398,9 +398,9 @@ public sealed class ExprParser
             var unit = Take();
             // (A unit is any name, but not a word the formula keeps for itself: `長さ in where …` was a unit called "where".)
             if (Reserved.Contains(unit.Text))
-                throw SyntaxException.At($"'{unit.Text}' is a word of a formula, not a unit: write `in` and a unit as after a number, 長さ in m, 時間 in min", unit.Start, unit.End);
+                throw SyntaxException.At($"'{unit.Text}' is a word of a formula, not a unit: write `in` and a unit as after a number, length in m, duration in min", unit.Start, unit.End);
             if (unit.Text != "%" && (!Unit.TryParse(unit.Text, out var parsed) || parsed.IsNone))
-                throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, 長さ in m, 濃度 in mg/L, 時間 in min");
+                throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, length in m, conc in mg/L, duration in min");
             left = new CallExpr("in", false, [left, new TextLit(unit.Text, unit.Start, unit.End)], null, null, [], null, left.Start, unit.End);
         }
         // (`id in 失敗.id`, SQL's `in (SELECT …)`: whether a row of the other table has the same is `any`, with `same`. It was
@@ -456,8 +456,8 @@ public sealed class ExprParser
                 string name = string.Join('.', l.Select(s => ((NameSeg)s).Name)), column = ((NameSeg)l[^1]).Name;
                 throw new SyntaxException($"`{name} {op} {name}` holds a thing against itself: both are of the same row (within first(TABLE where …) or count(TABLE where …), a name alone is a column of the row looked at). The rows that hold in {column} what this row holds are said with `same`: first(TABLE where … same {column}), count(TABLE where … same {column}); held another way against the row that asks, its column is `{Workbook.This}.{column}` ({column} {(op == "=" ? "<=" : op)} {Workbook.This}.{column})");
             }
-            if (CodeInQuotes(right) is { } code) throw InQuotes((TextLit)right, code, $"{Said(left, "コード")} {op} {code}");
-            if (CodeInQuotes(left) is { } first) throw InQuotes((TextLit)left, first, $"{first} {op} {Said(right, "コード")}");
+            if (CodeInQuotes(right) is { } code) throw InQuotes((TextLit)right, code, $"{Said(left, "code")} {op} {code}");
+            if (CodeInQuotes(left) is { } first) throw InQuotes((TextLit)left, first, $"{first} {op} {Said(right, "code")}");
             left = Binary(op, WrittenInHex(right) ? InHex(left) : left, WrittenInHex(left) ? InHex(right) : right);
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
@@ -532,7 +532,7 @@ public sealed class ExprParser
             int end = Cur.End;
             Expect(")");
             if (values.FirstOrDefault(v => CodeInQuotes(v) != null) is TextLit quoted)
-                throw InQuotes(quoted, CodeInQuotes(quoted)!, $"{Said(left, "コード")} {(not ? "not " : "")}in ({string.Join(", ", values.Select(v => CodeInQuotes(v) ?? Said(v, "…")))})");
+                throw InQuotes(quoted, CodeInQuotes(quoted)!, $"{Said(left, "code")} {(not ? "not " : "")}in ({string.Join(", ", values.Select(v => CodeInQuotes(v) ?? Said(v, "…")))})");
             var any = values.Select(v => (Expr)Binary("=", WrittenInHex(v) ? InHex(left) : left, v))
                 .Aggregate((a, b) => Binary("or", a, b, counted: false));
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
@@ -936,14 +936,14 @@ public sealed class ExprParser
                 throw Here($"what {name.Text}(…) asks of the rows is their `where`: {name.Text}({(arg == null ? "TABLE" : _text[arg.Start..arg.End])} where CONDITION); a condition after a comma is of all(TABLE where …, CONDITION), which must hold for every one of the rows");
             if (name.Text == "all")
             {
-                if (arg == null && where == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
+                if (arg == null && where == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(active where writer = \"x\", ended is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
                 _pos++;
                 every = Coalesce();
                 if (GoesOnInAggregate()) throw new SyntaxException($"in all(…) what is said of the rows comes before the comma, and the condition that must hold after it: all(TABLE where … {Cur.Text} …, CONDITION)");
             }
             if (extreme)
             {
-                string how = $"write {name.Text}(TABLE where …, COLUMN): the row of those whose COLUMN is the {name.Text} ({name.Text}(沈黙 where 発信 = \"x\", 長さ)); `where` may be left out";
+                string how = $"write {name.Text}(TABLE where …, COLUMN): the row of those whose COLUMN is the {name.Text} ({name.Text}(silences where writer = \"x\", length)); `where` may be left out";
                 if (arg is not PathExpr { Segs: [NameSeg] } || !IsSym(",")) throw new SyntaxException(how);
                 _pos++;
                 // (By a column, or by a formula of the row, `largest(沈黙, 後 - 前)`, as `sort` takes one. §11.342.)
@@ -975,7 +975,7 @@ public sealed class ExprParser
             if (IsWord("last") && !(_pos + 1 < _tokens.Count && _tokens[_pos + 1] is { Kind: Tok.Sym, Text: "(" }))
             {
                 _pos++;
-                if (IsSym(")")) throw new SyntaxException($"after `last`, how many rows: {name.Text}(… sort 月 last 3), this row and the two before it");
+                if (IsSym(")")) throw new SyntaxException($"after `last`, how many rows: {name.Text}(… sort month last 3), this row and the two before it");
                 if (!OfTheLast.Contains(name.Text)) throw new SyntaxException(name.Text is "cumsum" or "prev" or "next" or "rank" or "only" or "first" or "last"
                     ? $"`last N` is of an aggregate over rows (sum, avg, min, max, …): {name.Text}(…) has no window of so many rows"
                     : $"`last N` is said of the aggregates over rows ({string.Join(", ", OfTheLast)})");
@@ -1006,7 +1006,7 @@ public sealed class ExprParser
             {
                 // (Where a row stands by a column: what it is ranked by is the order, so it is written as the order is.)
                 if (arg != null) throw new SyntaxException($"rank goes by an order: rank(by … sort {(arg is PathExpr { Segs: [NameSeg one] } ? one.Name : "COLUMN")} desc), 1 the largest (without desc, 1 the smallest)");
-                if (sort == null) throw new SyntaxException("rank needs the order it ranks by: rank(sort 金額 desc), 1 the largest; rank(by 部門 sort 金額 desc), within each 部門");
+                if (sort == null) throw new SyntaxException("rank needs the order it ranks by: rank(sort amount desc), 1 the largest; rank(by dept sort amount desc), within each dept");
             }
             if (by.Count > 0 && !Along(name.Text))
             {
@@ -1105,7 +1105,7 @@ public sealed class ExprParser
             (over, table) = (call, of.Name);
             shown = (counted.Segs is [_, NameSeg col] ? $"{within.Name}({col.Name})" : $"{within.Name}()") + (within.Where is { } kept ? $" where {_text[kept.Start..kept.End]}" : "");
         }
-        if (IsWord("of")) return Here($"whose {keys} it is follows the row named: `after ROW same {keys}`, {call}({what}… after 印 same {keys}); with no time, `where {BookParser.Said(by[0])} = ROW.{BookParser.Said(by[0])}`");
+        if (IsWord("of")) return Here($"whose {keys} it is follows the row named: `after ROW same {keys}`, {call}({what}… after spot same {keys}); with no time, `where {BookParser.Said(by[0])} = ROW.{BookParser.Said(by[0])}`");
         if (IsSym("=")) keys += " = …";
         return SyntaxException.At($"`by` makes groups, one of each {keys}, and {call}(…) comes to one thing: of the rows alike the row that asks, `same`, {call}({what}… same {keys}); over the groups, {over}({table} show {shown} by {keys}), {(over == "max" ? "only" : "max")}(…), all({table} by {keys}, CONDITION OF A GROUP)", _tokens[byAt].Start, _tokens[_pos - 1].End);
     }
@@ -1188,7 +1188,7 @@ public sealed class ExprParser
         if (row is CallExpr { Name: Moments or RowsKept })
             throw SyntaxException.At("`same COLUMN` is of the one row named before it, and here are several: `where` says whose the rows are", at, _tokens[_pos - 1].End);
         if (row is not (PathExpr or CallExpr { Name: "first" or "last" } or MemberExpr))
-            throw SyntaxException.At("`same COLUMN` is of the row named before it, and here is a time: a mark or a value that names a row, `first(…)`, `last(…)`, or `this` (after 最後の失敗 same 元)", row.Start, row.End);
+            throw SyntaxException.At("`same COLUMN` is of the row named before it, and here is a time: a mark or a value that names a row, `first(…)`, `last(…)`, or `this` (after lastFailure same file)", row.Start, row.End);
         // (`after 印.時刻 same 元`, `after this.終了.時刻 same wc`: a time of a row names the row it is read from, and the key is
         // that row's: NameSeg.OfRow. It was "a date and time has .date, .hour, …, not '.wc'"; and `after this.終了 same 版` was
         // the 版 of the row that begins the pair, read as `this same 版`. Soro-Lab r117, DESIGN.md §11.415.)
@@ -1288,7 +1288,7 @@ public sealed class ExprParser
                     throw new SyntaxException($"the rows of '{table.Name}' a condition keeps, as the moments, are written in brackets: around ({table.Name} where {(cut.Success ? cut.Groups[1].Value.Trim() : rest)}).{column.Name} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)");
             }
         }
-        if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.開始 within 2min`, by the column of when it began)");
+        if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW.began within 2min`, by the column of when it began)");
         if (word.Text == "at" && IsWord("within")) throw new SyntaxException("`at MOMENT` is of the rows that time is in (the row of a pair or a pivot that was going on then): no `within` after it (the rows no further from a time than so long: `around MOMENT within 30s`)");
         // (`around ROW before 2s after 5min`: from so long before it to so long after it, as a question and a table
         // say their `around MOMENTS before 10s after 3min`: one `around`, wherever it is written. Here it took `within`
@@ -1307,7 +1307,7 @@ public sealed class ExprParser
             var none = new SpanLit(TimeSpan.Zero, of.End, of.End);
             about = new CallExpr("around", false, [of, back ?? none, on ?? none], null, null, [], null, word.Start, (on ?? back)!.End);
         }
-        else if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this within 3 rows` (so many rows before it and after it), `around this.時刻 within 100ms` (the rows no further than that before it or after it), or `around this.時刻 before 2s after 5min` (from so long before it to so long after it)");
+        else if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around this within 3 rows` (so many rows before it and after it), `around this.time within 100ms` (the rows no further than that before it or after it), or `around this.time before 2s after 5min` (from so long before it to so long after it)");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;
@@ -1440,8 +1440,8 @@ public sealed class ExprParser
     Expr Runs(Token name)
     {
         string how = name.Text == "runs"
-            ? "write runs(時刻 gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`gap usual`: where it is long against how often they are written, as an overview counts a silence; `where …` after it: of those rows alone; `by 発信`: the rows of each apart)"
-            : $"write {name.Text}(時刻 gap 5min): whether the row is the {(name.Text == "runStart" ? "first" : "last")} of its run, a run ending where 5 minutes pass without a row (`gap usual`, `where …`, `by 発信` as runs(…) takes them)";
+            ? "write runs(time gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`gap usual`: where it is long against how often they are written, as an overview counts a silence; `where …` after it: of those rows alone; `by writer`: the rows of each apart)"
+            : $"write {name.Text}(time gap 5min): whether the row is the {(name.Text == "runStart" ? "first" : "last")} of its run, a run ending where 5 minutes pass without a row (`gap usual`, `where …`, `by writer` as runs(…) takes them)";
         Expect("(");
         if (IsSym(")")) throw new SyntaxException(how);
         var of = Coalesce();
@@ -1498,7 +1498,7 @@ public sealed class ExprParser
     // was the one left out, and then the first row of each writer was a change. Soro-Lab r41, r50.
     Expr Changed(Token name)
     {
-        const string how = "write changed(版): whether the value is another than on the row before that has one (`by 発信`: the row before of the same 発信; `where …`: of those rows alone); the first row with a value is no change";
+        const string how = "write changed(version): whether the value is another than on the row before that has one (`by writer`: the row before of the same writer; `where …`: of those rows alone); the first row with a value is no change";
         Expect("(");
         if (IsSym(")") || IsWord("where") || IsWord("by")) throw new SyntaxException(how);
         var of = Coalesce();

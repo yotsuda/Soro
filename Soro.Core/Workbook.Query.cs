@@ -230,7 +230,7 @@ public sealed partial class Workbook
             int amid = crossed - (files.Count - 1);
             string by = OfFile(t) is { } ofFile
                 ? $"{call.Name}({said[(said.IndexOf('(') + 1)..^1].Trim()} by {ofFile})"
-                : $"{call.Name}({said[(said.IndexOf('(') + 1)..^1].Trim()} by 元), with `col 元 = file()` under '{t.Name}'";
+                : $"{call.Name}({said[(said.IndexOf('(') + 1)..^1].Trim()} by file), with `col file = file()` under '{t.Name}'";
             string where = call.Name == "prev" ? "before" : "after";
             return $"`{said}` goes along the rows of '{t.Name}' in its order, its {files.Count:#,0} files together: the row {where} is of another file at {crossed:#,0} {(crossed == 1 ? "place" : "places")} "
                 + $"({(call.Name == "prev" ? "the first row of each file but the first" : "the last row of each file but the last")}{(amid > 0 ? $", and {amid:#,0} where files were written at the same time" : "")}). The row {where} in the same file: {by}";
@@ -243,7 +243,7 @@ public sealed partial class Workbook
             var t = CountedAlong(asked);
             var (crossed, files) = Crossing(t);
             if (crossed == 0) continue;
-            return $"`{m.Value}` counts along the rows of '{t.Name}' in its order, its {files.Count:#,0} files together: the next row is of another file at {crossed:#,0} {(crossed == 1 ? "place" : "places")}. Among the rows of the same file: `{m.Value} same {OfFile(t) ?? "元"}`{(OfFile(t) == null ? $", with `col 元 = file()` under '{t.Name}'" : "")}";
+            return $"`{m.Value}` counts along the rows of '{t.Name}' in its order, its {files.Count:#,0} files together: the next row is of another file at {crossed:#,0} {(crossed == 1 ? "place" : "places")}. Among the rows of the same file: `{m.Value} same {OfFile(t) ?? "file"}`{(OfFile(t) == null ? $", with `col file = file()` under '{t.Name}'" : "")}";
         }
         return null;
 
@@ -649,7 +649,7 @@ public sealed partial class Workbook
                     continue;
                 string also = condition.Contains(" or ", StringComparison.Ordinal) ? $"({condition})" : condition;
                 string inside = its.Length == 0 ? $"{said[..^1]} where {condition})" : $"{said[..^1]} and {also})";
-                return $"the sentence counts the rows of '{table}' where {condition} and quotes `{said}`, a row that is not one of them ({PlaceName(t, row.Row) ?? RowLabel(t, row.Row)}). Of those counted: `{inside}`; if this row is meant, a mark for it (`mark 最初 = {said}`) says so by its name";
+                return $"the sentence counts the rows of '{table}' where {condition} and quotes `{said}`, a row that is not one of them ({PlaceName(t, row.Row) ?? RowLabel(t, row.Row)}). Of those counted: `{inside}`; if this row is meant, a mark for it (`mark earliest = {said}`) says so by its name";
             }
         return null;
     }
@@ -1475,7 +1475,7 @@ public sealed partial class Workbook
                 var sm = Regex.Match(part, @"^(.*?)(?:\s+(asc|desc))?$");
                 if (sm.Groups[2].Value == "asc") { said = ExprParser.NoAsc; return null; }
                 string[] words = sm.Groups[2].Value == "desc" ? [sm.Groups[1].Value.Trim(), "desc"] : [sm.Groups[1].Value.Trim()];
-                if (words[0].Length == 0) { said = $"write what to sort by: {t.Name} sort A, B desc, len(内容)"; return null; }
+                if (words[0].Length == 0) { said = $"write what to sort by: {t.Name} sort A, B desc, len(message)"; return null; }
                 var column = t.Find(words[0]);
                 // (A formula, `sort len(内容) desc`: worked out for the rows kept, as one `show` gives, and sorted by. As the
                 // `sort` of a table of the book and of a question that groups take one. DESIGN.md §11.341.)
@@ -2434,16 +2434,16 @@ public sealed partial class Workbook
             string Within()
             {
                 if (Tables.FirstOrDefault(t => t.Decl is { IsPair: true, PairGap: null } && t.Source != null) is not { } pair)
-                    return "how many times it happened, and how long it took, a pair: `pair 回 from TABLE` with `run 開始 to 終了 gap 10min` (rows close in time as one) or `start 開始 = CONDITION`, `end 終了 = CONDITION` under it, `col 長さ = 終了 - 開始`, and {{ count(回) }}, {{ median(回.長さ) }}; ";
-                return $"how long one of '{pair.Name}' takes, a column of it, `col 長さ = {pair.Decl.PairRun?.End ?? pair.Decl.PairEnd?.Name} - {pair.Decl.PairRun?.Start ?? pair.Decl.PairStart?.Name}`, and {{{{ median({pair.Name}.長さ) }}}}; how many within one of them, `col 試行 = count({CountedAlong(pair.Source!).Name} where … during this)`, and {{{{ max({pair.Name}.試行) }}}}; ";
+                    return "how many times it happened, and how long it took, a pair: `pair episodes from TABLE` with `run began to ended gap 10min` (rows close in time as one) or `start began = CONDITION`, `end ended = CONDITION` under it, `col length = ended - began`, and {{ count(episodes) }}, {{ median(episodes.length) }}; ";
+                return $"how long one of '{pair.Name}' takes, a column of it, `col length = {pair.Decl.PairRun?.End ?? pair.Decl.PairEnd?.Name} - {pair.Decl.PairRun?.Start ?? pair.Decl.PairStart?.Name}`, and {{{{ median({pair.Name}.length) }}}}; how many within one of them, `col attempts = count({CountedAlong(pair.Source!).Name} where … during this)`, and {{{{ max({pair.Name}.attempts) }}}}; ";
             }
             if (typed.Count > 0)
             {
                 var written = typed.SelectMany(t => t.Written).ToList();
                 bool days = written.Any(w => !w.Contains(':')), ofDay = written.Any(w => w.Contains(':'));
-                var said = new Diagnostic("SR260", Severity.Info, $"{(written.Count == 1 ? days ? "A date is" : "A time of day is" : $"{written.Count} {(!days ? "times of day" : !ofDay ? "dates" : "dates and times of day")} are")} typed in the page '{page.Name}' ({Lines(typed, t => (t.Text, t.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}"
-                    + (days ? "; its day, {{ 印.時刻.date }}; the one day all of some rows are of, {{ only(TABLE.時刻.date where …) }}" : "")
-                    + (ofDay ? "; how long after another, {{ first(TABLE where … after 印).時刻 - 印.時刻 }}" : "")
+                var said = new Diagnostic("SR260", Severity.Info, $"{(written.Count == 1 ? days ? "A date is" : "A time of day is" : $"{written.Count} {(!days ? "times of day" : !ofDay ? "dates" : "dates and times of day")} are")} typed in the page '{page.Name}' ({Lines(typed, t => (t.Text, t.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a time does not follow the data. Quote it: a mark for the row (`mark spot = first(TABLE where …)`) and {{{{ spot.time }}}}"
+                    + (days ? "; its day, {{ spot.time.date }}; the one day all of some rows are of, {{ only(TABLE.time.date where …) }}" : "")
+                    + (ofDay ? "; how long after another, {{ first(TABLE where … after spot).time - spot.time }}" : "")
                     + (days ? $". (A day that is none of the data, when a version came out: a text quoted, {{{{ \"{written.First(w => !w.Contains(':'))}\" }}}}, which stands as it is and is not said. Nor is a day that a formula of its own sentence, or of a table beside it, asks by.)" : ""), 0);
                 lock (_said) _said.Add((typed[0].Text.At, 1 + typed[0].Line, said));
             }
@@ -2457,12 +2457,12 @@ public sealed partial class Workbook
                 bool paired = timed && Tables.Any(t => t.Decl is { IsPair: true, PairGap: null } && t.Source != null);
                 string how = "how many, {{ count(TABLE where …) }}; " + (paired ? Within() : "")
                     + "how many each of some groups has, where it is one number, {{ only(TABLE show count() where … by COLUMN) }}, or {{ only(PIVOT.COLUMN) }} of a pivot of them the book has (that each has so many, as a claim: {{ check all(TABLE where … by COLUMN, count() = 2) }}); "
-                    + "of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.時刻.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
+                    + "of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.time.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
                     + "; a share, {{ text(count(A) / count(B), \"0%\") }}; "
-                    + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + (paired ? "" : Within())
+                    + (timed ? "from one row to another, {{ later.time - earlier.time }} (a mark for each: `mark spot = first(TABLE where …)`, `first(TABLE where … after spot)`); " + (paired ? "" : Within())
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
                     + "one the lines of the data write, {{ only(find(TABLE.COLUMN, \"retry in {:int} s\")) }} (of every line that says it, held to be the same), of one row {{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}";
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, how many numbered sections the page goes on to, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value limit = 2`, and {{{{ limit }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 times\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, how many numbered sections the page goes on to, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
         }
@@ -2520,7 +2520,7 @@ public sealed partial class Workbook
             if (said.Count == 0) return;
             string name = c.Name is { } n ? $"check {n}" : "the check";
             string quote = c.Name is { } named ? $"{{{{ check {named} }}}}" : "{{ check … }}";
-            var diagnostic = new Diagnostic("SR290", Severity.Info, $"The label of {name} types {string.Join(", ", said.Select(w => $"`{w}`"))}, of the data: the ✓ beside a label vouches for all of it, and the check does not hold that to the data (when the data grow, the label says what was so). Leave it out of the label, which names the claim, and say it in the sentence that quotes it, from the data: {string.Join("; ", new[] { moments.Count > 0 ? $"{{{{ 印.時刻.date }}}} … {quote}" : null, amounts.Count > 0 ? $"{{{{ count(TABLE where …) }}}}, {{{{ 後の印.時刻 - 前の印.時刻 }}}} … {quote}" : null }.OfType<string>())}. (Not said of what the check's own formula writes, the bound it holds the data to.)", 0);
+            var diagnostic = new Diagnostic("SR290", Severity.Info, $"The label of {name} types {string.Join(", ", said.Select(w => $"`{w}`"))}, of the data: the ✓ beside a label vouches for all of it, and the check does not hold that to the data (when the data grow, the label says what was so). Leave it out of the label, which names the claim, and say it in the sentence that quotes it, from the data: {string.Join("; ", new[] { moments.Count > 0 ? $"{{{{ spot.time.date }}}} … {quote}" : null, amounts.Count > 0 ? $"{{{{ count(TABLE where …) }}}}, {{{{ later.time - earlier.time }}}} … {quote}" : null }.OfType<string>())}. (Not said of what the check's own formula writes, the bound it holds the data to.)", 0);
             lock (_said) _said.Add((c.At, 0, diagnostic));
         }
         foreach (var c in Decl.Checks) Look(c);
@@ -3566,7 +3566,7 @@ public sealed partial class Workbook
         {
             named = called.Groups[1].Value;
             tail = tail[..called.Index].Trim();
-            if (!Lexer.IsName(named)) badName = $"after `as`, the name the pivot is to have in the book (the answer ends with the pivot, to copy): … by 発信 sort 最初 as 稼働{(named.Length > 0 ? $"; '{named}' is no name" : "")}";
+            if (!Lexer.IsName(named)) badName = $"after `as`, the name the pivot is to have in the book (the answer ends with the pivot, to copy): … by writer sort earliest as active{(named.Length > 0 ? $"; '{named}' is no name" : "")}";
         }
         int? top = null;
         if (Regex.Match(tail, @"\s+top\s+([0-9]+)\s*$") is { Success: true } topped) { top = int.TryParse(topped.Groups[1].Value, out var most) ? most : int.MaxValue; tail = tail[..topped.Index].Trim(); }
@@ -3699,7 +3699,7 @@ public sealed partial class Workbook
         wrong = null;
         // (A heading in quotes is of rows listed: a group's is a name, which `sort` and `having` say, and the pivot
         // the answer gives is written with.)
-        if (Regex.IsMatch(item, @"^\s*""[^""]*""\s*=(?!=)")) { wrong = $"`{item.Trim()}`: a heading in quotes is for rows listed, `TABLE show \"…\" = FORMULA`; of groups, write a name, `件数 = count()`"; return null; }
+        if (Regex.IsMatch(item, @"^\s*""[^""]*""\s*=(?!=)")) { wrong = $"`{item.Trim()}`: a heading in quotes is for rows listed, `TABLE show \"…\" = FORMULA`; of groups, write a name, `n = count()`"; return null; }
         var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
         string formula = named.Success ? named.Groups[2].Value : item;
         string name = BookParser.NameOf(named.Success ? named.Groups[1].Value : item, taken);
@@ -3753,7 +3753,7 @@ public sealed partial class Workbook
         void NoRowAsks(Formula f)
         {
             if (AsksOutside(f.Root))
-                throw new SyntaxException($"`{f.Text.Trim()}`: the groups within {call}(…) are those of the whole table, the same whatever row asks: no `this` there. Of each row that asks, a pivot whose keys name that row too (of a pair 回, `rows 回目 = first(回 at this.時刻).開始.at, 元`), and {(TakesRows(call) ? "count(PIVOT where 回目 = this.開始.at)" : $"{call}(PIVOT.n where 回目 = this.開始.at)")}");
+                throw new SyntaxException($"`{f.Text.Trim()}`: the groups within {call}(…) are those of the whole table, the same whatever row asks: no `this` there. Of each row that asks, a pivot whose keys name that row too (of a pair episodes, `rows episode = first(episodes at this.time).began.at, file`), and {(TakesRows(call) ? "count(PIVOT where episode = this.began.at)" : $"{call}(PIVOT.n where episode = this.began.at)")}");
         }
         List<(string, string)> Items(List<string> items)
         {
@@ -3845,7 +3845,7 @@ public sealed partial class Workbook
         (string Name, Formula Formula)? Named(string item, out string? wrong) => GroupItem(item, taken, out wrong);
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
-            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)");
+            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; a formula of a row also groups (`day = moment.date`)");
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return No($"cannot group so: {bad}"); }
         // (A key reads the rows of the table as the same formula does anywhere: the condition chooses the rows grouped and

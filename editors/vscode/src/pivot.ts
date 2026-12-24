@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { LanguageClient } from 'vscode-languageclient/node';
-import { isJapanese, t } from './l10n';
+import { t } from './l10n';
 import { Said } from './grid';
 import { writeNew } from './newFile';
 
@@ -12,7 +12,7 @@ import { writeNew } from './newFile';
  */
 export async function addPivot(client: LanguageClient, csv: vscode.Uri, by?: string): Promise<Said | undefined> {
     if (csv.scheme !== 'file') return { message: t('A pivot is made for a file on the disk.'), bad: true };
-    const advice = await client.sendRequest<{ book: string | null; message: string } | null>('soro/advisePivot', { uri: csv.toString(), japanese: isJapanese(), by });
+    const advice = await client.sendRequest<{ book: string | null; message: string } | null>('soro/advisePivot', { uri: csv.toString(), by });
     if (!advice) return { message: t('The file could not be read.'), bad: true };
     if (!advice.book) return { message: advice.message, bad: true };
 

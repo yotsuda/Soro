@@ -54,19 +54,19 @@ public class FolderDraftTests
         // begins and ends, and one table of them all by time, each column said for the sources it differs in.
         var lines = said.Split('\n').ToList();
         string book = string.Join("\n", lines.Skip(lines.IndexOf("```soro") + 1).TakeWhile(l => l != "```")) + "\n";
-        Assert.Contains("table app_studio from \"*_App.Studio*.log\"\n  format \"{時刻:time} => [{重さ:level}] [{発信}] [{スレッド}] {内容}\"\n  day fileDate()\n", book);
-        Assert.Contains("pair execution_pair from execution\n  by jobId\n  time timeStamp\n  start 開始 = initiatedBy is not empty\n  end 終了 = totalSeconds is not empty\n  col 所要 = 終了 - 開始\n", book);
+        Assert.Contains("table app_studio from \"*_App.Studio*.log\"\n  format \"{time:time} => [{level:level}] [{writer}] [{thread}] {message}\"\n  day fileDate()\n", book);
+        Assert.Contains("pair execution_pair from execution\n  by jobId\n  time timeStamp\n  start began = initiatedBy is not empty\n  end ended = totalSeconds is not empty\n  col took = ended - began\n", book);
         // (The robot's log writes its zone and the others none: the zone is said for them. DESIGN.md §11.170.)
-        Assert.Contains("table 全体 from app_studio, execution, robot\n  zone +09:00\n  // 'robot' writes the zone of its times (+09:00) and the others none: those are taken to be of the same clock, which nothing here tells. Were they written by another (a machine's own clock, where a log beside them writes UTC): that zone on this line, `zone +09:00`, and the times of 'robot' are moved to it\n  col 元 = source()\n  col 時刻\n    of execution = timeStamp\n  col 重さ\n    of execution = level(level)\n  col 内容\n    of execution = message\n", book);
-        Assert.Contains("  col 発信?\n", book);
-        Assert.EndsWith("  sort 時刻\n", book);
+        Assert.Contains("table all from app_studio, execution, robot\n  zone +09:00\n  // 'robot' writes the zone of its times (+09:00) and the others none: those are taken to be of the same clock, which nothing here tells. Were they written by another (a machine's own clock, where a log beside them writes UTC): that zone on this line, `zone +09:00`, and the times of 'robot' are moved to it\n  col source = source()\n  col time\n    of execution = timeStamp\n  col level\n    of execution = level(level)\n  col message\n", book);
+        Assert.Contains("  col writer?\n", book);
+        Assert.EndsWith("  sort time\n", book);
         Assert.DoesNotContain("<", book);
         var wb = new Workbook(book, TestDirs.New());
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
-        Assert.Equal(8 + 5 + 4, wb.FindTable("全体")!.RowCount);
+        Assert.Equal(8 + 5 + 4, wb.FindTable("all")!.RowCount);
         Assert.Equal(3, wb.FindTable("execution_pair")!.RowCount);
         // And the overview is asked of it at once.
-        Assert.Contains("## Who wrote, and when", wb.Query("全体 overview"));
+        Assert.Contains("## Who wrote, and when", wb.Query("all overview"));
     }
 
     [Fact]

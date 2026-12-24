@@ -39,8 +39,8 @@ public class EightySeventhTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  filename \"{種類}_{日:date}_{_}_{pid:int}-{tid:int}.log\"\n"
-        + "  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n";
+    const string Read = "table logs from \"*_*.log\"\n  filename \"{kind}_{日:date}_{_}_{pid:int}-{tid:int}.log\"\n"
+        + "  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n";
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
@@ -59,7 +59,7 @@ public class EightySeventhTimeTests
         Assert.Contains("is last(at)", said);
         // (At the margin, of a table named; in a question too.)
         Assert.Contains("is first(logs.at)", new Workbook(Read + "value a = min(logs.at)\n", dir).Diagnostics.Single(d => d.Code == "SR216").Message);
-        Assert.Contains("first(at)", wb.Query("logs show a = min(at) by 種類"));
+        Assert.Contains("first(at)", wb.Query("logs show a = min(at) by kind"));
         // (A column of its own named `at` is a column as any other.)
         Assert.DoesNotContain(new Workbook("table t\n  col at : text\n  col n : number\n  row \"x\", 1\nvalue a = min(t.at)\n", TestDirs.New()).Diagnostics, d => d.Code == "SR216");
     }
@@ -70,13 +70,13 @@ public class EightySeventhTimeTests
     public void The_rows_of_a_pivot_named_as_a_column_of_its_source_are_said()
     {
         var dir = Folder();
-        var wb = new Workbook(Read + "pivot 日別 from logs\n  rows 日 = 時刻.date\n  col n = count()\n", dir);
+        var wb = new Workbook(Read + "pivot 日別 from logs\n  rows 日 = time.date\n  col n = count()\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR297");
         Assert.Equal(Severity.Warning, said.Severity);
-        Assert.Contains("`rows 日 = 時刻.date` names the rows of '日別' as 'logs' names a column of its own", said.Message);
-        Assert.Contains("rows 日2 = 時刻.date", said.Message);
+        Assert.Contains("`rows 日 = time.date` names the rows of '日別' as 'logs' names a column of its own", said.Message);
+        Assert.Contains("rows 日2 = time.date", said.Message);
         // (Named otherwise, the column itself, or a name no column has: nothing said.)
-        Assert.DoesNotContain(new Workbook(Read + "pivot 日別 from logs\n  rows 日2 = 時刻.date\n  col n = count()\n", dir).Diagnostics, d => d.Code == "SR297");
+        Assert.DoesNotContain(new Workbook(Read + "pivot 日別 from logs\n  rows 日2 = time.date\n  col n = count()\n", dir).Diagnostics, d => d.Code == "SR297");
         Assert.DoesNotContain(new Workbook(Read + "pivot 日別 from logs\n  rows 日\n  col n = count()\n", dir).Diagnostics, d => d.Code == "SR297");
     }
 
@@ -85,8 +85,8 @@ public class EightySeventhTimeTests
     public void A_check_said_with_label_is_its_label_and_its_sign()
     {
         var dir = Folder();
-        var wb = new Workbook(Read + "check 一日 \"失敗は 3 日にわたる\" countDistinct(logs.時刻.date where 重さ = \"Error\") = 3\n"
-            + "check 外れ \"警告は無い\" count(logs where 重さ = \"Warn\") = 0\n", dir);
+        var wb = new Workbook(Read + "check 一日 \"失敗は 3 日にわたる\" countDistinct(logs.time.date where level = \"Error\") = 3\n"
+            + "check 外れ \"警告は無い\" count(logs where level = \"Warn\") = 0\n", dir);
         Assert.Equal("失敗は 3 日にわたる ✓", wb.Embed("{{ check 一日 show label }}").Trim());
         Assert.StartsWith("警告は無い ✗", wb.Embed("{{ check 外れ show label }}").Trim());
         // (`label` alone after the name is no more: what stands beside the sign is said by `show`. §11.358.)
@@ -100,7 +100,7 @@ public class EightySeventhTimeTests
     public void Context_after_a_condition_says_where_it_goes()
     {
         var wb = new Workbook(Read, Folder());
-        var said = wb.Query("logs where 重さ = \"Error\" context 0 top 1");
+        var said = wb.Query("logs where level = \"Error\" context 0 top 1");
         Assert.Contains("unexpected 'context'", said);
         Assert.Contains("TABLE at \"FILE:LINE\" context 5", said);
     }
@@ -114,19 +114,19 @@ public class EightySeventhTimeTests
         var pattern = Inspector.Describe(Path.Combine(dir, "*_*.log"));
         Assert.Contains("They are read alike", pattern);
         Assert.Contains("level \"!ERROR!\" Error, \"!WARNING!\" Warn", pattern);
-        Assert.Contains("filename \"{種類}_{ファイル時刻:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", pattern);
+        Assert.Contains("filename \"{kind}_{fileTime:datetime yyyy-MM-dd_HHmmss}_{num:int}-{num2:int}.log\"", pattern);
         Assert.Contains("a process and its thread: pid, tid", pattern);
         var folder = Inspector.Describe(dir);
-        Assert.Contains("filename \"{種類}_{ファイル時刻:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", folder);
+        Assert.Contains("filename \"{kind}_{fileTime:datetime yyyy-MM-dd_HHmmss}_{num:int}-{num2:int}.log\"", folder);
         // (What the draft says is read: the time of the name of each file is a column.)
-        var wb = new Workbook("table logs from \"*_*.log\"\n  filename \"{種類}_{ファイル時刻:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"\n"
-            + "  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n", dir);
+        var wb = new Workbook("table logs from \"*_*.log\"\n  filename \"{kind}_{fileTime:datetime yyyy-MM-dd_HHmmss}_{num:int}-{num2:int}.log\"\n"
+            + "  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("2026-10-18 14:36:24", Answer(wb, "first(logs where 種類 = \"Install\").ファイル時刻"));
+        Assert.Equal("2026-10-18 14:36:24", Answer(wb, "first(logs where kind = \"Install\").fileTime"));
         // (Names not written alike, of other endings, or of words alone: none.)
         Assert.Null(Inspector.FileNameShape(["a_1.log", "b-2.log"]));
         Assert.Null(Inspector.FileNameShape(["app.log", "app.log.1"]));
-        Assert.Equal("Robot_{日:date}_{番号:int}.log", Inspector.FileNameShape(["Robot_2026-01-02_1.log", "Robot_2026-01-03_2.log"]));
+        Assert.Equal("Robot_{day:date}_{num:int}.log", Inspector.FileNameShape(["Robot_2026-01-02_1.log", "Robot_2026-01-03_2.log"]));
         Assert.Null(Inspector.FileNameShape(["Install.log", "Update.log"]));
     }
 
@@ -135,12 +135,12 @@ public class EightySeventhTimeTests
     [Fact]
     public void A_count_typed_says_bursts_and_a_number_of_a_line()
     {
-        var wb = new Workbook(Read + "page 所見\n  途切れは 3 回だけ。\n", Folder());
+        var wb = new Workbook(Read + "page findings\n  途切れは 3 回だけ。\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268").Message;
-        Assert.Contains("`pair 回 from TABLE` with `run 開始 to 終了 gap 10min` (rows close in time as one)", said);
+        Assert.Contains("`pair episodes from TABLE` with `run began to ended gap 10min` (rows close in time as one)", said);
         Assert.Contains("{{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}", said);
         // (What it says is so: the rows of errors, 2 to a file and 90 s apart at most, are a burst each.)
-        Assert.Equal("3", Answer(wb, "max(runs(logs.時刻 gap 2min) where 重さ = \"Error\")"));
-        Assert.Equal("10", Answer(wb, "number(find(first(logs where 内容 has \"(max \").内容, \"(max {})\"))"));
+        Assert.Equal("3", Answer(wb, "max(runs(logs.time gap 2min) where level = \"Error\")"));
+        Assert.Equal("10", Answer(wb, "number(find(first(logs where message has \"(max \").message, \"(max {})\"))"));
     }
 }

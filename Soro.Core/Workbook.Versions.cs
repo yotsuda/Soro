@@ -95,8 +95,8 @@ public sealed partial class Workbook
         }
         var said = new List<string>();
         var known = new HashSet<string>();
-        string name = "版";
-        for (int n = 2; t.Find(name) != null; n++) name = "版" + n;
+        string name = "version";
+        for (int n = 2; t.Find(name) != null; n++) name = "version" + n;
         // (A column that is the number itself before the places a message says it at; and of several places that say the
         // same values, the one the most rows do.)
         foreach (var (key, count, values) in found.OrderByDescending(f => told.Contains(f.Key.Of)).ThenByDescending(f => f.Key.Before.Length == 0).ThenByDescending(f => f.Values.Count).ThenByDescending(f => f.Rows))
@@ -119,7 +119,7 @@ public sealed partial class Workbook
             if (whole && told.Contains(key.Of)) continue;
             string At(long ticks) => Format(new DateTimeValue(new DateTime(ticks)));
             said.Add($"  {at}: {values.Count:#,0} values on {count:#,0} rows, {values[0].Value} (from {At(values[0].First)}) to {values[^1].Value} (from {At(values[^1].First)}): "
-                + $"`{t.Name} show 最初 = min({time.Name}), 最後 = max({time.Name}), 件数 = count() by {by} sort 最初`");
+                + $"`{t.Name} show earliest = min({time.Name}), latest = max({time.Name}), n = count() by {by} sort earliest`");
         }
         return said;
     }

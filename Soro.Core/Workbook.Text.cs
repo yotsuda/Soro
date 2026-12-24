@@ -447,7 +447,7 @@ public sealed partial class Workbook
                 // written (a text, `0x00000103`: what is looked for in the log), and is a number where it is compared:
                 // `コード = 0x103`, `コード >= 0xe0000000`, which are read as of hex(コード) (ExprParser.InHex); by its name
                 // where it is sorted by or calculated with. An empty cell is empty. DESIGN.md §11.158, §11.395.
-                if (count != 1) return Usage("hex(TEXT): the number a text writes in hex (hex(コード) - 0x100)");
+                if (count != 1) return Usage("hex(TEXT): the number a text writes in hex (hex(code) - 0x100)");
                 if (args[0] is EmptyValue or NumberValue) return args[0];
                 if (TextOf(0, out var written) is { } badHex) return badHex;
                 return HexOf(written) is { } code ? new NumberValue(code, Unit.None) : EmptyValue.Instance;   // (what is no number in hex, `REBOOT_REQUIRED` among the codes: no number, as an empty cell)
@@ -526,7 +526,7 @@ public sealed partial class Workbook
                 // finding counts); empty where it holds none. The rows that hold one are found by what they are, not by
                 // the place a finding named, which moves as the file is written on: `first(履歴 where secret(入力) !=
                 // empty)`, `count(履歴 where secret(入力) is not empty)`. Never the secret itself. DESIGN.md §11.165.
-                if (count != 1) return Usage("secret(TEXT): the kind of secret the text seems to hold (a JWT, a Bearer token, a password written out), empty where none (TABLE where secret(内容) is not empty)");
+                if (count != 1) return Usage("secret(TEXT): the kind of secret the text seems to hold (a JWT, a Bearer token, a password written out), empty where none (TABLE where secret(message) is not empty)");
                 if (TextOf(0, out var held) is { } bad) return bad;
                 return SecretIn(held) is { } kind ? new TextValue(kind) : EmptyValue.Instance;
             }
@@ -622,7 +622,7 @@ public sealed partial class Workbook
                 // of `KIND - WHAT` was cut by replace(題, match(題, " - (.*)$") ?? "", ""). DESIGN.md §11.154.)
                 bool last = c.Name.EndsWith("Last", StringComparison.Ordinal), left = c.Name.StartsWith("left", StringComparison.Ordinal);
                 // (`rightOfLast(題, "\")`: the name at the end of a path, what stands after its last `\`. §11.157.)
-                if (count != 2) return Usage($"{c.Name}(TEXT, \"MARK\"): what stands {(left ? "before" : "after")} the {(last ? "last" : "first")} MARK in the text ({c.Name}(題, \"{(last ? "\\" : " - ")}\"))");
+                if (count != 2) return Usage($"{c.Name}(TEXT, \"MARK\"): what stands {(left ? "before" : "after")} the {(last ? "last" : "first")} MARK in the text ({c.Name}(title, \"{(last ? "\\" : " - ")}\"))");
                 if (TextOf(0, out var whole) is { } badText) return badText;
                 if (TextOf(1, out var sign) is { } badSign) return badSign;
                 // (A space of the mark finds any kind of space. The places are the text's own: §11.166.)
@@ -643,7 +643,7 @@ public sealed partial class Workbook
                 // What it takes is `{}` (of a kind, `{:hex}`), with no name: a name in braces is a column's, and names
                 // the column where a `find` line under the table makes it, `find 内容 "…/Patch/{元版}/{先版}/"`. The name
                 // written here was said nowhere, and was a letter put there for want of one. Soro-Lab r90, DESIGN.md §11.347.
-                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format has {} (of a kind, {:int}, {:hex}), written as a `format` is (find(内容, \"Initialising client {} with senderID\"); {_} for what is read and not kept); empty where the text is not written so. Columns named by what they read: a line under the table, find 内容 \"… {製品} …\"";
+                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format has {} (of a kind, {:int}, {:hex}), written as a `format` is (find(message, \"Initialising client {} with senderID\"); {_} for what is read and not kept); empty where the text is not written so. Columns named by what they read: a line under the table, find message \"… {product} …\"";
                 if (count != 2) return Usage(usage);
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var format) is { } badFormat) return badFormat;
@@ -656,7 +656,7 @@ public sealed partial class Workbook
                         reads = PatternRows.Taken(format, out var named) is not { } taken
                             ? (null, "", named.Count > 0
                                 ? $"what find takes is {{}}, with no name ({string.Join(", ", named.Select(n => $"{{{n}}}"))} here): find({Written(0)}, \"{PatternRows.Unnamed(format)}\"). A name in braces names a column, of a line under the table: find {Written(0)} \"{format}\", a column each"
-                                : $"find takes one {{}} (\"{format}\" has {PatternRows.TakenCount(format)}): {{_}} for what is read and not kept; several, a line under the table with their names, find {Written(0)} \"…{{元版}}/{{先版}}…\", a column each")
+                                : $"find takes one {{}} (\"{format}\" has {PatternRows.TakenCount(format)}): {{_}} for what is read and not kept; several, a line under the table with their names, find {Written(0)} \"…{{fromVersion}}/{{toVersion}}…\", a column each")
                             : PatternRows.Found(taken) is var columns && columns.Count == 1 && columns[0] is var one
                                 ? (new Regex(AnySpace.Pattern(one.Pattern.StartsWith(lead, StringComparison.Ordinal) ? one.Pattern[lead.Length..] : one.Pattern), RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)), one.Type, null)
                                 : (null, "", usage);
@@ -700,7 +700,7 @@ public sealed partial class Workbook
                 // log of `[time][writer][pid:tid][function][value][value]…`, as many values as the line has: the format
                 // read the first four, and the result code was match(内容, "^\[(0x[0-9a-fA-F]+)\]"), written three times.
                 // No `[{タグ}]*` in a format: a line would have as many columns as it has brackets. DESIGN.md §11.163.)
-                if (count != 2) return Usage("bracket(TEXT, N): what the N-th [ ] of the text holds, from 1 (bracket(内容, 2) of `[0x0][type:9] done` is type:9); empty where it has fewer");
+                if (count != 2) return Usage("bracket(TEXT, N): what the N-th [ ] of the text holds, from 1 (bracket(message, 2) of `[0x0][type:9] done` is type:9); empty where it has fewer");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (WholeOf(1, out var nth) is { } badNth) return badNth;
                 if (nth == 0) return Err("SR303", $"bracket counts from 1: bracket({Written(0)}, 1) is what the first [ ] holds");
@@ -717,8 +717,8 @@ public sealed partial class Workbook
                 // The part of a text a pattern finds: what its first group holds when it has one, else all it found.
                 // matchAll: of every place it finds, a line each; matchCount: how many places. (The errors of a section
                 // of a log, `^!!!`, are seven lines, and match gave the first. DESIGN.md §11.154.)
-                if (count != 2 && c.Name != "match") return Usage($"{c.Name}(TEXT, \"PATTERN\"): {(c.Name == "matchAll" ? "every part of the text the pattern finds, a line each" : "how many parts of the text the pattern finds")} ({c.Name}(本文, \"^!!!.*\"))");
-                if (count != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(内容, \"code=(\\d+)\"))");
+                if (count != 2 && c.Name != "match") return Usage($"{c.Name}(TEXT, \"PATTERN\"): {(c.Name == "matchAll" ? "every part of the text the pattern finds, a line each" : "how many parts of the text the pattern finds")} ({c.Name}(body, \"^!!!.*\"))");
+                if (count != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(message, \"code=(\\d+)\"))");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
                 var patterns = _matches ??= [];

@@ -14,7 +14,7 @@ public class ThirtyFifthTimeTests
         "[12/03/26 06:52:01.851][Updater:core][21624:18164][Send response received][result [nested] here] and words\n" +
         "[12/03/26 06:52:02.001][Updater:ps][300:4][done]\n";
 
-    const string Edge = "table edge from Updater.log\n  format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{発信}][{スレッド}][{関数}]{内容}\"\n";
+    const string Edge = "table edge from Updater.log\n  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{writer}][{thread}][{関数}]{message}\"\n";
 
     static string Dir()
     {
@@ -27,29 +27,29 @@ public class ThirtyFifthTimeTests
     public void What_the_nth_pair_of_brackets_of_a_text_holds()
     {
         // (`[time][writer][pid:tid][function][value][value]…`: the result code was a pattern, written three times.)
-        string book = Edge + "  col 結果 = bracket(内容, 1)\n  col 種類 = bracket(内容, 3)\n  col 五 = bracket(内容, 5)\n";
+        string book = Edge + "  col 結果 = bracket(message, 1)\n  col kind = bracket(message, 3)\n  col 五 = bracket(message, 5)\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         // Empty where the text has fewer, and where it is empty; a pair inside another is part of what the outer holds.
         Assert.Equal(["0x0", "result [nested] here", ""], Column(wb, "edge", "結果"));
-        Assert.Equal(["type:9", "", ""], Column(wb, "edge", "種類"));
+        Assert.Equal(["type:9", "", ""], Column(wb, "edge", "kind"));
         Assert.Equal(["", "", ""], Column(wb, "edge", "五"));
-        Assert.Contains("=> 1", Asked(wb, book, "count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) = 0x0)"));
+        Assert.Contains("=> 1", Asked(wb, book, "count(edge where 関数 = \"InstallApp returned\" and bracket(message, 1) = 0x0)"));
         // How it is written is said; and that it counts from 1.
-        Assert.Contains("bracket(TEXT, N)", Asked(wb, book, "edge show bracket(内容)"));
-        Assert.Contains("bracket counts from 1", Asked(wb, book, "edge show bracket(内容, 0)"));
+        Assert.Contains("bracket(TEXT, N)", Asked(wb, book, "edge show bracket(message)"));
+        Assert.Contains("bracket counts from 1", Asked(wb, book, "edge show bracket(message, 0)"));
     }
 
     [Fact]
     public void What_the_guide_of_logs_now_says_of_claims_and_of_how_many_different()
     {
         // (They were there, and the guide a session reads did not say them: `show` was proposed again, a count typed.)
-        string book = Edge + "check 成功 \"インストールはすべて 0x0\" count(edge where 関数 = \"InstallApp returned\" and bracket(内容, 1) != 0x0) = 0\n";
+        string book = Edge + "check 成功 \"インストールはすべて 0x0\" count(edge where 関数 = \"InstallApp returned\" and bracket(message, 1) != 0x0) = 0\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
-        Assert.Equal("✓, 3 ✓ 行, 1 日", wb.Embed("{{ check 成功 }}, {{ check count(edge) = 3 show }} 行, {{ countDistinct(edge.時刻.date) }} 日").Trim());
-        Assert.Matches(@"Updater:core\s+1\n", Asked(wb, book, "edge show 日数 = countDistinct(時刻.date) by 発信") + "\n");
-        Assert.Matches(@"=> .?21624:18164", Asked(wb, book, "only(edge.スレッド where 発信 = \"Updater:core\")"));
+        Assert.Equal("✓, 3 ✓ 行, 1 日", wb.Embed("{{ check 成功 }}, {{ check count(edge) = 3 show }} 行, {{ countDistinct(edge.time.date) }} 日").Trim());
+        Assert.Matches(@"Updater:core\s+1\n", Asked(wb, book, "edge show 日数 = countDistinct(time.date) by writer") + "\n");
+        Assert.Matches(@"=> .?21624:18164", Asked(wb, book, "only(edge.thread where writer = \"Updater:core\")"));
     }
 
     [Fact]
@@ -57,33 +57,33 @@ public class ThirtyFifthTimeTests
     {
         var dir = Dir();
         var said = Inspector.Describe(Path.Combine(dir, "Updater.log")).Replace("\r\n", "\n");
-        Assert.Contains("  format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{タグ2}][{タグ3}]{内容}\"\n", said);
-        Assert.Contains("  // the lines write 1 to 5 more [ ] after those the format reads, and they are in 内容: `bracket(内容, 1)` is what the first of them holds", said);
+        Assert.Contains("  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{tag2}][{tag3}]{message}\"\n", said);
+        Assert.Contains("  // the lines write 1 to 5 more [ ] after those the format reads, and they are in message: `bracket(message, 1)` is what the first of them holds", said);
         Assert.Contains("What they hold: 1: InstallApp returned, Send response received, done; 2: 0x0, result [nested] here; 3:", said);
         // In the draft of a folder too, under its table.
         File.Copy(Path.Combine(dir, "Updater.log"), Path.Combine(dir, "Updater.log.bak"));
         var folder = Inspector.Describe(dir).Replace("\r\n", "\n");
-        Assert.Contains("{内容}\"\n  // the lines write 1 to 5 more [ ] after those the format reads", folder);
+        Assert.Contains("{message}\"\n  // the lines write 1 to 5 more [ ] after those the format reads", folder);
         Assert.Contains("with no error", folder);
     }
 
     [Fact]
     public void A_count_typed_in_a_page_is_said()
     {
-        const string page = "page 所見\n  # 12 月 13 日の所見\n  Canon は {{ count(edge) }} 行、2 回（2026-10-15 と 2026-11-17）。\n\n  updater は 5 回更新され、失敗は 93% だった。3 回目は `7 回` 待つ。版 1.3.315.17、0x00000005、MF644C、2 つの部品。\n  It was retried 3 times over 1,200 lines.\n";
+        const string page = "page findings\n  # 12 月 13 日のfindings\n  Canon は {{ count(edge) }} 行、2 回（2026-10-15 と 2026-11-17）。\n\n  updater は 5 回更新され、失敗は 93% だった。3 episodeは `7 回` 待つ。版 1.3.315.17、0x00000005、MF644C、2 つの部品。\n  It was retried 3 times over 1,200 lines.\n";
         var wb = new Workbook(Edge + page, Dir());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
         Assert.Equal(Severity.Info, said.Severity);
         // (What is quoted, a date and a time by their figures, what stands between backticks, a version, a code, a name:
         // none of them.)
-        Assert.StartsWith($"9 numbers are typed in the page '所見' (lines {said.Line}, {said.Line + 1}, {said.Line + 3}, {said.Line + 4}: `12`, `13`, `2`, `5`, `93%`, `3`, …): typed, a number does not follow the data.", said.Message);
-        Assert.Contains("`TABLE.時刻.date`", said.Message);
+        Assert.StartsWith($"9 numbers are typed in the page 'findings' (lines {said.Line}, {said.Line + 1}, {said.Line + 3}, {said.Line + 4}: `12`, `13`, `2`, `5`, `93%`, `3`, …): typed, a number does not follow the data.", said.Message);
+        Assert.Contains("`TABLE.time.date`", said.Message);
         // A page whose numbers are all quoted: nothing.
-        Assert.DoesNotContain(new Workbook(Edge + "page 所見\n  {{ count(edge) }} 行、{{ countDistinct(edge.時刻.date) }} 日。\n", Dir()).Diagnostics, d => d.Code == "SR268");
+        Assert.DoesNotContain(new Workbook(Edge + "page findings\n  {{ count(edge) }} 行、{{ countDistinct(edge.time.date) }} 日。\n", Dir()).Diagnostics, d => d.Code == "SR268");
     }
 
     const string Sections =
-        "table 節 from \"setupapi.dev*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n  col 元 = series()\n  sort 時刻\n";
+        "table 節 from \"setupapi.dev*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({code})?\"\n  end \"<<<  [Exit status\"\n  col 元 = series()\n  sort time\n";
 
     [Fact]
     public void An_overview_of_sections_says_on_how_many_days_and_a_pattern_of_several_ways_how_many_each_finds()
@@ -119,7 +119,7 @@ public class ThirtyFifthTimeTests
         File.WriteAllText(Path.Combine(dir, "setupapi.dev.log"), log.ToString(), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "setupapi.dev.20260101.log"), log.ToString(), new UTF8Encoding(false));
         var said = Inspector.Describe(dir).Replace("\r\n", "\n");
-        Assert.Contains("lines \"^!!!\"\n  pattern \"^!!!\\s*(?<内容>.*)$\"\n  // 内容 is the line's. Every other column is of the section the line is in: its 時刻 is when the section began, not when the line was written.\n  // What a line stands under, the nearest line above it in its section that a pattern finds: col 装置 = above(\"Device: (\\S+)\") (what the group holds)\n  sort 時刻\n", said);
+        Assert.Contains("lines \"^!!!\"\n  pattern \"^!!!\\s*(?<message>.*)$\"\n  // message is the line's. Every other column is of the section the line is in: its time is when the section began, not when the line was written.\n  // What a line stands under, the nearest line above it in its section that a pattern finds: col device = above(\"Device: (\\S+)\") (what the group holds)\n  sort time\n", said);
         Assert.Contains("with no error", said);
     }
 }

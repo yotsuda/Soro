@@ -26,7 +26,7 @@ public class NinetyFifthTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
+    const string Read = "table logs from \"*_*.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n"
         + "  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n";
 
     // r95: `find 内容 "!ERROR! ({コード:hex})"` left the code of every warning empty, and a pivot by コード of the errors
@@ -34,31 +34,31 @@ public class NinetyFifthTimeTests
     [Fact]
     public void A_find_that_begins_with_the_mark_of_one_level_is_said()
     {
-        var wb = new Workbook(Read + "  find 内容 \"!ERROR! ({コード:hex})\"\n", Folder());
+        var wb = new Workbook(Read + "  find message \"!ERROR! ({code:hex})\"\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR299");
         Assert.Equal(Severity.Info, said.Severity);
-        Assert.Contains("fills 'コード' on the rows of Error only: 4 rows of Warn", said.Message);
+        Assert.Contains("fills 'code' on the rows of Error only: 4 rows of Warn", said.Message);
         Assert.Contains("(the first at Install_1.log:2)", said.Message);
-        Assert.Contains("`find 内容 \"! ({コード:hex})\"`", said.Message);
+        Assert.Contains("`find message \"! ({code:hex})\"`", said.Message);
         // (Written as it says, every level's code is read, and nothing is said.)
-        var every = new Workbook(Read + "  find 内容 \"! ({コード:hex})\"\n", Folder());
+        var every = new Workbook(Read + "  find message \"! ({code:hex})\"\n", Folder());
         Assert.DoesNotContain(every.Diagnostics, d => d.Code == "SR299");
-        Assert.Equal("0", every.Embed("{{ count(logs where 重さ >= \"Warn\" and コード is empty) }}").Trim());
+        Assert.Equal("0", every.Embed("{{ count(logs where level >= \"Warn\" and code is empty) }}").Trim());
         // (Of a column's formula too, said as a formula.)
-        var formula = new Workbook(Read + "  col コード = find(内容, \"!ERROR! ({:hex})\")\n", Folder());
-        Assert.Contains("`find(内容, \"! ({:hex})\")`", Assert.Single(formula.Diagnostics, d => d.Code == "SR299").Message);
+        var formula = new Workbook(Read + "  col code = find(message, \"!ERROR! ({:hex})\")\n", Folder());
+        Assert.Contains("`find(message, \"! ({:hex})\")`", Assert.Single(formula.Diagnostics, d => d.Code == "SR299").Message);
         // (Not where no row of another level writes the same: a find of what only the errors write.)
-        Assert.DoesNotContain(new Workbook(Read + "  find 内容 \"!ERROR! ({コード:hex}) Failed\"\n", Folder()).Diagnostics, d => d.Code == "SR299");
+        Assert.DoesNotContain(new Workbook(Read + "  find message \"!ERROR! ({code:hex}) Failed\"\n", Folder()).Diagnostics, d => d.Code == "SR299");
     }
 
     // r95: "それぞれ 4 回失敗" quoted count(失敗 where 元 = first(失敗).元), the count of the first file only.
     [Fact]
     public void A_count_typed_of_each_group_is_told_to_only()
     {
-        Assert.Contains("{{ only(TABLE show count() where … by COLUMN) }}", new Workbook(Read + "page 所見\n  取得がそれぞれ 2 回失敗した。\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message);
+        Assert.Contains("{{ only(TABLE show count() where … by COLUMN) }}", new Workbook(Read + "page findings\n  取得がそれぞれ 2 回失敗した。\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message);
         // (As it tells; a file of another count would be said, SR307.)
-        const string Each = "{{ only(logs show count() where 重さ = \"Warn\" by 元) }}";
-        Assert.Equal("2", new Workbook(Read + "page 所見\n  " + Each + "\n", Folder()).Embed(Each).Trim());
+        const string Each = "{{ only(logs show count() where level = \"Warn\" by 元) }}";
+        Assert.Equal("2", new Workbook(Read + "page findings\n  " + Each + "\n", Folder()).Embed(Each).Trim());
     }
 
     // r95: `{{ check 名前 label }}` read as one name, `名前 label`. What stands beside the sign is said by `show`: `show`,
@@ -66,9 +66,9 @@ public class NinetyFifthTimeTests
     [Fact]
     public void The_label_of_a_check_is_shown_by_show()
     {
-        var wb = new Workbook(Read + "check 拒否 \"コピーは毎回拒否される\" count(logs where 重さ = \"Error\") = 2\n", Folder());
+        var wb = new Workbook(Read + "check 拒否 \"コピーは毎回拒否される\" count(logs where level = \"Error\") = 2\n", Folder());
         Assert.Equal("コピーは毎回拒否される ✓", wb.Embed("{{ check 拒否 show label }}").Trim());
-        Assert.Equal("2 ✓", wb.Embed("{{ check count(logs where 重さ = \"Error\") = 2 show }}").Trim());
+        Assert.Equal("2 ✓", wb.Embed("{{ check count(logs where level = \"Error\") = 2 show }}").Trim());
         Assert.Contains("{{ check 拒否 show label }}", wb.Embed("{{ check 拒否 label }}"));
     }
 

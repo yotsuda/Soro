@@ -29,24 +29,24 @@ public class NinetySeventhTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  filename \"{種類}_{番:int}.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
-        + "  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n  sort 時刻\n  subset 失敗 where 内容 has \"Download error\"\n  subset 写せない where 内容 has \"Failed to copy\"\n";
+    const string Read = "table logs from \"*_*.log\"\n  filename \"{kind}_{番:int}.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n"
+        + "  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n  sort time\n  subset 失敗 where message has \"Download error\"\n  subset 写せない where message has \"Failed to copy\"\n";
 
     // r97: `mark 回復 = first(… after last(DL失敗))` took a line of Update's log for the recovery of a failure in Install's,
     // and the answer said only where the mark was: the note of §11.357 was of a mark after a mark by its name.
     [Fact]
     public void A_mark_found_after_a_formula_of_a_row_in_another_file_is_said_beside_it()
     {
-        var said = TextReport.Render(new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" after last(失敗))\n", Folder()))
+        var said = TextReport.Render(new Workbook(Read + "mark 復帰 = first(logs where message has \"OnStopBinding\" after last(失敗))\n", Folder()))
             .Split('\n').Single(l => l.StartsWith("mark 復帰 ", StringComparison.Ordinal));
         Assert.Contains("Update_1.log:2", said);
         Assert.Contains("of another file than last(失敗), Install_1.log, which it is after", said);
         Assert.Contains("`after last(失敗) same 元`", said);
         // (Of the same file, as it says: nothing more.)
-        var chosen = new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" after last(失敗) same 元)\n", Folder());
+        var chosen = new Workbook(Read + "mark 復帰 = first(logs where message has \"OnStopBinding\" after last(失敗) same 元)\n", Folder());
         Assert.DoesNotContain("another file", TextReport.Render(chosen));
         // (After a time of the row, not the row: a time is of no file.)
-        Assert.DoesNotContain("another file", TextReport.Render(new Workbook(Read + "mark 復帰 = first(logs where 内容 has \"OnStopBinding\" after last(失敗).時刻)\n", Folder())));
+        Assert.DoesNotContain("another file", TextReport.Render(new Workbook(Read + "mark 復帰 = first(logs where message has \"OnStopBinding\" after last(失敗).time)\n", Folder())));
     }
 
     // r97: `{{ check only(…) }}` was told only that a date is no claim.
@@ -55,13 +55,13 @@ public class NinetySeventhTimeTests
     {
         static IEnumerable<Diagnostic> Of(string page)
         {
-            var wb = new Workbook(Read + "\npage 所見\n" + page, Folder());
+            var wb = new Workbook(Read + "\npage findings\n" + page, Folder());
             CsvExport.Page(wb, wb.Decl.Pages[0]);
             return [.. wb.Diagnostics.Concat(wb.QuoteFindings()).Where(d => d.Code is "SR257")];
         }
-        var check = Assert.Single(Of("  同じ日 {{ check only(写せない.時刻.date) }}。\n"));
+        var check = Assert.Single(Of("  同じ日 {{ check only(写せない.time.date) }}。\n"));
         Assert.Equal("SR257", check.Code);
-        Assert.Contains("is a claim as it is quoted, {{ only(写せない.時刻.date) }}", check.Message);
+        Assert.Contains("is a claim as it is quoted, {{ only(写せない.time.date) }}", check.Message);
     }
 
     // r97: `… around "…:522" before 3min after 30s where 発信 != "FSManagerImpl"` was refused, "`where` comes before
@@ -70,13 +70,13 @@ public class NinetySeventhTimeTests
     public void A_question_says_which_rows_by_where_and_around_in_either_order()
     {
         var wb = new Workbook(Read, Folder());
-        string before = wb.Query("logs show 内容, at where 元 = \"Update_1.log\" around \"Install_1.log:2\" within 10s");
-        string after = wb.Query("logs show 内容, at around \"Install_1.log:2\" within 10s where 元 = \"Update_1.log\"");
+        string before = wb.Query("logs show message, at where 元 = \"Update_1.log\" around \"Install_1.log:2\" within 10s");
+        string after = wb.Query("logs show message, at around \"Install_1.log:2\" within 10s where 元 = \"Update_1.log\"");
         Assert.Contains("Update_1.log:2", before);
         Assert.DoesNotContain("Install_1.log", before.Split('\n').Skip(1).Where(l => !l.Contains("around")));
         Assert.Equal(before, after);
         // (Both, as one condition: each keeps its own.)
-        string both = wb.Query("logs show 内容, at where 元 != \"StandaloneUpdate_1.log\" or 発信 = \"x\" around \"Install_1.log:2\" within 10s where 重さ = \"Warn\"");
+        string both = wb.Query("logs show message, at where 元 != \"StandaloneUpdate_1.log\" or writer = \"x\" around \"Install_1.log:2\" within 10s where level = \"Warn\"");
         Assert.Contains("1 rows", both);
         // (Of groups, before the keys.)
         Assert.Equal(wb.Query("logs show count() where 元 = \"Update_1.log\" around \"Install_1.log:2\" within 10s by 元"),
@@ -91,7 +91,7 @@ public class NinetySeventhTimeTests
     [Fact]
     public void And_and_or_without_brackets_are_said_of_a_question_with_a_by_in_brackets()
     {
-        var said = new Workbook(Read, Folder()).Query("logs show 内容 where 重さ = \"Warn\" or prev(内容 by 元) has \"BITS\" and 重さ = \"Error\"");
+        var said = new Workbook(Read, Folder()).Query("logs show message where level = \"Warn\" or prev(message by 元) has \"BITS\" and level = \"Error\"");
         Assert.Contains("`and` and `or` without parentheses", said);
     }
 
@@ -100,17 +100,17 @@ public class NinetySeventhTimeTests
     [Fact]
     public void A_row_quoted_beside_a_count_by_a_condition_and_not_one_of_those_counted_is_said()
     {
-        static IEnumerable<Diagnostic> Of(string page, string more = "") => new Workbook(Read + more + "\npage 所見\n" + page, Folder()).Diagnostics.Where(d => d.Code == "SR300");
-        var said = Assert.Single(Of("  {{ count(写せない where 種類 = \"Update\") }} 行は Update で出た（例：{{ first(写せない).at }}）。\n"));
+        static IEnumerable<Diagnostic> Of(string page, string more = "") => new Workbook(Read + more + "\npage findings\n" + page, Folder()).Diagnostics.Where(d => d.Code == "SR300");
+        var said = Assert.Single(Of("  {{ count(写せない where kind = \"Update\") }} 行は Update で出た（例：{{ first(写せない).at }}）。\n"));
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("Install_1.log:4", said.Message);
-        Assert.Contains("`first(写せない where 種類 = \"Update\")`", said.Message);
+        Assert.Contains("`first(写せない where kind = \"Update\")`", said.Message);
         // (Picked by the condition, a row that is one of them, a row named, another sentence: nothing.)
-        Assert.Empty(Of("  {{ count(写せない where 種類 = \"Update\") }} 行は Update で出た（例：{{ first(写せない where 種類 = \"Update\").at }}）。\n"));
-        Assert.Empty(Of("  {{ count(写せない where 種類 = \"Install\") }} 行は Install で出た（例：{{ first(写せない).at }}）。\n"));
-        Assert.Empty(Of("  {{ count(写せない where 種類 = \"Update\") }} 行は Update で出た（最初は {{ 最初.at }}）。\n", "mark 最初 = first(写せない)\n"));
-        Assert.Empty(Of("  {{ count(写せない where 種類 = \"Update\") }} 行は Update で出た。最初は {{ first(写せない).at }}。\n"));
+        Assert.Empty(Of("  {{ count(写せない where kind = \"Update\") }} 行は Update で出た（例：{{ first(写せない where kind = \"Update\").at }}）。\n"));
+        Assert.Empty(Of("  {{ count(写せない where kind = \"Install\") }} 行は Install で出た（例：{{ first(写せない).at }}）。\n"));
+        Assert.Empty(Of("  {{ count(写せない where kind = \"Update\") }} 行は Update で出た（最初は {{ 最初.at }}）。\n", "mark 最初 = first(写せない)\n"));
+        Assert.Empty(Of("  {{ count(写せない where kind = \"Update\") }} 行は Update で出た。最初は {{ first(写せない).at }}。\n"));
         // (A condition that picks a group by another row, r95: the row quoted is of all of them.)
-        Assert.Empty(Of("  {{ first(写せない).時刻 }} から {{ last(写せない).at }} まで、それぞれ {{ count(写せない where 元 = first(写せない).元) }} 回。\n"));
+        Assert.Empty(Of("  {{ first(写せない).time }} から {{ last(写せない).at }} まで、それぞれ {{ count(写せない where 元 = first(写せない).元) }} 回。\n"));
     }
 }

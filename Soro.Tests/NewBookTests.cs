@@ -39,7 +39,7 @@ public class NewBookTests
         var wb = Workbook.Load(book);
         Assert.Equal("", Errors(wb));
         Assert.Equal(5, wb.FindTable("app")!.RowCount);
-        Assert.Equal(6, wb.FindTable("全体")!.RowCount);
+        Assert.Equal(6, wb.FindTable("all")!.RowCount);
     }
 
     [Fact]

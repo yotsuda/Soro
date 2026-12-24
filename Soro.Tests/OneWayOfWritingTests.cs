@@ -16,7 +16,7 @@ public class OneWayOfWritingTests
         + "2026-12-01 10:01:00 [WARN] [svc] heartbeat\n"
         + "2026-12-01 10:09:00 [INFO] [js] start\n"
         + "2026-12-01 10:30:00 [INFO] [svc] start\n";
-    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] [{発信}] {内容}\"\n";
+    const string Book = "table app from app.log\n  format \"{time:datetime} [{level}] [{writer}] {message}\"\n";
 
     static Workbook Calc(string more = "")
     {
@@ -32,8 +32,8 @@ public class OneWayOfWritingTests
     // What only the book's own formulas call (of a pair, a compare, `line has`) is no function written by hand: each is
     // written one way, as the book's lines say it (DESIGN.md §11.307).
     [Theory]
-    [InlineData("ended(next(時刻))", "`end` under a `pair`")]
-    [InlineData("lineHas(内容, \"x\")", "内容 line has \"x\"")]
+    [InlineData("ended(next(time))", "`end` under a `pair`")]
+    [InlineData("lineHas(message, \"x\")", "message line has \"x\"")]
     [InlineData("agree(照合)", "a `compare` is a check")]
     [InlineData("compared()", "`state`")]
     [InlineData("differing()", "`differs`")]
@@ -44,7 +44,7 @@ public class OneWayOfWritingTests
         Assert.Contains(instead, said);
         // (The book's own still read them: a pair, a compare, `line has`.)
         ExprParser.Made(formula);
-        Assert.Equal("lineHas", Assert.IsType<CallExpr>(ExprParser.Parse("内容 line has \"x\"").Root).Name);
+        Assert.Equal("lineHas", Assert.IsType<CallExpr>(ExprParser.Parse("message line has \"x\"").Root).Name);
     }
 
     [Fact]
@@ -84,29 +84,29 @@ public class OneWayOfWritingTests
     [Fact]
     public void The_row_of_a_table_by_a_column_is_the_smallest_or_the_largest_and_no_first_by_a_sort()
     {
-        var wb = Calc("  col 次まで = next(時刻 by 発信) - 時刻\n"
-            + "mark 長 = last(app where 発信 = \"svc\" sort 次まで)\n"
-            + "pivot 発信別 from app\n  rows 発信\n  col 重 = last(重さ sort 時刻)\n");
+        var wb = Calc("  col 次まで = next(time by writer) - time\n"
+            + "mark 長 = last(app where writer = \"svc\" sort 次まで)\n"
+            + "pivot writer別 from app\n  rows writer\n  col 重 = last(level sort time)\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("takes no `sort`"));
         Assert.Contains("largest(app where …, 次まで)", said.Message);
         // (The value of a group by another column's order is no row of a table, and is written as it was.)
-        Assert.Equal("INFO", Q(wb, "{{ 発信別[\"svc\"].重 }}"));
+        Assert.Equal("INFO", Q(wb, "{{ writer別[\"svc\"].重 }}"));
         Assert.Contains("smallest(app where …, 次まで)", Q(wb, "{{ first(app sort 次まで).at }}"));
         // (Of several things asked with commas between them, the one that cannot be read is told what it was to be: of
         // the whole it was "unexpected ','".)
-        Assert.Contains("cannot read 'percentile(app.次まで, 50% where 発信 = \"svc\")': in percentile(…) what is said of the rows comes before the comma",
-            wb.Query("count(app), percentile(app.次まで, 50% where 発信 = \"svc\")"));
-        Assert.Equal("app.log:4", Q(wb, "{{ largest(app where 発信 = \"svc\", 次まで).at }}"));
+        Assert.Contains("cannot read 'percentile(app.次まで, 50% where writer = \"svc\")': in percentile(…) what is said of the rows comes before the comma",
+            wb.Query("count(app), percentile(app.次まで, 50% where writer = \"svc\")"));
+        Assert.Equal("app.log:4", Q(wb, "{{ largest(app where writer = \"svc\", 次まで).at }}"));
     }
 
     [Fact]
     public void Around_says_so_long_before_and_so_long_after_within_an_aggregate_as_a_question_does()
     {
-        var wb = Calc("  col 近く = count(app around this.時刻 before 6s after 1min)\n"
-            + "  col 同じ = count(app where 時刻 >= this.時刻 - 6s and 時刻 <= this.時刻 + 1min)\n"
-            + "  col 前だけ = count(app around this.時刻 before 6s)\n"
-            + "  col 後だけ = count(app where 発信 = \"js\" around this.時刻 after 10min and 重さ = \"INFO\")\n"
-            + "mark 警告 = first(app where 重さ = \"WARN\")\n"
+        var wb = Calc("  col 近く = count(app around this.time before 6s after 1min)\n"
+            + "  col 同じ = count(app where time >= this.time - 6s and time <= this.time + 1min)\n"
+            + "  col 前だけ = count(app around this.time before 6s)\n"
+            + "  col 後だけ = count(app where writer = \"js\" around this.time after 10min and level = \"INFO\")\n"
+            + "mark 警告 = first(app where level = \"WARN\")\n"
             + "check all(app, 近く = 同じ)\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("app")!;
@@ -119,9 +119,9 @@ public class OneWayOfWritingTests
         // (About a row, by its time; in a question as in the book.)
         Assert.Equal("5", Q(wb, "{{ count(app around 警告 before 1min after 9min) }}"));
         Assert.Contains("not both", Refused("count(t around this.x before 2s within 3s)"));
-        Assert.Contains("around this.時刻 before 2s after 5min", Refused("count(t around this.x)"));
+        Assert.Contains("around this.time before 2s after 5min", Refused("count(t around this.x)"));
         // (At the end of a table's `where` as of an aggregate's conditions: one way, DESIGN.md §11.298.)
-        var line = Calc("table 近い from app\n  where 重さ = \"WARN\" around first(app) within 10s\n");
+        var line = Calc("table 近い from app\n  where level = \"WARN\" around first(app) within 10s\n");
         Assert.DoesNotContain(line.Diagnostics, d => d.Severity == Severity.Error);
         // (A line of its own under a table, as it was, is no word of a table.)
         var old = Calc("table 近い from app\n  around first(app) within 10s\n");
@@ -143,7 +143,7 @@ public class OneWayOfWritingTests
         Assert.Equal(2, wb.FindTable("節")!.RowCount);
         // (Written as a pair's, under a table that reads a file: told how each is written. Under a table of the book it
         // is a pair's alone.)
-        Assert.Contains(new Workbook(head + "  start 開始 = 題 has \"Install\"\n", dir).Diagnostics, d => d.Message.Contains("write the line a section starts with in quotes") && d.Message.Contains("pair NAME from TABLE"));
+        Assert.Contains(new Workbook(head + "  start began = 題 has \"Install\"\n", dir).Diagnostics, d => d.Message.Contains("write the line a section starts with in quotes") && d.Message.Contains("pair NAME from TABLE"));
         Assert.Contains(new Workbook(head + "  start \">>>  [{題}]\"\ntable 写し from 節\n  start \">>>\"\n", dir).Diagnostics, d => d.Message.Contains("'start' belongs under pair"));
     }
 
@@ -151,14 +151,14 @@ public class OneWayOfWritingTests
     public void An_order_is_said_as_it_goes_or_turned_around_and_never_as_asc()
     {
         // (`sort A asc` was read as `sort A` under a table and in a question, and refused in an aggregate.)
-        var wb = Calc("  sort 時刻 asc\n");
+        var wb = Calc("  sort time asc\n");
         Assert.Contains(wb.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("`asc` is not written"));
         var book = Calc();
-        Assert.Contains("`asc` is not written", book.Query("app show 時刻, 内容 sort 時刻 asc"));
-        Assert.Contains("`asc` is not written", book.Query("app show n = count() by 発信 sort n asc"));
+        Assert.Contains("`asc` is not written", book.Query("app show time, message sort time asc"));
+        Assert.Contains("`asc` is not written", book.Query("app show n = count() by writer sort n asc"));
         Assert.Contains("no `asc`", Refused("rank(by a sort b asc)"));
         Assert.IsType<CallExpr>(ExprParser.Parse("rank(by a sort b desc)").Root);
-        Assert.DoesNotContain("not written", book.Query("app show n = count() by 発信 sort n desc"));
+        Assert.DoesNotContain("not written", book.Query("app show n = count() by writer sort n desc"));
     }
 
     // How a time is written is said after `datetime`, wherever a time is read: in a `format`, in `datetime(…, "…")`, and
@@ -211,17 +211,17 @@ public class OneWayOfWritingTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "1700000000123 INFO started\n1700000060.5 WARN slow\n", new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "sec.log"), "1700000060.5 WARN slow\n", new UTF8Encoding(false));
-        const string book = "table l from app.log\n  format \"{時刻:datetime unixms} {重さ} {内容}\"\ntable s from sec.log\n  format \"{時刻:datetime unix} {重さ} {内容}\"\n";
+        const string book = "table l from app.log\n  format \"{time:datetime unixms} {level} {message}\"\ntable s from sec.log\n  format \"{time:datetime unix} {level} {message}\"\n";
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (No zone said: by UTC's clock, as a column typed `datetime unixms` is.)
-        Assert.Equal(new DateTime(2023, 11, 14, 22, 13, 20, 123), Assert.IsType<DateTimeValue>(wb.Evaluate("first(l).時刻")).T);
-        Assert.Equal(new DateTime(2023, 11, 14, 22, 14, 20, 500), Assert.IsType<DateTimeValue>(wb.Evaluate("first(s).時刻")).T);
+        Assert.Equal(new DateTime(2023, 11, 14, 22, 13, 20, 123), Assert.IsType<DateTimeValue>(wb.Evaluate("first(l).time")).T);
+        Assert.Equal(new DateTime(2023, 11, 14, 22, 14, 20, 500), Assert.IsType<DateTimeValue>(wb.Evaluate("first(s).time")).T);
         var inZone = new Workbook("zone +09:00\n" + book, dir);
-        Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(inZone.Evaluate("first(l).時刻")).T);
+        Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(inZone.Evaluate("first(l).time")).T);
         // (And in a pattern's group.)
-        var byPattern = new Workbook("zone +09:00\ntable l from app.log\n  pattern \"^(?<時刻:datetime unixms>\\d+) (?<内容>.*)$\"\n", dir);
-        Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(byPattern.Evaluate("first(l).時刻")).T);
+        var byPattern = new Workbook("zone +09:00\ntable l from app.log\n  pattern \"^(?<time:datetime unixms>\\d+) (?<message>.*)$\"\n", dir);
+        Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(byPattern.Evaluate("first(l).time")).T);
     }
 
     // What a column is in one source of a table of several is a line that begins with its word, `of`, as a pivot's
@@ -236,30 +236,30 @@ public class OneWayOfWritingTests
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,msg\n2026-12-01 10:00:05,y\n");
         File.WriteAllText(Path.Combine(dir, "note.csv"), "at,msg\n2026-12-01 10:00:09,z\n");
         const string head = "table all from a.csv as a, b.csv as b, note.csv as note\n";
-        var wb = new Workbook(head + "  col 時刻\n    of a = t\n    of b, note = at\n  col 内容\n    note \"what each said\"\n    of a = m\n    of b, note = msg\n  sort 時刻\n", dir);
+        var wb = new Workbook(head + "  col time\n    of a = t\n    of b, note = at\n  col message\n    note \"what each said\"\n    of a = m\n    of b, note = msg\n  sort time\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(3, wb.FindTable("all")!.RowCount);
-        Assert.Equal("z", Assert.IsType<TextValue>(wb.Evaluate("last(all).内容")).S);
-        Assert.Equal(new DateTime(2026, 12, 1, 10, 0, 5), Assert.IsType<DateTimeValue>(wb.Evaluate("first(all where 内容 = \"y\").時刻")).T);
+        Assert.Equal("z", Assert.IsType<TextValue>(wb.Evaluate("last(all).message")).S);
+        Assert.Equal(new DateTime(2026, 12, 1, 10, 0, 5), Assert.IsType<DateTimeValue>(wb.Evaluate("first(all where message = \"y\").time")).T);
 
         string Said(string lines) => string.Join(" | ", new Workbook(head + lines, dir).Diagnostics.Where(d => d.Code == "SR110").Select(d => d.Message));
         // A source the table has not; a source said twice; no `col` over the line; no formula.
-        Assert.Contains("'c' is no source of 'all' (sources: a, b, note)", Said("  col 時刻\n    of c = t\n"));
-        Assert.Contains("what '時刻' is in 'a' is said once", Said("  col 時刻\n    of a = t\n    of a, b = at\n"));
-        Assert.Contains("`of SOURCE = FORMULA`", Said("  col 時刻\n    of a\n"));
+        Assert.Contains("'c' is no source of 'all' (sources: a, b, note)", Said("  col time\n    of c = t\n"));
+        Assert.Contains("what 'time' is in 'a' is said once", Said("  col time\n    of a = t\n    of a, b = at\n"));
+        Assert.Contains("`of SOURCE = FORMULA`", Said("  col time\n    of a\n"));
     }
 
     // The text "" and an empty cell are one to `=`: `A = ""` was `A is empty` written a second way (DESIGN.md §11.320).
     [Theory]
-    [InlineData("終了 = \"\"", "終了 is empty")]
-    [InlineData("終了 != \"\"", "終了 is not empty")]
-    [InlineData("\"\" = left(内容, 3)", "left(内容, 3) is empty")]
+    [InlineData("ended = \"\"", "ended is empty")]
+    [InlineData("ended != \"\"", "ended is not empty")]
+    [InlineData("\"\" = left(message, 3)", "left(message, 3) is empty")]
     public void The_text_of_nothing_is_asked_with_is_empty(string formula, string instead)
     {
         Assert.Contains(instead, Refused(formula));
         // As a value it stays: what a formula gives, and what a function is given.
-        ExprParser.Parse("if(終了 is empty, \"\", 内容)");
-        ExprParser.Parse("replace(内容, \"x\", \"\")");
+        ExprParser.Parse("if(ended is empty, \"\", message)");
+        ExprParser.Parse("replace(message, \"x\", \"\")");
     }
 
     // A day of the week has one spelling in a book, the one `.weekday` gives (DESIGN.md §11.320).

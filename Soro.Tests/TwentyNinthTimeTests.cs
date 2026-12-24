@@ -18,8 +18,8 @@ public class TwentyNinthTimeTests
         + $"<<<  Section end 2026/09/11 10:25:41.826\n<<<  [Exit status: {status}]\n\n";
 
     const string Book =
-        "table 節 from \"*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
-        + "  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n  col 元 = stem()\n";
+        "table 節 from \"*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
+        + "  find \"<<<  [Exit status: {状態:word}({code})?\"\n  end \"<<<  [Exit status\"\n  col 元 = stem()\n";
 
     static string Logs(Encoding encoding, int lines = 3)
     {
@@ -57,7 +57,7 @@ public class TwentyNinthTimeTests
     {
         var dir = Logs(new UTF8Encoding(false));
         // (As JSON has it: `\\w`. The column was empty on every row, and nothing said so.)
-        string book = Book + "  col c = match(内容, \"Exit status: \\\\w+\\\\((0x[0-9a-f]+)\\\\)\")\n  col 誤り = matchCount(内容, \"^zzz\")\n  col 有り = matchCount(内容, \"^!!!\")\n";
+        string book = Book + "  col c = match(message, \"Exit status: \\\\w+\\\\((0x[0-9a-f]+)\\\\)\")\n  col 誤り = matchCount(message, \"^zzz\")\n  col 有り = matchCount(message, \"^!!!\")\n";
         var wb = new Workbook(book, dir);
         var said = wb.Diagnostics.Where(d => d.Code == "SR267").ToList();
         Assert.Equal(2, said.Count);
@@ -68,8 +68,8 @@ public class TwentyNinthTimeTests
         Assert.Equal(Severity.Info, said[1].Severity);
         Assert.Contains("comes to 0 on every one", said[1].Message);
         // A question that writes it is told before its answer.
-        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, book, "count(節 where match(内容, \"status: \\\\w+\") is not empty)"));
-        Assert.DoesNotContain("the pattern writes", Asked(wb, book, "count(節 where match(内容, \"status: \\w+\") is not empty)"));
+        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, book, "count(節 where match(message, \"status: \\\\w+\") is not empty)"));
+        Assert.DoesNotContain("the pattern writes", Asked(wb, book, "count(節 where match(message, \"status: \\w+\") is not empty)"));
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public class TwentyNinthTimeTests
         var wb = new Workbook(Book, dir);
         NoErrors(wb);
         Assert.Equal(["SUCCESS", "FAILURE", "FAILURE", "SUCCESS", "SUCCESS"], Column(wb, "節", "状態"));
-        Assert.Equal(["", "0xe0000201", "0x00000103", "", ""], Column(wb, "節", "コード"));
-        Assert.Contains("  find \"<<<  [Exit status: {状態:word}({コード})?\"\n", Inspector.Describe(Path.Combine(dir, "setupapi.dev.log")).Replace("\r\n", "\n"));
+        Assert.Equal(["", "0xe0000201", "0x00000103", "", ""], Column(wb, "節", "code"));
+        Assert.Contains("  find \"<<<  [Exit status: {state:word}({code})?\"\n", Inspector.Describe(Path.Combine(dir, "setupapi.dev.log")).Replace("\r\n", "\n"));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class TwentyNinthTimeTests
     public void A_shape_has_one_blank_where_a_text_has_many()
     {
         var dir = Logs(new UTF8Encoding(false));
-        string book = Book + "  col 型 = shape(match(内容, \"^!!!\\s+(.*)$\"))\n  col 形 = shape(\"  dvi:      Device  12\tnot started  \")\n";
+        string book = Book + "  col 型 = shape(match(message, \"^!!!\\s+(.*)$\"))\n  col 形 = shape(\"  dvi:      Device  12\tnot started  \")\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal("dvi: Device <n> not started", Column(wb, "節", "形")[0]);
@@ -117,10 +117,10 @@ public class TwentyNinthTimeTests
         var dir = Logs(new UTF8Encoding(false));
         string path = Path.Combine(dir, "b.soro");
         Assert.True(BookWriter.Propose(path, "mark 初 = first(節)\n\n" + Book, null).Written);
-        Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "page 所見\n  {{ count(節) }} sections.")]).Written);
+        Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "page findings\n  {{ count(節) }} sections.")]).Written);
         var text = File.ReadAllText(path).Replace("\r\n", "\n");
-        Assert.True(text.IndexOf("page 所見", StringComparison.Ordinal) < text.IndexOf("table 節", StringComparison.Ordinal));
-        Assert.True(text.IndexOf("mark 初", StringComparison.Ordinal) < text.IndexOf("page 所見", StringComparison.Ordinal));
+        Assert.True(text.IndexOf("page findings", StringComparison.Ordinal) < text.IndexOf("table 節", StringComparison.Ordinal));
+        Assert.True(text.IndexOf("mark 初", StringComparison.Ordinal) < text.IndexOf("page findings", StringComparison.Ordinal));
         // A table added goes to the end, as before.
         Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "table 失敗 from 節\n  where 状態 = \"FAILURE\"")]).Written);
         Assert.EndsWith("table 失敗 from 節\n  where 状態 = \"FAILURE\"\n", File.ReadAllText(path).Replace("\r\n", "\n"));

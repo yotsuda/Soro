@@ -39,39 +39,37 @@ public static class PivotAdvisor
     /// <para><paramref name="by"/>: the column the reader chose (from its name in the file's grid, DESIGN.md §11.75): the
     /// rows grouped by it, or, of a column of amounts, it summed; a date's months down the rows. The rest is chosen as
     /// before. A column that cannot be written in a formula is not chosen: the pivot is chosen as if none were.</para>
-    public static PivotAdvice For(string path, bool japanese = false, string? by = null)
+    public static PivotAdvice For(string path, string? by = null)
     {
         var file = CsvFile.Open(JsonRows.Data(path));
         var (sheet, _) = file.Rows(0, Sample);
         var header = sheet.Header.Select(h => h.Trim()).ToList();
         var rows = sheet.Window(0, Sample).Select(r => r.Cells).ToList();
-        string Say(string english, string japaneseText) => japanese ? japaneseText : english;
         // With nothing to recommend a pivot by, the book is made all the same: the table, and no pivot. The reader asked
         // for the book of the file; that there is no pivot to make is said in it, not put in the way of it.
-        PivotAdvice Plain(string why, string whyJapanese, IReadOnlyList<string> added)
+        PivotAdvice Plain(string why, IReadOnlyList<string> added)
         {
             var name = System.IO.Path.GetFileName(path);
             // The table has the file's name when that is one a formula can write (as a table made in the preview has);
             // else it is "data".
             string own = System.IO.Path.GetFileNameWithoutExtension(path);
-            string data = Lexer.IsName(own) && !header.Contains(own) ? own : Say("data", "データ");
-            for (int n = 2; header.Contains(data); n++) data = Say("data", "データ") + n;
+            string data = Lexer.IsName(own) && !header.Contains(own) ? own : "data";
+            for (int n = 2; header.Contains(data); n++) data = "data" + n;
             var plain = new StringBuilder();
             plain.AppendLine($"book {Lexer.Literal(System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' '))}");
             plain.AppendLine();
             plain.AppendLine("about");
             var text = new StringBuilder();
-            text.AppendLine(Say($"The table of **{name}**. No pivot was made: {why}.", $"**{name}** の表です。ピボットは作りませんでした: {whyJapanese}。"));
+            text.AppendLine($"The table of **{name}**. No pivot was made: {why}.");
             text.AppendLine();
-            text.AppendLine(Say("Under the table you can add a calculated column (`col NAME = FORMULA`) and a check (`check FORMULA`); once a column groups the rows, a pivot (`pivot NAME from " + data + "`).",
-                "表の下に、計算する列（`col 名前 = 式`）や確かめ（`check 式`）を書き足せます。行をまとめる列ができたら、ピボット（`pivot 名前 from " + data + "`）も書けます。"));
+            text.AppendLine("Under the table you can add a calculated column (`col NAME = FORMULA`) and a check (`check FORMULA`); once a column groups the rows, a pivot (`pivot NAME from " + data + "`).");
             plain.Append(Indented(text));
             plain.AppendLine();
             plain.AppendLine($"table {data} from {name}");
             if (added.Count > 0) plain.AppendLine($"  total {string.Join(", ", added)}");
-            return new PivotAdvice(plain.ToString(), Say($"A book was made with the table and no pivot: {why}.", $"表だけの本を作りました。ピボットはありません: {whyJapanese}。"));
+            return new PivotAdvice(plain.ToString(), $"A book was made with the table and no pivot: {why}.");
         }
-        if (rows.Count == 0) return Plain("the file has no rows yet", "行がまだありません", []);
+        if (rows.Count == 0) return Plain("the file has no rows yet", []);
 
         // What each column holds. Only a column whose name can be written in a formula, and is its own, can be used.
         var seen = new List<Seen>();
@@ -96,8 +94,8 @@ public static class PivotAdvisor
         var usable = header.Count(Lexer.IsName);
         if (seen.Count == 0)
             return usable == 0
-                ? Plain("no column's name can be written in a formula (letters, digits and _ only): rename the columns first", "式に書ける名前の列がありません（文字・数字・_ だけ）。先に列の名前を直してください", [])
-                : Plain("the file's columns are empty", "列が空です", []);
+                ? Plain("no column's name can be written in a formula (letters, digits and _ only): rename the columns first", [])
+                : Plain("the file's columns are empty", []);
 
         // What is added up: a column of numbers that does not number the rows. One whose name says "amount" first; else the last.
         bool Numbers(Seen s) => s.Kind == "number" && !Says(s.Name, Numbering) && !s.Counted;
@@ -119,11 +117,11 @@ public static class PivotAdvisor
             for (int n = 2; !taken.Add(free); n++) free = name + n;
             return free;
         }
-        string table = Fresh(Say("data", "データ")), pivot = Fresh(Say("summary", "集計")), total = Fresh(Say("total", "計"));
+        string table = Fresh("data"), pivot = Fresh("summary"), total = Fresh("total");
 
         // The months of a date go across (a date itself would make a column for every day); a column of months is used as it is.
         // (Of a day and a time, as a log has: its days.)
-        string? month = date == null ? null : date.Kind == "yearMonth" ? date.Name : date.Kind == "datetime" ? Fresh(Say("day", "日")) : Fresh(Say("month", "月"));
+        string? month = date == null ? null : date.Kind == "yearMonth" ? date.Name : date.Kind == "datetime" ? Fresh("day") : Fresh("month");
         // (Asked for by the reader: down the rows, whatever it holds; a date chosen: its months down the rows.)
         var down = asked != null && asked != measure && !askedDate ? asked : askedDate ? null : names.FirstOrDefault();
         // Across: the months, when there is a date; else a second column of names, of few enough values to be columns.
@@ -132,26 +130,26 @@ public static class PivotAdvisor
         if (rowsBy == null)
         {
             // Nothing to group the rows by (a file of a few rows, or one where no value comes again).
-            return Plain("no column has few names that come again (a kind, a place, a person), and none is a date", "同じ値が繰り返し出る列（種類、場所、担当など）も、日付の列も無いためです", [.. measures.Where(s => s.Empty == 0).Select(s => s.Name)]);
+            return Plain("no column has few names that come again (a kind, a place, a person), and none is a date", [.. measures.Where(s => s.Empty == 0).Select(s => s.Name)]);
         }
 
         // An empty cell of the column summed is nothing to add: said in the formula, so that the sum does not stop at it.
         string what = measure == null ? "count()" : $"sum({(measure.Empty > 0 ? $"{measure.Name} ?? 0" : measure.Name)})";
-        string whatSaid = measure == null ? Say("the number of rows", "行の数") : Say($"the sum of {measure.Name}", $"{measure.Name} の合計");
+        string whatSaid = measure == null ? "the number of rows" : $"the sum of {measure.Name}";
 
         var csv = System.IO.Path.GetFileName(path);
         var chosen = across == null
-            ? Say($"rows: {rowsBy}; in each: {whatSaid}", $"行: {rowsBy}、値: {whatSaid}")
-            : Say($"rows: {rowsBy}; across: {across}; where they meet: {whatSaid}", $"行: {rowsBy}、列: {across}、値: {whatSaid}");
+            ? $"rows: {rowsBy}; in each: {whatSaid}"
+            : $"rows: {rowsBy}; across: {across}; where they meet: {whatSaid}";
         // What else is plain to see at once (DESIGN.md §11.84): the pivot drawn; the months as a line, when the pivot's rows
         // are not they; the rows by another column of names, the one of fewest names left. Each a few lines, to be deleted.
         string Cap(string s) => s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s[1..] : s;
         bool monthsDown = rowsBy == month;
-        string chart = Fresh(monthsDown ? Say("trend", "推移") : Say(pivot + "Chart", pivot + "グラフ"));
-        string? byMonth = month != null && !monthsDown ? Fresh(Say("by" + Cap(month), month + "別")) : null;
-        string? trend = byMonth != null ? Fresh(Say("trend", "推移")) : null;
+        string chart = Fresh(monthsDown ? "trend" : pivot + "Chart");
+        string? byMonth = month != null && !monthsDown ? Fresh("by" + Cap(month)) : null;
+        string? trend = byMonth != null ? Fresh("trend") : null;
         var other = names.LastOrDefault(s => s != down && s.Name != across && s != asked);
-        string? byOther = other != null ? Fresh(Say("by" + Cap(other.Name), other.Name + "別")) : null;
+        string? byOther = other != null ? Fresh("by" + Cap(other.Name)) : null;
         var every = seen.FirstOrDefault(s => s.Empty == 0);
         string summed = measure == null ? "" : measure.Empty > 0 ? $"{measure.Name} ?? 0" : measure.Name;
 
@@ -162,23 +160,20 @@ public static class PivotAdvisor
         // file comes to, and how to change it. Short: it is read once, and then deleted or written over.
         sb.AppendLine("about");
         var md = new StringBuilder();
-        md.AppendLine(Say($"Made by Soro from the columns of **{csv}**: a start, to be changed as you like. The preview follows as you type.",
-            $"**{csv}** の列の中身から Soro が作った本です。ここから自由に変えてください。プレビューは打つそばから変わります。"));
+        md.AppendLine($"Made by Soro from the columns of **{csv}**: a start, to be changed as you like. The preview follows as you type.");
         md.AppendLine();
         var said = new List<string>();
         if (measure != null || every != null)
             said.Add(measure != null
-                ? Say($"{measure.Name} comes to **{{{{ sum({table}.{summed}) }}}}**" + (every != null ? $" in {{{{ count({table}.{every.Name}) }}}} rows." : "."),
-                    $"{measure.Name} の合計は **{{{{ sum({table}.{summed}) }}}}**" + (every != null ? $"（{{{{ count({table}.{every.Name}) }}}} 行）。" : "。"))
-                : Say($"**{{{{ count({table}.{every!.Name}) }}}}** rows.", $"**{{{{ count({table}.{every!.Name}) }}}}** 行あります。"));
+                ? $"{measure.Name} comes to **{{{{ sum({table}.{summed}) }}}}**" + (every != null ? $" in {{{{ count({table}.{every.Name}) }}}} rows." : ".")
+                : $"**{{{{ count({table}.{every!.Name}) }}}}** rows.");
         md.AppendLine(string.Join("\n", said));
         if (said.Count > 0) md.AppendLine();
-        md.AppendLine(Say($"- **{pivot}**: {chosen}. Change `rows`, `across` and `cell` to ask something else; **{chart}** draws it.",
-            $"- **{pivot}**: {chosen}。`rows`・`across`・`cell` を書き換えると別の集計になります。**{chart}** はその図です。"));
-        if (byMonth != null) md.AppendLine(Say($"- **{byMonth}**: {whatSaid} for each {month}; **{trend}** draws it as a line.", $"- **{byMonth}**: {month}ごとの {whatSaid}。**{trend}** はその折れ線です。"));
-        if (byOther != null) md.AppendLine(Say($"- **{byOther}**: {whatSaid} for each {other!.Name}.", $"- **{byOther}**: {other!.Name}ごとの {whatSaid}。"));
+        md.AppendLine($"- **{pivot}**: {chosen}. Change `rows`, `across` and `cell` to ask something else; **{chart}** draws it.");
+        if (byMonth != null) md.AppendLine($"- **{byMonth}**: {whatSaid} for each {month}; **{trend}** draws it as a line.");
+        if (byOther != null) md.AppendLine($"- **{byOther}**: {whatSaid} for each {other!.Name}.");
         md.AppendLine();
-        md.AppendLine(Say("To add a calculated column, write `col NAME = FORMULA` under the table.", "計算する列は、表の下に `col 名前 = 式` と書き足します。"));
+        md.AppendLine("To add a calculated column, write `col NAME = FORMULA` under the table.");
         sb.Append(Indented(md));
         sb.AppendLine();
         sb.AppendLine($"table {table} from {csv}");
@@ -226,10 +221,10 @@ public static class PivotAdvisor
         // (Rows are counted by a column that every row has a value in; with none such, the check is left out.)
         sb.AppendLine();
         // (Called by what it says, where it is shown: DESIGN.md §11.88.)
-        var holds = Say("the pivot's total is the file's", "ピボットの合計がファイルの合計と合う");
+        var holds = "the pivot's total is the file's";
         if (measure != null) sb.AppendLine($"check \"{holds}\" sum({pivot}.{total}) = sum({table}.{summed})");
         else if (every != null) sb.AppendLine($"check \"{holds}\" sum({pivot}.{total}) = count({table}.{every.Name})");
         var more = new[] { chart, byMonth, trend, byOther }.OfType<string>();
-        return new PivotAdvice(sb.ToString(), Say($"A pivot was made ({chosen}), with {string.Join(", ", more)}.", $"ピボットを作りました（{chosen}）。ほかに {string.Join("、", more)} も。"));
+        return new PivotAdvice(sb.ToString(), $"A pivot was made ({chosen}), with {string.Join(", ", more)}.");
     }
 }

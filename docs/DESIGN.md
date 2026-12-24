@@ -14400,3 +14400,39 @@ Soro-Lab の `reviews/20261224-43ddaf6`（`43ddaf6` を静的に読んだレビ�
 
 - Excel との食い違いが 1 つ残る（`tools/Check-Xlsx.ps1` で見た）: 型の無い 1 つの列に、時刻の引き算の長さと秒の数（`12s`）が混ざるとき、本は同じと言い、Excel は別と言う（レビューの例の本で 4 個）。見本 25 冊と、空と `""` の混ざる列の `same` の本は全部一致。直すなら、そういう列を鍵にする式を値で書く。
 
+
+### 11.431 道具が作る名前・言う名前は英語（2026-12-24、利用者）
+
+r126 の対応（§11.429）で、下書きの `filename` の時刻の列を `ファイル時刻` と名付けた。利用者:「日本語は使わないほうが良いと思う」。調べると、その 1 つの話ではなかった: 下書きの名前は全部日本語の決め打ち（`時刻`・`発信`・`内容`・`種類`・`番号`・`日`、対の `開始`・`終了`・`所要`）で、文法にも 1 つ埋まっていた（`level` の行が作る列 `重さ`、`format` の無いログの列 `内容`、`rest` の既定の `本文`）。overview と所見の文が勧める名前、誤りの文の例、補完の説明、手引きの例もほぼ日本語だった。利用者:「全部英語にして」。
+
+**決まり**: 道具が自分で作る名前と、道具の文（誤り・所見・overview・補完・MCP の説明・手引き）が例に出す名前は英語。理由: 道具の言葉は英語 1 つ（§11.428）なのに名前だけ日本語で 1 冊の中で混ざる、日本語を読まない人の本にも `内容` が入る、英語のログの上の日本語の列名は問いを打つたびに入力の切り替えが要る。**書き手が自分で付ける名前は今までどおり自由**（日本語でも書ける。テストの本と見本の日本語の名前は、道具の名前に依る所だけ直した）。
+
+**変えないもの（日本語を読む側）**: データや本文の日本語を読み取る所: ログのレベルの語（`警告`・`エラー`）、見出しの語（`レベル`・`メッセージ`）、ページの「すべて・どれも」（SR322）、数の `万`・`億`、`2027年1月`、単位（`円`・`個`。単位はデータの言葉）、`spans "d日h時間m分s秒"` の例。VS Code の拡張の画面の日本語（l10n）もそのまま。
+
+**文法に関わる名前**（読めなくなる本・答えの名前が変わる本がある）
+
+| 前 | 今 | どこ |
+|---|---|---|
+| `重さ` | `level` | `level` の行が作る列。下書きの `{level:level}` |
+| `内容` | `message` | `format`・`pattern` の無いログの 1 列、節の行の本文 |
+| `本文` | `body` | `rest` の既定（`message` が取られているとき） |
+
+**下書き・overview の名前**: `time`・`writer`・`message`・`level`・`thread`・`tag`・`version`・`kind`・`num`/`num2`・`day`・`fileTime`、節は `title`・`ended`、対は `began`・`ended`・`took`、沈黙は `pair silences`・`gap since to until over usual`・`length`・`typical`・`mark outage`、いくつかの元の表は `table all`・`col source = source()`、ファイルは `col file = file()`、`col series = series()`、overview の集計は `earliest`・`latest`・`n`・`files`・`sessions`・`active`・`owner`・`per_ID`。`soro new`（`PivotAdvisor`）は英語だけ（`data`・`summary`・`total`・`byMonth`）: VS Code の画面が日本語でも本は英語で書く（`japanese` の引数を消した）。
+
+**キーワードと重ならない名前を選んだ**: `前`・`後` は `since`・`until`（`before`・`after`・`last`・`next`・`from`・`to` は語）、`普段` は `typical`（`usual` は語）、`印` は `spot`（`mark` は語）、`最初`・`最後` は `earliest`・`latest`、`残り` は `unsorted`（`rest`・`others` は語）、`各` は `perKey`、`語` は `term`、`型` は `form`（`shape` は関数）、`番号` は `num`（`number` は型）。
+
+**対応表**（コード・手引き・テストに同じものを当てた。長い語から先に）: ファイル時刻 → `fileTime`、弱い目印行 → `weakMarks`、最後の失敗 → `lastFailure`、数え間違い → `miscounted`、タイムアウト → `timeouts`、終わらない → `unended`、最初の行 → `firstRow`、スレッド → `thread`、後の印 → `later`、前の印 → `earlier`、目印行 → `marks`、重さ欄 → `levelText`、その間 → `meanwhile`、元濃度 → `stock`、吸光度 → `absorbance`、検量線 → `curve`、入金額 → `paid`、外注費 → `outsourcing`、再起動 → `restart`、二回目 → `rerun`、記録2 → `rerun`、顧客ID → `customerId`、アプリID → `appId`、ジョブ → `jobs`、コード → `code`、タグ → `tag`、時刻 → `time`、内容 → `message`、重さ → `level`、発信 → `writer`、開始 → `began`、終了 → `ended`、所要 → `took`、種類 → `kind`、種別 → `kind`、番号 → `num`、金額 → `amount`、長さ → `length`、最初 → `earliest`、最後 → `latest`、件数 → `n`、失敗 → `failed`、全体 → `all`、明細 → `items`、本文 → `body`、沈黙 → `silences`、途絶 → `outage`、稼働 → `active`、普段 → `typical`、設計 → `design`、所見 → `findings`、元版 → `fromVersion`、先版 → `toVersion`、名前 → `name`、部門 → `dept`、残り → `unsorted`、結果 → `result`、濃度 → `conc`、周期 → `period`、誤差 → `err`、回目 → `episode`、状態 → `state`、実行 → `sessions`、場所 → `place`、日付 → `day`、日時 → `moment`、数量 → `qty`、単価 → `price`、製品 → `product`、品目 → `item`、売上 → `sales`、原価 → `cost`、粗利 → `margin`、顧客 → `customers`、平均 → `average`、未読 → `unread`、祝日 → `daysOff`、課題1 → `task1`、成績 → `grades`、試行 → `attempts`、所属 → `owner`、回数 → `tries`、区間 → `stretch`、一覧 → `list`、該当 → `matching`、あり → `some`、落ち → `crashes`、時差 → `offset`、実績 → `actual`、月次 → `monthly`、予算 → `budget`、傾き → `slope`、装置 → `device`、切断 → `drops`、時間 → `duration`、題 → `title`、元 → `file`、印 → `spot`、月 → `month`、日 → `day`、版 → `version`、行 → `found`、後 → `until`、前 → `since`、秒 → `second`、回 → `episodes`、節 → `section`、語 → `term`、型 → `form`、境 → `limit`、間 → `pause`、各 → `perKey`、週 → `week`、道 → `dir`、上 → `upper`、差 → `diff`、計 → `total`、次 → `following`
+
+**作り**: コードは、コメントでない行にこの表を機械的に当て、読み取りの語の行は外し、残りを手で直した（`series`・`source`・`_lines`・`warnOrMore`・`per_`）。コメントの中の日本語の例は、書かれたときの記録として残した。
+
+
+**手引き・文書**: `GUIDE_FOR_LLM.md`・`TASKS_FOR_LLM.md` は、上の表に手引き用の 289 語（複合語と、例のページの文）を足した表を 1 回の置き換え（長い語から、1 か所は 1 度だけ）で当て、その後 1 冊ずつ通読して直した（`元` は 2 つの列だった: `file()` の列は `file`、いくつかの元の表の `source()` の列は `source`。`col jobs` と対の `jobs` の重なり、`check name` → `check NAME` など）。`SUPPORT_LOGS.md`・`SUPPORT_LOGS.ja.md`・`FEATURES.md` の例も同じ名前に。日本語の文書の地の文、例のログの日本語のデータ、日本語の読み手に書くページの文は日本語のまま。
+
+**手引きの大きさの上限を上げた**（`TwentyFirstTimeTests`）: 上限は字数で、例の名前が日本語のときに決めたもの。英語の名前は字が増えるが読む量は増えない（`内容` の 2 字が `message` の 7 字）。`tasks:logs` 14,000 → 15,000、`logs2` 30,000 → 32,000、`logs3` 36,000 → 38,500、`write` 64,000 → 67,000（今の大きさは 14,7xx・31,2xx・37,9xx・66,3xx）。**次に手引きに足すときは、今までどおり別の所を削る**。
+
+**手引きの例の本**: `tasks:logs` の最初の本から `spans "d日h時間m分s秒"` を外した（ページが英語なので、長さは既定の `5min` で言う。`spans` の説明は日本語のページの例として残る）。`write` の最初の例は `items.csv: item, role, effort, specialPrice` を読む（テストは、その名前のデータを自分で書く。見本 `samples/estimate` は日本語の本のまま）。
+
+**変えていないもの**: 見本（`samples/`）の日本語の本と、テストの本の中の書き手の名前（道具の名前に依る所だけ直した: 60 ファイル）。Soro-Lab の試用の本は記録なので直していない: `level` の行の列を `重さ` と読む本、`format` の無いログの `内容` を読む本は、今の版では名前が無いと言われる。コードのコメントの中の日本語の例。
+
+**残る引っかかり**: いくつかの元の表の名前 `all` は集計の `all(…)` と同じ字（`all(all where …)` は読めるが読みにくい。見本が前から `all` を使っている）。`日付` → `day` は `day.day` になる所がある。どちらも読めて正しい。
+

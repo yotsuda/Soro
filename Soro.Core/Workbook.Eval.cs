@@ -951,7 +951,7 @@ public sealed partial class Workbook
         {
             if (ValueNames() is { Length: > 0 } named) known.Add($"values: {named}");
             string of = ctx.Table == null ? "" : ctx.Table.Find(head) != null || head == "at"
-                ? $". '{head}' is {(ctx.Table.Find(head) != null ? "a column of" : "where a row is written, here that of")} '{ctx.Table.Name}', whose row asks: of that row, write {This}.{head} (between the brackets of an aggregate the row that asks is `{This}` wherever it is written: where 発信 = {This}.発信 after {This}.開始; the row itself, `during {This}`)"
+                ? $". '{head}' is {(ctx.Table.Find(head) != null ? "a column of" : "where a row is written, here that of")} '{ctx.Table.Name}', whose row asks: of that row, write {This}.{head} (between the brackets of an aggregate the row that asks is `{This}` wherever it is written: where writer = {This}.writer after {This}.began; the row itself, `during {This}`)"
                 : $" (a column of '{ctx.Table.Name}', whose row asks, is written {This}.COLUMN here: {ColumnNames(ctx.Table, head)})";
             return Err("SR201", $"unknown name '{head}'{Meant(head, _values.Keys)}{(known.Count > 0 ? $" ({known[0]})" : "")}{of}");
         }
@@ -1005,12 +1005,12 @@ public sealed partial class Workbook
             // (`during this`, `after this`, `at this`: the row, by the time it stands for.)
             if (ctx.Asking) return asking!.Table is { } its ? AsNamed(its, asking.Row)
                 : Err("SR201", $"`{This}` is the row that asks, and no row asks here: the formula stands in no table");
-            return Err("SR201", $"`{This}` is the row that asks: a column of it is {This}.COLUMN (count(T where 月 <= {This}.月)), and the row itself is said of a time (count(T where … during {This}), after {This}, at {This})");
+            return Err("SR201", $"`{This}` is the row that asks: a column of it is {This}.COLUMN (count(T where month <= {This}.month)), and the row itself is said of a time (count(T where … during {This}), after {This}, at {This})");
         }
         if (p.Segs[first] is not NameSeg { Name: var name }) return Err("SR209", "[ ] follows the name of a table");
         if (asking?.Table is not { } table)
             return Err("SR201", !ctx.Asking && (ctx.Table == null || asking == null)
-                ? $"`{This}.{name}` is a column of the row that asks, written where an aggregate reads the rows it goes over (count(T where 月 <= {This}.{name})): here {(ctx.Table == null ? "no row is read" : $"the row is the one the formula stands on, and its column is the name alone, `{name}`")}"
+                ? $"`{This}.{name}` is a column of the row that asks, written where an aggregate reads the rows it goes over (count(T where month <= {This}.{name})): here {(ctx.Table == null ? "no row is read" : $"the row is the one the formula stands on, and its column is the name alone, `{name}`")}"
                 : $"`{This}.{name}` is a column of the row that asks, and no row asks here: the formula stands in no table");
         Value v;
         int after = first + 1;
@@ -1072,7 +1072,7 @@ public sealed partial class Workbook
         from = null;
         if (ofRow && v is not (EmptyValue or RowValue or ErrorValue) && (came is not { } read || EndNamed(read.Column) == null))
             return came is { } on ? OfRow(on.Table, on.Row, name, ref from)
-                : Err("SR209", $"`same {BookParser.Said(name)}` is of the row named before it, and here is {Kind(v)}, which no row is named by: a mark, `first(…)`, `last(…)` or `this`, or a column of one of them (after 印 same {BookParser.Said(name)}, after 印.時刻 same {BookParser.Said(name)})");
+                : Err("SR209", $"`same {BookParser.Said(name)}` is of the row named before it, and here is {Kind(v)}, which no row is named by: a mark, `first(…)`, `last(…)` or `this`, or a column of one of them (after spot same {BookParser.Said(name)}, after spot.time same {BookParser.Said(name)})");
         // (A column of a row that is not there, `first(全体 where … after 開始 within 2min).時刻` where nothing came: there is
         // no such row, as there is none after the last (`next`), and how long until it, `… - 開始`, is empty, not a
         // mistake: "nothing near" is the finding. A part of a date that is empty is an empty cell, as ever. §11.123, §11.133.)
@@ -1535,7 +1535,7 @@ public sealed partial class Workbook
     // `内容 has 語` where 語 is "" or an empty cell: every text holds nothing at all, which no one asks. (Written so in the
     // formula it is refused as it is read, ExprParser.LooksForSomething.)
     static ErrorValue LooksForNothing(string op, Expr of, Ctx ctx) =>
-        Err("SR303", $"`{op}` looks for a text, but in '{ctx.Formula.Slice(of)}' what it is to look for is empty: every text would hold it (where that may be, say the rows it is asked of: 語 is not empty and 内容 {op} 語)");
+        Err("SR303", $"`{op}` looks for a text, but in '{ctx.Formula.Slice(of)}' what it is to look for is empty: every text would hold it (where that may be, say the rows it is asked of: term is not empty and message {op} term)");
 
     /// <summary>`0` as it is written in a formula, a number of nothing: the one number that is the same in hex and otherwise.</summary>
     internal static bool Nought(Expr e) => e is NumberLit { Value: 0, Percent: false, Unit: var unit } && (unit.IsNone || unit.IsAny);
@@ -1673,7 +1673,7 @@ public sealed partial class Workbook
                 return Err("SR303", $"a level is compared with a level as `level()` writes it: \"{meant}\", not \"{(LevelRank(ls) == null ? ls : rs)}\" ({string.Join(", ", LogLevels.Select(x => x.Level))})");
             var order = Order(l, r);
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
-            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : UnitHint(l, r, b, ctx);
+            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `second * 1s`)" : UnitHint(l, r, b, ctx);
             if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}");
             return BoolValue.Of(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
@@ -2161,10 +2161,10 @@ public sealed partial class Workbook
     Value RowAround(CallExpr c, Ctx ctx)
     {
         if (c.Args is not [PathExpr { Segs: [NameSeg named] }] || !_tables.TryGetValue(named.Name, out var of))
-            return Err("SR216", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (rowOf(節).題)");
+            return Err("SR216", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (rowOf(section).title)");
         var on = ctx;
         while (on != null && on.Table == null) on = on.Outer;
-        if (on?.Table is not { } t) return Err("SR216", "rowOf(TABLE) is said of a row of a table that reads a file: under `table NAME from FILE.log`, col 題 = rowOf(節).題");
+        if (on?.Table is not { } t) return Err("SR216", "rowOf(TABLE) is said of a row of a table that reads a file: under `table NAME from FILE.log`, col title = rowOf(section).title");
         if (!of.Built) return Unmade(of);
         // (Through the tables made of the one that reads the file: where the row is written.)
         if (RowPlace(t, on.Row) is not var (file, line)) return EmptyValue.NoRow;
@@ -2413,7 +2413,7 @@ public sealed partial class Workbook
             if (than is EmptyValue) return [];
         }
         if (Moment(than) is { } at) return [at.Ticks];
-        wrong = Err("SR303", $"`{said}` is no time: a moment of `around` is a time as a formula writes it (2026-11-12 14:53:22), a row, the rows of a table (落ち), a column of times of one (終わらない.開始), of the rows a condition keeps ((ジョブ where 終了 is empty).開始)"
+        wrong = Err("SR303", $"`{said}` is no time: a moment of `around` is a time as a formula writes it (2026-11-12 14:53:22), a row, the rows of a table (crashes), a column of times of one (unended.began), of the rows a condition keeps ((jobs where ended is empty).began)"
             + NoPlace(asked, than));
         return null;
     }
@@ -4002,7 +4002,7 @@ public sealed partial class Workbook
         if (than is not RowValue row || PairOf(Of(row)) is not { } pair)
         {
             string name = outer.Formula.Slice(c.Args[0]);
-            atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 is empty)`), but '{name}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: "
+            atOnce = Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(jobs where ended is empty)`), but '{name}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: "
                 + (than is RowValue ? $"until the next row of its table, `during {name} to next`; " : "") + "from one row or time to another, `during A to B` (both of it) or `after A before B` (neither)");
             return null;
         }
@@ -4212,7 +4212,7 @@ public sealed partial class Workbook
         if (than is RowValue row && Of(row) is var of) than = TimeOf(of) is { } theirs ? Read(of, row.Row, theirs) : than;
         if (than is ErrorValue) { atOnce = than; return null; }
         DateTime? moment = Moment(than);
-        if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(稼働 at 途絶.前)`: the row of 稼働 that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}{NoPlace(t, than)}");
+        if (moment == null) atOnce = Err("SR303", $"`at` takes a time, or a row of a table with times (`first(active at outage.since)`: the row of active that time is in), but '{outer.Formula.Slice(c.Args[0])}' is {Kind(than)}{NoPlace(t, than)}");
         return moment?.Ticks;
     }
 
@@ -5265,7 +5265,7 @@ public sealed partial class Workbook
             if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End) { ByOf = count.ByOf }, ctx) is not RowValue row
                 || Of(row) is not { } counted || TimeOf(counted) is not { } time || Moment(Read(counted, row.Row, time)) is not { } at) continue;
             string name = f.Slice(than).Trim();
-            return $", {SpanSaid(at - then)} after the line '{name}' is: if that is still of what the line began (a service stopping), `after` is to be said of where it ends, or of the run the line is in: a row of a pair or of a pivot is a time, and `after` it is after its end (after first(RUNS at {name}), RUNS a pivot with `rows 区間 = runs(時刻 gap 10min)`)";
+            return $", {SpanSaid(at - then)} after the line '{name}' is: if that is still of what the line began (a service stopping), `after` is to be said of where it ends, or of the run the line is in: a row of a pair or of a pivot is a time, and `after` it is after its end (after first(RUNS at {name}), RUNS a pivot with `rows stretch = runs(time gap 10min)`)";
         }
         return "";
     }
@@ -5505,7 +5505,7 @@ public sealed partial class Workbook
                 // second way to say `時刻.date`, a time at midnight where the other is a day, and `every 1d` beside
                 // `every day`. One way each: a time is cut by a step within its day. DESIGN.md §11.322.)
                 if (s >= TimeSpan.FromDays(1))
-                    return Err("SR303", $"a time is {doing} by a step shorter than a day ({Text(1)} is not): a day is {Text(0)}.date, a week {Text(0)}.week, a month {Text(0)}.yearMonth (`rows 日 = {Text(0)}.date every day`)");
+                    return Err("SR303", $"a time is {doing} by a step shorter than a day ({Text(1)} is not): a day is {Text(0)}.date, a week {Text(0)}.week, a month {Text(0)}.yearMonth (`rows day = {Text(0)}.date every day`)");
                 if (s <= TimeSpan.Zero || TimeSpan.TicksPerDay % s.Ticks != 0)
                     return Err("SR303", $"a time is {doing} by a length that a day is a whole number of ({Text(1)} is not): 1min, 5min, 15min, 1h, 6h, 12h. A day and longer: {Text(0)}.date, .week, .yearMonth");
                 var midnight = t.T.Date;
@@ -5664,7 +5664,7 @@ public sealed partial class Workbook
             // Halves go away from zero, as on paper and in Excel. DESIGN.md §11.246.
             case "round":
             {
-                if (c.Args.Count is not (1 or 2)) return Count("round(NUMBER), round(NUMBER, DIGITS), round(NUMBER, STEP) (round(金額, 100円))");
+                if (c.Args.Count is not (1 or 2)) return Count("round(NUMBER), round(NUMBER, DIGITS), round(NUMBER, STEP) (round(amount, 100円))");
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
@@ -5679,7 +5679,7 @@ public sealed partial class Workbook
                     // (`round(金額, -2)`, as Excel writes the hundreds: a step says it, of its unit.)
                     if (d is NumberValue { N: < 0 } back && back.N == decimal.Truncate(back.N) && back.N >= -20)
                         return Err("SR303", $"round takes the digits after the point, 0 to 20; to hundreds, say the step: round({Text(0)}, {Plain(Pow10(-(int)back.N))}{(v is NumberValue { Unit: { IsNone: false, IsAny: false } vu } ? vu.ToString() : "")})");
-                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("SR303", "round takes a whole number of digits from 0 to 20 (to a step, give it a unit: round(金額, 100円), round(時刻, 5min))");
+                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("SR303", "round takes a whole number of digits from 0 to 20 (to a step, give it a unit: round(amount, 100円), round(time, 5min))");
                     digits = (int)dn.N;
                 }
                 if (v is not NumberValue n) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}: of a time or a length, say the step, round({Text(0)}, 5min)");
@@ -5691,7 +5691,7 @@ public sealed partial class Workbook
             // `ceil` the same, up: the multiple at or above it (`ceil(数量, 12個)`, how many in boxes of twelve; §11.246).
             case "floor" or "ceil":
             {
-                if (c.Args.Count is not (1 or 2)) return Count($"{c.Name}(TIME, LENGTH): the {(c.Name == "floor" ? "start" : "end")} of its slot ({c.Name}(時刻, 5min)); {c.Name}(NUMBER, STEP), {c.Name}(NUMBER)");
+                if (c.Args.Count is not (1 or 2)) return Count($"{c.Name}(TIME, LENGTH): the {(c.Name == "floor" ? "start" : "end")} of its slot ({c.Name}(time, 5min)); {c.Name}(NUMBER, STEP), {c.Name}(NUMBER)");
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
@@ -5804,15 +5804,15 @@ public sealed partial class Workbook
 
     // (`nearest(BITS開始 before this same 元)`: the row nearest before a row has a name, the last of those before it, and
     // the list of functions did not say so. Soro-Lab r122, DESIGN.md §11.423.)
-    const string NearestRow = "the row nearest before a row is last(TABLE before this), the one nearest after it first(TABLE after this) (`same 元`: of its file), "
-        + "and its columns after a point, last(TABLE before this).時刻, .at; how long before, 時刻 - last(TABLE before this).時刻; that there is one, any(TABLE before this)";
+    const string NearestRow = "the row nearest before a row is last(TABLE before this), the one nearest after it first(TABLE after this) (`same file`: of its file), "
+        + "and its columns after a point, last(TABLE before this).time, .at; how long before, time - last(TABLE before this).time; that there is one, any(TABLE before this)";
 
     // The functions of other languages (Excel, SQL, Python) an AI or a person writes first, and what Soro writes for each.
     static readonly Dictionary<string, string> Instead = new()
     {
         ["nearest"] = NearestRow,
         ["closest"] = NearestRow,
-        ["previous"] = NearestRow + "; the row just above in the table's order, prev(COLUMN), prev(COLUMN by 元)",
+        ["previous"] = NearestRow + "; the row just above in the table's order, prev(COLUMN), prev(COLUMN by file)",
         ["preceding"] = NearestRow,
         ["following"] = NearestRow,
         ["power"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
@@ -5912,7 +5912,7 @@ public sealed partial class Workbook
             return Err("SR216", $"`{c.Name}(where {ctx.Formula.Slice(c.Where)})` names no table, and of the rows of a group no row is asked for: the {c.Name} value of a column among those the condition holds for, "
                 + $"{c.Name}(COLUMN where {ctx.Formula.Slice(c.Where)}); the {c.Name} such row of a table, {c.Name}(TABLE where …).COLUMN");
         if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t))
-            return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(版))");
+            return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(all where message has \"timeout\").time, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(version))");
         if (RowBySort(c, t) is { } bySort) return bySort;
         if (!t.Built) return Unmade(t);
         if (c.By.Count > 0) return RowOfGroup(c, ctx, t);
@@ -6210,7 +6210,7 @@ public sealed partial class Workbook
         // (Which rows of a window count, and what is added up along them, is worked out once for all the rows that ask:
         // nothing of the row asking is read there. The rows like it are `by`; held against it, an aggregate. §11.257.)
         if (window && ReadsAsking(call))
-            return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where 月 <= {This}.月), sum(金額 where 月 <= {This}.月)");
+            return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where month <= {This}.month), sum(amount where month <= {This}.month)");
         if (window) ctx = AlongNamed(call, ctx);
         // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
         if (SameRowsWrong(call, ctx.Formula) is { } again) return again;
@@ -6466,7 +6466,7 @@ public sealed partial class Workbook
         bool formula = name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal);
         name = BookParser.Said(name);
         string pivot = formula ? $"`rows NAME = {name}`" : $"`rows {name}`";
-        return Err("SR212", $"`same {name}` with no row named before it keeps the rows whose {name} is that of the row that asks, and here no row asks: straight after a row, it is of that row, `after 印 same {name}` (a mark, a value, or `last(…)`); with no time, `where {name} = 印.{name}`; of each {name} apart, an aggregate over the groups, max({source.Name} show count() by {name}), or a pivot of '{source.Name}' with {pivot}");
+        return Err("SR212", $"`same {name}` with no row named before it keeps the rows whose {name} is that of the row that asks, and here no row asks: straight after a row, it is of that row, `after spot same {name}` (a mark, a value, or `last(…)`); with no time, `where {name} = spot.{name}`; of each {name} apart, an aggregate over the groups, max({source.Name} show count() by {name}), or a pivot of '{source.Name}' with {pivot}");
     }
 
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.

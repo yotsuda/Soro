@@ -18,9 +18,9 @@ public class FiftyEighthTimeTests
         + "2026-12-01 10:00:05 [App] version 1.0\n2026-12-01 10:00:06 [App] ready\n"
         + "2026-12-01 12:00:00 [App] version 1.1\n2026-12-01 12:00:01 [App] no license\n";
 
-    const string StartsBook = "table app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
-        + "pair 起動 from app\n  time 時刻\n  start 開始 = 内容 starts \"version\"\n  end 終了 = next\n"
-        + "  col 行数 = count(app during this)\n  col 無免許 = count(app where 内容 has \"no license\" during this)\n";
+    const string StartsBook = "table app from app.log\n  format \"{time:datetime} [{writer}] {message}\"\n"
+        + "pair 起動 from app\n  time time\n  start began = message starts \"version\"\n  end ended = next\n"
+        + "  col 行数 = count(app during this)\n  col 無免許 = count(app where message has \"no license\" during this)\n";
 
     static Workbook Calc(string log, string book)
     {
@@ -37,21 +37,21 @@ public class FiftyEighthTimeTests
     {
         var wb = Calc(Starts, StartsBook
             + "check count(起動) = 3\n"
-            + "check sum(起動.行数) = count(app after first(app where 内容 starts \"version\")) + 1\n"
+            + "check sum(起動.行数) = count(app after first(app where message starts \"version\")) + 1\n"
             + "check first(起動).行数 = 3\ncheck last(起動).行数 = 2\n"
             + "check \"each start says it has no license\" all(起動, 無免許 > 0)\n");
         // (The one mistake is the claim that does not hold, and it says the start that has none.)
         Assert.Contains("the first at app.log:5", Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error).Message);
         Assert.Equal([true, true, true, true, false], wb.Checks.Select(c => c.Passed));
         // The start a time is in; the column of the end nobody named is not shown, nor said.
-        Assert.Contains("app.log:5", Asked(wb, "first(起動 at last(app where 内容 = \"ready\")).at"));
+        Assert.Contains("app.log:5", Asked(wb, "first(起動 at last(app where message = \"ready\")).at"));
         string rows = Asked(wb, "起動");
-        Assert.Contains("開始", rows);
+        Assert.Contains("began", rows);
         Assert.DoesNotContain("_0", rows);
         Assert.DoesNotContain("_0", TextReport.Render(wb));
         // Without what ends it, a pair is told both ways; `end 終了 = next` goes with no `gap`.
-        var none = Calc(Starts, StartsBook.Replace("  end 終了 = next\n", ""));
-        Assert.Contains("or `end 終了 = next` where no row ends one", Assert.Single(none.Diagnostics, d => d.Code == "SR110").Message);
+        var none = Calc(Starts, StartsBook.Replace("  end ended = next\n", ""));
+        Assert.Contains("or `end ended = next` where no row ends one", Assert.Single(none.Diagnostics, d => d.Code == "SR110").Message);
         Assert.Contains(Calc(Starts, StartsBook + "  gap 前 to 後 over usual\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("not both"));
     }
 
@@ -67,8 +67,8 @@ public class FiftyEighthTimeTests
                 + (i % 2 == 0 ? $" [Op.Run] [{(i % 10 == 0 ? "" : $"robot-request-id={i:x8}")}] [00-{i:x32}-{i:x16}-01]" : "") + $" did {i}\n");
         File.WriteAllText(Path.Combine(dir, "Robot.log"), log.ToString(), new UTF8Encoding(false));
         var said = Inspector.Describe(dir).Replace("\r\n", "\n");
-        Assert.Contains("[{版}] [{タグ4}]? [robot-request-id={robot_request_id}]? [{traceparent}]? {内容}\"", said);
-        Assert.Contains("タグ2: Svc (the same as the first tag on 100% of the lines)", said);
+        Assert.Contains("[{version}] [{tag4}]? [robot-request-id={robot_request_id}]? [{traceparent}]? {message}\"", said);
+        Assert.Contains("tag2: Svc (the same as the first tag on 100% of the lines)", said);
         Assert.Contains("with no error", said);
     }
 
@@ -78,8 +78,8 @@ public class FiftyEighthTimeTests
     public void The_time_over_the_rows_about_a_moment_is_said_as_the_book_says_its_times()
     {
         var wb = Calc(Starts.Replace(":00 [App] version", ":00.531 [App] version"),
-            "times \"yyyy-MM-dd HH:mm:ss\"\ntable app from app.log\n  format \"{時刻:datetime} [{発信}] {内容}\"\n"
-            + "page 所見\n  {{ app show 内容 around (app where 内容 starts \"version\").時刻 within 1s }}\n");
+            "times \"yyyy-MM-dd HH:mm:ss\"\ntable app from app.log\n  format \"{time:datetime} [{writer}] {message}\"\n"
+            + "page findings\n  {{ app show message around (app where message starts \"version\").time within 1s }}\n");
         string page = CsvExport.Page(wb, wb.Decl.Pages[0]);
         Assert.Contains("**2026-12-01 10:00:00**", page);
         Assert.DoesNotContain(".531", page);

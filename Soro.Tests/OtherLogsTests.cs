@@ -33,10 +33,10 @@ public class OtherLogsTests
     {
         // (As Windows' servicing logs are written.)
         var (format, wb) = Read(File_("dism.log", "2026-09-11 09:32:15, Info                  DISM   PID=2196 Scratch directory set\n2026-09-11 09:32:16, Warning               DISM   Failed to archive\n  continuing\n2026-09-11 09:32:17, Error                 CBS    gone\n"));
-        Assert.Equal("format \"{時刻:datetime}, {重さ:level} {内容}\"", format);
+        Assert.Equal("format \"{time:datetime}, {level:level} {message}\"", format);
         Assert.Equal(3, wb.FindTable("t")!.RowCount);
-        Assert.Equal(("2026-09-11 09:32:16", "Warn"), (Cell(wb, 1, "時刻"), Cell(wb, 1, "重さ")));
-        Assert.StartsWith("DISM   Failed to archive", Cell(wb, 1, "内容"));
+        Assert.Equal(("2026-09-11 09:32:16", "Warn"), (Cell(wb, 1, "time"), Cell(wb, 1, "level")));
+        Assert.StartsWith("DISM   Failed to archive", Cell(wb, 1, "message"));
     }
 
     [Fact]
@@ -44,26 +44,26 @@ public class OtherLogsTests
     {
         // The month before the day, and thousandths after a colon.
         var (format, wb) = Read(File_("NetSetup.LOG", "09/11/2026 09:16:23:842 NetpDoDomainJoin\n09/11/2026 09:16:23:850 \tOS Version: 10.0\n09/12/2026 10:00:00:001 done\n"));
-        Assert.Equal("format \"{時刻:datetime MM/dd/yyyy HH:mm:ss:fff} {内容}\"", format);
-        Assert.Equal(["2026-09-11 09:16:23.842", "2026-09-11 09:16:23.850", "2026-09-12 10:00:00.001"], Enumerable.Range(0, 3).Select(r => Cell(wb, r, "時刻")));
-        Assert.Contains("=> 0:00:00.008", wb.Query("t[\"NetSetup.LOG:2\"].時刻 - first(t).時刻"));
+        Assert.Equal("format \"{time:datetime MM/dd/yyyy HH:mm:ss:fff} {message}\"", format);
+        Assert.Equal(["2026-09-11 09:16:23.842", "2026-09-11 09:16:23.850", "2026-09-12 10:00:00.001"], Enumerable.Range(0, 3).Select(r => Cell(wb, r, "time")));
+        Assert.Contains("=> 0:00:00.008", wb.Query("t[\"NetSetup.LOG:2\"].time - first(t).time"));
         // The day before the month, told by a day over 12; a level in brackets after it.
         var (day, dayFirst) = Read(File_("app.log", "25/12/2026 10:00:00 [INFO] a\n26/12/2026 10:00:01 [ERROR] b\n"));
-        Assert.Equal("format \"{時刻:datetime dd/MM/yyyy HH:mm:ss} [{重さ:level}] {内容}\"", day);
-        Assert.Equal(("2026-12-26 10:00:01", "Error", "b"), (Cell(dayFirst, 1, "時刻"), Cell(dayFirst, 1, "重さ"), Cell(dayFirst, 1, "内容")));
+        Assert.Equal("format \"{time:datetime dd/MM/yyyy HH:mm:ss} [{level:level}] {message}\"", day);
+        Assert.Equal(("2026-12-26 10:00:01", "Error", "b"), (Cell(dayFirst, 1, "time"), Cell(dayFirst, 1, "level"), Cell(dayFirst, 1, "message")));
         // A syslog's: no year. Of the year the file was written in.
         var path = File_("messages", "Dec 12 10:00:00 host sshd[123]: Accepted\nDec 13 10:00:05 host sshd[123]: Closed\nDec  3 09:00:00 host cron[9]: ran\n");
         File.SetLastWriteTime(path, new DateTime(2026, 12, 20));
         var (sys, syslog) = Read(path);
-        Assert.Equal("format \"{時刻:datetime MMM d HH:mm:ss} {内容}\"", sys);
-        Assert.Equal(["2026-12-12 10:00:00", "2026-12-13 10:00:05", "2026-12-03 09:00:00"], Enumerable.Range(0, 3).Select(r => Cell(syslog, r, "時刻")));
-        Assert.Equal("host sshd[123]: Closed", Cell(syslog, 1, "内容"));
+        Assert.Equal("format \"{time:datetime MMM d HH:mm:ss} {message}\"", sys);
+        Assert.Equal(["2026-12-12 10:00:00", "2026-12-13 10:00:05", "2026-12-03 09:00:00"], Enumerable.Range(0, 3).Select(r => Cell(syslog, r, "time")));
+        Assert.Equal("host sshd[123]: Closed", Cell(syslog, 1, "message"));
         // By hand, any way a time is written, with its zone; a way that is none is said.
         var web = File_("access.log", "[13/Dec/2026:10:00:00 +0900] GET /a 200\n[13/Dec/2026:10:00:02 +0900] GET /b 500\n");
-        var book = new Workbook("table t from access.log\n  format \"[{時刻:datetime dd/MMM/yyyy:HH:mm:ss zzz}] {方式} {道} {状態:int}\"\n", Path.GetDirectoryName(web)!);
+        var book = new Workbook("table t from access.log\n  format \"[{time:datetime dd/MMM/yyyy:HH:mm:ss zzz}] {方式} {道} {状態:int}\"\n", Path.GetDirectoryName(web)!);
         Assert.True(book.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", book.Diagnostics.Select(d => d.Message)));
-        Assert.Equal(("2026-12-13 10:00:02", "500"), (Cell(book, 1, "時刻"), Cell(book, 1, "状態")));
-        Assert.Contains(new Workbook("table t from access.log\n  format \"{時刻:datetime %Q} {内容}\"\n", Path.GetDirectoryName(web)!).Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(("2026-12-13 10:00:02", "500"), (Cell(book, 1, "time"), Cell(book, 1, "状態")));
+        Assert.Contains(new Workbook("table t from access.log\n  format \"{time:datetime %Q} {message}\"\n", Path.GetDirectoryName(web)!).Diagnostics, d => d.Severity == Severity.Error);
     }
 
     [Fact]
@@ -74,9 +74,9 @@ public class OtherLogsTests
         var said = Inspector.Describe(path);
         Assert.Contains("the lines have no time", said);
         var (format, wb) = Read(path);
-        Assert.Equal("format \"{番号:int} {重さ:level} {内容}\"", format);
+        Assert.Equal("format \"{num:int} {level:level} {message}\"", format);
         Assert.Equal(8, wb.FindTable("t")!.RowCount);
-        Assert.Equal(("5", "Error", "code E404"), (Cell(wb, 5, "番号"), Cell(wb, 5, "重さ"), Cell(wb, 5, "内容")));
+        Assert.Equal(("5", "Error", "code E404"), (Cell(wb, 5, "num"), Cell(wb, 5, "level"), Cell(wb, 5, "message")));
         // A text that is no log is none still.
         Assert.DoesNotContain("  format ", Inspector.Describe(File_("notes.txt", "Shopping list\nmilk and eggs\nbread\nCall the bank about the card\n")));
     }
@@ -87,11 +87,11 @@ public class OtherLogsTests
         // (As a browser's updater writes: the time in brackets, then who and which thread, then what it says, all in brackets.)
         var path = File_("Updater.log", "[12/03/26 06:52:01.849][Updater:core][21624:18164][Config::Load][not managed]\n[12/03/26 06:52:01.851][Updater:core][21624:18164][Policy::set][Group Policy]\n[12/03/26 06:52:02.001][Updater:ps][300:4][done]\n");
         var (format, wb) = Read(path);
-        Assert.Equal("format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{タグ2}][{タグ3}]{内容}\"", format);
-        Assert.Equal(("2026-12-03 06:52:01.851", "Updater:core", "21624:18164", "[Policy::set][Group Policy]"), (Cell(wb, 1, "時刻"), Cell(wb, 1, "タグ2"), Cell(wb, 1, "タグ3"), Cell(wb, 1, "内容")));
+        Assert.Equal("format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{tag2}][{tag3}]{message}\"", format);
+        Assert.Equal(("2026-12-03 06:52:01.851", "Updater:core", "21624:18164", "[Policy::set][Group Policy]"), (Cell(wb, 1, "time"), Cell(wb, 1, "tag2"), Cell(wb, 1, "tag3"), Cell(wb, 1, "message")));
         // The same file under the name it is kept by when a new one is begun: a log, not rows of fields.
         File.Copy(path, path + ".bak");
-        Assert.Contains("  format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}]", Inspector.Describe(path + ".bak"));
+        Assert.Contains("  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}]", Inspector.Describe(path + ".bak"));
         // A file of fields that begins with a time is a file of fields.
         Assert.DoesNotContain("  format ", Inspector.Describe(File_("rows.csv", "when,what,n\n2026-12-01 10:00:00, a, 1\n2026-12-01 10:00:01, b, 2\n")));
     }
@@ -115,6 +115,6 @@ public class OtherLogsTests
         Assert.Contains("Not looked at (31), by their endings no data and no log: .inf ×30, .ini ×1.", said);
         Assert.Contains("left out of the book (1): setup.log.", said);
         Assert.Contains("with no error", said);
-        Assert.Contains("table app from \"app.log*\"\n  format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{タグ2}][{タグ3}]{内容}\"\n", said);
+        Assert.Contains("table app from \"app.log*\"\n  format \"[{time:datetime MM/dd/yy HH:mm:ss.fff}][{tag2}][{tag3}]{message}\"\n", said);
     }
 }

@@ -10,10 +10,10 @@ public class HundredThirteenthTimeTests
     // Two files whose lines are written in turns within one second: the line after another is not told by time.
     const string Read = """
         table 記録 from "*.log"
-          format "{時刻:datetime} {重さ} {内容}"
+          format "{time:datetime} {level} {message}"
           col 元 = file()
-          subset 失敗 where 重さ = "Error"
-          subset 回復 where 内容 has "recovered"
+          subset 失敗 where level = "Error"
+          subset 回復 where message has "recovered"
 
         """;
 
@@ -88,17 +88,17 @@ public class HundredThirteenthTimeTests
     [Fact]
     public void The_rows_of_a_condition_are_what_they_are_about()
     {
-        var wb = Book("\ntable 前後 from 記録\n  where around (記録 where 重さ = \"Error\") within 1 rows same 元\n");
+        var wb = Book("\ntable 前後 from 記録\n  where around (記録 where level = \"Error\") within 1 rows same 元\n");
         NoErrors(wb);
         const string Rows = "a.log:1 *a.log:2 a.log:3 a.log:4 *a.log:5 a.log:7 *b.log:1 b.log:2";
         Assert.Equal(Rows, At(wb, "記録 around 失敗 within 1 rows same 元"));
-        Assert.Equal(Rows, At(wb, "記録 around (記録 where 重さ = \"Error\") within 1 rows same 元"));
+        Assert.Equal(Rows, At(wb, "記録 around (記録 where level = \"Error\") within 1 rows same 元"));
         Assert.Equal("8", Ask(wb, "count(前後)"));
         Assert.Equal("8", Ask(wb, "count(記録 around 失敗 within 1 rows same 元)"));
         // Without `same`, the last row of a.log is beside the first of b.log.
         Assert.Equal("9", Ask(wb, "count(記録 around 失敗 within 1 rows)"));
         // And in time, the rows of a condition are their times.
-        Assert.Equal("9", Ask(wb, "count(記録 around (記録 where 重さ = \"Error\") within 1s)"));
+        Assert.Equal("9", Ask(wb, "count(記録 around (記録 where level = \"Error\") within 1s)"));
     }
 
     [Fact]
@@ -112,22 +112,22 @@ public class HundredThirteenthTimeTests
         Assert.Contains("記録 marked within 5 rows", wb.Query("記録 marked 5"));
         Assert.Contains("within 5 rows", Workbook.Unreadable("記録 marked 5"));
         Assert.Null(Workbook.Unreadable("記録 marked within 5 rows"));
-        Assert.Null(Workbook.Unreadable("記録 around (記録 where 重さ = \"Error\") within 5 rows same 元"));
+        Assert.Null(Workbook.Unreadable("記録 around (記録 where level = \"Error\") within 5 rows same 元"));
     }
 
     [Fact]
     public void A_page_quotes_them_with_a_star()
     {
-        var wb = Book(page: "page 所見\n  {{ 記録 show 内容 around first(失敗) within 1 rows }}\n\n");
+        var wb = Book(page: "page findings\n  {{ 記録 show message around first(失敗) within 1 rows }}\n\n");
         NoErrors(wb);
-        Assert.Contains("| ★ | a1 failed |", Lf(wb.Embed("{{ 記録 show 内容 around first(失敗) within 1 rows }}")));
+        Assert.Contains("| ★ | a1 failed |", Lf(wb.Embed("{{ 記録 show message around first(失敗) within 1 rows }}")));
     }
 
     [Fact]
     public void Rows_are_not_counted_from_a_time()
     {
-        var wb = Book("\npair 回 from 失敗\n  run 開始 to 終了 gap 10min\n");
-        Assert.Contains("within 30s", wb.Query("count(記録 around 失敗.時刻 within 3 rows)"));
+        var wb = Book("\npair 回 from 失敗\n  run began to ended gap 10min\n");
+        Assert.Contains("within 30s", wb.Query("count(記録 around 失敗.time within 3 rows)"));
         Assert.Contains("within 30s", wb.Query("count(記録 after 2026-01-01 10:00:00 within 3 rows)"));
         Assert.Contains("is of one row", wb.Query("count(記録 after 失敗 within 3 rows)"));
         // Of a row of a pair, the rows after its last and before its first.
@@ -140,12 +140,12 @@ public class HundredThirteenthTimeTests
     [Fact]
     public void A_count_and_a_length_typed_are_said_of_the_pair_there_is()
     {
-        const string Page = "page 所見\n  1 回に 3 回試し、35 秒かかった。\n\n";
-        var wb = Book("\npair 回 from 失敗\n  run 開始 to 終了 gap 10min\n", Page);
+        const string Page = "page findings\n  1 回に 3 回試し、35 秒かかった。\n\n";
+        var wb = Book("\npair 回 from 失敗\n  run began to ended gap 10min\n", Page);
         string typed = Assert.Single(Said(wb, "SR268"));
-        Assert.Contains("`col 試行 = count(記録 where … during this)`", typed);
-        Assert.Contains("`col 長さ = 終了 - 開始`", typed);
-        Assert.DoesNotContain("試行 = count", Assert.Single(Said(Book("", Page), "SR268")));
+        Assert.Contains("`col attempts = count(記録 where … during this)`", typed);
+        Assert.Contains("`col length = ended - began`", typed);
+        Assert.DoesNotContain("attempts = count", Assert.Single(Said(Book("", Page), "SR268")));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class HundredThirteenthTimeTests
     [Fact]
     public void A_subset_a_run_is_of_hides_what_its_table_hides()
     {
-        var wb = Book("\npair 回 from 失敗\n  run 開始 to 終了 gap 10min\n  col 件数 = count(失敗 during this)\n");
+        var wb = Book("\npair 回 from 失敗\n  run began to ended gap 10min\n  col n = count(失敗 during this)\n");
         NoErrors(wb);
         Assert.Equal(wb.FindTable("回復")!.Shown.Select(c => c.Name), wb.FindTable("失敗")!.Shown.Select(c => c.Name));
     }

@@ -133,7 +133,7 @@ public static partial class PatternRows
     {
         int open = at > 1 ? text.LastIndexOf(text[at - 1] == ']' ? '[' : '(', at - 1) : -1;
         string closed = text[(open >= 0 ? open : at - 1)..at].Replace(QuestionMark, '?');
-        return new($"`{closed}?`: after a bracket a `?` says that the bracket may be missing, and is so of one that holds one column, with another column after it (`[{{NAME}}]? {{内容}}`, `({{NAME}})? {{内容}}`). A `?` the line itself writes there: `{closed}\\?`");
+        return new($"`{closed}?`: after a bracket a `?` says that the bracket may be missing, and is so of one that holds one column, with another column after it (`[{{NAME}}]? {{message}}`, `({{NAME}})? {{message}}`). A `?` the line itself writes there: `{closed}\\?`");
     }
 
     /// <summary>What a line writes, as a format writes it: its braces twice, and a `?` after a bracket as `\?`.</summary>
@@ -182,7 +182,7 @@ public static partial class PatternRows
             if (ch == '}') throw new Syntax.SyntaxException("a `}` closes no column: write `}}` for a brace");
             if (ch != '{') { written.Append(ch); continue; }
             int close = format.IndexOf('}', i);
-            if (close < 0) throw new Syntax.SyntaxException("a column of a format is closed by `}`: {内容}");
+            if (close < 0) throw new Syntax.SyntaxException("a column of a format is closed by `}`: {message}");
             if (written.Length > 0) { parts.Add((null, written.ToString())); written.Clear(); }
             var inside = format[(i + 1)..close];
             int colon = inside.IndexOf(':');
@@ -192,7 +192,7 @@ public static partial class PatternRows
             i = close;
         }
         if (written.Length > 0) parts.Add((null, written.ToString()));
-        if (!parts.Any(p => p.Name is not (null or Unkept))) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{時刻:datetime} {内容}\"");
+        if (!parts.Any(p => p.Name is not (null or Unkept))) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{time:datetime} {message}\"");
         // A name is one column, written once. Written twice, what was read was put together without a word: `[{x}] [{x}]`
         // of `[UiPath.Oidc] [22.10.3.0]` made x `UiPath.Oidc22.10.3.0`. It is said; what is read and not kept is `{_}`,
         // as often as it is written (DESIGN.md §11.126).
@@ -326,7 +326,7 @@ public static partial class PatternRows
     {
         var columns = Regex.Matches(format.Replace("{{", "\u0001\u0001").Replace("}}", "\u0002\u0002"), @"\{\s*([^{}:]+?)\s*(?::\s*([^{}]*?)\s*)?\}")
             .Select(m => (Name: m.Groups[1].Value, Type: m.Groups[2].Value)).Where(c => c.Name != Unkept).ToList();
-        if (columns.Count == 0) throw new Syntax.SyntaxException("a `find` names what it finds, a column in braces: find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
+        if (columns.Count == 0) throw new Syntax.SyntaxException("a `find` names what it finds, a column in braces: find \"Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
         string whole = LineBegins(format, keep: true);
         return [.. columns.Select(c => (c.Name,
             Regex.Replace(whole, @"\(\?<([^<>!=]+)>", m => m.Groups[1].Value == c.Name ? "(" : "(?:"),
@@ -389,9 +389,9 @@ public static partial class PatternRows
     {
         var braces = Braces(format).ToList();
         if (braces.Any(b => b.Name.Length == 0))
-            throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find 内容 \"/Patch/{元版}/{先版}/\" ({} without a name is of find(内容, \"…{}…\"), a value)");
+            throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find message \"/Patch/{fromVersion}/{toVersion}/\" ({} without a name is of find(message, \"…{}…\"), a value)");
         var names = braces.Where(b => b.Name != Unkept).Select(b => b.Name).ToList();
-        if (names.Count == 0) throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find 内容 \"result hr={結果:hex}\"");
+        if (names.Count == 0) throw new Syntax.SyntaxException("a `find` line names the columns it makes, in braces: find message \"result hr={result:hex}\"");
         if (names.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new Syntax.SyntaxException($"'{twice.Key}' is named twice: a column each");
         // (What cannot be read is said of the line as it is written, once: not of each cell, by names it does not have.)
         _ = FromFormat(format.TrimEnd() + " {" + Unkept + "}");
@@ -407,7 +407,7 @@ public static partial class PatternRows
     {
         var columns = Regex.Matches(format.Replace("{{", "\u0001\u0001").Replace("}}", "\u0002\u0002"), @"\{\s*([^{}:]+?)\s*(?::\s*([^{}]*?)\s*)?\}")
             .Select(m => (Name: m.Groups[1].Value, Type: m.Groups[2].Value)).Where(c => c.Name != Unkept).ToList();
-        if (columns.Count == 0) throw new Syntax.SyntaxException("a `filename` names what the name of a file says, a column in braces: filename \"{種類}_{日:date}_{_}.log\"");
+        if (columns.Count == 0) throw new Syntax.SyntaxException("a `filename` names what the name of a file says, a column in braces: filename \"{kind}_{day:date}_{_}.log\"");
         if (columns.FirstOrDefault(c => c.Type == "time" || WidthOf(c.Type) != null) is { Name: not null } odd)
             throw new Syntax.SyntaxException(odd.Type == "time"
                 ? $"{{{odd.Name}:time}} is a time of a day, of no day: a name that says its day and its time is one column, {{{odd.Name}:datetime yyyy-MM-dd_HHmmss}}"
@@ -512,7 +512,7 @@ public static partial class PatternRows
         try { rx = Compiled(pattern); }
         catch (ArgumentException e) { throw new Syntax.SyntaxException($"the pattern cannot be read: {e.Message}"); }
         var names = rx.GetGroupNames().Where(n => !int.TryParse(n, out _)).ToList();
-        if (names.Count == 0) throw new Syntax.SyntaxException("name the parts of a line that are columns: (?<時刻>…), (?<内容>…)");
+        if (names.Count == 0) throw new Syntax.SyntaxException("name the parts of a line that are columns: (?<time>…), (?<message>…)");
         if (names.FirstOrDefault(n => !Syntax.Lexer.IsName(n)) is { } odd) throw new Syntax.SyntaxException($"'{odd}' cannot be the name of a column: letters, digits and _");
         return pattern;
     }
@@ -1217,7 +1217,7 @@ public static partial class PatternRows
         try
         {
             foreach (var l in lines)
-                if (rx.Match(l) is { Success: true } m && m.Groups["内容"] is { Success: true } g) said.Add(g.Value);
+                if (rx.Match(l) is { Success: true } m && m.Groups["message"] is { Success: true } g) said.Add(g.Value);
         }
         catch (RegexMatchTimeoutException) { return null; }
         if (said.Count < 5) return null;
@@ -1227,7 +1227,7 @@ public static partial class PatternRows
             if (WriterColon().Match(s) is not { Success: true } w || Regex.IsMatch(w.Groups[1].Value, "^(?:" + LevelWords + ")$", RegexOptions.IgnoreCase)) return null;
             names.Add(w.Groups[1].Value);
         }
-        return names.Count <= 80 && names.Count * 2 <= said.Count ? format.Replace("{内容}", "{発信}: {内容}", StringComparison.Ordinal) : null;
+        return names.Count <= 80 && names.Count * 2 <= said.Count ? format.Replace("{message}", "{writer}: {message}", StringComparison.Ordinal) : null;
     }
     [GeneratedRegex(@"^([A-Za-z_][\w.\-]*(?:::[\w.\-]+)*):[ \t]")]
     private static partial Regex WriterColon();
@@ -1254,7 +1254,7 @@ public static partial class PatternRows
         // the month and the day and the time with no year, the level, where in the source.)
         // (Its levels have figures, `VERBOSE1`: a word to the colon, made a level where it is put with others, `level(重さ)`.)
         if (sample.Count(l => Regex.IsMatch(l, @"^\[\d+:\d+:\d{4}/\d{6}\.\d{3}:[A-Z0-9]+:[^\]]+\]")) * 10 >= sample.Count * 3
-            && Reads("[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}") is { } browser)
+            && Reads("[{pid}:{tid}:{time:datetime MMdd/HHmmss.fff}:{level}:{writer}] {message}") is { } browser)
             return (lines, FromFormat(browser), browser, null);
         foreach (var (begins, how) in OtherStamps)
         {
@@ -1262,7 +1262,7 @@ public static partial class PatternRows
             if (found.Count * 10 < sample.Count * 3) continue;
             string written = how(found);
             bool bracketed = found.Count(l => l.StartsWith('[')) * 2 >= found.Count;
-            string time = (bracketed ? "[" : "") + "{時刻:datetime " + written + "}" + (bracketed ? "]" : "");
+            string time = (bracketed ? "[" : "") + "{time:datetime " + written + "}" + (bracketed ? "]" : "");
             var after = found.Select(l => begins.Replace(l, "").TrimStart(']')).ToList();
             // (Its zone after a blank, `… 2026 UTC - Current process`: read with the time; and a dash before what it says.)
             if (after.Count(l => Regex.IsMatch(l, @"^ (?:Z|UTC|GMT|[+-]\d{2}:?\d{2})(?:\s|$)")) * 10 >= after.Count * 9)
@@ -1281,24 +1281,24 @@ public static partial class PatternRows
             var tagged = after.Select(l => Regex.Match(l, @"^(?:(\s*)\[[^\]]*\]){0,2}")).ToList();
             int tags = level ? 0 : tagged.Min(m => m.Groups[1].Captures.Count);
             bool apart = tags > 0 && tagged.Count(m => m.Groups[1].Captures[0].Length > 0) * 2 >= tagged.Count;
-            string tagColumns = string.Concat(Enumerable.Range(2, tags).Select(n => (apart ? " " : "") + "[{タグ" + n + "}]"));
+            string tagColumns = string.Concat(Enumerable.Range(2, tags).Select(n => (apart ? " " : "") + "[{tag" + n + "}]"));
             // (What the line writes straight after the bracket of its time, with no blank: `[09:29:25.348 2026/09/11]INFO: …`.)
             string blank = bracketed && after.Count(l => l.Length > 0 && !char.IsWhiteSpace(l[0])) * 2 > after.Count ? "" : " ";
             // (Who wrote the line, in brackets after its level, and a colon after it or not: `INFO: [nvtopps::InitImpl]: …`.)
             var past = level && !levelBracket ? after.Select(l => Regex.Replace(l, @"^\s*(?:" + LevelWords + @")\b[:!]?", "", RegexOptions.IgnoreCase)).ToList() : [];
             string writer = past.Count > 0 && past.Count(l => Regex.IsMatch(l, @"^\s+\[[^\]\s]+\]:?\s")) * 10 >= past.Count * 9
-                ? "[{発信}]" + (past.Count(l => Regex.IsMatch(l, @"^\s+\[[^\]\s]+\]:\s")) * 2 > past.Count ? ":" : "") + " " : "";
-            foreach (var format in new[] { tags > 0 ? time + tagColumns + (after.Count(l => Regex.IsMatch(l, @"^(?:\s*\[[^\]]*\]){" + tags + @"}\s")) * 2 >= after.Count ? " " : "") + "{内容}" : "",
-                writer.Length > 0 ? time + blank + "{重さ:level} " + writer + "{内容}" : "",
-                tags == 0 && writer.Length == 0 ? Colon(time + blank + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", found) ?? "" : "",
-                time + blank + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + blank + "{内容}" }.Where(f => f.Length > 0))
+                ? "[{writer}]" + (past.Count(l => Regex.IsMatch(l, @"^\s+\[[^\]\s]+\]:\s")) * 2 > past.Count ? ":" : "") + " " : "";
+            foreach (var format in new[] { tags > 0 ? time + tagColumns + (after.Count(l => Regex.IsMatch(l, @"^(?:\s*\[[^\]]*\]){" + tags + @"}\s")) * 2 >= after.Count ? " " : "") + "{message}" : "",
+                writer.Length > 0 ? time + blank + "{level:level} " + writer + "{message}" : "",
+                tags == 0 && writer.Length == 0 ? Colon(time + blank + (level ? (levelBracket ? "[{level:level}] " : "{level:level} ") : "") + "{message}", found) ?? "" : "",
+                time + blank + (level ? (levelBracket ? "[{level:level}] " : "{level:level} ") : "") + "{message}", time + blank + "{message}" }.Where(f => f.Length > 0))
                 if (Reads(format) is { } read)
                 {
                     // (More in brackets after those the format reads, `[fn][0x0][{guid}][type:9]`, as many as the line
                     // has: they stay in 内容, and `bracket(内容, N)` takes one. Said with what the first places hold: a
                     // result code was taken by a pattern written three times. DESIGN.md §11.163.)
                     string? more = null;
-                    if (format.Contains("{タグ", StringComparison.Ordinal))
+                    if (format.Contains("{tag", StringComparison.Ordinal))
                     {
                         // (As `bracket` counts them: a pair inside another is part of what the outer holds.)
                         static List<string> Pairs(string text)
@@ -1318,7 +1318,7 @@ public static partial class PatternRows
                         {
                             var held = Enumerable.Range(1, Math.Min(3, counts.Max())).Select(n => (N: n, Values: rest.Where(r => r.Count >= n)
                                 .Select(r => r[n - 1] is var v && v.Length > 30 ? v[..30] + "…" : v).Where(v => v.Length > 0).Distinct().Take(3).ToList())).Where(h => h.Values.Count > 0);
-                            more = $"the lines write {counts.Min()} to {counts.Max()} more [ ] after those the format reads, and they are in 内容: `bracket(内容, 1)` is what the first of them holds, `bracket(内容, 2)` the second (empty where a line has fewer), a column each when named, `col 結果 = bracket(内容, 2)`. What they hold: "
+                            more = $"the lines write {counts.Min()} to {counts.Max()} more [ ] after those the format reads, and they are in message: `bracket(message, 1)` is what the first of them holds, `bracket(message, 2)` the second (empty where a line has fewer), a column each when named, `col result = bracket(message, 2)`. What they hold: "
                                 + string.Join("; ", held.Select(h => $"{h.N}: {string.Join(", ", h.Values)}"));
                         }
                     }
@@ -1336,7 +1336,7 @@ public static partial class PatternRows
             bool levelBracket = first.Count(m => m.Groups[2].Success && m.Groups[4].Success) * 2 >= sample.Count;
             bool colon = first.Count(m => m.Groups[5].Success) * 2 >= sample.Count;
             if (kinds.Count <= 12 && words.Count(w => Regex.IsMatch(w, "^(?:" + LevelWords + ")$", RegexOptions.IgnoreCase)) * 4 >= words.Count
-                && Reads((numbered ? "{番号:int} " : "") + (levelBracket ? "[{重さ:level}]" : "{重さ:level}") + (colon ? ": " : " ") + "{内容}") is { } read)
+                && Reads((numbered ? "{num:int} " : "") + (levelBracket ? "[{level:level}]" : "{level:level}") + (colon ? ": " : " ") + "{message}") is { } read)
                 return (lines, FromFormat(read), read, "the lines have no time: the rows are in the order they are written in (`line()`), and what is asked by time (`around`, `overview`, a `pair`) is not asked of them");
         }
         return (lines, null, null, null);
@@ -1371,7 +1371,7 @@ public static partial class PatternRows
         // (The offset with the time, when the lines write one: a datetime is read with it.)
         bool offset = lines.Any(l => Stamp.Match(l) is { Success: true } m && Regex.IsMatch(m.Groups[1].Value, Offset + "$"));
         string zone = offset ? Offset + "?" : "";
-        string time = dated ? @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")" : @"(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")";
+        string time = dated ? @"(?<time>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")" : @"(?<time>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")";
         // (Of the lines with a time: a log that writes what it says on the line under the time, a robot's, has lines among
         // the first that begin with `[` and are no time, `[Workflow] started`, and its times were looked for in brackets,
         // which no line of it has. Soro-Lab F0002.)
@@ -1382,7 +1382,7 @@ public static partial class PatternRows
         // (`2026-09-11 09:32:15, Info   DISM …`: a mark straight after the time, before the blank.)
         string mark = new[] { ",", ";", "|" }.FirstOrDefault(sign => lines.Count(l => Stamp.Match(l) is { Success: true } m && l[(m.Groups[1].Index + m.Groups[1].Length)..].TrimStart(']').StartsWith(sign)) * 2 >= timed) ?? "";
         string between = Regex.Escape(mark) + (bracketed || mark.Length > 0 ? @"\s*" : @"\s+") + (arrow ? @"=>\s*" : "");
-        var guessed = level ? start + between + @"\[?(?<重さ>[A-Za-z]+)\]?\s+(?:-\s+)?(?<内容>.*)$" : start + between + @"(?<内容>.*)$";
+        var guessed = level ? start + between + @"\[?(?<level>[A-Za-z]+)\]?\s+(?:-\s+)?(?<message>.*)$" : start + between + @"(?<message>.*)$";
 
         // The same as the line is written: what stands between the parts, as most of the lines write it.
         var stamps = lines.Select(l => (Line: l, M: Stamp.Match(l))).Where(x => x.M.Success).ToList();
@@ -1394,9 +1394,9 @@ public static partial class PatternRows
         // (An offset written after a blank, `2026-12-02 15:08:30.860 +09:00`: the time's zone, read with it (DESIGN.md
         // §11.258). After a time without its day, a column of its own: a time of a day has no zone.)
         bool spacedOffset = Most((l, m) => Regex.IsMatch(m.Groups[1].Value, @"\s[+-]\d{2}:?\d{2}$"));
-        string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
+        string head = (bracketed ? "[" : "") + (dated ? "{time:datetime}" : "{time:time}" + (spacedOffset ? " {offset}" : "")) + (bracketed ? "]" : "")
             + mark + (arrow ? " => " : spaced || mark.Length > 0 ? " " : "")
-            + (level ? (levelBracket ? "[{重さ:level}]" : "{重さ:level}") + (dash ? " - " : " ") : "");
+            + (level ? (levelBracket ? "[{level:level}]" : "{level:level}") + (dash ? " - " : " ") : "");
         // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the file with
         // a time and a level, not the first few: a line that writes fewer than the format reads goes, unread, onto the row
         // above it (DESIGN.md §11.108); and lines that write more stood after the first 2,000 of a robot's log, which were
@@ -1407,7 +1407,7 @@ public static partial class PatternRows
         if (level && !dash)
         {
             var bracketTags = new Regex(@"\G\s*\[([^\]\s]*)\]");
-            static string KindOf(string tag) => tag.Length == 0 ? "" : tag.All(char.IsDigit) ? "スレッド" : Regex.IsMatch(tag, @"^\d+(\.\d+)+$") ? "版" : "発信";
+            static string KindOf(string tag) => tag.Length == 0 ? "" : tag.All(char.IsDigit) ? "thread" : Regex.IsMatch(tag, @"^\d+(\.\d+)+$") ? "version" : "writer";
             var linesOf = new SortedDictionary<int, int>();          // how many tags → how many lines write so many
             var kindsAt = new List<HashSet<string>>();               // the kinds each place holds, over every line
             var firstOf = new Dictionary<int, string[]>();           // a line's tags, the first of each number
@@ -1454,7 +1454,7 @@ public static partial class PatternRows
                 var named = new List<string>();
                 foreach (var v in firstOf.First(f => f.Key >= common).Value.Take(common))
                     named.Add(Traces(named.Count) && !named.Contains("traceparent") ? "traceparent"
-                        : KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "タグ" + (named.Count + 1));
+                        : KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "tag" + (named.Count + 1));
                 tags = string.Concat(named.Select(n => "[{" + n + "}] "));
                 // (A tag some lines write that says what it is, `[robot-request-id=…]` on every line that has one at that
                 // place: read by that, under that name, wherever it stands among them. Named by its place it had to be
@@ -1465,17 +1465,17 @@ public static partial class PatternRows
                     ? "[" + key + "{" + named1 + "}]? "
                     // (What every tag of the place is, by how it is written: `00-<32 hex>-<16 hex>-<2 hex>` is the
                     // traceparent of the W3C's trace context, whatever the product.)
-                    : Traces(n - 1) && !tags.Contains("{traceparent}", StringComparison.Ordinal) ? "[{traceparent}]? " : "[{タグ" + n + "}]? "));
+                    : Traces(n - 1) && !tags.Contains("{traceparent}", StringComparison.Ordinal) ? "[{traceparent}]? " : "[{tag" + n + "}]? "));
             }
             if (fewest != most)
                 told = $"the lines write {fewest} to {most} [tags] after the level ("
                     + string.Join(", ", linesOf.OrderByDescending(n => n.Value).Take(4).Select(n => $"{n.Key}: {n.Value:#,0} lines"))
                     + $" of {counted:#,0}): " + (some > 0
-                        ? $"the format reads the {common} every line writes, and `[{{タグ}}]?` each of {some} more that some write (empty where a line does not); the rest of a line is 内容"
-                        : $"the format reads {(common > 0 ? "the first, who wrote the line" : "none of them")}, and the rest are in 内容: past it, the same place holds one thing on one line and another on the next. `[{{x}}]?` reads a tag that some lines write");
+                        ? $"the format reads the {common} every line writes, and `[{{tag}}]?` each of {some} more that some write (empty where a line does not); the rest of a line is message"
+                        : $"the format reads {(common > 0 ? "the first, who wrote the line" : "none of them")}, and the rest are in message: past it, the same place holds one thing on one line and another on the next. `[{{x}}]?` reads a tag that some lines write");
             // (What the columns named by their place hold, the first values there are: `タグ4` says nothing, and was
             // never looked at; with what it holds it is given a name. DESIGN.md §11.141.)
-            var placed = Regex.Matches(tags + someTags, @"\{(タグ(\d+))\}").Select(m => (Name: m.Groups[1].Value, At: int.Parse(m.Groups[2].Value) - 1))
+            var placed = Regex.Matches(tags + someTags, @"\{(tag(\d+))\}").Select(m => (Name: m.Groups[1].Value, At: int.Parse(m.Groups[2].Value) - 1))
                 .Where(p => p.At < valuesAt.Count && valuesAt[p.At].Count > 0)
                 // (A place that mostly writes the writer of the line over again: said, for the values alone look like a
                 // host's name or a second writer, and it was named so.)
@@ -1529,8 +1529,8 @@ public static partial class PatternRows
                 bool padded = worded.Any(h => near - h.Wide >= 2) && worded.Any(h => h.Line.IndexOf(' ', h.Level + near) is var end && end >= 0 && end + 1 < h.Line.Length && h.Line[end + 1] == ' ');
                 if (inRoom && others && padded)
                 {
-                    string before = head[..head.LastIndexOf("{重さ:level}", StringComparison.Ordinal)];
-                    columns = before + $"{{重さ:level {near - 1}}} {{発信:{room}}} {{内容}}";
+                    string before = head[..head.LastIndexOf("{level:level}", StringComparison.Ordinal)];
+                    columns = before + $"{{level:level {near - 1}}} {{writer:{room}}} {{message}}";
                 }
             }
         }
@@ -1550,11 +1550,11 @@ public static partial class PatternRows
             {
                 var byColumns = new Regex(FromFormat(columns), RegexOptions.None, Patience);
                 if (read.Count > 0 && read.All(l => byColumns.IsMatch(l)))
-                    return (lines, guessed, columns, "the lines are written in columns: the level and, after it, who wrote the line, each in its room (`{NAME:6}`: six characters, empty where they are blanks; a line that leaves the writer blank has its message after the room all the same). What else the level's room holds on some lines, a tag in brackets, is read past: to keep it, `{重さ欄:21}` with `col 重さ = level(重さ欄)` and `col タグ = match(重さ欄, \"\\[(.*)\\]\")`");
+                    return (lines, guessed, columns, "the lines are written in columns: the level and, after it, who wrote the line, each in its room (`{NAME:6}`: six characters, empty where they are blanks; a line that leaves the writer blank has its message after the room all the same). What else the level's room holds on some lines, a tag in brackets, is read past: to keep it, `{levelText:21}` with `col level = level(levelText)` and `col tag = match(levelText, \"\\[(.*)\\]\")`");
             }
             catch (Exception e) when (e is Syntax.SyntaxException or RegexMatchTimeoutException) { }
         }
-        foreach (var format in new[] { tags.Length == 0 ? Colon(head + "{内容}", read) ?? "" : "", head + tags + someTags + "{内容}", head + tags + "{内容}", head + "{内容}" }.Where(f => f.Length > 0).Distinct())
+        foreach (var format in new[] { tags.Length == 0 ? Colon(head + "{message}", read) ?? "" : "", head + tags + someTags + "{message}", head + tags + "{message}", head + "{message}" }.Where(f => f.Length > 0).Distinct())
         {
             try
             {

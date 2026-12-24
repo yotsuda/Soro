@@ -28,11 +28,11 @@ public class NinetyEighthTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
-        + "  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n  sort 時刻\n"
-        + "  subset 検査 where 発信 = \"Chk\"\n  subset DL失敗 where 内容 has \"Download error\"\n"
-        + "  subset 残り where 重さ >= \"Warn\" and not (検査 or DL失敗)\n"
-        + "table 版 from logs\n  where 内容 starts \"patch\"\n  find 内容 \"patch /{元版}/{先版}/\"\n";
+    const string Read = "table logs from \"*_*.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n"
+        + "  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n  col 元 = file()\n  sort time\n"
+        + "  subset 検査 where writer = \"Chk\"\n  subset DL失敗 where message has \"Download error\"\n"
+        + "  subset unsorted where level >= \"Warn\" and not (検査 or DL失敗)\n"
+        + "table 版 from logs\n  where message starts \"patch\"\n  find message \"patch /{fromVersion}/{toVersion}/\"\n";
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
@@ -43,29 +43,29 @@ public class NinetyEighthTimeTests
         var wb = new Workbook(Read, Folder());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         // Another row of the same file so soon after: the check at :20 has one of another file only.
-        Assert.StartsWith("false\n  (not so of 1 row, ", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s same 元))"));
-        Assert.Equal("true", Answer(wb, "all(検査, any(logs where 内容 has \"BITS temporary file\" after this within 1s))"));
-        Assert.Equal("1", Answer(wb, "count(検査 where any(logs where 内容 has \"BITS temporary file\" after this within 1s same 元))"));
+        Assert.StartsWith("false\n  (not so of 1 row, ", Answer(wb, "all(検査, any(logs where message has \"BITS temporary file\" after this within 1s same 元))"));
+        Assert.Equal("true", Answer(wb, "all(検査, any(logs where message has \"BITS temporary file\" after this within 1s))"));
+        Assert.Equal("1", Answer(wb, "count(検査 where any(logs where message has \"BITS temporary file\" after this within 1s same 元))"));
         // What none of the kinds holds: a subset of it, counted and shown.
-        Assert.Equal("0", Answer(wb, "count(残り)"));
+        Assert.Equal("0", Answer(wb, "count(unsorted)"));
         // How long it went on: the last less the first.
-        Assert.Equal("0:02:10", Answer(wb, "max(DL失敗.時刻) - min(DL失敗.時刻)"));
+        Assert.Equal("0:02:10", Answer(wb, "max(DL失敗.time) - min(DL失敗.time)"));
         // Every row but the first, with the row before it.
-        Assert.Equal("true", Answer(wb, "all(版 after first(版), 元版 = prev(先版))"));
-        Assert.StartsWith("false\n  (not so of ", Answer(wb, "all(版, 元版 = prev(先版))"));
+        Assert.Equal("true", Answer(wb, "all(版 after first(版), fromVersion = prev(toVersion))"));
+        Assert.StartsWith("false\n  (not so of ", Answer(wb, "all(版, fromVersion = prev(toVersion))"));
     }
 
     // r98: `show 時刻, 元版, 先版, at` under a table was told only that it has no column 'at'.
     [Fact]
     public void At_in_the_show_of_a_table_says_where_the_place_is_shown_and_how_to_keep_it()
     {
-        var wb = new Workbook(Read + "  show 時刻, 元版, 先版, at\n", Folder());
+        var wb = new Workbook(Read + "  show time, fromVersion, toVersion, at\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR205");
         Assert.Contains("'at' is not a column of '版' to show", said.Message);
-        Assert.Contains("`col 場所 = at` under it, and `show …, 場所`", said.Message);
+        Assert.Contains("`col place = at` under it, and `show …, place`", said.Message);
         Assert.Contains("{{ 版 show …, at }}", said.Message);
         // (As it says, so it is.)
-        var kept = new Workbook(Read + "  col 場所 = at\n  show 時刻, 元版, 先版, 場所\n", Folder());
+        var kept = new Workbook(Read + "  col 場所 = at\n  show time, fromVersion, toVersion, 場所\n", Folder());
         Assert.DoesNotContain(kept.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("\"Update_a.log:3\"", Answer(kept, "first(版).場所"));
     }
@@ -80,7 +80,7 @@ public class NinetyEighthTimeTests
             sb.Append(FormattableString.Invariant($"{new DateTime(2026, 10, 24, 2, 39, 0).AddSeconds(at):MM/dd/yyyy HH:mm:ss.fff} {(at % 100 == 7 ? "Chk" : "Up")}: step {at}\r\n"));
         File.WriteAllText(Path.Combine(dir, "Update_a.log"), sb.ToString());
         var wb = new Workbook(Read, dir);
-        var said = wb.Query("logs around 検査.時刻 within 10s", maxRows: 20);
+        var said = wb.Query("logs around 検査.time within 10s", maxRows: 20);
         Assert.Contains("More of each: a larger `rows`, `rows` 30 gives them all", said);
     }
 }

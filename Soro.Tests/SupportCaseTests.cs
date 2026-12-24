@@ -25,7 +25,7 @@ public class SupportCaseTests
         File.WriteAllText(Path.Combine(raw, "Agent1.log"), agent.ToString());
         File.WriteAllText(Path.Combine(raw, "Service.log"), string.Concat(Enumerable.Range(0, 40).Select(i => $"{start.AddSeconds(i * 11):yyyy-MM-ddTHH:mm:ss.fff} {(i == 9 ? "ERROR" : "INFO")} svc request {1000 + i} handled\n")));
         // (An event log exported as CSV, as Windows writes it in Japanese: hours of one digit, the levels in Japanese.)
-        File.WriteAllText(Path.Combine(dir, "raw", "Application.csv"), "日時,レベル,ソース,イベントID,メッセージ\n2027/03/02 9:35:04,情報,Service Control Manager,7036,サービスは実行中の状態に入りました\n"
+        File.WriteAllText(Path.Combine(dir, "raw", "Application.csv"), "日時,レベル,ソース,イベントID,メッセージ\n2027/03/02 9:35:04,情報,Service Control Manager,7036,サービスはsessions中の状態に入りました\n"
             + "2027/03/02 10:23:45,エラー,Tcpip,4227,TCP/IP は、送信接続の試行に失敗しました\n2027/03/02 9:59:05,警告,Disk,51,ページング操作中にエラーが検出されました\n", new UTF8Encoding(true));
         var zip = Path.Combine(dir, "case-12345.zip");
         ZipFile.CreateFromDirectory(Path.Combine(dir, "raw"), zip);
@@ -60,8 +60,8 @@ public class SupportCaseTests
         Assert.DoesNotContain(Token, report);
         Assert.Contains("token= ‹secret›", report);
         Assert.Contains("TCP/IP は、送信接続の試行に失敗しました", report);
-        Assert.EndsWith("=> 1", wb.Query("count(全体 where 元 = \"application\" and 重さ = \"Error\")").Trim());
-        Assert.EndsWith("=> 1", wb.Query("count(全体 where 元 = \"application\" and 重さ = \"Warn\")").Trim());
+        Assert.EndsWith("=> 1", wb.Query("count(all where source = \"application\" and level = \"Error\")").Trim());
+        Assert.EndsWith("=> 1", wb.Query("count(all where source = \"application\" and level = \"Warn\")").Trim());
 
         // (A folder in the zip: a book of that folder, beside the zip.)
         var (inner, innerSaid) = Inspector.NewBook(Path.Combine(zip, "logs"), Path.Combine(dir, "logs.soro"));
@@ -126,9 +126,9 @@ public class SupportCaseTests
     [Fact]
     public void The_levels_of_an_event_log_in_Japanese_are_the_levels()
     {
-        var wb = new Workbook("table t\n  key k\n  col 元\n  col 重さ = level(元)\n  col 重い = 重さ >= \"Warn\"\n  - 1, 情報\n  - 2, 警告\n  - 3, エラー\n  - 4, 重大\n  - 5, 詳細\n  - 6, その他\n", TestDirs.New());
+        var wb = new Workbook("table t\n  key k\n  col 元\n  col level = level(元)\n  col 重い = level >= \"Warn\"\n  - 1, 情報\n  - 2, 警告\n  - 3, エラー\n  - 4, 重大\n  - 5, 詳細\n  - 6, その他\n", TestDirs.New());
         Assert.Equal("", Errors(wb));
-        Assert.Equal(["Info", "Warn", "Error", "Fatal", "Trace", "その他"], Enumerable.Range(0, 6).Select(r => Cell(wb, "t", r, "重さ")));
+        Assert.Equal(["Info", "Warn", "Error", "Fatal", "Trace", "その他"], Enumerable.Range(0, 6).Select(r => Cell(wb, "t", r, "level")));
         Assert.Equal(["false", "true", "true", "true", "false"], Enumerable.Range(0, 5).Select(r => Cell(wb, "t", r, "重い")));
     }
 

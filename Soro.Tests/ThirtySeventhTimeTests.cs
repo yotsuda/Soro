@@ -106,7 +106,7 @@ public class ThirtySeventhTimeTests
 
         // Days that begin no week are not run a week after another.
         var days = new Workbook(book.Replace("rows 週 every week", "rows 日 = timestamp.date every week"), Dir());
-        Assert.Contains(days.Diagnostics, d => d.Code == "SR241" && d.Message.Contains("`rows 週 = 時刻.week every week`"));
+        Assert.Contains(days.Diagnostics, d => d.Code == "SR241" && d.Message.Contains("`rows week = time.week every week`"));
     }
 
     [Fact]
@@ -177,10 +177,10 @@ public class ThirtySeventhTimeTests
             log.Append($">>>  [Install {i}]\n>>>  Section start 2026/11/17 02:29:{i:00}.140\n     dvs: done\n!    inf: Odd: {i}\n!!!  inf: Refused: no\n<<<  Section end 2026/11/17 02:30:{i:00}.140\n<<<  [Exit status: SUCCESS]\n\n");
         File.WriteAllText(Path.Combine(dir, "setupapi.dev.log"), log.ToString(), new UTF8Encoding(false));
         var said = Inspector.Describe(Path.Combine(dir, "setupapi.dev.log")).Replace("\r\n", "\n");
-        Assert.Contains("\n  level \"^!!!\" Error, \"^!\\s\" Warn   // 重さ", said);
+        Assert.Contains("\n  level \"^!!!\" Error, \"^!\\s\" Warn   // level", said);
         var wb = new Workbook("table s from setupapi.dev.log\n" + string.Join("\n", said.Split('\n').SkipWhile(l => !l.StartsWith("table <name>")).Skip(1).TakeWhile(l => l.StartsWith("  "))) + "\n", dir);
         NoErrors(wb);
-        Assert.Equal("Error", Column(wb, "s", "重さ")[0]);
+        Assert.Equal("Error", Column(wb, "s", "level")[0]);
 
         string two = @"C:\Windows\INFC:\Users\me\history.jsonl";
         Assert.Equal($@"No file at {two}. It names a drive twice: two paths written as one? Ask of each: C:\Windows\INF and C:\Users\me\history.jsonl", Inspector.Describe(two));

@@ -20,14 +20,14 @@ public class SeventyFifthTimeTests
 
     const string Book = """
         table ログ from "nvtopps.log"
-          format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
+          format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
 
-        pair 稼働 from ログ
-          start 開始 = 内容 starts "nvtopps initialize"
-          end 停止 = 内容 starts "nvtopps uninitialize"
+        pair active from ログ
+          start began = message starts "nvtopps initialize"
+          end 停止 = message starts "nvtopps uninitialize"
 
-        pivot 発信別 from ログ
-          rows 発信
+        pivot writer別 from ログ
+          rows writer
 
         """;
 
@@ -44,12 +44,12 @@ public class SeventyFifthTimeTests
     public void A_question_of_a_pair_reads_its_ends_by_their_names_and_lists_no_hidden_column()
     {
         var wb = new Workbook(Book, Dir());
-        Assert.StartsWith("稼働: 1 of 2 rows", wb.Query("稼働 where 停止 is empty"));
-        var unknown = Workbook.UnknownNames(Book, "稼働 where 終了 is empty");
+        Assert.StartsWith("active: 1 of 2 rows", wb.Query("active where 停止 is empty"));
+        var unknown = Workbook.UnknownNames(Book, "active where ended is empty");
         Assert.NotNull(unknown);
-        Assert.Contains("開始, 停止", unknown);
-        Assert.DoesNotContain("稼働_", unknown);
-        Assert.DoesNotContain("発信別_", unknown);
+        Assert.Contains("began, 停止", unknown);
+        Assert.DoesNotContain("active_", unknown);
+        Assert.DoesNotContain("writer別_", unknown);
     }
 
     // r74, r75: `about "…"` was told of a page, a tab, which was not meant.
@@ -66,20 +66,20 @@ public class SeventyFifthTimeTests
     public void One_for_each_is_no_count_typed_but_a_count_over_the_rows_of_a_pair_is_said_to_be_on_the_whole()
     {
         var wb = new Workbook(Book + """
-            page 所見
-              起動 1 回につき、{{ round(count(ログ where 内容 = "NvAPI_InitializeEx") / count(稼働)) }} 行。
+            page findings
+              起動 1 回につき、{{ round(count(ログ where message = "NvAPI_InitializeEx") / count(active)) }} 行。
               1 件ごとに見る。
 
             """, Dir());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR268");
         var whole = Assert.Single(wb.Diagnostics, d => d.Code == "SR292");
-        Assert.Contains("`col 件数 = count(ログ where 内容 = \"NvAPI_InitializeEx\" during this)` under 稼働", whole.Message);
-        Assert.Contains("only(稼働.件数)", whole.Message);
+        Assert.Contains("`col n = count(ログ where message = \"NvAPI_InitializeEx\" during this)` under active", whole.Message);
+        Assert.Contains("only(active.n)", whole.Message);
         // What it tells to write says how many each has: 2 and 1, not the same.
-        var each = new Workbook(Book.Replace("  end 停止 = 内容 starts \"nvtopps uninitialize\"\n", "  end 停止 = 内容 starts \"nvtopps uninitialize\"\n  col 件数 = count(ログ where 内容 = \"NvAPI_InitializeEx\" during this)\n") + "value 同じ = only(稼働.件数)\n", Dir());
+        var each = new Workbook(Book.Replace("  end 停止 = message starts \"nvtopps uninitialize\"\n", "  end 停止 = message starts \"nvtopps uninitialize\"\n  col n = count(ログ where message = \"NvAPI_InitializeEx\" during this)\n") + "value 同じ = only(active.n)\n", Dir());
         Assert.IsType<ErrorValue>(each.Values.First(v => v.Name == "同じ").Value);
         // A count of the table over the count of its own rows, or over a table of no time, is not said.
-        var not = new Workbook(Book + "page p\n  {{ count(ログ where 重さ = \"Error\") / count(ログ) }}\n", Dir());
+        var not = new Workbook(Book + "page p\n  {{ count(ログ where level = \"Error\") / count(ログ) }}\n", Dir());
         Assert.DoesNotContain(not.Diagnostics, d => d.Code == "SR292");
     }
 
@@ -102,7 +102,7 @@ public class SeventyFifthTimeTests
     [Fact]
     public void Writers_silent_alike_are_one_line_of_an_overview()
     {
-        var lines = new List<string> { "時刻,発信,内容" };
+        var lines = new List<string> { "time,writer,message" };
         var start = new DateTime(2026, 11, 1, 0, 0, 0);
         for (int day = 0; day < 25; day++)
         {
@@ -112,7 +112,7 @@ public class SeventyFifthTimeTests
         }
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "log.csv"), string.Join("\n", lines) + "\n");
-        var said = new Workbook("table ログ from log.csv\n  col 時刻 : datetime\n", dir).Query("ログ overview").Replace("\r\n", "\n");
+        var said = new Workbook("table ログ from log.csv\n  col time : datetime\n", dir).Query("ログ overview").Replace("\r\n", "\n");
         var rhythm = said[said.IndexOf("## How often each writes", StringComparison.Ordinal)..];
         rhythm = rhythm[..rhythm.IndexOf("\n\n", StringComparison.Ordinal)];
         Assert.Contains(" and 3 more ", rhythm);

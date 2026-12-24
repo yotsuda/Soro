@@ -92,7 +92,7 @@ public sealed partial class Workbook
             if (t.Find(name) is not { } column) return ("SR273", $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})");
             else if (column.Kind != ColumnKind.Data) return ("SR273", $"'{name}' is calculated: `exclude` leaves out cells of the file (a measurement as it was written). A calculated cell is made empty in its formula, if(CONDITION, empty, …)");
         // (Of its own row: what other rows come to, `長さ = max(長さ)`, would be read again for each part of the file.)
-        if (Aggregate(e.Condition.Root) != null) return ("SR273", $"the condition `{e.Condition.Text}` adds up rows: say the rows to leave out by what each holds (長さ = 70cm, 日付 = 2027-01-31)");
+        if (Aggregate(e.Condition.Root) != null) return ("SR273", $"the condition `{e.Condition.Text}` adds up rows: say the rows to leave out by what each holds (length = 70cm, day = 2027-01-31)");
         var targets = t.Decl.Excludes.SelectMany(x => x.Columns).ToHashSet();
         foreach (var name in Names(e.Condition.Root).Distinct())
             if (t.Find(name) is { } read && (read.Kind != ColumnKind.Data || targets.Contains(name)))

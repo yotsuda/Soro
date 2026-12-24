@@ -34,17 +34,17 @@ public class ThirtiethTimeTests
         // largest without its codes.)
         Assert.Contains("1 kind(s) a table reads", said.Split('\n')[0]);
         string book = said[(said.IndexOf("```soro\n", StringComparison.Ordinal) + 8)..said.LastIndexOf("```", StringComparison.Ordinal)];
-        Assert.Contains("  find \"<<<  [Exit status: {状態:word}({コード})?\"\n", book);
-        Assert.Contains("  col 元 = series()\n", book);
-        Assert.Contains("  col 目印行 = matchCount(内容, \"^!!!\")", book);
+        Assert.Contains("  find \"<<<  [Exit status: {state:word}({code})?\"\n", book);
+        Assert.Contains("  col series = series()\n", book);
+        Assert.Contains("  col marks = matchCount(message, \"^!!!\")", book);
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         var t = wb.Tables.First(x => x.Decl.Sections.Length > 0);
         Assert.Equal(15, t.RowCount);
         // A log written in turn is one writer; the code is read where a file writes it; the lines of a mark are counted.
-        Assert.Equal(["setupapi.app", "setupapi.dev"], Column(wb, t.Name, "元").Distinct().Order());
-        Assert.Equal("0x00000103", Assert.Single(Column(wb, t.Name, "コード"), c => c.Length > 0));
-        Assert.Equal(["4"], Column(wb, t.Name, "目印行").Where(n => n != "0"));
+        Assert.Equal(["setupapi.app", "setupapi.dev"], Column(wb, t.Name, "series").Distinct().Order());
+        Assert.Equal("0x00000103", Assert.Single(Column(wb, t.Name, "code"), c => c.Length > 0));
+        Assert.Equal(["4"], Column(wb, t.Name, "marks").Where(n => n != "0"));
     }
 
     [Fact]
@@ -55,13 +55,13 @@ public class ThirtiethTimeTests
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         // (Two sections name the device and the failure; in one of them, on lines of their own.)
-        Assert.Contains("=> 2", Asked(wb, book, "count(節 where 内容 has all (\"DEV_7D67\", \"CM_PROB_FAILED_START\"))"));
-        Assert.Contains("=> 1", Asked(wb, book, "count(節 where 内容 line has all (\"DEV_7D67\", \"CM_PROB_FAILED_START\"))"));
-        Assert.Contains("x3", Asked(wb, book, "first(節 where 内容 line has all (\"dev_7d67\", \"cm_prob_failed_start\")).題"));
-        Assert.Contains("=> 4", Asked(wb, book, "count(節 where 内容 not line has all (\"DEV_7D67\", \"CM_PROB_FAILED_START\"))"));
+        Assert.Contains("=> 2", Asked(wb, book, "count(節 where message has all (\"DEV_7D67\", \"CM_PROB_FAILED_START\"))"));
+        Assert.Contains("=> 1", Asked(wb, book, "count(節 where message line has all (\"DEV_7D67\", \"CM_PROB_FAILED_START\"))"));
+        Assert.Contains("x3", Asked(wb, book, "first(節 where message line has all (\"dev_7d67\", \"cm_prob_failed_start\")).題"));
+        Assert.Contains("=> 4", Asked(wb, book, "count(節 where message not line has all (\"DEV_7D67\", \"CM_PROB_FAILED_START\"))"));
         // With one text, or any of several: a line holds it, as the text does.
-        Assert.Contains("=> 2", Asked(wb, book, "count(節 where 内容 line has \"CM_PROB_FAILED_START\")"));
-        Assert.Contains("=> 2", Asked(wb, book, "count(節 where 内容 line has any (\"DEV_1111\", \"7D67: CM\"))"));
+        Assert.Contains("=> 2", Asked(wb, book, "count(節 where message line has \"CM_PROB_FAILED_START\")"));
+        Assert.Contains("=> 2", Asked(wb, book, "count(節 where message line has any (\"DEV_1111\", \"7D67: CM\"))"));
     }
 
     [Fact]
@@ -70,16 +70,16 @@ public class ThirtiethTimeTests
         var dir = Folder();
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-09-11 10:25:40 [INFO] started\n2026-09-11 10:25:42 [ERROR] failed\n");
         // (A table of them all needs no line to say which column is which.)
-        const string book = "table 節 from \"setupapi.app.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  end \"<<<  [Exit status\"\n"
-            + "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n"
-            + "table 全体 from 節, app\n  col 元 = source()\n  col 時刻\n  col 内容\n  sort 時刻\n";
+        const string book = "table 節 from \"setupapi.app.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  end \"<<<  [Exit status\"\n"
+            + "table app from app.log\n  format \"{time:datetime} [{level:level}] {message}\"\n"
+            + "table all from 節, app\n  col 元 = source()\n  col time\n  col message\n  sort time\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
-        Assert.Equal(7, wb.FindTable("全体")!.RowCount);
-        Assert.Contains("=> 3", Asked(wb, book, "count(全体 where 内容 has \"failed\")"));
+        Assert.Equal(7, wb.FindTable("all")!.RowCount);
+        Assert.Contains("=> 3", Asked(wb, book, "count(all where message has \"failed\")"));
         // Where the line a section begins with names a column so, its lines are in 本文.
-        var named = new Workbook("table 節 from \"setupapi.app.log\"\n  start \">>>  [{内容}]\"\n", dir);
-        Assert.NotNull(named.FindTable("節")!.Find("本文"));
+        var named = new Workbook("table 節 from \"setupapi.app.log\"\n  start \">>>  [{message}]\"\n", dir);
+        Assert.NotNull(named.FindTable("節")!.Find("body"));
     }
 
     [Fact]
@@ -102,11 +102,11 @@ public class ThirtiethTimeTests
     public void An_overview_of_tables_of_sections_put_together_is_of_sections()
     {
         var dir = Folder();
-        const string one = "  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"\n";
-        string book = "table a from \"setupapi.app.log\"\n" + one + "table d from \"setupapi.dev*.log\"\n" + one + "table 全体 from a, d\n  col 元 = source()\n  col 時刻\n  col 題\n  col 状態\n  col 内容\n  sort 時刻\n";
+        const string one = "  start \">>>  [{題}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({code})?\"\n  end \"<<<  [Exit status\"\n";
+        string book = "table a from \"setupapi.app.log\"\n" + one + "table d from \"setupapi.dev*.log\"\n" + one + "table all from a, d\n  col 元 = source()\n  col time\n  col 題\n  col 状態\n  col message\n  sort time\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
-        var said = Asked(wb, book, "全体 overview");
+        var said = Asked(wb, book, "all overview");
         Assert.Contains("## The commonest kinds of section (by 題, as far as its ` - `)", said);
         Assert.DoesNotContain("by 状態", said);
     }

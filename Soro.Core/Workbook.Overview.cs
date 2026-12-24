@@ -201,13 +201,13 @@ public sealed partial class Workbook
             && t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "path()") is { } ofFile
             && Regex.Matches(nameSays, @"\{\s*([^{}:]+?)\s*(?::[^{}]*)?\}").Select(m => t.Find(m.Groups[1].Value)).Where(c => c != null && values.ContainsKey(c)).Select(c => c!.Name).ToList() is { Count: > 0 } kinds)
         {
-            string graver = level != null && values[level].Any(v => v.Equals("Warn", StringComparison.OrdinalIgnoreCase)) ? $", Warn以上 = count(where {level.Name} >= \"Warn\")" : "";
+            string graver = level != null && values[level].Any(v => v.Equals("Warn", StringComparison.OrdinalIgnoreCase)) ? $", warnOrMore = count(where {level.Name} >= \"Warn\")" : "";
             string ofKinds = string.Join(", ", kinds);
             sb.AppendLine();
             sb.AppendLine($"## The files, each a run (by {ofKinds}, of their names)");
-            sb.AppendLine(Part($"{t.Name} show ファイル = countDistinct({ofFile.Name}), 最初 = min({time.Name}), 最後 = max({time.Name}), 件数 = count(){graver} by {ofKinds} sort 最初"));
-            sb.AppendLine($"Each file a row, kept in the book: `pivot 実行 from {t.Name}` with `rows {ofFile.Name}, {ofKinds}`, `col 最初 = min({time.Name})`, `col 件数 = count()`, a count of the rows of a subset, `col 失敗 = count(where 失敗)`; "
-                + $"then of every run of one kind, `check all(実行 where {kinds[0]} = \"…\", 失敗 > 0)`.");
+            sb.AppendLine(Part($"{t.Name} show files = countDistinct({ofFile.Name}), earliest = min({time.Name}), latest = max({time.Name}), n = count(){graver} by {ofKinds} sort earliest"));
+            sb.AppendLine($"Each file a row, kept in the book: `pivot sessions from {t.Name}` with `rows {ofFile.Name}, {ofKinds}`, `col earliest = min({time.Name})`, `col n = count()`, a count of the rows of a subset, `col failed = count(where failed)`; "
+                + $"then of every run of one kind, `check all(sessions where {kinds[0]} = \"…\", failed > 0)`.");
             if (OnlyTheLatest(t, rows, times, last - first, ofFile, [.. kinds.Select(k => t.Find(k)!)], columns) is { } kept) sb.AppendLine(kept);
         }
 
@@ -215,7 +215,7 @@ public sealed partial class Workbook
         {
             sb.AppendLine();
             sb.AppendLine($"## Who wrote, and when (by {by})");
-            sb.AppendLine(Part($"{t.Name} show 最初 = min({time.Name}), 最後 = max({time.Name}), 件数 = count() by {by} sort 最初 top {MostWriterRows}"));
+            sb.AppendLine(Part($"{t.Name} show earliest = min({time.Name}), latest = max({time.Name}), n = count() by {by} sort earliest top {MostWriterRows}"));
         }
 
         // How often each writes, and where it was silent for long against that. A silence: twenty times the usual
@@ -483,48 +483,48 @@ public sealed partial class Workbook
                         var (whoOf, whoWhere) = Is(claim.Who);
                         string kind = $"shape(firstLine({message.Name})) = {Soro.Syntax.Lexer.Literal(claim.Kind)}";
                         // (Its runs by `gap usual`: cut where it was silent as counted here, by the same measure.)
-                        string name = "稼働";
-                        for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "稼働" + n;
+                        string name = "active";
+                        for (int n = 2; FindTable(name) != null || Decl.Values.Any(v => v.Name == name); n++) name = "active" + n;
                         sb.AppendLine($"Kept in the book as a claim (the first of them; its `check` holds now, and says so when a later log has such a row while the other wrote):");
                         sb.AppendLine($"pivot {name} from {otherOf}");
                         if (otherWhere.Length > 0) sb.AppendLine($"  where {otherWhere}");
                         // (Of its rows: a pivot's `where` does not reach a window, which says its own. DESIGN.md §11.359.)
                         sb.AppendLine($"  rows runs({time.Name} gap usual{(otherWhere.Length > 0 ? $" where {otherWhere}" : "")})");
-                        sb.AppendLine($"  col 最初 = min({time.Name})");
-                        sb.AppendLine($"  col 最後 = max({time.Name})");
-                        sb.AppendLine($"  col その間 = count({whoOf} where {(whoWhere.Length > 0 ? whoWhere + " and " : "")}{kind} during this)");
-                        sb.AppendLine($"check sum({name}.その間) = 0");
+                        sb.AppendLine($"  col earliest = min({time.Name})");
+                        sb.AppendLine($"  col latest = max({time.Name})");
+                        sb.AppendLine($"  col meanwhile = count({whoOf} where {(whoWhere.Length > 0 ? whoWhere + " and " : "")}{kind} during this)");
+                        sb.AppendLine($"check sum({name}.meanwhile) = 0");
                     }
                     else sb.AppendLine($"Kept in the book as a claim: a pivot of when the other wrote (`where` its rows, `rows runs({time.Name} gap usual where …)` of the same rows), under it `col n = count({t.Name} where … during this)`, and `check sum(PIVOT.n) = 0`.");
                 }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
-                if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("沈黙") == null
-                    && new[] { "前", "後", "長さ" }.All(n => t.Find(n) == null))
+                if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("silences") == null
+                    && new[] { "since", "until", "length" }.All(n => t.Find(n) == null))
                 {
                     sb.AppendLine();
-                    sb.AppendLine("Kept in the book, these silences are rows (each from the last row before one, `前`, to the row after it, `後`: a column of either row after its name, `後.at`):");
-                    sb.AppendLine($"pair 沈黙 from {t.Name}");
+                    sb.AppendLine("Kept in the book, these silences are rows (each from the last row before one, `since`, to the row after it, `until`: a column of either row after its name, `until.at`):");
+                    sb.AppendLine($"pair silences from {t.Name}");
                     if (writing.Count > 0) sb.AppendLine($"  by {string.Join(", ", writing.Select(k => k.Name))}");
                     sb.AppendLine($"  time {time.Name}");
-                    sb.AppendLine("  gap 前 to 後 over usual");
-                    sb.AppendLine("  col 長さ = 後 - 前");
+                    sb.AppendLine("  gap since to until over usual");
+                    sb.AppendLine("  col length = until - since");
                     // (Of a writer in bursts every wait is a row, its rhythm among the stops: a session took the twelve
                     // hours before a failure, its usual wait, for a sleep. The median of its silences is what `bursts …
                     // apart` said above. Soro-Lab r102, DESIGN.md §11.394.)
-                    if (bursts.Count > 0) sb.AppendLine($"  col 普段 = median(長さ{(writing.Count > 0 ? $" same {string.Join(", ", writing.Select(k => k.Name))}" : "")})");
+                    if (bursts.Count > 0) sb.AppendLine($"  col typical = median(length{(writing.Count > 0 ? $" same {string.Join(", ", writing.Select(k => k.Name))}" : "")})");
                     // (Where the row that ended it is written: it was a mark of its own, `first(… after 途絶)`, then a
                     // column added under the pair, to have its place on a page. Soro-Lab r54, r57.)
                     bool placed = t.Find("at") == null;
-                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = largest(沈黙 where …, 長さ)`{(placed ? ", where that row is written `途絶.前.at`, and where it wrote again `途絶.後.at`" : "")}; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                    sb.AppendLine($"Then the row before a writer's longest silence is `mark outage = largest(silences where …, length)`{(placed ? ", where that row is written `outage.since.at`, and where it wrote again `outage.until.at`" : "")}; what was written meanwhile, `{t.Name} where … during outage`; as it came back, `{t.Name} around outage.until within 30s`.");
                     if (bursts.Count > 0)
-                        sb.AppendLine("`普段` is how long that writer is silent as a rule, `bursts … apart` above: a silence about as long is its rhythm, and those that are not, `沈黙 where 長さ > 普段 * 2`.");
+                        sb.AppendLine("`typical` is how long that writer is silent as a rule, `bursts … apart` above: a silence about as long is its rhythm, and those that are not, `silences where length > typical * 2`.");
                     // (Of the times nobody wrote: the same without `by`, which was found by trying. And of a log of a file a
                     // run, the times between files are rows of it too, unless `by` says the file. Soro-Lab r82.)
                     if (writing.Count > 0 && ofWriter.Count > 1)
                         sb.AppendLine("Without `by`, its rows are the times nobody wrote (twenty times the usual time between any two rows of the table, a minute at least).");
                     if (ofRuns > 0)
-                        sb.AppendLine("The time between files is a row of it too: to leave it out, a column of the file (`col 実行 = file()`) in its `by`.");
+                        sb.AppendLine("The time between files is a row of it too: to leave it out, a column of the file (`col sessions = file()`) in its `by`.");
                 }
             }
         }
@@ -578,12 +578,12 @@ public sealed partial class Workbook
             if (title != null)
             {
                 sb.AppendLine($"## The commonest kinds of section (by {title.Name}, as far as its ` - `)");
-                sb.AppendLine(Part($"{t.Name} show count() by 型 = shape(leftOf({title.Name}, \" - \")) top 15"));
+                sb.AppendLine(Part($"{t.Name} show count() by form = shape(leftOf({title.Name}, \" - \")) top 15"));
             }
             else
             {
             sb.AppendLine($"## The commonest kinds of row (by the shape of the first line of {message.Name})");
-            sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}型 = shape(firstLine({message.Name})) top 15"));
+            sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}form = shape(firstLine({message.Name})) top 15"));
             if (OfOneThing(t, rows, message, keys.Count > 0 ? keys[0] : null) is { } things) sb.AppendLine(things);
             // (Those at Warn and above apart, as of the events of Windows: the fifteen commonest were all what one writer
             // says at Info. Both, for a level is what the writer chose. Soro-Lab r103, DESIGN.md §11.395.)
@@ -591,13 +591,13 @@ public sealed partial class Workbook
             {
                 sb.AppendLine();
                 sb.AppendLine("## The commonest kinds of row at Warn and above");
-                sb.AppendLine(Part($"{t.Name} show count() where {level.Name} >= \"Warn\" by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}, 型 = shape(firstLine({message.Name})) top 15"));
+                sb.AppendLine(Part($"{t.Name} show count() where {level.Name} >= \"Warn\" by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}, form = shape(firstLine({message.Name})) top 15"));
                 if (WrittenTogether(t, rows, times, fileOf, message, level, keys.Count > 0 ? keys[0] : null, time) is { } together) sb.AppendLine(together);
             }
             }
         }
         sb.AppendLine();
-        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, {(eventId != null ? $"`{t.Name} where {provider!.Name} = \"…\" and {eventId.Name} = …`" : $"`{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`")}; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}runs({time.Name} gap usual)` (its runs, cut at such silences) with `col 最初 = min({time.Name})` and `col 最後 = max({time.Name})`.");
+        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, {(eventId != null ? $"`{t.Name} where {provider!.Name} = \"…\" and {eventId.Name} = …`" : $"`{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`")}; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}runs({time.Name} gap usual)` (its runs, cut at such silences) with `col earliest = min({time.Name})` and `col latest = max({time.Name})`.");
         return sb.ToString();
     }
 

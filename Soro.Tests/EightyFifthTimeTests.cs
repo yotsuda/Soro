@@ -30,8 +30,8 @@ public class EightyFifthTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
-        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(内容, \"ODSP_Sync_Client/([\\d.]+)\")\n  subset エラー where 重さ = \"Error\"\n";
+    const string Read = "table logs from \"*_*.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n"
+        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(message, \"ODSP_Sync_Client/([\\d.]+)\")\n  subset エラー where level = \"Error\"\n";
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
@@ -42,9 +42,9 @@ public class EightyFifthTimeTests
     {
         var wb = new Workbook(Read, Folder());
         static string Rows(string answer) => answer.Split("In the book")[0].Split('\n', 2)[1];
-        Assert.Equal(Rows(wb.Query("logs show n = count(), m = countDistinct(元) by 発信 sort n desc")),
-            Rows(wb.Query("logs show n = count(), m = countDistinct(元) by 発信 sort count() desc")));
-        Assert.DoesNotContain("cannot sort", wb.Query("logs show n = count() by 発信 sort max(時刻)"));
+        Assert.Equal(Rows(wb.Query("logs show n = count(), m = countDistinct(元) by writer sort n desc")),
+            Rows(wb.Query("logs show n = count(), m = countDistinct(元) by writer sort count() desc")));
+        Assert.DoesNotContain("cannot sort", wb.Query("logs show n = count() by writer sort max(time)"));
     }
 
     // r85: "each StandaloneUpdate run fails to copy" was claimed as two counts of files, which hold of as many files and
@@ -52,12 +52,12 @@ public class EightyFifthTimeTests
     [Fact]
     public void Two_counts_of_as_many_things_of_other_rows_are_said_to_be_no_claim_of_the_same_ones()
     {
-        string read = Read + "  col 種類 = leftOf(stem(), \"_\")\n";
+        string read = Read + "  col kind = leftOf(stem(), \"_\")\n";
         // Said as it is meant: of each row of the one, a row of the same file of the other (§11.347).
-        var wb = new Workbook(read + "check 毎回 \"each Update run has an error\" countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 種類 = \"Update\")\n", Folder());
+        var wb = new Workbook(read + "check 毎回 \"each Update run has an error\" countDistinct(logs.元 where エラー) = countDistinct(logs.元 where kind = \"Update\")\n", Folder());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR282").Message;
         Assert.Contains("not the same ones", said);
-        Assert.Contains("all(logs where 種類 = \"Update\", any(logs where エラー same 元))", said);
+        Assert.Contains("all(logs where kind = \"Update\", any(logs where エラー same 元))", said);
         Assert.Equal(Telling.Less, wb.Checks[0].Tells);
         // Of some rows of the file only (the line that says the version is not the error): the same, with no pivot.
         var rows = new Workbook(read + "check countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 版 is not empty)\n", Folder());
@@ -69,11 +69,11 @@ public class EightyFifthTimeTests
         Assert.Equal(pivoted.Checks[0].Failed > 0, written.Checks[0].Failed > 0);
         // A claim of a page, likewise.
         var page = new Workbook(read, Folder());
-        Assert.Contains("✓?", page.Embed("{{ check countDistinct(logs.元 where エラー) = countDistinct(logs.元 where 種類 = \"Update\") }}"));
+        Assert.Contains("✓?", page.Embed("{{ check countDistinct(logs.元 where エラー) = countDistinct(logs.元 where kind = \"Update\") }}"));
         // What it is meant to be, nothing said.
         foreach (var strong in new[]
         {
-            "check countDistinct(logs.元 where 種類 = \"Update\" and エラー) = countDistinct(logs.元 where 種類 = \"Update\")\n",
+            "check countDistinct(logs.元 where kind = \"Update\" and エラー) = countDistinct(logs.元 where kind = \"Update\")\n",
             "check countDistinct(logs.元 where エラー) = countDistinct(logs.元)\n",
             "check countDistinct(logs.元 where エラー) = 2\n",
         })
@@ -82,18 +82,18 @@ public class EightyFifthTimeTests
             Assert.DoesNotContain(held.Diagnostics, d => d.Code == "SR282" || d.Severity == Severity.Error);
         }
         // An `or` beside another condition keeps its brackets in what is said.
-        var or = new Workbook(read + "check countDistinct(logs.元 where エラー or 内容 has \"step 3\") = countDistinct(logs.元 where 種類 = \"Update\")\n", Folder());
-        Assert.Contains(or.Diagnostics, d => d.Code == "SR282" && d.Message.Contains("any(logs where (エラー or 内容 has \"step 3\") same 元)"));
+        var or = new Workbook(read + "check countDistinct(logs.元 where エラー or message has \"step 3\") = countDistinct(logs.元 where kind = \"Update\")\n", Folder());
+        Assert.Contains(or.Diagnostics, d => d.Code == "SR282" && d.Message.Contains("any(logs where (エラー or message has \"step 3\") same 元)"));
     }
 
     // r85: `col コード : hex = match(…)` was written for a code in hex, and was refused as no type with the types listed.
     [Fact]
     public void Hex_taken_for_a_type_says_how_a_code_in_hex_is_read()
     {
-        var wb = new Workbook(Read + "  col コード : hex = match(内容, \"\\((0x\\w+)\\)\")\n", Folder());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR218" && d.Message.Contains("hex(コード) is its number"));
-        var ok = new Workbook(Read + "  col コード = match(内容, \"\\((0x\\w+)\\)\")\n", Folder());
-        Assert.Equal("6", Answer(ok, "count(logs where hex(コード) = 0x80070005)"));
+        var wb = new Workbook(Read + "  col code : hex = match(message, \"\\((0x\\w+)\\)\")\n", Folder());
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR218" && d.Message.Contains("hex(code) is its number"));
+        var ok = new Workbook(Read + "  col code = match(message, \"\\((0x\\w+)\\)\")\n", Folder());
+        Assert.Equal("6", Answer(ok, "count(logs where hex(code) = 0x80070005)"));
     }
 
     // r85: whether `!=` takes an empty cell was not known, and `is not empty` was put before it to be sure. It does take
@@ -123,7 +123,7 @@ public class EightyFifthTimeTests
             for (int i = 0; i < 6; i++) sb.Append(FormattableString.Invariant($"{at.AddMilliseconds(i):MM/dd/yyyy HH:mm:ss.fff} {(i % 2 == 0 ? "Waker" : "Sender")}: step {burst * 6 + i} of the run at {at:HH:mm}\r\n"));
         }
         File.WriteAllText(Path.Combine(dir, "Update_1.log"), sb.ToString());
-        var wb = new Workbook("table logs from \"*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n", dir);
+        var wb = new Workbook("table logs from \"*.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n", dir);
         var said = wb.Query("logs overview");
         Assert.Contains("2ms, bursts 12h apart", said);
         Assert.Contains("bursts … apart:", said);

@@ -799,7 +799,7 @@ public sealed partial class Workbook
                     // each row (the preview's row number, a question's and a page's `show …, at`). Said so, and how to keep
                     // it as a column, in place of the columns alone. Soro-Lab r98, DESIGN.md §11.361.)
                     if (some.Count == 0 && name == "at" && !t.Decl.IsPivot)
-                        Error("SR205", $"'at' is not a column of '{t.Name}' to {what}: where each row is written goes with the row (the preview's row number; `{t.Name} show …, at` in a question, `{{{{ {t.Name} show …, at }}}}` in a page). As a column of the table: `col 場所 = at` under it, and `show …, 場所`", line, t.Name);
+                        Error("SR205", $"'at' is not a column of '{t.Name}' to {what}: where each row is written goes with the row (the preview's row number; `{t.Name} show …, at` in a question, `{{{{ {t.Name} show …, at }}}}` in a page). As a column of the table: `col place = at` under it, and `show …, place`", line, t.Name);
                     else if (some.Count == 0) Error("SR205", $"'{t.Name}' has no column '{name}' to {what} (columns: {ColumnNames(t)})", line, t.Name);
                 }
                 return some;
@@ -1961,7 +1961,7 @@ public sealed partial class Workbook
                 // (A name of what the pivot comes to: a `where` is of the rows before they are grouped. How to keep the groups by
                 // what they come to, said in full: DESIGN.md §11.107.)
                 string after = t.Decl.IsPivot && Names(where.Root).FirstOrDefault(n => source.Find(n) == null && t.Decl.Cols.Any(c => c.Name == n)) is { } made
-                    ? $". A pivot's `where` is of the rows of '{source.Name}' before they are grouped, and '{made}' is what a group comes to: to keep the groups by it, a table of the pivot, `table 残り from {t.Name}` with `where {where.Text}` under it"
+                    ? $". A pivot's `where` is of the rows of '{source.Name}' before they are grouped, and '{made}' is what a group comes to: to keep the groups by it, a table of the pivot, `table unsorted from {t.Name}` with `where {where.Text}` under it"
                     : "";
                 Error("SR233", failed.Error is { } e
                     ? $"`where {where.Text}` cannot be told for {which}: {e}{after}"
@@ -2481,7 +2481,7 @@ public sealed partial class Workbook
         }
         if (d.PivotCols != null && d.Cell == null)
         {
-            Error("SR225", "`across` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.At, t.Name);
+            Error("SR225", "`across` needs `cell`: what to calculate where a row and a column meet, like `cell sum(amount)`", d.At, t.Name);
             return;
         }
         if (d.PivotCols == null && d.Cell != null)
@@ -2544,7 +2544,7 @@ public sealed partial class Workbook
                     else if (values.FirstOrDefault(v => v is not NumberValue { Unit.IsNone: true } n || (n.N - from) % by1 != 0) is { } off)
                         Error("SR241", off is NumberValue { Unit.IsNone: true }
                             ? $"`every {number}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {number} after another from {Format(new NumberValue(from, Unit.None))}, but {Format(off)} is not on those steps: cut the numbers to them, `floor(x, {number}) every {number}`"
-                            : $"`every {number}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {number} after another, but it holds {Kind(off)}: of numbers without a unit (`時刻.hour every 1`, `floor(x, {number}) every {number}`); of times, a length after it, `every 5min`", d.At, t.Name);
+                            : $"`every {number}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {number} after another, but it holds {Kind(off)}: of numbers without a unit (`time.hour every 1`, `floor(x, {number}) every {number}`); of times, a length after it, `every 5min`", d.At, t.Name);
                 }
                 // (`every 5min`: of times cut to it, `rows 区間 = floor(時刻, 5min) every 5min`; or of lengths. Each on the
                 // steps from the first: a time between two of them would have no row to be counted in. §11.225.)
@@ -2557,18 +2557,18 @@ public sealed partial class Workbook
                         // (Days, weeks and months run by their word, as they are cut: `every day`, `every week`, `every
                         // month`. A length after `every` is of times within a day and of lengths. §11.322.)
                         Error("SR241", days && off is DateValue or MonthValue or DateTimeValue
-                            ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: days, weeks and months go by their word, `every day` (`{(k < keys.Length ? "rows" : "across")} 日 = 時刻.date every day`), `every week`, `every month`"
+                            ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: days, weeks and months go by their word, `every day` (`{(k < keys.Length ? "rows" : "across")} day = time.date every day`), `every week`, `every month`"
                             : off is DateTimeValue or SpanValue
-                            ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(時刻, {length}) every {length}`"
-                            : $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(時刻, {length}) every {length}`{(off is NumberValue ? $"; of numbers, a step without a unit, `every 1`" : "")}", d.At, t.Name);
+                            ? $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(time, {length}) every {length}`"
+                            : $"`every {length}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `{(k < keys.Length ? "rows" : "across")} {stepped[k]} = floor(time, {length}) every {length}`{(off is NumberValue ? $"; of numbers, a step without a unit, `every 1`" : "")}", d.At, t.Name);
                 }
                 else if (d.PivotEvery.GetValueOrDefault(stepped[k]) is { } step && (k < groups.Sets.Length ? groups.Sets[k] : groups.Across!.Value).Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue && !(v is TextValue { S: var s } && WeekdayRank(s) != null) : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
-                    Error("SR241", $"`every {step}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows 日 = 時刻.date every day`" : step == "week" ? "the Monday of a week, `rows 週 = 時刻.week every week`" : "a month, `rows 月 = 時刻.yearMonth every month`")}", d.At, t.Name);
+                    Error("SR241", $"`every {step}` runs the {(k < keys.Length ? "rows" : "columns")} of '{stepped[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows day = time.date every day`" : step == "week" ? "the Monday of a week, `rows week = time.week every week`" : "a month, `rows month = time.yearMonth every month`")}", d.At, t.Name);
             long count = 1;
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
             if (count > MaxPivotRows)
             {
-                Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", groups.Sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row. To list rows as they are, a table: `table 一覧 from {source.Name}` with `where …` under it", d.At, t.Name);
+                Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", groups.Sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row. To list rows as they are, a table: `table list from {source.Name}` with `where …` under it", d.At, t.Name);
                 return null;
             }
             groups.RowCount = (int)count;

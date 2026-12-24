@@ -163,8 +163,8 @@ public static partial class PivotEditor
         if (cols == null && !said && !own)
         {
             var taken = source.Columns.Select(c => c.Name).Concat(pivot.Decl.Cols.Select(c => c.Name)).ToHashSet();
-            var name = bookText.Any(ch => ch > 0x2FFF) ? "計" : "total";
-            for (int n = 2; taken.Contains(name); n++) name = (bookText.Any(ch => ch > 0x2FFF) ? "計" : "total") + n;
+            var name = "total";
+            for (int n = 2; taken.Contains(name); n++) name = "total" + n;
             block.Insert(Find("rows") + 1, $"{indent}col {name} = {now}");
         }
 

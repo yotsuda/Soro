@@ -9,7 +9,7 @@ public class SourcesTests
         Directory.CreateDirectory(Path.Combine(dir, "app"));
         File.WriteAllText(Path.Combine(dir, "app", "web.log"),
             "{\"timestamp\":\"2027-01-05 10:00:00\",\"level\":\"Info\",\"message\":\"started\"}\n{\"timestamp\":\"2027-01-05 10:00:07\",\"level\":\"Error\",\"message\":\"timeout\"}\n");
-        File.WriteAllText(Path.Combine(dir, "db.csv"), "日時,エラー内容,code\n2027-01-05 10:00:03,connection lost,57\n2027-01-05 10:00:09,retry ok,0\n");
+        File.WriteAllText(Path.Combine(dir, "db.csv"), "日時,エラーmessage,code\n2027-01-05 10:00:03,connection lost,57\n2027-01-05 10:00:09,retry ok,0\n");
         return dir;
     }
 
@@ -20,17 +20,17 @@ public class SourcesTests
     }
 
     const string Book = """
-        table 全体 from app/web.log as web, db.csv as db
-          col 時刻
+        table all from app/web.log as web, db.csv as db
+          col time
             of web = timestamp
             of db = 日時
           col 元 = source()
-          col 内容
+          col message
             of web = level + ": " + message
-            of db = エラー内容
+            of db = エラーmessage
           col ファイル = file()
           col 行 = line()
-          sort 時刻
+          sort time
 
         """;
 
@@ -39,14 +39,14 @@ public class SourcesTests
     {
         var wb = new Workbook(Book, Logs());
         Assert.Empty(wb.Diagnostics);
-        var t = wb.FindTable("全体")!;
+        var t = wb.FindTable("all")!;
         // The columns in the order the table says them; the rows of both, in the order of the time.
-        Assert.Equal(["時刻", "元", "内容", "ファイル", "行"], t.Columns.Select(c => c.Name));
+        Assert.Equal(["time", "元", "message", "ファイル", "行"], t.Columns.Select(c => c.Name));
         Assert.Equal([
             "2027-01-05 10:00:00|web|Info: started|web.log|1",
             "2027-01-05 10:00:03|db|connection lost|db.csv|2",
             "2027-01-05 10:00:07|web|Error: timeout|web.log|2",
-            "2027-01-05 10:00:09|db|retry ok|db.csv|3"], Rows(wb, "全体"));
+            "2027-01-05 10:00:09|db|retry ok|db.csv|3"], Rows(wb, "all"));
         Assert.Equal("app/web.log as web, db.csv as db", t.Origin);
         // Both files are files the book reads (they are watched, and opened with the book's data).
         Assert.Equal(["db.csv", "web.log"], wb.DataFiles.Select(Path.GetFileName).Order());
@@ -144,7 +144,7 @@ public class SourcesTests
         // A source added later needs no line; a line under it is for one that says it another way.
         Assert.Equal(["1|x|10", "3|y|20"], Of("  col 版?\n", "a.csv as a, c.csv as c"));
         Assert.Equal(["2|t", "1|x", "3|y"], Of("  col 版?\n    of b = 題\n"));
-        Assert.Equal(["2|", "1|x", "3|Y"], Of("  col 版?\n    note \"版の番号\"\n    of c = upper(版)\n"));
+        Assert.Equal(["2|", "1|x", "3|Y"], Of("  col 版?\n    note \"版のnum\"\n    of c = upper(版)\n"));
         // With a type, and with a formula of the column: of the sources that have it.
         Assert.Equal(["2|", "1|10円", "3|20円"], Of("  col 額? : 円\n").Select(r => r.Replace(" ", "")));
         Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版)\n"));
@@ -226,16 +226,16 @@ public class SourcesTests
     // ---- bookmarks ----
 
     const string Marked = """
-        table 全体 from app/web.log as web, db.csv as db
-          col 時刻
+        table all from app/web.log as web, db.csv as db
+          col time
             of web = timestamp
             of db = 日時
           col 元 = source()
-          col 内容
+          col message
             of web = level + ": " + message
-            of db = エラー内容
-          sort 時刻
-          mark where 内容 has "TIMEOUT"
+            of db = エラーmessage
+          sort time
+          mark where message has "TIMEOUT"
 
         mark at db.csv:2
 
@@ -246,7 +246,7 @@ public class SourcesTests
     {
         var wb = new Workbook(Marked, Logs());
         Assert.Empty(wb.Diagnostics);
-        var t = wb.FindTable("全体")!;
+        var t = wb.FindTable("all")!;
         // `has`: the text somewhere in the cell, large and small letters alike. `at`: the file and the line, whatever the order of the rows.
         Assert.Equal([1, 2], wb.MarkedRows(t));
         Assert.Equal([false, true, true, false], Enumerable.Range(0, 4).Select(r => wb.IsMarked(t, r)));
@@ -254,19 +254,19 @@ public class SourcesTests
         Assert.Equal(2, wb.Viewed(t, [], around: 0).RowCount);
         Assert.Equal(4, wb.Viewed(t, [], around: 1).RowCount);
         var back = wb.Viewed(t, [], 0, true, around: 0);                     // (by the time, the latest first)
-        Assert.Equal(["2027-01-05 10:00:07", "2027-01-05 10:00:03"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(back, r, back.Find("時刻")!))));
+        Assert.Equal(["2027-01-05 10:00:07", "2027-01-05 10:00:03"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(back, r, back.Find("time")!))));
         Assert.True(wb.IsMarked(back, 0));
         // Asked as a question: the marked rows, or with rows about them and a sign before the marked ones.
-        Assert.StartsWith("全体: 2 of 4 rows are marked", wb.Query("全体 marked"));
-        var about = wb.Query("全体 marked within 1 rows").Replace("\r\n", "\n").Split('\n');
+        Assert.StartsWith("all: 2 of 4 rows are marked", wb.Query("all marked"));
+        var about = wb.Query("all marked within 1 rows").Replace("\r\n", "\n").Split('\n');
         // (The row a `mark at` names has ★ before it, the one a condition marks *: DESIGN.md §11.71. Each list says so.)
         Assert.Equal(["★", "*"], about.Where(l => l.StartsWith('*') || l.StartsWith('★')).Select(l => l[..1]));
         Assert.Contains("1 of them named by `mark at` (★)", about[0]);
-        var alone = wb.Query("全体 marked").Replace("\r\n", "\n").Split('\n');
+        var alone = wb.Query("all marked").Replace("\r\n", "\n").Split('\n');
         Assert.Equal(["★", "*"], alone.Where(l => l.StartsWith('*') || l.StartsWith('★')).Select(l => l[..1]));
         Assert.Equal(6, about.Length);
         Assert.True(BookModel.Build(wb).Tables.Single().Marks);
-        Assert.Contains("marks no rows", new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"\n", "").Replace("mark at db.csv:2\n", ""), Logs()).Query("全体 marked"));
+        Assert.Contains("marks no rows", new Workbook(Marked.Replace("  mark where message has \"TIMEOUT\"\n", "").Replace("mark at db.csv:2\n", ""), Logs()).Query("all marked"));
     }
 
     [Fact]
@@ -274,21 +274,21 @@ public class SourcesTests
     {
         var dir = Logs();
         var wb = new Workbook(Marked, dir);
-        Assert.Equal([1, 2], wb.MarkedRows(wb.FindTable("全体")!));
+        Assert.Equal([1, 2], wb.MarkedRows(wb.FindTable("all")!));
         // The book made from the one before, as the editor makes it: the rows marked as written now, and nothing of the
         // book calculated again.
         Workbook Next(string text, params int[] marked)
         {
             var next = Equivalence.Next(wb, text);
             Assert.Empty(Equivalence.Remade(wb, next));
-            Assert.Equal(marked, next.MarkedRows(next.FindTable("全体")!));
+            Assert.Equal(marked, next.MarkedRows(next.FindTable("all")!));
             return wb = next;
         }
         // A name added to a `mark at` line, a line of it added at the end.
         Next(Marked.Replace("mark at db.csv:2", "mark at db.csv:2, web.log:1"), 0, 1, 2);
         Next(Marked + "\nmark at db.csv:3\n", 1, 2, 3);
         Assert.True(BookModel.Build(wb).Tables.Single().Marks);
-        Assert.Contains("3 of 4 rows are marked", wb.Query("全体 marked"));
+        Assert.Contains("3 of 4 rows are marked", wb.Query("all marked"));
         // Taken away: the rows a condition marks stay.
         string now = Marked.Replace("mark at db.csv:2\n", "");
         Next(now, 2);
@@ -315,38 +315,38 @@ public class SourcesTests
             return string.Join("\n", lines);
         }
         var wb = new Workbook(Marked, dir);
-        var t = wb.FindTable("全体")!;
+        var t = wb.FindTable("all")!;
         // A row no line names: `mark NAME = TABLE["FILE:LINE"]`, under the last mark at the margin. A text quotes it.
         string named = Applied(Marked, GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "始まり"));
-        Assert.Contains("\nmark at db.csv:2\nmark 始まり = 全体[\"web.log:1\"]\n", named);
+        Assert.Contains("\nmark at db.csv:2\nmark 始まり = all[\"web.log:1\"]\n", named);
         var nb = new Workbook(named, dir);
-        var nt = nb.FindTable("全体")!;
+        var nt = nb.FindTable("all")!;
         Assert.Empty(nb.Diagnostics);
         Assert.Equal([0, 1, 2], nb.MarkedRows(nt));
         Assert.Contains("web.log:1", nb.Embed("{{ 始まり.at }}"));
         // A row a `mark at` names: the name in its place (one mark, with its name).
         string renamed = Applied(Marked, GridEditor.MarkNamed(wb, path, Marked, t, t, 1, "切断"));
-        Assert.Contains("\nmark 切断 = 全体[\"db.csv:2\"]\n", renamed);
+        Assert.Contains("\nmark 切断 = all[\"db.csv:2\"]\n", renamed);
         Assert.DoesNotContain("mark at", renamed);
         var rb = new Workbook(renamed, dir);
         Assert.Empty(rb.Diagnostics);
-        Assert.Equal([1, 2], rb.MarkedRows(rb.FindTable("全体")!));
+        Assert.Equal([1, 2], rb.MarkedRows(rb.FindTable("all")!));
         // Not taken: what is no name, a name the book has, a row that has a name.
         Assert.Contains("cannot be the name", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "two words").Message);
-        Assert.Contains("has a '全体' already", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "全体").Message);
+        Assert.Contains("has a 'all' already", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "all").Message);
         // A row that has a name: renamed, and where the book says the name too (a formula, a text's `{{ }}`), not in a
         // comment nor in quotes (DESIGN.md §3.48). Its own name again: nothing.
         string quoting = named + "\nvalue 始時 = 始まり.at // 始まり: the first\nvalue 句 = \"始まり\"\n\nabout\n  始まり: {{ 始まり.at }}\n";
         var qb = new Workbook(quoting, dir);
         Assert.Empty(qb.Diagnostics.Where(d => d.Severity == Severity.Error));
-        var change = GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "開始");
-        Assert.Contains("Renamed '始まり' to '開始', and where the book says it (2)", change.Message);
+        var change = GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("all")!, qb.FindTable("all")!, 0, "began");
+        Assert.Contains("Renamed '始まり' to 'began', and where the book says it (2)", change.Message);
         string renamedAgain = Applied(quoting, change);
-        Assert.Contains("\nmark 開始 = 全体[\"web.log:1\"]\n", renamedAgain);
-        Assert.Contains("\nvalue 始時 = 開始.at // 始まり: the first\nvalue 句 = \"始まり\"\n", renamedAgain);
-        Assert.Contains("\n  始まり: {{ 開始.at }}\n", renamedAgain);
+        Assert.Contains("\nmark began = all[\"web.log:1\"]\n", renamedAgain);
+        Assert.Contains("\nvalue 始時 = began.at // 始まり: the first\nvalue 句 = \"始まり\"\n", renamedAgain);
+        Assert.Contains("\n  始まり: {{ began.at }}\n", renamedAgain);
         Assert.Empty(new Workbook(renamedAgain, dir).Diagnostics.Where(d => d.Severity == Severity.Error));
-        Assert.False(GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "始まり").Ok);
+        Assert.False(GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("all")!, qb.FindTable("all")!, 0, "始まり").Ok);
         // Its bookmark taken away: the line goes, and the name with it. (It was named again by a `mark at`, and stayed
         // marked; then the name stayed as a `value`, a row by a name written the other way.)
         var gone = GridEditor.Mark(nb, path, named, nt, nt, 0);
@@ -355,16 +355,16 @@ public class SourcesTests
         Assert.DoesNotContain("始まり", after);
         var ab = new Workbook(after, dir);
         Assert.Empty(ab.Diagnostics);
-        Assert.Equal([1, 2], ab.MarkedRows(ab.FindTable("全体")!));
+        Assert.Equal([1, 2], ab.MarkedRows(ab.FindTable("all")!));
         // Where the book reads the name, the star goes and the name stays: the line is a `value` (DESIGN.md §11.396).
-        var read = GridEditor.Mark(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0);
+        var read = GridEditor.Mark(qb, path, quoting, qb.FindTable("all")!, qb.FindTable("all")!, 0);
         Assert.True(read.Ok);
         Assert.Contains("taken away; '始まり', which the book reads, still names the row (`value`)", read.Message);
         string kept = Applied(quoting, read);
-        Assert.Contains("\nvalue 始まり = 全体[\"web.log:1\"]\n", kept);
+        Assert.Contains("\nvalue 始まり = all[\"web.log:1\"]\n", kept);
         var asValue = new Workbook(kept, dir);
         Assert.Empty(asValue.Diagnostics.Where(d => d.Severity == Severity.Error));
-        Assert.DoesNotContain(0, asValue.MarkedRows(asValue.FindTable("全体")!));
+        Assert.DoesNotContain(0, asValue.MarkedRows(asValue.FindTable("all")!));
         Assert.Equal(qb.Embed("{{ 始まり.at }}"), asValue.Embed("{{ 始まり.at }}"));
     }
 
@@ -379,7 +379,7 @@ public class SourcesTests
         var other = new Workbook(Marked.Replace("mark at db.csv:2", "mark db.csv:2"), dir);
         Assert.Contains(other.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("mark NAME = TABLE[\"FILE:LINE\"]"));
         // Under a table it is a condition of a column the table does not have: it is said a name is given at the margin.
-        var under = new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"", "  mark 失敗 = first(全体 where 内容 has \"TIMEOUT\")"), dir);
+        var under = new Workbook(Marked.Replace("  mark where message has \"TIMEOUT\"", "  mark 失敗 = first(all where message has \"TIMEOUT\")"), dir);
         Assert.Contains(under.Diagnostics, d => d.Message.Contains("a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book"));
     }
 
@@ -389,7 +389,7 @@ public class SourcesTests
         var dir = Logs();
         string path = Path.Combine(dir, "b.soro");
         var wb = new Workbook(Marked, dir);
-        var t = wb.FindTable("全体")!;
+        var t = wb.FindTable("all")!;
         string Applied(string text, GridChange change)
         {
             Assert.True(change.Ok, change.Message);
@@ -406,21 +406,21 @@ public class SourcesTests
         Assert.Contains("\nmark at db.csv:2, web.log:1\n", more);
         var again = new Workbook(more, dir);
         Assert.Empty(again.Diagnostics);
-        Assert.Equal([0, 1, 2], again.MarkedRows(again.FindTable("全体")!));
+        Assert.Equal([0, 1, 2], again.MarkedRows(again.FindTable("all")!));
         string none = Marked.Replace("mark at db.csv:2\n", "");
         var plain = new Workbook(none, dir);
-        string first = Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("全体")!, plain.FindTable("全体")!, 3));
-        Assert.EndsWith("  mark where 内容 has \"TIMEOUT\"\n\nmark at db.csv:3\n\n", first);
-        Assert.StartsWith("table 全体 from", first);
+        string first = Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("all")!, plain.FindTable("all")!, 3));
+        Assert.EndsWith("  mark where message has \"TIMEOUT\"\n\nmark at db.csv:3\n\n", first);
+        Assert.StartsWith("table all from", first);
         var firstBook = new Workbook(first, dir);
-        Assert.Equal([2, 3], firstBook.MarkedRows(firstBook.FindTable("全体")!));
+        Assert.Equal([2, 3], firstBook.MarkedRows(firstBook.FindTable("all")!));
 
         // Unmarked: its name taken out of that line; the line with it, when it was the only one.
-        string less = Applied(more, GridEditor.Mark(again, path, more, again.FindTable("全体")!, again.FindTable("全体")!, 1));
+        string less = Applied(more, GridEditor.Mark(again, path, more, again.FindTable("all")!, again.FindTable("all")!, 1));
         Assert.Contains("\nmark at web.log:1\n", less);
         var last = new Workbook(less, dir);
-        Assert.Equal([0, 2], last.MarkedRows(last.FindTable("全体")!));
-        Assert.DoesNotContain("mark at", Applied(less, GridEditor.Mark(last, path, less, last.FindTable("全体")!, last.FindTable("全体")!, 0)));
+        Assert.Equal([0, 2], last.MarkedRows(last.FindTable("all")!));
+        Assert.DoesNotContain("mark at", Applied(less, GridEditor.Mark(last, path, less, last.FindTable("all")!, last.FindTable("all")!, 0)));
         // A row a condition marks is named too, apart from it (DESIGN.md §11.71): named, it is both; the name taken away,
         // the condition still marks it.
         Assert.False(wb.IsNamed(t, 2));
@@ -428,7 +428,7 @@ public class SourcesTests
         string both = Applied(Marked, GridEditor.Mark(wb, path, Marked, t, t, 2));
         Assert.Contains("\nmark at db.csv:2, web.log:2\n", both);
         var bothBook = new Workbook(both, dir);
-        var bothTable = bothBook.FindTable("全体")!;
+        var bothTable = bothBook.FindTable("all")!;
         Assert.True(bothBook.IsNamed(bothTable, 2));
         Assert.Equal([1, 2], bothBook.NamedMarkedRows(bothTable));
         Assert.Equal([1, 2], bothBook.MarkedRows(bothTable));
@@ -436,8 +436,8 @@ public class SourcesTests
         string back = Applied(both, GridEditor.Mark(bothBook, path, both, bothTable, bothTable, 2));
         Assert.Equal(Marked.Replace("\r\n", "\n"), back);
         var backBook = new Workbook(back, dir);
-        Assert.False(backBook.IsNamed(backBook.FindTable("全体")!, 2));
-        Assert.True(backBook.IsMarked(backBook.FindTable("全体")!, 2));
+        Assert.False(backBook.IsNamed(backBook.FindTable("all")!, 2));
+        Assert.True(backBook.IsMarked(backBook.FindTable("all")!, 2));
 
         // From the grid of the file itself: the row by the file and the line there, at the margin of the book.
         string file = Path.Combine(dir, "db.csv");
@@ -459,12 +459,12 @@ public class SourcesTests
     public void A_mark_at_the_margin_marks_the_row_in_every_table_that_reads_the_file()
     {
         var dir = Logs();
-        string book = "mark at db.csv:3\n\ntable db from db.csv\n\ntable late from db\n  sort 日時 desc\n\ntable 全体 from app/web.log as web, db.csv as d\n  col 時刻\n    of web = timestamp\n    of d = 日時\n  sort 時刻\n\ntable rates\n  col a\n  - 1\n";
+        string book = "mark at db.csv:3\n\ntable db from db.csv\n\ntable late from db\n  sort 日時 desc\n\ntable all from app/web.log as web, db.csv as d\n  col time\n    of web = timestamp\n    of d = 日時\n  sort time\n\ntable rates\n  col a\n  - 1\n";
         var wb = new Workbook(book, dir);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal([1], wb.MarkedRows(wb.FindTable("db")!));
         Assert.Equal([0], wb.MarkedRows(wb.FindTable("late")!));
-        Assert.Equal([3], wb.MarkedRows(wb.FindTable("全体")!));
+        Assert.Equal([3], wb.MarkedRows(wb.FindTable("all")!));
         // A table that reads no file has nothing of it.
         Assert.False(wb.HasMarks(wb.FindTable("rates")!));
         // At the margin a mark names rows of files: a condition stands under its table.
@@ -472,13 +472,13 @@ public class SourcesTests
     }
 
     [Theory]
-    [InlineData("  mark where 内容\n", "a mark is a condition")]
+    [InlineData("  mark where message\n", "a mark is a condition")]
     [InlineData("  mark at 3\n", "'3' names no row")]
     [InlineData("  mark at db.csv:3\n", "is a row of a file: it is marked at the margin of the book")]
     [InlineData("  mark\n", "under a table: mark where CONDITION")]
-    [InlineData("  mark where 内容 has 3\n", "`has` looks for a text")]
+    [InlineData("  mark where message has 3\n", "`has` looks for a text")]
     public void A_mark_that_is_not_written_so_is_said(string line, string says) =>
-        Assert.Contains(new Workbook(Marked.Replace("  mark where 内容 has \"TIMEOUT\"\n", "  mark where 内容 has \"TIMEOUT\"\n" + line), Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
+        Assert.Contains(new Workbook(Marked.Replace("  mark where message has \"TIMEOUT\"\n", "  mark where message has \"TIMEOUT\"\n" + line), Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
 
     [Fact]
     public void A_row_of_a_table_with_a_key_and_no_file_is_marked_by_its_key()
@@ -499,23 +499,23 @@ public class SourcesTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), TextLog);
-        string book = "table app from app.log\n  pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n  col 行 = line()\n  mark where 重さ = \"ERROR\"\n";
+        string book = "table app from app.log\n  pattern \"^(?<time>\\S+ \\S+) \\[(?<level>\\w+)\\] (?<message>.*)$\"\n  col 行 = line()\n  mark where level = \"ERROR\"\n";
         var wb = new Workbook(book, dir);
         Assert.Empty(wb.Diagnostics);
         var t = wb.FindTable("app")!;
-        Assert.Equal(["時刻", "重さ", "内容", "行"], t.Columns.Select(c => c.Name));
+        Assert.Equal(["time", "level", "message", "行"], t.Columns.Select(c => c.Name));
         // The line before the first row is a row of its own; the lines of the stack trace go on their error; the empty
         // line between two rows is no row. Each row keeps the line it starts on, and the time is a time.
         Assert.Equal(["|||1", "2027-01-05 10:00:01|INFO|started|2", "2027-01-05 10:00:05|ERROR|connection lost\n  at Db.Open()\n  at App.Main()|3", "2027-01-05 10:00:09|WARN|retry|7"],
             Rows(wb, "app").Select(r => r.Replace("starting app", "")));
-        Assert.IsType<DateTimeValue>(wb.GetCell(t, 1, t.Find("時刻")!));
+        Assert.IsType<DateTimeValue>(wb.GetCell(t, 1, t.Find("time")!));
         Assert.Equal("app.log:3", wb.PlaceName(t, 2));
         Assert.Equal([2], wb.MarkedRows(t));
         // A row named at the margin is found by its line too.
-        Assert.Equal([3], new Workbook("mark at app.log:7\n\n" + book.Replace("  mark where 重さ = \"ERROR\"\n", ""), dir).MarkedRows(t: new Workbook("mark at app.log:7\n\n" + book.Replace("  mark where 重さ = \"ERROR\"\n", ""), dir).FindTable("app")!));
+        Assert.Equal([3], new Workbook("mark at app.log:7\n\n" + book.Replace("  mark where level = \"ERROR\"\n", ""), dir).MarkedRows(t: new Workbook("mark at app.log:7\n\n" + book.Replace("  mark where level = \"ERROR\"\n", ""), dir).FindTable("app")!));
         // Read, never written.
         Assert.False(BookModel.Build(wb).Tables.Single().Typed);
-        Assert.Contains("read from a text file", GridEditor.Set(wb, Path.Combine(dir, "b.soro"), book, t, 1, "重さ", "x").Message);
+        Assert.Contains("read from a text file", GridEditor.Set(wb, Path.Combine(dir, "b.soro"), book, t, 1, "level", "x").Message);
     }
 
     [Theory]
@@ -542,7 +542,7 @@ public class SourcesTests
         var wb = new Workbook($"table app from app.log\n  {pattern}\n", dir);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal(4, wb.FindTable("app")!.RowCount);
-        Assert.Equal(["時刻", "重さ", "内容"], wb.FindTable("app")!.Columns.Select(c => c.Name));
+        Assert.Equal(["time", "level", "message"], wb.FindTable("app")!.Columns.Select(c => c.Name));
         // A log of rows (a time column, rows of JSON) is given no key: its rows are events.
         File.WriteAllText(Path.Combine(dir, "e.csv"), "at,what\n2027-01-05 10:00:00,a\n2027-01-05 10:00:01,b\n");
         Assert.DoesNotContain("\n  key ", Inspector.Describe(Path.Combine(dir, "e.csv")));
@@ -570,12 +570,12 @@ public class SourcesTests
     public void A_time_is_written_in_a_formula_with_a_blank_as_a_log_writes_it_and_rows_are_listed_with_where_they_are()
     {
         var wb = new Workbook(Marked, Logs());
-        Assert.Contains("2 of 4 rows", wb.Query("全体 where 時刻 >= 2027-01-05 10:00:05"));
-        Assert.Contains("2 of 4 rows", wb.Query("全体 where 時刻 >= 2027-01-05T10:00:05"));
-        var listed = wb.Query("全体 show 時刻 where 時刻 >= 2027-01-05 10:00:05", places: true).Replace("\r\n", "\n");
-        Assert.Contains("  時刻                 at\n  2027-01-05 10:00:07  web.log:2\n  2027-01-05 10:00:09  db.csv:3", listed);
+        Assert.Contains("2 of 4 rows", wb.Query("all where time >= 2027-01-05 10:00:05"));
+        Assert.Contains("2 of 4 rows", wb.Query("all where time >= 2027-01-05T10:00:05"));
+        var listed = wb.Query("all show time where time >= 2027-01-05 10:00:05", places: true).Replace("\r\n", "\n");
+        Assert.Contains("  time                 at\n  2027-01-05 10:00:07  web.log:2\n  2027-01-05 10:00:09  db.csv:3", listed);
         // A list of the marked rows has it without being asked.
-        Assert.Contains("db.csv:2", wb.Query("全体 marked"));
+        Assert.Contains("db.csv:2", wb.Query("all marked"));
     }
 
     // ---- lines that took long ----
@@ -586,19 +586,19 @@ public class SourcesTests
 
     const string SlowBook = """
         table app from app.log
-          pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] \[(?<スレッド>\w+)\] (?<内容>.*)$"
-          col 要求 = match(内容, "req=(\w+)")
-          col 所要 = timespan(match(内容, "(\d+ms)$"))
-          col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻
-          mark where 所要 >= 1s
+          pattern "^(?<time>\S+ \S+) \[(?<level>\w+)\] \[(?<thread>\w+)\] (?<message>.*)$"
+          col 要求 = match(message, "req=(\w+)")
+          col took = timespan(match(message, "(\d+ms)$"))
+          col 次まで = (next(time by thread) ?? time) - time
+          mark where took >= 1s
 
         table 遅い from app
-          where 所要 >= 1000ms
-          sort 所要 desc
+          where took >= 1000ms
+          sort took desc
 
-        value p95 = percentile(app.所要 where 所要 >= 0s, 95%)
-        value p50 = percentile(app.所要 where 所要 >= 0s, 50%)
-        value 最長の沈黙 = max(app.次まで)
+        value p95 = percentile(app.took where took >= 0s, 95%)
+        value p50 = percentile(app.took where took >= 0s, 50%)
+        value 最長のsilences = max(app.次まで)
 
         """;
 
@@ -625,7 +625,7 @@ public class SourcesTests
         Assert.Equal("4,100", trace.Query("number(match(\"req=c end 4100ms\r\n   at Pay.Run()\", \"(\\d+)ms$\"))").Split("=> ")[^1].Trim());
         Assert.Equal("\"at Pay.Run()\"", trace.Query("match(\"req=c end 4100ms\n   at Pay.Run()\", \"^\\s+(.*)$\")").Split("=> ")[^1].Trim());
         // The time until the next line of the same thread: the line before the longest silence.
-        Assert.Equal("0:00:04.100", wb.Format(wb.Values.Single(v => v.Name == "最長の沈黙").Value));
+        Assert.Equal("0:00:04.100", wb.Format(wb.Values.Single(v => v.Name == "最長のsilences").Value));
         Assert.Equal(["0:00:00.330", "0:00:03.750", "0:00:02.900", "0:00:04.100", "0:00:00", "0:00:00.050", "0:00:00"], Rows(wb, "app").Select(r => r.Split('|')[6]));
     }
 
@@ -633,7 +633,7 @@ public class SourcesTests
     public void A_check_stays_strict_with_an_empty_cell_and_lengths_of_time_are_written_in_milliseconds()
     {
         // A check says what must hold of every row: an empty cell there is said, as it was.
-        var strict = SlowLog(SlowBook.Replace("  mark where 所要 >= 1s\n", "  mark where 所要 >= 1s\n  check 所要 >= 0s\n"));
+        var strict = SlowLog(SlowBook.Replace("  mark where took >= 1s\n", "  mark where took >= 1s\n  check took >= 0s\n"));
         Assert.Contains(strict.Diagnostics, d => d.Code == "SR301" && d.Message.Contains("check"));
         var wb = SlowLog();
         Assert.Contains("=> 0:00:01.500", wb.Query("1500ms"));
@@ -798,7 +798,7 @@ public class SourcesTests
         Directory.CreateDirectory(Path.Combine(dir, "Logs", "x", "2026-05-02"));
         File.WriteAllText(Path.Combine(dir, "Logs", "2026-05-01", "a.log"), "10:00:01.100 GET /a\n<html>body</html>\n10:00:01.300 RES 200\n");
         File.WriteAllText(Path.Combine(dir, "Logs", "x", "2026-05-02", "b.log"), "11:00:00.000 GET /b\n{\"big\":1}\n  at Trace()\n11:00:02.500 RES 401\n");
-        var wb = new Workbook("table raw from Logs/**/*.log\n  lines \"^\\d{2}:\\d{2}:\\d{2}\"\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col day = folder()\n  col line = line()\n  col 日時 = datetime(day + \" \" + 時刻, \"yyyy-MM-dd HH:mm:ss.fff\")\n", dir);
+        var wb = new Workbook("table raw from Logs/**/*.log\n  lines \"^\\d{2}:\\d{2}:\\d{2}\"\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n  col day = folder()\n  col line = line()\n  col 日時 = datetime(day + \" \" + time, \"yyyy-MM-dd HH:mm:ss.fff\")\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["10:00:01.100|GET /a|2026-05-01|1", "10:00:01.300|RES 200|2026-05-01|3", "11:00:00.000|GET /b|2026-05-02|1", "11:00:02.500|RES 401|2026-05-02|4"],
             Rows(wb, "raw").Select(r => string.Join("|", r.Split('|').Take(4))));
@@ -826,14 +826,14 @@ public class SourcesTests
         Assert.Contains("cols.txt: 2 rows, 3 columns (a text of columns at fixed places", cut);
         Assert.Contains("  widths 8, 12, 3", cut);
 
-        var wb = new Workbook("table raw from 2026-05-01.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+)\\s+(?<内容>.*)$\"\n  mask secrets\n\ntable posts from raw\n  where 内容 has \"POST\"\n  mask 時刻\n", dir);
+        var wb = new Workbook("table raw from 2026-05-01.log\n  pattern \"^(?<time>\\d{2}:\\d{2}:\\d{2}\\.\\d+)\\s+(?<message>.*)$\"\n  mask secrets\n\ntable posts from raw\n  where message has \"POST\"\n  mask time\n", dir);
         var report = TextReport.Render(wb, 10);
         Assert.DoesNotContain("hunter2secret", report);
         Assert.DoesNotContain("eyJzdWIi", report);
         Assert.Contains("password= ‹secret›", report);
         Assert.Contains("‹masked›", wb.Query("posts"));
         // What is calculated reads the data as it is.
-        Assert.Contains("=> 1", wb.Query("count(raw.内容 where 内容 has \"hunter2\")"));
+        Assert.Contains("=> 1", wb.Query("count(raw.message where message has \"hunter2\")"));
     }
 
     [Fact]
@@ -841,7 +841,7 @@ public class SourcesTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "p.csv"), "t,thread,kind,path\n2027-01-01 10:00:00,t1,REQ,/a\n2027-01-01 10:00:00.5,t2,REQ,/b\n2027-01-01 10:00:01,t1,RES,\n2027-01-01 10:00:03,t2,RES,\n2027-01-01 10:00:04,t1,REQ,/c\n");
-        var wb = new Workbook("table r from p.csv\n  col 応答 = next(t where kind = \"RES\" by thread)\n  col 所要 = if(kind = \"REQ\", (next(t where kind = \"RES\" by thread) ?? t) - t, empty)\n  col 前の要求 = prev(path where kind = \"REQ\")\n  col 要求数 = cumsum(1 where kind = \"REQ\")\n", dir);
+        var wb = new Workbook("table r from p.csv\n  col 応答 = next(t where kind = \"RES\" by thread)\n  col took = if(kind = \"REQ\", (next(t where kind = \"RES\" by thread) ?? t) - t, empty)\n  col 前の要求 = prev(path where kind = \"REQ\")\n  col 要求数 = cumsum(1 where kind = \"REQ\")\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // A request, and the first answer after it on its thread: the row asking need not be one `where` keeps.
         Assert.Equal(["0:00:01", "0:00:02.500", "", "", "0:00:00"], Rows(wb, "r").Select(r => r.Split('|')[5]));
@@ -877,7 +877,7 @@ public class SourcesTests
         Assert.True(said.Length < 6000);
         // A book elsewhere reads it by a path in quotes; the day is the file's.
         var books = TestDirs.New();
-        var wb = new Workbook($"table log from \"{dir.Replace('\\', '/')}/Logs/**/*.log\"\n  pattern \"^(?<時刻>\\d{{2}}:\\d{{2}}:\\d{{2}}\\.\\d+) (?<内容>.*)$\"\n  col 日時 = datetime(fileDate(), 時刻)\n  col 種別 = if(内容 has \"RES\", \"RES\", \"REQ\")\n  col 行 = line()\n", books);
+        var wb = new Workbook($"table log from \"{dir.Replace('\\', '/')}/Logs/**/*.log\"\n  pattern \"^(?<time>\\d{{2}}:\\d{{2}}:\\d{{2}}\\.\\d+) (?<message>.*)$\"\n  col 日時 = datetime(fileDate(), time)\n  col 種別 = if(message has \"RES\", \"RES\", \"REQ\")\n  col 行 = line()\n", books);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("2025-11-30 08:00:01.100", wb.Format(wb.GetCell(wb.FindTable("log")!, 0, wb.FindTable("log")!.Find("日時")!)));
         Assert.Equal(["1", "3", "5"], Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(wb.FindTable("log")!, r, wb.FindTable("log")!.Find("行")!))));
@@ -885,7 +885,7 @@ public class SourcesTests
         var wrong = wb.Query("log show count() where 種別 <> \"RES\" by 種別");
         Assert.StartsWith("cannot group so", wrong);
         Assert.Contains("write `!=`", wrong);
-        Assert.Contains("log show count() where 内容 has \"400\" by 種別 — 1 groups", wb.Query("log show count() where 内容 has \"400\" by 種別"));
+        Assert.Contains("log show count() where message has \"400\" by 種別 — 1 groups", wb.Query("log show count() where message has \"400\" by 種別"));
     }
 
     [Fact]
@@ -896,7 +896,7 @@ public class SourcesTests
         var path = Path.Combine(dir, "all.soro");
         var told = new List<string>();
         // (Files of a few bytes are read whole all the same: these are checked on part only as larger ones would be.)
-        var (whole, saidWhole) = BookWriter.Propose(Path.Combine(dir, "whole.soro"), "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n", null, 3);
+        var (whole, saidWhole) = BookWriter.Propose(Path.Combine(dir, "whole.soro"), "table log from *.log\n  pattern \"^(?<time>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<message>.*)$\"\n", null, 3);
         Assert.True(whole);
         Assert.DoesNotContain("Checked on part", saidWhole);
         Assert.Contains("table log: 320 rows", saidWhole);
@@ -904,7 +904,7 @@ public class SourcesTests
         Workbook.SampleAbove.Value = 0;
         try
         {
-            var (ok, said) = BookWriter.Propose(path, "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n", null, 3);
+            var (ok, said) = BookWriter.Propose(path, "table log from *.log\n  pattern \"^(?<time>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<message>.*)$\"\n", null, 3);
             Assert.True(ok);
             Assert.Contains($"Checked on part of the files, and written: log: {BookWriter.TrialFiles} of 8 files", said);
             Assert.True(File.Exists(path));
@@ -916,8 +916,8 @@ public class SourcesTests
         // What goes on a row from the lines under it is cut, and said; the rows after keep their lines.
         var body = string.Join("\n", Enumerable.Range(0, 400).Select(i => $"  \"line{i}\": \"body text body text body text\","));
         File.WriteAllText(Path.Combine(dir, "long.txt"), $"10:00:00.000 RES Status: 200 OK\n{body}\n10:00:01.000 RES Status: 401\n");
-        var cut = new Workbook("table t from long.txt\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col 行 = line()\n", dir);
-        var first = cut.Format(cut.GetCell(cut.FindTable("t")!, 0, cut.FindTable("t")!.Find("内容")!));
+        var cut = new Workbook("table t from long.txt\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n  col 行 = line()\n", dir);
+        var first = cut.Format(cut.GetCell(cut.FindTable("t")!, 0, cut.FindTable("t")!.Find("message")!));
         // (The lines left out still count, as empty ones: the rows after keep their lines.)
         Assert.True(first.Replace("\n", "").Length < PatternRows.MostCarried + 200);
         Assert.Contains("more lines left out", first);
@@ -931,7 +931,7 @@ public class SourcesTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "2025-11-30_T1.log"), RequestLog(30));
-        string book = "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n  mask secrets\n  col 日時 = datetime(fileDate(), 時刻)\n  col 種別 = if(内容 has \"RES\", \"RES\", \"REQ\")\n";
+        string book = "table log from *.log\n  pattern \"^(?<time>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<message>.*)$\"\n  mask secrets\n  col 日時 = datetime(fileDate(), time)\n  col 種別 = if(message has \"RES\", \"RES\", \"REQ\")\n";
         var wb = new Workbook(book, dir);
         var answer = wb.Query("log show n = count() by 日 = 日時.date, 種別 top 1");
         Assert.Contains("log show n = count() by 日 = 日時.date, 種別 top 1 — 2 groups, the 1 with the largest n", answer);
@@ -941,7 +941,7 @@ public class SourcesTests
         Assert.Contains("write `!=`", Workbook.Unreadable("log show count() where 種別 <> \"RES\" by 種別"));
         Assert.Null(Workbook.Unreadable("log show count() where 種別 != \"RES\" by 日 = 日時.date"));
         Assert.Contains("'log' has no column '接続'", Workbook.UnknownNames(book, "log by 接続"));
-        Assert.Null(Workbook.UnknownNames(book, "log show max(日時) where 種別 = \"REQ\" by 時刻"));
+        Assert.Null(Workbook.UnknownNames(book, "log show max(日時) where 種別 = \"REQ\" by time"));
         // A table with `mask secrets` says how many of its rows hold one; its files are said by their pattern.
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Message.StartsWith("30 rows of 'log' in 1 files seem to hold a secret"));
         Assert.Contains("table log: 60 rows from *.log (1 files)", TextReport.Render(wb, 1));
@@ -957,7 +957,7 @@ public class SourcesTests
             for (int f = 1; f <= files; f++) File.WriteAllText(Path.Combine(dir, folder, $"2025-11-{f:00}.log"), RequestLog(requests * f));
         }
         Workbook.SampleAbove.Value = 0;
-        var (ok, said) = BookWriter.Propose(Path.Combine(dir, "all.soro"), "table log from **/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col f = folder()\n", null, 0);
+        var (ok, said) = BookWriter.Propose(Path.Combine(dir, "all.soro"), "table log from **/*.log\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n  col f = folder()\n", null, 0);
         Workbook.SampleAbove.Value = null;
         Assert.True(ok);
         Assert.Contains($"log: {BookWriter.TrialFiles} of 10 files", said);
@@ -974,7 +974,7 @@ public class SourcesTests
         Directory.CreateDirectory(Path.Combine(dir, "Logs"));
         File.WriteAllText(Path.Combine(dir, "Logs", "a.log"), RequestLog(5));
         var path = Path.Combine(dir, "logs.soro");
-        File.WriteAllText(path, "table log from Logs/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n");
+        File.WriteAllText(path, "table log from Logs/*.log\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n");
         var (first, since) = BookCache.Get(path);
         Assert.Null(since);
         var (again, kept) = BookCache.Get(path);
@@ -1003,7 +1003,7 @@ public class SourcesTests
         var dir = TestDirs.New();
         Directory.CreateDirectory(Path.Combine(dir, "Logs"));
         File.WriteAllText(Path.Combine(dir, "Logs", "a.log"), RequestLog(5));
-        const string text = "table log from Logs/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\ntable more from More/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n";
+        const string text = "table log from Logs/*.log\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\ntable more from More/*.log\n  pattern \"^(?<time>\\S+) (?<message>.*)$\"\n";
         var first = new Workbook(text, dir);
         // (A page of the book written again: its tables taken as they were, with what they read.)
         var next = new Workbook(text + "page p\n  x\n", dir, first.Sources, previous: first);

@@ -12,8 +12,8 @@ public class FloorTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "log.csv"),
-            "時刻,重さ,所要\n2026-12-01 10:01:30,Error,120ms\n2026-12-01 10:04:59,Info,340ms\n2026-12-01 10:05:00,Error,90ms\n2026-12-01 10:21:10,Error,1200ms\n2026-12-02 00:00:01,Info,10ms\n");
-        return new Workbook("table log from log.csv\n  col 時刻 : datetime\n  col 所要 : timespan\n" + book, dir);
+            "time,level,took\n2026-12-01 10:01:30,Error,120ms\n2026-12-01 10:04:59,Info,340ms\n2026-12-01 10:05:00,Error,90ms\n2026-12-01 10:21:10,Error,1200ms\n2026-12-02 00:00:01,Info,10ms\n");
+        return new Workbook("table log from log.csv\n  col time : datetime\n  col took : timespan\n" + book, dir);
     }
 
     static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => d.ToString())));
@@ -47,13 +47,13 @@ public class FloorTests
         Assert.Equal("=> 2d 00:00:00", Asked(wb, "floor(2d + 5h, 1d)"));
 
         // `every 1d` of days: said with the word, as `.date` cuts them.
-        var dates = Log("pivot 日別 from log\n  rows 日 = 時刻.date every 1d\n  col 件数 = count()\n");
+        var dates = Log("pivot 日別 from log\n  rows 日 = time.date every 1d\n  col n = count()\n");
         var said = dates.Diagnostics.Single(d => d.Code == "SR241").Message;
         Assert.Contains("every day", said);
         Assert.DoesNotContain("floor", said);
         // Of times, a step of a day or longer is no step: the same word.
-        Assert.Contains("every day", Log("pivot 日別 from log\n  rows 日 = 時刻 every 1d\n  col 件数 = count()\n").Diagnostics.Single(d => d.Code == "SR241").Message);
-        NoErrors(Log("pivot 日別 from log\n  rows 日 = 時刻.date every day\n  col 件数 = count()\n"));
+        Assert.Contains("every day", Log("pivot 日別 from log\n  rows 日 = time every 1d\n  col n = count()\n").Diagnostics.Single(d => d.Code == "SR241").Message);
+        NoErrors(Log("pivot 日別 from log\n  rows 日 = time.date every day\n  col n = count()\n"));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class FloorTests
     {
         var wb = Log("table m\n  key k\n  col 長さ : cm\n  - a, 37\n");
         NoErrors(wb);
-        Assert.Equal("=> 0:00:01", Asked(wb, "floor(max(log.所要), 500ms)"));
+        Assert.Equal("=> 0:00:01", Asked(wb, "floor(max(log.took), 500ms)"));
         Assert.Equal("=> 0.2", Asked(wb, "floor(0.3, 0.1) - 0.1"));
         Assert.Equal("=> -3", Asked(wb, "floor(-2.5)"));
         Assert.Equal("=> 30 cm", Asked(wb, "floor(m[\"a\"].長さ, 10cm)"));
@@ -73,20 +73,20 @@ public class FloorTests
     [Fact]
     public void A_pivot_runs_its_rows_by_slots_of_a_length_a_slot_with_no_row_a_row_of_0()
     {
-        var wb = Log("pivot 五分 from log\n  rows 区間 = floor(時刻, 5min) every 5min\n  col 件数 = count()\n  col 誤り = count(where 重さ = \"Error\")\n");
+        var wb = Log("pivot 五分 from log\n  rows stretch = floor(time, 5min) every 5min\n  col n = count()\n  col 誤り = count(where level = \"Error\")\n");
         NoErrors(wb);
         var p = wb.FindTable("五分")!;
-        var slots = Enumerable.Range(0, p.RowCount).Select(r => wb.Shown(p, r, p.Find("区間")!)).ToList();
+        var slots = Enumerable.Range(0, p.RowCount).Select(r => wb.Shown(p, r, p.Find("stretch")!)).ToList();
         // From 10:00 on the first day to midnight past it: every slot, 10:10 and 10:15 with nothing in them too.
         Assert.Equal("2026-12-01 10:00:00", slots[0]);
         Assert.Equal("2026-12-01 10:10:00", slots[2]);
         Assert.Equal("2026-12-02 00:00:00", slots[^1]);
         Assert.Equal(1 + (24 * 60 - 10 * 60) / 5, slots.Count);
-        var counts = Enumerable.Range(0, 5).Select(r => wb.Shown(p, r, p.Find("件数")!)).ToList();
+        var counts = Enumerable.Range(0, 5).Select(r => wb.Shown(p, r, p.Find("n")!)).ToList();
         Assert.Equal(["2", "1", "0", "0", "1"], counts);
         Assert.Equal("1", wb.Shown(p, 1, p.Find("誤り")!));
         // A question groups by it as well: the slots that have rows.
-        var asked = wb.Query("log show count() by 区間 = floor(時刻, 5min) sort 区間");
+        var asked = wb.Query("log show count() by stretch = floor(time, 5min) sort stretch");
         Assert.Contains("2026-12-01 10:05:00", asked);
         Assert.DoesNotContain("2026-12-01 10:10:00", asked);
     }
@@ -94,22 +94,22 @@ public class FloorTests
     [Fact]
     public void Lengths_run_by_their_step_too()
     {
-        var wb = Log("pivot 分布 from log\n  rows 幅 = floor(所要, 100ms) every 100ms\n  col 件数 = count()\n");
+        var wb = Log("pivot 分布 from log\n  rows 幅 = floor(took, 100ms) every 100ms\n  col n = count()\n");
         NoErrors(wb);
         var p = wb.FindTable("分布")!;
         Assert.Equal(13, p.RowCount); // 0ms to 1200ms, by 100ms
-        Assert.Equal("1", wb.Shown(p, 3, p.Find("件数")!)); // 300ms: 340ms
-        Assert.Equal("0", wb.Shown(p, 5, p.Find("件数")!));
+        Assert.Equal("1", wb.Shown(p, 3, p.Find("n")!)); // 300ms: 340ms
+        Assert.Equal("0", wb.Shown(p, 5, p.Find("n")!));
     }
 
     [Fact]
     public void Times_not_cut_to_the_step_are_said_with_how_to_cut_them()
     {
-        var wb = Log("pivot 五分 from log\n  rows 区間 = 時刻 every 5min\n  col 件数 = count()\n");
+        var wb = Log("pivot 五分 from log\n  rows stretch = time every 5min\n  col n = count()\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR241");
-        Assert.Contains("rows 区間 = floor(時刻, 5min) every 5min", said.Message);
-        var days = Log("pivot 日 from log\n  rows 区間 = 時刻.date every 5min\n  col 件数 = count()\n");
-        Assert.Contains("floor(時刻, 5min)", Assert.Single(days.Diagnostics, d => d.Code == "SR241").Message);
+        Assert.Contains("rows stretch = floor(time, 5min) every 5min", said.Message);
+        var days = Log("pivot 日 from log\n  rows stretch = time.date every 5min\n  col n = count()\n");
+        Assert.Contains("floor(time, 5min)", Assert.Single(days.Diagnostics, d => d.Code == "SR241").Message);
     }
 
     // `ceil` up to a step, `round` to the nearest of a step (a step of a unit or a length; a plain number is the digits,

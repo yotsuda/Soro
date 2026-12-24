@@ -331,7 +331,7 @@ public static partial class BookWriter
                 {
                     if (old.Length > 0) return (null, $"Nothing was written. Edit {i + 1}: give `block` or `old`, not both.");
                     if (BlockAt(before, block.Trim()) is not { } span)
-                        return (null, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page 所見` or `table タイムアウト`; a section of a page, `page 所見 ## 2.`, by the start of its heading), or more than one does: write as much of its first line as tells it.");
+                        return (null, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page findings` or `table timeouts`; a section of a page, `page findings ## 2.`, by the start of its heading), or more than one does: write as much of its first line as tells it.");
                     if (block.Contains(" #", StringComparison.Ordinal)) replacement = SetIn(replacement, before, span.At);
                     places.Add((span.At, span.Length, replacement.Length == 0 || replacement.EndsWith('\n') ? replacement : replacement + "\n", i));
                     continue;

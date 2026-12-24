@@ -64,7 +64,7 @@ public sealed partial class Workbook
             $"  {g.Rows:#,0} rows of {g.Kinds.Count} kinds, {g.Times:#,0} times: {string.Join("; ", g.Kinds.Take(3).Select(k => $"{Short(k)} ({rowsOf[k]:#,0})"))}{(g.Kinds.Count > 3 ? $"; and {g.Kinds.Count - 3} more" : "")}");
         string file1 = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "path()")?.Name is { } own ? $" same {own}" : "";
         return "Written together, one thing each time it happens (rows of one file no more than 10 ms from the next):\n" + string.Join("\n", said) + "\n"
-            + $"Count the times, not the rows: a `subset` of them, `pair 回 from SUBSET` with `run 開始 to 終了 gap 10ms` under it, and `count(回)`. "
+            + $"Count the times, not the rows: a `subset` of them, `pair episodes from SUBSET` with `run began to ended gap 10ms` under it, and `count(episodes)`. "
             + $"The subset by what the rows say, not by their writer alone, which takes whatever else it writes at that level: the one that names the thing (`{message.Name} has \"…\"`), and those about it, `any(THAT around this within 10ms{file1})`.";
     }
 

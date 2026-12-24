@@ -39,18 +39,18 @@ public class SeventyThirdTimeTests
     {
         var wb = new Workbook("""
             table ログ from nvtopps.log
-              format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
+              format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
 
             """, Dir());
         Assert.Equal("", Errors(wb));
         Assert.Equal(5, wb.FindTable("ログ")!.RowCount);
-        Assert.Equal(["Info", "Info", "Error", "Warn", "Info"], Column(wb, "ログ", "重さ"));
-        Assert.Equal("jpac::JpacCore::checkSbiosDbdc", Column(wb, "ログ", "発信")[2]);
-        Assert.Equal("NvAPI_InitializeEx", Column(wb, "ログ", "内容")[2]);
+        Assert.Equal(["Info", "Info", "Error", "Warn", "Info"], Column(wb, "ログ", "level"));
+        Assert.Equal("jpac::JpacCore::checkSbiosDbdc", Column(wb, "ログ", "writer")[2]);
+        Assert.Equal("NvAPI_InitializeEx", Column(wb, "ログ", "message")[2]);
         // A format that writes the colon itself says it: the lines with `!` are no rows of it.
         var colon = new Workbook("""
             table ログ from nvtopps.log
-              format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level}: [{発信}]: {内容}"
+              format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level}: [{writer}]: {message}"
 
             """, Dir());
         Assert.Equal(3, colon.FindTable("ログ")!.RowCount);
@@ -61,10 +61,10 @@ public class SeventyThirdTimeTests
     {
         var dir = Dir();
         var said = Inspector.Describe(Path.Combine(dir, "nvtopps.log"));
-        Assert.Contains("format \"[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}\"", said);
+        Assert.Contains("format \"[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}\"", said);
         Assert.DoesNotContain("fileDate()", said);
         // The folder's book has the table too.
-        Assert.Contains("format \"[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]", Inspector.Describe(dir));
+        Assert.Contains("format \"[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]", Inspector.Describe(dir));
     }
 
     [Fact]
@@ -72,11 +72,11 @@ public class SeventyThirdTimeTests
     {
         var wb = new Workbook("""
             table ログ from nvtopps.log
-              format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
-              col 試行 = int(match(内容, "attempts: (\d+)"))
+              format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
+              col attempts = int(match(message, "attempts: (\d+)"))
 
             value 半 = int("3.5")
-            value 和 = sum(ログ.試行 where 試行 is not empty)
+            value 和 = sum(ログ.attempts where attempts is not empty)
 
             """, Dir());
         Assert.Equal("6", wb.Format(wb.Values.First(v => v.Name == "和").Value));
@@ -88,20 +88,20 @@ public class SeventyThirdTimeTests
     {
         var wb = new Workbook("""
             table ログ from nvtopps.log
-              format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
-              subset 失敗 where 重さ = "Error"
+              format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
+              subset 失敗 where level = "Error"
 
             table 起動 from ログ
-              where 内容 starts "NvapiAdapter initialized"
-              col 試行 = int(match(内容, "attempts: (\d+)"))
-              subset 再試行 where 試行 > 1
+              where message starts "NvapiAdapter initialized"
+              col attempts = int(match(message, "attempts: (\d+)"))
+              subset 再attempts where attempts > 1
 
             """, Dir());
         Assert.Equal("", Errors(wb));
         var shown = wb.FindTable("起動")!.Shown.Select(c => c.Name).ToList();
         Assert.DoesNotContain("失敗", shown);
-        Assert.DoesNotContain("再試行", shown);
-        Assert.Contains("試行", shown);
+        Assert.DoesNotContain("再attempts", shown);
+        Assert.Contains("attempts", shown);
     }
 
     [Fact]
@@ -144,12 +144,12 @@ public class SeventyThirdTimeTests
     {
         var wb = new Workbook("""
             table ログ from nvtopps.log
-              format "[{時刻:datetime HH:mm:ss.fff yyyy/MM/dd}]{重さ:level} [{発信}]: {内容}"
+              format "[{time:datetime HH:mm:ss.fff yyyy/MM/dd}]{level:level} [{writer}]: {message}"
 
-            page 所見
+            page findings
               Error は 5 か所で出た。
 
             """, Dir());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR268" && d.Message.Contains("`5`") && d.Message.Contains("value 境"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR268" && d.Message.Contains("`5`") && d.Message.Contains("value limit"));
     }
 }

@@ -197,7 +197,7 @@ public class HundredTwelfthTimeTests
         var wb = new Workbook(book.Replace("folder \"C:/…/Logs\"\n", ""), dir);
         Assert.Empty(wb.Diagnostics.Select(d => d.Code + " " + d.Message));
         var said = TextReport.Render(wb);
-        Assert.Contains("3 行、2 回の出来事", said);
+        Assert.Contains("3 rows in 2 episodes", said);
         Assert.Contains("3 of 3 hold", said);
     }
 }

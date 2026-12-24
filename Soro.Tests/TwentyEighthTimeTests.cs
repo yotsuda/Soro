@@ -21,9 +21,9 @@ public class TwentyEighthTimeTests
     const string Head = "[Device Install Log]\n     OS Version = 10.0.26300\n\n[BeginLog]\n\n[Boot Session: 2026/09/11 10:13:26.500]\n\n";
 
     const string Book =
-        "table 節 from \"*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
-        + "  find \"<<<  [Exit status: {状態:word}\"\n  find \"<<<  [Exit status: {_}({終了コード})\"\n  end \"<<<  [Exit status\"\n"
-        + "  col 元 = stem()\n  col 種類 = leftOf(題, \" - \")\n  col 対象 = rightOf(題, \" - \")\n  col 誤り数 = matchCount(内容, \"^!!!\")\n  col 誤り = matchAll(内容, \"^!!!\\s+\\w+:\\s+(.*)$\")\n  col 長さ = len(内容)\n";
+        "table 節 from \"*.log\"\n  start \">>>  [{題}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {ended:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
+        + "  find \"<<<  [Exit status: {状態:word}\"\n  find \"<<<  [Exit status: {_}({endedcode})\"\n  end \"<<<  [Exit status\"\n"
+        + "  col 元 = stem()\n  col kind = leftOf(題, \" - \")\n  col 対象 = rightOf(題, \" - \")\n  col 誤り数 = matchCount(message, \"^!!!\")\n  col 誤り = matchAll(message, \"^!!!\\s+\\w+:\\s+(.*)$\")\n  col 長さ = len(message)\n";
 
     [Fact]
     public void A_row_of_a_file_in_Shift_JIS_is_read_whole_and_one_of_UTF16_is_said()
@@ -66,16 +66,16 @@ public class TwentyEighthTimeTests
         // The lines before the first section are no rows; a section is a row, its columns found in its lines.
         Assert.Equal(2, wb.FindTable("節")!.RowCount);
         Assert.Equal(["Device Install (DiInstallDriver) - C:\\x\\npu.inf", "Uninstall Driver Updates"], Column(wb, "節", "題"));
-        Assert.Equal(["2026-09-11 10:25:40.800", "2026-09-11 10:25:40.800"], Column(wb, "節", "時刻"));
-        Assert.Equal(["2026-09-11 10:25:41.826", "2026-09-11 10:25:41.826"], Column(wb, "節", "終了"));
+        Assert.Equal(["2026-09-11 10:25:40.800", "2026-09-11 10:25:40.800"], Column(wb, "節", "time"));
+        Assert.Equal(["2026-09-11 10:25:41.826", "2026-09-11 10:25:41.826"], Column(wb, "節", "ended"));
         Assert.Equal(["FAILURE", "SUCCESS"], Column(wb, "節", "状態"));
-        Assert.Equal(["0x00000103", ""], Column(wb, "節", "終了コード"));
-        Assert.Equal(["Device Install (DiInstallDriver)", "Uninstall Driver Updates"], Column(wb, "節", "種類"));
+        Assert.Equal(["0x00000103", ""], Column(wb, "節", "endedcode"));
+        Assert.Equal(["Device Install (DiInstallDriver)", "Uninstall Driver Updates"], Column(wb, "節", "kind"));
         Assert.Equal(["C:\\x\\npu.inf", ""], Column(wb, "節", "対象"));
         Assert.Equal(["2", "2"], Column(wb, "節", "誤り数"));
         Assert.Equal("一つ目の誤り\n二つ目の誤り", wb.Format(wb.GetCell(wb.FindTable("節")!, 0, wb.FindTable("節")!.Find("誤り")!)));
         // What follows the line a section ends with is of no section: not in what is kept, nor in the row read whole.
-        Assert.Contains("=> 0", Asked(wb, Book, "count(節 where 内容 has \"Boot Session\")"));
+        Assert.Contains("=> 0", Asked(wb, Book, "count(節 where message has \"Boot Session\")"));
         // Where a row is written, in a condition as it is shown.
         Assert.Matches(@"FAILURE\s+setupapi\.dev\.log:8$", Asked(wb, Book, "節 show 状態, at where at = \"setupapi.dev.log:8\""));
         // What looks at the file says it so, and a folder of such files is a book.
@@ -83,7 +83,7 @@ public class TwentyEighthTimeTests
         File.WriteAllText(Path.Combine(more, "setupapi.dev.log"), Head + string.Concat(Enumerable.Range(0, 5).Select(i => Section($"Install - {i}", i == 2 ? "FAILURE(0x00000005)" : "SUCCESS", 3))), new UTF8Encoding(false));
         var told = Inspector.Describe(Path.Combine(more, "setupapi.dev.log")).Replace("\r\n", "\n");
         Assert.Contains("is a text written in sections", told);
-        Assert.Contains("  start \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"", told);
+        Assert.Contains("  start \">>>  [{title}]\"\n  find \">>>  Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {ended:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {state:word}({code})?\"\n  end \"<<<  [Exit status\"", told);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class TwentyEighthTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), string.Concat(Enumerable.Range(10, 20).Select(i => $"2026-12-13 10:00:{i} [INFO] code={i} done\n")));
         File.WriteAllText(Path.Combine(dir, "b.log"), string.Concat(Enumerable.Range(10, 20).Select(i => $"2026-12-13 11:00:{i} [INFO] kode:{i} done\n")));
-        var wb = new Workbook("table t from \"*.log\"\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n  col code = match(内容, \"code=(\\d+)\")\n  col 長さ = len(内容)\n", dir);
+        var wb = new Workbook("table t from \"*.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n  col code = match(message, \"code=(\\d+)\")\n  col 長さ = len(message)\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR266");
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("'code' is empty on every row of b.log (20 rows), and filled on 20 of the 20 rows of the other files of 't'", said.Message);

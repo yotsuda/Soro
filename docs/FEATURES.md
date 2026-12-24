@@ -71,35 +71,35 @@ A book sits beside CSV files. The CSV files stay plain data that any tool reads;
 what the data means and what must hold.
 
 ```
-book "保守見積"
-  note "2027 年度の保守契約"
+book "Maintenance estimate"
+  note "Maintenance contract, fiscal 2027"
 
-value 税率 = 10%
-value 予算 = 450万円
+value taxRate = 10%
+value budget = 450万円
 
-table 単価表
-  key 役割
-  col 単価 : 円/人日
-  - 設計, 80000
-  - 実装, 70000
-  - 試験, 60000
+table rates
+  key role
+  col price : 円/人日
+  - design, 80000
+  - build, 70000
+  - testing, 60000
 
-table 明細 from items.csv
-  key 品目
-  col 役割 : 単価表
-  col 工数 : 人日
-  col 特価 : 円/人日
-  col 単価 = 特価 ?? 役割.単価
-  col 金額 = 工数 * 単価
-  total 工数, 金額
+table items from items.csv
+  key item
+  col role : rates
+  col effort : 人日
+  col specialPrice : 円/人日
+  col price = specialPrice ?? role.price
+  col amount = effort * price
+  total effort, amount
 
-pivot 役割別 from 明細
-  rows 役割
-  col 金額 = sum(金額)
-  col 割合 = 金額 / sum(明細.金額) : %
+pivot byRole from items
+  rows role
+  col amount = sum(amount)
+  col share = amount / sum(items.amount) : %
 
-check 明細["設計"].金額 = 96万円
-check sum(明細.金額) * (1 + 税率) <= 予算
+check items["design"].amount = 96万円
+check sum(items.amount) * (1 + taxRate) <= budget
 ```
 
 - Formulas are written with the names of columns, not with cell addresses, and once for the
@@ -110,15 +110,15 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   and a time (`datetime`: `2027-01-31 10:24:19`, read as logs write it, `2027-01-31T10:24:19.09+09:00`) has those
   and `.date`, `.hour`, `.minute`, `.second`. A column of numbers counted from 1970 (Unix time) is read as the times
   it is, `col timestamp : datetime unixms`, by the clock of the book's `zone`. A column of a file whose times are
-  written another way says how after its type, as a log's `format` does: `col 日時 : datetime "M/d/yyyy h:mm:ss tt"`
-  (`12/17/2026 9:05:00 AM`), `col 日 : date "dd.MM.yyyy"`; looking at the file (`soro inspect`) writes the line.
+  written another way says how after its type, as a log's `format` does: `col moment : datetime "M/d/yyyy h:mm:ss tt"`
+  (`12/17/2026 9:05:00 AM`), `col day : date "dd.MM.yyyy"`; looking at the file (`soro inspect`) writes the line.
 - **What lies between two days or two times is a length of time** (`timespan`): `ended - started` is `1:30:00`. It is
   written `90min`, `1.5h`, `3d`, `45s` in a formula, compared (`took > 10min`), added to a day or a time
   (`received + 3d`), added up and averaged, and its number is `.seconds`, `.minutes`, `.hours` or `.days`.
-- **A formula of a row asks of other rows, and says which row a name is of**: in `count(実行 where timeStamp <
-  this.開始)` and `sum(金額 where 月 <= this.月)` (a running total), a name alone is a column of the rows gone over,
+- **A formula of a row asks of other rows, and says which row a name is of**: in `count(sessions where timeStamp <
+  this.began)` and `sum(amount where month <= this.month)` (a running total), a name alone is a column of the rows gone over,
   and `this` is the row the formula stands on, wherever between the brackets it is written: in the time too
-  (`after this.開始 within 2min`), and the row itself (`count(log where … during this)`). A name those rows do not have
+  (`after this.began within 2min`), and the row itself (`count(log where … during this)`). A name those rows do not have
   is refused, not read of the other row.
 - **Soro does not guess.** An empty cell is not zero; a lookup that finds nothing is an error,
   with the row; a name means one thing. A check that fails shows both sides and every value in it.
@@ -142,30 +142,30 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   that reads it, with its preview. With none, it makes one, with one pivot chosen from what the
   file's columns hold (a column of few names down, the months of a date across, the amounts
   summed): a start to change, not a file to write from nothing.
-- **`show 日付, 金*, *`** under a table says which of its columns are shown, and in what order
-  (`*` stands for any letters), and **`hide 原価, *コード`** which of the file's are not; a column the book
-  makes is not shown written **`hidden col 所要 = 終了 - 開始`**, on its own line;
+- **`show day, am*, *`** under a table says which of its columns are shown, and in what order
+  (`*` stands for any letters), and **`hide cost, *Code`** which of the file's are not; a column the book
+  makes is not shown written **`hidden col took = ended - began`**, on its own line;
   the others are still there to calculate with (and are hidden columns in the Excel workbook). A table
   made of that table's rows shows the same, unless it says a `show` or a `hide` of its own.
-- **`subset 失敗 where 状態 = "FAILURE"`** under a table names the rows a condition keeps: `where 失敗`
-  of a row, `count(失敗)`, `first(失敗).時刻` and `{{ 失敗 }}` of the rows, in a pivot `count(where 失敗)`.
-  Written once, it is not shown, has no tab of its own and stars none (`marked subset 失敗 where …` stars them). A subset further in is of the rows of the one above it, and `others NAME` is what those beside it leave.
+- **`subset failed where state = "FAILURE"`** under a table names the rows a condition keeps: `where failed`
+  of a row, `count(failed)`, `first(failed).time` and `{{ failed }}` of the rows, in a pivot `count(where failed)`.
+  Written once, it is not shown, has no tab of its own and stars none (`marked subset failed where …` stars them). A subset further in is of the rows of the one above it, and `others NAME` is what those beside it leave.
 - **`where`** and **`sort`** under a table made from another, or under one that reads a file, take some of its rows, in an order
-  (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`), by the source's columns or by
+  (`table thisYear from sales` / `where day.year = 2027` / `sort amount desc`), by the source's columns or by
   those the table itself calculates for each row; a cell typed in such a
   table still goes to its row of the file.
 - **`join`** under a table made from another puts each of its rows beside the rows of a third that
-  go with it, as SQL does (`table 注文明細 from 注文` / `join 顧客 on 顧客ID` /
-  `join 商品 on 商品コード = コード`; `left join` and `full join` keep the rows that have none).
+  go with it, as SQL does (`table orderLines from orders` / `join customers on customerId` /
+  `join products on productCode = code`; `left join` and `full join` keep the rows that have none).
   The joined columns are columns of the table like any other, read in a formula by their name or
-  as `商品.単価`; a cell typed in it goes to the file of the table it came from.
+  as `products.price`; a cell typed in it goes to the file of the table it came from.
 - **`compare`** holds two tables that should agree against each other, row by row (invoices and
-  payments, the ledger and the bank, two exports of one list): `compare 照合 from 請求 with 入金 on
-  請求番号` puts each row of the first beside the one row of the other that holds the same in the
+  payments, the ledger and the bank, two exports of one list): `compare reconciled from invoices with payments on
+  invoiceNo` puts each row of the first beside the one row of the other that holds the same in the
   `on` columns (rows that hold the same are paired one with one, in their order), and the rows of
-  either that have none, alone. Its column `state` says `same`, `differs`, `only in 請求` or `only in
-  入金`, and `differs` in which columns; every column the two have by one name is held against the
-  other's (`except 備考` leaves one out; `same 金額 = 入金額 within 1円` names two of different names,
+  either that have none, alone. Its column `state` says `same`, `differs`, `only in invoices` or `only in
+  payments`, and `differs` in which columns; every column the two have by one name is held against the
+  other's (`except remarks` leaves one out; `same amount = paid within 1円` names two of different names,
   and how far apart they may be). It is a check of the book that every row agrees, which says how
   many are of each kind. What one row is less the other is empty where there is one row.
 - **The data of a book is typed in its preview**: a cell of a table's data is opened by a letter, F2
@@ -184,7 +184,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   renamed (in the first line of its file, and wherever the book names it: under its table and what
   is made from it, and after a dot behind their names), given a type (its `col` line is written), or
   hidden (a `hide` line); on rows, they are deleted (their lines taken out of the file, or of the
-  book). A new column takes its type with its name: `単価 : 円`. A column is also moved one place
+  book). A new column takes its type with its name: `price : 円`. A column is also moved one place
   to the left or the right (the table's `show` line says the order; the file stays as it was), a
   hidden one is shown again (the menu names each), and a column is deleted: out of every line of its
   file, with its `col` line, unless the book still uses it (the lines are said).
@@ -210,12 +210,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   is not. The preview shows how each solve stands, with a button that solves it.
 - **Sources of different shapes in one table**: `table all from web.log as web, db.csv as db` puts the
   rows of several files (or tables) one under another, though their columns differ: `col time`, and under it
-  `of web = timestamp` and `of db = 日時`, says what a column is in each. With `sort time`, the logs of several
+  `of web = timestamp` and `of db = moment`, says what a column is in each. With `sort time`, the logs of several
   applications are read as one, by time. `file()`, `line()`, `source()` and their like say what each row
   is read from (in any table that reads files: also `from *.csv`), and `+` puts texts together.
 - **Bookmarks**: rows are marked by where they are written, at the margin of the book (`mark at
   web.log:120`: that row in every table that reads the file), or by a condition under a table (`mark
-  内容 has "timeout"`). The preview shows a mark by each, and a switch
+  message has "timeout"`). The preview shows a mark by each, and a switch
   in its status line shows the marked rows alone, or each with so many rows before and after it (in
   the order the rows are looked at: by time, what the other applications did about then). A row is
   marked and unmarked there with the right button (written into the book), and Alt+Down and Alt+Up
@@ -234,44 +234,44 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   Nothing is unpacked by hand: what a book reads is unpacked once beside the files Soro makes, and again only when the
   archive changes. Rows are named by their place in the archive (`case.zip/logs/Agent.log:120`). `soro inspect
   case.zip` answers as of a folder. Read only.
-- **Sheets of Excel workbooks** (`.xlsx`, `.xlsm`): a workbook is a folder of its sheets (`from "成績.xlsx/課題1"`,
-  `from "提出/*/成績.xlsx/課題1"`), each sheet a table from its first row that holds anything, or the cells
+- **Sheets of Excel workbooks** (`.xlsx`, `.xlsm`): a workbook is a folder of its sheets (`from "grades.xlsx/task1"`,
+  `from "submitted/*/grades.xlsx/task1"`), each sheet a table from its first row that holds anything, or the cells
   `range B3:F40` says. A cell is what Excel shows (a formula's value, dates and times and `%` by the format, numbers to
   15 digits, `#DIV/0!` as written); a title over the table is refused with the `range` to write; rows are named by
-  their row of the sheet (`課題1:7`). `soro inspect 成績.xlsx` describes each sheet. Read only.
+  their row of the sheet (`task1:7`). `soro inspect grades.xlsx` describes each sheet. Read only.
 - **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.
-- **Time in slots**: `floor(時刻, 5min)` is the start of a time's slot, and `rows 区間 = floor(時刻, 5min) every 5min`
+- **Time in slots**: `floor(time, 5min)` is the start of a time's slot, and `rows stretch = floor(time, 5min) every 5min`
   in a pivot gives every slot from the first to the last, one nothing was written in a row of 0 (`every 1h`, and of
-  lengths, `floor(所要, 100ms) every 100ms`). `floor(長さ, 10cm)` cuts a number to its step.
+  lengths, `floor(took, 100ms) every 100ms`). `floor(length, 10cm)` cuts a number to its step.
 - **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such), `span`
-  reads one from a text, `percentile(c, 95%)` gives p95, and `next(c)` the row after (`next(時刻 by
-  スレッド)`: the time until the same thread's next line). A row whose cell is empty is not chosen by
+  reads one from a text, `percentile(c, 95%)` gives p95, and `next(c)` the row after (`next(time by
+  thread)`: the time until the same thread's next line). A row whose cell is empty is not chosen by
   `where` or `mark`.
-- **One of the values of a group**: `only(版)` is the one value its rows hold, and says so with the
-  rows when they hold two (the version of a run that changed within it); `first(版)` and `last(版)`
+- **One of the values of a group**: `only(version)` is the one value its rows hold, and says so with the
+  rows when they hold two (the version of a run that changed within it); `first(version)` and `last(version)`
   take one by the order of the rows. (`max` of texts goes by their letters: `25.9.0` above `25.10.0`.)
-- **The row of the largest, and where a value changes**: `largest(沈黙 where 発信 = "x", 長さ)` and
-  `smallest(…, 長さ)` are the row whose column is the largest, the smallest, of those a condition keeps (of
+- **The row of the largest, and where a value changes**: `largest(silences where writer = "x", length)` and
+  `smallest(…, length)` are the row whose column is the largest, the smallest, of those a condition keeps (of
   several alike, the last and the first; rows with no value are left out): "the one that took longest", named by
-  what it is. `changed(版 by 発信)` is whether a row's value is another than on the row before that has one (of
-  the same 発信; `where …`: among those rows alone): the rows a version or a state changes at. The first row with
+  what it is. `changed(version by writer)` is whether a row's value is another than on the row before that has one (of
+  the same writer; `where …`: among those rows alone): the rows a version or a state changes at. The first row with
   a value is no change, and a row with none neither.
-- **Runs, and the lines they begin and end at**: `runs(時刻 gap 5min)` is which run of rows a row is in, a run ending
+- **Runs, and the lines they begin and end at**: `runs(time gap 5min)` is which run of rows a row is in, a run ending
   where so long passes without a row; `gap usual` cuts them where it is long against how often the rows are
-  written, as an overview counts a silence and a pair's `gap … over usual` keeps one. `runStart(時刻 gap usual by
-  発信)` and `runEnd(…)` are whether a row is the first, the last of its run: the line something came up at, and
+  written, as an overview counts a silence and a pair's `gap … over usual` keeps one. `runStart(time gap usual by
+  writer)` and `runEnd(…)` are whether a row is the first, the last of its run: the line something came up at, and
   the last before it went quiet, as conditions of the rows.
-- **How many times something happened, and when each was**: a `pair` with `run 開始 to 終了 gap 10min` under it is a
+- **How many times something happened, and when each was**: a `pair` with `run began to ended gap 10min` under it is a
   row for each run of rows close in time (of each `by`), from the first of them to the last, both rows by name:
-  `count(回)`, `回.終了.at`, `count(失敗 during this)`, `first(成功 after this)`.
+  `count(episodes)`, `episodes.ended.at`, `count(failed during this)`, `first(succeeded after this)`.
 - **Files that may not be there**: `table tray? from logs "Tray/*.log"` is of no rows where a case has no such
   file, with the columns its lines name; without the `?`, no file found is an error, said once.
 - **After a job ended, before the next began**: `after ROW to next`, of a row of a pair, is from when it was over
   until its next begins; `during ROW` while it ran, `during ROW to next` the two together. Of a row of any other table
   (each restart a log tells of) `to next` is until the next row of it.
-- **A claim that says less than its sentence** is told: `any(TABLE where … before this.開始 within 1min)` holds of any
+- **A claim that says less than its sentence** is told: `any(TABLE where … before this.began within 1min)` holds of any
   line where those lines come closer together than the minute, and a start may be meant (SR282), written in the
   check or as a column the check names. So is one condition written out twice anywhere in the book, a page, a
   mark, a check, a column of a pivot (SR283: by the name of the column that is that condition, where the table
@@ -282,29 +282,29 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   this folder has no file of (SR284): asked of no row, or of a table kept to a source that sent nothing. In a page,
   in the line of the checks (`checks: 6 of 6 hold (1 of them ✓?)`, the claims of the texts the same) and in the editor.
 - **Whether a cell holds nothing**: `x is empty`, `x is not empty`, of any value (not `= empty`).
-- **A question names the pivot its answer ends with**: `… by 発信 sort 最初 as 稼働`.
-- **A number looked for is a number of its own**: `内容 has "429"` finds `HTTP 429`, `code=429;` and `エラー429が`,
+- **A question names the pivot its answer ends with**: `… by writer sort earliest as active`.
+- **A number looked for is a number of its own**: `message has "429"` finds `HTTP 429`, `code=429;` and `エラー429が`,
   not `14290ms`, an id in hex that holds the digits, or `429ms`: at an end of what is looked for that is a digit,
   no digit and no letter a–z stands beside it (`0x` before it may; digits straight after a letter, `Win32`, are a name's and go on). `has word` asks the same of a word.
 - **Questions of groups and of rows**: `soro query BOOK "TABLE show n = count() by COLUMN having n > 10"`
   keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
-  order by a name `show` gives a formula (`show 時刻, 長 = len(内容) sort 長 desc`). `lineCount()` is how
+  order by a name `show` gives a formula (`show time, chars = len(message) sort chars desc`). `lineCount()` is how
   many lines of its file a row is, with those under it: how much of a log one exception takes.
-- **What begins and ends is a row**: `pair ジョブ from 実行` with `start 開始 = …`, `end 終了 = …` and `by jobId`
+- **What begins and ends is a row**: `pair jobs from sessions` with `start began = …`, `end ended = …` and `by jobId`
   under it is a row for each job begun, with when it ended and how long it took; what never ended has
   no end, and an end with nothing begun before it is counted. What other tables wrote while one ran:
-  `count(全体 where 重さ >= "Error" during ROW)` (to its end; of one that did not end, until the next of its `by`
+  `count(all where level >= "Error" during ROW)` (to its end; of one that did not end, until the next of its `by`
   begins, and where its `by` begins nothing more, a job by its id, the next of the pair).
-  The other way round, which of them was running at a time: `first(ジョブ at 時刻)` (of a pivot's rows too,
-  `first(稼働 at 途絶.前)`).
-  **What only begins is a row until the next**: `end 終了 = next` in place of a condition (`終了` is the row that begins the next), for a writer that says each
-  start on a line (`start 開始 = 内容 starts "Designer version:"`): a row for each start, and every line after the
-  first start is of one of them (with `by 発信`, each writer's starts apart: a row lasts until that writer starts again).
-  **A silence is a row too**: `gap 前 to 後 over usual` under a pair, in place of `start` and `end`, is a row for
+  The other way round, which of them was running at a time: `first(jobs at time)` (of a pivot's rows too,
+  `first(active at outage.since)`).
+  **What only begins is a row until the next**: `end ended = next` in place of a condition (`ended` is the row that begins the next), for a writer that says each
+  start on a line (`start began = message starts "Designer version:"`): a row for each start, and every line after the
+  first start is of one of them (with `by writer`, each writer's starts apart: a row lasts until that writer starts again).
+  **A silence is a row too**: `gap since to until over usual` under a pair, in place of `start` and `end`, is a row for
   each row after which its writer (`by`) wrote nothing for long against how often it writes, with when it wrote
   next: the row before a service stopped is named by what it is, not by a version or a time typed.
   **The name of an end is its row**: its time as a value, and after a point a column of that row, anywhere in the
-  book: `終了.message`, `ジョブ["a1"].終了.at`, `途絶.前.at`, `途絶.後.版`.
+  book: `ended.message`, `jobs["a1"].ended.at`, `outage.since.at`, `outage.until.version`.
 - **A long row of a log is searched whole**: a row shows 500 characters of the lines under it (a stack
   trace), and what searches the column or reads it to its end (`has`, `ends`, `match`, `exception`,
   `firstLine`) reads the row from its file, all of it. What a page asks in `{{ }}` and is not answered
@@ -318,13 +318,13 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   table its rows (`given TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
   on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
   a test has it.
-- **A straight line through measurements**: `fit 直線 from 振り子` with `y 周期二乗` and `x L` under it is the line
-  nearest the rows (least squares). `直線.slope` is in the unit of y over that of x (s²/m), so `4 * pi() ^ 2 /
-  直線.slope` is in m/s²; `.intercept`, `.r`, `.slopeError`, `.interceptError` and the rest, `直線.at(L)` the line at
-  an x and `検量線.xAt(吸光度)` the x of a y (a sample read off a calibration line). `where`, `through origin`,
-  `weight` and `by 装置` (a line for each instrument) under it. A row with an empty x or y is left out and
-  counted; a line read beyond its points is said (SR309), as extrapolated. A scatter draws it (`fit 直線`), a page
-  quotes it in words (`{{ 直線 }}`), and Excel gets SLOPE, INTERCEPT, CORREL and LINEST.
+- **A straight line through measurements**: `fit trend from pendulum` with `y periodSq` and `x L` under it is the line
+  nearest the rows (least squares). `trend.slope` is in the unit of y over that of x (s²/m), so `4 * pi() ^ 2 /
+  trend.slope` is in m/s²; `.intercept`, `.r`, `.slopeError`, `.interceptError` and the rest, `trend.at(L)` the line at
+  an x and `curve.xAt(absorbance)` the x of a y (a sample read off a calibration line). `where`, `through origin`,
+  `weight` and `by device` (a line for each instrument) under it. A row with an empty x or y is left out and
+  counted; a line read beyond its points is said (SR309), as extrapolated. A scatter draws it (`fit trend`), a page
+  quotes it in words (`{{ trend }}`), and Excel gets SLOPE, INTERCEPT, CORREL and LINEST.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
   as bars (standing, lying or stacked), a line, an area or a pie, the kind said on a line under the
   chart (`kind bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.

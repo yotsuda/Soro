@@ -393,14 +393,14 @@ public class LspTests
     {
         const string book = """
             table log from app.log
-              pattern "^(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+(?'内容'.*)$"
-              col 時刻 : time
-              col 長さ = length(内容)
+              pattern "^(?<time>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+(?'message'.*)$"
+              col time : time
+              col 長さ = length(message)
               check 長さ > 0
 
             pivot 毎時 from log
-              rows 時刻
-              col n = count(内容)
+              rows time
+              col n = count(message)
             """;
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "10:00:01 started\n10:00:02 ready\n");
@@ -421,12 +421,12 @@ public class LspTests
             int l = range.GetProperty("start").GetProperty("line").GetInt32() + 1, from = range.GetProperty("start").GetProperty("character").GetInt32(), to = range.GetProperty("end").GetProperty("character").GetInt32();
             return lines[l - 1].Trim().Length == to - from ? (l, -1, -1) : (l, from, to);
         }
-        int time = lines[1].IndexOf("時刻", StringComparison.Ordinal), text = lines[1].IndexOf("内容", StringComparison.Ordinal);
-        Assert.Equal((2, text, text + 2), await From(4, "内容"));      // in a formula of its table: its name in the pattern, the name alone
-        Assert.Equal((2, time, time + 2), await From(3, "時刻"));      // a `col` line that gives it a type: the name is made in the pattern
-        Assert.Equal((2, time, time + 2), await From(8, "時刻"));      // and of a pivot made from the table
-        Assert.Equal((2, text, text + 2), await From(9, "内容"));
-        Assert.Equal((2, time, time + 2), await From(2, "時刻"));      // the name in the pattern itself
+        int time = lines[1].IndexOf("time", StringComparison.Ordinal), text = lines[1].IndexOf("message", StringComparison.Ordinal);
+        Assert.Equal((2, text, text + "message".Length), await From(4, "message"));      // in a formula of its table: its name in the pattern, the name alone
+        Assert.Equal((2, time, time + "time".Length), await From(3, "time"));      // a `col` line that gives it a type: the name is made in the pattern
+        Assert.Equal((2, time, time + "time".Length), await From(8, "time"));      // and of a pivot made from the table
+        Assert.Equal((2, text, text + "message".Length), await From(9, "message"));
+        Assert.Equal((2, time, time + "time".Length), await From(2, "time"));      // the name in the pattern itself
         Assert.Equal((4, -1, -1), await From(5, "長さ"));              // a column the pattern does not name: its `col` line, as before
         rpc.Dispose();
     }
@@ -465,14 +465,14 @@ public class LspTests
     public async Task A_check_and_a_scenario_a_page_names_lead_to_their_lines()
     {
         const string book = """
-            page 所見
-              残りは無い {{ check 残り無し }}。{{ check 残り無し show label }}、{{ check 上限 = 3 }}、{{ check 小さい }}、{{ 上限 in 予備 }}
+            page findings
+              unsortedは無い {{ check unsorted無し }}。{{ check unsorted無し show label }}、{{ check 上限 = 3 }}、{{ check 小さい }}、{{ 上限 in 予備 }}
 
             table 数 from items.csv
               key id
               check 小さい id < 上限 * 100
 
-            check 残り無し "残りは無い" count(数 where id > 99) = 0
+            check unsorted無し "unsortedは無い" count(数 where id > 99) = 0
             value 上限 = 3
 
             scenario 予備
@@ -486,8 +486,8 @@ public class LspTests
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = 1, character = at + 1 } });
             return answer.ValueKind == JsonValueKind.Object ? answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() + 1 : 0;
         }
-        Assert.Equal(8, await From("無い {{ check ", "残り無し"));
-        Assert.Equal(8, await From("。{{ check ", "残り無し"));
+        Assert.Equal(8, await From("無い {{ check ", "unsorted無し"));
+        Assert.Equal(8, await From("。{{ check ", "unsorted無し"));
         Assert.Equal(9, await From("{{ check ", "上限"));      // a value, in a claim written there
         Assert.Equal(6, await From("{{ check ", "小さい"));    // a check under a table
         Assert.Equal(9, await From("{{ ", "上限 in"));
@@ -500,9 +500,9 @@ public class LspTests
     public async Task Every_name_a_book_says_leads_to_where_it_is_written()
     {
         const string book = """
-            page 所見
-              最初は {{ first(失敗).時刻 }}、{{ 最初の失敗.時刻.date }}、{{ count(行 where 組 = "a") }}、組の中 明細
-              {{ 行 show 件数 = count(), 時刻 by 種 = lower(組) having 件数 > 0 sort 件数 desc }}
+            page findings
+              最初は {{ first(失敗).time }}、{{ 最初の失敗.time.date }}、{{ count(行 where 組 = "a") }}、組の中 明細
+              {{ 行 show n = count(), time by 種 = lower(組) having n > 0 sort n desc }}
               {{ first(items where price > 0円).price }} {{ all(失敗, any(行 where 組 = this.組 after this within 1h)) }}
 
             folder ログ "logs"
@@ -512,7 +512,7 @@ public class LspTests
               col double = price * 2
 
             table 行
-              col 時刻 : datetime
+              col time : datetime
               col 組 : text
               - 2026-12-01 10:00:00, a
               - 2026-12-01 11:00:00, b
@@ -527,22 +527,22 @@ public class LspTests
               - 1, a, x
 
             pivot 日別 from 行
-              rows 日 = 時刻.date
+              rows 日 = time.date
               col 数 = count()
               sort 日
 
-            pair 区間 from 行
+            pair stretch from 行
               by 組
-              start 開始 = 組 = "a"
-              end 終了 = 組 = "b"
-              col 長さ = 終了 - 開始
+              start began = 組 = "a"
+              end ended = 組 = "b"
+              col 長さ = ended - began
 
             table 両方 from 明細
               join 行 on 時 = 組
 
             mark 最初の失敗 = first(行 where 組 = "a")
             value 上限 = 3
-            check 数は足りる count(行 where 時刻 > 最初の失敗.時刻) <= 上限
+            check 数は足りる count(行 where time > 最初の失敗.time) <= 上限
 
             scenario 予備
               given 上限 = 4
@@ -565,16 +565,16 @@ public class LspTests
             if (to.Length == 0 ? got.Length > 0 : !got.StartsWith(to, StringComparison.Ordinal)) wrong.Add($"{line} … {before}[{word}] leads to '{got}', not '{to}'");
         }
         // A page: of a row, of a mark's row, a part of a time, within a count's brackets; and its words are words.
-        await Leads("最初は", "first(失敗).", "時刻", "col 時刻");
-        await Leads("最初は", "最初の失敗.", "時刻", "col 時刻");
-        await Leads("最初は", "時刻.", "date", "");
+        await Leads("最初は", "first(失敗).", "time", "col time");
+        await Leads("最初は", "最初の失敗.", "time", "col time");
+        await Leads("最初は", "time.", "date", "");
         await Leads("最初は", "where ", "組", "col 組");
         await Leads("最初は", "", "明細", "");
         // A question: the columns of its table, and the names it gives.
-        await Leads("{{ 行 show", "count(), ", "時刻", "col 時刻");
+        await Leads("{{ 行 show", "count(), ", "time", "col time");
         await Leads("{{ 行 show", "lower(", "組", "col 組");
-        await Leads("{{ 行 show", "having ", "件数", "{{ 行 show");
-        await Leads("{{ 行 show", "sort ", "件数", "{{ 行 show");
+        await Leads("{{ 行 show", "having ", "n", "{{ 行 show");
+        await Leads("{{ 行 show", "sort ", "n", "{{ 行 show");
         // A column of a file, which no line writes: the table's own line, that says the file.
         await Leads("{{ first(items", "where ", "price", "table items");
         await Leads("{{ first(items", ").", "price", "table items");
@@ -586,21 +586,21 @@ public class LspTests
         await Leads("col 額", "品.", "price", "table items");
         // What a pivot and a pair make on their lines.
         await Leads("rows 日", "", "日", "rows 日");
-        await Leads("rows 日", "= ", "時刻", "col 時刻");
+        await Leads("rows 日", "= ", "time", "col time");
         await Leads("sort 日", "", "日", "rows 日");
-        await Leads("col 長さ", "- ", "開始", "start 開始");
-        await Leads("col 長さ", "= ", "終了", "end 終了");
+        await Leads("col 長さ", "- ", "began", "start began");
+        await Leads("col 長さ", "= ", "ended", "end ended");
         // The two sides of a join.
         await Leads("join 行", "on ", "時", "col 時 ");
         await Leads("join 行", "= ", "組", "col 組");
         // At the margin.
         await Leads("mark 最初の失敗", "where ", "組", "col 組");
-        await Leads("check 数は足りる", "where ", "時刻", "col 時刻");
-        await Leads("check 数は足りる", "失敗.", "時刻", "col 時刻");
+        await Leads("check 数は足りる", "where ", "time", "col time");
+        await Leads("check 数は足りる", "失敗.", "time", "col time");
         await Leads("given 上限", "", "上限", "value 上限");
         await Leads("vary 上限", "", "上限", "value 上限");
         // The names themselves, as a table's leads to itself.
-        foreach (var (line, name) in new[] { ("page 所見", "所見"), ("folder ログ", "ログ"), ("check 組あり", "組あり"), ("check 数は足りる", "数は足りる"), ("scenario 予備", "予備"), ("solve 配分", "配分") })
+        foreach (var (line, name) in new[] { ("page findings", "findings"), ("folder ログ", "ログ"), ("check 組あり", "組あり"), ("check 数は足りる", "数は足りる"), ("scenario 予備", "予備"), ("solve 配分", "配分") })
             await Leads(line, "", name, line);
         // Nor a word in quotes.
         await Leads("subset 失敗", "\"", "a", "");
@@ -612,7 +612,7 @@ public class LspTests
     public async Task A_name_leads_to_its_line_though_the_line_cannot_be_read()
     {
         const string book = """
-            page 所見
+            page findings
               {{ count(失敗) }}
 
             table 行
@@ -636,13 +636,13 @@ public class LspTests
 
             table b
               key k
-              col 時刻 : text
+              col time : text
               - y, t2
 
-            table 全体 from a as a, b as b
+            table all from a as a, b as b
               col 日時
                 of a = 日時
-                of b = 時刻
+                of b = time
               col n = 日時
               col m = k
             """;
@@ -656,7 +656,7 @@ public class LspTests
             return answer.ValueKind == JsonValueKind.Object ? answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() + 1 : 0;
         }
         Assert.Equal(3, await From(13, "日時"));    // a's 日時, not the line above that makes 全体's
-        Assert.Equal(8, await From(14, "時刻"));
+        Assert.Equal(8, await From(14, "time"));
         Assert.Equal(1, await From(13, "a"));       // the alias: the source
         Assert.Equal(12, await From(15, "日時"));   // in a formula of 全体: its own
         Assert.Equal(2, await From(16, "k"));       // one every source has by its name: the first source's
@@ -798,13 +798,13 @@ public class LspTests
     {
         const string book = """
             table log from app.log
-              pattern "^(?<時刻>\d{2}:\d{2}:\d{2})\s+(?<内容>.*?)(?:\s+\k<内容>)?$"
-              col 時刻 : time
-              col 長さ = length(内容)
+              pattern "^(?<time>\d{2}:\d{2}:\d{2})\s+(?<message>.*?)(?:\s+\k<message>)?$"
+              col time : time
+              col 長さ = length(message)
 
             pivot 毎時 from log
-              rows 時刻
-              col n = count(内容)
+              rows time
+              col n = count(message)
             """;
         var dir = TestDirs.New();
         string log = Path.Combine(dir, "app.log");
@@ -816,10 +816,10 @@ public class LspTests
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
         var lines = book.Replace("\r\n", "\n").Split('\n');
         var edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename",
-            new { textDocument = new { uri }, position = new { line = 7, character = lines[7].IndexOf("内容", StringComparison.Ordinal) + 1 }, newName = "本文" });
+            new { textDocument = new { uri }, position = new { line = 7, character = lines[7].IndexOf("message", StringComparison.Ordinal) + 1 }, newName = "body" });
         var after = Applied(edit, new() { [bookPath] = book.Replace("\r\n", "\n") });
         // The group named and called back in the pattern, the formulas, the pivot made from the table; the log is not changed.
-        Assert.Equal(book.Replace("\r\n", "\n").Replace("内容", "本文"), after[bookPath]);
+        Assert.Equal(book.Replace("\r\n", "\n").Replace("message", "body"), after[bookPath]);
         Assert.Single(edit.GetProperty("changes").EnumerateObject());
         Assert.Equal("10:00:01 started\n10:00:02 ready\n", File.ReadAllText(log));
         rpc.Dispose();

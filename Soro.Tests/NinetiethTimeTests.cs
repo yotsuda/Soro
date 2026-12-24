@@ -9,7 +9,7 @@ namespace Soro.Tests;
 public class NinetiethTimeTests
 {
     // Two files of lines: in each, a download begins (BITS), a Chk error follows it, and another Chk error follows that.
-    const string Lines = "table logs\n  col 時刻 : datetime\n  col 元 : text\n  col 発信 : text\n  col 内容 : text\n"
+    const string Lines = "table logs\n  col time : datetime\n  col 元 : text\n  col writer : text\n  col message : text\n"
         + "  - 2026-10-24 02:30:00, \"a\", \"WebClient\", \"using BITS\"\n"
         + "  - 2026-10-24 02:30:01, \"a\", \"Chk\", \"failed\"\n"
         + "  - 2026-10-24 02:30:02, \"a\", \"Chk\", \"failed\"\n"
@@ -24,17 +24,17 @@ public class NinetiethTimeTests
     public void A_window_of_a_key_under_a_condition_says_which_rows()
     {
         var wb = new Workbook(Lines, TestDirs.New());
-        var said = wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(内容 by 元)");
-        Assert.Contains("`prev(内容 by 元)` reads rows of 'logs' other than its own, and the condition keeps some of them: say which it goes along", said);
-        Assert.Contains("All of them, `prev(logs.内容 by 元)`", said);
-        Assert.Contains("those the condition keeps, `prev(内容 where 発信 = \"Chk\" by 元)`", said);
-        Assert.Contains("All of them, `prev(logs.内容 by 元)`", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = upper(prev(内容 by 元))"));
+        var said = wb.Query("logs show n = count() where writer = \"Chk\" by 前 = prev(message by 元)");
+        Assert.Contains("`prev(message by 元)` reads rows of 'logs' other than its own, and the condition keeps some of them: say which it goes along", said);
+        Assert.Contains("All of them, `prev(logs.message by 元)`", said);
+        Assert.Contains("those the condition keeps, `prev(message where writer = \"Chk\" by 元)`", said);
+        Assert.Contains("All of them, `prev(logs.message by 元)`", wb.Query("logs show n = count() where writer = \"Chk\" by 前 = upper(prev(message by 元))"));
         // (Each way says what it says: among the rows kept, and the line before in the file.)
-        Assert.Matches(@"failed\s+1", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(内容 where 発信 = \"Chk\" by 元)"));
-        Assert.Matches(@"using BITS\s+2", wb.Query("logs show n = count() where 発信 = \"Chk\" by 前 = prev(logs.内容 by 元)"));
+        Assert.Matches(@"failed\s+1", wb.Query("logs show n = count() where writer = \"Chk\" by 前 = prev(message where writer = \"Chk\" by 元)"));
+        Assert.Matches(@"using BITS\s+2", wb.Query("logs show n = count() where writer = \"Chk\" by 前 = prev(logs.message by 元)"));
         // (No condition, nothing narrowed: nothing refused. An aggregate's window goes along its rows, and is not either.)
-        Assert.DoesNotContain("say which", wb.Query("logs show n = count() by 前 = prev(内容 by 元)"));
-        Assert.DoesNotContain("say which", wb.Query("logs show m = max(next(時刻) - 時刻) where 発信 = \"Chk\" by 元"));
+        Assert.DoesNotContain("say which", wb.Query("logs show n = count() by 前 = prev(message by 元)"));
+        Assert.DoesNotContain("say which", wb.Query("logs show m = max(next(time) - time) where writer = \"Chk\" by 元"));
     }
 
     // r90 (and r80, where each was empty): the same of a column of the rows a question lists.
@@ -42,23 +42,23 @@ public class NinetiethTimeTests
     public void A_window_of_the_rows_listed_under_a_condition_says_which_rows()
     {
         var wb = new Workbook(Lines, TestDirs.New());
-        var said = wb.Query("logs show 時刻, p = prev(発信 by 元) where 発信 = \"Chk\"");
-        Assert.Contains("All of them, `prev(logs.発信 by 元)`; those the condition keeps, `prev(発信 where 発信 = \"Chk\" by 元)`", said);
-        Assert.DoesNotContain("say which", wb.Query("logs show 時刻, p = prev(発信 where 発信 = \"Chk\" by 元) where 発信 = \"Chk\""));
+        var said = wb.Query("logs show time, p = prev(writer by 元) where writer = \"Chk\"");
+        Assert.Contains("All of them, `prev(logs.writer by 元)`; those the condition keeps, `prev(writer where writer = \"Chk\" by 元)`", said);
+        Assert.DoesNotContain("say which", wb.Query("logs show time, p = prev(writer where writer = \"Chk\" by 元) where writer = \"Chk\""));
         // (A condition of `and`: in brackets in the window.)
-        Assert.Contains("`next(時刻 where (発信 = \"Chk\" and 元 = \"a\"))`", wb.Query("logs show 時刻, n = next(時刻) where 発信 = \"Chk\" and 元 = \"a\""));
+        Assert.Contains("`next(time where (writer = \"Chk\" and 元 = \"a\"))`", wb.Query("logs show time, n = next(time) where writer = \"Chk\" and 元 = \"a\""));
     }
     // r90: of eight moments `before 1s after 60s`, each cut at 10 rows, every moment gave the ten rows of the second before
     // it, and neither its own line nor what came after.
     [Fact]
     public void The_rows_given_of_a_moment_cut_short_begin_at_it()
     {
-        var book = new System.Text.StringBuilder("table 行\n  col 時刻 : datetime\n  col 内容 : text\n");
+        var book = new System.Text.StringBuilder("table 行\n  col time : datetime\n  col message : text\n");
         foreach (var hour in new[] { 10, 11 })
             for (int i = 0; i < 100; i++)
                 book.Append($"  - 2026-10-24 {hour}:{i / 60:00}:{i % 60:00}, \"{(i == 60 ? "見つけた" : $"{(char)('あ' + i % 40)}{(char)('ア' + i / 40)}")}\"\n");
         var wb = new Workbook(book.ToString(), TestDirs.New());
-        var said = wb.Query("行 around (行 where 内容 = \"見つけた\").時刻 before 2min after 1min");
+        var said = wb.Query("行 around (行 where message = \"見つけた\").time before 2min after 1min");
         Assert.Contains("見つけた", said);
         Assert.Contains("2026-10-24 10:01:01", said);
         Assert.DoesNotContain("2026-10-24 10:00:00  ", said);
@@ -70,35 +70,35 @@ public class NinetiethTimeTests
     [Fact]
     public void A_find_line_makes_a_column_of_each_name_and_the_function_takes_braces_without_one()
     {
-        const string Urls = "table u\n  col 内容 : text\n"
+        const string Urls = "table u\n  col message : text\n"
             + "  - \"get /Win/Patch/26.1/26.2/x hr=0x0000001F\"\n"
             + "  - \"get /Win/Installers/26.2/x\"\n";
-        var wb = new Workbook(Urls + "  find 内容 \"/Win/Patch/{元版}/{先版}/\"\n  find 内容 \"hr={結果:hex}\"\n", TestDirs.New());
+        var wb = new Workbook(Urls + "  find message \"/Win/Patch/{fromVersion}/{toVersion}/\"\n  find message \"hr={結果:hex}\"\n", TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("26.1", Answer(wb, "first(u).元版").Trim('"'));
-        Assert.Equal("26.2", Answer(wb, "first(u).先版").Trim('"'));
+        Assert.Equal("26.1", Answer(wb, "first(u).fromVersion").Trim('"'));
+        Assert.Equal("26.2", Answer(wb, "first(u).toVersion").Trim('"'));
         Assert.Equal("0x0000001F", Answer(wb, "first(u).結果").Trim('"'));
-        Assert.Equal("1", Answer(wb, "count(u where 元版 is empty)"));
+        Assert.Equal("1", Answer(wb, "count(u where fromVersion is empty)"));
         // (The value of a formula: `{}`, no name.)
         Assert.Equal("26.2", Answer(wb, "find(\"/Win/Installers/26.2/x\", \"/Installers/{}/\")").Trim('"'));
         Assert.Contains("what find takes is {}, with no name ({v} here)", wb.Query("find(\"/Win/Installers/26.2/x\", \"/Installers/{v}/\")"));
         // (Not under a pivot; a name the table has is not made again.)
-        Assert.Contains(new Workbook(Urls + "pivot p from u\n  rows 内容\n  find 内容 \"/{a}/\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("under a pivot"));
-        Assert.Contains(new Workbook(Urls + "  find 内容 \"get {内容}\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("is a column of 'u' already"));
+        Assert.Contains(new Workbook(Urls + "pivot p from u\n  rows message\n  find message \"/{a}/\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("under a pivot"));
+        Assert.Contains(new Workbook(Urls + "  find message \"get {message}\"\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("is a column of 'u' already"));
     }
 
     // r90: `first(logs where … same wc after last(一時失敗))` was "unknown name 'wc'", of a column the table has.
     [Fact]
     public void By_where_no_row_asks_is_said_with_the_value_of_a_mark()
     {
-        var wb = new Workbook(Lines + "mark 失敗 = last(logs where 発信 = \"Chk\")\n", TestDirs.New());
-        var said = Answer(wb, "first(logs where 内容 = \"done\" same 元 before 失敗)");
+        var wb = new Workbook(Lines + "mark 失敗 = last(logs where writer = \"Chk\")\n", TestDirs.New());
+        var said = Answer(wb, "first(logs where message = \"done\" same 元 before 失敗)");
         Assert.Contains("`same 元` with no row named before it keeps the rows whose 元 is that of the row that asks, and here no row asks", said);
-        Assert.Contains("`after 印 same 元`", said);
-        Assert.Contains("2026-10-24 02:31:02", Answer(wb, "first(logs where 内容 = \"done\" and 元 = 失敗.元 after 失敗).時刻"));
+        Assert.Contains("`after spot same 元`", said);
+        Assert.Contains("2026-10-24 02:31:02", Answer(wb, "first(logs where message = \"done\" and 元 = 失敗.元 after 失敗).time"));
         // (Where a row asks, as before: of each row of a kind, a row of the same file.)
-        Assert.Equal("true", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"using BITS\" same 元))"));
-        Assert.StartsWith("false\n  (not so of 1 元 of 2 (1 row); ", Answer(wb, "all(logs where 発信 = \"WebClient\", any(logs where 内容 = \"done\" same 元))"));
+        Assert.Equal("true", Answer(wb, "all(logs where writer = \"WebClient\", any(logs where message = \"using BITS\" same 元))"));
+        Assert.StartsWith("false\n  (not so of 1 元 of 2 (1 row); ", Answer(wb, "all(logs where writer = \"WebClient\", any(logs where message = \"done\" same 元))"));
     }
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
@@ -123,8 +123,8 @@ public class NinetiethTimeTests
         }
         File.WriteAllText(Path.Combine(dir, "run1.log"), Lines(new DateTime(2026, 12, 1, 9, 0, 0), 120, TimeSpan.FromHours(1)));
         File.WriteAllText(Path.Combine(dir, "run2.log"), Lines(new DateTime(2026, 12, 2, 9, 0, 0), 120));
-        var wb = new Workbook("table 全体 from \"*.log\"\n  format \"{時刻:datetime} {発信}: {内容}\"\n", dir);
-        var said = wb.Query("全体 overview");
+        var wb = new Workbook("table all from \"*.log\"\n  format \"{time:datetime} {writer}: {message}\"\n", dir);
+        var said = wb.Query("all overview");
         Assert.Contains("Between files (1 time; 2 files)", said);
         Assert.Contains("Nobody wrote within a file (1 time, every writer silent at once, not counting the 1 between files), the longest", said);
         var nobody = said[said.IndexOf("Nobody wrote", StringComparison.Ordinal)..];

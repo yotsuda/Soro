@@ -721,7 +721,7 @@ public sealed partial class Workbook
         if (Of(what, all))
             return $"{said}: that every one where `{all}` is one where `{only}` too is countDistinct({what} where {all} and {only}) = countDistinct({what} where {all})";
         string table = la is PathExpr { Segs: [NameSeg t, NameSeg c] } ? t.Name : "TABLE", column = la is PathExpr { Segs: [_, NameSeg col] } ? col.Name : what;
-        return $"{said}: that every one with a row where `{all}` has a row where `{only}` too is said of a pivot of them, `pivot 各 from {table}` with `rows {column}`, `col あり = count(where {all})` and `col 該当 = count(where {only})`, and `check all(各 where あり > 0, 該当 > 0)`";
+        return $"{said}: that every one with a row where `{all}` has a row where `{only}` too is said of a pivot of them, `pivot perKey from {table}` with `rows {column}`, `col some = count(where {all})` and `col matching = count(where {only})`, and `check all(perKey where some > 0, matching > 0)`";
     }
 
     // Whether a condition is of the thing a value of a column names: of every row of it or of none (`種類 =

@@ -565,20 +565,20 @@ public static partial class BookParser
                 bool sections = t.Sections.Contains("\tstart");
                 if (!sections && t.Sections.Length > 0) { Say(t.At, "SR110", "`end` says where a section ends: it goes with `start`, the line a section begins with"); continue; }
                 if (t.Pattern == null) { Say(t.Finds.Count > 0 ? t.Finds[0].At : t.LevelAt!, "SR110", "`find` and `level` read the lines under a row of a text: they go with `start` (or `format` or `pattern`)"); continue; }
-                if (sections) t.Rest ??= PatternRows.Names(t.Pattern).Contains("内容") ? "本文" : "内容";
+                if (sections) t.Rest ??= PatternRows.Names(t.Pattern).Contains("message") ? "body" : "message";
                 string under = t.Rest ?? PatternRows.Names(t.Pattern)[^1];
                 int at = 0;
                 if (t.LevelBy.Count > 0)
                 {
-                    if (t.Cols.Any(c => c.Name == "重さ") || PatternRows.Names(t.Pattern, t.Rest).Contains("重さ"))
-                        Say(t.LevelAt!, "SR110", $"'重さ' is a column of '{t.Name}' already: `level` makes the column 重さ");
+                    if (t.Cols.Any(c => c.Name == "level") || PatternRows.Names(t.Pattern, t.Rest).Contains("level"))
+                        Say(t.LevelAt!, "SR110", $"'level' is a column of '{t.Name}' already: `level` makes the column level");
                     else
                     {
                         string grave = "\"Info\"";
                         foreach (var (pattern, level) in Enumerable.Reverse(t.LevelBy))
                             grave = $"if(matchCount({under}, {Lexer.Literal(pattern)}) > 0, \"{level}\", {grave})";
                         string made = grave;
-                        t.Cols.Insert(at++, t.LevelAt!.Read($"level 重さ = {made}", () => new ColDecl("重さ", t.LevelAt!) { Formula = ExprParser.Parse(made) }));
+                        t.Cols.Insert(at++, t.LevelAt!.Read($"level level = {made}", () => new ColDecl("level", t.LevelAt!) { Formula = ExprParser.Parse(made) }));
                     }
                 }
                 foreach (var (format, said) in t.Finds)
@@ -604,7 +604,7 @@ public static partial class BookParser
                 {
                     var from = Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot);
                     if (!pivot.PivotRows.Any(pivot.PivotEvery.ContainsKey))
-                        Say(c.At, "SR110", $"`of {c.OfSource}` leaves a column empty before the first row '{c.OfSource}' has and after its last, of a pivot whose rows run without a gap: `rows 日 = 時刻.date every day`. Here every row has rows of its own: write the column without it");
+                        Say(c.At, "SR110", $"`of {c.OfSource}` leaves a column empty before the first row '{c.OfSource}' has and after its last, of a pivot whose rows run without a gap: `rows day = time.date every day`. Here every row has rows of its own: write the column without it");
                     else if (from is { Parts.Count: > 0 } && from.Parts.All(p => p.Alias != c.OfSource))
                         Say(c.At, "SR110", $"'{c.OfSource}' is no source of '{from.Name}' (sources: {string.Join(", ", from.Parts.Select(p => p.Alias))})");
                 }
@@ -656,7 +656,7 @@ public static partial class BookParser
                 }
                 (t.SourceFile, t.Written, t.Home) = (of.SourceFile, of.Written, t.Home ?? of.Home);
                 t.Except.AddRange(of.Except);
-                t.Pattern ??= "^(?<内容>.*)$";
+                t.Pattern ??= "^(?<message>.*)$";
                 var own = PatternRows.Names(t.Pattern, t.Rest).Concat(t.Cols.Select(c => c.Name)).ToHashSet();
                 int at = 0;
                 foreach (var name in PatternRows.Names(of.Pattern).Where(n => n != PatternRows.Unkept).Concat(of.Cols.Select(c => c.Name)).Distinct())
@@ -667,7 +667,7 @@ public static partial class BookParser
                 }
             }
             foreach (var t in Book.Tables.Where(t => t.Day != null && t.Clocks.Length == 0))
-                Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{時刻:time} [{重さ}] {内容}\"");
+                Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{time:time} [{level}] {message}\"");
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
                 if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable) is { } source)
                 {
@@ -714,7 +714,7 @@ public static partial class BookParser
         {
             if (pair.PairStart is not var (startName, starts, startAt) || pair.PairEnd is not var (endName, ends, endAt))
             {
-                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end 終了 = next` where no row ends one and each lasts until the next begins; or, for rows close in time as one, `run 開始 to 終了 gap 10min`; or, for the silences of each `by`, `gap 前 to 後 over usual`");
+                Say(pair.At, "SR110", "a pair says what begins and what ends: `start began = CONDITION` and `end ended = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or `end ended = next` where no row ends one and each lasts until the next begins; or, for rows close in time as one, `run began to ended gap 10min`; or, for the silences of each `by`, `gap since to until over usual`");
                 pair.IsPair = false;
                 pair.Where ??= ExprParser.Parse("false");
                 return;
@@ -1140,7 +1140,7 @@ public static partial class BookParser
                 }
                 else if (_current is FitDecl fit)
                 {
-                    const string one = "a fit is of one `y` against one `x`: write each once (a column, or a formula of the row: `y 周期 * 周期`)";
+                    const string one = "a fit is of one `y` against one `x`: write each once (a column, or a formula of the row: `y period * period`)";
                     switch (keyword)
                     {
                         case "y":
@@ -1160,7 +1160,7 @@ public static partial class BookParser
                             break;
                         }
                         case "weight":
-                            if (fit.Weight != null) throw new SyntaxException("a fit has one `weight`: how much each row counts (1 / its error squared: weight 1 / (誤差 * 誤差))");
+                            if (fit.Weight != null) throw new SyntaxException("a fit has one `weight`: how much each row counts (1 / its error squared: weight 1 / (err * err))");
                             fit.Weight = s.Read("formula", () => ExprParser.Parse(rest));
                             break;
                         case "through":
@@ -1367,7 +1367,7 @@ public static partial class BookParser
                 // No holiday is guessed: without `holidays`, every day but the weekend works. DESIGN.md §11.247.
                 case "holidays":
                     if (book.Holidays != null) throw new SyntaxException("`holidays` is said once for a book: one table of the days off (the company's too)");
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(rest, @"^[\p{L}_][\p{L}\p{Nd}_]*$")) throw new SyntaxException("write the table of the days off: holidays 祝日 (a table with a column of dates)");
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(rest, @"^[\p{L}_][\p{L}\p{Nd}_]*$")) throw new SyntaxException("write the table of the days off: holidays daysOff (a table with a column of dates)");
                     book.Holidays = rest;
                     return null;
                 case "weekend":
@@ -1689,7 +1689,7 @@ public static partial class BookParser
 
             if (table.IsPair)
             {
-                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends) or `end 終了 = next` (none does: each lasts until the next begins, which is its end); in their place `run 開始 to 終了 gap 10min` (rows close in time, from the first to the last) or `gap 前 to 後 over usual` (the silences); `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
+                const string how = "under pair: `start began = CONDITION` (a row of the source that begins; the column holds its time), `end ended = CONDITION` (a row that ends) or `end ended = next` (none does: each lasts until the next begins, which is its end); in their place `run began to ended gap 10min` (rows close in time, from the first to the last) or `gap since to until over usual` (the silences); `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
                 (string, Formula, Statement) Edge(string word)
                 {
                     int eq = rest.IndexOf('=');
@@ -1705,7 +1705,7 @@ public static partial class BookParser
                     // `run 開始 to 終了 gap 10min`: the runs of the rows, a row each (DESIGN.md §11.408).
                     case "run":
                     {
-                        const string write = "write: run NAME to NAME gap 10min (a row for each run of the rows of its `by`, a run ending where so long passes without one: the two columns are its first row and its last, as `start` and `end` name them; `gap usual`: where it is long against how often they are written, as runs(時刻 gap usual) has it)";
+                        const string write = "write: run NAME to NAME gap 10min (a row for each run of the rows of its `by`, a run ending where so long passes without one: the two columns are its first row and its last, as `start` and `end` name them; `gap usual`: where it is long against how often they are written, as runs(time gap usual) has it)";
                         if (table.PairRun != null) throw new SyntaxException("`run` is said once for a pair");
                         if (table.PairStart != null || table.PairEnd != null) throw new SyntaxException("a pair says `start` and `end` (rows that begin and end something), `run` (rows close in time, from the first to the last) or `gap` (the silences between them): one of the three");
                         if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+to\s+(\S+)\s+gap\s+(\S.*)$") is not { Success: true } said) throw new SyntaxException(write);
@@ -2033,7 +2033,7 @@ public static partial class BookParser
                     string? why = reason.Success ? TextOf(reason.Groups[1].Value) : null;
                     var whereSaid = System.Text.RegularExpressions.Regex.Match(rest, @"\swhere\s"); int whereAt = whereSaid.Success ? whereSaid.Index : -1;
                     if (why == null || why.Trim().Length == 0 || whereAt <= 0 || whereAt > reason.Index)
-                        throw new SyntaxException("write: exclude COLUMN, … where CONDITION \"WHY\" (the cells of those columns, in the rows the condition holds of, are left out of every calculation, and why is said: exclude 記録2 where 長さ = 70 \"数え間違い\")");
+                        throw new SyntaxException("write: exclude COLUMN, … where CONDITION \"WHY\" (the cells of those columns, in the rows the condition holds of, are left out of every calculation, and why is said: exclude rerun where length = 70 \"miscounted\")");
                     var columns = rest[..whereAt].Split(',').Select(c => RequireColumn(c.Trim())).ToList();
                     string conditionText = rest[(whereAt + whereSaid.Length)..reason.Index].Trim();
                     var condition = s.Read("condition", () => ExprParser.Parse(conditionText));
@@ -2053,7 +2053,7 @@ public static partial class BookParser
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `pattern`, not both");
                     if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `pattern`");
-                    var text = TextOf(rest) ?? throw new SyntaxException("write the pattern in quotes: pattern \"(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)\"");
+                    var text = TextOf(rest) ?? throw new SyntaxException("write the pattern in quotes: pattern \"(?<time>\\S+ \\S+) \\[(?<level>\\w+)\\] (?<message>.*)\"");
                     // (`(?<重さ:level>\w+)`, `(?<時刻:datetime MM/dd/yyyy HH:mm:ss>…)`: what a format says of a column after its
                     // name, said of a group: a level read as level() writes it, a time written its own way. A regular
                     // expression has no such name, so it is taken off before the pattern is read. DESIGN.md §11.153.)
@@ -2079,7 +2079,7 @@ public static partial class BookParser
                     foreach (var stamp in stamps)
                     {
                         try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
-                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, (?<時刻:datetime MM/dd/yyyy HH:mm:ss>…)"); }
+                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, (?<time:datetime MM/dd/yyyy HH:mm:ss>…)"); }
                     }
                     return null;
                 }
@@ -2090,7 +2090,7 @@ public static partial class BookParser
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `format`, not both");
                     if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `format`");
-                    var text = TextOf(rest) ?? throw new SyntaxException("write the format in quotes: format \"{時刻:datetime} [{重さ}] {内容}\"");
+                    var text = TextOf(rest) ?? throw new SyntaxException("write the format in quotes: format \"{time:datetime} [{level}] {message}\"");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text));
                     table.Format = text;
                     table.Clocks = PatternRows.Clocks(text);
@@ -2101,7 +2101,7 @@ public static partial class BookParser
                     {
                         // (A way to write a time that .NET does not read is said where it is written.)
                         try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
-                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, {{時刻:datetime MM/dd/yyyy HH:mm:ss}}"); }
+                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, {{time:datetime MM/dd/yyyy HH:mm:ss}}"); }
                     }
                     return null;
                 }
@@ -2112,7 +2112,7 @@ public static partial class BookParser
                     // `format` reads a line (DESIGN.md §11.336).
                     if (table.SourceFile == null) throw new SyntaxException("`filename` reads what the name of each file says: it stands under `table NAME from FILES`");
                     if (table.FileName != null) throw new SyntaxException("`filename` is said once for a table");
-                    var text = TextOf(rest) ?? throw new SyntaxException("write how the names are written in quotes: filename \"{種類}_{日:date}_{_}.log\"");
+                    var text = TextOf(rest) ?? throw new SyntaxException("write how the names are written in quotes: filename \"{kind}_{day:date}_{_}.log\"");
                     var found = s.Read("filename", () => PatternRows.FileNamed(text));
                     table.FileName = text;
                     table.FileNameAt = s;
@@ -2177,7 +2177,7 @@ public static partial class BookParser
                     if (table.SourceFile == null) throw new SyntaxException("`start` says the line a section of a text file begins with: it stands under `table NAME from FILE.log`");
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format`, `pattern` or `start`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `start`, not both");
-                    var text = TextOf(rest) ?? throw new SyntaxException("write the line a section starts with in quotes, as a format: start \">>>  [{題}]\" (the rows that start and end something are a pair's: `pair NAME from TABLE`, with `start NAME = CONDITION` under it)");
+                    var text = TextOf(rest) ?? throw new SyntaxException("write the line a section starts with in quotes, as a format: start \">>>  [{title}]\" (the rows that start and end something are a pair's: `pair NAME from TABLE`, with `start NAME = CONDITION` under it)");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text));
                     table.Clocks = PatternRows.Clocks(text);
                     table.Levels = PatternRows.Levels(text);
@@ -2230,9 +2230,9 @@ public static partial class BookParser
                     // the braces of either was said nowhere. Soro-Lab r90, DESIGN.md §11.347.)
                     if (table.IsPivot) throw new SyntaxException("a `find` line makes columns of the rows of a table: under a pivot, `rows` and `col` say what it has");
                     var named = System.Text.RegularExpressions.Regex.Match(said, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(.*)$");
-                    if (!named.Success) throw new SyntaxException("a `find` line says the column it reads and how it is written, the columns it makes in braces: find 内容 \"/Win/Patch/{元版}/{先版}/\"");
+                    if (!named.Success) throw new SyntaxException("a `find` line says the column it reads and how it is written, the columns it makes in braces: find message \"/Win/Patch/{fromVersion}/{toVersion}/\"");
                     string of = named.Groups[1].Value;
-                    var text = TextOf(named.Groups[2].Value) ?? throw new SyntaxException($"write how '{of}' is written in quotes, the columns it makes in braces: find {of} \"/Win/Patch/{{元版}}/{{先版}}/\"");
+                    var text = TextOf(named.Groups[2].Value) ?? throw new SyntaxException($"write how '{of}' is written in quotes, the columns it makes in braces: find {of} \"/Win/Patch/{{fromVersion}}/{{toVersion}}/\"");
                     foreach (var (name, format) in PatternRows.FindsOf(text))
                     {
                         if (table.Cols.Any(c => c.Name == name)) throw new SyntaxException($"'{name}' is a column of '{table.Name}' already: a `find` line names columns of its own");
@@ -2244,7 +2244,7 @@ public static partial class BookParser
                 case "find":
                 {
                     if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from FILE.log`, with `start` (or `format` or `pattern`)");
-                    var text = TextOf(rest) ?? throw new SyntaxException("write the line to find in quotes, as a format, its columns in braces: find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
+                    var text = TextOf(rest) ?? throw new SyntaxException("write the line to find in quotes, as a format, its columns in braces: find \"Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
                     // (Read here, so that what is wrong with it is said at its line.)
                     _ = PatternRows.Found(text);
                     table.Finds.Add((text, s));
@@ -2333,7 +2333,7 @@ public static partial class BookParser
     static void Digits(string keyword, string rest, Statement s, Dictionary<string, DigitsDecl> into)
     {
         bool sig = keyword == "sig";
-        string how = sig ? "write: sig NAME N, … (shown with N significant figures: sig 元濃度 3 shows 52.1 and 5.21)" : "write: places NAME N, … (shown with N places after the point: places T 3 shows 1.674 and 0.900)";
+        string how = sig ? "write: sig NAME N, … (shown with N significant figures: sig stock 3 shows 52.1 and 5.21)" : "write: places NAME N, … (shown with N places after the point: places T 3 shows 1.674 and 0.900)";
         var said = new List<(string Name, int N)>();
         foreach (var part in rest.Split(',').Select(p => p.Trim()))
         {
@@ -2523,7 +2523,7 @@ public static partial class BookParser
     // `same 金額 = 入金額 within 1円` under a compare: see SameDecl.
     static SameDecl Same(TableDecl compare, string rest, Statement s)
     {
-        const string how = "write: same COLUMN = COLUMN_OF_THE_OTHER (two columns of different names, held against each other), same COLUMN within 1円 (how far apart the two may be: a number of the column's unit, or a length of time, `within 3d`), or both: same 金額 = 入金額 within 1円";
+        const string how = "write: same COLUMN = COLUMN_OF_THE_OTHER (two columns of different names, held against each other), same COLUMN within 1円 (how far apart the two may be: a number of the column's unit, or a length of time, `within 3d`), or both: same amount = paid within 1円";
         var said = System.Text.RegularExpressions.Regex.Match(rest, @"^(.*?)(?:\s+within\s+(\S.*))?$");
         var sides = said.Groups[1].Value.Split('=');
         if (sides.Length > 2 || sides.Any(side => side.Trim().Length == 0)) throw new SyntaxException(how);
@@ -2582,15 +2582,15 @@ public static partial class BookParser
                 if (LineOfFile().IsMatch(one) && !Lexer.IsTextMark(one[0]))
                     throw new SyntaxException($"'{one}' is a row of a file: it is marked at the margin of the book, not under a table (it is that row in every table that reads the file). Write `mark at {one}` on a line of its own, set at the margin");
                 if (TextOf(one) == null)
-                    throw new SyntaxException($"'{one}' names no row: under a table a row is named by its key in quotes (\"設計\")");
+                    throw new SyntaxException($"'{one}' names no row: under a table a row is named by its key in quotes (\"design\")");
             }
             return new MarkDecl(null, named, s);
         }
         // `mark where CONDITION`: the rows a condition holds for, said as every other condition of a table is.
         if (rest != "where" && !rest.StartsWith("where ", StringComparison.Ordinal))
-            throw new SyntaxException("under a table: mark where CONDITION (mark where 内容 has \"timeout\"), or mark at \"KEY\" (a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book)");
+            throw new SyntaxException("under a table: mark where CONDITION (mark where message has \"timeout\"), or mark at \"KEY\" (a name for one row, `mark NAME = first(TABLE where …)`, stands at the margin of the book)");
         rest = rest[5..].Trim();
-        if (rest.Length == 0) throw new SyntaxException("write: mark where CONDITION (mark where 内容 has \"timeout\")");
+        if (rest.Length == 0) throw new SyntaxException("write: mark where CONDITION (mark where message has \"timeout\")");
         return new MarkDecl(ExprParser.Parse(rest), [], s);
     }
 
@@ -2724,8 +2724,8 @@ public static partial class BookParser
             about = said[(at + "around".Length)..].Trim();
             said = narrowed;
             if (table.IsPair || table.IsCompare) throw new SyntaxException($"the rows of a {(table.IsPair ? "pair" : "compare")} are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the {(table.IsPair ? "pair" : "compare")} from that");
-            if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.時刻, B.時刻 within 30s`");
-            if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `終わらない.開始`, the rows of a mark; then `within 30s`, or `before 10s after 3min`; of rows, `within 3 rows`)");
+            if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.time, B.time within 30s`");
+            if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `unended.began`, the rows of a mark; then `within 30s`, or `before 10s after 3min`; of rows, `within 3 rows`)");
         }
         if (said.Length > 0)
         {
@@ -2801,7 +2801,7 @@ public static partial class BookParser
         string? written = null;
         if (tail.StartsWith("from ", StringComparison.Ordinal) || tail.StartsWith("from\"", StringComparison.Ordinal))
         {
-            const string how = "write: col NAME from \"THE NAME IN THE FILE\", and a type after it if it has one (col 長さ from \"長さ(cm)\" : cm)";
+            const string how = "write: col NAME from \"THE NAME IN THE FILE\", and a type after it if it has one (col length from \"length(cm)\" : cm)";
             var rest1 = tail[4..].TrimStart();
             if (rest1.Length == 0 || !Lexer.IsTextMark(rest1[0])) throw new SyntaxException(how);
             var (text, end, wrong) = Lexer.ReadText(rest1, 0);

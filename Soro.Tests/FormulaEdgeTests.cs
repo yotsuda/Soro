@@ -106,16 +106,16 @@ public class FormulaEdgeTests
     public void Two_times_a_ten_thousandth_of_a_second_apart_are_two_keys()
     {
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "log.csv"), "時刻,内容\n2027-01-31 10:24:19.0931,a\n2027-01-31 10:24:19.0937,b\n");
+        File.WriteAllText(Path.Combine(dir, "log.csv"), "time,message\n2027-01-31 10:24:19.0931,a\n2027-01-31 10:24:19.0937,b\n");
         var wb = new Workbook("""
             table ログ from log.csv
-              key 時刻
-            value 何通り = countDistinct(ログ.時刻)
+              key time
+            value 何通り = countDistinct(ログ.time)
             """, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR210");
         Assert.Equal(new NumberValue(2, Unit.None), wb.Evaluate("何通り"));
         var t = wb.FindTable("ログ")!;
-        Assert.Equal("2027-01-31 10:24:19.093", wb.Format(wb.GetCell(t, 1, t.Find("時刻")!)));     // shown to the thousandth
+        Assert.Equal("2027-01-31 10:24:19.093", wb.Format(wb.GetCell(t, 1, t.Find("time")!)));     // shown to the thousandth
     }
 
 
@@ -188,10 +188,10 @@ public class FormulaEdgeTests
         // (Soro-Lab F0003 took `時刻` here for the row looked at, each row held against itself. It is the row of robot
         // that asks: one timeout has a cancel within a second of it, the other has none.)
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "robot.csv"), "時刻,内容\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,other\n");
-        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01 10:00:00.500,cancel\n2027-01-01 12:30:00,cancel\n");
+        File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,other\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01 10:00:00.500,cancel\n2027-01-01 12:30:00,cancel\n");
         var wb = new Workbook("table robot from robot.csv\ntable uw from uw.csv\n", dir);
-        Assert.EndsWith("=> 1", wb.Query("count(robot where 内容 has \"timeout\" and not any(uw where 内容 has \"cancel\" after this.時刻 - 1s before this.時刻 + 1s))"));
+        Assert.EndsWith("=> 1", wb.Query("count(robot where message has \"timeout\" and not any(uw where message has \"cancel\" after this.time - 1s before this.time + 1s))"));
     }
 
     [Fact]
@@ -204,11 +204,11 @@ public class FormulaEdgeTests
             "2027-01-01T10:00:01+09:00 => [INFO] [Host] [Start] [] [00-bb-01] an empty one\n" +
             "2027-01-01T10:00:02+09:00 => [INFO] [Host] [Start] [00-cc-01] without it\n" +
             "2027-01-01T10:00:03+09:00 => [INFO] [Host] none of them\n");
-        var wb = new Workbook("table r from r.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{操作}]? [robot-request-id={要求ID}]? [{トレース}]? {内容}\"\n", dir);
+        var wb = new Workbook("table r from r.log\n  format \"{time:datetime} => [{level:level}] [{writer}] [{操作}]? [robot-request-id={要求ID}]? [{トレース}]? {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var r = wb.FindTable("r")!;
         string[] Of(string column) => [.. Enumerable.Range(0, r.RowCount).Select(i => wb.Format(wb.GetCell(r, i, r.Find(column)!)).Trim())];
-        Assert.Equal(["with all three", "an empty one", "without it", "none of them"], Of("内容"));
+        Assert.Equal(["with all three", "an empty one", "without it", "none of them"], Of("message"));
         Assert.Equal(["9f", "", "", ""], Of("要求ID"));
         Assert.Equal(["00-aa-01", "00-bb-01", "00-cc-01", ""], Of("トレース"));
     }
@@ -218,23 +218,23 @@ public class FormulaEdgeTests
     {
         // (Soro-Lab F0011: `where … after 途絶` under a table written before the pair the mark is a row of.)
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "r.csv"), "時刻,発信,内容\n2027-01-01 10:00:00,a,one\n2027-01-01 10:00:10,a,two\n2027-01-01 12:00:00,a,Started\n2027-01-01 12:00:05,a,four\n2027-01-01 12:00:10,a,five\n");
+        File.WriteAllText(Path.Combine(dir, "r.csv"), "time,writer,message\n2027-01-01 10:00:00,a,one\n2027-01-01 10:00:10,a,two\n2027-01-01 12:00:00,a,Started\n2027-01-01 12:00:05,a,four\n2027-01-01 12:00:10,a,five\n");
         var wb = new Workbook("""
             value 窓 = 10min
-            mark 途絶 = largest(沈黙, 長さ)
+            mark outage = largest(silences, 長さ)
             table 再開 from robot
-              where 内容 starts "Started" after 途絶 within 3h
+              where message starts "Started" after outage within 3h
             table robot from r.csv
-            pair 沈黙 from robot
-              by 発信
-              time 時刻
+            pair silences from robot
+              by writer
+              time time
               gap 前 to 後 over 1h
               col 長さ = 後 - 前
             """, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var again = wb.FindTable("再開")!;
         Assert.Equal(1, again.RowCount);
-        Assert.Equal("Started", wb.Format(wb.GetCell(again, 0, again.Find("内容")!)).Trim());
+        Assert.Equal("Started", wb.Format(wb.GetCell(again, 0, again.Find("message")!)).Trim());
     }
 
     [Fact]
@@ -356,36 +356,36 @@ public class FormulaEdgeTests
         // (Soro-Lab F0003: a robot's log in +09:00 and a service's in Z. The cancel half a second after the first timeout
         // was nine hours from it, and the one found beside the second was of nine hours later.)
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "robot.csv"), "時刻,内容\n2027-01-01T19:00:00.000+09:00,timeout\n2027-01-01T20:00:00.000+09:00,timeout\n");
-        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01T10:00:00.500Z,cancel\n2027-01-01T20:00:00.500Z,cancel\n2027-01-02T03:00:00+0100,cancel\n2027-01-02 12:00:00,cancel\n");
-        const string tables = "table robot from robot.csv\n  col 近く = any(uw around this.時刻 within 1s)\n  col 後 = (first(uw after this.時刻).時刻 - 時刻)\ntable uw from uw.csv\n";
+        File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01T19:00:00.000+09:00,timeout\n2027-01-01T20:00:00.000+09:00,timeout\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01T10:00:00.500Z,cancel\n2027-01-01T20:00:00.500Z,cancel\n2027-01-02T03:00:00+0100,cancel\n2027-01-02 12:00:00,cancel\n");
+        const string tables = "table robot from robot.csv\n  col 近く = any(uw around this.time within 1s)\n  col 後 = (first(uw after this.time).time - time)\ntable uw from uw.csv\n";
         var wb = new Workbook("zone +09:00\n\n" + tables, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
         var (robot, uw) = (wb.FindTable("robot")!, wb.FindTable("uw")!);
         string Cell(Workbook of, TableData t, int r, string column) => of.Format(of.GetCell(t, r, t.Find(column)!)).Trim();
         // (Each by the clock of +09:00: one written with Z, one with +0100, one with none, which is of it already.)
-        Assert.Equal(["2027-01-01 19:00:00.500", "2027-01-02 05:00:00.500", "2027-01-02 11:00:00", "2027-01-02 12:00:00"], Enumerable.Range(0, 4).Select(r => Cell(wb, uw, r, "時刻")));
+        Assert.Equal(["2027-01-01 19:00:00.500", "2027-01-02 05:00:00.500", "2027-01-02 11:00:00", "2027-01-02 12:00:00"], Enumerable.Range(0, 4).Select(r => Cell(wb, uw, r, "time")));
         Assert.Equal(["true", "false"], Enumerable.Range(0, 2).Select(r => Cell(wb, robot, r, "近く")));
         Assert.Equal(new SpanValue(TimeSpan.FromMilliseconds(500)), wb.GetCell(robot, 0, robot.Find("後")!));
         // (A zone under one table is of that table: its times by that clock.)
         var under = new Workbook(tables + "  zone Z\n", dir);
-        Assert.Equal("2027-01-01 10:00:00.500", Cell(under, under.FindTable("uw")!, 0, "時刻"));
-        Assert.Equal("2027-01-02 02:00:00", Cell(under, under.FindTable("uw")!, 2, "時刻"));
+        Assert.Equal("2027-01-01 10:00:00.500", Cell(under, under.FindTable("uw")!, 0, "time"));
+        Assert.Equal("2027-01-02 02:00:00", Cell(under, under.FindTable("uw")!, 2, "time"));
         // (The book's zone is the clock of the book: a table that says another says what its times without one are of,
         // and they are moved as the others are.)
         var both = new Workbook("zone +09:00\n\n" + tables + "  zone Z\n", dir);
         Assert.DoesNotContain(both.Diagnostics, d => d.Code == "SR228");
-        Assert.Equal(["2027-01-01 19:00:00.500", "2027-01-02 05:00:00.500", "2027-01-02 11:00:00", "2027-01-02 21:00:00"], Enumerable.Range(0, 4).Select(r => Cell(both, both.FindTable("uw")!, r, "時刻")));
+        Assert.Equal(["2027-01-01 19:00:00.500", "2027-01-02 05:00:00.500", "2027-01-02 11:00:00", "2027-01-02 21:00:00"], Enumerable.Range(0, 4).Select(r => Cell(both, both.FindTable("uw")!, r, "time")));
         // (No zone said: nothing is moved, and it is said once, with the line to write.)
-        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01T10:00:00.500Z,cancel\n2027-01-01T20:00:00.500Z,cancel\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01T10:00:00.500Z,cancel\n2027-01-01T20:00:00.500Z,cancel\n");
         var none = new Workbook(tables, dir);
-        Assert.Equal("2027-01-01 10:00:00.500", Cell(none, none.FindTable("uw")!, 0, "時刻"));
+        Assert.Equal("2027-01-01 10:00:00.500", Cell(none, none.FindTable("uw")!, 0, "time"));
         var said = Assert.Single(none.Diagnostics, d => d.Code == "SR228");
         Assert.Contains("'robot' are written in +09:00 and those of 'uw' in Z", said.Message);
         Assert.Contains("is 9 hours from the moment it is", said.Message);
         Assert.Contains("at the margin: zone +09:00", said.Message);
         // (Two tables of one zone: nothing to say.)
-        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01T19:00:00.500+09:00,cancel\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01T19:00:00.500+09:00,cancel\n");
         Assert.DoesNotContain(new Workbook(tables, dir).Diagnostics, d => d.Code == "SR228");
     }
 
@@ -395,21 +395,21 @@ public class FormulaEdgeTests
         // (Soro-Lab F0004: written twice, `any(… after 時刻 within …) or any(… before 時刻 within …)`, which also leaves
         // out a row of the very time.)
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "robot.csv"), "時刻,内容\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,timeout\n2027-01-01 13:00:00,timeout\n");
-        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01 09:59:59.950,cancel\n2027-01-01 11:00:00.100,cancel\n2027-01-01 12:00:00,cancel\n2027-01-01 13:00:00.101,cancel\n");
-        var wb = new Workbook("table robot from robot.csv\n  col 近く = any(uw where 内容 has \"cancel\" around this.時刻 within 100ms)\n  col 数 = count(uw around this.時刻 within 1h)\ntable uw from uw.csv\n", dir);
+        File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,timeout\n2027-01-01 13:00:00,timeout\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01 09:59:59.950,cancel\n2027-01-01 11:00:00.100,cancel\n2027-01-01 12:00:00,cancel\n2027-01-01 13:00:00.101,cancel\n");
+        var wb = new Workbook("table robot from robot.csv\n  col 近く = any(uw where message has \"cancel\" around this.time within 100ms)\n  col 数 = count(uw around this.time within 1h)\ntable uw from uw.csv\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var robot = wb.FindTable("robot")!;
         Assert.Equal(["true", "true", "true", "false"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(robot, r, robot.Find("近く")!)).Trim()));
         // (A row an hour away to the tick is among them; one a tenth of a second further is not.)
         Assert.Equal(["1", "2", "2", "2"],Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(robot, r, robot.Find("数")!)).Trim()));
         // (In a question, within the brackets of an aggregate; the question's own `around` stays what it was.)
-        Assert.EndsWith("=> 3", wb.Query("count(robot where any(uw around this.時刻 within 100ms))"));
+        Assert.EndsWith("=> 3", wb.Query("count(robot where any(uw around this.time within 100ms))"));
         Assert.Contains("2 rows", wb.Query("uw around 2027-01-01 11:30:00 within 31min"));
         // (How far is always said; and what is no length of time is no `within`.)
-        var none = Assert.Throws<SyntaxException>(() => ExprParser.Parse("count(uw around 時刻)"));
-        Assert.Contains("around this.時刻 within 100ms", none.Message);
-        var wrong = new Workbook("table robot from robot.csv\n  col 数 = count(uw around this.時刻 within 3)\ntable uw from uw.csv\n", dir);
+        var none = Assert.Throws<SyntaxException>(() => ExprParser.Parse("count(uw around time)"));
+        Assert.Contains("around this.time within 100ms", none.Message);
+        var wrong = new Workbook("table robot from robot.csv\n  col 数 = count(uw around this.time within 3)\ntable uw from uw.csv\n", dir);
         Assert.Equal("SR303", Assert.IsType<ErrorValue>(wrong.GetCell(wrong.FindTable("robot")!, 0, wrong.FindTable("robot")!.Find("数")!)).Code);
     }
 
@@ -430,7 +430,7 @@ public class FormulaEdgeTests
         Assert.Contains("3 of 9 lines with a time end in `{` alone (the first: line 3)", said);
         // (What it says to write reads the lines under the bracket.)
         var format = System.Text.RegularExpressions.Regex.Match(said, "(?m)^  (format|pattern) .*$").Value;
-        var wb = new Workbook($"table w from worker.log\n{format}\n  col 文 = match(内容, \"message\\x22: *\\x22([^\\x22]*)\")\n", dir);
+        var wb = new Workbook($"table w from worker.log\n{format}\n  col 文 = match(message, \"message\\x22: *\\x22([^\\x22]*)\")\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var w = wb.FindTable("w")!;
         Assert.Equal("Request to host1 failed", wb.Format(wb.GetCell(w, 2, w.Find("文")!)).Trim());

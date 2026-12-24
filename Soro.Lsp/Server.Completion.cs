@@ -11,49 +11,49 @@ public sealed partial class Server
     // The words a line under each kind of block starts with, each with what it is for (shown beside it in the list).
     static readonly (string Word, string For)[] TableWords =
     [
-        ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("hidden col", "a column the table reads and does not show (hidden col 所要 = 終了 - 開始)"),
-        ("subset", "the rows a condition keeps, by a name (subset 失敗 where 状態 = \"FAILURE\"): where 失敗, count(失敗), first(失敗); further in, of the rows of the one above"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"), ("key", "the columns that name a row"),
+        ("col", "a column: its type (col amount : 円) or a formula (col margin = sales - cost)"), ("hidden col", "a column the table reads and does not show (hidden col took = ended - began)"),
+        ("subset", "the rows a condition keeps, by a name (subset failed where state = \"FAILURE\"): where failed, count(failed), first(failed); further in, of the rows of the one above"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others unsorted)"), ("marked others", "those, starred too"), ("key", "the columns that name a row"),
         ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("total", "columns to add up in a row at the bottom"),
         ("show", "the columns shown, in this order"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
-        ("join", "of a table made from another: each row beside the rows of TABLE that go with it (join 顧客 on 顧客ID); a row that has none is left out"),
+        ("join", "of a table made from another: each row beside the rows of TABLE that go with it (join customers on customerId); a row that has none is left out"),
         ("left join", "as join, and a row that has none is kept, with the joined columns empty"),
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
-        ("exclude", "cells of the file left out of every calculation, with why: exclude 二回目 where 長さ = 70cm \"数え間違い\" (shown struck through; a scenario with `exclude none` uses them again)"),
+        ("exclude", "cells of the file left out of every calculation, with why: exclude rerun where length = 70cm \"miscounted\" (shown struck through; a scenario with `exclude none` uses them again)"),
         ("places", "how many places after the point a column is shown with: places T 3 (0.900 s, 1.674 s)"),
-        ("sig", "how many significant figures a column is shown with: sig 濃度 3 (52.1, 5.21, 0.0350)"),
-        ("mark", "rows that are bookmarked: by a condition (mark where 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
+        ("sig", "how many significant figures a column is shown with: sig conc 3 (52.1, 5.21, 0.0350)"),
+        ("mark", "rows that are bookmarked: by a condition (mark where message has \"timeout\"), or by a key (mark at \"design\"); the preview shows them alone or with the rows about them"),
         ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
-        ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
-        ("start", "of a table from a text file written in sections of many lines: the line a section begins with, as a format, its columns in braces (start \">>>  [{題}]\"); the lines of a section are in 内容, or the column `rest` names"),
-        ("find", "columns of what a column holds, a column each where the format names one (find 内容 \"/Win/Patch/{元版}/{先版}/\"); of a table of sections, without a column, of the first line of a section written so (find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\")"),
+        ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest body)"),
+        ("start", "of a table from a text file written in sections of many lines: the line a section begins with, as a format, its columns in braces (start \">>>  [{title}]\"); the lines of a section are in message, or the column `rest` names"),
+        ("find", "columns of what a column holds, a column each where the format names one (find message \"/Win/Patch/{fromVersion}/{toVersion}/\"); of a table of sections, without a column, of the first line of a section written so (find \"Section start {time:datetime yyyy/MM/dd HH:mm:ss.fff}\")"),
         ("end", "of such a table: how the line a section ends with begins (end \"<<<  [Exit status\"); what follows, to the next that begins, is of no section"),
-        ("level", "of a table whose rows hold many lines (sections): how grave a row is by the lines it holds, the first written that finds one, else Info (level \"^!!!\" Error, \"^!\\s\" Warn): a column 重さ, as other logs have"),
+        ("level", "of a table whose rows hold many lines (sections): how grave a row is by the lines it holds, the first written that finds one, else Info (level \"^!!!\" Error, \"^!\\s\" Warn): a column level, as other logs have"),
         ("time", "the column the table's rows are in time by (time timeStamp): what `around`, `after` and `.time` of a row go by"),
         ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
-        ("day", "of a table from a text file read by a format: the day of its times of a day ({時刻:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
-        ("filename", "of a table from files: what the name of each file says, a column each on every row of it, as a format reads a line (filename \"{種類}_{日:date}_{_}_{pid:int}.log\"; empty where a name is not written so)"),
-        ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
-        ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
+        ("day", "of a table from a text file read by a format: the day of its times of a day ({time:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
+        ("filename", "of a table from files: what the name of each file says, a column each on every row of it, as a format reads a line (filename \"{kind}_{day:date}_{_}_{pid:int}.log\"; empty where a name is not written so)"),
+        ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{time:datetime} => [{level}] {message}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
+        ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<time>\\S+ \\S+) \\[(?<level>\\w+)\\] (?<message>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("each", "a row for each of the files themselves, read or not (each file: its columns file, size, modified); or, of rows of JSON, for each item of the array a column holds, with the rest of its row (each message_content; an item's keys are columns message_content_type, …)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
-        ("range", "of a table from a sheet of Excel (from \"成績.xlsx/課題1\"): the cells read, the first row naming the columns (range B3:F40; range B3, to the last that holds anything)"),
+        ("range", "of a table from a sheet of Excel (from \"grades.xlsx/task1\"): the cells read, the first row naming the columns (range B3:F40; range B3, to the last that holds anything)"),
         ("note", "what the table is"),
     ];
     static readonly (string Word, string For)[] PairWords =
     [
         ("by", "what a row that begins and the row that ends it have alike (by jobId)"),
         ("start", "start NAME = CONDITION: the rows of the source that begin; NAME holds their time"),
-        ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does, and NAME.COLUMN is a column of that row (終了.message, 終了.at), anywhere in the book. `end 終了 = next`: no row ends one, and each lasts until the next begins, which is its end"),
+        ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does, and NAME.COLUMN is a column of that row (ended.message, ended.at), anywhere in the book. `end ended = next`: no row ends one, and each lasts until the next begins, which is its end"),
         ("run", "run NAME to NAME gap 10min (or gap usual), in place of start and end: a row for each run of the rows of a `by`, from the first of them to the last (how many times something happened, and when)"),
         ("gap", "gap NAME to NAME over usual (or over 10min), in place of start and end: a row for each silence of a `by`, from its last row before to its next"),
         ("time", "the column of times of the source, where its format does not name it"),
-        ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"),
+        ("col", "a column calculated for each row (col took = ended - began)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others unsorted)"), ("marked others", "those, starred too"),
         ("where", "only the rows this holds for"), ("sort", "the order of the rows"), ("top", "the first so many rows"),
         ("show", "the columns shown (show *: all of the row that begins)"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
         ("total", "columns to add up in a row at the bottom"), ("check", "what must hold for every row"), ("warn", "what should hold"),
@@ -65,7 +65,7 @@ public sealed partial class Server
     [
         ("except", "except COLUMN, …: columns both tables have by one name that are not held against each other (a note, the time a row was written)"),
         ("same", "same COLUMN = COLUMN_OF_THE_OTHER: two columns of different names, held against each other; same COLUMN within 1円: how far apart the two may be (a number of the column's unit, or a length of time, within 3d)"),
-        ("col", "a column calculated for each row (col 差 = 入金額 - 金額: empty in a row of one table alone)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"), ("marked others", "those, starred too"),
+        ("col", "a column calculated for each row (col diff = paid - amount: empty in a row of one table alone)"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("marked subset", "a subset whose rows are starred too"), ("others", "the rows none of the subsets above it keeps, by a name (others unsorted)"), ("marked others", "those, starred too"),
         ("where", "only the rows this holds for are listed (where state != \"same\"); every row is still held against its other"),
         ("sort", "the order of the rows"), ("top", "the first so many rows"),
         ("show", "the columns shown, in this order (state, differs and the rest when not said)"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"),
@@ -78,18 +78,18 @@ public sealed partial class Server
     static readonly (string Word, string For)[] PivotWords =
     [
         ("rows", "the columns whose values make the rows"), ("across", "the column whose values become columns"),
-        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("others", "the rows none of the subsets above it keeps, by a name (others 残り)"),
+        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col total = sum(amount))"), ("hidden col", "a column calculated and not shown"), ("subset", "the rows a condition keeps, by a name: where NAME, count(NAME), first(NAME)"), ("others", "the rows none of the subsets above it keeps, by a name (others unsorted)"),
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
-        ("places", "how many places after the point a column is shown with: places 平均 2"), ("sig", "how many significant figures a column is shown with: sig 平均 3"),
+        ("places", "how many places after the point a column is shown with: places average 2"), ("sig", "how many significant figures a column is shown with: sig average 3"),
         ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown that the book does not make (of the file; a pair's, a pivot's): one it makes is `hidden col`"), ("note", "what the pivot is"),
     ];
     static readonly (string Word, string For)[] FitWords =
     [
-        ("y", "what is fitted: a column, or a formula of the row (y 周期 * 周期)"), ("x", "what it is fitted against: one column, or a formula of the row"),
+        ("y", "what is fitted: a column, or a formula of the row (y period * period)"), ("x", "what it is fitted against: one column, or a formula of the row"),
         ("where", "only the rows this holds for (a row whose x or y is empty is left out, and counted: NAME.skipped)"),
-        ("weight", "how much each row counts (weight 1 / (誤差 * 誤差))"), ("through origin", "the line goes through 0, 0: no intercept is found"),
+        ("weight", "how much each row counts (weight 1 / (err * err))"), ("through origin", "the line goes through 0, 0: no intercept is found"),
         ("by", "a line for each value of this column (NAME[\"A\"].slope)"), ("note", "what the fit is"),
     ];
     static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
@@ -128,7 +128,7 @@ public sealed partial class Server
         ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
     };
     static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, hist, line, area, scatter or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
-        ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit 検量線)"), ("error", "error COLUMN, …: how far each value of `y` may be off, a column for each in its order: a bar through each value"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (濃度 / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("xmin", "xmin 0: where the bottom begins at most (along a column of numbers, or of a histogram)"), ("ymin", "ymin 0: where the side begins at most"), ("xlog", "xlog: the bottom in powers of ten (1, 10, 100 as far apart; along a column of numbers)"), ("ylog", "ylog: the side in powers of ten (of a line or a scatter)"), ("bins", "bins 0.05s: how wide each bin of a `kind hist` is (left out: a width found from the values)"), ("legend", "legend \"…\", \"…\": what each thing drawn is called, in the order drawn"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
+        ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit curve)"), ("error", "error COLUMN, …: how far each value of `y` may be off, a column for each in its order: a bar through each value"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (conc / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("xmin", "xmin 0: where the bottom begins at most (along a column of numbers, or of a histogram)"), ("ymin", "ymin 0: where the side begins at most"), ("xlog", "xlog: the bottom in powers of ten (1, 10, 100 as far apart; along a column of numbers)"), ("ylog", "ylog: the side in powers of ten (of a line or a scatter)"), ("bins", "bins 0.05s: how wide each bin of a `kind hist` is (left out: a width found from the values)"), ("legend", "legend \"…\", \"…\": what each thing drawn is called, in the order drawn"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("compare", "compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other, each beside the one row of the other that holds the same in COLUMN; its columns state (same, differs, only in TABLE) and differs (which columns). A check of the book: that they all agree"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
@@ -145,42 +145,42 @@ public sealed partial class Server
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
-        ("holidays", "holidays 祝日: the table whose dates are no working days (workday, workdays, isWorkday)"),
+        ("holidays", "holidays daysOff: the table whose dates are no working days (workday, workdays, isWorkday)"),
         ("weekend", "weekend Sat, Sun: the days of the week that are no working days (Saturday and Sunday when not said)"),
-        ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ 印.時刻 }}); text(時刻, \"…\") says another for one quote"),
+        ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ spot.time }}); text(time, \"…\") says another for one quote"),
         ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(金額, 100円), round(時刻, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(時刻, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(数量, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("workday", "workday(date, days): the working day so many after the date, as Excel's WORKDAY (holidays and weekend at the margin)"), ("workdays", "workdays(start, end): how many working days, both counted, as NETWORKDAYS"), ("isWorkday", "isWorkday(date): whether it is a working day"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(amount, 100円), round(time, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(time, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(qty, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("workday", "workday(date, days): the working day so many after the date, as Excel's WORKDAY (holidays and weekend at the margin)"), ("workdays", "workdays(start, end): how many working days, both counted, as NETWORKDAYS"), ("isWorkday", "isWorkday(date): whether it is a working day"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
         ("sqrt", "sqrt(number): the square root, its unit halved (the root of m2 is m)"), ("pi", "pi(): 3.14159…"), ("exp", "exp(number): e raised to it"), ("ln", "ln(number): the natural logarithm"), ("log10", "log10(number): the logarithm to base 10"),
-        ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"), ("int", "int(text): the whole number a text writes (\"42\" → 42; 3.5 is said, round() makes it whole)"),
+        ("text", "text(value) or text(value, \"format\"): as a text (text(time, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"), ("int", "int(text): the whole number a text writes (\"42\" → 42; 3.5 is said, round() makes it whole)"),
         ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
-        ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
+        ("date", "date(text) or date(text, \"format\"): the date a text writes (date(day, \"dd/MM/yyyy\"))"),
         ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\")); of a number counted from 1970-01-01 00:00 UTC, datetime(n, \"unixms\") (milliseconds) or datetime(n, \"unix\") (seconds)"),
         ("len", "len(text): how many letters"), ("trim", "trim(text): without blanks at its ends"),
         ("lower", "lower(text): in small letters"), ("upper", "upper(text): in capital letters"),
         ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
         ("replace", "replace(text, old, new): every old put as new"),
-        ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
-        ("matchAll", "matchAll(text, \"pattern\"): every part of the text the pattern finds, a line each (matchAll(内容, \"^!!!.*\"))"),
+        ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(message, \"code=(\\d+)\"))"),
+        ("matchAll", "matchAll(text, \"pattern\"): every part of the text the pattern finds, a line each (matchAll(message, \"^!!!.*\"))"),
         ("matchCount", "matchCount(text, \"pattern\"): how many parts of the text the pattern finds"),
-        ("find", "find(text, \"format\"): what the text holds at its {}, written as a `format` is, no regular expression (find(内容, \"Initialising client {} with senderID\"); {:int} for a number, {_} for what is read and not kept); empty where the text is not written so. Columns named by what they read: a line under the table, find 内容 \"… {製品} …\""),
-        ("leftOf", "leftOf(text, \"mark\"): what stands before the first mark in the text (leftOf(題, \" - \")); all of it where the mark is not"),
+        ("find", "find(text, \"format\"): what the text holds at its {}, written as a `format` is, no regular expression (find(message, \"Initialising client {} with senderID\"); {:int} for a number, {_} for what is read and not kept); empty where the text is not written so. Columns named by what they read: a line under the table, find message \"… {product} …\""),
+        ("leftOf", "leftOf(text, \"mark\"): what stands before the first mark in the text (leftOf(title, \" - \")); all of it where the mark is not"),
         ("rightOf", "rightOf(text, \"mark\"): what stands after the first mark in the text; empty where the mark is not"),
-        ("leftOfLast", "leftOfLast(text, \"mark\"): what stands before the last mark in the text (the folder of a path: leftOfLast(道, \"\\\"))"),
-        ("rightOfLast", "rightOfLast(text, \"mark\"): what stands after the last mark in the text (the name at the end of a path: rightOfLast(道, \"\\\")); empty where the mark is not"),
-        ("bracket", "bracket(text, n): what the n-th [ ] of the text holds, from 1 (bracket(内容, 2) of [0x0][type:9] is type:9); empty where the text has fewer"),
-        ("rowOf", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (of a table of the lines of a section, the section: rowOf(節).題, rowOf(節).時刻)"),
+        ("leftOfLast", "leftOfLast(text, \"mark\"): what stands before the last mark in the text (the folder of a path: leftOfLast(dir, \"\\\"))"),
+        ("rightOfLast", "rightOfLast(text, \"mark\"): what stands after the last mark in the text (the name at the end of a path: rightOfLast(dir, \"\\\")); empty where the mark is not"),
+        ("bracket", "bracket(text, n): what the n-th [ ] of the text holds, from 1 (bracket(message, 2) of [0x0][type:9] is type:9); empty where the text has fewer"),
+        ("rowOf", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (of a table of the lines of a section, the section: rowOf(section).title, rowOf(section).time)"),
         ("above", "above(\"pattern\"): of a row of a table of lines, what the nearest line above it in its file that the pattern finds holds (its group), within the section the line is in: the heading a line stands under (above(\"\\{Update Device: ([^}]+)\\}\"))"),
-        ("hex", "hex(text): the number a text writes in hex, 0x00000103 and 103h are 259, to sort by or calculate with. A code is compared without it: コード = 0x103, コード >= 0xe0000000"),
-        ("shape", "shape(text): the text with each run of digits <n>, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
+        ("hex", "hex(text): the number a text writes in hex, 0x00000103 and 103h are 259, to sort by or calculate with. A code is compared without it: code = 0x103, code >= 0xe0000000"),
+        ("shape", "shape(text): the text with each run of digits <n>, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(message)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
         ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
         ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),
         ("exceptionType", "exceptionType(text): the first exception a text names, alone (System.TimeoutException): what the rows of one failure share when what they say differs"),
-        ("secret", "secret(text): the kind of secret the text seems to hold (a JWT, a Bearer token), empty where none: TABLE where secret(内容) is not empty"),
+        ("secret", "secret(text): the kind of secret the text seems to hold (a JWT, a Bearer token), empty where none: TABLE where secret(message) is not empty"),
         ("firstLine", "firstLine(text): the first line of a text that is not empty"),
         ("body", "body(text): the lines of a text after its first that is not empty (the stack trace under an error)"),
     ];
@@ -193,13 +193,13 @@ public sealed partial class Server
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
         ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
         ("any", "any(TABLE where CONDITION): whether there is a row of the table the condition holds for (true or false: count(…) > 0). \"Not one\": none(…)"),
-        ("none", "none(TABLE where CONDITION): that no row of the table is so (true or false: count(…) = 0): \"none failed\", {{ check none(失敗) }}. A check of it that does not hold says how many are, and where the first is"),
-        ("all", "all(TABLE where CONDITION, WHAT): whether WHAT holds for every one of those rows (all(ジョブ where 終了 is not empty, 所要 < 1min)); the `where` may be left out. A check of it that does not hold says for how many rows, and where the first is"),
-        ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻. first(COLUMN): the first value of the rows, of a group in a pivot (first(版)); first(版 sort 時刻): in that column's order"),
-        ("largest", "largest(TABLE where CONDITION, COLUMN): the row of those whose column is the largest (the longest silence: largest(沈黙 where 発信 = \"x\", 長さ)); a column after a point, or .at"),
+        ("none", "none(TABLE where CONDITION): that no row of the table is so (true or false: count(…) = 0): \"none failed\", {{ check none(failed) }}. A check of it that does not hold says how many are, and where the first is"),
+        ("all", "all(TABLE where CONDITION, WHAT): whether WHAT holds for every one of those rows (all(jobs where ended is not empty, took < 1min)); the `where` may be left out. A check of it that does not hold says for how many rows, and where the first is"),
+        ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(all where message has \"timeout\").time. first(COLUMN): the first value of the rows, of a group in a pivot (first(version)); first(version sort time): in that column's order"),
+        ("largest", "largest(TABLE where CONDITION, COLUMN): the row of those whose column is the largest (the longest silence: largest(silences where writer = \"x\", length)); a column after a point, or .at"),
         ("smallest", "smallest(TABLE where CONDITION, COLUMN): the row of those whose column is the smallest"),
-        ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at. last(COLUMN): the last value of the rows, of a group in a pivot (last(版))"),
-        ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Server1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
+        ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(all where level = \"Error\").at. last(COLUMN): the last value of the rows, of a group in a pivot (last(version))"),
+        ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Server1.log), or the name of a folder it is in; datetime(fileDate(), time) a time of day on it"),
         ("line", "line(): the line of the file the row is written on"),
         ("formula", "formula(COLUMN): of a row read from a sheet of Excel, the formula of its cell in that column (=D4*2); empty where what is in the cell was typed"),
         ("lineCount", "lineCount(): how many lines of the file the row is, its own and those under it up to the next row (a stack trace under an error): sum(lineCount()) of a group is how much of the log it is"),
@@ -213,17 +213,17 @@ public sealed partial class Server
     [
         ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average; avg(a, b, c): of those values of the row, what is empty left out"),
         ("max", "max(column): the largest (of texts: by their letters, so \"25.9.0\" is larger than \"25.10.0\")"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
-        ("only", "only(column): the one value the rows hold (the version of a run: only(版)); a mistake that names the rows when they hold more than one"),
-        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers; countn(a, b, c): how many of those values of the row are there"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(日))"),
+        ("only", "only(column): the one value the rows hold (the version of a run: only(version)); a mistake that names the rows when they hold more than one"),
+        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers; countn(a, b, c): how many of those values of the row are there"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(day))"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
-        ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
-        ("next", "next(column): the row after (the time until the next line: next(時刻) - 時刻)"),
-        ("changed", "changed(版 by 発信): whether the value is another than on the row before that has one, of the same 発信 (the rows a version changes at; the first row with a value is no change)"),
-        ("runs", "runs(時刻 gap 5min): which run of rows this row is in, 1, 2, …, a run ending where 5 minutes pass without a row (gap usual: where it is long against how often the rows are written; by 発信: of each apart)"),
-        ("runStart", "runStart(時刻 gap 5min): whether the row is the first of its run (what came up at this line; gap usual, by 発信 as runs takes them)"),
-        ("runEnd", "runEnd(時刻 gap 5min): whether the row is the last of its run (the last line before it went quiet)"),
-        ("rank", "rank(by 部門 sort 金額 desc): where this row stands, 1 the largest of its 部門 (the same value, the same place)"),
+        ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(time by thread): of the same thread)"),
+        ("next", "next(column): the row after (the time until the next line: next(time) - time)"),
+        ("changed", "changed(version by writer): whether the value is another than on the row before that has one, of the same writer (the rows a version changes at; the first row with a value is no change)"),
+        ("runs", "runs(time gap 5min): which run of rows this row is in, 1, 2, …, a run ending where 5 minutes pass without a row (gap usual: where it is long against how often the rows are written; by writer: of each apart)"),
+        ("runStart", "runStart(time gap 5min): whether the row is the first of its run (what came up at this line; gap usual, by writer as runs takes them)"),
+        ("runEnd", "runEnd(time gap 5min): whether the row is the last of its run (the last line before it went quiet)"),
+        ("rank", "rank(by dept sort amount desc): where this row stands, 1 the largest of its dept (the same value, the same place)"),
         ("percentile", "percentile(column, 95%): the value 95% of them are at or under (p95 of a latency)"),
     ];
 
@@ -235,19 +235,19 @@ public sealed partial class Server
     // The words of a formula's grammar (ExprParser.Words), as completion says them.
     static readonly Dictionary<string, string> WordSays = new()
     {
-        ["show"] = "over the groups of a question: only(T show count() by 元), max(T show count() by 元)",
-        ["where"] = "the rows to go over: count(T where 重さ = \"Error\")", ["same"] = "of the rows alike the row named before it, this one where none is: first(logs after 印 same 元), sum(金額 same 部門)", ["by"] = "of each value of a column apart: prev(時刻 by 発信), all(T by 元, any(where 失敗))",
-        ["sort"] = "the order of the rows: first(T sort 時刻), rank(sort 金額 desc)", ["desc"] = "the other way: the largest first",
-        ["last"] = "the last N rows up to this one: avg(売上 sort 月 last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
-        ["in"] = "one of a list: 重さ in (\"Error\", \"Fatal\"); of a unit, the same in another: 長さ in m", ["is"] = "whether a cell holds nothing: is empty, is not empty",
-        ["empty"] = "a cell that holds nothing", ["has"] = "holds a text: 内容 has \"timeout\", has any (…), has all (…), has word \"x\"",
+        ["show"] = "over the groups of a question: only(T show count() by file), max(T show count() by file)",
+        ["where"] = "the rows to go over: count(T where level = \"Error\")", ["same"] = "of the rows alike the row named before it, this one where none is: first(logs after spot same file), sum(amount same dept)", ["by"] = "of each value of a column apart: prev(time by writer), all(T by file, any(where failed))",
+        ["sort"] = "the order of the rows: first(T sort time), rank(sort amount desc)", ["desc"] = "the other way: the largest first",
+        ["last"] = "the last N rows up to this one: avg(sales sort month last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
+        ["in"] = "one of a list: level in (\"Error\", \"Fatal\"); of a unit, the same in another: length in m", ["is"] = "whether a cell holds nothing: is empty, is not empty",
+        ["empty"] = "a cell that holds nothing", ["has"] = "holds a text: message has \"timeout\", has any (…), has all (…), has word \"x\"",
         ["any"] = "one of the list: has any (\"429\", \"503\")", ["all"] = "every one of the list: has all (\"a\", \"b\")", ["word"] = "a whole word: has word \"fail\"",
         ["starts"] = "begins with: starts \"ERR\", starts any (…)", ["ends"] = "ends with: ends \".dll\"", ["line"] = "the line as written: line has \"x\"",
-        ["after"] = "the rows after a row or a time: after 再起動, after this.開始", ["before"] = "the rows before a row or a time",
-        ["during"] = "the rows while a row lasts: during this, during 途絶", ["at"] = "the rows a time is in: at this.時刻",
-        ["around"] = "the rows about a row: around 印 within 30s", ["within"] = "how far: within 30s, within 3 rows", ["rows"] = "how far, in rows: after this within 1 rows", ["to"] = "until: after this to next, during A to B",
-        ["next"] = "the row of its pair or table that comes next: after this to next", ["gap"] = "where the rows are far apart: runs(時刻 gap 10min)",
-        ["usual"] = "the silence a writer is told by: gap usual", ["this"] = "the row that asks: this.月, during this", ["true"] = "true", ["false"] = "false",
+        ["after"] = "the rows after a row or a time: after restart, after this.began", ["before"] = "the rows before a row or a time",
+        ["during"] = "the rows while a row lasts: during this, during outage", ["at"] = "the rows a time is in: at this.time",
+        ["around"] = "the rows about a row: around spot within 30s", ["within"] = "how far: within 30s, within 3 rows", ["rows"] = "how far, in rows: after this within 1 rows", ["to"] = "until: after this to next, during A to B",
+        ["next"] = "the row of its pair or table that comes next: after this to next", ["gap"] = "where the rows are far apart: runs(time gap 10min)",
+        ["usual"] = "the silence a writer is told by: gap usual", ["this"] = "the row that asks: this.month, during this", ["true"] = "true", ["false"] = "false",
     };
 
     // Whether what is written ends inside the brackets of an aggregate (`countDistinct(logs.`): the bracket open last, not
@@ -286,10 +286,10 @@ public sealed partial class Server
     // What a question asks of a table (`{{ TABLE … }}` in a page, soro_query), after its name: each as the question reads it.
     public static readonly (string Word, string For)[] QuestionWords =
     [
-        ("show", "the columns, or what is counted: show 時刻, 内容; show count() by 元"), ("where", "the rows a condition keeps"),
-        ("marked", "the marked rows: marked, marked within 5 rows, marked within 30s"), ("around", "the rows about moments, or rows: around 印 within 30s, around 印 within 3 rows"),
+        ("show", "the columns, or what is counted: show time, message; show count() by file"), ("where", "the rows a condition keeps"),
+        ("marked", "the marked rows: marked, marked within 5 rows, marked within 30s"), ("around", "the rows about moments, or rows: around spot within 30s, around spot within 3 rows"),
         ("overview", "who wrote, when, how often, its silences, its levels and the shapes of what it says"),
-        ("sort", "the order of the rows"), ("top", "the first so many rows"), ("by", "counted by a column: by 元"),
+        ("sort", "the order of the rows"), ("top", "the first so many rows"), ("by", "counted by a column: by file"),
         ("at", "a row whole, by where it is written: at \"Agent.log:120\""), ("after", "the rows after a row or a time"),
         ("before", "the rows before a row or a time"), ("during", "the rows while a row of a pair lasts"),
     ];
@@ -787,7 +787,7 @@ public sealed partial class Server
             if (indented)
             {
                 bool row = System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(during|after|before|around|at)\s+[\p{L}_]*$");
-                all.Add(Item(Workbook.This, 14 /* keyword */, "the row that asks, between the brackets of an aggregate: its column this.月 (count(T where 月 <= this.月 after this.開始)), the row itself after a word of time (during this). A name alone there is a column of the rows gone over, or a value or a mark of the book", row ? Workbook.This : Workbook.This + ".", again: !row, order: 990));
+                all.Add(Item(Workbook.This, 14 /* keyword */, "the row that asks, between the brackets of an aggregate: its column this.month (count(T where month <= this.month after this.began)), the row itself after a word of time (during this). A name alone there is a column of the rows gone over, or a value or a mark of the book", row ? Workbook.This : Workbook.This + ".", again: !row, order: 990));
             }
             // A name the list has twice (a column of the pivot and of its table) is offered once.
             var seen = new HashSet<string>();
@@ -852,9 +852,9 @@ public sealed partial class Server
             // condition) by a name.
             if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^mark\s+\p{L}*$"))
             {
-                if (under) return kind is "table" or "pair" or "compare" ? Choose(("where", "the rows a condition keeps: mark where 重さ = \"Error\""), ("at", "a row by its key: mark at \"設計\"")) : null;
+                if (under) return kind is "table" or "pair" or "compare" ? Choose(("where", "the rows a condition keeps: mark where level = \"Error\""), ("at", "a row by its key: mark at \"design\"")) : null;
                 var marks = Choose(("at", "rows of files: mark at Agent.log:120, db.csv:3"));
-                marks.Add(Fill("name = …", "a row by a name (mark 途絶 = largest(沈黙 where …, 長さ)), or the rows a condition keeps (mark 切断 = robot where …)", "${1:name} = $0"));
+                marks.Add(Fill("name = …", "a row by a name (mark outage = largest(silences where …, length)), or the rows a condition keeps (mark drops = robot where …)", "${1:name} = $0"));
                 return marks;
             }
             // `mask `: at the margin, secrets; under a table, secrets or its columns.
@@ -883,7 +883,7 @@ public sealed partial class Server
             {
                 // `end 終了 = next`: none ends one, each lasts until the next begins; `gap 前 to 後 over usual`.
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^end\s+\p{L}*$"))
-                    return new List<object> { Fill("name = …", "a row that ends one: end 終了 = CONDITION", "${1:name} = $0"), Fill("name = next", "no row ends one: each lasts until the next of its `by` begins, and that is its end", "${1:name} = next") };
+                    return new List<object> { Fill("name = …", "a row that ends one: end ended = CONDITION", "${1:name} = $0"), Fill("name = next", "no row ends one: each lasts until the next of its `by` begins, and that is its end", "${1:name} = next") };
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^run\s+\S+\s+\p{L}*$")) return Choose(("to", "the name of the last row of the run"));
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^run\s+\S+\s+to\s+\S+\s+\p{L}*$")) return Choose(("gap", "how long without a row ends a run: gap 10min, gap usual"));
                 if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^run\s+\S+\s+to\s+\S+\s+gap\s+\p{L}*$")) return Choose(("usual", "where long against how often the rows are written: of what writes all the while; of failures, a length (gap 10min)"));

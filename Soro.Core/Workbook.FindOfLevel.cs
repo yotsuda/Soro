@@ -18,7 +18,7 @@ public sealed partial class Workbook
         foreach (var t in Tables)
         {
             var d = t.Decl;
-            if (t.Groups != null || d.LevelBy.Count < 2 || t.RowCount is < 2 or > 100_000 || t.Find("重さ") is not { } grave) continue;
+            if (t.Groups != null || d.LevelBy.Count < 2 || t.RowCount is < 2 or > 100_000 || t.Find("level") is not { } grave) continue;
             foreach (var c in t.Columns)
             {
                 if (c.Raw != null || c.Decl?.Formula?.Root is not CallExpr { Name: "find", IsAggregate: false, Args: [PathExpr { Segs: [NameSeg { Name: var under }] }, TextLit { Value: var format }] }
@@ -59,7 +59,7 @@ public sealed partial class Workbook
                     Say(new Diagnostic("SR299", Severity.Info,
                         $"`{written}` begins with the mark of {level} ({Lexer.Literal(mark.Value)}), and fills '{c.Name}' on the rows of {level} only: "
                         + $"{rows:#,0} {(rows == 1 ? "row" : "rows")} of {other}{(d.LevelBy.Count > 2 ? " and other levels" : "")} write the same after their own mark, and '{c.Name}' is empty there (the first at {place}). "
-                        + $"Of every level: `{instead}`; of {level} only, as it is, and `where 重さ = \"{level}\"` where that is meant", 0, t.Name, c.Name), c.Decl.At);
+                        + $"Of every level: `{instead}`; of {level} only, as it is, and `where level = \"{level}\"` where that is meant", 0, t.Name, c.Name), c.Decl.At);
                     break;
                 }
             }

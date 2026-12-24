@@ -345,7 +345,7 @@ public sealed partial class Workbook
             return none with { Wrong = new ErrorValue(code, $"fit '{d.Name}': {message}") };
         }
         if (d.Y == null || d.X == null)
-            return Failed("SR110", $"a fit needs `y` and `x` under it, each a column or a formula of the row: `y 吸光度`, `x 濃度` (and when they are wanted: {string.Join(", ", BookParser.FitWords.Skip(2))})");
+            return Failed("SR110", $"a fit needs `y` and `x` under it, each a column or a formula of the row: `y absorbance`, `x conc` (and when they are wanted: {string.Join(", ", BookParser.FitWords.Skip(2))})");
         if (!_tables.TryGetValue(d.Source, out var t)) return Failed("SR201", $"unknown table '{d.Source}' (tables: {TableNames()})");
         if (!t.Built)
         {

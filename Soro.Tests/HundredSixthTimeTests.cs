@@ -26,9 +26,9 @@ public class HundredSixthTimeTests
 
     const string Read = """
         table logs from "*.log"
-          format "{時刻:datetime} {発信}: {内容}"
+          format "{time:datetime} {writer}: {message}"
           col 元 = file()
-          col hr = find(内容, "hr={:hex}")
+          col hr = find(message, "hr={:hex}")
 
         mark 失敗 = first(logs where hr = 0x80070005)
 
@@ -59,7 +59,7 @@ public class HundredSixthTimeTests
         // (Longer than a code: a digest, which is no number here.)
         Assert.EndsWith("=> 0", wb.Query("count(logs where hr = \"0x00112233445566778899\")"));
         // (Looked for in the text of a line, it is letters.)
-        Assert.EndsWith("=> 1", wb.Query("count(logs where 内容 has \"0x80070005\")"));
+        Assert.EndsWith("=> 1", wb.Query("count(logs where message has \"0x80070005\")"));
     }
 
     [Fact]
@@ -73,20 +73,20 @@ public class HundredSixthTimeTests
     }
 
     [Theory]
-    [InlineData("内容 has \"\"", "has")]
-    [InlineData("内容 not has \"\"", "has")]
-    [InlineData("内容 has any (\"bad\", \"\")", "has")]
-    [InlineData("内容 has all (\"\", \"bad\")", "has")]
-    [InlineData("内容 has word \"\"", "has word")]
-    [InlineData("内容 starts \"\"", "starts")]
-    [InlineData("内容 ends \"\"", "ends")]
-    [InlineData("内容 line has \"\"", "line has")]
-    [InlineData("内容 has empty", "has")]
+    [InlineData("message has \"\"", "has")]
+    [InlineData("message not has \"\"", "has")]
+    [InlineData("message has any (\"bad\", \"\")", "has")]
+    [InlineData("message has all (\"\", \"bad\")", "has")]
+    [InlineData("message has word \"\"", "has word")]
+    [InlineData("message starts \"\"", "starts")]
+    [InlineData("message ends \"\"", "ends")]
+    [InlineData("message line has \"\"", "line has")]
+    [InlineData("message has empty", "has")]
     public void What_looks_for_nothing_is_refused(string condition, string op)
     {
         var said = Book().Query($"count(logs where {condition})");
         Assert.Contains($"`{op}` looks for a text, and \"\" is in every text there is", said);
-        Assert.Contains("内容 is not empty", said);
+        Assert.Contains("message is not empty", said);
         Assert.Contains(Book($"value n = count(logs where {condition})\n").Diagnostics, d => d.Code == "SR111");
     }
 
@@ -96,13 +96,13 @@ public class HundredSixthTimeTests
     [InlineData("line has")]
     public void Nor_what_comes_to_nothing(string op)
     {
-        Assert.Contains("SR303", Book("value 語 = left(\"abc\", 0)\n").Query($"count(logs where 内容 {op} 語)"));
-        Assert.EndsWith("=> 4", Book("value 語 = \"\"\n").Query($"count(logs where 語 is empty or 内容 {op} 語)"));
+        Assert.Contains("SR303", Book("value 語 = left(\"abc\", 0)\n").Query($"count(logs where message {op} 語)"));
+        Assert.EndsWith("=> 4", Book("value 語 = \"\"\n").Query($"count(logs where 語 is empty or message {op} 語)"));
     }
 
     [Theory]
     [InlineData("first(logs where hr = 0x0 after 失敗)")]
-    [InlineData("first(logs where hr = 0x0 after 失敗).時刻 - 失敗.時刻")]
+    [InlineData("first(logs where hr = 0x0 after 失敗).time - 失敗.time")]
     public void A_row_found_after_a_mark_in_another_file_is_said_in_the_answer(string asked)
     {
         var said = Book().Query(asked);
@@ -112,8 +112,8 @@ public class HundredSixthTimeTests
 
     [Theory]
     [InlineData("first(logs where hr = 0x0 after 失敗 same 元)")]     // (what it says to write)
-    [InlineData("first(logs where hr = 0x0 after 失敗 same 発信)")]   // (chosen by another thing of that row)
-    [InlineData("first(logs where 内容 has \"idle\" after 失敗)")]          // (of the same file as it is)
+    [InlineData("first(logs where hr = 0x0 after 失敗 same writer)")]   // (chosen by another thing of that row)
+    [InlineData("first(logs where message has \"idle\" after 失敗)")]          // (of the same file as it is)
     [InlineData("count(logs where hr = 0x0 after 失敗)")]
     public void And_not_where_it_chose_or_is_of_the_same_file(string asked) => Assert.DoesNotContain("another file", Book().Query(asked));
 
@@ -121,9 +121,9 @@ public class HundredSixthTimeTests
     [Fact]
     public void A_key_that_is_a_code_is_written_as_its_cell_is()
     {
-        var wb = Book("pivot 内訳 from logs\n  rows 発信, hr\n  col 件数 = count()\n");
-        Assert.EndsWith("=> 1", wb.Query("内訳[\"Web\", \"0x80070005\"].件数"));
-        var said = wb.Query("内訳[\"Web\", 0x80070005].件数");
+        var wb = Book("pivot 内訳 from logs\n  rows writer, hr\n  col n = count()\n");
+        Assert.EndsWith("=> 1", wb.Query("内訳[\"Web\", \"0x80070005\"].n"));
+        var said = wb.Query("内訳[\"Web\", 0x80070005].n");
         Assert.Contains("a code in quotes: 内訳[\"Web\", \"0x80070005\"]", said);
         Assert.Contains("`first(内訳 where hr = 0x…)`", said);
     }
@@ -141,12 +141,12 @@ public class HundredSixthTimeTests
     public void A_draft_reads_the_code_the_lines_name()
     {
         var said = Draft(i => i % 3 == 0 ? $"done, result hr=0x{(i % 2 == 0 ? "00000000" : "80070005")} at step {i}" : $"step {i}");
-        Assert.Contains("  find 内容 \" hr={hr:hex}\"", said);
+        Assert.Contains("  find message \" hr={hr:hex}\"", said);
         Assert.Contains("{hr:hex}", Draft(i => i % 5 == 0 ? "parsed hr=0" : $"parsed hr=0x{i % 3:x8}"));   // (one digit is the same number in hex)
         // (An address: another each time. A number not in hex: `code=12` beside `code=0x5`. A few lines: no column.)
-        Assert.DoesNotContain("find 内容", Draft(i => $"made obj=0x7ffe{i:x4}00 of {i}"));
-        Assert.DoesNotContain("find 内容", Draft(i => i % 2 == 0 ? "ended code=0x5" : "ended code=12"));
-        Assert.DoesNotContain("find 内容", Draft(i => i < 5 ? "ended code=0x5" : $"step {i}"));
+        Assert.DoesNotContain("find message", Draft(i => $"made obj=0x7ffe{i:x4}00 of {i}"));
+        Assert.DoesNotContain("find message", Draft(i => i % 2 == 0 ? "ended code=0x5" : "ended code=12"));
+        Assert.DoesNotContain("find message", Draft(i => i < 5 ? "ended code=0x5" : $"step {i}"));
     }
 
     [Fact]
@@ -157,8 +157,8 @@ public class HundredSixthTimeTests
         for (int i = 0; i < 100; i++) sb.Append(FormattableString.Invariant($"2026-12-01 10:{i / 60:00}:{i % 60:00} Web: result hr=0x{i % 2:x8}\n"));
         File.WriteAllText(Path.Combine(dir, "app.log"), sb.ToString());
         var said = Inspector.Describe(Path.Combine(dir, "app.log"));
-        var find = said.Split('\n').Single(l => l.StartsWith("  find 内容", StringComparison.Ordinal));
-        var wb = new Workbook($"table logs from \"app.log\"\n  format \"{{時刻:datetime}} {{発信}}: {{内容}}\"\n{find}\n", dir);
+        var find = said.Split('\n').Single(l => l.StartsWith("  find message", StringComparison.Ordinal));
+        var wb = new Workbook($"table logs from \"app.log\"\n  format \"{{time:datetime}} {{writer}}: {{message}}\"\n{find}\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.EndsWith("=> 50", wb.Query("count(logs where hr = 0x1)"));
     }

@@ -237,7 +237,7 @@ public sealed partial class Workbook
                 }
             }
             else if (!ReferenceEquals(of, along) && PivotUnder(of, at) != null)
-                return Err("SR303", $"'{said}' is a row of the pivot '{of.Name}', which stands for several rows of '{along.Name}': which of them the rows are counted from is said by its place, of the first `col 最初の行 = first(at)` under the pivot, then `{c.Side} {said}.最初の行 within 3 rows`");
+                return Err("SR303", $"'{said}' is a row of the pivot '{of.Name}', which stands for several rows of '{along.Name}': which of them the rows are counted from is said by its place, of the first `col firstRow = first(at)` under the pivot, then `{c.Side} {said}.firstRow within 3 rows`");
             if (ReferenceEquals(its, along)) { into.Add((its2, itself)); return null; }
             if (RowIn(along, its, its2) is >= 0 and var below) { into.Add((below, itself)); return null; }
             for (var under = along; OnlyTakes(under); )

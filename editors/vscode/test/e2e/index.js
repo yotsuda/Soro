@@ -1452,11 +1452,11 @@ async function run(clipboardWorks) {
         await until('the new book beside the folder', () => fs.existsSync(made));
         const text = fs.readFileSync(made, 'utf8');
         assert.match(text, /^book "case-1"\n\nfolder "case-1"\n/);
-        assert.match(text, /\ntable 全体 from app, db\n/);
+        assert.match(text, /\ntable all from app, db\n/);
         assert.deepStrictEqual(fs.readdirSync(logs).sort(), ['app.log', 'db.csv'], 'nothing is written in the folder');
         assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
         const shown = await until('the preview of the folder\'s book', () => api.preview(vscode.Uri.file(made).toString()));
-        await until('the rows of all the logs', async () => { const answer = await shown.rows(0, 10, '全体'); return answer && answer.rows.length === 4 ? answer.rows : null; });
+        await until('the rows of all the logs', async () => { const answer = await shown.rows(0, 10, 'all'); return answer && answer.rows.length === 4 ? answer.rows : null; });
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         // The zip they came in, right-clicked: the same book, beside the zip, named as the zip is without its extension.
         const zip = path.join(place, 'case-2.zip');

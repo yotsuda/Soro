@@ -320,7 +320,7 @@ public sealed partial class Server
             if (!File.Exists(path)) return null;
             // (`by`: the column the reader chose in the file's grid.)
             string? by = p.TryGetProperty("by", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
-            var advice = PivotAdvisor.For(path, p.TryGetProperty("japanese", out var j) && j.ValueKind == JsonValueKind.True, by);
+            var advice = PivotAdvisor.For(path, by);
             return new { book = advice.Book, message = advice.Message };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException or InvalidDataException) { return null; }

@@ -107,7 +107,7 @@ public sealed partial class Workbook
                 string parted = $"{time} - prev({table}.{time}{kept}{(by.Length > 0 ? " by " + by : "")}) >= 1h";
                 if (Evaluate($"first({table} where {(where.Length > 0 ? $"({where}) and " : "")}{parted})") is not RowValue far) return null;
                 return $"`gap usual` of the {$"{all:#,0} rows of '{table}'{(where.Length > 0 && where != $"{time} is not empty" ? $" (`{where}`)" : "")}{(by.Length > 0 ? $", each {by} apart" : "")}"}: too few to have a usual time between them (it is told by {FewestRowsOfARhythm} or more), so they are one run however far apart they are, and an hour or more passes with none of them before {PlaceName(t, far.Row) ?? RowLabel(t, far.Row)}. "
-                    + "Say how long a silence parts them, `gap 1h` (or a value of the book, `value 間 = 1h` and `gap 間`, which a page can quote)";
+                    + "Say how long a silence parts them, `gap 1h` (or a value of the book, `value pause = 1h` and `gap pause`, which a page can quote)";
             });
         }
     }

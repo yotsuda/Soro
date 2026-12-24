@@ -10,8 +10,8 @@ const string usage = """
                                         those that did not end well; --brief: the checks and findings alone)
                                         It ends with 1 when a book has an error (a check that does not hold, a test that
                                         fails), and with 0 when none has: for CI and cron. --strict: a warning too.
-    soro explain BOOK.soro CELL         how one cell got its value: 明細["設計"].金額
-    soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
+    soro explain BOOK.soro CELL         how one cell got its value: items["design"].amount
+    soro query BOOK.soro QUERY          rows (items where amount > 100万円) or an expression (sum(items.amount))
                                         (both with --in NAME: in the book as a scenario or a test has it;
                                         query with --places: each row with where it is written, db.csv:3;
                                         --rows N: how many rows it shows, 50 unless said;
@@ -168,8 +168,8 @@ try
         Console.WriteLine();
         if (folder) Console.Write(TextReport.Findings(made));
         // (A folder: what its logs are, by the table of them all. One file: its table, a few rows.)
-        var whole = text.Contains("\ntable 全体 from ", StringComparison.Ordinal)
-            ? System.Text.RegularExpressions.Regex.Match(text, @"^table (全体) from ", System.Text.RegularExpressions.RegexOptions.Multiline)
+        var whole = text.Contains("\ntable all from ", StringComparison.Ordinal)
+            ? System.Text.RegularExpressions.Regex.Match(text, @"^table (all) from ", System.Text.RegularExpressions.RegexOptions.Multiline)
             : System.Text.RegularExpressions.Regex.Match(text, @"^table (\S+) from ", System.Text.RegularExpressions.RegexOptions.Multiline);
         if (folder && whole.Success)
         {

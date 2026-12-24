@@ -9,8 +9,8 @@ namespace Soro.Tests;
 /// </summary>
 public class SeventyFirstTimeTests
 {
-    const string Tables = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n\n"
-        + "table other from other.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n\n";
+    const string Tables = "table app from app.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n  sort time\n\n"
+        + "table other from other.log\n  format \"{time:datetime} [{level:level}] [{writer}] [{版}] {message}\"\n\n";
 
     static string Logs()
     {
@@ -36,7 +36,7 @@ public class SeventyFirstTimeTests
     static string Claim(string said)
     {
         var lines = said.Replace("\r\n", "\n").Split('\n');
-        int from = Array.FindIndex(lines, l => l.StartsWith("pivot 稼働 from ")), to = Array.FindIndex(lines, l => l.StartsWith("check sum(稼働.その間) = 0"));
+        int from = Array.FindIndex(lines, l => l.StartsWith("pivot active from ")), to = Array.FindIndex(lines, l => l.StartsWith("check sum(active.meanwhile) = 0"));
         Assert.True(from > 0 && to > from, said);
         return string.Join("\n", lines[from..(to + 1)]);
     }
@@ -47,37 +47,37 @@ public class SeventyFirstTimeTests
     public void An_overview_of_several_sources_keeps_its_claim_of_the_source_s_own_table()
     {
         var dir = Dir();
-        string union = "table 全体 from app, other\n  col 元 = source()\n  sort 時刻\n";
+        string union = "table all from app, other\n  col 元 = source()\n  sort time\n";
         var wb = new Workbook(Tables + union, dir);
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
-        string block = Claim((wb.Query("全体 overview") ?? "").Replace("\r\n", "\n"));
-        Assert.StartsWith("pivot 稼働 from app\n  where 発信 = \"Svc\"\n  rows runs(時刻 gap usual where 発信 = \"Svc\")\n", block);
-        Assert.Contains("count(app where 発信 = \"Js\" and shape(firstLine(内容)) = \"System.TimeoutException: Connect timed out.\" during this)", block);
+        string block = Claim((wb.Query("all overview") ?? "").Replace("\r\n", "\n"));
+        Assert.StartsWith("pivot active from app\n  where writer = \"Svc\"\n  rows runs(time gap usual where writer = \"Svc\")\n", block);
+        Assert.Contains("count(app where writer = \"Js\" and shape(firstLine(message)) = \"System.TimeoutException: Connect timed out.\" during this)", block);
         Assert.DoesNotContain("元", block);
         var kept = new Workbook(Tables + union + "\n" + block + "\n", dir);
         Assert.Empty(kept.Diagnostics.Where(d => d.Severity != Severity.Info));
-        Assert.Equal(2, kept.FindTable("稼働")!.RowCount);
+        Assert.Equal(2, kept.FindTable("active")!.RowCount);
         Assert.True(Assert.Single(kept.Checks).Passed);
 
         // What the table of them all makes of 内容 for app is not app's own 内容: said of the table of them all, as before.
-        string mapped = "table 全体 from app, other\n  col 元 = source()\n  col 内容\n    of app = firstLine(内容)\n  sort 時刻\n";
+        string mapped = "table all from app, other\n  col 元 = source()\n  col message\n    of app = firstLine(message)\n  sort time\n";
         var other = new Workbook(Tables + mapped, dir);
         Assert.Empty(other.Diagnostics.Where(d => d.Severity == Severity.Error));
-        string theirs = Claim((other.Query("全体 overview") ?? "").Replace("\r\n", "\n"));
-        Assert.StartsWith("pivot 稼働 from 全体\n  where 元 = \"app\" and 発信 = \"Svc\"\n", theirs);
+        string theirs = Claim((other.Query("all overview") ?? "").Replace("\r\n", "\n"));
+        Assert.StartsWith("pivot active from all\n  where 元 = \"app\" and writer = \"Svc\"\n", theirs);
     }
 
     // r71: "`largest(T where C, 列)` read best; may `max(T where C, 列)` be said too?" It is one way, the column first.
     [Fact]
     public void An_aggregate_written_as_largest_is_says_how_it_is_written()
     {
-        var max = Assert.Throws<Soro.Syntax.SyntaxException>(() => Soro.Syntax.ExprParser.Parse("countDistinct(studio where 不通, 時刻.date)"));
-        Assert.Contains("countDistinct(studio.時刻.date where …)", max.Message);
-        var count = Assert.Throws<Soro.Syntax.SyntaxException>(() => Soro.Syntax.ExprParser.Parse("count(studio where 不通, 時刻)"));
+        var max = Assert.Throws<Soro.Syntax.SyntaxException>(() => Soro.Syntax.ExprParser.Parse("countDistinct(studio where 不通, time.date)"));
+        Assert.Contains("countDistinct(studio.time.date where …)", max.Message);
+        var count = Assert.Throws<Soro.Syntax.SyntaxException>(() => Soro.Syntax.ExprParser.Parse("count(studio where 不通, time)"));
         Assert.Contains("count(studio where …)", count.Message);
         // As they are written, they read.
-        Soro.Syntax.ExprParser.Parse("max(studio.時刻 where 不通)");
-        Soro.Syntax.ExprParser.Parse("largest(沈黙 where 不通, 長さ)");
+        Soro.Syntax.ExprParser.Parse("max(studio.time where 不通)");
+        Soro.Syntax.ExprParser.Parse("largest(silences where 不通, 長さ)");
         Soro.Syntax.ExprParser.Parse("percentile(ms where 不通, 95%)");
     }
 }

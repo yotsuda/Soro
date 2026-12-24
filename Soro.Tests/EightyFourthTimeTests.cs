@@ -29,8 +29,8 @@ public class EightyFourthTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n"
-        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(内容, \"ODSP_Sync_Client/([\\d.]+)\")\n  subset エラー where 重さ = \"Error\"\n";
+    const string Read = "table logs from \"*_*.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n"
+        + "  level \"!ERROR!\" Error\n  col 元 = stem()\n  col 版 = match(message, \"ODSP_Sync_Client/([\\d.]+)\")\n  subset エラー where level = \"Error\"\n";
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
@@ -40,11 +40,11 @@ public class EightyFourthTimeTests
     {
         var wb = new Workbook(Read, Folder());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("6", Answer(wb, "count(logs where 重さ = \"Error\")"));
+        Assert.Equal("6", Answer(wb, "count(logs where level = \"Error\")"));
         // A condition, at the margin and of a table's column: what to write instead is said.
-        var said = wb.Query("count(logs.重さ = \"Error\")");
+        var said = wb.Query("count(logs.level = \"Error\")");
         Assert.Contains("SR216", said);
-        Assert.Contains("count(logs where 重さ = \"Error\")", said);
+        Assert.Contains("count(logs where level = \"Error\")", said);
         // A column of true and false, alone and with its table.
         Assert.Contains("count(logs where エラー)", wb.Query("count(logs.エラー)"));
         // (エラー is a subset since §11.349: alone, its rows, all of them; by groups, refused with each way.)
@@ -52,18 +52,18 @@ public class EightyFourthTimeTests
         var grouped = wb.Query("logs show n = count(エラー) by 元");
         Assert.Contains("SR216", grouped);
         Assert.Contains("not those of each group: of each group's rows, count(where エラー); of all of them, count(logs where エラー)", grouped);
-        Assert.Contains(new Workbook(Read + "pivot 実行 from logs\n  rows 元\n  col 誤り = count(エラー)\n", Folder()).Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where エラー)"));
-        Assert.Contains("SR216", wb.Query("logs show n = count(not (重さ = \"Error\")) by 元"));
-        Assert.Contains("SR216", wb.Query("logs show n = count(内容 has \"Failed\") by 元"));
+        Assert.Contains(new Workbook(Read + "pivot sessions from logs\n  rows 元\n  col 誤り = count(エラー)\n", Folder()).Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where エラー)"));
+        Assert.Contains("SR216", wb.Query("logs show n = count(not (level = \"Error\")) by 元"));
+        Assert.Contains("SR216", wb.Query("logs show n = count(message has \"Failed\") by 元"));
         // In a book: a pivot's column, and a check (which does not hold, and says why).
-        var book = new Workbook(Read + "pivot 実行 from logs\n  rows 元\n  col 誤り = count(重さ = \"Error\")\ncheck count(logs.エラー) = 6\n", Folder());
-        Assert.Contains(book.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where 重さ = \"Error\")"));
+        var book = new Workbook(Read + "pivot sessions from logs\n  rows 元\n  col 誤り = count(level = \"Error\")\ncheck count(logs.エラー) = 6\n", Folder());
+        Assert.Contains(book.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("count(where level = \"Error\")"));
         Assert.Contains(book.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("'エラー' is true or false"));
         // What stays: the rows where it holds, how many different values, and a count of the values of another column.
         Assert.Equal("3", Answer(wb, "count(logs where エラー and 元 = \"Update_2026-10-24_023930\")"));
         Assert.Equal("2", Answer(wb, "countDistinct(logs.エラー)"));
         Assert.Equal("2", Answer(wb, "count(logs.版)"));
-        Assert.Equal("40", Answer(wb, "count(logs.内容)"));
+        Assert.Equal("40", Answer(wb, "count(logs.message)"));
     }
 
     // r84: "each line, the version of the run that wrote it" could not be written; it is the last one written before it in
@@ -71,9 +71,9 @@ public class EightyFourthTimeTests
     [Fact]
     public void A_value_written_once_in_a_file_is_kept_for_the_lines_after_it()
     {
-        var wb = new Workbook(Read + "  col 実行の版 = 版 ?? last(版 before this.時刻 same 元)\n", Folder());
+        var wb = new Workbook(Read + "  col sessionsの版 = 版 ?? last(版 before this.time same 元)\n", Folder());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("0", Answer(wb, "count(logs where 実行の版 is empty)"));
-        Assert.Equal("3", Answer(wb, "count(logs where エラー and 実行の版 = \"26.201.0001\")"));
+        Assert.Equal("0", Answer(wb, "count(logs where sessionsの版 is empty)"));
+        Assert.Equal("3", Answer(wb, "count(logs where エラー and sessionsの版 = \"26.201.0001\")"));
     }
 }

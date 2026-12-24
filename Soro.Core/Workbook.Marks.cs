@@ -98,7 +98,7 @@ public sealed partial class Workbook
         if (its > usual * 2) return null;
         string writer = by.Count == 0 ? "the log" : string.Join(", ", by.Select(c => Shown(pair, row.Row, c)));
         string keys = by.Count == 0 ? "" : $" same {string.Join(", ", by.Select(c => c.Name))}";
-        return $"a silence as long as {writer} is silent as a rule: {SpanSaid(new TimeSpan(its))}, and the median of its {all.Count:#,0} silences is {SpanSaid(new TimeSpan(usual))}. It is the writer's rhythm, and tells of no stop. Those that are none: under '{pair.Name}', `col 普段 = median({to} - {from}{keys})`, and `where {to} - {from} > 普段 * 2`";
+        return $"a silence as long as {writer} is silent as a rule: {SpanSaid(new TimeSpan(its))}, and the median of its {all.Count:#,0} silences is {SpanSaid(new TimeSpan(usual))}. It is the writer's rhythm, and tells of no stop. Those that are none: under '{pair.Name}', `col typical = median({to} - {from}{keys})`, and `where {to} - {from} > typical * 2`";
     }
     const int FewestSilences = 5;
 
@@ -200,7 +200,7 @@ public sealed partial class Workbook
             string theirName = System.Text.RegularExpressions.Regex.Escape(other);
             if (System.Text.RegularExpressions.Regex.IsMatch(formula, $@"(?<![\p{{L}}\p{{Nd}}_]){theirName}\s*\.|(?<![\p{{L}}\p{{Nd}}_]){theirName}(?:\s+within\s+\S+)?\s+same\s")) continue;
             string? ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "stem()" or "path()")?.Name;
-            string col = ofFile ?? "元", made = ofFile == null ? $", with `col 元 = file()` under '{t.Name}'" : "";
+            string col = ofFile ?? "file", made = ofFile == null ? $", with `col file = file()` under '{t.Name}'" : "";
             // (Of a formula of a row alike, `after last(DL失敗) same 元`: a name for that row was asked for here,
             // and a line of the book written for it that nothing needed. Soro-Lab r107.)
             string how = $"`{m.Groups["w"].Value} {other} same {col}`{made}";
@@ -810,7 +810,7 @@ public sealed partial class Workbook
     {
         foreach (var d in Decl.Tables)
             foreach (var twice in d.Cols.Where(c => c.Formula != null && c.For == null).Select(c => (Col: c, Row: RowAsked(c.Formula!.Text))).Where(c => c.Row != null).GroupBy(c => c.Row!).Where(g => g.Count() > 1))
-                Say(new Diagnostic("SR278", Severity.Info, $"{string.Join(", ", twice.Select(c => $"'{c.Col.Name}'"))} of '{d.Name}' each ask for the same row, `{twice.Key}`: ask once, `col 行 = {twice.Key}`, and read its columns by that name (`行.COLUMN`); `hidden col 行 = …` where the row itself is not to be shown", 0), twice.First().Col.At);
+                Say(new Diagnostic("SR278", Severity.Info, $"{string.Join(", ", twice.Select(c => $"'{c.Col.Name}'"))} of '{d.Name}' each ask for the same row, `{twice.Key}`: ask once, `col found = {twice.Key}`, and read its columns by that name (`found.COLUMN`); `hidden col found = …` where the row itself is not to be shown", 0), twice.First().Col.At);
     }
 
     // `時刻 > 途絶.前 and 時刻 < 途絶.後`, written where `during 途絶` says the same: a time held between two times of
@@ -861,8 +861,8 @@ public sealed partial class Workbook
         if (counted.Name == per.Name || !_tables.TryGetValue(per.Name, out var rows) || !_tables.ContainsKey(counted.Name) || rows.Groups == null && PairOf(rows) == null) return null;
         string condition = left.Where is { } w ? $" where {quoted.Slice(w)}" : "";
         return $"`{text.Trim()}` is how many rows of '{counted.Name}' there are for each row of '{per.Name}' on the whole, not that each has so many: "
-            + $"the count each has is a column of it, `col 件数 = count({counted.Name}{condition} during this)` under {per.Name}, and {{{{ only({per.Name}.件数) }}}} gives the one number they all have (or says they differ), "
-            + $"{{{{ min({per.Name}.件数) }}}} and {{{{ max({per.Name}.件数) }}}} how far apart they are";
+            + $"the count each has is a column of it, `col n = count({counted.Name}{condition} during this)` under {per.Name}, and {{{{ only({per.Name}.n) }}}} gives the one number they all have (or says they differ), "
+            + $"{{{{ min({per.Name}.n) }}}} and {{{{ max({per.Name}.n) }}}} how far apart they are";
     }
 
     void SayBetweenEnds()

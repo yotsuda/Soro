@@ -37,7 +37,7 @@ public class EightyThirdTimeTests
         return dir;
     }
 
-    const string Read = "table logs from \"*_*.log\"\n  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n";
+    const string Read = "table logs from \"*_*.log\"\n  format \"{time:datetime MM/dd/yyyy HH:mm:ss.fff} {writer}: {message}\"\n";
 
     // r83: the overview's levels said nothing, and its commonest rows were the noise around the errors: the lines say how
     // grave they are inside what they say, and `level` reads it of a row of one line as of a section.
@@ -47,10 +47,10 @@ public class EightyThirdTimeTests
         var dir = Folder();
         var wb = new Workbook(Read + "  level \"!ERROR!\" Error, \"!WARNING!\" Warn\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("3", wb.Query("count(logs where 重さ = \"Error\")").Split("=> ")[^1].Trim());
-        Assert.Equal("12", wb.Query("count(logs where 重さ = \"Warn\")").Split("=> ")[^1].Trim());
-        Assert.Equal("15", wb.Query("count(logs where 重さ >= \"Warn\")").Split("=> ")[^1].Trim());
-        Assert.Contains("## How grave (by 重さ)", wb.Query("logs overview"));
+        Assert.Equal("3", wb.Query("count(logs where level = \"Error\")").Split("=> ")[^1].Trim());
+        Assert.Equal("12", wb.Query("count(logs where level = \"Warn\")").Split("=> ")[^1].Trim());
+        Assert.Equal("15", wb.Query("count(logs where level >= \"Warn\")").Split("=> ")[^1].Trim());
+        Assert.Contains("## How grave (by level)", wb.Query("logs overview"));
         // The draft: of a file (its one `!ERROR!` with the `!WARNING!`s, a mark of their kind), and of the folder.
         Assert.Contains("level \"!ERROR!\" Error, \"!WARNING!\" Warn", Inspector.Describe(Directory.GetFiles(dir)[0]));
         Assert.Contains("level \"!ERROR!\" Error, \"!WARNING!\" Warn", Inspector.Describe(dir));
@@ -65,11 +65,11 @@ public class EightyThirdTimeTests
     [Fact]
     public void A_window_in_an_aggregate_is_of_the_table_its_column_is_of()
     {
-        var wb = new Workbook(Read + "  col 失敗 = 内容 has \"0x8020006F\"\n  col n = 1\n", Folder());
-        Assert.Equal("6", wb.Query("max(runs(logs.時刻 gap 1s) where 失敗)").Split("=> ")[^1].Trim());
+        var wb = new Workbook(Read + "  col 失敗 = message has \"0x8020006F\"\n  col n = 1\n", Folder());
+        Assert.Equal("6", wb.Query("max(runs(logs.time gap 1s) where 失敗)").Split("=> ")[^1].Trim());
         Assert.Equal("12", wb.Query("max(cumsum(logs.n) where 失敗)").Split("=> ")[^1].Trim());
         // In a book, as on a page.
-        var book = new Workbook(Read + "  col 失敗 = 内容 has \"0x8020006F\"\nvalue 回数 = max(runs(logs.時刻 gap 1s) where 失敗)\n", Folder());
+        var book = new Workbook(Read + "  col 失敗 = message has \"0x8020006F\"\nvalue 回数 = max(runs(logs.time gap 1s) where 失敗)\n", Folder());
         Assert.DoesNotContain(book.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("6", book.Query("回数").Split("=> ")[^1].Trim());
     }
@@ -79,11 +79,11 @@ public class EightyThirdTimeTests
     [Fact]
     public void Where_a_row_is_is_said_of_the_rows_an_aggregate_counts()
     {
-        var wb = new Workbook(Read + "value 回 = countDistinct(logs.file() where 内容 has \"!ERROR!\")\n", Folder());
+        var wb = new Workbook(Read + "value 回 = countDistinct(logs.file() where message has \"!ERROR!\")\n", Folder());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("3", wb.Query("回").Split("=> ")[^1].Trim());
         Assert.Equal("1", wb.Query("countDistinct(logs.series())").Split("=> ")[^1].Trim());
-        Assert.Contains("countDistinct(TABLE.file() where …)", wb.Query("countDistinct(file() where 内容 has \"x\")"));
+        Assert.Contains("countDistinct(TABLE.file() where …)", wb.Query("countDistinct(file() where message has \"x\")"));
         Assert.Contains("of each row of 'logs' an aggregate counts", wb.Query("logs.file()"));
     }
 
@@ -93,13 +93,13 @@ public class EightyThirdTimeTests
     {
         var wb = new Workbook(Read, Folder());
         // (The two failures of a run are 50 seconds apart; the runs ten minutes.)
-        var said = wb.Query("logs where 内容 has \"0x8020006F\" around (logs where 内容 has \"error for\").時刻 within 30s");
+        var said = wb.Query("logs where message has \"0x8020006F\" around (logs where message has \"error for\").time within 30s");
         Assert.Contains("12 rows within 30s of 6 moments", said);
         var heads = said.Split('\n').Select(l => l.TrimEnd()).Where(l => l.StartsWith('―')).ToList();
         Assert.Equal(3, heads.Count);
         Assert.All(heads, h => Assert.Contains("2 moments whose windows meet, 4 rows", h));
         // Apart, each its own.
-        var apart = wb.Query("logs where 内容 has \"0x8020006F\" around (logs where 内容 has \"error for\").時刻 within 2s");
+        var apart = wb.Query("logs where message has \"0x8020006F\" around (logs where message has \"error for\").time within 2s");
         Assert.Equal(6, apart.Split('\n').Select(l => l.TrimEnd()).Count(l => l.StartsWith('―') && l.EndsWith(": 2 rows")));
     }
 
@@ -108,8 +108,8 @@ public class EightyThirdTimeTests
     public void Words_of_has_any_alike_but_for_capitals_are_one_and_a_time_between_two_by_hand_is_said_as_during()
     {
         var wb = new Workbook(Read, Folder());
-        Assert.Contains("\"Download\" and \"download\" 15; `has` takes no heed of capitals", wb.Query("logs where 内容 has any (\"Download\", \"download\")"));
-        Assert.Contains("is `during 2026-10-24 02:39:00 to 2026-10-24 02:45:00`, both of it", wb.Query("count(logs where 時刻 >= 2026-10-24 02:39:00 and 時刻 <= 2026-10-24 02:45:00)"));
-        Assert.Contains("is `after 2026-10-24 02:39:00 before 2026-10-24 02:45:00`, neither of it", wb.Query("count(logs where 時刻 > 2026-10-24 02:39:00 and 時刻 < 2026-10-24 02:45:00)"));
+        Assert.Contains("\"Download\" and \"download\" 15; `has` takes no heed of capitals", wb.Query("logs where message has any (\"Download\", \"download\")"));
+        Assert.Contains("is `during 2026-10-24 02:39:00 to 2026-10-24 02:45:00`, both of it", wb.Query("count(logs where time >= 2026-10-24 02:39:00 and time <= 2026-10-24 02:45:00)"));
+        Assert.Contains("is `after 2026-10-24 02:39:00 before 2026-10-24 02:45:00`, neither of it", wb.Query("count(logs where time > 2026-10-24 02:39:00 and time < 2026-10-24 02:45:00)"));
     }
 }

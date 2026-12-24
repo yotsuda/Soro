@@ -7,9 +7,9 @@ namespace Soro.Tests;
 /// </summary>
 public class HundredSecondTimeTests
 {
-    const string Read = "table logs from \"*.log\"\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss} {発信}: {内容}\"\n  find 内容 \"hr={hr:hex}\"\n"
-        + "  subset 失敗 where 内容 has \"bad\"\n\nmark 印 = first(失敗)\n\npair 沈黙 from logs\n  by 発信\n  time 時刻\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n"
-        + "\npivot 稼働 from logs\n  rows 発信\n  col 件数 = count()\n";
+    const string Read = "table logs from \"*.log\"\n  format \"{time:datetime yyyy-MM-dd HH:mm:ss} {writer}: {message}\"\n  find message \"hr={hr:hex}\"\n"
+        + "  subset 失敗 where message has \"bad\"\n\nmark 印 = first(失敗)\n\npair silences from logs\n  by writer\n  time time\n  gap 前 to 後 over 10min\n  col 長さ = 後 - 前\n"
+        + "\npivot active from logs\n  rows writer\n  col n = count()\n";
 
     static Workbook Book(string more = "")
     {
@@ -24,11 +24,11 @@ public class HundredSecondTimeTests
     public void A_claim_asked_that_is_not_so_says_of_which_rows()
     {
         var wb = Book();
-        var all = wb.Query("all(失敗, 内容 has \"again\")");
-        Assert.Contains("=> false\n  (not so of 2 rows, the first at Update_1.log:4 (bad hr=0x80070005); all of them, each with those beside it as `logs around (…) within 3 rows`: 失敗 where not (内容 has \"again\"))", all);
-        Assert.StartsWith("失敗: 2 of 3 rows", wb.Query("失敗 where not (内容 has \"again\")"));
+        var all = wb.Query("all(失敗, message has \"again\")");
+        Assert.Contains("=> false\n  (not so of 2 rows, the first at Update_1.log:4 (bad hr=0x80070005); all of them, each with those beside it as `logs around (…) within 3 rows`: 失敗 where not (message has \"again\"))", all);
+        Assert.StartsWith("失敗: 2 of 3 rows", wb.Query("失敗 where not (message has \"again\")"));
         Assert.Contains("=> false\n  (the first at Update_1.log:4 (bad hr=0x80070005))", wb.Query("count(失敗) = 0"));
-        Assert.EndsWith("=> true", wb.Query("all(失敗, 内容 has \"bad\")"));
+        Assert.EndsWith("=> true", wb.Query("all(失敗, message has \"bad\")"));
         Assert.EndsWith("=> false", wb.Query("count(失敗) = 2"));
     }
 
@@ -44,7 +44,7 @@ public class HundredSecondTimeTests
         Assert.Contains("the rows of the first: `logs where", wb.Query("count(logs during \"Update\" to 印)"));
         Assert.Equal("the book reads no file 'Agent.log'", wb.Query("logs at \"Agent.log:3\""));
         // (A pivot reads no file: the table that does.)
-        Assert.Contains("its rows: `logs where", wb.Query("稼働 at \"Update_1\""));
+        Assert.Contains("its rows: `logs where", wb.Query("active at \"Update_1\""));
     }
 
     [Fact]
@@ -52,11 +52,11 @@ public class HundredSecondTimeTests
     {
         var wb = Book();
         // (10:00:01: X was writing from 10:00:00 to 11:00:06, Y from 10:00:01 to 12:00:00; Z not yet.)
-        Assert.StartsWith("稼働: 2 of 3 rows", wb.Query("稼働 at \"Update_1.log:2\""));
-        Assert.Contains("=> 4", wb.Query("first(稼働 at \"Update_1.log:2\").件数"));
-        Assert.StartsWith("沈黙: 1 of 2 rows", wb.Query("沈黙 at \"Update_1.log:2\""));
+        Assert.StartsWith("active: 2 of 3 rows", wb.Query("active at \"Update_1.log:2\""));
+        Assert.Contains("=> 4", wb.Query("first(active at \"Update_1.log:2\").n"));
+        Assert.StartsWith("silences: 1 of 2 rows", wb.Query("silences at \"Update_1.log:2\""));
         Assert.Contains("the row whole", wb.Query("logs at \"Update_1.log:2\""));
-        Assert.Contains("error SR310: no row of '稼働' is at Update_1.log:99", wb.Query("count(稼働 at \"Update_1.log:99\")"));
+        Assert.Contains("error SR310: no row of 'active' is at Update_1.log:99", wb.Query("count(active at \"Update_1.log:99\")"));
     }
 
     [Theory]
@@ -83,15 +83,15 @@ public class HundredSecondTimeTests
     [Fact]
     public void A_row_of_a_subset_is_the_row_of_its_table()
     {
-        var wb = Book("\ntable 後半 from logs\n  where 時刻 > 2026-12-01 11:00:00\n\ntable 全体 from logs as a, logs as b\n");
-        Assert.EndsWith("=> true", wb.Query("印 = first(logs where 内容 has \"bad\")"));
+        var wb = Book("\ntable 後半 from logs\n  where time > 2026-12-01 11:00:00\n\ntable all from logs as a, logs as b\n");
+        Assert.EndsWith("=> true", wb.Query("印 = first(logs where message has \"bad\")"));
         Assert.EndsWith("=> true", wb.Query("first(後半) = 印"));
         Assert.EndsWith("=> false", wb.Query("last(後半) = 印"));
         // (`後`, the row that ended a silence, held against a mark of a subset.)
-        Assert.EndsWith("=> 1", wb.Query("count(沈黙 where 後 = last(失敗))"));
-        Assert.EndsWith("=> 0", wb.Query("count(沈黙 where 後 = 印)"));
-        Assert.Contains("cannot compare a row of '稼働' with a row of 'logs'", wb.Query("first(稼働) = first(logs)"));
-        Assert.Contains("cannot compare a row of '沈黙' with a row of 'logs'", wb.Query("first(沈黙) = first(logs)"));
+        Assert.EndsWith("=> 1", wb.Query("count(silences where 後 = last(失敗))"));
+        Assert.EndsWith("=> 0", wb.Query("count(silences where 後 = 印)"));
+        Assert.Contains("cannot compare a row of 'active' with a row of 'logs'", wb.Query("first(active) = first(logs)"));
+        Assert.Contains("cannot compare a row of 'silences' with a row of 'logs'", wb.Query("first(silences) = first(logs)"));
     }
 
     [Fact]
@@ -101,19 +101,19 @@ public class HundredSecondTimeTests
         File.WriteAllText(Path.Combine(dir, "a.csv"), "t,x\n2026-12-01 10:00:00,1\n2026-12-01 10:00:02,2\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "t,x\n2026-12-01 10:00:01,1\n");
         File.WriteAllText(Path.Combine(dir, "c.csv"), "t,x\n2026-12-01 10:00:01,1\n");
-        var wb = new Workbook("table a from a.csv\ntable b from b.csv\ntable c from c.csv\ntable 全体 from a, b\n", dir);
-        Assert.EndsWith("=> true", wb.Query("first(全体 where x = 2) = last(a)"));
-        Assert.EndsWith("=> false", wb.Query("first(全体 where x = 2) = first(b)"));
-        Assert.Contains("cannot compare", wb.Query("first(全体) = first(c)"));
+        var wb = new Workbook("table a from a.csv\ntable b from b.csv\ntable c from c.csv\ntable all from a, b\n", dir);
+        Assert.EndsWith("=> true", wb.Query("first(all where x = 2) = last(a)"));
+        Assert.EndsWith("=> false", wb.Query("first(all where x = 2) = first(b)"));
+        Assert.Contains("cannot compare", wb.Query("first(all) = first(c)"));
     }
 
     [Fact]
     public void The_last_silence_before_a_row_is_asked_without_a_length()
     {
         var wb = Book();
-        Assert.Contains("=> 1:00:00", wb.Query("last(沈黙 where 発信 = 印.発信 before 印).長さ"));
+        Assert.Contains("=> 1:00:00", wb.Query("last(silences where writer = 印.writer before 印).長さ"));
         // (One the row itself ended is before it too.)
-        Assert.Contains("=> 1:59:59", wb.Query("last(沈黙 where 発信 = \"Y\" before last(失敗)).長さ"));
+        Assert.Contains("=> 1:59:59", wb.Query("last(silences where writer = \"Y\" before last(失敗)).長さ"));
     }
 
     [Fact]
@@ -125,15 +125,15 @@ public class HundredSecondTimeTests
         for (int burst = 0; burst < 10; burst++)   // (nine waits, eight of twelve hours)
             for (int i = 0; i < 5; i++) lines.Append($"{from.AddHours(burst < 9 ? 12 * burst : 12 * burst + 40):yyyy-MM-dd HH:mm:ss} {(i == 4 ? "Y" : "X")}: line {i} of the burst {burst} is written\n");
         File.WriteAllText(Path.Combine(dir, "a.log"), lines.ToString());
-        const string read = "table logs from a.log\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss} {発信}: {内容}\"\n";
+        const string read = "table logs from a.log\n  format \"{time:datetime yyyy-MM-dd HH:mm:ss} {writer}: {message}\"\n";
         var told = new Workbook(read, dir).Query("logs overview").Replace("\r\n", "\n");
         Assert.Contains("bursts 12h apart", told);
-        int at = told.IndexOf("pair 沈黙 from logs", StringComparison.Ordinal);
+        int at = told.IndexOf("pair silences from logs", StringComparison.Ordinal);
         string pair = told[at..told.IndexOf("Then the row", at, StringComparison.Ordinal)];
-        Assert.Contains("  col 普段 = median(長さ same 発信)\n", pair);
+        Assert.Contains("  col typical = median(length same writer)\n", pair);
         // (What it writes is read as it stands, and the one stop among nine waits is found.)
         var wb = new Workbook(read + "\n" + pair, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.StartsWith("沈黙: 1 of 9 rows", wb.Query("沈黙 where 長さ > 普段 * 2"));
+        Assert.StartsWith("silences: 1 of 9 rows", wb.Query("silences where length > typical * 2"));
     }
 }

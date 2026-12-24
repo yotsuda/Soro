@@ -13,8 +13,8 @@ public class HundredTwentyThirdTimeTests
 
     const string Read = """
         table logs from "app_*.log"
-          filename "app_{開始:datetime yyyyMMdd_HHmmss}.log"
-          format "{時刻:datetime} [{重さ:level}] {内容}"
+          filename "app_{began:datetime yyyyMMdd_HHmmss}.log"
+          format "{time:datetime} [{level:level}] {message}"
           col 元 = file()
 
         """;
@@ -48,9 +48,9 @@ public class HundredTwentyThirdTimeTests
         var told = new Workbook("zone +09:00\n" + Lf(Read) + "  zone +00:00\n", Two(TimeSpan.Zero));
         Assert.DoesNotContain(told.Diagnostics, d => d.Severity == Severity.Error);
         Assert.DoesNotContain("it seems", told.Query("logs overview"));
-        Assert.Contains("2026-03-02 17:00:00", told.Query("max(logs.時刻)"));
-        Assert.Contains("2026-03-01 19:00:00", told.Query("first(logs).開始"));
-        Assert.Contains("0:00:00", told.Query("first(logs).時刻 - first(logs).開始"));
+        Assert.Contains("2026-03-02 17:00:00", told.Query("max(logs.time)"));
+        Assert.Contains("2026-03-01 19:00:00", told.Query("first(logs).began"));
+        Assert.Contains("0:00:00", told.Query("first(logs).time - first(logs).began"));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class HundredTwentyThirdTimeTests
 
     const string Plain = """
         table logs from "*.log"
-          format "{時刻:datetime} [{重さ:level}] {内容}"
+          format "{time:datetime} [{level:level}] {message}"
           col 元 = file()
 
         """;
@@ -106,7 +106,7 @@ public class HundredTwentyThirdTimeTests
         Assert.Contains("12 rows of 3 kinds, 4 times", said);
         Assert.DoesNotContain("Disk nearly full (4);", said);
         // (As it says to count them.)
-        var counted = new Workbook(Lf(Plain) + "  subset 抜け where 内容 has \"Leaving\"\n\npair 回 from 抜け\n  run 開始 to 終了 gap 10ms\n", dir);
+        var counted = new Workbook(Lf(Plain) + "  subset 抜け where message has \"Leaving\"\n\npair 回 from 抜け\n  run began to ended gap 10ms\n", dir);
         Assert.Contains("=> 4", counted.Query("count(回)"));
     }
 
@@ -123,12 +123,12 @@ public class HundredTwentyThirdTimeTests
         File.WriteAllText(Path.Combine(dir, "a.log"), sb.ToString());
         string said = new Workbook(Lf(Plain), dir).Query("logs overview");
         Assert.Contains("Rows that name none stand among the rows of one of them (25 rows: boom failed with <n> (25))", said);
-        const string column = "col 所属 = id ?? last(id before this same 元)";
+        const string column = "col owner = id ?? last(id before this same 元)";
         Assert.Contains($"`{column}`", said);
-        var wb = new Workbook(Lf(Plain) + "  find 内容 \"Req({id:hex})\"\n  " + column + "\n", dir);
+        var wb = new Workbook(Lf(Plain) + "  find message \"Req({id:hex})\"\n  " + column + "\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Contains("=> 25", wb.Query("count(logs where 重さ = \"Error\" and any(logs where 所属 = this.所属 and 内容 has \"done\"))"));
-        Assert.Contains("=> 0", wb.Query("count(logs where 所属 is empty)"));
+        Assert.Contains("=> 25", wb.Query("count(logs where level = \"Error\" and any(logs where owner = this.owner and message has \"done\"))"));
+        Assert.Contains("=> 0", wb.Query("count(logs where owner is empty)"));
     }
 
     // (Random edits, number 1580: the row at a place, asked under a table with a `where`, was the number of the row read.)
@@ -160,8 +160,8 @@ public class HundredTwentyThirdTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-01-01 10:00:00.000 [INFO] one\n2026-01-01 10:00:01.000 [INFO] two\n");
         var wb = new Workbook(Lf(Plain), dir);
-        string page = wb.Embed("1. the rows\n\n   {{ logs show 内容 }}\n\n2. the next\n");
-        Assert.Contains("| 内容 |", page);
+        string page = wb.Embed("1. the rows\n\n   {{ logs show message }}\n\n2. the next\n");
+        Assert.Contains("| message |", page);
         Assert.DoesNotContain(page.Split('\n'), l => l.Length > 0 && l.Trim().Length == 0);
     }
 }

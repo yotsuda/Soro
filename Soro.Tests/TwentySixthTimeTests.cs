@@ -24,12 +24,12 @@ public class TwentySixthTimeTests
     {
         var dir = Dir(("overlay.txt", Overlay));
         // (Refused, with the words that say to write it so.)
-        var wb = new Workbook("table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} - {内容}\"\n", dir);
+        var wb = new Workbook("table ov from \"overlay.txt\"\n  format \"{_} {time:datetime MMM d HH:mm:ss yyyy} - {message}\"\n", dir);
         NoErrors(wb);
-        Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:39"], Column(wb, "ov", "時刻"));
-        Assert.Equal("Current process: javaw.exe", Column(wb, "ov", "内容")[0]);
+        Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:39"], Column(wb, "ov", "time"));
+        Assert.Equal("Current process: javaw.exe", Column(wb, "ov", "message")[0]);
         // A format that cannot be read: said, once. (The file was read as fields then, a finding for each line of it.)
-        var bad = new Workbook("table ov from \"overlay.txt\"\n  format \"{時刻:datetime} {時刻:int} {内容}\"\n", dir);
+        var bad = new Workbook("table ov from \"overlay.txt\"\n  format \"{time:datetime} {time:int} {message}\"\n", dir);
         var said = Assert.Single(bad.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("SR110", said.Code);
         Assert.Equal(0, bad.FindTable("ov")!.RowCount);
@@ -39,25 +39,25 @@ public class TwentySixthTimeTests
     public void Sources_written_in_zones_of_their_own_are_put_in_one_zone_when_each_is_known()
     {
         var dir = Dir(("overlay.txt", Overlay), ("game.txt", Game));
-        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} - {内容}\"\ntable gp from \"game.txt\"\n  zone +09:00\n  format \"[{時刻:datetime}] {内容}\"\n";
+        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {time:datetime MMM d HH:mm:ss yyyy} - {message}\"\ntable gp from \"game.txt\"\n  zone +09:00\n  format \"[{time:datetime}] {message}\"\n";
         // (Two logs of one machine, one in UTC: put together by `+ 9h` written by hand, and told to say a zone they had said.)
-        var wb = new Workbook(tables + "table 全体 from ov, gp\n  zone +09:00\n  col 元 = source()\n  col 時刻\n  col 内容\n  sort 時刻\n", dir);
+        var wb = new Workbook(tables + "table all from ov, gp\n  zone +09:00\n  col 元 = source()\n  col time\n  col message\n  sort time\n", dir);
         NoErrors(wb);
         // (Of the table of both, nothing to say: its times are in one zone. Of the two tables by themselves, held against
         // each other they are nine hours apart, and the book says no zone: said once, with the zone a table of it says.)
         Assert.Contains("at the margin: zone +09:00", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
         Assert.DoesNotContain(new Workbook("zone +09:00\n" + tables, dir).Diagnostics, d => d.Code == "SR228");
-        Assert.Equal(["ov", "gp", "ov", "gp"], Column(wb, "全体", "元"));
-        Assert.Equal(["2026-12-13 15:50:37", "2026-12-13 15:50:38", "2026-12-13 15:50:39", "2026-12-13 15:50:40"], Column(wb, "全体", "時刻"));
+        Assert.Equal(["ov", "gp", "ov", "gp"], Column(wb, "all", "元"));
+        Assert.Equal(["2026-12-13 15:50:37", "2026-12-13 15:50:38", "2026-12-13 15:50:39", "2026-12-13 15:50:40"], Column(wb, "all", "time"));
         // Where each is read, its time is as it is written.
-        Assert.Equal("2026-12-13 06:50:37", Column(wb, "ov", "時刻")[0]);
+        Assert.Equal("2026-12-13 06:50:37", Column(wb, "ov", "time")[0]);
         // Without a zone of its own, the table's is that of its first source.
-        var first = new Workbook(tables + "table 全体 from ov, gp\n  col 元 = source()\n  col 時刻\n  sort 時刻\n", dir);
-        Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:38", "2026-12-13 06:50:39", "2026-12-13 06:50:40"], Column(first, "全体", "時刻"));
+        var first = new Workbook(tables + "table all from ov, gp\n  col 元 = source()\n  col time\n  sort time\n", dir);
+        Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:38", "2026-12-13 06:50:39", "2026-12-13 06:50:40"], Column(first, "all", "time"));
         // A source whose zone is not known is not moved, and is told, as before.
-        var unknown = new Workbook(tables.Replace("  zone +09:00\n", "") + "table 全体 from ov, gp\n  col 時刻\n  sort 時刻\n", dir);
+        var unknown = new Workbook(tables.Replace("  zone +09:00\n", "") + "table all from ov, gp\n  col time\n  sort time\n", dir);
         Assert.Contains(unknown.Diagnostics, d => d.Code == "SR228");
-        Assert.Equal("2026-12-13 06:50:37", Column(unknown, "全体", "時刻")[0]);
+        Assert.Equal("2026-12-13 06:50:37", Column(unknown, "all", "time")[0]);
     }
 
     [Fact]
@@ -65,11 +65,11 @@ public class TwentySixthTimeTests
     {
         var dir = Dir(("a_log.txt", "[2026-12-13 10:00:00] a1\n"), ("b_log.txt", "[2026-12-13 10:00:01] b1\n"), ("cef_log.txt", Browser), ("cef_log.previous.txt", Browser), ("run.txt", "x\n"));
         // (Forty-five tables of one format were written, a file each, and their names put in a row for the table of them all.)
-        var wb = new Workbook("table logs from \"*.txt\" except \"cef_log*\", \"run.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n  col 元 = stem()\n", dir);
+        var wb = new Workbook("table logs from \"*.txt\" except \"cef_log*\", \"run.txt\"\n  format \"[{time:datetime}] {message}\"\n  col 元 = stem()\n", dir);
         NoErrors(wb);
         Assert.Equal(["a_log", "b_log"], Column(wb, "logs", "元"));
         // What `except` lacks is said with how it is written.
-        string Said(string head) => string.Join(" | ", new Workbook(head + "\n  format \"[{時刻:datetime}] {内容}\"\n", dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+        string Said(string head) => string.Join(" | ", new Workbook(head + "\n  format \"[{time:datetime}] {message}\"\n", dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
         Assert.Contains("`except` leaves out some of the files a pattern finds", Said("table logs from \"a_log.txt\" except \"b*\""));
         Assert.Contains("after `except`, the files left out", Said("table logs from \"*.txt\" except \"\""));
     }
@@ -86,15 +86,15 @@ public class TwentySixthTimeTests
         Assert.Contains("with no error", said);
         // One table of the nine written alike, by what their names have alike or by their ending and what is left out.
         // (What another table of the draft reads, by that table's name: whatever files it comes to read. §11.296.)
-        Assert.Matches("table \\w+ from \"\\*\\.txt\" except (cef, overlay|overlay, cef)\n  format \"\\[\\{時刻:datetime\\}\\] \\{内容\\}\"\n", said);
+        Assert.Matches("table \\w+ from \"\\*\\.txt\" except (cef, overlay|overlay, cef)\n  format \"\\[\\{time:datetime\\}\\] \\{message\\}\"\n", said);
         // A browser's log, and a time with the day of the week before it and its zone after: read by their formats.
-        Assert.Contains("table cef from \"cef_log*.txt\"\n  format \"[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}\"\n", said);
-        Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{時刻:datetime ddd MMM d HH:mm:ss yyyy} - {内容}\"\n", said);
+        Assert.Contains("table cef from \"cef_log*.txt\"\n  format \"[{pid}:{tid}:{time:datetime MMdd/HHmmss.fff}:{level}:{writer}] {message}\"\n", said);
+        Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{time:datetime ddd MMM d HH:mm:ss yyyy} - {message}\"\n", said);
         // The table of them all: which file of the many, a column some have not as one line, a level made of a word.
-        Assert.Contains("  col 元 = source()\n    ", said);
+        Assert.Contains("  col source = source()\n    ", said);
         // (By the log it is of: `.previous` of the same, one writer. §11.297.)
         Assert.Contains(" = series()\n", said);
-        Assert.Contains("  col 重さ?\n    of cef = level(重さ)\n", said);
+        Assert.Contains("  col level?\n    of cef = level(level)\n", said);
         Assert.DoesNotContain(" is empty", said);
     }
 
@@ -103,8 +103,8 @@ public class TwentySixthTimeTests
     {
         // (A book of tables alone left what was found in a conversation that ends.)
         var dir = Dir(("game.txt", Game));
-        const string table = "table gp from \"game.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n";
-        const string page = "page 所見\n  Rows: {{ count(gp) }}\n";
+        const string table = "table gp from \"game.txt\"\n  format \"[{time:datetime}] {message}\"\n";
+        const string page = "page findings\n  Rows: {{ count(gp) }}\n";
         var none = BookWriter.Propose(Path.Combine(dir, "a.soro"), table, null);
         Assert.Contains("No page yet. Before you reply with what you found, write it as a `page` of the book (the first tab of its preview, wherever in the book it is written)", none.Message);
         // (A page is among the first tabs wherever it is written: one written after its tables is told nothing. §11.288.)
@@ -124,18 +124,18 @@ public class TwentySixthTimeTests
         // the whole log was read as Shift_JIS.)
         var dir = TestDirs.New();
         var cut = Encoding.UTF8.GetBytes("[2026-12-13 10:00:00] Tab 'Steam パ");
-        var bytes = cut[..^1].Concat(Encoding.UTF8.GetBytes("': slow\n[2026-12-13 10:00:01] 終了しました\n[2026-12-13 10:00:02] plain\n")).ToArray();
+        var bytes = cut[..^1].Concat(Encoding.UTF8.GetBytes("': slow\n[2026-12-13 10:00:01] endedしました\n[2026-12-13 10:00:02] plain\n")).ToArray();
         File.WriteAllBytes(Path.Combine(dir, "web.txt"), bytes);
-        var wb = new Workbook("table w from \"web.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n  col 語 = match(内容, \"^(\\S+)\")\npivot 語別 from w\n  rows 頭 = left(内容, 3)\n  where 頭 != \"pla\"\n  col n = count()\n", dir);
+        var wb = new Workbook("table w from \"web.txt\"\n  format \"[{time:datetime}] {message}\"\n  col 語 = match(message, \"^(\\S+)\")\npivot 語別 from w\n  rows 頭 = left(message, 3)\n  where 頭 != \"pla\"\n  col n = count()\n", dir);
         NoErrors(wb);
-        Assert.Equal("終了しました", Column(wb, "w", "内容")[1]);
-        Assert.Contains("=> 1", wb.Query("count(w where 内容 has \"Steam\")"));
+        Assert.Equal("endedしました", Column(wb, "w", "message")[1]);
+        Assert.Contains("=> 1", wb.Query("count(w where message has \"Steam\")"));
         // An aggregate of the rows a condition keeps: its own `where`, after the column. In brackets, as `around` takes its
         // moments, it was read the same until DESIGN.md §11.363, and is refused with the way it is written.
-        Assert.Contains("=> 2026-12-13 10:00:01", wb.Query("min(w.時刻 where 内容 has \"終了\")"));
-        Assert.Contains("min(w.時刻 where 内容 has \"終了\")", wb.Query("min((w where 内容 has \"終了\").時刻)"));
-        Assert.Contains("=> 1", wb.Query("count(w.時刻 where 語 != \"plain\" and 内容 has \"slow\")"));
-        Assert.Contains("min(w where 内容 has \"終了\")", wb.Query("min((w where 内容 has \"終了\"))"));
+        Assert.Contains("=> 2026-12-13 10:00:01", wb.Query("min(w.time where message has \"ended\")"));
+        Assert.Contains("min(w.time where message has \"ended\")", wb.Query("min((w where message has \"ended\").time)"));
+        Assert.Contains("=> 1", wb.Query("count(w.time where 語 != \"plain\" and message has \"slow\")"));
+        Assert.Contains("min(w where message has \"ended\")", wb.Query("min((w where message has \"ended\"))"));
         // What a pivot's `rows` names with a formula is read by its `where`: the formula is written once.
         Assert.Equal(2, wb.FindTable("語別")!.RowCount);
     }
@@ -146,16 +146,16 @@ public class TwentySixthTimeTests
         // (One line with `Z` and one with no zone: with a zone said, the one is moved to it and the other is of it.
         // It was "more than one zone", and stayed so whatever was said. DESIGN.md §11.178.)
         var dir = Dir(("b.log", "2026-12-13T10:00:00Z [INFO] b\n2026-12-13 10:00:01 [INFO] c\n"));
-        var wb = new Workbook("zone local\ntable b from b.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        var wb = new Workbook("zone local\ntable b from b.log\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
         var here = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
-        Assert.Equal([Workbook.DateTimeText(here), "2026-12-13 10:00:01"], Column(wb, "b", "時刻"));
-        var under = new Workbook("table b from b.log\n  zone +03:00\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        Assert.Equal([Workbook.DateTimeText(here), "2026-12-13 10:00:01"], Column(wb, "b", "time"));
+        var under = new Workbook("table b from b.log\n  zone +03:00\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.DoesNotContain(under.Diagnostics, d => d.Code == "SR228");
-        Assert.Equal(["2026-12-13 13:00:00", "2026-12-13 10:00:01"], Column(under, "b", "時刻"));
+        Assert.Equal(["2026-12-13 13:00:00", "2026-12-13 10:00:01"], Column(under, "b", "time"));
         // (No zone said: as each clock shows it, and said.)
-        var none = new Workbook("table b from b.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        var none = new Workbook("table b from b.log\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.Contains("those written with another are moved to it", Assert.Single(none.Diagnostics, d => d.Code == "SR228").Message);
-        Assert.Equal(["2026-12-13 10:00:00", "2026-12-13 10:00:01"], Column(none, "b", "時刻"));
+        Assert.Equal(["2026-12-13 10:00:00", "2026-12-13 10:00:01"], Column(none, "b", "time"));
     }
 }

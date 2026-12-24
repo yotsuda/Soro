@@ -14,15 +14,15 @@ public class HundredTwentiethTimeTests
 
     const string Read = """
         table logs from "a.log"
-          format "{時刻:datetime} {内容}"
-          col 版 = find(内容, "Client/{}?")
+          format "{time:datetime} {message}"
+          col 版 = find(message, "Client/{}?")
           subset 旧 where 版 = "26.9.1.10"
-          subset 無し where 内容 has "zzz"
+          subset 無し where message has "zzz"
 
         pivot 版別 from logs
           rows 版
           col 件 = count()
-          col 静か = none(where 内容 has "zzz")
+          col 静か = none(where message has "zzz")
 
         """;
 
@@ -40,7 +40,7 @@ public class HundredTwentiethTimeTests
     [InlineData("none(無し after first(logs) within 5min)", "true")]
     [InlineData("none(旧 after last(旧))", "true")]
     [InlineData("all(旧, none(無し around this within 3 rows))", "true")]
-    [InlineData("all(logs by 版, none(where 内容 has \"zzz\"))", "true")]
+    [InlineData("all(logs by 版, none(where message has \"zzz\"))", "true")]
     [InlineData("all(版別, 静か)", "true")]
     [InlineData("none(logs show n = count() by 版 having n > 21)", "true")]
     [InlineData("none(logs show n = count() by 版 having n > 20)", "false")]
@@ -55,7 +55,7 @@ public class HundredTwentiethTimeTests
     [Fact]
     public void One_that_does_not_hold_says_how_many_there_are_and_where_the_first_is()
     {
-        var wb = Book("page 所見\n  古い版は無い {{ check none(旧) }}。\n\n", Read + "check none(logs where 版 starts \"26.10\")\n");
+        var wb = Book("page findings\n  古い版は無い {{ check none(旧) }}。\n\n", Read + "check none(logs where 版 starts \"26.10\")\n");
         Assert.Contains("✗ (19 rows)", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
         Assert.Contains("there are 19 rows, the first at a.log:1", Assert.Single(wb.QuoteFindings(), d => d.Code == "SR264").Message);
         var failed = Assert.Single(wb.Diagnostics, d => d.Code == "SR401").Message;
@@ -75,36 +75,36 @@ public class HundredTwentiethTimeTests
     public void A_question_mark_after_a_column_is_said_where_nothing_is_read()
     {
         const string told = "is a letter the line writes";
-        Assert.Contains(told, Assert.Single(Book(read: "table t from \"a.log\"\n  format \"{時刻:datetime} {発信}? {内容}\"\n", log: Log.Replace("?", " ")).Diagnostics, d => d.Code == "SR256").Message);
-        Assert.Contains(told, Assert.Single(Book(read: "table t from \"a.log\"\n  format \"{時刻:datetime} {内容}\"\n  find 内容 \"get{無}? http\"\n").Diagnostics, d => d.Code == "SR267").Message);
-        Assert.DoesNotContain(told, Assert.Single(Book(read: "table t from \"a.log\"\n  format \"{時刻:datetime} [{発信}] {内容}\"\n").Diagnostics, d => d.Code == "SR256").Message);
+        Assert.Contains(told, Assert.Single(Book(read: "table t from \"a.log\"\n  format \"{time:datetime} {writer}? {message}\"\n", log: Log.Replace("?", " ")).Diagnostics, d => d.Code == "SR256").Message);
+        Assert.Contains(told, Assert.Single(Book(read: "table t from \"a.log\"\n  format \"{time:datetime} {message}\"\n  find message \"get{無}? http\"\n").Diagnostics, d => d.Code == "SR267").Message);
+        Assert.DoesNotContain(told, Assert.Single(Book(read: "table t from \"a.log\"\n  format \"{time:datetime} [{writer}] {message}\"\n").Diagnostics, d => d.Code == "SR256").Message);
     }
 
     [Fact]
     public void A_table_or_a_paragraph_between_two_items_ends_no_list()
     {
         string Page(string count, string mark2, string mark3) =>
-            $"page 所見\n  残りの {count} 種類:\n\n  {mark2} **甲**\n\n  {{{{ 版別 show 版 }}}}\n\n  {mark3} **乙**\n\n";
+            $"page findings\n  unsortedの {count} kind:\n\n  {mark2} **甲**\n\n  {{{{ 版別 show 版 }}}}\n\n  {mark3} **乙**\n\n";
         bool Typed(string page) => Book(page).QuoteFindings().Concat(Book(page).Diagnostics).Any(d => d.Code == "SR268");
         Assert.False(Typed(Page("2", "1.", "2.")));
         Assert.False(Typed(Page("2", "-", "-")));
         Assert.True(Typed(Page("3", "1.", "2.")));
         // A numbered list goes on past a paragraph, as far as its numbers do; `1.` again is another list.
-        Assert.False(Typed("page 所見\n  残りの 2 種類:\n\n  1. 甲\n\n  甲の話。\n\n  2. 乙\n\n"));
-        Assert.True(Typed("page 所見\n  残りの 2 種類:\n\n  1. 甲\n\n  甲の話。\n\n  1. 乙\n\n"));
+        Assert.False(Typed("page findings\n  unsortedの 2 kind:\n\n  1. 甲\n\n  甲の話。\n\n  2. 乙\n\n"));
+        Assert.True(Typed("page findings\n  unsortedの 2 kind:\n\n  1. 甲\n\n  甲の話。\n\n  1. 乙\n\n"));
     }
 
     [Fact]
     public void What_went_up_over_time_is_in_the_overview_with_the_question_that_lists_it()
     {
-        const string bare = "table logs from \"a.log\"\n  format \"{時刻:datetime} {内容}\"\n";
+        const string bare = "table logs from \"a.log\"\n  format \"{time:datetime} {message}\"\n";
         var wb = Book(read: bare);
         var overview = wb.Query("logs overview");
         Assert.Contains("## What went up over time", overview);
         Assert.Contains("2 values on 40 rows, 26.9.1.10 (from 2026-01-01 10:01", overview);
         // (The address, which comes and goes, is not one.)
         Assert.DoesNotContain("10.0.0", overview.Split("What went up")[1].Split("\n\n")[0].Replace("26.10.300", ""));
-        var question = System.Text.RegularExpressions.Regex.Match(overview, "`(logs show 最初 = .*? sort 最初)`").Groups[1].Value;
+        var question = System.Text.RegularExpressions.Regex.Match(overview, "`(logs show earliest = .*? sort earliest)`").Groups[1].Value;
         var listed = wb.Query(question);
         Assert.Matches(@"26\.9\.1\.10\s.*19", listed);
         Assert.Matches(@"26\.10\.300\.4\s.*21", listed);

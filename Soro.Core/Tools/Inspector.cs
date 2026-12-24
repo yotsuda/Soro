@@ -34,14 +34,14 @@ public static partial class Inspector
         // the lines apart from them. A table of several logs then reads 内容 of each, without `本文 ?? 内容`. DESIGN.md
         // §11.110.)
         bool apart = below && (format == null || TagsLeft(path, PatternRows.FromFormat(format)));
-        if (apart) sb.AppendLine("  rest 本文");
+        if (apart) sb.AppendLine("  rest body");
         // (As the line is written, when that reads the lines the pattern does: a pattern is the way out, DESIGN.md §11.104.)
         sb.AppendLine(format != null ? $"  format {Lexer.Literal(format)}" : $"  pattern {Lexer.Literal(pattern!)}");
         if (tags != null) sb.AppendLine($"  // {tags}");
         if (format != null) pattern = PatternRows.FromFormat(format);
-        if (ReadAs(path, null, pattern, format == null ? null : PatternRows.Stamps(format)) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", 本文: text (the lines under each)" : "")}");
-        if (apart) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
-        else if (below) sb.AppendLine("  // the message of most lines is on the line after them: it is 内容, for the format reads every [tag] of the line with the time (do not add `lines`, which would leave it out)");
+        if (ReadAs(path, null, pattern, format == null ? null : PatternRows.Stamps(format)) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", body: text (the lines under each)" : "")}");
+        if (apart) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest body` keeps those lines in a column of their own, and `lines` would leave them out");
+        else if (below) sb.AppendLine("  // the message of most lines is on the line after them: it is message, for the format reads every [tag] of the line with the time (do not add `lines`, which would leave it out)");
         // (No level at a place of its own, and the lines say it inside what they say, `!ERROR!`, `!WARNING!`: the line
         // that makes 重さ of them, as of the lines of a section. The overview counted by none, and its commonest rows
         // were the noise around the errors. Soro-Lab r83, DESIGN.md §11.337.)
@@ -54,7 +54,7 @@ public static partial class Inspector
             sb.AppendLine("  day fileDate()");
             sb.AppendLine("  // the lines have no day: `day fileDate()` gives each time the day the name of the file (or its folder) says, a time an hour or more earlier than the line before being of the next day");
         }
-        else if (!pattern.Contains(@"\d{4}") && format?.Contains(":time}") != false) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
+        else if (!pattern.Contains(@"\d{4}") && format?.Contains(":time}") != false) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col moment = datetime(fileDate(), time) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         // (A log written on in turn, `Robot.log` and `Robot1.log`: the first line of the older one is where the file begins,
         // not where what it says began. A session nearly took it so. DESIGN.md §11.109.)
@@ -73,13 +73,13 @@ public static partial class Inspector
         var lines = new List<string>();
         var files = paths as IReadOnlyCollection<string> ?? [.. paths];
         string? code = null;
-        if (!Regex.IsMatch(reads, @":level\b|重さ[:}>]") && LevelMarks(files, out code) is { } marks)
-            lines.Add($"  level {marks}   // 重さ: the gravest mark a row's lines hold, else Info (check the marks against the log)");
-        if (reads.Contains("内容", StringComparison.Ordinal))
+        if (!Regex.IsMatch(reads, @":level\b|level[:}>]") && LevelMarks(files, out code) is { } marks)
+            lines.Add($"  level {marks}   // level: the gravest mark a row's lines hold, else Info (check the marks against the log)");
+        if (reads.Contains("message", StringComparison.Ordinal))
         {
-            if (code != null) lines.Add($"  find 内容 {Lexer.Literal(code)}   // コード: the code after the mark, a text; compared with a number in hex, コード = 0x80070005");
+            if (code != null) lines.Add($"  find message {Lexer.Literal(code)}   // code: the code after the mark, a text; compared with a number in hex, code = 0x80070005");
             foreach (var (name, find) in CodesNamed(files))
-                if (!Regex.IsMatch(reads, $@"[{{<]{name}[:}}>]")) lines.Add($"  find 内容 {Lexer.Literal(find)}   // {name}: the code after `{name}=`, empty where a line has none; {name} = 0x80070005");
+                if (!Regex.IsMatch(reads, $@"[{{<]{name}[:}}>]")) lines.Add($"  find message {Lexer.Literal(find)}   // {name}: the code after `{name}=`, empty where a line has none; {name} = 0x80070005");
         }
         return lines.Count > 0 ? lines : null;
     }
@@ -121,7 +121,7 @@ public static partial class Inspector
     [GeneratedRegex(@"(?<![\p{L}\p{Nd}_.])([A-Za-z][A-Za-z0-9_]{0,29})=(?:(0[xX][0-9A-Fa-f]{1,16})(?![0-9A-Za-z_])|([0-9])(?![0-9A-Za-z_]|[.,:][0-9])|(?=[0-9A-Fa-f]))")]
     private static partial Regex NumberNamed();
 
-    static bool OfLevel(string line) => line.TrimStart() is var said && (said.StartsWith("level \"", StringComparison.Ordinal) || said.StartsWith("find 内容 ", StringComparison.Ordinal));
+    static bool OfLevel(string line) => line.TrimStart() is var said && (said.StartsWith("level \"", StringComparison.Ordinal) || said.StartsWith("find message ", StringComparison.Ordinal));
 
     // How grave a line is, said inside it by a level word in capitals between marks (`!ERROR!`, `*WARN*`, `[ERROR]`,
     // `<FATAL>`), as `level`'s patterns: the gravest first. Each on two lines at least. Null: none such.
@@ -156,7 +156,7 @@ public static partial class Inspector
         if (kept.Count == 0) return null;
         int Rank(string l) => l switch { "Fatal" => 0, "Error" => 1, _ => 2 };
         // (Of most of the marks, and of one way of writing them.)
-        if (coded.Count == 1 && coded.First() is { Key: var before, Value: >= 2 and var with } && with * 2 >= found) code = before + "{コード:hex})";
+        if (coded.Count == 1 && coded.First() is { Key: var before, Value: >= 2 and var with } && with * 2 >= found) code = before + "{code:hex})";
         return string.Join(", ", kept.OrderBy(s => Rank(s.Value.Level)).ThenByDescending(s => s.Value.Lines)
             .Select(s => $"{Lexer.Literal(Regex.Escape(s.Key))} {s.Value.Level}"));
     }
@@ -245,17 +245,17 @@ public static partial class Inspector
         var draft = new List<string>();
         var bracket = Regex.Match(begins[0], @"^(\S+\s+)\[.*\]$");
         bool titled = bracket.Success && begins.Count(b => Regex.IsMatch(b, @"^\S+\s+\[.*\]$")) * 10 >= begins.Count * 9;
-        draft.Add(titled ? $"  start \"{Said(bracket.Groups[1].Value)}[{{題}}]\"" : $"  start \"{Said(Regex.Match(begins[0], @"^\S+\s+").Value)}{{題:text}}\"");
+        draft.Add(titled ? $"  start \"{Said(bracket.Groups[1].Value)}[{{title}}]\"" : $"  start \"{Said(Regex.Match(begins[0], @"^\S+\s+").Value)}{{title:text}}\"");
         // A time on a line of each sign: what stands before it, and how it is written.
         var stamp = new Regex(@"(\d{4})([-/.])\d{2}\2\d{2}([ T])\d{2}:\d{2}:\d{2}(?:([.,])(\d{1,7}))?");
-        foreach (var (sign, name) in new[] { (open, "時刻"), (close, "終了") })
+        foreach (var (sign, name) in new[] { (open, "time"), (close, "ended") })
         {
             if (of.Where(x => x.Sign == sign).Select(x => (x.Line, At: stamp.Match(x.Line))).FirstOrDefault(x => x.At.Success) is not { Line: { } line, At: { } at }) continue;
             string how = at.Groups[2].Value == "-" && at.Groups[4].Value != ":" ? "datetime"
                 : $"datetime yyyy{at.Groups[2].Value}MM{at.Groups[2].Value}dd{(at.Groups[3].Value == "T" ? "'T'" : " ")}HH:mm:ss{(at.Groups[4].Success ? at.Groups[4].Value + new string('f', Math.Min(3, at.Groups[5].Length)) : "")}";
             draft.Add($"  find \"{Said(line[..at.Index])}{{{name}:{how}}}\"");
         }
-        if (!draft.Any(d => d.Contains("{時刻:"))) return null;
+        if (!draft.Any(d => d.Contains("{time:"))) return null;
         // What the lines that end a section have alike at their start; and the word after it, how it ended.
         string alike = ends[0];
         foreach (var e in ends) { int n = 0; while (n < Math.Min(alike.Length, e.Length) && alike[n] == e[n]) n++; alike = alike[..n]; }
@@ -268,25 +268,25 @@ public static partial class Inspector
             // (And the code some of them write after it in brackets, `FAILURE(0x00000103)`: what a failure is told by.
             // Always: the lines looked at may all have ended well, and the files of a folder, read by one table when
             // they are said alike, were three tables for it, the largest without its codes. DESIGN.md §11.156.)
-            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{状態:word}}({{コード}})?\"");
+            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{state:word}}({{code}})?\"");
         }
         draft.Add($"  end \"{Said(alike.TrimEnd())}\"");
         // Who wrote: the log the file is one of (a log written in turn is one writer, whatever day its name has).
-        draft.Add("  col 元 = series()");
+        draft.Add("  col series = series()");
         // Another mark some lines inside a section begin with (`!!!` on the lines of its errors): how many of them a
         // section has. How it ended is one thing, what went wrong in it another: a section that ends well may have some.
         foreach (var inner in signs.Where(s => s != open && s != close).Take(1))
         {
-            draft.Add($"  col 目印行 = matchCount(内容, {Lexer.Literal("^" + Regex.Escape(inner))})   // lines inside a section that begin with {inner}: one that ends well may have some");
+            draft.Add($"  col marks = matchCount(message, {Lexer.Literal("^" + Regex.Escape(inner))})   // lines inside a section that begin with {inner}: one that ends well may have some");
             // (And the lines that begin with one of that sign alone, `!` beside `!!!`: the lesser of the two.)
             bool lesser = lines.Count(l => l.Length > 2 && l[0] == inner[0] && l[1] is ' ' or '\t') >= 4;
             if (lesser)
-                draft.Add($"  col 弱い目印行 = matchCount(内容, \"^{Regex.Escape(inner[..1])}\\s\")   // and with {inner[..1]} alone");
+                draft.Add($"  col weakMarks = matchCount(message, \"^{Regex.Escape(inner[..1])}\\s\")   // and with {inner[..1]} alone");
             // (And how grave a section is by them, a column 重さ: what `overview` counts by, and `where 重さ >= "Warn"`. The
             // guide said to write the line, and the start did not have it. DESIGN.md §11.165.)
-            draft.Add($"  level {Lexer.Literal("^" + Regex.Escape(inner))} Error{(lesser ? $", \"^{Regex.Escape(inner[..1])}\\s\" Warn" : "")}   // 重さ: how grave a section is, by the gravest of its lines (check the marks against the log)");
+            draft.Add($"  level {Lexer.Literal("^" + Regex.Escape(inner))} Error{(lesser ? $", \"^{Regex.Escape(inner[..1])}\\s\" Warn" : "")}   // level: how grave a section is, by the gravest of its lines (check the marks against the log)");
         }
-        draft.Add("  sort 時刻");
+        draft.Add("  sort time");
         return draft;
     }
 
@@ -295,7 +295,7 @@ public static partial class Inspector
         if (Sections(path) is { } sections)
         {
             var written = new StringBuilder();
-            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `start` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column 内容.{Written(path)}");
+            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `start` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column message.{Written(path)}");
             written.AppendLine();
             written.AppendLine("Its first lines:");
             foreach (var line in PatternRows.AllLines(path).Take(14).Select(Workbook.WithoutSecrets)) written.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
@@ -304,7 +304,7 @@ public static partial class Inspector
             written.AppendLine($"table <name> from {name}");
             foreach (var l in sections) written.AppendLine(l);
             written.AppendLine();
-            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; the lines themselves as rows, `table NAME from <name> lines \"^!!!\"` (with the columns of the section each is in; a `format` under it for its own), and what such a line stands under, `col 装置 = above(\"\\{Update Device: ([^}]+)\\}\")`; `col 種類 = leftOf(題, \" - \")`.");
+            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(message, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `message line has all (\"a\", \"b\")` for a line that holds both; the lines themselves as rows, `table NAME from <name> lines \"^!!!\"` (with the columns of the section each is in; a `format` under it for its own), and what such a line stands under, `col device = above(\"\\{Update Device: ([^}]+)\\}\")`; `col kind = leftOf(title, \" - \")`.");
             return written.ToString().TrimEnd();
         }
         var sb = new StringBuilder();
@@ -708,11 +708,11 @@ public static partial class Inspector
             if (kind == "o") sb.Append(text is "{" or "}" ? text + text : text);
             // (Not 開始: a pair of the table names its two ends 開始 and 終了, in the handbook and in a draft, and the row of
             // a pair shows the pair's own under that name, the file's time unseen behind it. Soro-Lab r126, DESIGN.md §11.429.)
-            else if (kind == "dt" && !day) { sb.Append($"{{ファイル時刻:datetime yyyy-MM-dd{sep}HHmmss}}"); day = true; said++; }
-            else if (kind == "d" && !day) { sb.Append("{日:date}"); day = true; said++; }
+            else if (kind == "dt" && !day) { sb.Append($"{{fileTime:datetime yyyy-MM-dd{sep}HHmmss}}"); day = true; said++; }
+            else if (kind == "d" && !day) { sb.Append("{day:date}"); day = true; said++; }
             else if (same) sb.Append(text);
-            else if (kind == "w") { sb.Append(++words == 1 ? "{種類}" : $"{{種類{words}}}"); said++; }
-            else if (kind == "n") { sb.Append(++numbers == 1 ? "{番号:int}" : $"{{番号{numbers}:int}}"); said++; }
+            else if (kind == "w") { sb.Append(++words == 1 ? "{kind}" : $"{{kind{words}}}"); said++; }
+            else if (kind == "n") { sb.Append(++numbers == 1 ? "{num:int}" : $"{{num{numbers}:int}}"); said++; }
             else sb.Append("{_}");
         }
         // (Only a name that says when or a number: of words alone, `System.evtx`, `overlay_ui.txt`, it says no more than
@@ -728,7 +728,7 @@ public static partial class Inspector
         int table = lines.FindIndex(l => l.StartsWith("table ", StringComparison.Ordinal));
         // (A start of a folder's kind is the lines under its `table` line: at its head.)
         if (lines.Any(l => l.StartsWith("  filename ", StringComparison.Ordinal))) return said;
-        lines.Insert(table + 1, $"  filename \"{shape}\"   // what the name of each file says: columns of its rows{(shape.Contains(":datetime", StringComparison.Ordinal) ? " (its time is told by the clock the lines are, `zone`, and moved as theirs)" : "")}{(shape.Contains("{番号:int}-{番号2:int}", StringComparison.Ordinal) ? ". 番号 and 番号2 stand for names not known here: write what the numbers are (two side by side so are often a process and its thread: pid, tid)" : shape.Contains("{番号", StringComparison.Ordinal) ? ". 番号 stands for a name not known here: write what the number is (pid, …)" : " (check the names)")}");
+        lines.Insert(table + 1, $"  filename \"{shape}\"   // what the name of each file says: columns of its rows{(shape.Contains(":datetime", StringComparison.Ordinal) ? " (its time is told by the clock the lines are, `zone`, and moved as theirs)" : "")}{(shape.Contains("{num:int}-{num2:int}", StringComparison.Ordinal) ? ". num and num2 stand for names not known here: write what the numbers are (two side by side so are often a process and its thread: pid, tid)" : shape.Contains("{num", StringComparison.Ordinal) ? ". num stands for a name not known here: write what the number is (pid, …)" : " (check the names)")}");
         return string.Join("\n", lines);
     }
 
@@ -990,14 +990,14 @@ public static partial class Inspector
             {
                 var last = Regex.Matches(f, @"\{([^{}:]+)(?::[^{}]*)?\}").LastOrDefault();
                 // (A level the format reads as a word, `{重さ}`, where its levels are no words of letters: made one, `level(重さ)`.)
-                bool typed = Regex.IsMatch(f, @"\{[^{}:]+:level(?:\s+\d+)?\}") || !f.Contains("{重さ}");
+                bool typed = Regex.IsMatch(f, @"\{[^{}:]+:level(?:\s+\d+)?\}") || !f.Contains("{level}");
                 return (Regex.Match(f, @"\{([^{}:]+):(?:datetime(?:\s[^{}]*)?|time)\}") is { Success: true } t ? t.Groups[1].Value : null,
-                    Regex.Match(f, @"\{([^{}:]+):level(?:\s+\d+)?\}") is { Success: true } l ? l.Groups[1].Value : !typed || Regex.IsMatch(start, "^\\s*level \"", RegexOptions.Multiline) ? "重さ" : null,
+                    Regex.Match(f, @"\{([^{}:]+):level(?:\s+\d+)?\}") is { Success: true } l ? l.Groups[1].Value : !typed || Regex.IsMatch(start, "^\\s*level \"", RegexOptions.Multiline) ? "level" : null,
                     Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, typed);
             }
             // (Of sections: by the first time a `find` takes, and what they say is their lines.)
             if (Regex.IsMatch(start, "^\\s*start \"", RegexOptions.Multiline))
-                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, Regex.IsMatch(start, "^\\s*level \"", RegexOptions.Multiline) ? "重さ" : null, "内容", true);
+                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, Regex.IsMatch(start, "^\\s*level \"", RegexOptions.Multiline) ? "level" : null, "message", true);
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
             // (Or the first of numbers counted from 1970, which its line in the start makes times.)
             return (columns.FirstOrDefault(c => c.Kind == "datetime").Name ?? (Regex.Match(start, @"^\s*col (\S+) : datetime unix", RegexOptions.Multiline) is { Success: true } counted ? counted.Groups[1].Value : null),
@@ -1041,7 +1041,7 @@ public static partial class Inspector
             book.AppendLine($"table {names[i]} from \"{from}\"{leftOut}");
             if (k.Start.Length > 0) book.AppendLine(k.Start);
             // (The remark of what its lines write in brackets past the format, kept: how to take one is said nowhere else.)
-            foreach (var remark in k.Said.Split('\n').Where(l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("`bracket(内容, 1)`", StringComparison.Ordinal)
+            foreach (var remark in k.Said.Split('\n').Where(l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("`bracket(message, 1)`", StringComparison.Ordinal)
                 // (Once: it stands in the start already unless what the brackets hold has a `<…>`, which is left out of a start. It was written twice.)
                 && !k.Start.Contains(l.Trim(), StringComparison.Ordinal))) book.AppendLine(remark.TrimEnd());
             var of = Of(k.Said, k.Start);
@@ -1057,23 +1057,23 @@ public static partial class Inspector
             }
             // The lines inside the sections that begin with a mark of their own (`!!!`), each a row, with the section it
             // is in: what they say is counted by its kinds, which a count of them a section does not show.
-            if (Regex.Match(k.Start, "^\\s*col 目印行 = matchCount\\(内容, \"(\\^[^\"]+)\"\\)", RegexOptions.Multiline) is { Success: true } marked)
+            if (Regex.Match(k.Start, "^\\s*col marks = matchCount\\(message, \"(\\^[^\"]+)\"\\)", RegexOptions.Multiline) is { Success: true } marked)
             {
                 book.AppendLine();
                 // (With every column of its section, by `from TABLE lines`: who wrote it, how it ended, its code.)
-                book.AppendLine($"table {names[i]}_行 from {names[i]} lines {Lexer.Literal(marked.Groups[1].Value)}");
-                book.AppendLine($"  pattern {Lexer.Literal(marked.Groups[1].Value + @"\s*(?<内容>.*)$")}");
+                book.AppendLine($"table {names[i]}_lines from {names[i]} lines {Lexer.Literal(marked.Groups[1].Value)}");
+                book.AppendLine($"  pattern {Lexer.Literal(marked.Groups[1].Value + @"\s*(?<message>.*)$")}");
                 // (Said where it is written: the time of such a row was taken for the line's, and what a line stands under
                 // was looked for by eye, twelve lines up, for want of `above`. DESIGN.md §11.163.)
-                book.AppendLine("  // 内容 is the line's. Every other column is of the section the line is in: its 時刻 is when the section began, not when the line was written.");
+                book.AppendLine("  // message is the line's. Every other column is of the section the line is in: its time is when the section began, not when the line was written.");
                 // (With what stands above these lines in these files: the example was `Device: (\S+)` for every log, of no
                 // line of this one, and the pattern was guessed, `(?:Driver|INF|Device|…)[^:]*:\s*(\S.*)`. DESIGN.md §11.164.)
                 var above = LabelsAbove(k.Files, marked.Groups[1].Value, Regex.Match(k.Start, "^\\s*start \"([^\"{]*)", RegexOptions.Multiline).Groups[1].Value);
                 book.AppendLine(above.Count == 0
-                    ? "  // What a line stands under, the nearest line above it in its section that a pattern finds: col 装置 = above(\"Device: (\\S+)\") (what the group holds)"
-                    : $"  // What a line stands under, the nearest line above it in its section that a pattern finds: col 上 = above(\"{above[0].Label}: (.*)\") (what the group holds). Above these lines, in their sections, stand: "
+                    ? "  // What a line stands under, the nearest line above it in its section that a pattern finds: col device = above(\"Device: (\\S+)\") (what the group holds)"
+                    : $"  // What a line stands under, the nearest line above it in its section that a pattern finds: col upper = above(\"{above[0].Label}: (.*)\") (what the group holds). Above these lines, in their sections, stand: "
                         + string.Join("; ", above.Select(a => $"`{a.Label}:` (over {a.Over:#,0} of {a.Of:#,0}, as {a.Example})")));
-                book.AppendLine("  sort 時刻");
+                book.AppendLine("  sort time");
             }
             book.AppendLine();
         }
@@ -1127,8 +1127,8 @@ public static partial class Inspector
         }
         if (timed.Count > 1)
         {
-            book.AppendLine($"table 全体 from {string.Join(", ", timed.Select(t => t.Name))}");
-            book.AppendLine("  col 元 = source()");
+            book.AppendLine($"table all from {string.Join(", ", timed.Select(t => t.Name))}");
+            book.AppendLine("  col source = source()");
             // (A table of files of many names: which of them, by its name.)
             foreach (var many in Enumerable.Range(0, kinds.Count).Where(n => exceptOf.ContainsKey((kinds[n].Dir, kinds[n].Pattern)) && timed.Any(t => t.Name == names[n])))
                 book.AppendLine($"    of {names[many]} = series()");
@@ -1140,14 +1140,14 @@ public static partial class Inspector
                 foreach (var t in timed)
                     if (of(t) is { } theirs && (theirs != name || made != null && !t.Levels)) book.AppendLine($"    of {t.Name} = {(made != null && !t.Levels ? made(theirs) : theirs)}");
             }
-            Column("時刻", t => t.Time);
-            Column("重さ", t => t.Level, l => $"level({l})");
-            Column("内容", t => t.Message);
+            Column("time", t => t.Time);
+            Column("level", t => t.Level, l => $"level({l})");
+            Column("message", t => t.Message);
             // (What some of the formats name beside those, a writer, a version: a column of the sources that have it.)
             foreach (var some in kinds.SelectMany(k => Regex.Matches(Lexer.WholeText(Regex.Match(k.Start, "^\\s*format ((?:\".*\"|`.*`))\\s*$", RegexOptions.Multiline).Groups[1].Value, out _) ?? "", @"(?<!=)\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
-                .Where(n => n is not ("時刻" or "重さ" or "内容" or "_" or "スレッド") && !n.StartsWith("タグ", StringComparison.Ordinal)).Distinct())
+                .Where(n => n is not ("time" or "level" or "message" or "_" or "thread") && !n.StartsWith("tag", StringComparison.Ordinal)).Distinct())
                 book.AppendLine($"  col {some}?");
-            book.AppendLine("  sort 時刻");
+            book.AppendLine("  sort time");
             book.AppendLine();
         }
 
@@ -1163,9 +1163,9 @@ public static partial class Inspector
             // those that do, and the others are taken to be of the same clock, as logs of one machine are; said under
             // the table, with what to write were one of them in UTC. (A session added the line itself, from what it
             // remembered of the guide, and could not tell whether it was needed. DESIGN.md §11.170.)
-            if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Table == "全体") is { } zones
+            if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Table == "all") is { } zones
                 && Regex.Matches(zones.Message[..Math.Max(0, zones.Message.IndexOf("): a time", StringComparison.Ordinal))], @"(?<![\d:])[+-]\d{2}:\d{2}\b").Select(m => m.Value).Distinct().ToList() is [var zone]
-                && draft.IndexOf("\ntable 全体 from ", StringComparison.Ordinal) is >= 0 and var whole && draft.IndexOf('\n', whole + 1) is >= 0 and var under)
+                && draft.IndexOf("\ntable all from ", StringComparison.Ordinal) is >= 0 and var whole && draft.IndexOf('\n', whole + 1) is >= 0 and var under)
             {
                 // Which of them write it, and what tells the clock of the others: a log's last line is written the moment its
                 // file is last written, so the two say which clock the lines are of: this machine's own, or UTC's. (A
@@ -1281,7 +1281,7 @@ public static partial class Inspector
                 .GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(4).Select(g => Syntax.Lexer.Literal((g.Any(f => Rel(f).Contains('/')) ? "**/*" : "*") + g.Key)));
             sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", endings.Take(8).Select(g => g.Count() == 1 ? $"{Rel(g.First())} ({g.Key.Why})" : $"{(g.Key.Ending.Length > 0 ? g.Key.Ending : "no ending")} ×{g.Count():#,0} ({g.Key.Why}, as {Rel(g.First())})"))}{(endings.Count > 8 ? ", …" : "")}."
                 // (A row for each, to count them by: "{{ 21 }} files are not read" was typed. Soro-Lab r119, DESIGN.md §11.417.)
-                + (Whole() is { Length: > 0 } those ? $" How many they are is said in a page by a table of the files themselves, `table 未読 from {those}` with `each file` under it (its columns file, size, modified): {{{{ count(未読) }}}}." : "")
+                + (Whole() is { Length: > 0 } those ? $" How many they are is said in a page by a table of the files themselves, `table unread from {those}` with `each file` under it (its columns file, size, modified): {{{{ count(unread) }}}}." : "")
                 // (Said for the reader of the page too: the logs that were read may not be the ones that tell. Soro-Lab r117.)
                 + (unread.Any(f => f.Length > 0 && Workbook.Database(f) == null) ? " What is binary is written in a form of its program's own, which that program's tools read and Soro does not: where such files are the program's logs, say in the page that they were not read." : ""));
         }
@@ -1301,7 +1301,7 @@ public static partial class Inspector
         // and gave none. Soro-Lab r82.)
         if (kinds.Count == 0 && drafted.Count == 0) return sb.ToString().TrimEnd();
         draftOut = draft;
-        string firstTable = timed.Count > 1 ? "全体" : names.Count > 0 ? names[0] : "TABLE";
+        string firstTable = timed.Count > 1 ? "all" : names.Count > 0 ? names[0] : "TABLE";
         sb.AppendLine();
         sb.AppendLine((byCommand ? root.FullName.StartsWith(MadeFiles.Root, Workbook.PathComparison) ? "A book to start from (written to a .soro file beside the archive; change the names). " : $"A book to start from (soro new \"{root.FullName.Replace('\\', '/')}\" writes it beside the folder; change the names). " : "A book to start from (soro_proposeBook with it as `text`; change the names). ") + checkedSaid);
         sb.AppendLine(byCommand
@@ -1733,10 +1733,10 @@ public static partial class Inspector
             sb.AppendLine($"pair <begun> from <name>");
             sb.AppendLine($"  by {header[joins]}");
             sb.AppendLine($"  time {header[time]}");
-            sb.AppendLine($"  start 開始 = {header[begins]} is not empty");
-            sb.AppendLine($"  end 終了 = {header[ends]} is not empty");
-            sb.AppendLine($"  col 所要 = 終了 - 開始");
-            sb.AppendLine($"  // not ended: `<begun> where 終了 is empty`. What came next in another table: `col 次 = first(OTHER where … after this.開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
+            sb.AppendLine($"  start began = {header[begins]} is not empty");
+            sb.AppendLine($"  end ended = {header[ends]} is not empty");
+            sb.AppendLine($"  col took = ended - began");
+            sb.AppendLine($"  // not ended: `<begun> where ended is empty`. What came next in another table: `col following = first(OTHER where … after this.began).at`. The rows about them: `OTHER around <begun>.began within 30s`");
         }
         return sb.ToString().TrimEnd();
     }
