@@ -69,8 +69,6 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`
   where `at` was no column took the number of the row read for a row of the table kept, and could throw as the book
   was opened (random edits, number 1580).
-- `[books]` **A column that asks for a row and is given none on any row is told** (SR321, info, DESIGN §11.423):
-  `col 回復 = first(成功 after this within 10min same 元).時刻`, empty on every row of its table, with how many rows the
 - `[mcp]` **A book replaced unread is kept** (DESIGN §11.426, trial r124): when the user says a whole text may take the
   place of a book the session has not read, what stood there is copied first to `%LOCALAPPDATA%\Soro\replaced`, for
   30 days, and the answer says that the user allowed it and where the copy is. A yes is given in a moment, and the
@@ -91,10 +89,10 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   pivot by id (`count(where …)`, `last(COLUMN where …)`) and how a row reads them (`PIVOT[元, id].結果`).
 - `[books]` **SR294 names a condition asked twice as a `subset`** (`subset NAME where any(…)`; a number, as a column), and
   is said of formulas that read the row that asks by `after this` or `same K` in a page too (it looked for `this.`).
+- `[books]` **A column that asks for a row and is given none on any row is told** (SR321, info, DESIGN §11.423):
+  `col 回復 = first(成功 after this within 10min same 元).時刻`, empty on every row of its table, with how many rows the
   table looked among has. Either there is none to find, which is what the page is to say, or the rows are written
   otherwise than the name reads. An empty column said nothing.
-- `[books]` `[mcp]` `[cli]` A claim of so many rows that does not hold, `all(T, any(U around this within 3 rows same 元))`,
-  says how long the farthest of the rows it missed is away as well as how many rows: the window is then written in
 - `[books]` `[mcp]` `[cli]` **An aggregate over the rows of a subset, of a column empty on every one of them, is told**
   (SR323, warning, DESIGN §11.428, trial r125): `count(注記 where last(id before this same 元) = 所属)` reads the rows of
   the subset 注記, as an aggregate that names no table does wherever a row of a subset is read, and none of them has
@@ -117,6 +115,22 @@ and a condition by a name is a `subset`. Some answers change without a word: see
 - `[mcp]` `[cli]` An overview's column of the id a row without one is of asks for the value, `last(id before this same
   元)`, not for the row (`last(logs where id is not empty before this same 元).id`: the same, twice as long); the book a
   folder is started from says that the time a `filename` reads is told by the `zone` of the lines.
+- `[books]` `[mcp]` `[cli]` **A claim of what is during each row of a pair, not so, says what is just outside it**
+  (DESIGN §11.429, trial r126): `all(確認, any(最新 during this))` failed of 14 runs of 44, each with the line meant a
+  millisecond before its first row, which only the lines listed by hand told. The finding says of how many of them
+  such a row stands before it began or after it ended, nearer to it than to another row of the pair, how far the
+  farthest is, and the words that take so much (`around this within 6ms`, with the `same K` written).
+- `[books]` `[mcp]` `[cli]` **A number a column is, held as a text that not every row writes it as, is told** (SR324,
+  warning, DESIGN §11.429): `内容 has "hr=0x0"` under a table with `find 内容 " hr={hr:hex}"` left out the rows that
+  write `hr=0`. Said where the condition with the column in the text's place (`hr = 0`) keeps other rows, with how
+  many and how one of them writes it; nothing where the rows are the same. In a book where it is written, and before
+  the answer to a question; what is told of a condition (this, SR313, a value no cell holds) is told of each of
+  several formulas asked at once too.
+- `[mcp]` `[cli]` The book a folder is started from names the time a file's name says `ファイル時刻`, not `開始`: a pair
+  of the table names its ends `開始` and `終了`, and a row of the pair showed its own under that name, the file's
+  unseen behind it (DESIGN §11.429).
+- `[books]` `[mcp]` `[cli]` A claim of so many rows that does not hold, `all(T, any(U around this within 3 rows same 元))`,
+  says how long the farthest of the rows it missed is away as well as how many rows: the window is then written in
   time by what the data say, not by a guess. `nearest(…)`, `closest(…)`, `previous(…)` are told the row they mean,
   `last(TABLE before this)`, `first(TABLE after this)`. `only(countDistinct(T.元) by 種類)` is told the question of
   groups it is as it is written, `only(T show countDistinct(元) by 種類)` (DESIGN §11.423).

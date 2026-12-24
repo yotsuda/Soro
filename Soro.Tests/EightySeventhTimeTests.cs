@@ -114,15 +114,15 @@ public class EightySeventhTimeTests
         var pattern = Inspector.Describe(Path.Combine(dir, "*_*.log"));
         Assert.Contains("They are read alike", pattern);
         Assert.Contains("level \"!ERROR!\" Error, \"!WARNING!\" Warn", pattern);
-        Assert.Contains("filename \"{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", pattern);
+        Assert.Contains("filename \"{種類}_{ファイル時刻:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", pattern);
         Assert.Contains("a process and its thread: pid, tid", pattern);
         var folder = Inspector.Describe(dir);
-        Assert.Contains("filename \"{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", folder);
+        Assert.Contains("filename \"{種類}_{ファイル時刻:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"", folder);
         // (What the draft says is read: the time of the name of each file is a column.)
-        var wb = new Workbook("table logs from \"*_*.log\"\n  filename \"{種類}_{開始:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"\n"
+        var wb = new Workbook("table logs from \"*_*.log\"\n  filename \"{種類}_{ファイル時刻:datetime yyyy-MM-dd_HHmmss}_{番号:int}-{番号2:int}.log\"\n"
             + "  format \"{時刻:datetime MM/dd/yyyy HH:mm:ss.fff} {発信}: {内容}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("2026-10-18 14:36:24", Answer(wb, "first(logs where 種類 = \"Install\").開始"));
+        Assert.Equal("2026-10-18 14:36:24", Answer(wb, "first(logs where 種類 = \"Install\").ファイル時刻"));
         // (Names not written alike, of other endings, or of words alone: none.)
         Assert.Null(Inspector.FileNameShape(["a_1.log", "b-2.log"]));
         Assert.Null(Inspector.FileNameShape(["app.log", "app.log.1"]));

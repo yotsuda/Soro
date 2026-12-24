@@ -706,7 +706,9 @@ public static partial class Inspector
             var (kind, text, sep) = first[i];
             bool same = split.All(s => s[i].Item2 == text);
             if (kind == "o") sb.Append(text is "{" or "}" ? text + text : text);
-            else if (kind == "dt" && !day) { sb.Append($"{{開始:datetime yyyy-MM-dd{sep}HHmmss}}"); day = true; said++; }
+            // (Not 開始: a pair of the table names its two ends 開始 and 終了, in the handbook and in a draft, and the row of
+            // a pair shows the pair's own under that name, the file's time unseen behind it. Soro-Lab r126, DESIGN.md §11.429.)
+            else if (kind == "dt" && !day) { sb.Append($"{{ファイル時刻:datetime yyyy-MM-dd{sep}HHmmss}}"); day = true; said++; }
             else if (kind == "d" && !day) { sb.Append("{日:date}"); day = true; said++; }
             else if (same) sb.Append(text);
             else if (kind == "w") { sb.Append(++words == 1 ? "{種類}" : $"{{種類{words}}}"); said++; }

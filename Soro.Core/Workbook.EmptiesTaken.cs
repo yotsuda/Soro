@@ -81,7 +81,13 @@ public sealed partial class Workbook
         if (RowParts(SortTop(question).Asked) is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
             return tell(listed, keeps) is { } one ? [one] : [];
         try { return OfConditionsIn(ExprParser.Parse(Regex.Replace(question, "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "")), null, tell); }
-        catch (SyntaxException) { return []; }
+        catch (SyntaxException)
+        {
+            // (Several formulas asked at once, `count(…), count(…)`: of each, as of it asked alone. What is told of a
+            // condition was told of one question and of none of five. Soro-Lab r126, DESIGN.md §11.429.)
+            if (!question.Contains(',') || BookParser.SplitOutside(question, ',') is not { Count: > 1 } several) return [];
+            return [.. several.SelectMany(one => OfConditions(one.Trim(), tell)).Distinct()];
+        }
     }
 
     // Of the aggregates of a formula, each by the condition it goes over the rows with. (`under`: the table whose rows one

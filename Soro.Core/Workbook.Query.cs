@@ -133,6 +133,8 @@ public sealed partial class Workbook
         if (AcrossFiles(text) is { } across) answer = $"({across})\n{answer}";
         // (Rows with nothing to compare, taken by a `!=`: before the answer they make up. SR313, DESIGN.md §11.396.)
         foreach (var taken in EmptiesTakenBy(text)) answer = $"({taken})\n{answer}";
+        // (A number a column is, held as a text that not every row writes it as. SR324, DESIGN.md §11.429.)
+        foreach (var asText in NumbersAsTextBy(text)) answer = $"({asText})\n{answer}";
         // (A value a column is held against that is in none of its cells: an answer of none is of it. DESIGN.md §11.416.)
         foreach (var nowhere in HeldNowhereBy(text)) answer = $"({nowhere})\n{answer}";
         // (A `by` asked with an empty key: SR314, DESIGN.md §11.397.)

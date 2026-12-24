@@ -4478,7 +4478,76 @@ public sealed partial class Workbook
         if (asked != null && Evaluate($"count({asked})") is NumberValue { N: var told } && told < n)
             all1 = $"; of {(told == 0 ? "each of them" : $"{n - told:#,0} of them")} an empty cell leaves it untold (keep the rows that hold something, `where … is not empty`, or say what an empty one counts as){(told > 0 ? $"; the others: {asked}" : "")}";
         if (ByKey(count) is var (table, key, kept) && ByKeySaid(count, table, key, kept, rowsSaid, firstSaid, ctx) is var (bySaid, byBrief)) return (bySaid + all1, byBrief);
-        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{(AtTheirVeryTime(f, count, n) is { Length: > 0 } beside1 ? beside1 : HowFar(f, count, n))}{all1}", rowsSaid);
+        return ($"not so of {rowsSaid}{(firstSaid is { } first ? ", the first " + first : "")}{(AtTheirVeryTime(f, count, n) is { Length: > 0 } beside1 ? beside1 : HowFar(f, count, n) is { Length: > 0 } far ? far : JustOutside(f, count, n))}{all1}", rowsSaid);
+    }
+
+    // Of an `all(PAIR where A, any(U where C during this))` that is not so of some rows: of how many of them there is such
+    // a row just outside it, before it began or after it ended and nearer to it than another row of the pair is, how far the
+    // farthest of those is, and the words that take so much on either side. A run of the lines of an error begins at the
+    // first of them, and the line that says why is written a millisecond before it, by another level: the claim failed of
+    // 14 runs of 44, and only the lines themselves, listed by hand, told that the line meant stood 1 ms before each; the
+    // window written then was a guess (`within 10ms`). "Just outside" is by the pair's own rows, with no length of its
+    // own: what is nearer to another of them is that one's, or no one's. Soro-Lab r126, DESIGN.md §11.429. Empty: the
+    // claim is no such one.
+    string JustOutside(Formula f, CallExpr count, decimal failing)
+    {
+        if (count is not { Arg: PathExpr { Segs: [NameSeg over] }, Where: { } where, By.Count: 0 } || FindTable(over.Name) is not { Decl: { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) } } asking
+            || (where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } ? not : where as UnaryExpr) is not { Op: "not", Grouped: true, Operand: var condition }
+            || condition is not BinaryExpr { Op: ">", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: { } looking } any, Right: NumberLit { Value: 0 } }
+            || FindTable(among.Name) is not { } looked || TimeOf(looked) is not { } theirs) return "";
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        var parts = Each(looking).ToList();
+        if (parts.OfType<CallExpr>().Where(ExprParser.OfTime).ToList() is not [{ Name: "during", Args: [PathExpr { Segs: [NameSeg { Name: This }] }] } moment]
+            || !f.Slice(any).StartsWith("any(", StringComparison.Ordinal)) return "";
+        // (`during this same 元`: the keys are conditions beside it, and are written after it. Of the pair's other rows too.)
+        string alike = any.By.Count > 0 ? " same " + string.Join(", ", any.By.Select(BookParser.Said)) : "";
+        string pair = BookParser.Said(asking.Name), began = BookParser.Said(start), ended = BookParser.Said(end);
+        string Nearest(string side) => $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{f.Text[moment.End..any.End]}.{theirs.Name}";
+        Formula before, after, beforeOther, afterOther;
+        try
+        {
+            (before, after) = (ExprParser.Parse($"{began} - {Nearest("before")}"), ExprParser.Parse($"{Nearest("after")} - {ended}"));
+            (beforeOther, afterOther) = (ExprParser.Parse($"{began} - last({pair} before this{alike}).{ended}"), ExprParser.Parse($"first({pair} after this{alike}).{began} - {ended}"));
+        }
+        catch (SyntaxException) { return ""; }
+        var ctx = new Ctx(null, 0, null, f, null);
+        (bool Told, long? Far) Far(Formula way, int r) => Eval(way.Root, new Ctx(asking, r, null, way, null)) switch
+        {
+            SpanValue { S: var span } => (true, span.Ticks),
+            EmptyValue => (true, null),
+            _ => (false, null),
+        };
+        Note(asking.Rows);
+        var (all, has, sides) = (0, 0, new HashSet<string>());
+        (long Far, int Row) farthest = (-1, -1);
+        for (int r = 0; r < asking.RowCount; r++)
+        {
+            Alive();
+            if (Eval(where, ctx.Inner(asking, r)) is not BoolValue { B: true }) continue;
+            var (b, a, ob, oa) = (Far(before, r), Far(after, r), Far(beforeOther, r), Far(afterOther, r));
+            if (!(b.Told && a.Told && ob.Told && oa.Told)) return "";
+            all++;
+            // (Its own: nearer to it than another of the pair on that side is.)
+            long? back = b.Far is >= 0 and var nb && !(ob.Far <= 2 * nb) ? nb : null, on = a.Far is >= 0 and var na && !(oa.Far <= 2 * na) ? na : null;
+            if ((back ?? on) == null) continue;
+            has++;
+            bool behind = on == null || back <= on;
+            long near = behind ? back!.Value : on!.Value;
+            sides.Add(behind ? "before" : "after");
+            if (near > farthest.Far) farthest = (near, r);
+        }
+        if (all == 0 || all != failing) return "";
+        if (has == 0) return failing == 1 ? $"; nor is there one just outside it, nearer to it than to another of '{asking.Name}'" : $"; none of them has one just outside it either, nearer to it than to another of '{asking.Name}'";
+        var length = new TimeSpan(farthest.Far);
+        string far = Format(new SpanValue(length));
+        string side = sides.Count == 2 ? "from it" : sides.Contains("before") ? "before it began" : "after it ended";
+        string within = length.TotalSeconds < 1 ? $"{Math.Max(1, (long)Math.Ceiling(length.TotalMilliseconds))}ms" : length.TotalMinutes < 1 ? $"{Math.Ceiling(length.TotalSeconds)}s"
+            : length.TotalHours < 1 ? $"{Math.Ceiling(length.TotalMinutes)}min" : $"{Math.Ceiling(length.TotalHours)}h";
+        string takes = $"`around this within {within}{alike}` takes so much on either side of it";
+        if (failing == 1) return $"; there is one just outside it, {far} {side}: {takes}";
+        int none = all - has;
+        string place = PlaceName(asking, farthest.Row) is { } at ? $" ({at})" : "";
+        return $"; just outside it, nearer to it than to another of '{asking.Name}', {(none == 0 ? "each of them has one" : $"{has:#,0} of them {(has == 1 ? "has" : "have")} one and {none:#,0} {(none == 1 ? "has" : "have")} none")}, the farthest {far} {side}{place}: {takes}";
     }
 
     // Of an `all(T where A, any(U where C after this within W same K))` that is not so of some rows: how far from each the
