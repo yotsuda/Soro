@@ -400,7 +400,7 @@ public static class BookTools
         [Description("The most rows to list (default 50).")] int rows = 50,
         [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. Default: so for the rows of a table that reads files, not for a pivot or a table written in the book. (A list of marked rows always has it.)")] bool? places = null,
         [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
-        [Description("Optional: the most places a cell takes in the rows listed (default 120; a kanji takes two): 320 to read the messages of a log further without `left(message, 160)` in the question.")] int? width = null,
+        [Description("Optional: the most places a cell takes in the rows listed (default: 120, and more where the row has room, up to 320 places a row, so `logs show time, message` gives some 290 of the message; a kanji takes two): 600 to read the messages of a log further without `left(message, 300)` in the question.")] int? width = null,
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_query", () =>
     {

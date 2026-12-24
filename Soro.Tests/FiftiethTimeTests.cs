@@ -118,9 +118,14 @@ public class FiftiethTimeTests
     public void The_one_who_asks_says_how_wide_a_cell_is_shown()
     {
         var wb = Calc();
-        Assert.DoesNotContain("The system cannot find the file specified.", wb.Query("app show message where level = \"ERROR\""));
-        TextReport.CellWidth.Value = 400;
-        try { Assert.Contains("The system cannot find the file specified.", wb.Query("app show message where level = \"ERROR\"")); }
+        // (Unsaid, a cell is cut at 120 places only where its row has no room for it: DESIGN.md §11.432.)
+        try
+        {
+            TextReport.CellWidth.Value = 120;
+            Assert.DoesNotContain("The system cannot find the file specified.", wb.Query("app show message where level = \"ERROR\""));
+            TextReport.CellWidth.Value = 400;
+            Assert.Contains("The system cannot find the file specified.", wb.Query("app show message where level = \"ERROR\""));
+        }
         finally { TextReport.CellWidth.Value = null; }
     }
 
@@ -129,7 +134,8 @@ public class FiftiethTimeTests
     {
         var wb = Calc("value 窓 = 1min\nvalue 長め = 5min + 24s\n", "spans \"d 日 h 時間 m 分 s 秒\"\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("その 1 分 以内", Q(wb, "その {{ 窓 }} 以内"));
+        // (The blank between the word that ends the length and the word after it is not written: DESIGN.md §11.432.)
+        Assert.Equal("その 1 分以内", Q(wb, "その {{ 窓 }} 以内"));
         Assert.Equal("5 分 24 秒", Q(wb, "{{ 長め }}"));
     }
 }

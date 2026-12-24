@@ -160,6 +160,21 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   completion, tool description and of both handbooks are in English names; a book made of a CSV file from the
   editor is in English though the editor is in Japanese. Names a writer gives are theirs as ever, in any language,
   and what Soro reads of Japanese data (levels, headers, `万`, `2027年1月`, units) is read as before.
+- `[books]` `[mcp]` `[cli]` **A pair of runs `by K` says how many runs its rows are by the time alone** (DESIGN §11.432,
+  trial r127): one outage that two processes wrote of in two files, two seconds apart, was two rows of `pair … by file`
+  with `run began to ended gap 10min`, and a page counted "3 happenings" of 2. Where runs of different K stand within
+  the gap of one another, the line of the pair in an answer says so, with the first of them: `pair episodes: 3 rows
+  from failed; by the time alone, without `by file`, 2 runs: …`. No finding: whether they are one thing or several at
+  one time is the writer's to say.
+- `[books]` `[preview]` **The blank between what a page quotes and the letters beside it is not written where both are
+  written without blanks** (DESIGN §11.432): `{{ 窓 }} 以内` is "2分以内", as `{{ 窓 }}以内` is, where it read "2分
+  以内" (36 places of the 156 books of the trials, whatever the guide said). By the letters (kana, kanji), not by
+  words, and by what the quote came to: a number before a word, "45 ファイル", a name in other letters and `2min 以内`
+  are as they are written, as are two blanks and what stands as code. **A page reads otherwise** where it had such a
+  blank.
+- `[mcp]` `[cli]` **A row of few columns shows its cells past 120 places while the row has room** (DESIGN §11.432): up to
+  320 places a row, so `logs show time, message` gives some 290 of the message where it was cut at 120 and asked again
+  with `width`. A table of many columns is cut as before, and `width` says otherwise as before.
 - `[mcp]` `[cli]` The book a folder is started from names the time a file's name says `fileTime`, not as a pair names
   its beginning: a row of the pair showed the pair's own under that name, the file's unseen behind it (DESIGN
   §11.429).

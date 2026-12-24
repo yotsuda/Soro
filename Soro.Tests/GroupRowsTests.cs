@@ -218,8 +218,10 @@ public class GroupRowsTests
         Assert.Contains(body.TrimEnd(), Asked(wb, "t show k, left(内容, 300)"));
         Assert.Contains(body[..200], Asked(wb, "t show n = count() by 型 = left(内容, 200)"));
         Assert.Contains(body[..200], TextReport.Render(wb, 5));
-        // Any other cell is as long as it was.
-        Assert.DoesNotContain(body[..130], Asked(wb, "t show k, 内容"));
+        // Any other cell is cut at 120 places where its row has no room for it whole (two of them, 540 places), and
+        // shown whole where it has (DESIGN.md §11.432).
+        Assert.DoesNotContain(body[..200], Asked(wb, "t show k, 内容, again = 内容 + \"\""));
+        Assert.Contains(body.TrimEnd(), Asked(wb, "t show k, 内容"));
         Assert.Contains(body[..200], wb.Embed("{{ t show left(内容, 200) }}"));
     }
 }

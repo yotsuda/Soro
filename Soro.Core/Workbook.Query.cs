@@ -2055,6 +2055,18 @@ public sealed partial class Workbook
                         string value = its != null ? $"{{{{ count({its.Name}) }}}}, {{{{ last({its.Name}).{(ShownOf(its) is [var column, ..] ? column.Name : "COLUMN")} }}}}" : "{{ count(TABLE) }}, {{ last(TABLE).COLUMN }}";
                         failed.Add((of, "SR311", Severity.Warning, $"a table stands within a sentence, and cuts it in two: {{{{ {asked} }}}} is {(Charts.Any(c => c.Name == asked) ? "a chart" : "rows")}, on a line of its own; in the sentence, a value: {value}"));
                     }
+                    // (The one blank between what is quoted and the letters beside it is not written where both are of a
+                    // script written without blanks: `{{ 窓 }} 以内` is "2分以内", as `{{ 窓 }}以内` is. A quote is written
+                    // with a blank on either side, which is right of a number, "45 ファイル", and of a name in other
+                    // letters, and was written of a length said in kanji in 36 places of 156 books, "5分 以内に", whatever
+                    // the guide said: what the page reads as turns on what the quote came to, which who writes it does
+                    // not see. By the letters alone, whatever the words. Soro-Lab r105, r122, r127, DESIGN.md §11.432.)
+                    bool joined = false;
+                    if (said.Length > 0 && !said.Contains('\n'))
+                    {
+                        if (Sampled.Count == 0 && Unspaced(said[0]) && i >= 2 && line[i - 1] == ' ' && Unspaced(line[i - 2]) && result.Length > 0 && result[^1] == ' ') result.Length--;
+                        joined = Unspaced(said[^1]) && after.Length >= 2 && after[0] == ' ' && Unspaced(after[1]);
+                    }
                     // (A claim written out as nothing, for a reader: one blank of the two around it.)
                     if ((said.Length == 0 || note != null && Regex.IsMatch(said, @"^\[\^\d+\]$")) && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
                         result.Length--;
@@ -2065,7 +2077,7 @@ public sealed partial class Workbook
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
-                    i = closing + 2;
+                    i = closing + (joined ? 3 : 2);
                 }
                 else result.Append(line[i++]);
             }
@@ -2985,6 +2997,9 @@ public sealed partial class Workbook
     // its own. Soro-Lab r110, DESIGN.md §11.404.)
     static string Signed(string said, string sign) => said.Length > 0 && "）」』】〕》〉］｝。、".Contains(said[^1]) ? said + sign : $"{said} {sign}";
 
+
+    // A letter of a script that is written without blanks between its words: kana and kanji (not hangul, which has them).
+    static bool Unspaced(char c) => c is (>= 'ぁ' and <= 'ヺ') or (>= 'ー' and <= 'ヿ') or (>= '一' and <= '鿿') or (>= '㐀' and <= '䶿') or '々';
 
     // (`NoLog`: of a claim that holds of tables whose files this folder has none of, which: Workbook.OfNoLog.)
     sealed record Answer(string Text, string? Unanswered, string? First = null, string? Vacuous = null, string? Weak = null, string? NoLog = null);

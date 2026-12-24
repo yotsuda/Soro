@@ -109,7 +109,7 @@ pair episodes from connectFailed
 - `after this` of a row of a pair is after it ended (after `ended`, not after its first row), `before this` before it began, `during this` from the one to the other.
 - Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(connectFailed same id)`, not `in`. By an id the lines name, not by a window of time: `any(finished same id)`.
 - Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as the log wrote it.
-- A pair `by file` is a row for each run of each file, and `during this`, `after this` still go by the time alone, over every file: with `by file`,
+- A pair `by file` is a row for each run of each file (one outage two files write of is two rows: the pair's line in the answer says how many runs they are by the time alone), and `during this`, `after this` still go by the time alone, over every file: with `by file`,
   `count(connectFailed during this same file)`, `first(succeeded after this same file)`.
 - A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")`; a number the lines say,
   in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one). A code read
@@ -117,7 +117,7 @@ pair episodes from connectFailed
 - How many times a value changed: `count(logs where changed(version by writer))`, each writer apart (without `by`, two that each say
   their own change it to and fro). `count(byVersion)` of a pivot by version is how many versions there are, not how often it changed. The one now, `last(byVersion).version`, since `last(byVersion).earliest`
   (with `sort earliest` under the pivot): not `byVersion["26.2"]`, a key typed, which stays when the next version comes.
-- Each number of a sentence is quoted, `{{ … }}`, letters straight after it where no blank is written, `{{ window }}以内` (a section of the page is `4.`: a bare `4` is a number typed); each "every" and "none" has its claim in the same
+- Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
   `none(T where C)`: no row; `all(T by file, any(where C))`: of every file. "Every line of svc is denied": `all(logs where writer = "svc", denied)`, not two
   counts held equal. `first(connectFailed)` to `last(connectFailed)` is no "time it lasted"

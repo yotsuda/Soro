@@ -220,7 +220,7 @@ public class SmallThingsOfMeasuringTests
         Assert.Contains("{{ TABLE[KEY].COLUMN }}", typed);
         // (Quoted as a text, nothing is said of it, and it stands as written.)
         Assert.Contains("{{ \"20 times\" }}", typed);
-        Assert.Contains("20 倍 と 20 倍", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
+        Assert.Contains("20 倍と 20 倍", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
         // (A row named by its key, `70 cm の回`: not said. Another number in cm is.)
         const string Keyed = "table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n";
         Assert.DoesNotContain(new Workbook(Keyed + "  70 cm の最後の回は除いた。\n", TestDirs.New()).Diagnostics, d => d.Code == "SR268");

@@ -103,7 +103,9 @@ public static partial class TextReport
             // answer. "logs: 42231 rows" was taken for the log's. Soro-Lab r65, DESIGN.md §11.299.)
             string part = wb.Sampled.Count > 0 && !(t.Segments.Count == 0 && t.InlineRows.Count > 0) ? "≈" : "";
             rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.Subset ? "subset" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{(t.Decl.EachFile ? FilesEach.Said(t.FilesRead) : "")}{key}"
-                + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
+                + (left.Count > 0 ? $" ({string.Join("; ", left)})" : "")
+                // (Runs `by K` that the time alone would make fewer of: DESIGN.md §11.432.)
+                + wb.RunsByTimeAlone(t));
             // (A subset of a book just written: how many, and the first of them. Its rows are its table's, and seven subsets
             // gave five rows each of every column. Its rows are asked by its name. Soro-Lab r103, DESIGN.md §11.395.)
             if (t.Decl.Subset && mostOfFiles != null)
@@ -412,8 +414,22 @@ public static partial class TextReport
         string[] Extra(string text) => places ? [text] : [];
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);
-        foreach (int r in rows)
-            lines.Add([.. columns.Select(c => OneLine(KeyShown(wb, t, r, c) ?? wb.Shown(t, r, c), MostWidth(t, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
+        var cells = rows.Select(r => columns.Select(c => KeyShown(wb, t, r, c) ?? wb.Shown(t, r, c)).ToArray()).ToList();
+        var at = rows.Select(r => places ? wb.PlaceName(t, r) ?? "" : "").ToList();
+        // (A row of few columns has room that a row of many has not: a cell is cut at its most places only where the row
+        // would be wider than MostRowWidth with it whole. `logs show time, message` was cut at 120 places of the message
+        // with 200 to spare, and asked again with `width`. Not where the one who asks says how wide. Soro-Lab r127,
+        // DESIGN.md §11.432.)
+        var most = columns.Select(c => MostWidth(t, c)).ToArray();
+        if (CellWidth.Value == null && cells.Count > 0)
+        {
+            var whole = columns.Select((c, i) => Math.Max(Width(c.Name), cells.Max(row => Width(OneLine(row[i], MostRowWidth))))).ToArray();
+            int room = MostRowWidth - whole.Select((w, i) => Math.Min(w, most[i])).Sum() - 2 * (columns.Count - 1) - (places ? 2 + at.Max(Width) : 0);
+            for (int i = 0; i < most.Length && room > 0; i++)
+                if (whole[i] > most[i]) { int given = Math.Min(room, whole[i] - most[i]); most[i] += given; room -= given; }
+        }
+        for (int n = 0; n < cells.Count; n++)
+            lines.Add([.. cells[n].Select((cell, i) => OneLine(cell, most[i])), .. Extra(at[n])]);
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;
@@ -508,6 +524,9 @@ public static partial class TextReport
 
     /// <summary>The most places a cell takes in a grid of text.</summary>
     public const int MostCellWidth = 120;
+
+    /// <summary>The places a row of a grid of text may take before a cell of it is cut at <see cref="MostCellWidth"/>.</summary>
+    public const int MostRowWidth = 320;
 
     /// <summary>The most letters a formula may say its text is long, for all of them to be shown.</summary>
     const int MostSaidLength = 2000;
