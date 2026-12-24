@@ -37,7 +37,7 @@ public sealed partial class Workbook
                         $"The page '{page.Name}' (line {LineOf(text.At) + 1 + sentence.Line}): the sentence says `{word.Value}` beside what it quotes, and nothing holds it to the data: "
                         + "what is quoted is a number, and that it is so of every one is typed. Before its full stop, the claim: "
                         + "`{{ check all(TABLE where …, CONDITION) }}` (of every row), `{{ check none(TABLE where …) }}` (of not one), "
-                        + "`{{ check all(TABLE by COLUMN, CONDITION OF A GROUP) }}` or `{{ only(TABLE show … by COLUMN) }}` (the same of each group): ✓ where it holds, and where it does not, the rows", 0)));
+                        + "`{{ check all(TABLE by COLUMN, CONDITION OF A GROUP) }}` or `{{ only(TABLE by COLUMN, count()) }}` (the same of each group): ✓ where it holds, and where it does not, the rows", 0)));
                 }
     }
 }

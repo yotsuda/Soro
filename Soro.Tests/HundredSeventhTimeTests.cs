@@ -30,21 +30,22 @@ public class HundredSeventhTimeTests
     static Workbook Book(string more = "") => new(Read + more.Replace("\r\n", "\n"), Folder());
 
     [Theory]
-    [InlineData("only(失敗 show count() by 名 = match(message, \"'(.+)'\"))", "4")]
-    [InlineData("only(失敗 show count() by 元)", "4")]
-    [InlineData("max(logs show n = count() by 元)", "5")]
-    [InlineData("sum(logs show count() where message has \"done\" by 元)", "2")]
-    [InlineData("count(logs show n = count() by time = time.minute having n > 1)", "5")]
-    [InlineData("all(logs show n = count() by 元, n = 5)", "true")]
-    [InlineData("any(logs show n = count() by 元 having n > 5)", "false")]
-    [InlineData("largest(logs show 最後 = max(time) by 元, 最後).元", "\"Install_1.log\"")]
-    [InlineData("first(logs show 最後 = max(time) by 元 sort 最後).元", "\"Update_1.log\"")]
-    [InlineData("max(失敗 show first(logs where message starts \"done\" same 元 after max(time)).time by 元)", "2026-12-01 10:05:02")]
-    [InlineData("max(失敗 show count() by 元) + only(logs show count() by 元)", "9")]
+    [InlineData("only(失敗 by 名 = match(message, \"'(.+)'\"), count())", "4")]
+    [InlineData("only(失敗 by 元, count())", "4")]
+    [InlineData("max(logs by 元, count())", "5")]
+    [InlineData("sum(logs where message has \"done\" by 元, count())", "2")]
+    [InlineData("count(失敗 by 元)", "2")]
+    [InlineData("count(logs by time = time.minute having count() > 1)", "5")]
+    [InlineData("all(logs by 元, count() = 5)", "true")]
+    [InlineData("any(logs by 元 having count() > 5)", "false")]
+    [InlineData("largest(logs by 元, max(time)).元", "\"Install_1.log\"")]
+    [InlineData("max(失敗 by 元, first(logs where message starts \"done\" same 元 after max(time)).time)", "2026-12-01 10:05:02")]
+    [InlineData("max(失敗 by 元, count()) + only(logs by 元, count())", "9")]
+    [InlineData("sum(logs by 元 having count(where message has \"done\") > 0, count())", "10")]
     // (A key that is a formula, and a condition that says its name: the condition is read by the name the key goes by
     // among the rows, which was made of the question's words, and the book could not be opened. Random edits, number 1582.)
-    [InlineData("sum(logs show count() where 分 >= 1 by 分 = time.minute)", "8")]
-    public void An_aggregate_goes_over_the_groups_of_a_question(string formula, string comes)
+    [InlineData("sum(logs where 分 >= 1 by 分 = time.minute, count())", "8")]
+    public void An_aggregate_goes_over_the_groups_of_a_table(string formula, string comes)
     {
         Assert.EndsWith("=> " + comes, Book().Query(formula));
         // (In the book too, as a value; and no table more, in it or in what it says of its tables.)
@@ -52,15 +53,15 @@ public class HundredSeventhTimeTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.EndsWith("=> " + comes, wb.Query("v"));
         Assert.Equal(["logs", "失敗"], wb.Tables.Select(t => t.Name).Order(StringComparer.Ordinal));
-        Assert.DoesNotContain("show", wb.Query("無い where 元 = \"a\""));
+        Assert.DoesNotContain("count()", wb.Query("無い where 元 = \"a\""));
     }
 
     [Theory]
-    [InlineData("page findings\n  それぞれ {{ only(失敗 show count() by 元) }} 回。\n")]
-    [InlineData("page findings\n  {{ check all(失敗 show n = count() by 元, n = 4) }}\n")]
-    [InlineData("check 同じ all(失敗 show n = count() by 元, n = 4)\n")]
-    [InlineData("table 一つ\n  col a : int\n  col b = a + only(失敗 show count() by 元)\n  - 1\n")]
-    [InlineData("pivot 数 from logs\n  rows writer\n  col 率 = count() / max(失敗 show count() by 元)\n")]
+    [InlineData("page findings\n  それぞれ {{ only(失敗 by 元, count()) }} 回。\n")]
+    [InlineData("page findings\n  {{ check all(失敗 by 元, count() = 4) }}\n")]
+    [InlineData("check 同じ all(失敗 by 元, count() = 4)\n")]
+    [InlineData("table 一つ\n  col a : int\n  col b = a + only(失敗 by 元, count())\n  - 1\n")]
+    [InlineData("pivot 数 from logs\n  rows writer\n  col 率 = count() / max(失敗 by 元, count())\n")]
     public void Wherever_a_formula_stands(string more)
     {
         var wb = Book(more);
@@ -72,26 +73,23 @@ public class HundredSeventhTimeTests
     [Fact]
     public void Groups_that_differ_are_said_with_the_formula_that_asks()
     {
-        var wb = Book("value v = only(logs show count() by 種 = left(message, 1))\n");
+        var wb = Book("value v = only(logs by 種 = left(message, 1), count())\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("SR307", said.Code);
         Assert.Equal(7, said.Line);
     }
 
     [Theory]
-    [InlineData("max(logs show count())", "says them with `by`")]
-    [InlineData("max(logs show count(), min(time) by 元)", "`show` says 2")]
-    [InlineData("max(logs show count() where time > this.time by 元)", "the same whatever row asks")]
-    [InlineData("max(logs show count() by 無い)", "SR205")]
-    [InlineData("max(無い show count() by 元)", "SR201")]
-    [InlineData("max(logs show count() by 頭 = left(無い, 2))", "SR201")]
-    [InlineData("any(logs show n = count() by 元, n > 5)", "any(logs show n = count() by 元 having n > 5)")]
-    [InlineData("count(logs show n = count() by 元, n = 5)", "count(logs show n = count() by 元 having n = 5)")]
-    [InlineData("first(logs show n = count() by 元)", "said with `sort`")]
-    [InlineData("rank(logs show n = count() by 元)", "goes along the rows")]
-    [InlineData("only(count(失敗 by 名 = match(message, \"x\")))", "only(失敗 show count() by 名 = …)")]
-    [InlineData("only(count(失敗 by 元))", "only(失敗 show count() by 元)")]
-    [InlineData("count(失敗 by 元)", "only(失敗 show count() by 元), max(…)")]
+    [InlineData("max(logs by 元)", "over the groups of a table, the table first and what is asked of each group after the keys, only(logs by 元, count()), max(…)")]
+    [InlineData("max(logs where time > this.time by 元, count())", "the same whatever row asks")]
+    [InlineData("max(logs by 無い, count())", "SR205")]
+    [InlineData("max(無い by 元, count())", "SR201")]
+    [InlineData("max(logs by 頭 = left(無い, 2), count())", "SR201")]
+    [InlineData("any(logs by 元, count() > 5)", "any(logs by 元 having count() > 5)")]
+    [InlineData("count(logs by 元, count() = 5)", "count(logs by 元 having count() = 5)")]
+    [InlineData("first(logs by 元)", "groups have no order for first(…) to go by: the group with the most rows is largest(logs by 元, count())")]
+    [InlineData("only(count(失敗 by 名 = match(message, \"x\")))", "of what each group comes to, only(失敗 by 名 = match(message, \"x\"), count())")]
+    [InlineData("only(count(失敗 by 元))", "`count(失敗 by 元)` is how many groups there are, one number, and only(…) of it comes to that number: of what each group comes to, only(失敗 by 元, count())")]
     public void What_makes_no_groups_is_said_with_what_does(string asked, string said) => Assert.Contains(said, Book().Query(asked));
 
     [Fact]
@@ -109,7 +107,7 @@ public class HundredSeventhTimeTests
         Assert.Null(Workbook.Unreadable("count(失敗), logs show time, 元 where message has \"done\""));
         Assert.NotNull(Workbook.Unreadable("count(失敗), logs show time where message has"));
         Assert.Contains("無い", Workbook.UnknownNames(Read, "count(失敗), logs show time where 無い = 1")!);
-        Assert.Null(Workbook.UnknownNames(Read, "logs show time where all(logs show n = count() by 元, n > 2) and 元 = \"Install_1.log\""));
+        Assert.Null(Workbook.UnknownNames(Read, "logs show time where all(logs by 元, count() > 2) and 元 = \"Install_1.log\""));
     }
 
     [Fact]

@@ -76,8 +76,8 @@ public class ScalingProbeTests
         ("same for every row: a column of the row a column names", "  col kind : kinds\n  col a = first(t where kind.weight = 3 and qty = 4).id\n  col b = count(where kind.weight > 3)\n", ""),
         ("same for every row: a row found in a condition", "  col a = first(t where kind != first(kinds where weight = 1).kind and price != first(t where qty = 5).price).id\n  col b = count(where qty != first(kinds where weight = 3).weight)\n", ""),
         ("same for every row: another table added up in a condition", "  col a = last(t where qty != max(kinds.weight) and price != count(kinds)).id\n  col b = count(where qty != sum(kinds.weight where label has \"r\") and price != 3)\n", ""),
-        ("a pivot sorted by a column of the row it holds", "", "pivot p from t\n  rows gid\n  col r = first(t same gid)\n  sort r.at desc\nvalue w = largest(t show r = first(t same gid) by gid, r.price).gid\n"),
-        ("groups that run by steps", "", "value w = count(t show n = count() by d = floor(at, 1h) every 1h having n = 0)\ntable s from t\n  sort at.date desc, id\n"),
+        ("a pivot sorted by a column of the row it holds", "", "pivot p from t\n  rows gid\n  col r = first(t same gid)\n  sort r.at desc\nvalue w = largest(t by gid, first(t same gid).price).gid\n"),
+        ("groups that run by steps", "", "value w = count(t by d = floor(at, 1h) every 1h having count() = 0)\ntable s from t\n  sort at.date desc, id\n"),
         ("whole column aggregates", "  col a = price / sum(price)\n  col b = avg(price)\n  col c = median(price)\n  col d = max(at)\n", ""),
         ("countDistinct percentile", "  col a = countDistinct(who)\n  col b = percentile(price, 95%)\n", ""),
         ("aggregates by kind", "  col a = sum(price same kind)\n  col b = avg(price same kind)\n  col c = median(price same kind)\n", ""),
@@ -186,7 +186,7 @@ public class ScalingProbeTests
         ("what is held against a column is of another sort than its cells", "  col a = sum(qty where qty >= this.at and price = this.kind)\n  col b = count(where price = this.msg and kind = this.kind)\n  col c = first(t where qty > this.who and msg has \"nothing\").id\n", ""),
         ("a time that is none", "  col a = count(where kind = this.kind after this.msg)\n  col b = first(t where kind = \"b\" during this.at).id\n  col c = count(where who = this.who before this.at within this.msg)\n", ""),
         ("value over the table","","value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
-        ("the groups of a question within an aggregate, on every row", "  col a = max(t show count() by gid)\n  col b = count(t show n = count(), p = max(price) by gid, kind having n > 2)\n  col c = largest(t show n = count() by who, n).who\n", "value v = only(t show count() by k = id)\n"),
+        ("an aggregate over the groups of a table, on every row", "  col a = max(t by gid, count())\n  col b = count(t by gid, kind having count() > 2)\n  col c = largest(t by who, count()).who\n", "value v = only(t by k = id, count())\n"),
     ];
 
     static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked within 3 rows", "t show id around (t where price > 990) within 2 rows same gid"];

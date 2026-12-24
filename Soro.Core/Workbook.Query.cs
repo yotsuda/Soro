@@ -2532,7 +2532,7 @@ public sealed partial class Workbook
                 // `only(… by …)` said after four. Soro-Lab r121, DESIGN.md §11.419.)
                 bool paired = timed && Tables.Any(t => t.Decl is { IsPair: true, PairGap: null } && t.Source != null);
                 string how = "how many, {{ count(TABLE where …) }}; " + (paired ? Within() : "")
-                    + "how many each of some groups has, where it is one number, {{ only(TABLE show count() where … by COLUMN) }}, or {{ only(PIVOT.COLUMN) }} of a pivot of them the book has (that each has so many, as a claim: {{ check all(TABLE where … by COLUMN, count() = 2) }}); "
+                    + "how many each of some groups has, where it is one number, {{ only(TABLE where … by COLUMN, count()) }}, or {{ only(PIVOT.COLUMN) }} of a pivot of them the book has (that each has so many, as a claim: {{ check all(TABLE where … by COLUMN, count() = 2) }}); "
                     + "of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.time.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
                     + "; a share, {{ text(count(A) / count(B), \"0%\") }}; "
                     + (timed ? "from one row to another, {{ later.time - earlier.time }} (a mark for each: `mark spot = first(TABLE where …)`, `first(TABLE where … after spot)`); " + (paired ? "" : Within())
@@ -3788,15 +3788,16 @@ public sealed partial class Workbook
     }
 
     /// <summary>
-    /// A question of groups written within an aggregate, `max(T show count() where … by K)`, read into its parts: as the
+    /// The groups an aggregate goes over, `max(T where … by K, count())`, as the question of groups they are (ExprParser.OfGroups
+    /// writes it: `T show count() where … by K`), read into its parts: as the
     /// same question is read when it is asked alone. <paramref name="call"/>: the aggregate. Thrown: what is wrong with it.
     /// DESIGN.md §11.399.
     /// </summary>
-    internal static GroupsAsked GroupsWithin(string call, string question)
+    internal static GroupsAsked GroupsWithin(string call, string question, string? written = null)
     {
         string table = Regex.Match(question, @"^\S+").Value;
         if (GroupParts(ShowFirst(question)) is not var (of, shown, condition, keys, top, wrong, sort, around, having, named))
-            throw new SyntaxException($"within {call}(…), `{table} show …` is a question of groups, and says them with `by`: {call}({table} show count() by COLUMN). Of the rows as they are, without `show`: {call}({(TakesRows(call) ? table : $"{table}.COLUMN")} where …)");
+            throw new SyntaxException($"within {call}(…), the groups of '{table}' are said with `by`: {call}({table} by COLUMN{(call is "count" or "any" or "none" ? "" : ", …")})");
         if (wrong != null) throw new SyntaxException(wrong);
         if (named != null) throw new SyntaxException($"within {call}(…) the groups have no name: `as {named}` is for a pivot to copy into the book");
         NamedInShow(shown, keys, _ => false);
@@ -3809,8 +3810,9 @@ public sealed partial class Workbook
         var besides = shown.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
         if (TakesRows(call) || besides.Count > 0) shown = besides;
         if (shown.Count == 0) shown = ["count()"];
-        if (!TakesRows(call) && shown.Count > 1)
-            throw new SyntaxException($"{call}(…) gathers one thing of each group, and `show` says {shown.Count}: {call}({table} show {shown[0]} by {string.Join(", ", keys)})");
+        // (One thing of each group, and beside it what the groups are kept by: GroupsKept.)
+        if (!TakesRows(call) && shown.Count(s => !s.StartsWith(GroupsKept + " =", StringComparison.Ordinal)) > 1)
+            throw new SyntaxException($"{call}(…) gathers one thing of each group: {call}({table} by {string.Join(", ", keys)}, {shown[0]})");
         // (`any(T show n = count() by K, n > 5)`, as `all` takes its condition: a key by what stands there, of a name the
         // rows have not.)
         var given = shown.Select(s => Regex.Match(s, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet();
@@ -3820,12 +3822,16 @@ public sealed partial class Workbook
             Formula? said = null;
             try { said = ExprParser.Parse(key); } catch (SyntaxException) { }
             if (asKey || said?.Root is BinaryExpr { Op: ">" or "<" or ">=" or "<=" or "!=" } && Names(said.Root).Any(given.Contains))
-                throw new SyntaxException($"`{key.Trim()}` stands among the keys of `by`: a condition of the groups is `having`, {call}({table} show {string.Join(", ", shown)} by {string.Join(", ", keys.Where(k => k != key))} having {key.Trim()})");
+                throw new SyntaxException($"`{key.Trim()}` stands among the keys of `by`: a condition of the groups is `having`, {call}({table} by {string.Join(", ", keys.Where(k => k != key))} having {key.Trim()})");
         }
+        // (`any(T by K, count() > 5)`, as `all` takes its condition: what `any`, `none` and `count` ask of the groups is
+        // their `having`, as of rows it is their `where`.)
+        if (call is "any" or "none" or "count" && keys.Count > 1 && ExprParserOrNull(keys[^1]) is { } last && Aggregate(last) != null)
+            throw new SyntaxException($"`{keys[^1].Trim()}` stands among the keys of `by`: a condition of the groups is `having`, {call}({table} by {string.Join(", ", keys.Take(keys.Count - 1))} having {keys[^1].Trim()})");
         // (`first` and `last` of groups: of which order, said. Alone the question lists the largest first and a pivot goes
         // by its keys, and which of the two was meant could not be told.)
         if (call is "first" or "last" && sort == null)
-            throw new SyntaxException($"the {call} of groups is by an order, said with `sort`: {call}({table} show n = count() by {string.Join(", ", keys)} sort n); the group with the most is largest({table} show n = count() by {string.Join(", ", keys)}, n)");
+            throw new SyntaxException($"groups have no order for {call}(…) to go by: the group with the most rows is largest({table} by {string.Join(", ", keys)}, count()), with the fewest smallest(…)");
         var taken = new HashSet<string>();
         // (`this`, but for one within an aggregate of the question's own, which is the question's row: the groups are the
         // same whatever row asks, and as each row's own it would be its own cell held against itself.)
@@ -3851,7 +3857,16 @@ public sealed partial class Workbook
         // (`top` without `sort`: the largest, as the question alone takes them.)
         if (top != null && sort == null) sort = columns[Math.Max(0, columns.FindIndex(c => c.Item2 == "count()"))].Item1 + " desc";
         string where = around is var (moments, window) ? $"{condition} around {moments.Trim()} {window.Trim()}".Trim() : condition;
-        return new GroupsAsked(question, of, where, [.. rows.Select((r, i) => (r.Item1, r.Item2, steps[i]))], columns, having, sort, top);
+        return new GroupsAsked(written ?? question, of, where, [.. rows.Select((r, i) => (r.Item1, r.Item2, steps[i]))], columns, having, sort, top);
+    }
+
+    /// <summary>The column of the groups an aggregate goes over that says which of them `having` keeps (ExprParser.OfGroups).</summary>
+    internal const string GroupsKept = "keptOfGroups";
+
+    static Expr? ExprParserOrNull(string text)
+    {
+        try { return ExprParser.Parse(text).Root; }
+        catch (SyntaxException) { return null; }
     }
 
     /// <summary>
@@ -4449,8 +4464,9 @@ public sealed partial class Workbook
                 case CallExpr c when c.IsAggregate || c.Name == ExprParser.RowsKept:
                     // (Of the rows of a table it names, `any(実行 where …)`, `max(実行.最初)`; else of those it stands among.)
                     string? named = c.OfTable ?? (c.Arg is PathExpr { Segs: [NameSeg first1, ..] } ? first1.Name : null);
-                    // (The groups of a question: read as it is, once the book is.)
-                    if (named != null && named.Contains(" show ", StringComparison.Ordinal)) return null;
+                    // (The groups of a table, `T by K, count()`, named by their words, which no name of a table holds a blank
+                    // as: read as they are, once the book is.)
+                    if (named != null && named.Contains(' ')) return null;
                     var its1 = named == null ? null : decl.Tables.FirstOrDefault(t => t.Name == named);
                     var rows = its1 ?? of;
                     if (its1 == null && Missing(c.Arg, rows, here, rows) is { } inArg) return inArg;

@@ -42,7 +42,7 @@ public class HundredEleventhTimeTests
         Assert.Equal("\"A\"", Ask(wb, "first(逆).元"));
         Assert.Equal("\"B\"", Ask(wb, "first(名前).元"));
         Assert.DoesNotContain("sort:", TextReport.Render(wb));
-        Assert.Equal("\"B\"", Ask(wb, $"first(失敗 show r = {Over} by 元 sort r.時刻).元"));
+        Assert.Equal("\"B\"", Ask(wb, $"smallest(失敗 by 元, {Over}.時刻).元"));
     }
 
     [Fact]
@@ -87,17 +87,17 @@ public class HundredEleventhTimeTests
         Assert.Contains(Book("\npivot P from 試行\n  rows 元\n  across 種\n  cell count()\n  sort 中止 desc\n").Diagnostics, d => d is { Code: "SR205", Severity: Severity.Warning });
     }
 
-    // `largest(失敗 show … by 元, r.時刻)` was SR213 in a question, and right in the book.
+    // Over the groups, by a formula of each.
     [Fact]
     public void Groups_in_a_question_are_put_in_order_by_a_formula()
     {
-        var wb = Book($"\nmark 回復 = largest(失敗 show r = {Over} by 元, r.時刻).r\n");
+        var wb = Book($"\npivot 回 from 失敗\n  rows 元\n  col r = {Over}\n\nmark 回復 = largest(回, r.時刻).r\n");
         NoErrors(wb);
         Assert.Contains("10:00:07", Ask(wb, "回復.時刻"));
-        Assert.Contains("10:00:07", Ask(wb, $"largest(失敗 show r = {Over} by 元, r.時刻).r.時刻"));
-        Assert.Contains("10:00:05", Ask(wb, $"smallest(失敗 show r = {Over} by 元, r.時刻 + 1s).r.時刻"));
-        Assert.Equal("\"B\"", Ask(wb, "largest(失敗 show n = count() by 元, n * 2).元"));
-        Assert.Equal("\"B\"", Ask(wb, "largest(失敗 show n = count() by 元 having n > 1, n * 2).元"));
+        Assert.Contains("10:00:07", Ask(wb, $"max(失敗 by 元, {Over}.時刻)"));
+        Assert.Contains("10:00:05", Ask(wb, $"min(失敗 by 元, {Over}.時刻)"));
+        Assert.Equal("\"B\"", Ask(wb, "largest(失敗 by 元, count() * 2).元"));
+        Assert.Equal("\"B\"", Ask(wb, "largest(失敗 by 元 having count() > 1, count() * 2).元"));
         Assert.Equal("true", Ask(wb, "all(失敗, any(成功 after this same 元))"));
     }
 
@@ -119,17 +119,17 @@ public class HundredEleventhTimeTests
     }
 
     [Theory]
-    [InlineData("count(試行 show n = count() by 日 = 時刻.date every day)", "4")]
-    [InlineData("count(試行 show n = count() by 日 = 時刻.date every day having n = 0)", "2")]
-    [InlineData("all(試行 show n = count() by 日 = 時刻.date every day, n > 0)", "false")]
-    [InlineData("all(試行 show n = count() by 日 = 時刻.date, n > 0)", "true")]
-    [InlineData("min(試行 show count() by 日 = 時刻.date every day)", "0")]
+    [InlineData("count(試行 by 日 = 時刻.date every day)", "4")]
+    [InlineData("count(試行 by 日 = 時刻.date every day having count() = 0)", "2")]
+    [InlineData("all(試行 by 日 = 時刻.date every day, count() > 0)", "false")]
+    [InlineData("all(試行 by 日 = 時刻.date, count() > 0)", "true")]
+    [InlineData("min(試行 by 日 = 時刻.date every day, count())", "0")]
     public void Groups_run_by_steps_within_an_aggregate(string question, string answer) => Assert.Equal(answer, Ask(Book(), question));
 
     [Fact]
     public void Groups_run_by_steps_asked_alone_and_in_a_page()
     {
-        var wb = Book("\npage 所見\n  {{ 試行 show n = count() by 日 = 時刻.date every day }}\n\n  毎日あった {{ check all(試行 show n = count() by 日 = 時刻.date every day, n > 0) }}。\n");
+        var wb = Book("\npage 所見\n  {{ 試行 show n = count() by 日 = 時刻.date every day }}\n\n  毎日あった {{ check all(試行 by 日 = 時刻.date every day, count() > 0) }}。\n");
         string alone = wb.Query("試行 show n = count() by 日 = 時刻.date every day");
         Assert.Contains("4 groups, in the order of 日", alone);
         Assert.Matches(@"2026-01-02\s+0", alone);

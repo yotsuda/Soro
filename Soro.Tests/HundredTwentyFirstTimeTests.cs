@@ -107,12 +107,12 @@ public class HundredTwentyFirstTimeTests
         var wb = Book(before: "value 平均 = count(警告) / countDistinct(警告.元)\nvalue 重さごと = count(logs) / countDistinct(logs.lv)\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR319").Message;
         Assert.Contains("each of the 2 has as many, 3", said);
-        Assert.Contains("`only(警告 show count() by 元)`", said);
+        Assert.Contains("`only(警告 by 元, count())`", said);
         Assert.Contains("`check all(警告 by 元, count() = 3)`", said);
         // With a condition, in a question; and what it is told to write is so.
         var asked = wb.Query("count(logs where lv = \"I\") / countDistinct(logs.元 where lv = \"I\")");
-        Assert.Contains("`only(logs show count() where lv = \"I\" by 元)`", asked);
-        Assert.Contains("=> 4", wb.Query("only(logs show count() where lv = \"I\" by 元)"));
+        Assert.Contains("`only(logs where lv = \"I\" by 元, count())`", asked);
+        Assert.Contains("=> 4", wb.Query("only(logs where lv = \"I\" by 元, count())"));
         Assert.Contains("=> true", wb.Query("all(logs where lv = \"I\" by 元, count() = 4)"));
         // Of groups that differ it is an average, and nothing is said (重さごと above: 6 and 8).
         Assert.DoesNotContain("on average", wb.Query("count(logs) / countDistinct(logs.lv)"));

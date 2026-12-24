@@ -97,7 +97,7 @@ public class OneMeaningTests
         "count(T)", "sum(T.値)", "avg(T.値)", "max(T.時刻)", "max(T.時刻).date", "first(T).番", "last(T).番", "last(T).時刻", "札.番", "札.at", "札.元.部", "境", "境 * 2", "count(失)", "count(T.失)", "count(失 where 値 > 1)", "sum(失.値)", "sum(失.値 where 値 > 1)", "only(T.全)", "last(失).後.番",
         "count(T where 値 > 3)", "count(T.値 where 値 > 3)", "count(T where 値 > avg(値))", "count(T where 値 > avg(T.値))", "count(T where 値 > avg(値 same 元))", "largest(T, 値).番", "smallest(T, 時刻).番", "largest(T where 種 = \"失\", 値).番", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "last(T.番 sort 値)", "first(T.番 where 種 = \"再\")",
         "countDistinct(T.元)", "countDistinct(T.時刻.date)", "countDistinct(T.元.部)", "count(T after 札)", "count(T where after 札)", "count(T where 種 = \"再\" after 札)", "count(T during 札 to last(T))", "sum(T.値 after 札)", "count(T after 札 same 元)", "count(T where 元 = 札.元)", "count(T before 札 same 元, 種)", "all(T by 元, count() > 1)", "all(T where 値 > 1 by 元, any(where 旗))", "all(T, count(T same 元) > 1)",
-        "max(T show count() by 元)", "max(T show n = count() by 元)", "count(T show n = count() by 元 having n > 3)", "largest(T show n = count() by 元, n).元", "all(T, 値 > 0)", "all(T where 値 is not empty, 値 > 0)", "any(T where 値 > 8)", "any(T, 値 > 8)", "any(失)", "none(T where 値 > 8)", "none(T, 値 > 8)",
+        "max(T by 元, count())", "count(T by 元)", "count(T by 元 having count() > 3)", "largest(T by 元, count()).元", "only(T by 全, countDistinct(元))", "all(T, 値 > 0)", "all(T where 値 is not empty, 値 > 0)", "any(T where 値 > 8)", "any(T, 値 > 8)", "any(失)", "none(T where 値 > 8)", "none(T, 値 > 8)",
         "元別[\"A\"].n", "元別[\"C\"].n", "元別[\"A\"].終行.番", "max(元別.n)", "count(元別)", "count(元別 where n > 3)", "largest(元別, n).元", "first(元別).最後", "sum(元別.n)", "部表[\"A\"].限", "count(組)", "count(組 where 終 is empty)", "first(組).始", "last(組).終", "max(組.終 - 組.始)", "count(T during first(組))", "first(T at first(組).始).番",
         "count(T where next(値) > 値)", "max(next(T.時刻) - T.時刻)", "max(T.時刻 - prev(T.時刻))", "countDistinct(runs(T.時刻 gap 1h))", "count(T where changed(元))", "count(T where prev(値) > 2)", "percentile(T.値, 50%)", "median(T.値)", "avg(1, 2, 3)", "max(境, 5)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)", "sum(T.nonesuch)", "nonesuch", "count(T.時刻.date)", "sum(T.値 * 2)", "sum(T.値 * T.桁)", "count(T where T.値 > 3)", "min(T.値 where 旗)", "min(T.値 same 元)", "first(T where 番 = 99).値", "first(T where 番 = 99) is empty", "sum(T.a.b)", "max(T.重さ)", "first(T).後.値", "(last(T).時刻 - first(T).時刻).days", "last(T).時刻 - first(T).時刻", "count(T where at = \"t.csv:4\")", "sum(T.値) / count(T) in %", "札", "first(T)", "組", "T", "失",
     ];
@@ -168,9 +168,9 @@ public class OneMeaningTests
         ("ask", () => Of(dir, "", "", $"T show sum(桁) where {c}")),
         ("pivot", () => Of(dir, "", $"\npivot X from T\n  rows 全\n  col s = sum(桁)\n  where {c}\n", "sum(X.s)")),
         ("pivotcol", () => Of(dir, "", $"\npivot X from T\n  rows 全\n  col s = sum(桁 where {c})\n", "sum(X.s)")),
-        ("groups", () => Of(dir, "", "", $"sum(T show s = sum(桁) by 全 where {c})")),
-        ("groups before", () => Of(dir, "", "", $"sum(T show s = sum(桁) where {c} by 全)")),
-        ("groupcol", () => Of(dir, "", "", $"sum(T show s = sum(桁 where {c}) by 全)")),
+        ("groups", () => Of(dir, "", "", $"sum(T by 全 where {c}, sum(桁))")),
+        ("groups before", () => Of(dir, "", "", $"sum(T where {c} by 全, sum(桁))")),
+        ("groupcol", () => Of(dir, "", "", $"sum(T by 全, sum(桁 where {c}))")),
         ("if", () => Of(dir, "", "", $"sum(T.桁 * if({c}, 1, 0))")),
         ("brackets", () => Of(dir, "", "", $"sum(T.桁 where ({c}))")),
         ("with and", () => Of(dir, "", "", $"sum(T.桁 where true and ({c}))")),
@@ -210,7 +210,7 @@ public class OneMeaningTests
             Assert.Equal((c, rows), (c, Of(folder, $"  subset X where {c}", "", "sum(X.桁)")));
             Assert.Equal((c, rows), (c, Of(folder, "", "", $"sum(T.桁 where {c})")));
             Assert.Equal((c, rows), (c, Of(folder, "", "", $"T show sum(桁) where {c}")));
-            Assert.Equal((c, rows), (c, Of(folder, "", "", $"sum(T show s = sum(桁) by 全 where {c})")));
+            Assert.Equal((c, rows), (c, Of(folder, "", "", $"sum(T where {c} by 全, sum(桁))")));
             Assert.Equal((c, rows), (c, Of(folder, "", "", $"sum(T.桁 * if({c}, 1, 0))")));
         }
     }
@@ -222,8 +222,8 @@ public class OneMeaningTests
         ("rows bare", () => Of(dir, "", $"\npivot X from T\n  rows {k}\n  col s = sum(桁)\n", "sum(X.s ^ 2)")),
         // (A window runs within the other keys: beside 番, of one row each, it is another thing.)
         ("rows of a pivot", () => Of(dir, "", $"\npivot X from T\n  rows {(k is "runs(時刻 gap 1h)" or "prev(種)" or "cumsum(値)" ? "" : "番, ")}k = {k}\n  col 桁 = sum(桁)\n\npivot Y from X\n  rows k\n  col s = sum(桁)\n", "sum(Y.s ^ 2)")),
-        ("by", () => Of(dir, "", "", $"sum(T show s = sum(桁) ^ 2 by k = {k})")),
-        ("by bare", () => Of(dir, "", "", $"sum(T show s = sum(桁) ^ 2 by {k})")),
+        ("by", () => Of(dir, "", "", $"sum(T by k = {k}, sum(桁) ^ 2)")),
+        ("by bare", () => Of(dir, "", "", $"sum(T by {k}, sum(桁) ^ 2)")),
         ("col", () => Of(dir, $"  col k = {k}", "\npivot X from T\n  rows k\n  col s = sum(桁)\n", "sum(X.s ^ 2)")),
         ("agg by", () => Of(dir, $"  col X = sum(桁 same {k})", "", "sum(T.桁 * T.X)")),
         ("agg by of another", () => Of(dir, "", $"\ntable Y from T\n  col X = sum(T.桁 same {k})\n", "sum(Y.桁 * Y.X)")),

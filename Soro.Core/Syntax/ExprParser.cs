@@ -52,7 +52,7 @@ public sealed class ExprParser
 
     /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
     public static readonly string[] Words =
-        ["where", "same", "by", "show", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
+        ["where", "same", "by", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
          "after", "before", "during", "at", "around", "within", "rows", "to", "next", "gap", "usual", "this", "true", "false"];
 
     /// <summary>
@@ -203,7 +203,7 @@ public sealed class ExprParser
         (new(@"\(\s*\*\s*\)"), "count() counts the rows: write count(), not count(*)"),
         (new(@"\border\s+by\b", RegexOptions.IgnoreCase), "write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"),
         (new(@"\blimit\s+\d", RegexOptions.IgnoreCase), "write `top N`: TABLE sort A desc top 10"),
-        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "`having` is of a question that groups, after its keys, by the names of what is shown: TABLE show n = count() by A having n > 1. In the book, what each group comes to is a pivot (`col n = count()`), and a table from it chooses: `table NAME from PIVOT`, `where n > 1`"),
+        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "`having` is of a question that groups, after its keys, by the names of what is shown: TABLE show n = count() by A having n > 1. In the book, what each group comes to is a pivot (`col n = count()`), and a table from it chooses: `table NAME from PIVOT`, `where n > 1`. Of an aggregate over the groups of a table, after its keys too: count(TABLE by A having count() > 1)"),
         (new(@"\bdistinct\b", RegexOptions.IgnoreCase), "each value once, with how many: TABLE by A"),
         (new(@"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*\|"), "a question is one line, not a pipe: TABLE show A, B where … sort A desc top 10"),
     ];
@@ -857,9 +857,15 @@ public sealed class ExprParser
                     ? $"within {name.Text}(…), what is said of the rows is written after them: {name.Text}({table.Text} where {said}), or of a column, {name.Text}({table.Text}.COLUMN where {said})"
                     : $"within {name.Text}(…), what is said of the rows is written after the column: {name.Text}({table.Text}.{string.Join('.', columns)} where {said})", start, end0);
             }
-            else if (Cur.Kind == Tok.Name && At(1, "show")) arg = Groups(name.Text);
-            else if (name.Text == "all" && EachGroup(name) is { } ofGroups) return ofGroups;
-            else if (!IsSym(")") && !IsWord("where") && !AtSame() && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
+            else if (OfGroups(name) is { } ofGroups) return ofGroups;
+            else if (!IsSym(")") && !IsWord("where") && !AtSame() && !IsWord("by") && !IsWord("sort"))
+            {
+                arg = Coalesce();
+                // (`only(count(failed by file))`: how many groups there are is one number, and an aggregate of it that number
+                // again. What each group comes to is asked of the groups themselves.)
+                if (arg is CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } inner && _groups.Any(g => g.Text == counted.Name))
+                    throw SyntaxException.At($"`{_text[inner.Start..inner.End]}` is how many groups there are, one number, and {name.Text}(…) of it comes to that number: of what each group comes to, {name.Text}({counted.Name}, count())", inner.Start, inner.End);
+            }
             // percentile(ms, 95%): which percentile, after the column and all that is said of its rows, as the condition
             // of `all` and the column of `largest` are: what an aggregate goes over and its clauses come first, then a
             // comma and what else it takes. (It stood before the clauses, `percentile(ms, 95% where …)`, alone of the three.)
@@ -1030,36 +1036,6 @@ public sealed class ExprParser
 
     readonly List<GroupsAsked> _groups = [];
 
-    // `max(T show count() where … by K)`, where the parser stands at the T of `T show`: the aggregate goes over what a
-    // question of groups comes to, written as the question is asked alone. What it gathers is the one thing shown of each
-    // group; `count`, `any`, `all`, `first`, `largest` go over the groups. The `by` is the question's (a `show` before it),
-    // where an aggregate's own `by` is of the row that asks: `count(T by K)` was asked for as this many times over (Soro-Lab
-    // r96, r107), and refused, as the word would mean two things in one place. What `all`, `largest`, `smallest` and
-    // `percentile` take last stands after the last comma, as ever. DESIGN.md §11.399.
-    Expr Groups(string call)
-    {
-        int start = _pos, depth = 0, close = -1, comma = -1;
-        for (int i = _pos; i < _tokens.Count && close < 0; i++)
-        {
-            if (_tokens[i] is not { Kind: Tok.Sym, Text: var sign }) continue;
-            if (sign is "(" or "[") depth++;
-            else if (depth == 0 && sign == ")") close = i;
-            else if (sign is ")" or "]") depth--;
-            else if (depth == 0 && sign == ",") comma = i;
-        }
-        if (close < 0) throw SyntaxException.At($"expected ')' of {call}(… but found the end of the line", Math.Max(0, _text.Length - 1), _text.Length);
-        int end = call is "all" or "largest" or "smallest" or "percentile" && comma > 0 ? comma : close;
-        var (from, to) = (_tokens[start].Start, _tokens[end - 1].End);
-        if (call is "cumsum" or "prev" or "next" or "rank")
-            throw SyntaxException.At($"{call}(…) goes along the rows from the row that asks, and groups have none: a pivot, and `col NAME = {call}(…)` under it", from, to);
-        GroupsAsked asked;
-        try { asked = Workbook.GroupsWithin(call, _text[from..to]); }
-        catch (SyntaxException e) { throw SyntaxException.At(e.Message, from, to); }
-        _groups.Add(asked);
-        _pos = end;
-        return new PathExpr(Workbook.TakesRows(call) ? [new NameSeg(asked.Text)] : [new NameSeg(asked.Text), new NameSeg(asked.Columns[0].Name)], from, to);
-    }
-
     // Whether the parser stands at a word that says more of the rows an aggregate goes over.
     bool GoesOnInAggregate() => IsWord("where") || IsWord("same") || IsWord("by") || IsWord("sort") || IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("at");
 
@@ -1097,61 +1073,107 @@ public sealed class ExprParser
         string what = arg == null ? "" : _text[arg.Start..arg.End] + " ";
         string table = arg is PathExpr { Segs: [NameSeg t, ..] } ? t.Name : "TABLE";
         string shown = call == "count" ? "count()" : arg is PathExpr { Segs: [_, NameSeg c] } ? $"{call}({c.Name})" : "count()";
-        // (`only(countDistinct(logs.元) by 種類)`: the aggregate within is what a group shows, and the one about it what is
-        // asked of the groups. Said as it is to be written, not as `only(TABLE show count() by 種類)`. Soro-Lab r122, DESIGN.md §11.423.)
+        // (`only(countDistinct(logs.元) by 種類)`: the aggregate within is what is asked of each group, and the one about
+        // it what is asked of the groups. Said as it is to be written. Soro-Lab r122, DESIGN.md §11.423.)
         string over = "only";
         if (arg is CallExpr { IsAggregate: true, By.Count: 0, Sort: null, Arg: PathExpr { Segs: [NameSeg of, ..] } counted } within && counted.Segs is [_] or [_, NameSeg])
         {
             (over, table) = (call, of.Name);
-            shown = (counted.Segs is [_, NameSeg col] ? $"{within.Name}({col.Name})" : $"{within.Name}()") + (within.Where is { } kept ? $" where {_text[kept.Start..kept.End]}" : "");
+            shown = counted.Segs is [_, NameSeg col] ? $"{within.Name}({col.Name}{(within.Where is { } kept ? $" where {_text[kept.Start..kept.End]}" : "")})" : within.Where is { } some ? $"{within.Name}(where {_text[some.Start..some.End]})" : $"{within.Name}()";
         }
         if (IsWord("of")) return Here($"whose {keys} it is follows the row named: `after ROW same {keys}`, {call}({what}… after spot same {keys}); with no time, `where {BookParser.Said(by[0])} = ROW.{BookParser.Said(by[0])}`");
         if (IsSym("=")) keys += " = …";
-        return SyntaxException.At($"`by` makes groups, one of each {keys}, and {call}(…) comes to one thing: of the rows alike the row that asks, `same`, {call}({what}… same {keys}); over the groups, {over}({table} show {shown} by {keys}), {(over == "max" ? "only" : "max")}(…), all({table} by {keys}, CONDITION OF A GROUP)", _tokens[byAt].Start, _tokens[_pos - 1].End);
+        return SyntaxException.At($"`by` makes groups, one of each {keys}, and here {call}(…) comes to one thing: of the rows alike the row that asks, `same`, {call}({what}… same {keys}); over the groups of a table, the table first and what is asked of each group after the keys, {over}({table} by {keys}, {shown}), {(over == "max" ? "only" : "max")}(…), all({table} by {keys}, CONDITION OF A GROUP)", _tokens[byAt].Start, _tokens[_pos - 1].End);
     }
 
-    // `all(logs where 種類 = "X" by 元, any(where 拒否))`, where the parser stands at the `logs`: whether a condition holds for every group,
-    // each 元 of those rows, written of a group as a pivot's columns are (`any(where 拒否)`, `count() > 5`). "In every file of
-    // that kind this is written" was said of the rows, each asking its file, or as two counts of files held to be the
-    // same: asked for by nine readings (Soro-Lab r75 to r106). It is the question `all(logs show CONDITION … by 元, …)`.
-    // Null: there is no `by` before the last comma. DESIGN.md §11.407.
-    Expr? EachGroup(Token name)
+    // `max(failed by file, count())`, `only(logs by kind, countDistinct(file))`, `all(logs where kind = "X" by file, any(where
+    // denied))`, `count(failed by file having count() > 2)`, where the parser stands at the table: an aggregate over the
+    // groups of a table's rows. The rows and their groups come first, as a question says them (`where`, the words of
+    // time, `by KEYS`, `every`, and `having`, which is the groups' `where`); then, after the last comma, what is asked
+    // of each group, written of a group as a pivot's columns are: what `max`, `only`, `sum` gather, the condition of
+    // `all`, what `largest` and `smallest` go by. `count`, `any` and `none` ask nothing of each: how many groups there
+    // are, whether there is one. One shape for them all, the shape `all(T where …, CONDITION)` and `largest(T where …,
+    // COLUMN)` have of rows. (`all` had it and the others were written as a question within, `max(T show count() by K)`:
+    // "the same number in each group" was asked for as `only(count(…) by K)` by six readings. DESIGN.md §11.407, §11.436.)
+    // Null: no table and `by` at the head (`avg(sales by account sort month last 3)` goes along rows, not over groups).
+    Expr? OfGroups(Token name)
     {
-        if (Cur.Kind != Tok.Name) return null;
-        int depth = 0, close = -1, comma = -1, by = -1;
+        string call = name.Text;
+        if (Cur.Kind != Tok.Name || Along(call) || call == "percentile" || !Aggregates.Contains(call) && call is not ("any" or "none" or "all" or "largest" or "smallest" or "first" or "last")
+            || _tokens[_pos + 1] is { Kind: Tok.Sym, Text: "." or "(" or ")" or "," }) return null;
+        int depth = 0, close = -1, comma = -1, by = -1, having = -1;
+        bool ordered = false;
         for (int i = _pos; i < _tokens.Count && close < 0; i++)
         {
             var t = _tokens[i];
-            if (depth == 0 && by < 0 && i > _pos && t is { Kind: Tok.Name, Text: "by" }) by = i;
+            if (depth == 0 && i > _pos && t.Kind == Tok.Name)
+            {
+                if (by < 0) { if (t.Text == "by") by = i; }
+                // (`… sort M last N` goes along rows; `by K of ROW` is said of what it was: neither is of groups.)
+                else if (t.Text is "sort" or "of" || t.Text == "last" && !(i + 1 < _tokens.Count && _tokens[i + 1] is { Kind: Tok.Sym, Text: "(" })) ordered = true;
+                else if (having < 0 && t.Text == "having") having = i;
+            }
             if (t.Kind != Tok.Sym) continue;
             if (t.Text is "(" or "[") depth++;
             else if (depth == 0 && t.Text == ")") close = i;
             else if (t.Text is ")" or "]") depth--;
-            else if (depth == 0 && t.Text == ",") comma = i;
+            else if (depth == 0 && t.Text == "," && by >= 0) comma = i;
         }
-        if (by < 0 || close < 0) return null;
-        if (comma < by) throw SyntaxException.At("write all(TABLE where … by COLUMN, CONDITION): whether the condition holds for every group, each COLUMN of those rows, `any(where …)`, `count() > 5`", _tokens[by].Start, _tokens[by].End);
+        if (by < 0 || close < 0 || ordered) return null;
         var table = _tokens[_pos];
-        var (from, to) = (_tokens[comma].End, _tokens[close].Start);
-        string condition = _text[from..to].Trim();
-        Expr each;
-        try { each = Parse(condition).Root; }
-        catch (SyntaxException e) { throw SyntaxException.At(e.Message, from, to); }
-        // (`any(拒否)`, a table there: the whole of it, the same for every group, and so true of all or of none.)
-        if (OfNoGroup(each) is { } whole)
+        // (`any(T after this within 1s by file)`, `count(T during this by id)`: nothing asked of each group, and the rows
+        // are held against the row that asks. Those alike that row were meant, which is `same`: said as of any `by` there.)
+        if (call is "count" or "any" or "none" && Enumerable.Range(_pos, by - _pos).Any(i => _tokens[i] is { Kind: Tok.Name, Text: "this" })) return null;
+        // (What is asked of each group, after the last comma: not of `count`, `any`, `none`, whose commas are between keys.)
+        bool each = call is not ("count" or "any" or "none" or "first" or "last");
+        // (Nothing asked of each: of `all`, said; of the others the head may be a column, `sum(amount by account)`, and
+        // what `by` is there is said of it as of any.)
+        if (each && comma < 0)
         {
-            string said = condition[whole.Start..whole.End], kept = ((NameSeg)((PathExpr)whole.Arg!).Segs[0]).Name;
-            string own = System.Text.RegularExpressions.Regex.Replace(said, $@"^(\w+\(\s*){System.Text.RegularExpressions.Regex.Escape(kept)}(?:\s+where\b)?", m => $"{m.Groups[1].Value}where {kept}{(m.Value.EndsWith("where", StringComparison.Ordinal) ? " and" : "")}");
-            throw SyntaxException.At($"`{said}` is of the whole table, the same for every group: of a group's own rows, no table before the `where`, `{own}`", from, to);
+            if (call != "all") return null;
+            throw SyntaxException.At($"all(…) over the groups of '{table.Text}' takes, after the keys and a comma, what must hold of each group: all({table.Text} … by KEY, count() > 5), all({table.Text} … by KEY, any(where …))", _tokens[by].Start, _tokens[close].Start);
         }
-        string asked = $"{table.Text} show {condition} {_text[table.End.._tokens[comma].Start].Trim()}";
+        int end = each ? comma : close;
+        if (having > end) having = -1;
+        string clauses = _text[table.End.._tokens[having >= 0 ? having : end].Start].Trim();
+        string? held = having >= 0 ? _text[_tokens[having].End.._tokens[end].Start].Trim() : null;
+        var (from, to) = each ? (_tokens[comma].End, _tokens[close].Start) : (_tokens[end].Start, _tokens[end].Start);
+        string? asked = each ? _text[from..to].Trim() : null;
+        if (asked is { Length: 0 } || held is { Length: 0 }) throw SyntaxException.At(asked is { Length: 0 } ? $"after the comma, what {call}(…) asks of each group" : "after `having`, the condition of the groups", _tokens[end].Start, _tokens[close].Start);
+        if (asked != null)
+        {
+            Expr of;
+            try { of = Parse(asked).Root; }
+            catch (SyntaxException e) { throw SyntaxException.At(e.Message, from, to); }
+            // (`any(拒否)`, a table there: the whole of it, the same for every group, and so true of all or of none.)
+            if (OfNoGroup(of) is { } whole)
+            {
+                string said = asked[whole.Start..whole.End], kept = ((NameSeg)((PathExpr)whole.Arg!).Segs[0]).Name;
+                string own = System.Text.RegularExpressions.Regex.Replace(said, $@"^(\w+\(\s*){System.Text.RegularExpressions.Regex.Escape(kept)}(?:\s+where\b)?", m => $"{m.Groups[1].Value}where {kept}{(m.Value.EndsWith("where", StringComparison.Ordinal) ? " and" : "")}");
+                throw SyntaxException.At($"`{said}` is of the whole table, the same for every group: of a group's own rows, no table before the `where`, `{own}`", from, to);
+            }
+        }
+        // (Read as the question of groups it is: what is asked of each is what it shows, the condition of the groups a
+        // column it keeps them by. Named by what is written.)
+        var shown = new List<string>();
+        if (asked != null) shown.Add(asked);
+        if (held != null) shown.Add($"{Workbook.GroupsKept} = {held}");
+        string written = System.Text.RegularExpressions.Regex.Replace(_text[table.Start.._tokens[close].Start], @"\s+", " ").Trim();
         GroupsAsked groups;
-        try { groups = Workbook.GroupsWithin("all", asked); }
-        catch (SyntaxException e) { throw SyntaxException.At(e.Message, table.Start, to); }
+        try { groups = Workbook.GroupsWithin(call, $"{table.Text} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")} {clauses}{(held != null ? $" having {Workbook.GroupsKept}" : "")}", written); }
+        catch (SyntaxException e) { throw SyntaxException.At(e.Message, table.Start, _tokens[close].Start); }
         _groups.Add(groups);
         _pos = close;
-        return Called(name, [], new PathExpr([new NameSeg(groups.Text)], table.Start, _tokens[comma].Start), null, [], null, true,
-            new PathExpr([new NameSeg(groups.Columns[0].Name)], from, to), false, true);
+        var rows = new PathExpr([new NameSeg(groups.Text)], table.Start, _tokens[end].Start);
+        string first = groups.Columns[0].Name;
+        return call switch
+        {
+            "all" => Called(name, [], rows, null, [], null, true, new PathExpr([new NameSeg(first)], from, to), false, true),
+            "any" or "none" => Called(name, [], rows, null, [], null, true, null, false, true),
+            "count" or "first" or "last" => Called(name, [], rows, null, [], null, false, null, false, true),
+            "largest" or "smallest" => Called(name, [], rows, null, [], first, false, null, false, true),
+            _ => Called(name, [], new PathExpr([new NameSeg(groups.Text), new NameSeg(first)], table.Start, to), null, [], null, false, null, false, true),
+        };
     }
 
     // An aggregate of a table named, with nothing that ties it to the row that asks.

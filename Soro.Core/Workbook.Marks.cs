@@ -169,7 +169,7 @@ public sealed partial class Workbook
                 // such row is passed over by `largest`, so what says that each has one goes beside it. Soro-Lab r111,
                 // DESIGN.md §11.405.)
                 string any = $"any{said[found.Name.Length..toOne.Index]}{toOne.Groups["w"].Value} this{alike.Groups["within"].Value} same {keys}{said[(past + alike.Length)..]}";
-                note += $". Of each of them, the last, a row: `largest({of} show r = {each}{kept} by {keys}, r.{its}).r`; that each has one: `check all({of}{kept}, {any})`";
+                note += $". Of each of them, when the last is: `max({of}{kept} by {keys}, {each}.{its})`; that each has one: `check all({of}{kept}, {any})`";
             }
             yield return note;
         }

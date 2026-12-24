@@ -64,7 +64,7 @@ public class HundredEighthTimeTests
     [Fact]
     public void A_row_alike_to_the_last_of_several_says_so_and_what_is_of_each()
     {
-        const string One = "first(成功 after last(失敗) same 元, wc)", Each = "largest(失敗 show r = first(成功 same 元, wc after max(時刻)) by 元, wc, r.時刻).r";
+        const string One = "first(成功 after last(失敗) same 元, wc)", Each = "max(失敗 by 元, wc, first(成功 same 元, wc after max(時刻)).時刻)";
         var wb = Book($"\nmark 回復 = {One}\n");
         string book = TextReport.Render(wb);
         Assert.Contains("those rows are of 2 元 and 2 wc", book);
@@ -72,13 +72,13 @@ public class HundredEighthTimeTests
         Assert.Contains("those rows are of 2 元 and 2 wc", wb.Query($"{One}.時刻"));
         // What it says to write is so.
         Assert.Contains("10:00:05", Answer(wb, $"{One}.時刻"));
-        Assert.Contains("10:00:09", Answer(wb, Each + ".時刻"));
+        Assert.Contains("10:00:09", Answer(wb, Each));
         Assert.Contains("`check all(失敗, any(成功 after this same 元, wc))`", book);
         Assert.Equal("true", Answer(wb, "all(失敗, any(成功 after this same 元, wc))"));
         // Under a condition, that condition too.
         string some = wb.Query("first(成功 after last(失敗 where 元 = \"a.log\") same 元, wc)");
         Assert.Contains("are of 2 wc:", some);
-        Assert.Contains("`largest(失敗 show r = first(成功 same 元, wc after max(時刻)) where 元 = \"a.log\" by 元, wc, r.時刻).r`; that each has one: `check all(失敗 where 元 = \"a.log\", any(成功 after this same 元, wc))`", some);
+        Assert.Contains("`max(失敗 where 元 = \"a.log\" by 元, wc, first(成功 same 元, wc after max(時刻)).時刻)`; that each has one: `check all(失敗 where 元 = \"a.log\", any(成功 after this same 元, wc))`", some);
         // A row chosen by a name, and rows that are of one: nothing.
         Assert.DoesNotContain("goes by one row", TextReport.Render(Book("\nvalue 最後 = last(失敗)\nmark 回復 = first(成功 after 最後 same 元, wc)\n")));
         Assert.DoesNotContain("goes by one row", wb.Query("first(成功 after last(失敗 where 元 = \"b.log\") same 元, wc)"));

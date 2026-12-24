@@ -755,10 +755,13 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     that of all); in what a question shows, the rows its `where` keeps (`entries show count(), max(amount)
     where account = "sales"`: one row, of those rows together); elsewhere, every row of this table;
   - **`same K` keeps, `by K` divides.** `same month, account`: the rows whose month and account equal this row's; straight after a row, that row's: `after spot same file, wc`, `before last(failed) within 1min same file`. `by`: groups (a question, a pair, `all`), and the rows a window runs over (`prev`, `cumsum`, `rank`);
-  - `all(T where … by file, CONDITION)`: of each group, `all(T by file, any(where denied))`, `all(T by file, count() > 3)`;
-  - `max(failed show count() by file)`: over the groups of a question: `only(…)`, the count they all
-    have; `count(failed show n = count() by file having n > 2)`; `largest(…, n).file`; of every day,
-    `all(failed show n = count() by day = time.date every day, n > 0)`;
+  - **Over the groups of a table**: the table, what keeps its rows, `by KEYS`, then a comma and what is asked of each
+    group, written as a pivot's column is: `max(failed by file, count())`, the most of any file; `only(logs by kind,
+    countDistinct(file))`, the one number they all have; `all(T where … by file, any(where denied))`, `all(T by file,
+    count() > 3)`, of every group; `largest(failed by file, count()).file`, the group itself. How many groups,
+    `count(failed by file)`; those a condition keeps, `having`, the groups' `where`: `count(failed by file having
+    count() > 2)`, `any(…)`, `none(…)`. Of every day, one of no rows too: `all(failed by day = time.date every day,
+    count() > 0)`;
   - `count(where version = target)` counts rows, not `count(version = target)`.
 - Order: `cumsum(x by account sort month)` is the running total up to this row, `prev(x)` the value on the
   row before (empty on the first), `next(x)` the row after (empty on the last). `next(time) - time`,

@@ -220,7 +220,7 @@ public class HundredNineteenthTimeTests
     [InlineData("logs where id in (失敗.id)", "any(失敗 same id)")]
     [InlineData("logs where id in 回.番", "any(回 where 番 = this.id)")]
     [InlineData("logs where same id as 失敗", "where any(失敗 same id)")]
-    [InlineData("回 show m = max(失敗 show count() during this by id)", "`rows episode = first(episodes at this.time).began.at, file`")]
+    [InlineData("回 show m = max(失敗 during this by id, count())", "`rows episode = first(episodes at this.time).began.at, file`")]
     public void One_who_asks_so_is_told_how_it_is_written(string question, string told) => Assert.Contains(told, Logs().Query(question));
 
     [Fact]

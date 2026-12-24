@@ -95,19 +95,19 @@ public sealed record CallExpr(
 
 public sealed record Formula(Expr Root, string Text)
 {
-    /// <summary>The questions of groups its aggregates go over, `max(T show count() by K)`: each a table the book makes for it (<see cref="GroupsAsked"/>).</summary>
+    /// <summary>The groups its aggregates go over, `max(T by K, count())`: each a table the book makes for it (<see cref="GroupsAsked"/>).</summary>
     public IReadOnlyList<GroupsAsked> Groups { get; init; } = [];
 
     public string Slice(Expr e) => e.End > e.Start ? Text[e.Start..e.End] : "";
 }
 
 /// <summary>
-/// A question of groups that stands within an aggregate, where a table does: `only(失敗 show count() by 名)`, `count(T show
-/// n = count() by K having n > 1)`. It is the question as it is asked alone, and what it comes to is a table: the book
-/// makes a pivot of it that is in no list and has no tab (of one with `having`, a table of that pivot's rows), by the
-/// question's own words for a name, which nobody can write as one. DESIGN.md §11.399.
+/// The groups an aggregate goes over, where a table stands: `only(失敗 by 名, count())`, `count(T by K having count() > 1)`.
+/// They are what a question of groups comes to, and that is a table: the book makes a pivot of it that is in no list
+/// and has no tab (of one with `having`, a table of that pivot's rows), by the words written for a name, which nobody
+/// can write as one. DESIGN.md §11.399, §11.436.
 /// </summary>
-/// <param name="Text">The question as written: the name of the table made.</param>
+/// <param name="Text">The groups as written (`失敗 by 名, count()`): the name of the table made.</param>
 public sealed record GroupsAsked(string Text, string Table, string Where, IReadOnlyList<(string Name, string Formula, string? Every)> Keys,
     IReadOnlyList<(string Name, string Formula)> Columns, string? Having, string? Sort, int? Top)
 {

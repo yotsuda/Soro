@@ -42,8 +42,8 @@ public class HundredTwentiethTimeTests
     [InlineData("all(旧, none(無し around this within 3 rows))", "true")]
     [InlineData("all(logs by 版, none(where message has \"zzz\"))", "true")]
     [InlineData("all(版別, 静か)", "true")]
-    [InlineData("none(logs show n = count() by 版 having n > 21)", "true")]
-    [InlineData("none(logs show n = count() by 版 having n > 20)", "false")]
+    [InlineData("none(logs by 版 having count() > 21)", "true")]
+    [InlineData("none(logs by 版 having count() > 20)", "false")]
     [InlineData("not none(旧)", "true")]
     public void None_is_that_there_is_no_such_row(string question, string answer)
     {

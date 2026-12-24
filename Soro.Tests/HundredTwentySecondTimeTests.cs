@@ -84,11 +84,11 @@ public class HundredTwentySecondTimeTests
     public void An_aggregate_of_an_aggregate_with_by_is_told_as_the_question_of_groups_it_is()
     {
         var wb = Book();
-        Assert.Contains("over the groups, only(logs show countDistinct(lv) by 元)", wb.Query("only(countDistinct(logs.lv) by 元)"));
-        Assert.Contains("=> 2", wb.Query("only(logs show countDistinct(lv) by 元)"));
-        Assert.Contains("over the groups, max(logs show count() where lv = \"W\" by 元), only(…)", wb.Query("max(count(logs where lv = \"W\") by 元)"));
-        Assert.Contains("=> 3", wb.Query("max(logs show count() where lv = \"W\" by 元)"));
-        // (Of a table or a column alone, as before.)
-        Assert.Contains("over the groups, only(logs show count() by 元), max(…)", wb.Query("count(logs by 元)"));
+        Assert.Contains("only(logs by 元, countDistinct(lv))", wb.Query("only(countDistinct(logs.lv) by 元)"));
+        Assert.Contains("=> 2", wb.Query("only(logs by 元, countDistinct(lv))"));
+        Assert.Contains("max(logs by 元, count(where lv = \"W\")), only(…)", wb.Query("max(count(logs where lv = \"W\") by 元)"));
+        Assert.Contains("=> 3", wb.Query("max(logs by 元, count(where lv = \"W\"))"));
+        // (How many groups there are.)
+        Assert.Contains("=> 2", wb.Query("count(logs by 元)"));
     }
 }

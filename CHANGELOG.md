@@ -160,6 +160,16 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   completion, tool description and of both handbooks are in English names; a book made of a CSV file from the
   editor is in English though the editor is in Japanese. Names a writer gives are theirs as ever, in any language,
   and what Soro reads of Japanese data (levels, headers, `万`, `2027年1月`, units) is read as before.
+- `[books]` `[mcp]` `[cli]` **An aggregate over the groups of a table is written one way: the table, `by KEYS`, then
+  what is asked of each group** (DESIGN §11.436): `max(failed by file, count())`, `only(logs by kind,
+  countDistinct(file))`, `sum(T where … by K, count())`, `largest(failed by file, count()).file`, as `all(T by K,
+  CONDITION)` was written already and as `all(T where …, CONDITION)` and `largest(T where …, COLUMN)` are of rows.
+  How many groups, `count(failed by file)`; those a condition keeps, `having`, which is to groups what `where` is to
+  rows: `count(failed by file having count() > 2)`, `any(…)`, `none(…)`. `all` took its groups so and the other
+  aggregates took a question within, `max(T show count() by K)`: "the same number in each group" was asked for as
+  `only(count(…) by K)` by six trials. **A book is read otherwise**: a question within an aggregate (`T show … by …`
+  between its brackets) is not read. A row a group holds, put in order by a part of it and read (`largest(T show r =
+  first(…) by K, r.time).r`), is a pivot's column now: `col r = first(…)` and `largest(PIVOT, r.time).r`.
 - `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
   `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
   goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =

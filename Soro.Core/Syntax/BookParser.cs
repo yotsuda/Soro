@@ -451,7 +451,7 @@ public static partial class BookParser
         /// <summary>The statements made for those questions, each with the one that asks it (and how many lines into it).</summary>
         public readonly List<(Statement Made, Statement At, int Inner)> AskedAt = [];
 
-        // The questions of groups the book's aggregates go over (`only(失敗 show count() by 名)`): each made the pivot the
+        // The groups the book's aggregates go over (`only(失敗 by 名, count())`), each a question of groups: each made the pivot the
         // same lines written in the book would be, by the question's words for a name (GroupsAsked), once however many
         // ask it. Those of the texts' quotes, of a question asked of the book (`AlsoGroups`), and those within one
         // another too. DESIGN.md §11.399.
@@ -3108,12 +3108,19 @@ public static partial class BookParser
         }
     }
 
-    // Whether a text may hold an aggregate over a question of groups, `max(T show … by …)`, `all(T by …, …)`: looked at before it is read.
-    static bool HoldsGroups(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s+show\s|\ball\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s(?:.*\s)?by\b");
+    // Whether a text may hold an aggregate over the groups of a table, `max(T by K, count())`, `all(T where … by K, …)`: looked at before it is read.
+    static bool HoldsGroups(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"[\p{L}\p{Nd}_]\(\s*[\p{L}_][\p{L}\p{Nd}_]*\s(?:.*\s)?by\b");
 
-    /// <summary>The questions of groups the aggregates of a question (or a quote) go over, `max(T show count() by K) * 2`.</summary>
-    public static List<GroupsAsked> GroupsIn(string question) =>
-        HoldsGroups(question) || EveryAsked(question) ? [.. CallsIn(OverSteps(question), HoldsGroups).SelectMany(f => f.Groups).DistinctBy(g => g.Text)] : [];
+    /// <summary>The groups the aggregates of a question (or a quote) go over, `max(T by K, count()) * 2`; of a question of groups that runs by steps, asked alone, its own.</summary>
+    public static List<GroupsAsked> GroupsIn(string question)
+    {
+        if (EveryAsked(question) && Workbook.StepsAsked(question) is { } steps)
+        {
+            try { return [Workbook.GroupsWithin("count", steps)]; }
+            catch (SyntaxException) { return []; }
+        }
+        return HoldsGroups(question) ? [.. CallsIn(question, HoldsGroups).SelectMany(f => f.Groups).DistinctBy(g => g.Text)] : [];
+    }
 
     /// <summary>What a key of a question of groups says, and the steps its groups run by (`日 = 時刻.date every day`): null, by none.</summary>
     internal static (string Key, string? Every) EveryOf(string key) =>
@@ -3123,7 +3130,6 @@ public static partial class BookParser
     // pivot it is, as one within an aggregate is, so that the steps are run in one place. DESIGN.md §11.405.
     static bool EveryAsked(string question) =>
         System.Text.RegularExpressions.Regex.IsMatch(question, @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s.*\bby\s.*\severy\s");
-    static string OverSteps(string question) => Workbook.StepsAsked(question) is { } groups ? $"count({groups})" : question;
 
     /// <summary>The questions of groups a question asked of the book goes over, which the book is to make as it is read for it (as <see cref="Also"/>). Null: none.</summary>
     public static readonly AsyncLocal<IReadOnlyList<GroupsAsked>?> AlsoGroups = new();

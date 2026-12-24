@@ -6295,7 +6295,7 @@ public sealed partial class Workbook
             return Err("SR212", $"'{call.Name}' has no table here: of the rows of a table, write {call.Name}(TABLE.{placeFn.Name}(){(call.Where != null ? " where …" : "")}) (tables: {TableNames()})");
         // (`max(count(失敗 same 元))`, the most of any 元: over groups, which `same` makes none of. §11.399.)
         else if (call.Arg is CallExpr { IsAggregate: true, By.Count: > 0, Arg: PathExpr { Segs: [NameSeg { Name: var grouped }, ..] over } } of && _tables.ContainsKey(grouped))
-            return Err("SR212", $"`same` within {of.Name}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, the question of them, {call.Name}({grouped} show {of.Name}({string.Join(".", over.Skip(1).OfType<NameSeg>().Select(s => s.Name))}){(of.Where != null ? $" where {ctx.Formula.Slice(of.Where).Trim()}" : "")} by {string.Join(", ", of.By.Select(BookParser.Said))})");
+            return Err("SR212", $"`same` within {of.Name}(…) keeps the rows alike the row that asks, and makes no groups: over the groups, {call.Name}({grouped}{(of.Where != null ? $" where {ctx.Formula.Slice(of.Where).Trim()}" : "")} by {string.Join(", ", of.By.Select(BookParser.Said))}, {of.Name}({string.Join(".", over.Skip(1).OfType<NameSeg>().Select(s => s.Name))}))");
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
@@ -6487,7 +6487,7 @@ public sealed partial class Workbook
         bool formula = name.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal);
         name = BookParser.Said(name);
         string pivot = formula ? $"`rows NAME = {name}`" : $"`rows {name}`";
-        return Err("SR212", $"`same {name}` with no row named before it keeps the rows whose {name} is that of the row that asks, and here no row asks: straight after a row, it is of that row, `after spot same {name}` (a mark, a value, or `last(…)`); with no time, `where {name} = spot.{name}`; of each {name} apart, an aggregate over the groups, max({source.Name} show count() by {name}), or a pivot of '{source.Name}' with {pivot}");
+        return Err("SR212", $"`same {name}` with no row named before it keeps the rows whose {name} is that of the row that asks, and here no row asks: straight after a row, it is of that row, `after spot same {name}` (a mark, a value, or `last(…)`); with no time, `where {name} = spot.{name}`; of each {name} apart, an aggregate over the groups, max({source.Name} by {name}, count()), or a pivot of '{source.Name}' with {pivot}");
     }
 
     // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.

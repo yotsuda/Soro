@@ -73,24 +73,19 @@ public class HundredSeventeenthTimeTests
     }
 
     [Theory]
-    [InlineData("only(回 show n by n)", "=> 4")]
-    [InlineData("only(回 where wc = \"A\" show n by n)", "=> 4")]
-    [InlineData("max(回 show n by n)", "=> 4")]
-    [InlineData("sum(回 show n by n)", "=> 7")]
-    [InlineData("max(回 show wc by wc)", "=> \"C\"")]
-    [InlineData("max(回 show count() by n)", "=> 2")]
-    [InlineData("count(回 show n by n)", "=> 2")]
-    [InlineData("max(回 show n, count() by n)", "=> 2")]
-    public void An_aggregate_gathers_what_show_says(string question, string comes)
+    [InlineData("only(回 by n, n)", "=> 4")]
+    [InlineData("only(回 where wc = \"A\" by n, n)", "=> 4")]
+    [InlineData("max(回 by n, n)", "=> 4")]
+    [InlineData("sum(回 by n, n)", "=> 7")]
+    [InlineData("max(回 by wc, wc)", "=> \"C\"")]
+    [InlineData("max(回 by n, count())", "=> 2")]
+    [InlineData("count(回 by n)", "=> 2")]
+    public void An_aggregate_gathers_what_is_asked_of_each_group_a_key_too(string question, string comes)
     {
         // (`only`: of A alone, whose four are one value.)
         string more = question.StartsWith("only", StringComparison.Ordinal) ? "  where wc = \"A\"\n" : "";
-        Assert.EndsWith(comes, Asked(question.Replace("回 where wc = \"A\" show", "回 show"), more + "  col n = count(失敗 during this same wc)\n"));
+        Assert.EndsWith(comes, Asked(question.Replace("回 where wc = \"A\" by", "回 by"), more + "  col n = count(失敗 during this same wc)\n"));
     }
-
-    [Fact]
-    public void Two_keys_shown_are_two_things() =>
-        Assert.Contains("gathers one thing of each group, and `show` says 2", Book().Query("only(回 show wc, 開始 by wc, 開始)"));
 
     static Diagnostic? Told(string col) => Book($"  col x = {col}\n").Diagnostics.SingleOrDefault(d => d.Code == "SR318");
 

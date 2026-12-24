@@ -55,9 +55,9 @@ public class NinetyFifthTimeTests
     [Fact]
     public void A_count_typed_of_each_group_is_told_to_only()
     {
-        Assert.Contains("{{ only(TABLE show count() where … by COLUMN) }}", new Workbook(Read + "page findings\n  取得がそれぞれ 2 回失敗した。\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message);
+        Assert.Contains("{{ only(TABLE where … by COLUMN, count()) }}", new Workbook(Read + "page findings\n  取得がそれぞれ 2 回失敗した。\n", Folder()).Diagnostics.Single(d => d.Code == "SR268").Message);
         // (As it tells; a file of another count would be said, SR307.)
-        const string Each = "{{ only(logs show count() where level = \"Warn\" by 元) }}";
+        const string Each = "{{ only(logs where level = \"Warn\" by 元, count()) }}";
         Assert.Equal("2", new Workbook(Read + "page findings\n  " + Each + "\n", Folder()).Embed(Each).Trim());
     }
 

@@ -107,7 +107,7 @@ public class HundredTwentyFourthTimeTests
     [InlineData("失敗の {{ count(失敗) }} 行すべてが Chk のもの。{{ check all(失敗, writer = \"Chk\") }}", null)]
     [InlineData("失敗は {{ count(失敗) }} 行で、ほぼすべてが Chk のもの。", null)]
     [InlineData("失敗はすべて Chk のもの。", null)]
-    [InlineData("各ファイルとも {{ only(logs show count() by 元) }} 行すべて読んだ。", null)]
+    [InlineData("各ファイルとも {{ only(logs by 元, count()) }} 行すべて読んだ。", null)]
     public void A_sentence_that_says_every_beside_a_quote_and_holds_nothing_to_the_data_is_told(string sentence, string? word)
     {
         var wb = new Workbook($"page findings\n  {sentence}\n\n" + Lf(Read) + "  subset 失敗 where level = \"Error\"\n", Requests());

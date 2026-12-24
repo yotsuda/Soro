@@ -14633,3 +14633,51 @@ r129 の後、利用者:「なかなか要望が減らないね」「先に、�
 - 「この表の行が尋ねる、表を名指さない集計はどの行を読むか」は 3 か所が同じに答える: `Aggregate`（Eval）、`AggregateWrong`（名前の確かめ）、`ExcelFormula.Aggregate`。枝を足すときは 3 つとも。
 - run の対の表に元の列は無い。対の行から元の列を読む内部の式は、`began.列`（`Member` が元をたどる）か、元の表の行（`pair.SourceRow(row)` を `pair.Source` の上で）で書く。
 
+### 11.436 群の上の集計は 1 つの形: `集計(T … by K, 群ごとに尋ねるもの)`。文法の点検の継ぎ目 2（2026-12-24）
+
+§11.435 の表の 2。「群ごとに」の書き方が、集計によって 2 つあった: `all(T where … by K, 条件)`（§11.407）と、ほかの集計の「集計の中の群の問い」`max(T show count() by K)`（§11.399）。`only(集計 by K)` は 6 回求められ、そのつど「群を作る書き方は `T show … by K` の 1 つ」と見送った（§11.434 の表の 2 まで）が、その理由は `all` が既に破っていた。
+
+**決めたこと: 行を取る集計の形（`all(T where C, 条件)`、`largest(T where C, 列)`）に、群も揃える**。
+
+```
+max(failed by file, count())                       いちばん多いファイルの数
+only(logs by kind, countDistinct(file))            どの種類も同じ数なら、その数（違えば SR307）
+sum(logs where level >= "Warn" by file, count())
+all(logs where kind = "X" by file, any(where denied))
+largest(failed by file, count()).file              群そのもの（鍵を読む）
+count(failed by file)                              群の数
+count(failed by file having count() > 2)           条件が残す群の数
+any(failed by file having count() > 5)、none(…)
+all(failed by day = time.date every day, count() > 0)
+```
+
+- **表、その行を残すもの（`where`、時の語）、`by 鍵`（`every` も）、`having`、そして最後のコンマの後ろに「群ごとに尋ねるもの」**。群ごとに尋ねるものは、ピボットの列と同じに書く（表を名指さない集計はその群の行）。
+- **`having` は群の `where`**。行では `all(T where A, C)`・`any(T where C)`・`count(T where C)`、群では `all(T by K, C)`・`any(T by K having C)`・`count(T by K having C)`: 同じ並び。`having` の条件は群の行の上の式（`count() > 2`）。`any(T by K, C)` は「C は鍵の並びに立っている、群の条件は `having`」と断る。
+- **`count(T by K)` は群の数**。`only(count(T by K))` は、群の数という 1 つの数の `only` になり、行の上では黙ってその数を返しうる: 集計の引数が群の数そのもののときは断り、`only(T by K, count())` を言う（古い形のための文ではない: 新しい形の中の取り違えを言う）。
+- **集計の中の `show` は無くした**（古い形を言う文も足していない: `max(T show count() by K)` は、`by` を持つ群の形として読まれ、「コンマの後ろに群ごとに尋ねるもの」と言われる）。
+- 群に順は無い: `first(T by K)`・`last(…)` は断って `largest(T by K, count())` を言う。行に沿う形（`avg(x by K sort M last 3)`、窓）は今までどおりで、`sort`・`last` があれば群の形とは読まない。`by K of ROW` の断りも今までどおり。
+- **無くなった書き方**: 群の行に名前つきの列を持たせて、その列の部分で並べ、その列を読む形（`largest(失敗 show r = first(…) by 元, r.時刻).r`: 群ごとの回復の行のうち最後のもの）。鍵と「群ごとに尋ねるもの」の間に名前つきの列を並べると、鍵（`日 = 時刻.date`）と見分けられない。その行が要るときは、ピボットに `col r = first(…)` を書き、`largest(PIVOT, r.時刻).r`（手引きの「各ファイルの次の行」は前からこの形を先に言う）。時刻だけなら `max(失敗 by 元, first(…).時刻)`。
+
+**作り**
+
+- `ExprParser.OfGroups`（`EachGroup` を広げたもの）: 頭が表の名前で、深さ 0 に `by` があり、`sort`・`last`・`of` が無いとき。書かれた字から群の問い（`T show 尋ねるもの … by 鍵`、`having` は隠れた列 `keptOfGroups = 条件` と `having keptOfGroups`）を組み立て、前からの `Workbook.GroupsWithin` に渡す。本が作る隠れたピボットの名前（`GroupsAsked.Text`）は、書かれたとおりの字（`failed by file, count()`）: 誤りの文に古い形が出ない。
+- `BookParser.GroupsIn`: 字の上の見分け（`HoldsGroups`）は「呼び出しの頭が名前で、後ろに `by`」。段で進む群の問い（`T show … by 日 every day`）を単独で尋ねたときは、パーサーを通さず `GroupsWithin` を直に呼ぶ（前は `count(問い)` に包んでパーサーに読ませていた）。
+- 補完の語（`ExprParser.Words`）: `show` を外し `having` を足した。
+
+**読めなくなる本**: 集計の中の `T show … by …`。**答えが変わる本**: 無い。
+
+**手引き**: `write` 4 章の集計の段、`tasks` の表（いちばん多い秒、各ファイルの次の行、どのファイルにも、各群で同じ数）。道具の文（SR268、SR319、SR322、SR212 の 2 つ、`OneOfSeveral` の注、`by` の断り）は新しい形を言う。
+
+**触るときの注意**
+
+- 群ごとに尋ねるものは最後のコンマの後ろ: 鍵の式の中のコンマ（`left(message, 1)`）は括弧の中なので数えない。括弧の外にコンマを持つ鍵は書けない（前から）。
+- `GroupsWithin` に渡す問いの字は内部のもの。利用者に見える文に `show` の形を出さない（`written` を名前に使う）。
+
+**継ぎ目 3 は継ぎ目ではなかった（直さない）**。§11.435 の表の 3 は「`last(logs.version sort time)` と `largest(logs where version is not empty, time).version` は同じ値の 2 つの書き方」と書いたが、実物で確かめ直すと 2 つは別のことを尋ねている:
+
+- `last(列 sort 鍵)` は**値**: 空のセルを飛ばして、鍵の順で最後の値（実物で `"26.218.1108.0006"`）。
+- `largest(T, 鍵).列` は**行**: 鍵が最大の行の、その列（実物で空: 最後の行は版を書いていない）。同じになるのは `where 列 is not empty` を足したときだけ。
+- 群（ピボットの列、問いの `by`）の行には名前が無いので、`largest(where …, 鍵)` は書けない: 群の中で「鍵の順で最後の値」は `last(列 sort 鍵)` だけ（実物で `logs show v = last(version sort pid) by kind` が答える）。
+
+行を取る `first`／`last` が `sort` を取らない（`smallest`／`largest`）ことと、値を取る `first`／`last` が `sort` を取ることは、「行は表の順か、列の大小で選ぶ」「値は並びの中の最初・最後」という別の物の決まりで、重なっていない。点検のときに `where … is not empty` を足して値を合わせたことで、同じものに見えていた。
+

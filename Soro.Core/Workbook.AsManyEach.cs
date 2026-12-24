@@ -73,7 +73,7 @@ public sealed partial class Workbook
         if (kept != (distinct.Where == null ? "" : Plain(f.Slice(distinct.Where))) || count.Where != null && (SaysThis(count.Where) || ExprParser.OfTime(count.Where) || kept.Length == 0)) return null;
         string written = Plain(f.Slice(over)), k = BookParser.Said(key.Name);
         string where = kept.Length == 0 ? "" : $" where {kept}", and = kept.Length == 0 ? "" : $"({kept}) and ";
-        string only = $"only({of.Name} show count(){where} by {k})";
+        string only = $"only({of.Name}{where} by {k}, count())";
         // (Kept with what it read, as SR316's counts are.)
         lock (_units)
         {
@@ -81,7 +81,7 @@ public sealed partial class Workbook
             return Made(new LeafKey("as many each", (written, k), of.Name), new Green(written, only, of.Name), () =>
             {
                 // (Every row has a K, and none is of a K with another count than the average. The question of groups itself,
-                // `only(T show count() by K)`, is a table the book makes where it is written, and is not asked here.)
+                // `only(T by K, count())`, is a table the book makes where it is written, and is not asked here.)
                 if (Evaluate($"countDistinct({of.Name}.{k}{where})") is not NumberValue { N: > 1 and var groups } || Evaluate($"count({of.Name}{where})") is not NumberValue { N: var all } || all % groups != 0) return null;
                 decimal each = all / groups;
                 if (Evaluate($"count({of.Name} where {and}({k} is empty or count({of.Name}{where} same {k}) != {each:0}))") is not NumberValue { N: 0 }) return null;
