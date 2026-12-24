@@ -90,7 +90,30 @@ public class HundredSeventhTimeTests
     [InlineData("first(logs by 元)", "groups have no order for first(…) to go by: the group with the most rows is largest(logs by 元, count())")]
     [InlineData("only(count(失敗 by 名 = match(message, \"x\")))", "of what each group comes to, only(失敗 by 名 = match(message, \"x\"), count())")]
     [InlineData("only(count(失敗 by 元))", "`count(失敗 by 元)` is how many groups there are, one number, and only(…) of it comes to that number: of what each group comes to, only(失敗 by 元, count())")]
+    // (Whether there is a group is whether there is a row: `by` for `same`, answered ✓ of every row. DESIGN.md §11.437.)
+    [InlineData("any(失敗 by 元)", "whether there is one is whether there is a row, any(失敗 …): of the rows alike the row that asks, `same`, any(失敗 … same 元); of the groups, the condition that keeps them, any(失敗 by 元 having count() > 1)")]
+    [InlineData("none(logs where message has \"done\" by 元, writer)", "none(logs … same 元, writer)")]
+    [InlineData("all(logs, any(失敗 by 元))", "any(失敗 … same 元)")]
     public void What_makes_no_groups_is_said_with_what_does(string asked, string said) => Assert.Contains(said, Book().Query(asked));
+
+    // How many groups there are, asked by a row that has the keys itself: its own were meant. Where no row asks, or the
+    // row has no such column, the number of groups. DESIGN.md §11.437.
+    [Fact]
+    public void How_many_groups_is_not_asked_by_a_row_that_has_their_key()
+    {
+        const string said = "count(失敗 by 元) is how many groups there are, one of each 元 of '失敗', the same whatever row asks, and the row that asks, of 'logs', has a 元 of its own: the rows of '失敗' alike it are `same`, count(失敗 … same 元)";
+        var wb = Book("check 四つ all(logs, count(失敗 by 元) = 4)\ntable 名\n  col 名 : text\n  col 群 = count(失敗 by 元)\n  - a\nvalue 群の数 = count(失敗 by 元)\n");
+        var wrong = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("SR216", wrong.Code);
+        Assert.Contains(said, wrong.Message);
+        Assert.Contains(said, wb.Query("logs show 元, count(失敗 by 元)"));
+        Assert.Contains(said, wb.Query("all(logs, count(失敗 by 元) = 4)"));
+        Assert.EndsWith("=> true", wb.Query("all(logs, count(失敗 same 元) = 4)"));
+        // (A row with no 元, a value, a condition of the groups: the groups.)
+        Assert.EndsWith("=> 2", wb.Query("群の数"));
+        Assert.EndsWith("=> 2", wb.Query("only(名.群)"));
+        Assert.EndsWith("=> true", wb.Query("all(logs, count(失敗 by 元 having count() > 3) = 2)"));
+    }
 
     [Fact]
     public void Formulas_and_then_a_question_of_rows_are_each_answered()

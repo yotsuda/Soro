@@ -760,7 +760,8 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     countDistinct(file))`, the one number they all have; `all(T where … by file, any(where denied))`, `all(T by file,
     count() > 3)`, of every group; `largest(failed by file, count()).file`, the group itself. How many groups,
     `count(failed by file)`; those a condition keeps, `having`, the groups' `where`: `count(failed by file having
-    count() > 2)`, `any(…)`, `none(…)`. Of every day, one of no rows too: `all(failed by day = time.date every day,
+    count() > 2)`, `any(…)`, `none(…)` (which ask by `having` always). The groups are those of the whole table,
+    the same whatever row asks: the rows of this row's own file are `same`, `any(failed same file)`. Of every day, one of no rows too: `all(failed by day = time.date every day,
     count() > 0)`;
   - `count(where version = target)` counts rows, not `count(version = target)`.
 - Order: `cumsum(x by account sort month)` is the running total up to this row, `prev(x)` the value on the
@@ -1019,7 +1020,7 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 **The order of a question** (`soro_query`, and a quote in a text):
 - `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. A key runs by steps as `rows` does (`by day = time.date every day`: a day of no row is 0). `sort NAME desc` after it, by what is shown or a formula, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
 - `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is of the rows too (`where count() > 1`: said, with the `having` to write).
-- A condition of the groups is `having`, after the keys and before `sort`, said by the names of what is shown (`errors show n = count(), longest = max(ms) by file having n > 10 sort longest desc`).
+- A condition of the groups is `having`, after the keys and before `sort`, said of each group: of what is shown, by its name, or of the group's rows, as within an aggregate (`errors show n = count(), longest = max(ms) by file having n > 10 sort longest desc`, `… having count() > 10 and max(level) >= "Error"`).
 - A list of rows is sorted by a column, a name `show` gives, or a formula (`sort len(msg) desc`).
 
 **A cell of a log** shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`message has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(message)`, `shape(message)`, `body(message)`) is of what is kept, and a search of that one says `(Not looked through: …)`.

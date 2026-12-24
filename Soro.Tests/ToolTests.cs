@@ -337,14 +337,14 @@ public class ToolTests
         // A question that could not be answered as the book stands, its reason the answer (§11.235); one that finds
         // nothing, or comes to an error of the data, is an answer.
         foreach (var unanswered in new[] { "items show nosuch", "items sort nosuch", "items show count() by nosuch", "items overview",
-                     "items marked", "items at nosuch.csv:3", "items where price > 1", "count(nosuch)", "items show count() by note having count() > 1" })
+                     "items marked", "items at nosuch.csv:3", "items where price > 1", "count(nosuch)", "items show count() by note having price > 1" })
         {
             (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, unanswered)));
             Assert.True(failed, $"{unanswered}: {said}");
         }
         // (Refused, a `where` after `by` that is of the groups is not said to be read as one of the rows first.)
         Assert.DoesNotContain("is read as a condition of the rows", (await BookTools.Marked(() => Now(() => BookTools.Query(book, "items show count() by note where count() > 1")))).Answer);
-        foreach (var answered in new[] { "items", "items where price > 1000000円", "items show count() by note", "sum(items.price)", "items show twice sort twice desc", "items show n = count() by note having n > 5" })
+        foreach (var answered in new[] { "items", "items where price > 1000000円", "items show count() by note", "sum(items.price)", "items show twice sort twice desc", "items show n = count() by note having n > 5", "items show count() by note having count() > 1" })
         {
             (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, answered)));
             Assert.False(failed, $"{answered}: {said}");

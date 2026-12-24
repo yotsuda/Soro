@@ -203,7 +203,7 @@ public sealed class ExprParser
         (new(@"\(\s*\*\s*\)"), "count() counts the rows: write count(), not count(*)"),
         (new(@"\border\s+by\b", RegexOptions.IgnoreCase), "write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"),
         (new(@"\blimit\s+\d", RegexOptions.IgnoreCase), "write `top N`: TABLE sort A desc top 10"),
-        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "`having` is of a question that groups, after its keys, by the names of what is shown: TABLE show n = count() by A having n > 1. In the book, what each group comes to is a pivot (`col n = count()`), and a table from it chooses: `table NAME from PIVOT`, `where n > 1`. Of an aggregate over the groups of a table, after its keys too: count(TABLE by A having count() > 1)"),
+        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "`having` is of a question that groups, after its keys, of what is shown by its name or of each group's rows: TABLE show n = count() by A having n > 1, … having count() > 1. In the book, what each group comes to is a pivot (`col n = count()`), and a table from it chooses: `table NAME from PIVOT`, `where n > 1`. Of an aggregate over the groups of a table, after its keys too: count(TABLE by A having count() > 1)"),
         (new(@"\bdistinct\b", RegexOptions.IgnoreCase), "each value once, with how many: TABLE by A"),
         (new(@"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*\|"), "a question is one line, not a pipe: TABLE show A, B where … sort A desc top 10"),
     ];
@@ -1162,6 +1162,15 @@ public sealed class ExprParser
         GroupsAsked groups;
         try { groups = Workbook.GroupsWithin(call, $"{table.Text} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")} {clauses}{(held != null ? $" having {Workbook.GroupsKept}" : "")}", written); }
         catch (SyntaxException e) { throw SyntaxException.At(e.Message, table.Start, _tokens[close].Start); }
+        // (`any(logs where denied by file)`: whether there is a group, which is whether there is a row, and `by` says
+        // nothing there. Those of the file of the row that asks were meant, `same`: it was answered ✓ of every row, by
+        // the rows of any file. A condition of the groups is what `any` and `none` ask of them. DESIGN.md §11.437.)
+        if (call is "any" or "none" && held == null)
+        {
+            string keys = string.Join(", ", groups.Keys.Select(k => BookParser.Said(k.Name)));
+            throw SyntaxException.At($"`by` makes groups, one of each {keys}, and whether there is one is whether there is a row, {call}({table.Text} …): of the rows alike the row that asks, `same`, {call}({table.Text} … same {keys}); "
+                + $"of the groups, the condition that keeps them, {call}({table.Text} by {keys} having count() > 1)", _tokens[by].Start, _tokens[close].Start);
+        }
         _groups.Add(groups);
         _pos = close;
         var rows = new PathExpr([new NameSeg(groups.Text)], table.Start, _tokens[end].Start);

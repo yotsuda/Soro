@@ -311,6 +311,7 @@ public sealed partial class Workbook
         // same on every row, and the outer comes to it again. `秒間最大 = max(count())` by the day gave the day's count
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
         if (!c.IsWindow && (s.Pivot != null ? s.Table?.Source : s.Group?.Source) is { } groupsOf && SubsetOfGroupsWrong(c, groupsOf) is { } allOfIt) return allOfIt;
+        if (GroupsCountedWrong(c, s.Table) is { } ofAll) return ofAll;
         if (!row && SameRowsWrong(c, s.Formula) is { } again) return again;
         if (!row && arg != null && TruthCountedWrong(c, s.Formula, source) is { } truth) return truth;
         if (!row && PlaceOrderedWrong(c, s.Formula, source) is { } placed) return placed;
@@ -395,6 +396,21 @@ public sealed partial class Workbook
             ? ($"count(where {name})", $"count({of} where {name})")
             : ($"{c.Name}(COLUMN where {name})", $"{c.Name}({name}.COLUMN)");
         return Err("SR216", $"'{name}' is the rows of a subset of '{of}', all of them, not those of each group: of each group's rows, {each}; of all of them, {all}");
+    }
+
+    // `all(単独, count(拒否 by 元) = 2)`, `col n = count(failed by file)` under a table that has a file: how many groups
+    // there are is the same whatever row asks, and a row that has the keys itself meant its own, which is `same`. It was
+    // answered, the number of files on every row, where the rows of each row's file were meant: eleven books of the
+    // readings wrote `by` so (Soro-Lab r92 to r111), refused until the groups of an aggregate were given this shape.
+    // Where no row asks, or the row has no such column, it is the number of groups. Said alike by Eval and by
+    // AggregateWrong. DESIGN.md §11.437.
+    ErrorValue? GroupsCountedWrong(CallExpr c, TableData? asker)
+    {
+        if (asker == null || c is not { Name: "count", Where: null, Arg: PathExpr { Segs: [NameSeg { Name: var name }] } } || !_tables.TryGetValue(name, out var groups)
+            || groups.Decl is not { Asked: true, IsPivot: true, SourceTable: { } of, PivotRows: { Count: > 0 } keys } || !keys.All(k => asker.Find(k) != null)) return null;
+        string by = string.Join(", ", keys.Select(Syntax.BookParser.Said));
+        return Err("SR216", $"count({name}) is how many groups there are, one of each {by} of '{of}', the same whatever row asks, and the row that asks, of '{asker.Name}', has a {by} of its own: "
+            + $"the rows of '{of}' alike it are `same`, count({of} … same {by}); how many groups there are, said once as a value of the book (`value NAME = count({name})`)");
     }
 
     ErrorValue? TruthCountedWrong(CallExpr c, Formula f, TableData? source)

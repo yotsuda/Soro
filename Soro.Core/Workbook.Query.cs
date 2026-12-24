@@ -3679,13 +3679,13 @@ public sealed partial class Workbook
         // (But one that adds up rows, or names what is shown of a group, is SQL's HAVING written from habit: read as a
         // condition of the rows, `count() > 1` holds of every row, and the answer is of all of them without a word.)
         else if (after is { Length: > 0 } && OfGroups(after, shown, table) is { } how)
-            wrong = $"`{after}` {how} is of the groups, and a `where` is of the rows: of the groups it is `having`, {table} show {(shown.Count > 0 ? string.Join(", ", shown) : "n = count()")} by {tail} having {(shown.Count > 0 ? after : "n > 1")}";
+            wrong = $"`{after}` {how} is of the groups, and a `where` is of the rows: of the groups it is `having`, {table} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")} by {tail} having {after}";
         else if (after is { Length: 0 } || having != null && TopLevel(" " + having + " ", " where ") >= 0)
             wrong = $"a `where` is of the rows, and stands before `having`, which is of the groups: {table} show n = count() where … by … having n > 10";
         else if (sort != null && TopLevel(" " + sort + " ", " having ") >= 0)
             wrong = $"`having` comes before `sort`, as the groups are chosen before they are put in order: {table} show n = count() by … having n > 10 sort n desc";
         else if (having is { Length: 0 })
-            wrong = $"write the condition of the groups after `having`, by the names of what is shown: {table} show n = count() by … having n > 10";
+            wrong = $"write the condition of the groups after `having`, of what is shown by its name or of each group's rows: {table} show n = count() by … having n > 10, … having max(level) >= \"Error\"";
         else if (keys.Count == 0)
             wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
         wrong ??= badName;
@@ -3810,6 +3810,13 @@ public sealed partial class Workbook
         var besides = shown.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
         if (TakesRows(call) || besides.Count > 0) shown = besides;
         if (shown.Count == 0) shown = ["count()"];
+        // (`… by 日 = 時刻.date every day having count() > 3`, a question's own: what `having` asks of each group's rows is
+        // a column of the pivot made, as that of an aggregate's groups is, and the groups are kept by it.)
+        if (having != null && having.Trim() != GroupsKept && ExprParserOrNull(having) is { } held && Aggregate(held) != null)
+        {
+            shown = [.. shown, $"{GroupsKept} = {having.Trim()}"];
+            having = GroupsKept;
+        }
         // (One thing of each group, and beside it what the groups are kept by: GroupsKept.)
         if (!TakesRows(call) && shown.Count(s => !s.StartsWith(GroupsKept + " =", StringComparison.Ordinal)) > 1)
             throw new SyntaxException($"{call}(…) gathers one thing of each group: {call}({table} by {string.Join(", ", keys)}, {shown[0]})");
@@ -4124,11 +4131,17 @@ public sealed partial class Workbook
         int all = results.Count;
         if (having != null)
         {
-            const string how = "`having` is said of what is shown of each group, by its name";
+            const string how = "`having` is said of each group: of what is shown of it, by its name, or of its rows, as `show` asks of them (having count() > 10)";
             Formula holds;
             try { holds = ExprParser.Parse(having); }
             catch (SyntaxException e) { return No($"cannot group so: cannot read the condition after `having`: {e.Message}"); }
-            if (Aggregate(holds.Root) != null) return No($"cannot group so: {how}, and `{having}` adds up rows itself: name it in `show`, {table.Name} show n = count() by {string.Join(", ", keys)} having n > 10");
+            // (`having count() > 30`: asked of the group's rows, as what is shown is, and as `sort count() desc` is; with
+            // the names of what is shown beside it, `having n > 10 and max(level) >= "Error"`. It took the names alone,
+            // while the `having` of the groups an aggregate goes over, which have no names, took the formula alone: one
+            // word, read two ways. DESIGN.md §11.438.)
+            bool addsUp = Aggregate(holds.Root) != null;
+            if (addsUp && stepped == null && Outside(holds.Root).FirstOrDefault(n => !names.Contains(n) && table.Find(n) != null) is { } ofRow)
+                return No($"cannot group so: {how} ({string.Join(", ", names)}), and '{ofRow}' is a column of the rows: a condition of the rows is `where`, before `by`");
             var shownOf = new TableData(new TableDecl(table.Name, table.Decl.At)) { RowCount = results.Count };
             for (int c = 0; c < names.Count; c++)
             {
@@ -4139,7 +4152,7 @@ public sealed partial class Workbook
             var kept = new List<(Value[] Keys, Value[] Values)>();
             for (int r = 0; r < results.Count; r++)
             {
-                var v = Chooses(Worked(holds, new Ctx(shownOf, r, null, holds, null)));
+                var v = Chooses(addsUp && stepped == null ? OfGroup(holds, results[r].Keys, results[r].Values, rowsOf[results[r].Keys]) : Worked(holds, new Ctx(shownOf, r, null, holds, null)));
                 if (v is ErrorValue { Code: "SR201" } && Names(holds.Root).FirstOrDefault(n => !names.Contains(n) && table.Find(n) != null) is { } ofRows)
                     return No($"cannot group so: {how} ({string.Join(", ", names)}), and '{ofRows}' is a column of the rows: a condition of the rows is `where`, before `by`");
                 if (v is ErrorValue e) return No($"cannot group so: `having {having}` of the group {string.Join(", ", results[r].Keys.Select(k => Format(k)))}: error {e.Code}: {e.Message}");
@@ -4291,10 +4304,18 @@ public sealed partial class Workbook
             : $"{k.Name} = {k.Formula.Text.Trim()}") + (BookParser.EveryOf(written[i]).Every is { } step ? $" every {step}" : "")))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
         // (The groups `having` keeps: a table of the pivot's rows, which chooses them, then puts them in order.)
+        // (One that asks of the group's rows, `having count() > 30`: a column of the pivot, which the table chooses by.)
         if (having != null)
         {
+            string by0 = having;
+            if (ExprParserOrNull(having) is { } asks && Aggregate(asks) != null)
+            {
+                by0 = "kept";
+                while (names.Contains(by0)) by0 += "_";
+                sb.AppendLine($"    col {by0} = {having}");
+            }
             sb.AppendLine($"  table {pivot}_having from {pivot}");
-            sb.AppendLine($"    where {having}");
+            sb.AppendLine($"    where {by0}");
         }
         sb.AppendLine($"    sort {sort ?? (inOrder ? keyed[0].Name : columns[largest].Name + " desc")}");
         if (top is { } most) sb.AppendLine($"    top {most}");

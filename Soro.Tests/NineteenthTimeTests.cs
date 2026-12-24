@@ -333,7 +333,15 @@ public class NineteenthTimeTests
         Assert.Contains("— 0 groups of 2", Asked(wb, "robot show n = count() by 発信 having n > 100"));
         // What it is not: of the rows, an aggregate of its own, after `sort`, a `where`.
         Assert.Contains("'重さ' is a column of the rows: a condition of the rows is `where`, before `by`", Asked(wb, "robot show n = count() by 発信 having 重さ = \"Info\""));
-        Assert.Contains("adds up rows itself: name it in `show`", Asked(wb, "robot by 発信 having count() > 2"));
+        // (Of the group's rows, as the groups an aggregate goes over are asked, and with a name beside it: one `having`.
+        // DESIGN.md §11.438.)
+        var ofRows = Asked(wb, "robot by 発信 having count() > 2");
+        Assert.StartsWith("robot show count() by 発信 having count() > 2 — 1 groups of 2", ofRows);
+        Assert.Matches(@"Svc\s+6\n", ofRows);
+        Assert.Contains("    col kept = count() > 2\n  table robot_by_発信_having from robot_by_発信\n    where kept\n", ofRows);
+        Assert.Contains("— 1 groups of 2", Asked(wb, "robot show 件数 = count() by 発信 having 件数 > 1 and max(時刻) > min(時刻) + 1h and 発信 = \"Svc\""));
+        Assert.EndsWith("=> 1", Asked(wb, "count(robot by 発信 having count() > 2)"));
+        Assert.Contains("'重さ' is a column of the rows: a condition of the rows is `where`, before `by`", Asked(wb, "robot show n = count() by 発信 having count() > 1 and 重さ = \"Info\""));
         Assert.Contains("`having` comes before `sort`", Asked(wb, "robot show n = count() by 発信 sort n having n > 2"));
         Assert.Contains("`n > 2` names 'n', which is shown of each group, so it is of the groups, and a `where` is of the rows: of the groups it is `having`, robot show n = count() by 発信 having n > 2", Asked(wb, "robot show n = count() by 発信 where n > 2"));
         Assert.Contains("write the condition of the groups after `having`", Asked(wb, "robot show n = count() by 発信 having"));

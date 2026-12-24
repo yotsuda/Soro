@@ -537,6 +537,7 @@ public sealed partial class Workbook
                     // (A column here and a table of the book by one name, where either could be meant: EitherWrong.)
                     : EitherWrong(c, ctx, false, ref unread) is { } either ? either
                     : !c.IsWindow && (ctx.Pivot != null ? ctx.Table?.Source : ctx.Group?.Source) is { } grouped && SubsetOfGroupsWrong(c, grouped) is { } whole ? whole
+                    : GroupsCountedWrong(c, ctx.Table) is { } counted ? counted
                     : AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx);
 #if DEBUG
                 Flagged(c, ctx, v);

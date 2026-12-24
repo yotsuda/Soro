@@ -68,7 +68,6 @@ public class GrammarReviewTests
     [InlineData("e where ms between 100 and 300", "write `A >= 1 and A <= 2`")]
     [InlineData("e where status = '401'", "double quotes")]
     [InlineData("e show count(*) by file", "not count(*)")]
-    [InlineData("e show count() by file having count() > 1", "name it in `show`, e show n = count() by file having n > 10")]
     [InlineData("count(e where ms > 1 having ms > 2)", "`having` is of a question that groups")]
     [InlineData("e order by ms", "write `sort A desc`")]
     [InlineData("e limit 2", "write `top N`")]

@@ -170,6 +170,13 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   `only(count(…) by K)` by six trials. **A book is read otherwise**: a question within an aggregate (`T show … by …`
   between its brackets) is not read. A row a group holds, put in order by a part of it and read (`largest(T show r =
   first(…) by K, r.time).r`), is a pivot's column now: `col r = first(…)` and `largest(PIVOT, r.time).r`.
+  `by` written where `same` is meant is told as before (DESIGN §11.437): `any(T … by K)` and `none(…)` ask the groups by
+  `having` always (whether there is a group is whether there is a row), and `count(T by K)` asked by a row that has
+  that K itself is refused with `count(T … same K)`.
+- `[books]` `[mcp]` `[cli]` **`having` is read one way** (DESIGN §11.438): a condition of each group, of what is shown
+  of it by its name or of its rows as `show` asks of them, and both in one: `T show n = count() by file having n >
+  10`, `… having count() > 10 and max(level) >= "Error"`. In a question it took the names alone (`having count() > 10`
+  was refused), and of the groups an aggregate goes over the formula alone.
 - `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
   `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
   goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =

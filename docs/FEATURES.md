@@ -288,7 +288,7 @@ check sum(items.amount) * (1 + taxRate) <= budget
   not `14290ms`, an id in hex that holds the digits, or `429ms`: at an end of what is looked for that is a digit,
   no digit and no letter a–z stands beside it (`0x` before it may; digits straight after a letter, `Win32`, are a name's and go on). `has word` asks the same of a word.
 - **Questions of groups and of rows**: `soro query BOOK "TABLE show n = count() by COLUMN having n > 10"`
-  keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
+  keeps the groups a condition holds of, said of what is shown by its name or of each group's rows (`having count() > 10`); a list of rows is put in
   order by a name `show` gives a formula (`show time, chars = len(message) sort chars desc`). `lineCount()` is how
   many lines of its file a row is, with those under it: how much of a log one exception takes.
 - **What begins and ends is a row**: `pair jobs from sessions` with `start began = …`, `end ended = …` and `by jobId`

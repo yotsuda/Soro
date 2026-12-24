@@ -14681,3 +14681,54 @@ all(failed by day = time.date every day, count() > 0)
 
 行を取る `first`／`last` が `sort` を取らない（`smallest`／`largest`）ことと、値を取る `first`／`last` が `sort` を取ることは、「行は表の順か、列の大小で選ぶ」「値は並びの中の最初・最後」という別の物の決まりで、重なっていない。点検のときに `where … is not empty` を足して値を合わせたことで、同じものに見えていた。
 
+### 11.437 `same` のつもりの `by` は、群の形になっても断る（継ぎ目 2 の見落とし）（2026-12-24、次のセッション）
+
+§11.436 の後で見ていなかった Lab の本との比べ（232 行の違いの残り）を読んで見つけた。§11.436 は「答えが変わる本: 無い」と書いたが、**前は断られていた式が、黙って別の意味で答えるようになっていた**。
+
+- `all(単独, any(logs where 設定コピー失敗 by 元))`（「どのファイルにもコピー失敗がある」のつもり）: 前は SR111 が `same 元` を言った。§11.436 の後は「群が 1 つでもあるか」＝「行が 1 つでもあるか」で、どの行にも ✓。Lab の 10 冊（r92・r93・r94・r96・r97・r105・r106・r107・r109・r111）で、断られていた check が ✓ になった。
+- `all(単独, count(拒否 by 元) = 2)`（r98）: 「群の数」（どの行でも同じ数）になり、check は 769 行で落ちた。
+
+`by` を `same` のつもりで書くのは、試用でいちばん多かった取り違え（r83〜r111）。継ぎ目 2 で `count`・`any`・`none` に「群の数」「群があるか」の意味を与えたとき、`this` のある形（`any(T after this by K)`）だけを元の断りに戻し、`this` の無い形を見落とした。
+
+**決めたこと**
+
+1. **`any(T … by K)`・`none(T … by K)` は `having` が要る**。`having` の無い「群があるか」は「行があるか」（`any(T …)`）と同じで、`by` は何も言っていない。どこに書いても断る（`ExprParser.OfGroups`）: 「`by` は群を作る。群があるかは行があるか。尋ねる行と同じ K の行は `same`: `any(T … same K)`。群なら、残す条件: `any(T by K having count() > 1)`」。
+2. **`count(T … by K)`（`having` 無し）は、尋ねる行が同じ名前の鍵を全部持つとき断る**（SR216。`Workbook.GroupsCountedWrong`: `Eval` と `AggregateWrong` の両方が言う。`SubsetOfGroupsWrong` と同じ置き場所）。群の数はどの行が尋ねても同じで、自分の K を持つ行が尋ねたなら、自分の K の行（`count(T … same K)`）のつもり。行が尋ねない所（`value`、本の `check`、ページ）と、その鍵を持たない行では、今までどおり群の数。行の上で群の数が要るときは、`value NAME = count(T by K)` で 1 度言って名前で読む（文がそう言う）。
+   - 文脈で断るのは、`this` を持つ群の問いを断る決まり（「群は表全体のもので、どの行が尋ねても同じ」）と同じ向き。`having` やコンマの後ろを持つ形（`count(T by K having …)`、`max(T by K, count())`）は、`same` と取り違えようが無いので行の上でも通す。
+3. 古い形を言う文ではない: 今の文法の中の取り違えを、今の書き方で言う。
+
+**答えが変わる本**: 無い（上の 11 冊は、§11.436 より前と同じに断られる）。**読めなくなる本**: §11.436 の後に `any(T by K)`・`none(T by K)` を `having` なしで書いた本、行の上で `count(T by K)` を書いた本（配置していないので、試用の本には無い）。
+
+**確かめたこと**: 継ぎ目 1 の後の版（Lab の `lab2`）と今の版で Lab と見本の 183 冊を比べ、「前は断られ、今は答える check」が 0 になったこと（r98 は SR216、ほかは SR111）。`HundredSeventhTimeTests` に 3 行と 1 件。
+
+**手引き**: `write` 4 章の群の段に 2 文（`any`・`none` は `having`、群は表全体のもので、自分のファイルの行は `same`）。
+
+**触るときの注意**: 「前は断られていた式が答えるようになる」変更は、「答えが変わる本」に数える。Lab の本との比べは、違いの行を所見の番号と頭の字で束ねて全部読む（今回の道具は使い捨て: `soro check 183 冊 --brief` の出力を本ごとに分け、`Compare-Object` の結果を束ねた）。
+
+### 11.438 `having` は 1 つの読み方: 群の条件を、見せたものの名前でも、群の行の式でも（文法の点検の継ぎ目 4）（2026-12-24）
+
+§11.435 の「決めていないもの」の 1 つ目（ピボットの塊に `having` が無い）を実物で確かめていて見つけた。`having` という 1 つの語が、2 つの場所で別の読み方だった:
+
+| 場所 | 前 | 実物（OneDrive の setup ログ） |
+|---|---|---|
+| 問い `T show … by K having 条件` | **`show` の名前だけ**（`having n > 30`）。`having count() > 30` は「adds up rows itself: name it in `show`」と断る | `logs show n = count() where level >= "Warn" by file having n > 30` は 8 群、`… having count() > 30` は断り |
+| 集計の中 `count(T by K having 条件)` | **群の行の式だけ**（`having count() > 30`。名前は無い） | `count(logs where level >= "Warn" by file having count() > 30)` は 8 |
+
+同じ問いの中で、`sort` は前から両方を読む（`sort n desc` も `sort count() desc` も: §11.341）。`having` だけが名前に限られていた。
+
+**決めたこと: `having` の条件は「群について言うこと」。見せたものは名前で、群の行については `show` が尋ねるのと同じ式で。両方を 1 つの条件に書ける**（`having n > 10 and max(level) >= "Error"`）。問いでも、集計の中でも、段で進む群（`every day`）でも同じ。
+
+- 問い（`Workbook.Query.cs` の群の答え）: 条件に集計があれば、群の行の上で `OfGroup`（`show` の列・`sort` の式と同じ道）で読む。見せた名前はその群の行の列として隣にある。
+- 行の列を裸で書いたとき（`having level = "Error"`、集計と並べても）は、今までどおり「行の条件は `by` の前の `where`」。
+- 段で進む群と、本の中の引用（`{{ T show … by 日 every day having count() > 300 }}`）は、隠れたピボットの列（`keptOfGroups`）にして残す（`GroupsWithin`: 集計の中の `having` と同じ作り）。
+- 答えの末尾の「In the book, as a pivot:」は、式の `having` を、ピボットの `col kept = 条件` と、それで選ぶ表に書く。
+- `where count() > 1`（`by` の後ろの、群のことを言う `where`）の断りは、書いた条件をそのまま `having` に移した形を言う（前は `having n > 1` と名前に直した形）。
+
+**ピボットの塊には `having` を足さない**。ピボットの `where` は元の行（`where n > 30` は SR233 が「`n` は 'logs' の列でない」、`where count() > 30` は SR216 が `table NAME from PIVOT`・`where n > 1` を言う: どちらも実物で 1 往復）。群を選ぶのは、前から「ピボットから表を作って `where`」の 1 つの書き方で、名前のあるピボットには `having` は 2 つ目の書き方になる。問いと集計の中に `having` があるのは、そこでは群に名前が無く、表を作れないから。
+
+**答えが変わる本**: 無い（断られていた形が読まれる）。**読めなくなる本**: 無い。
+
+**確かめたこと**: 実物で、`having n > 30`・`having count() > 30`・`count(… having count() > 30)` が同じ 8、`every day` の 3 つの形が同じ 9、名前と式を混ぜた条件、行の列の断り、ページの引用（Markdown の書き出し）。`NineteenthTimeTests.Groups_are_chosen_by_what_is_shown_of_them_with_having`。
+
+**手引き**: `write` 9 章の「問いの順」の `having` の行、`FEATURES.md`、`soro_query` の説明、式の中に `having` を書いたときの案内。
+
