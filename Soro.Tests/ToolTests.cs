@@ -228,18 +228,17 @@ public class ToolTests
 
 
     [Fact]
-    public void A_file_is_written_only_in_the_folders_an_MCP_client_works_in_when_it_names_some()
+    public void A_file_is_in_a_folder_by_where_it_is_and_not_by_how_its_path_begins()
     {
         var root = Path.Combine(TestDirs.New(), "work");
-        Assert.Null(BookTools.Outside(Path.Combine(root, "book.xlsx"), [root]));
-        Assert.Null(BookTools.Outside(Path.Combine(root, "sub", "book.soro"), [root + Path.DirectorySeparatorChar]));
-        Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(root + "-other", "book.xlsx"), [root]));     // (not a folder whose name starts so)
-        Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(root, "..", "elsewhere.xlsx"), [root]));
-        Assert.Null(BookTools.Outside(@"C:\anywhere\book.xlsx", []));                                                     // no roots named: anywhere
+        static bool In(string path, string folder) => WriteGuard.Under(WriteGuard.WhereItIs(Path.GetFullPath(path)), WriteGuard.WhereItIs(Path.GetFullPath(folder)));
+        Assert.True(In(Path.Combine(root, "book.xlsx"), root));
+        Assert.True(In(Path.Combine(root, "sub", "book.soro"), root + Path.DirectorySeparatorChar));
+        Assert.False(In(Path.Combine(root + "-other", "book.xlsx"), root));     // (not a folder whose name starts so)
+        Assert.False(In(Path.Combine(root, "..", "elsewhere.xlsx"), root));
         // (A folder named in other letters is the same folder where the file system says so, and another one on Linux:
         // `/work` does not hold `/WORK/book.xlsx` there. §11.221.)
-        var other = BookTools.Outside(Path.Combine(root.ToUpperInvariant(), "book.xlsx"), [root]);
-        if (OperatingSystem.IsLinux()) Assert.Contains("outside the folders", other); else Assert.Null(other);
+        Assert.Equal(!OperatingSystem.IsLinux(), In(Path.Combine(root.ToUpperInvariant(), "book.xlsx"), root));
     }
 
     // A folder among the client's that is a link to elsewhere: by the letters of the path, `work/link/book.soro` is
@@ -254,14 +253,19 @@ public class ToolTests
         string link = Path.Combine(root, "link"), back = Path.Combine(elsewhere, "back");
         Linked(link, elsewhere);
         Linked(back, Path.Combine(root, "sub"));
-        var refused = BookTools.Outside(Path.Combine(link, "book.soro"), [root]);
-        Assert.Contains("outside the folders", refused);
-        Assert.Contains("through a link", refused);
-        Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(link, "new", "deeper", "book.soro"), [root]));
-        // (A link that leads back in is in; and a folder of the client's that is itself a link holds what is there.)
-        Assert.Null(BookTools.Outside(Path.Combine(link, "back", "book.soro"), [root]));
-        Assert.Null(BookTools.Outside(Path.Combine(elsewhere, "book.soro"), [link]));
-        Assert.Null(BookTools.Outside(Path.Combine(link, "book.soro"), [link]));
+        static bool In(string path, string folder) => WriteGuard.Under(WriteGuard.WhereItIs(path), WriteGuard.WhereItIs(folder));
+        Assert.False(In(Path.Combine(link, "book.soro"), root));
+        Assert.Equal(Path.Combine(WriteGuard.WhereItIs(elsewhere), "book.soro"), WriteGuard.WhereItIs(Path.Combine(link, "book.soro")));
+        Assert.False(In(Path.Combine(link, "new", "deeper", "book.soro"), root));
+        // (A link that leads back in is in; and a folder that is itself a link holds what is there.)
+        Assert.True(In(Path.Combine(link, "back", "book.soro"), root));
+        Assert.True(In(Path.Combine(elsewhere, "book.soro"), link));
+        Assert.True(In(Path.Combine(link, "book.soro"), link));
+        // A file that is there, reached through a link in the book's folder: another's, where it is.
+        WriteGuard.Forget();
+        File.WriteAllText(Path.Combine(elsewhere, "theirs.csv"), "x\n");
+        var said = new WriteGuard(Path.Combine(root, "book.soro"), null, false).Refuses(Path.Combine(link, "theirs.csv"));
+        Assert.Contains("through a link", said);
     }
 
     // A link to a folder: a symbolic link, or on Windows, where making one takes a right not everyone has, a junction.
@@ -360,12 +364,6 @@ public class ToolTests
         Assert.StartsWith("unknown table '全体' (tables: items)", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "全体[\"a\"].twice")))).Answer);
         Assert.Contains("; there is 'items'", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "Items[\"a\"].twice")))).Answer);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.ExportTab(book, "nothing", null, false)))).Failed);
-        Assert.True((await BookTools.Marked(() => Now(() => BookTools.Refused(Path.Combine(dir, "..", "x.xlsx"), [dir])!))).Failed);
-        // (Asked only where a book may be written, of data outside the client's folders: said, and the call is no error.
-        // soro_inspectFile of a folder of logs came back as a failure, its draft of a book with it. Soro-Lab r48.)
-        var where = await BookTools.Marked(() => Now(() => BookTools.WhereToWrite(Path.Combine(dir, "..", "x.csv"), [dir])));
-        Assert.Contains("A book is written in a folder this client works in", where.Answer);
-        Assert.False(where.Failed);
     }
 
 
@@ -458,16 +456,26 @@ public class ToolTests
     [Fact]
     public void Rows_of_a_file_the_caller_refuses_are_not_changed_and_the_reason_is_said()
     {
-        // (The book is in the folders an MCP client works in, its `from` names a file outside them.)
+        // (The book's `from` names a file outside its folder: another's, until the user says it may be changed.)
+        WriteGuard.Forget();
         var outside = Folder(("items.csv", ItemsCsv));
         var csv = Path.Combine(outside, "items.csv");
         var work = Folder(("book.soro", ItemsBook.Replace("items.csv", "\"" + csv.Replace('\\', '/') + "\"")));
         var book = Path.Combine(work, "book.soro");
-        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], file => BookTools.Outside(file, [work]));
+        var guard = new WriteGuard(book, null, canAsk: true);
+        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], guard.Refuses);
         Assert.False(written);
-        Assert.Contains("outside the folders", message);
+        Assert.Contains("outside the folder of the book", message);
         Assert.Equal(ItemsCsv, File.ReadAllText(csv));
-        Assert.True(RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], file => BookTools.Outside(file, [work, outside])).Written);
+        Assert.Equal([csv], guard.Asking);
+        // (Within the client's folders: not asked. And once the user said yes.)
+        Assert.True(RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], new WriteGuard(book, [outside], false).Refuses).Written);
+        guard.Grant();
+        Assert.True(RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "260")], guard.Refuses).Written);
+        WriteGuard.Forget();
+        // A file beside the book is the book's.
+        var (beside, _) = Items();
+        Assert.True(RowEditor.Apply(beside, "items", [new RowOp("set", "b", "price", "250")], new WriteGuard(beside, null, false).Refuses).Written);
     }
 
     // ---- writing the book ----
@@ -618,33 +626,75 @@ public class ToolTests
         Assert.Contains("```soro\n", text);
     }
 
-    // Code review of 2026-12-22, 3 (DESIGN.md §11.380): roots that are no folders of this machine were dropped, and with none
-    // left anything could be written anywhere.
+    // The roots of a client are one more way a file is the user's to have written, where they are folders of this machine:
+    // none of them, or none named, and what is asked of a file is the same as of a client with no roots (DESIGN.md §11.421).
+    // (They were all that kept a file from being written, and a client that named none wrote anywhere: §11.380.)
     [Fact]
-    public void Roots_that_are_no_folders_of_this_machine_leave_nowhere_to_write()
+    public void Roots_that_are_no_folders_of_this_machine_are_none()
     {
         var root = TestDirs.New();
-        Assert.Equal([root], BookTools.FoldersOf([new Uri(root).AbsoluteUri, "vscode-vfs://github/a/b"]).Folders!);
-        var (folders, unknown) = BookTools.FoldersOf(["vscode-vfs://github/a/b"]);
-        Assert.Null(folders);
-        Assert.Contains("vscode-vfs://github/a/b", unknown);
-        // (None named: no folder is open there, and it is as a client that names none.)
-        Assert.Equal((null, null), BookTools.FoldersOf([]));
+        Assert.Equal([root], WriteGuard.FoldersOf([new Uri(root).AbsoluteUri, "vscode-vfs://github/a/b"])!);
+        Assert.Null(WriteGuard.FoldersOf(["vscode-vfs://github/a/b"]));
+        Assert.Null(WriteGuard.FoldersOf([]));
     }
 
-    // Code review of 2026-12-22, 5: the page was in the client's folders, and the folder of its pictures a link out of them.
+    // What a tool may write, with no roots at all (DESIGN.md §11.421): a new file anywhere, a file Soro wrote as it wrote
+    // it anywhere, a file in the book's folder; any other file that is there, only when the user says so.
     [Fact]
-    public void The_pictures_of_a_page_are_not_written_nor_taken_away_through_a_link()
+    public void A_file_that_is_there_outside_the_books_folder_is_the_users_to_say()
     {
+        WriteGuard.Forget();
+        var dir = Folder(("book.soro", "value a = 1\n"), ("data.csv", "x\n1\n"));
+        string book = Path.Combine(dir, "book.soro"), elsewhere = Folder(("theirs.csv", "x\n1\n"));
+        string theirs = Path.Combine(elsewhere, "theirs.csv"), ours = Path.Combine(elsewhere, "ours.md");
+        var guard = new WriteGuard(book, null, canAsk: false);
+        Assert.Null(guard.Refuses(Path.Combine(elsewhere, "new.xlsx")));              // made new, anywhere
+        Assert.Null(guard.Refuses(Path.Combine(elsewhere, "deeper", "new.xlsx")));
+        Assert.Null(guard.Refuses(Path.Combine(dir, "data.csv")));                    // the book's folder
+        Exported.Write(ours, stream => stream.WriteByte(1));
+        Assert.Null(guard.Refuses(ours));                                             // Soro's own, as it wrote it
+        Assert.Empty(guard.Asking);
+        // Another's file: not written, and the answer says which, why, and what makes it writable.
+        var said = guard.Refuses(theirs);
+        Assert.StartsWith($"Not written: {theirs} is there already, outside the folder of the book ({dir})", said);
+        Assert.Contains("this client gives Soro no way to ask them", said);
+        Assert.Contains("What makes it writable: the file in the book's folder", said);
+        Assert.Equal([theirs], guard.Asking);
+        // Soro's own, changed since: another's now.
+        File.WriteAllText(ours, "changed by hand, and longer");
+        Assert.NotNull(guard.Refuses(ours));
+        // Within the folders the client works in, nothing is asked.
+        Assert.Null(new WriteGuard(book, [elsewhere], false).Refuses(theirs));
+        // The user asked, and saying yes: that folder is written to from then on, and no other.
+        var asking = new WriteGuard(book, null, canAsk: true);
+        Assert.Contains("they did not", asking.Refuses(theirs));
+        Assert.Contains(theirs, asking.Question("soro_editRows"));
+        asking.Grant();
+        Assert.Null(asking.Refuses(theirs));
+        Assert.Null(new WriteGuard(book, null, false).Refuses(ours));
+        Assert.NotNull(new WriteGuard(book, null, false).Refuses(Path.Combine(Folder(("other.csv", "x\n")), "other.csv")));
+        WriteGuard.Forget();
+        Assert.NotNull(new WriteGuard(book, null, false).Refuses(theirs));
+    }
+
+    // The folder of a page's pictures a link out of the book's folder (code review of 2026-12-22, 5): a picture is
+    // where the link leads, and there it is as any file: Soro's own is written over, another's is the user's to say,
+    // and nothing is taken away out there without it.
+    [Fact]
+    public void The_pictures_of_a_page_through_a_link_are_files_where_the_link_leads()
+    {
+        WriteGuard.Forget();
         const string text = "table items from items.csv\n  key id\n\nchart 値段 from items\n  y price\n\npage 所見\n  {{ 値段 }}\n";
         var dir = Folder(("book.soro", text), ("items.csv", ItemsCsv));
         string book = Path.Combine(dir, "book.soro"), elsewhere = TestDirs.New();
-        Func<string, string?> refused = file => BookTools.Outside(file, [dir]);
+        Func<string, string?> refused = new WriteGuard(book, null, false).Refuses;
         Assert.StartsWith("Written:", BookTools.ExportTab(book, "所見", null, false, refused: refused));
         string files = Path.Combine(dir, "book-所見.files");
         Directory.Move(files, Path.Combine(elsewhere, "pictures"));
         string outside = Path.Combine(elsewhere, "pictures", "値段.png");
         Linked(files, Path.Combine(elsewhere, "pictures"));
+        // (The picture out there, made otherwise: not Soro's.)
+        File.WriteAllText(outside, "another's picture");
         var before = File.GetLastWriteTimeUtc(outside);
         string said = BookTools.ExportTab(book, "所見", null, true, refused: refused);
         Assert.StartsWith("Not written:", said);

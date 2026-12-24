@@ -96,13 +96,28 @@ and updates the extension) and the AI client are programs of their own, with the
 | The record of what the MCP server returned to an AI (`soro-mcp-YYYY-MM-DD.jsonl`) | the folder `SORO_MCP_RECORD` names | only when that variable is set: each call of a tool, a line ([below](#a-record-of-what-reached-an-ai)). Never removed by Soro |
 | Temporary files: changes not yet saved (`soro-restored-*`), a page printed to PDF (`soro-pdf-*`), a sample of a file inspected (`soro-sample-*`) | the system's temporary folder | while they are used, then removed. Copies of unsaved changes left by a process that ended are swept by the next |
 
-The MCP server writes a book, an export or a CSV file only inside the folders its client declares as
-the user's (MCP "roots"), when the client declares any: by where the file is on the disk, a link in
-the path (a junction, a symbolic link) followed to where it leads; of a page exported, each picture
-beside it too. A client that says it has roots and fails to name them when asked, or names only places
-that are no folders of this machine (`vscode-vfs:`), gets every write refused. A client that declares
-none (as Claude Code run in a terminal may), or names an empty list (an editor with no folder open), is
-not limited: the server is the user's own, run where they chose.
+What the MCP server may write turns on whose a file is, not on where it is: an AI talked into a path
+(by text it read) is not to spoil, unseen, what was there.
+
+- A file that is not there is made, anywhere; the answer says where.
+- A file Soro wrote, unchanged since, is written over, anywhere.
+- A file in the folder of the book the call is about is written as that tool's own rules have it (a
+  book this session has not read is not replaced without `replace`; an export over a file Soro did
+  not write, not without `overwrite`).
+- Any other file that is there (data a book names from another folder, another's file where an
+  export is sent) is changed only when the user says so. The server asks the user itself, through
+  the client (MCP elicitation), not through the AI: an argument the AI sets is no consent. A folder
+  the user said yes to is written to without asking until the server is started again. With a
+  client that cannot ask, the file is not written, and the answer says which file, why, and what
+  makes it writable (the file in the book's folder, or another path for what is written).
+
+Where a file is, is told on the disk: a link in the path (a junction, a symbolic link) is followed to
+where it leads; of a page exported, each picture beside it too. The folders a client declares as the
+user's (MCP "roots", deprecated in the protocol) count as the user's word while clients still declare
+them: within them nothing is asked. Nothing else rests on them.
+
+What this does not keep from: new files made in number, anywhere; a book in a folder of others'
+data, where everything is "in the book's folder"; and a user who says yes without reading.
 
 What the MCP server **reads** is not limited to those folders: `soro_inspectFile`, `soro_readBook`,
 `soro_query` and `soro_explain` read any file the user's account can read, by its absolute path. This

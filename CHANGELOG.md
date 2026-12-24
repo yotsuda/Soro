@@ -21,6 +21,14 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[mcp]` **What the MCP server may write turns on whose a file is, and the user is asked for what is theirs** (DESIGN
+  §11.421, [docs/SECURITY-REVIEW.md](https://github.com/yotsuda/soro/blob/main/docs/SECURITY-REVIEW.md)): a new file is
+  made anywhere, a file Soro wrote is written over anywhere, a file in the book's folder as before; any other file that
+  is there (data a book names from another folder, another's file where an export is sent) only when the user says so,
+  asked by the server through the client (MCP elicitation) and not through the AI. A client that cannot ask is told
+  which file, why, and what makes it writable. A client's roots (deprecated in MCP) only spare the question: a client
+  without them no longer writes anywhere unasked, and one with them is no longer kept from making a book beside data
+  outside them.
 - `[editor]` **In a folder that is not trusted (Restricted Mode) the extension is there** (DESIGN §11.420): a book has its
   colors, nothing is calculated, and a preview asked for is a page that says why, with the button that opens VS Code's
   page of trust; once the folder is trusted, it starts without the window being loaded again. VS Code did not start

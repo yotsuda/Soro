@@ -243,12 +243,5 @@ public class TwentyFirstTimeTests
         Assert.Contains("compare 照合 from 請求 with 入金", write);
         Assert.Contains("## 9. What Soro refuses to guess", write);
         Assert.StartsWith("There is no part 'write:nothing'", BookTools.ReadGuide("write:nothing"));
-        // Where a book may be written: said of a file outside the folders the client works in, before a book is proposed there.
-        // (Paths as the machine writes them: `F:\tmp` is no path from the root on Linux and macOS.)
-        var (home, logsAt) = OperatingSystem.IsWindows() ? (@"C:\Users\someone", @"F:\tmp\Logs") : ("/home/someone", "/mnt/tmp/Logs");
-        Assert.Contains($"A book is written in a folder this client works in ({home}), not beside this file", BookTools.WhereToWrite(Path.Combine(logsAt, "Robot.log"), [home]));
-        Assert.Contains($"folder \"{logsAt.Replace('\\', '/')}\"", BookTools.WhereToWrite(Path.Combine(logsAt, "*.log"), [home]));
-        Assert.Equal("", BookTools.WhereToWrite(Path.Combine(home, "data", "a.csv"), [home]));
-        Assert.Equal("", BookTools.WhereToWrite(Path.Combine(logsAt, "Robot.log"), null));
     }
 }

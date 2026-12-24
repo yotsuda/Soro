@@ -154,8 +154,7 @@ pair 回 from 接続失敗
   it (`from "History/urls"`; `soro_inspectFile` on it says its tables).
 - A book need not stand beside its data: `folder "…"` once at the margin, or a path in quotes
   (`from "C:/Data/Logs/**/*.log"`); a book of two folders or more names each (`write` 3.1; the starts
-  `soro_inspectFile` gives of two folders go into one book so). Write the book in a folder the
-  client works in: `soro_proposeBook` refuses to write outside them, and says so. No place said: the
+  `soro_inspectFile` gives of two folders go into one book so). Where no place is said for the book: the
   folder of the work in hand (the case's, the project's; none: one made for it under the user's
   documents), not the one the program writes its logs in, nor a temporary one; and tell the user where.
 - **A product's logs read case after case**: when a book that reads them already stands beside the

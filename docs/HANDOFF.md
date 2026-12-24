@@ -1192,6 +1192,11 @@
   - **確かめたこと**: `tools/Test-Extension.ps1 -Restricted`（新しい。`test/e2e-restricted`）が実物の VS Code の制限モードで通った。いつもの e2e（`-Build`）も全部通った。`npm run typecheck`・`build`。
   - **見ていないもの**: 画面の見た目、信頼した後に始まり直す道（e2e から押せない）、CI（`-Restricted` を ci.yml に足していない）。**VSIX を入れ直すまで、利用者の VS Code は前のまま**（`tools/Package-And-Install.ps1`）。
   - **利用者の向き（2026-12-24）**: 守りのために止めるとき、利用者が「壊れている」と受け取る止め方をしない。止めた訳と直し方を、止めた所で言う。MCP の境界を決めるときもこの物差しで。
+- **2026-12-24、その次: MCP の書き込みの境界（DESIGN §11.421、利用者が向きを承認）**。上の「次の候補 2」は済み。
+  - **変わったこと**: `Soro.Mcp/WriteGuard.cs` が、書いてよいかを言う唯一の場所。新しいファイルはどこでも、Soro が書いたままのファイルはどこでも、本のフォルダの中は今までどおり、それ以外の既存のファイルは利用者に尋ねる（elicitation。尋ねられなければ断って訳と直し方を言う）。roots は「その中なら尋ねない」だけで、読むのは `WriteGuard.Roots` の 1 か所（**SDK から roots が消えたら、そのメソッドと `roots` の引数を消すだけ**）。`BookTools` から `OutsideRoots`・`Keeping`・`Outside`・`WhereToWrite` を消した。`soro_proposeBook`・`soro_solve` は境界に尋ねない。`docs/SECURITY-REVIEW.md` と手引き `tasks` の 1 文を直した。
+  - **確かめたこと**: 実物の MCP（`soro-dev`、Claude Code）で、roots の外の CSV への `soro_editRows` が 52 分待ってから書き、同じフォルダへの 2 度目はすぐ書いた（利用者への問いを待ったものと見ている。問いの画面が出たかは利用者に確かめる）。`ToolTests` の境界のテストを書き直した。全テスト 3,038 件が Debug と Release で通った。
+  - **見ていないもの**: elicitation の無いクライアントの実物、利用者が断ったとき・答えないとき（呼び出しは答えを待ち続ける）、書き出しの上書きを尋ねる道の実物、VS Code の chat。MCP サーバーは配置し直していない（`tools/Deploy-Mcp.ps1` と `/mcp`）。
+  - **残る判断**: `replace: true` は AI が付けられる（`.soro` だけ）。同じ形で尋ねることにできる。利用者に聞いていない。
 
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。

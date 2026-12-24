@@ -64,6 +64,12 @@ public static class BookTools
         return why;
     }
 
+    /// <summary>A call that failed is run again (the user was asked, and said yes): what the first run marked is taken back.</summary>
+    static void Unfailed()
+    {
+        if (Failing.Value is { } box) box.Value = false;
+    }
+
     /// <summary>The filter round every call of a tool: a call that said <see cref="Failed"/> answers with `isError`.</summary>
     public static McpRequestHandler<CallToolRequestParams, CallToolResult> MarkFailures(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (request, cancel) =>
@@ -82,131 +88,6 @@ public static class BookTools
         Failing.Value = box;
         var answer = await call();
         return (answer, box.Value);
-    }
-
-    // Where the client works (its roots: folders, as file URIs), when it says: a file written outside them is refused, so
-    // that a path an AI was talked into (a prompt injected in what it read) writes nowhere the user did not open. A client
-    // that names no roots is not asked; it is the user's own, which runs this server where they chose.
-    // (Roots are deprecated as of the specification of 2026-07-28 (SEP-2577), which names nothing in their place: MCP9005.
-    // They are asked for as long as a client says it has them, as the guard has nothing else to go by: the warning is
-    // put out here, and here alone. When the SDK takes them away this no longer compiles, and the guard is decided anew.)
-#pragma warning disable MCP9005
-    static async Task<string?> OutsideRoots(McpServer server, string path, CancellationToken cancel) =>
-        await Roots(server, cancel) switch
-        {
-            (_, { } unknown) => Unknown(path, unknown),
-            ({ } folders, _) => Refused(path, folders),
-            _ => null,
-        };
-
-    /// <summary>A write refused because the path is in none of the folders: why, and the call marked an error. Null: not refused.</summary>
-    public static string? Refused(string path, IReadOnlyList<string> folders) => Outside(path, folders) is { } why ? Failed(why) : null;
-
-    /// <summary>
-    /// A write refused because the client says it has folders and did not say which (its answer failed): not written,
-    /// as though it had none. It was written anywhere then, as by a client that names none. Code review of 2026-12-21, 5.
-    /// </summary>
-    public static string Unknown(string path, string why) =>
-        Failed($"Not written: {Path.GetFullPath(path)}: this client works in folders it did not name when asked ({why}), and so whether the file is in one of them cannot be told. Ask again, or ask the user to write it.");
-
-    // Whether a file may be written, asked of each file a call writes: why not, or null.
-    static Func<string, string?>? Keeping((List<string>? Folders, string? Unknown) roots) => roots switch
-    {
-        (_, { } unknown) => file => $"Not written: {Path.GetFullPath(file)}: this client works in folders it did not name when asked ({unknown}).",
-        ({ } folders, _) => file => Outside(file, folders),
-        _ => null,
-    };
-
-    // The folders the client works in; null when it names none. `Unknown`: it says it has them, and did not answer
-    // which (what went wrong), or named only places that are no folders of this machine.
-    static async Task<(List<string>? Folders, string? Unknown)> Roots(McpServer server, CancellationToken cancel)
-    {
-        if (server.ClientCapabilities?.Roots == null) return (null, null);
-        try
-        {
-            var listed = await server.RequestRootsAsync(new ModelContextProtocol.Protocol.ListRootsRequestParams(), cancel);
-            return FoldersOf([.. listed.Roots.Select(r => r.Uri)]);
-        }
-        catch (Exception e) when (e is not OperationCanceledException) { return (null, e.Message); }
-    }
-#pragma warning restore MCP9005
-
-    /// <summary>
-    /// The folders among the roots a client names. None at all (an editor with no folder open): it works in no folder, and
-    /// is as one that names none, not limited; refused, a book opened by itself could never be written. But where it
-    /// names some and none of them is a folder of this machine (`vscode-vfs:`, another's), it does work somewhere, and
-    /// nowhere this server can write: `Unknown`, and nothing is written. (They were dropped, and what was left, nothing,
-    /// was taken for "anywhere". Code review of 2026-12-22, 3.)
-    /// </summary>
-    public static (List<string>? Folders, string? Unknown) FoldersOf(IReadOnlyList<string> roots)
-    {
-        if (roots.Count == 0) return (null, null);
-        List<string> folders = [.. roots.Select(r => Uri.TryCreate(r, UriKind.Absolute, out var u) && u.IsFile ? Path.GetFullPath(u.LocalPath) : null).OfType<string>()];
-        return folders.Count > 0 ? (folders, null) : (null, $"it named {string.Join(", ", roots)}, no folder of this machine");
-    }
-
-    /// <summary>
-    /// Why a path may not be written, when it is in none of the folders (none: anywhere); else null. It only says: the
-    /// call that refuses for it marks itself (<see cref="Refused"/>). (It marked the call itself, and soro_inspectFile,
-    /// which asks it to say where a book may be written, answered as an error whenever the data was outside the
-    /// client's folders: the whole answer, a draft of a book with it, came back as a failure. Soro-Lab r48.)
-    /// </summary>
-    /// <remarks>
-    /// Where the path is on the disk, not as it is written: a folder among the client's that is a link to elsewhere (a
-    /// junction, a symbolic link) holds nothing of its own, and `LINK/book.soro` was written where the link led,
-    /// outside every folder, the letters of the path being inside one. The folders too are taken where they are. Code
-    /// review of 2026-12-17, G.
-    /// </remarks>
-    public static string? Outside(string path, IReadOnlyList<string> folders)
-    {
-        if (folders.Count == 0) return null;
-        var full = Path.GetFullPath(path);
-        string real;
-        List<string> within;
-        try { (real, within) = (WhereItIs(full), [.. folders.Select(WhereItIs)]); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            return $"Not written: where {full} is on the disk could not be told ({e.Message}), and so not whether it is in the folders this client works in ({string.Join(", ", folders)}).";
-        }
-        bool Under(string folder) => string.Equals(real, folder, Workbook.PathComparison)
-            || real.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, Workbook.PathComparison);
-        return within.Any(Under) ? null
-            : $"Not written: {full}{(string.Equals(real, full, Workbook.PathComparison) ? "" : $" (which is {real}, through a link)")} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there. (A copy of a book as it stands needs no writing of it: copy the file, .soro and the files it reads by a path beside it.)";
-    }
-
-    /// <summary>
-    /// A path as the disk has it: the part of it that is there, each link in it followed to where it leads, and the
-    /// rest (what is yet to be written) as it is written.
-    /// </summary>
-    public static string WhereItIs(string full)
-    {
-        var rest = new Stack<string>();
-        string? there = full;
-        while (there != null && !Directory.Exists(there) && !File.Exists(there))
-        {
-            if (Path.GetFileName(there) is { Length: > 0 } name) rest.Push(name);
-            there = Path.GetDirectoryName(there);
-        }
-        if (there == null) return full;
-        // (A link may lead through another: until nothing in it is one. A ring of links ends with what the system says of it.)
-        for (int turn = 0; turn < 40; turn++)
-        {
-            string root = Path.GetPathRoot(there) ?? "";
-            string at = root;
-            bool led = false;
-            foreach (var part in there[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
-            {
-                at = Path.Combine(at, part);
-                FileSystemInfo info = Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at);
-                if (info.LinkTarget == null) continue;
-                at = Path.GetFullPath((info.ResolveLinkTarget(returnFinalTarget: true) ?? info).FullName);
-                led = true;
-            }
-            there = at;
-            if (!led) break;
-        }
-        foreach (var name in rest) there = Path.Combine(there, name);
-        return there;
     }
 
     /// <summary>The tasks the guide tells (`tasks:NAME`), each with the words its sections are headed by.</summary>
@@ -302,18 +183,9 @@ public static class BookTools
     [Description("Of a folder: the files under it by their kinds, and a book to start from that reads them all (a table for each kind, one table of them all by time, a pair where rows begin and end something), read on a few files. Of a file: describes a data file without returning its rows (CSV, TSV, rows of JSON, a log written as text, a text of columns at fixed places): for each column its kind (number, date, yearMonth, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it, and of a log whose rows begin and end something (a job, by its id), the `pair` that gives each beginning its end. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by; and a workbook of Excel (.xlsx), each sheet with the `range` that reads its table; and a database (SQLite, LiteDB 5: by its bytes, whatever its name), its tables and their rows, each read as a table of its own; and a log of Windows events (.evtx), its kinds of event and the columns each fills. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
     public static async Task<string> InspectFile(McpServer server, [Description("A folder's absolute path (its files by their kinds, and a book that reads them all), or a file's: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), a text of columns at fixed places, a workbook of Excel (.xlsx; one sheet: C:/…/成績.xlsx/課題1), or a database (one table: C:/…/History/urls). Or a pattern of files, as a table's `from` writes one (C:/…/Logs/*_Jobs.log): whether one table reads them all, and by what.")] string path,
         CancellationToken cancel = default)
-    {
-        // (Where a book may be written, said where the data is looked at: a book proposed beside data outside those
-        // folders was refused, and its whole text sent again. DESIGN.md §11.131.)
-        var (folders, _) = await Roots(server, cancel);
-        // (Of a folder: the folder itself is where the files are, not the one above it.)
-        return Reported("soro_inspectFile", () => Inspector.Describe(path) + WhereToWrite(Directory.Exists(path) ? Path.Combine(path, "_") : path, folders));
-    }
-
-    /// <summary>Said after what a file is: where a book that reads it may be written, when the file is in none of the folders the client works in.</summary>
-    public static string WhereToWrite(string path, IReadOnlyList<string>? folders) =>
-        folders is not { Count: > 0 } || Outside(path, folders) == null ? ""
-            : $"\n\nA book is written in a folder this client works in ({string.Join(", ", folders)}), not beside this file: soro_proposeBook writes nowhere else. It reads the file by its path in quotes (`folder \"{Path.GetDirectoryName(Path.GetFullPath(path.Replace('*', '_').Replace('?', '_')))!.Replace('\\', '/')}\"` at the margin, or `from \"…\"`).";
+        // (A book may be written beside the data, wherever that is: a new file is made anywhere, WriteGuard. It was said
+        // here that a book is written only in the folders the client works in, while that was so: §11.131.)
+        => await Task.FromResult(Reported("soro_inspectFile", () => Inspector.Describe(path)));
 
     // How reading a book of many files goes is sent to the client as progress (when it asked for it).
     static void Tell(IProgress<ProgressNotificationValue>? progress) =>
@@ -432,7 +304,9 @@ public static class BookTools
         [Description("With `edits`, after a whole `text`, or `edits`, was refused (the book could not be read): the edits are made in that text (the whole text, or the book with those edits in it), kept for ten minutes, and the whole is proposed again without being sent (default false: the edits are made in the book as it stands).")] bool draft = false,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancel = default)
-        => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
+        // (A book is made new anywhere, and the answer says where; one that is there and that this session has not read
+        // is not written over without `replace` (BookWriter.Propose). Its own folder is the book's: WriteGuard.)
+        => await Task.FromResult(Reported("soro_proposeBook", () =>
     {
         Tell(progress);
         if (show is not ("all" or "findings")) return Failed($"`show` is `all` or `findings`, not '{show}'. Nothing was written.");
@@ -457,7 +331,7 @@ public static class BookTools
         if (!written) return Failed(message);
         if (created && Open(path) is { } opened) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), opened, message.AsSpan(at)) : message + opened;
         return message;
-    });
+    }));
 
     [McpServerTool(Name = "soro_explain", ReadOnly = true, Idempotent = true)]
     [Description("Shows how one cell got its value: its formula, the value of every name in it for that row, and the result. Name the cell as in a formula: 明細[\"設計\"].金額, 月次[2027-01, \"外注費\"].実績, or the name of a `value`.")]
@@ -536,13 +410,13 @@ public static class BookTools
         [Description("The solve's name. Left out: the book's one, or every solve of the book, each in turn on the book as the one before left it (not two that vary one value).")] string? name = null,
         [Description("Write the values found into the book (default true). False: show them only.")] bool write = true,
         CancellationToken cancel = default)
-        // (It writes the book, as soro_proposeBook does: where that one may not write, neither may this.)
-        => (write ? await OutsideRoots(server, path, cancel) : null) ?? Reported("soro_solve", () =>
+        // (It writes the book it is given, in its own folder: nothing to ask of. WriteGuard.)
+        => await Task.FromResult(Reported("soro_solve", () =>
     {
         if (!File.Exists(path)) return Failed($"No book at {path}.");
         if (write) BookCache.Forget(path);
         return Solver.SolveFile(path, name, write, cancel).Report;
-    });
+    }));
 
     [McpServerTool(Name = "soro_export", Destructive = true)]
     [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form. With `tab`, writes one tab alone, for someone without Soro: a page as Markdown (.md), what it quotes put in (the numbers, the tables, each `check` with its ✓), and returns that Markdown as it was written, to send on as it is, with each chart the page quotes drawn as a picture beside it (BOOK-TAB.files/CHART.png and .svg; the page shows it over the chart's numbers); a page may also be written as one HTML file (.html: its charts drawn in it, styled to print) a PDF (.pdf: that HTML printed by Edge, Chrome or Chromium of this machine) or a Word document (.docx: headings, tables and lists as Word's own, its charts pictures in it; made here, no Word needed), by the `output` it is given, and with `sources` each number it quotes has a footnote of what it was worked out from; a table or a view as a CSV file of its values.")]
@@ -556,17 +430,20 @@ public static class BookTools
         [Description("Of a page: after it, a section `## Evidence` with the rows it rests on, for one who reads it without the book (a developer a case is escalated to): the files read and their rows, how the checks stand, and each row the book marks (`mark`) and each a check does not hold for, as its file has it, with its place (`app.log:10`), why it is there, and 2 lines before and after; a row of a pair from where it began to where it ended. Mark the rows that matter before exporting.")] bool evidence = false,
         CancellationToken cancel = default)
     {
-        // (Each file it writes is asked about, the pictures of a page too: see TabExport.Write.)
-        var refused = Keeping(await Roots(server, cancel));
-        return Reported("soro_export", () =>
+        // (Each file it writes is asked about, the pictures of a page too: see TabExport.Write. A file there already,
+        // outside the book's folder and not Soro's: the user is asked, and their yes is their word to write over it.)
+        bool said = overwrite;
+        return await WriteGuard.Run(server, "soro_export", path, (guard, allowed) => Reported("soro_export", () =>
     {
-        if (refused?.Invoke(output ?? Path.ChangeExtension(path, ".xlsx")) is { } outside) return Failed(outside);
+        Func<string, string?> refused = guard.Refuses;
+        bool writeOver = said || allowed;
         if (!File.Exists(path)) return Failed($"No book at {path}.");
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
-        if (tab != null || attachCharts || sources || evidence || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, overwrite, attachCharts, sources, evidence, refused, cancel);
+        if (tab != null || attachCharts || sources || evidence || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, writeOver, attachCharts, sources, evidence, refused, cancel);
         var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return Failed($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md, .html, .pdf or .docx, or a table as .csv: say which with `tab`).");
-        if (!overwrite && !Exported.MayWrite(target)) return Failed($"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
+        if (refused(target) is { } outside) return Failed(outside);
+        if (!writeOver && !Exported.MayWrite(target)) return Failed($"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
         var book = Workbook.Load(path);
         if (Exported.NotRead(book) is { } notRead) return Failed(notRead);
         cancel.ThrowIfCancellationRequested();       // (given up while the book was calculated: nothing is written)
@@ -580,7 +457,7 @@ public static class BookTools
             return Failed($"Not exported: {e.Message}");
         }
         catch (OutOfMemoryException) { return Failed($"Not exported: {XlsxExport.TooLarge}"); }
-    });
+    }), Unfailed, cancel);
     }
 
     // One tab written alone: a page as Markdown, with the Markdown in the answer (it is what is sent on); a table or a
@@ -629,13 +506,12 @@ public static class BookTools
         CancellationToken cancel = default)
     {
         // (What is written is the file the table reads, which the book's `from` may put anywhere: each file is asked
-        // about, not the book. A book in the client's folders wrote a CSV outside them.)
-        var refused = Keeping(await Roots(server, cancel));
-        return Reported("soro_editRows", () =>
+        // about, not the book. A file outside the book's folder that is there already is the user's to say: WriteGuard.)
+        return await WriteGuard.Run(server, "soro_editRows", path, (guard, _) => Reported("soro_editRows", () =>
         {
             if (!File.Exists(path)) return Failed($"No book at {path}.");
-            var (done, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))], refused, cancel);
+            var (done, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))], guard.Refuses, cancel);
             return done ? message : Failed(message);
-        });
+        }), Unfailed, cancel);
     }
 }
