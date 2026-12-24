@@ -1,5 +1,6 @@
 {
   "description": "A spreadsheet for CSV files of any size, which reads logs too (text lines, JSON Lines, many files joined into one timeline) to find the slow lines and the errors. A book beside the data, which an AI can write, gives it types, calculated columns, pivots and checks.",
+  "capabilities.untrusted": "In a folder that is not trusted, a book has its colors and nothing is calculated: a book reads the files it names, anywhere on this machine. Previews and grids open once the folder is trusted.",
   "editor.sheet": "Soro Grid",
   "editor.preview": "Soro Preview",
   "editor.rows": "Soro Grid (rows of JSON)",

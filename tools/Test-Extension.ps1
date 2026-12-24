@@ -13,11 +13,14 @@
 
 # -CodeExe: the Code.exe to run, in place of the installed one (CI runs one unpacked from VS Code's zip: ci.yml).
 
-param([int]$TimeoutSeconds = 180, [switch]$Build, [string]$CodeExe)
+# -Restricted: the tests of a folder that is not trusted (test/e2e-restricted): a folder made for the run is opened
+# without being trusted, VS Code told not to ask (the profile of the run), and the extension looked at as it is there.
+
+param([int]$TimeoutSeconds = 180, [switch]$Build, [string]$CodeExe, [switch]$Restricted)
 
 $ErrorActionPreference = 'Stop'
 $extension = Join-Path $PSScriptRoot '..\editors\vscode' | Resolve-Path
-$tests = Join-Path $extension 'test\e2e'
+$tests = Join-Path $extension ($Restricted ? 'test\e2e-restricted' : 'test\e2e')
 
 if ($CodeExe) {
     $code = (Resolve-Path $CodeExe).Path
@@ -43,17 +46,32 @@ if ($Build) {
     New-Item -ItemType Directory $settings -Force | Out-Null
     @{ 'soro.server.path' = "$server" } | ConvertTo-Json | Set-Content (Join-Path $settings 'settings.json') -Encoding utf8
 }
+# (Trust is on, as it is for a user, and the folder opened is one nobody trusted: VS Code is told not to ask at the start.)
+$opened = @()
+$trust = '--disable-workspace-trust'
+if ($Restricted) {
+    $settings = Join-Path $scratch 'user\User'
+    New-Item -ItemType Directory $settings -Force | Out-Null
+    @{ 'security.workspace.trust.enabled' = $true; 'security.workspace.trust.startupPrompt' = 'never'; 'security.workspace.trust.banner' = 'never' } |
+        ConvertTo-Json | Set-Content (Join-Path $settings 'settings.json') -Encoding utf8
+    $folder = Join-Path $scratch 'untrusted'
+    New-Item -ItemType Directory $folder -Force | Out-Null
+    "table sales from sales.csv`n  col 税込 = 金額 * 1.1`n" | Set-Content (Join-Path $folder 'book.soro') -Encoding utf8
+    "品,金額`nりんご,100`n" | Set-Content (Join-Path $folder 'sales.csv') -Encoding utf8
+    $opened = @("`"$folder`"")
+    $trust = $null
+}
 
 $exitCode = 1
 $env:SORO_E2E_RESULT = $result
 Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 try {
-    $process = Start-Process $code -PassThru -ArgumentList @(
+    $process = Start-Process $code -PassThru -ArgumentList (@(
         "--extensionDevelopmentPath=`"$extension`"",
         "--extensionTestsPath=`"$tests`"",
         "--user-data-dir=`"$(Join-Path $scratch 'user')`"",
         "--extensions-dir=`"$(Join-Path $scratch 'extensions')`"",
-        '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-updates', '--new-window')
+        $trust, '--skip-welcome', '--skip-release-notes', '--disable-updates', '--new-window') + $opened | Where-Object { $_ })
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $process.Kill($true)
         Write-Host "VS Code did not finish in $TimeoutSeconds seconds; it was stopped."

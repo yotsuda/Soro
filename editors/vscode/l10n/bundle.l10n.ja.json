@@ -1,6 +1,9 @@
 {
   "Soro: the soro command, in the terminals of VS Code": "Soro: VS Code のターミナルで使える soro コマンド",
   "Soro: the language server (soro-lsp) was not found. Build Soro.Lsp, or set soro.server.path.": "Soro: 言語サーバー（soro-lsp）が見つかりません。Soro.Lsp をビルドするか、soro.server.path を設定してください。",
+  "Soro: this folder is not trusted (Restricted Mode), so Soro calculates nothing here: a book reads the files it names, anywhere on this machine. A book has its colors; its preview and the grids open once the folder is trusted.": "Soro: このフォルダは信頼されていない（制限モード）ので、Soro はここでは計算しません（本は、名指したファイルをこの PC のどこからでも読むため）。本の色分けは働きます。フォルダを信頼すると、プレビューとグリッドが開きます。",
+  "This folder is not trusted": "このフォルダは信頼されていません",
+  "Manage Workspace Trust": "ワークスペースの信頼を管理",
   "Revert": "元に戻す",
   "Save As…": "名前を付けて保存…",
   "Copy Changed Rows": "変えた行をコピー",

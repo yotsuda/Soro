@@ -13,6 +13,7 @@ import { exportAs, exportsHost, exportXlsx } from './exports';
 import { serverPath } from './serverPath';
 import { cliOnPath } from './cliPath';
 import { bookNames, writeNew } from './newFile';
+import { restricted } from './restricted';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -151,7 +152,16 @@ async function applied(edit: vscode.WorkspaceEdit): Promise<boolean> {
     return false;
 }
 
+// In a folder that is not trusted the extension is there and calculates nothing: see restricted.ts. Once the folder is
+// trusted it starts as in any other, without the window being loaded again.
 export async function activate(context: vscode.ExtensionContext): Promise<Api | undefined> {
+    if (vscode.workspace.isTrusted) return start(context);
+    loadWords(context);
+    restricted(context, () => start(context));
+    return undefined;
+}
+
+async function start(context: vscode.ExtensionContext): Promise<Api | undefined> {
     cliOnPath(context);
     const server = serverPath(context);
     if (!server) {

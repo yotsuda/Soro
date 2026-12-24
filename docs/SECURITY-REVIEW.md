@@ -69,9 +69,11 @@ and updates the extension) and the AI client are programs of their own, with the
 
 - **What a book names**: its `from "…"` paths, folders and patterns, with `%VARIABLES%` and `~`
   expanded. A book can name **any file the user can read**. A book received from someone else should
-  be read before it is opened, as a script would be. In VS Code, the extension is not run in a
-  folder that is not trusted (Restricted Mode): it does not declare support for untrusted
-  workspaces.
+  be read before it is opened, as a script would be. In VS Code, in a folder that is not trusted
+  (Restricted Mode), the extension calculates nothing and starts no server: a book is shown as
+  its text, with its colors, and a preview or a grid asked for is a page that says so, with the
+  button that opens VS Code's page of trust. Once the folder is trusted, the extension starts as
+  in any other.
 - **Archives**: a `.zip` or `.gz` that a book reads is unpacked into Soro's cache (below). Entries
   whose names lead out of that folder (`../`, absolute paths) are not unpacked.
 - **Databases** (SQLite, LiteDB 5): a database a book reads is never opened where it is. It is copied

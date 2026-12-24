@@ -21,7 +21,10 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
-- `[preview]` **The tab of a pair has a mark of its own**: a beginning (a dot) joined to its end (a ring), where it had the
+- `[editor]` **In a folder that is not trusted (Restricted Mode) the extension is there** (DESIGN §11.420): a book has its
+  colors, nothing is calculated, and a preview asked for is a page that says why, with the button that opens VS Code's
+  page of trust; once the folder is trusted, it starts without the window being loaded again. VS Code did not start
+  the extension at all there: a book was plain text, with no preview and no word of why.
 - `[books]` **A name that is a column of the row and a table of the book is refused where either could be meant** (SR203,
   DESIGN §11.419): `count(終了 during this)`, `any(終了 after this within 5min)`, `first(終了 …)`, `終了.元` in an aggregate,
   under a pair whose end is 終了 beside a `subset 終了`. The column was read, with nothing said: a count of 1 on every row,
@@ -32,6 +35,7 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   and says so, with the values the column has (SR282, DESIGN §11.419).
 - `[books]` `count(A) / countDistinct(A.K)` where every K has as many: told that it is an average, and how "each has so
   many" is said, `only(A show count() by K)` and `check all(A by K, count() = N)` (SR319, DESIGN §11.419). A number typed
+  in a page is told of those two, and of the count within one row of a pair the book has, before the rest (SR268).
 - `[books]` **`none(TABLE where …)`: that there is no such row** (DESIGN §11.418), beside `any` and `all`: `{{ check none(失敗) }}`.
   Where it does not hold, how many rows there are, the first of them, and the question that lists them. A condition after
   a comma, `any(T, C)`, is told of its `where`.

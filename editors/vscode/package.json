@@ -47,6 +47,12 @@
     "workspaceContains:**/*.soro"
   ],
   "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%capabilities.untrusted%"
+    }
+  },
   "l10n": "./l10n",
   "contributes": {
     "languages": [
