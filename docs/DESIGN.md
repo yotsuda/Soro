@@ -14997,5 +14997,25 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 **テスト**: `OneMeaningTests.What_is_asked_of_the_rows_of_a_pair_and_of_a_pivot_a_condition_keeps_is_of_those_rows`、`Every_row_and_how_many_are_asked_of_one_condition_in_one_book`（両方の順で）、`A_row_of_a_pair_is_at_the_times_it_lasted_within_a_group_too`、`A_mark_that_cannot_be_told_of_a_row_says_so`、`The_table_of_the_groups_named_…` に 4 の 3 行。
 
-**触るときの注意**: (1) **書いた言葉を覚えの鍵にする所では、書かれていない節（パーサーが足す `not`・`and`）が同じ言葉にならないかを見る**。`Slice` は節の位置の言葉を返すだけで、足した節は包んだ節と同じ位置を持つ。今ある鍵は `("where", …)`（`KeptAs`）、`("check", …)`、`("window", …)`、`("look", …)`。(2) ファイルの行の上で読む近道を足すときは、`OfFile`（表の `where`）と `Pivot.OfTheFile`（群の集計）の両方に同じ見張りを入れる。
+**触るときの注意**: (1) **書いた言葉を覚えの鍵にする所では、書かれていない節（パーサーが足す `not`・`and`）が同じ言葉にならないかを見る**。`Slice` は節の位置の言葉を返すだけで、足した節は包んだ節と同じ位置を持つ。今ある鍵は `("where", …)`（`KeptAs`）、`("check", …)`、`("window", …)`、`("look", …)`。(2) ファイルの行の上で読む近道を足すときは、`OfFile`（表の `where`）と `Pivot.OfTheFile`（群の集計）の両方に同じ見張りを入れる。（(1) は §11.448 で形を変えた: `KeptAs` は無くなり、鍵は `Formula.Words`。）
+
+### 11.448 書かれていない節を持つ条件の鍵を 1 つに: 窓とピボットの小計でも互いの行を取っていた（2026-12-25）
+
+§11.447 の 1（`all` と `count` が互いの行を取る）と同じ形が、ほかの覚えに無いかを見回った。§11.447 は `("where", …)` の鍵だけを直し、ほかは「足した節は来ない」と読んだだけだった。**読みは外れていて、2 か所で同じことが起きていた**。どれもファイルの表（塊のある表）の上だけ、所見なし。
+
+| # | 1 つの本に書いたもの | 前 | 鍵 |
+|---|---|---|---|
+| 1 | 同じ表の列 `changed(旗)` と `prev(値 where 旗)`（`next(… where 旗)`、`runStart(時刻 gap 1h where 旗)` も） | 先に計算したほうの行を、もう一方が使う。`changed(旗)` は「旗 に値のある行」を前へたどる（`prev(旗 where 旗 != empty)`）。その条件はどこにも書かれておらず、位置は `旗` と同じ | `("window", by と sort, where の言葉)` |
+| 2 | `changed(空 where 旗)` と `changed(値 where 旗)`、`prev(値 where 旗)` | 同じ。`changed(X where C)` のたどる行は「C で、X に値がある」で、言葉は C | 同じ |
+| 3 | ピボットの列 `all(値, 旗)` と `sum(値 where 旗)`（`avg`・`min`・`max`・`count(値 where 旗)`。`all(桁, 種 = "失")` と `sum(桁 where 種 = "失")`） | 同じ。`all` の `not` | `Pivot._totals` の `(列, where の言葉)` と、塊の `("grouped", …, where の言葉)` |
+
+**直し方（根本）**: 鍵を作る所ごとに形を見分ける（§11.447 の `KeptAs` は `OfAll` の 2 つの形を見ていた）のをやめ、**書かれていないものを節そのものに言わせる**。`Expr.Unwritten`（パーサーが、言葉に無い読みを足した節に付ける: `all` の `not` とそれを包む `and` に `"not"`、`changed` の「値がある」に `"filled"`、`where` つきなら `"filled X and"`）と、`Formula.Words(節)`（`Unwritten` があればそれを前に付けた言葉、無ければ `Slice` と同じ）。条件の言葉を覚えの鍵にする 5 か所（`KeptIn`・`KeptBeside` の `("where", …)`、`("sorted", …)`、`("window", …)`、`Pivot._totals`、`("grouped", …)`）は全部 `Words` を通す。`KeptAs` は消した。人に見せる言葉は今までどおり `Slice`。
+
+`with { Grouped = true }` などの写しは `Unwritten` を引き継ぐ（record）。節を `new` で作り直す所は、パーサーのほかは Excel の式（`ExcelFormula` の 2 か所: 覚えの鍵にならない）と `Without`（`_keptByRest` などは節の参照が鍵）だけ。
+
+**ほかに見た所（直さなかった）**: 覚えの鍵に言葉を使うのは上の 5 か所だけ（`("check", …)` は check の宣言そのもの、`("look", …)` はグリッドのフィルタの文字、`_ofGroups`・`_windows`・`_ranks`・`_cumsums` は `CallExpr` の参照）。パーサーが足すほかの節（`after X within W` の `after` と `during`、`has any (…)` の `or`、`after this same 元` の比較、`runs`・`runStart`・`runEnd` の中の `prev`・`median`・`count`）は、位置の言葉がその読みを 1 つに決める（書いた `where` をそのまま持つか、語を含む範囲を持つ）ので、印は要らない。所見が「同じ言葉」を比べる所（`AsManyEach`・`AskedAgain` ほか）は呼び出し全体の言葉を比べるので、`all(…)` と `count(…)` は別。1 つだけ、文の中の `{{ all(T, C) }}` を「T の C の行を数えている」と読んでいた所（`Workbook.Query.cs` の「数えた行でない行を引いている」の注）を、`Unwritten` のある条件は数えないようにした。
+
+**見つけ方（点検の形を足した）**: これまでの点検（§11.443〜§11.447）は場所ごとに新しい本を作るので、式どうしのぶつかりは見えない（§11.447 の 1 は、点検の本にたまたま同じ言葉の subset があって見えた）。`OneMeaningTests.What_a_formula_comes_to_does_not_turn_on_what_is_written_beside_it` は、式を **1 つずつの本**と、**全部を 1 つの本**（書いた順とその逆）、**2 つずつの本**（先に書くほうを入れ替えて全部の組）に書き、答えが同じことを見る。場所は表の列（46 式）、ピボットの列（32 式）、値（39 式）。`Words` を `Slice` に戻すと 66 個が食い違う（表の列 18、ピボットの列 15、値 33。§11.447 の直しも `Words` に寄せたので、その分を含む）。**式を足すときの注意**: 2 つずつの本は「後に書いたほうを先に尋ねる」だけでは足りず、先に計算されるのは本に先に書いた列（最初の版は確かめる式を先に書いていて、何も見つけなかった）。単独で本ごと断られる式（列が無くなる）は、テストが先に落として知らせる。
+
+**触るときの注意**: (1) パーサーで、書かれた節と同じ位置に別の意味の節を足すとき（特に集計・窓の `Where` になるもの）は `Unwritten` を付ける。(2) 条件の言葉を鍵にする所を足すときは `Slice` でなく `Words`。(3) 上のテストに、足した書き方の式を 1 行足す。
 

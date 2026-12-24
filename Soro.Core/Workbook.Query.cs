@@ -667,7 +667,7 @@ public sealed partial class Workbook
                     // (A condition that picks by another row, `元 = first(取得失敗).元`, says of which group, not of what
                     // kind: "from {{ first(X).時刻 }} to {{ last(X).時刻 }}, {{ count(X where 元 = first(X).元) }} times in
                     // each" is of all of them. r95.)
-                    if (c.Where != null && c.By.Count == 0 && !Calls(c.Where).Any(x => x.IsAggregate)) counted.Add((table, f.Slice(c.Where).Trim()));
+                    if (c.Where is { Unwritten: null } && c.By.Count == 0 && !Calls(c.Where).Any(x => x.IsAggregate)) counted.Add((table, f.Slice(c.Where).Trim()));
                 }
                 else if (c.Name is "first" or "last" && c.By.Count == 0 && !f.Slice(c).Contains("this.", StringComparison.Ordinal))
                     picked.Add((table, f.Slice(c).Trim(), c.Where == null ? "" : f.Slice(c.Where)));

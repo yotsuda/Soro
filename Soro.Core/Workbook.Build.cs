@@ -2031,7 +2031,7 @@ public sealed partial class Workbook
         }
         // (Of a file's table, chunk by chunk, each chunk's rows kept put in order by a unit of its own: DESIGN.md §11.29.)
         if (keys.Count > 0 && source.Segments.Count > 0)
-            return SortedByChunks(source, ("sorted", where == null ? "" : where.Slice(where.Root)), keys,
+            return SortedByChunks(source, ("sorted", where == null ? "" : where.Words(where.Root)), keys,
                 s => where == null ? [.. Enumerable.Range(0, s.Cells.Rows.Length)] : KeptIn(source, s, where).Rows);
         return Sorted(source, rows, keys);
     }
@@ -2046,20 +2046,14 @@ public sealed partial class Workbook
     // asks: in a `value`, a check, a text). Read of the source's rows and of the book's values, it means what its text says.
     Keeping KeptIn(TableData source, Segment s, Formula where) => KeptIn(source, s, where, where.Root);
 
+    // (Kept by the condition as it is written, so that a table's `where` and a count of the same words read the one
+    // unit, and by what it is read with that is written nowhere: Formula.Words.)
     Keeping KeptIn(TableData source, Segment s, Formula formula, Expr condition) =>
-        OfChunk(source, s, ("where", KeptAs(formula, condition)), () => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
-
-    // What the rows a condition keeps in a chunk are kept by: the condition as it is written, so that a table's `where`
-    // and a count of the same words read the one unit. But the condition `all(T, C)` is read with, "not C", is written
-    // nowhere, and by where it stands it is C: `all(logs, level = "Info")` and `count(logs where level = "Info")` in
-    // one book took each other's rows, whichever was worked out first (all of them "untold" for the one, none for the
-    // other), with nothing said. DESIGN.md §11.447.
-    static string KeptAs(Formula formula, Expr condition) =>
-        (condition is UnaryExpr { OfAll: true } || condition is BinaryExpr { Op: "and", Right: UnaryExpr { OfAll: true } } ? "\u0001all " : "") + formula.Slice(condition);
+        OfChunk(source, s, ("where", formula.Words(condition)), () => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
 
     // (Those of all the chunks, side by side where they can be, before they are asked for one by one.)
     void KeptBeside(TableData source, Formula formula, Expr condition) =>
-        ChunksBeside(source, ("where", KeptAs(formula, condition)), s => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
+        ChunksBeside(source, ("where", formula.Words(condition)), s => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
 
     Keeping RowsKept(Formula formula, Expr condition, TableData source, int first, int count)
     {

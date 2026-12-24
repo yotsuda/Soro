@@ -129,6 +129,15 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   same number for every group; it is a whole column there (SR207), and the rows of `other` are `count(other where n >
   3)`. And a `mark where` that cannot be told of some rows (under a pair, `mark where any(logs after this)`, the last
   of whose rows has not ended) says which, as a table's `where` does: those rows were left unmarked without a word.
+- `[books]` **`changed(X)` beside `prev(… where X)`, and `all(COLUMN, CONDITION)` beside `sum(COLUMN where CONDITION)`
+  under a pivot, took each other's rows too** (DESIGN §11.448; of a table of a file, with nothing said). The same
+  slip as the one above, in two more places that remember by the words of a condition: the rows a window looks back
+  over (`changed(flag)` looks over the rows that have a `flag`, a condition written nowhere, kept by the word `flag`:
+  with `prev(ms where flag)`, `next(…  where flag)` or `runStart(time gap 1h where flag)` in the same table, one of
+  the two read the other's rows; so did `changed(a where ok)` and `changed(b where ok)`), and a pivot's subtotals
+  (`col every = all(ms, ok)` beside `col slow = sum(ms where ok)`, `avg`, `min`, `max`, `count`). What the parser
+  reads a condition with that its words do not say is now part of what it is remembered by, in one place for all of
+  them. Found by writing each of a hundred formulas alone in a book and then all of them, and two by two, in one.
 - `[editor]` **A count of rows `around` the times of a column follows the column** (DESIGN §11.442; random edits, number
   1686): `count(logs around falls.when within 30min)` kept its number in an open book after the formula of `when` came
   to fail, and a pair of `end … = next` none of whose rows had begun one went on with no end and no word after the

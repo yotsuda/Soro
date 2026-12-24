@@ -306,7 +306,7 @@ public sealed partial class Workbook
         var by = call.By.Select(name => t.Find(name)!).ToArray();
         var sort = call.Sort == null ? null : t.Find(call.Sort)!;
         string what = string.Join(",", call.By) + (call.Sort == null ? "" : " sort " + call.Sort);
-        return OfChunk(t, s, ("window", what, call.Where == null ? "" : formula.Slice(call.Where)), () =>
+        return OfChunk(t, s, ("window", what, call.Where == null ? "" : formula.Words(call.Where)), () =>
         {
             int count = s.Cells.Rows.Length;
             var groups = by.Length == 0 ? null : new string[count];

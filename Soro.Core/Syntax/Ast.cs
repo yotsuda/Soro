@@ -8,6 +8,13 @@ public abstract record Expr(int Start, int End)
 {
     /// <summary>Written in parentheses of its own: `(a + b)`.</summary>
     public bool Grouped { get; init; }
+
+    /// <summary>
+    /// What the parser reads it with that none of its words says: the "not" of `all(T, C)`, which stands where C does;
+    /// the "that has a value" of the rows `changed(X)` looks back over, which stands where X does. By its words alone
+    /// it is another expression, and what is kept by the words of a condition is kept by this too: <see cref="Formula.Words"/>.
+    /// </summary>
+    public string? Unwritten { get; init; }
 }
 
 public sealed record NumberLit(decimal Value, Unit Unit, bool Percent, int Start, int End) : Expr(Start, End);
@@ -99,6 +106,14 @@ public sealed record Formula(Expr Root, string Text)
     public IReadOnlyList<GroupsAsked> Groups { get; init; } = [];
 
     public string Slice(Expr e) => e.End > e.Start ? Text[e.Start..e.End] : "";
+
+    /// <summary>
+    /// The words of a part with what it is read with that they do not say (<see cref="Expr.Unwritten"/>): what a thing
+    /// remembered for a condition is kept by, so that two conditions of the same words that mean two things are two.
+    /// (`all(logs, level = "Info")` and `count(logs where level = "Info")` in one book took each other's rows, and so
+    /// did `changed(旗)` and `prev(値 where 旗)`: DESIGN.md §11.447, §11.448.) What is said to a reader is <see cref="Slice"/>.
+    /// </summary>
+    public string Words(Expr e) => e.Unwritten == null ? Slice(e) : $"\u0001{e.Unwritten} {Slice(e)}";
 }
 
 /// <summary>

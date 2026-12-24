@@ -960,4 +960,68 @@ public class OneMeaningTests
         Assert.Contains("having", new Workbook(Lf(Book), dir).Query("T show n = count() by 元 where count() > 3"));
         Assert.Equal("255", Of(dir, "", "", "T show sum(桁) where count(T where 種 = \"再\") > 1"));
     }
+
+    // What a formula comes to does not turn on what else the book writes: each of these alone in the book, and all of
+    // them in one book (in this order and the other way round), say the same. What a chunk remembers is kept by words,
+    // and words the parser reads with more than is written (`all`'s "not", `changed`'s "that has a value") were the
+    // words of another formula: whichever was worked out first gave the other its rows. DESIGN.md §11.447, §11.448.
+    static readonly string[] ColumnsBeside = [
+        "prev(空 where 旗)", "changed(空 where 旗)", "next(空 where 旗)", "prev(空 where 旗 and 空 is not empty)", "cumsum(1 where 旗)", "changed(旗)", "prev(値 where 旗)", "cumsum(桁 where 空)", "changed(空)", "prev(番 where 空 is not empty)",
+        "changed(空 where 旗 by 元)", "changed(値 where 旗)", "changed(番 where 旗)", "prev(空 where 旗 by 元)", "runs(時刻 gap 1h where 旗)", "runStart(時刻 gap 1h where 旗)", "count(where 旗)", "avg(値 where 旗 sort 番 last 2)",
+        "count(T where 種 = \"失\")", "all(T, 種 = \"失\")", "any(T where 種 = \"失\")", "all(T where 旗, 種 = \"失\")", "count(T where 旗 and 種 = \"失\")",
+        "count(T where 値 > this.値)", "count(T where 値 > this.値 and 旗)", "all(T where 値 > this.値, 旗)", "any(T where 種 = \"成\" after this.時刻 same 元)", "first(T where 種 = \"成\" after this.時刻 same 元).番", "count(T after this.時刻)",
+        "count(T where 旗 after this.時刻)", "all(T after this.時刻, 旗)", "all(T where 元 = this.元, 旗)", "count(T where 元 = this.元 and 旗)", "count(T where 元 = this.元 and not 旗)", "sum(値 same 元)", "sum(値 where 旗 same 元)",
+        "count(T where 旗 same 元)", "all(失, 旗)", "count(失 where 旗)", "last(T where 旗 before this.時刻).番", "count(組 at this.時刻)", "all(組 at this.時刻, 元 = \"B\")", "count(組 where 元 = \"B\" at this.時刻)", "all(T, 旗)", "count(T where 旗)", "count(T where not 旗)",
+    ];
+
+    static readonly string[] GroupsBeside = [
+        "count(where 種 = \"失\")", "all(where true, 種 = \"失\")", "any(where 種 = \"失\")", "sum(桁 where 種 = \"失\")", "all(where 旗, 種 = \"失\")", "count(where 旗 and 種 = \"失\")", "sum(桁 where 旗)", "count(where 旗)", "all(where true, 旗)", "any(where 旗)",
+        "max(値 where 種 = \"失\")", "count(where not 旗)", "all(桁, 種 = \"失\")", "count(桁 where 種 = \"失\")", "all(値, 旗)", "sum(値 where 旗)", "avg(値 where 旗)", "countDistinct(種 where 旗)", "first(where 旗).番", "last(where 種 = \"失\").番",
+        "count(where 旗 after 札)", "all(where after 札, 旗)", "sum(桁 where 旗 after 札)", "all(桁 where after 札, 旗)", "all(桁, 旗)", "min(値 where 旗)", "max(値 where not 旗)", "all(値, not 旗)", "count(値 where 旗)", "count(値 where not 旗)", "sum(桁 where changed(空))", "all(桁, changed(空))",
+    ];
+
+    static readonly string[] ValuesBeside = [
+        "count(T where 種 = \"失\")", "all(T, 種 = \"失\")", "any(T where 種 = \"失\")", "sum(T.桁 where 種 = \"失\")", "first(T where 種 = \"失\").番", "all(T where 旗, 種 = \"失\")", "count(T where 旗 and 種 = \"失\")", "all(T, 旗)", "count(T where 旗)",
+        "count(T where not 旗)", "all(失, 旗)", "count(失 where 旗)", "any(T where changed(空))", "count(T where 空)", "count(T where changed(空 where 旗))", "count(T where prev(空 where 旗) is not empty)", "count(T where 全 = \"x\")", "all(T, 全 = \"x\")",
+        "count(T where 旗 after 札)", "all(T after 札, 旗)", "count(T where not 旗 after 札)", "any(T where 旗 after 札)", "count(組 where 元 = \"B\")", "all(組, 元 = \"B\")", "count(回 where 元 = \"B\")", "all(回, 元 = \"B\")", "all(元別, n > 3)", "count(元別 where n > 3)",
+        "sum(元別.n where n > 3)", "all(T, changed(空))", "count(T where changed(空))", "countDistinct(T.種 where 旗)", "median(T.値 where 旗)", "all(T, 値 > 境)", "count(T where 値 > 境)", "all(T.値, 旗)", "sum(T.値 where 旗)", "all(失.値, 旗)", "sum(失.値 where 旗)",
+    ];
+
+    [Fact]
+    public void What_a_formula_comes_to_does_not_turn_on_what_is_written_beside_it()
+    {
+        var differing = new List<string>();
+        void Beside(string place, string[] formulas, Func<IEnumerable<(string Name, string Formula)>, (string Under, string After)> lines, string of)
+        {
+            string Said(Workbook wb, int i) => of.Length == 0 ? Ask(wb, $"c{i}") : Lf(wb.Query($"{of} show c{i}"));
+            Workbook With(IEnumerable<int> which)
+            {
+                var (under, after) = lines(which.Select(i => ($"c{i}", formulas[i])));
+                return new Workbook(Lf(Book).Replace("  subset 失 where", under + "  subset 失 where") + after, dir);
+            }
+            var alone = formulas.Select((f, i) => Said(With([i]), i)).ToArray();
+            Assert.DoesNotContain(alone, said => said.Contains("has no column") || said.Contains("unknown name"));
+            if (Environment.GetEnvironmentVariable("SORO_MEANING_OUT") is { Length: > 0 } dump) File.AppendAllLines(Path.Combine(dump, "alone.txt"), formulas.Select((f, i) => $"{place}: {f} => {alone[i].Replace("\n", " | ")}"));
+            foreach (var order in new[] { Enumerable.Range(0, formulas.Length), Enumerable.Range(0, formulas.Length).Reverse() })
+            {
+                // (Asked in the order they are written, and each book anew: the first asked is the first worked out.)
+                var all = With(order);
+                foreach (int i in order)
+                    if (Said(all, i) != alone[i]) differing.Add($"{place}: {formulas[i]}\n  alone:  {alone[i].Replace("\n", " | ")}\n  beside: {Said(all, i).Replace("\n", " | ")}");
+                // (And two by two, where one of many might be hidden by a third that was worked out before both.)
+            }
+            for (int i = 0; i < formulas.Length; i++)
+                for (int j = 0; j < formulas.Length; j++)
+                {
+                    if (i == j) continue;
+                    var two = With([j, i]);
+                    if (Said(two, j) is var first && Said(two, i) != alone[i]) differing.Add($"{place}: {formulas[i]} after {formulas[j]}\n  alone:  {alone[i].Replace("\n", " | ")}\n  beside: {Said(two, i).Replace("\n", " | ")}");
+                }
+        }
+        Beside("a column of T", ColumnsBeside, cs => (string.Concat(cs.Select(c => $"  col {c.Name} = {c.Formula}\n")), ""), "T");
+        Beside("a column of a pivot", GroupsBeside, cs => ("", "\npivot 群 from T\n  rows 元\n" + string.Concat(cs.Select(c => $"  col {c.Name} = {c.Formula}\n"))), "群");
+        Beside("a value", ValuesBeside, cs => ("", "\n" + string.Concat(cs.Select(c => $"value {c.Name} = {c.Formula}\n"))), "");
+        if (Environment.GetEnvironmentVariable("SORO_MEANING_OUT") is { Length: > 0 } to) File.WriteAllLines(Path.Combine(to, "beside.txt"), differing);
+        Assert.True(differing.Count == 0, string.Join("\n", differing.Take(12)));
+    }
 }

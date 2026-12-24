@@ -484,7 +484,7 @@ public sealed partial class Workbook
         // A column added up for every row and cell of the pivot: the chunks' subtotals, put where their keys belong.
         GroupTotal[]? Totals(Column? column, Formula formula, Expr? where)
         {
-            var key = (column?.Name ?? "", where == null ? null : formula.Slice(where));
+            var key = (column?.Name ?? "", where == null ? null : formula.Words(where));
             Calc? known;
             lock (_totals) _totals.TryGetValue(key, out known);
             if (known != null) _wb.Recall(known);
@@ -542,7 +542,7 @@ public sealed partial class Workbook
         // (The column is the file's table's.)
         GroupTotal[]? LocalTotals(Segment segment, Column? column, Formula formula, Expr? where)
         {
-            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", WhereText, where == null ? null : formula.Slice(where));
+            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", WhereText, where == null ? null : formula.Words(where));
             return _wb.OfChunk<GroupTotal[]?>(_file!, segment, what, () =>
             {
                 var piece = new Piece(segment, Kept(segment), 0);

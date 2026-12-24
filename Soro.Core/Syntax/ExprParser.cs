@@ -1448,8 +1448,8 @@ public sealed class ExprParser
         {
             if (every != null)
             {
-                Expr fails = new UnaryExpr("not", every with { Grouped = true }, every.Start, every.End) { Grouped = true, OfAll = true };
-                where = where == null ? fails : new BinaryExpr("and", where with { Grouped = true }, fails, where.Start, fails.End) { Grouped = true };
+                Expr fails = new UnaryExpr("not", every with { Grouped = true }, every.Start, every.End) { Grouped = true, OfAll = true, Unwritten = "not" };
+                where = where == null ? fails : new BinaryExpr("and", where with { Grouped = true }, fails, where.Start, fails.End) { Grouped = true, Unwritten = "not" };
             }
             var count = new CallExpr("count", true, args, arg, where, by, sort, name.Start, end) { ByOf = byOf };
             if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
@@ -1540,10 +1540,11 @@ public sealed class ExprParser
         if (IsSym(")") || IsWord("where") || IsWord("by")) throw new SyntaxException(how);
         var of = Coalesce();
         int start = name.Start;
-        Expr filled = new BinaryExpr("!=", of, new EmptyLit(of.End, of.End), of.Start, of.End) { Grouped = true };
+        // (Neither condition of the rows before is written: by its words the one is `of`, the other the `where`. Expr.Unwritten.)
+        Expr filled = new BinaryExpr("!=", of, new EmptyLit(of.End, of.End), of.Start, of.End) { Grouped = true, Unwritten = "filled" };
         Expr where = filled;
         Expr? among = null;
-        if (IsWord("where")) { _pos++; var said = Condition(); among = said with { Grouped = true }; where = new BinaryExpr("and", among, filled, said.Start, said.End) { Grouped = true }; }
+        if (IsWord("where")) { _pos++; var said = Condition(); among = said with { Grouped = true }; where = new BinaryExpr("and", among, filled, said.Start, said.End) { Grouped = true, Unwritten = $"filled {_text[of.Start..of.End]} and" }; }
         var by = new List<string>();
         if (IsWord("same")) throw Apart(name.Text);
         if (IsWord("by"))
