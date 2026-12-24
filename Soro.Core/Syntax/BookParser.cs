@@ -2541,7 +2541,22 @@ public static partial class BookParser
     }
 
     /// <summary>The name a column goes by in the source, which a pair or a pivot has it calculate for it (ColDecl.As): `ジョブ_開始`.</summary>
-    internal static string Made(string maker, string name) => $"{maker}_{name}";
+    internal static string Made(string maker, string name) => $"{Sayable(maker)}_{name}";
+
+    // The maker's name as a formula says a name: its own, of a pair or a pivot of the book. Of a table made of a
+    // question within a formula (`sum(logs show count() where 分 >= 1 by 分 = 時刻.minute)`) the name is the question's
+    // words, which no formula says: its letters and digits, and a number told by all of it (two questions of the same
+    // letters are two tables). The question's condition is read by the names its keys go by among the rows (Renamed),
+    // and with the words in it could not be read: the book fell over, opened anew. Random edits, number 1582.
+    static string Sayable(string maker)
+    {
+        bool name = maker.Length > 0 && !char.IsDigit(maker[0]);
+        foreach (char c in maker) if (!(char.IsLetterOrDigit(c) || c == '_')) { name = false; break; }
+        if (name) return maker;
+        uint told = 2166136261;
+        foreach (char c in maker) told = (told ^ c) * 16777619;
+        return $"asked_{System.Text.RegularExpressions.Regex.Replace(maker, @"[^\p{L}\p{Nd}]+", "_").Trim('_')}_{told:x8}";
+    }
 
     /// <summary>The name a pair's source has a column of the row that ends a row of the pair by, after the pair's own (<see cref="Made"/>).</summary>
     internal static string EndColumn(string end, string column) => $"{end}_{column}";

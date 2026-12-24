@@ -1220,4 +1220,96 @@ public class EditsOfEachKindTests
             .Clean().Is("突合", 0, "品", "x").Is("突合", 3, "品", "")
             .File("c.csv", "9,q", "2,q").Clean()
             .File("a.csv", "1,x", "4,x").Clean().Is("突合", 3, "品", "");
+
+    // (A formula that reads a name nothing is called by, in an aggregate over a pivot: the pivot can be made no more
+    // (the table it is made from is gone), and of its formulas nothing is told before the rows are read. The column
+    // went on saying the name, where the book opened anew counted no rows. Random edits, number 1590.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_pivot_an_aggregate_goes_over_that_can_be_made_no_more(string how) =>
+        new Edited(how, """
+            table 受注 from items.csv
+              col 数量 : int
+
+            pivot 担当別 from 受注
+              rows 担当
+              col 件数 = count()
+
+            table 商品表
+              col 名
+
+            table t from 商品表
+              col f = count(担当別.件数 where 件数 = this.無い)
+            """, ("items.csv", "担当,数量\n田中,1\n鈴木,2\n"))
+            .Book("pivot 担当別 from 受注\n", "pivot 担当別 from 受注の\n")
+            .Book("pivot 担当別 from 受注の\n", "pivot 担当別 from 受注\n");
+
+    // (The sums of a cumsum added up while a column of times was being found, of a column that asked for it: only so
+    // meanwhile, and a cell that takes one of them is not kept, whether the sum was there or is added now. The times of a
+    // table made from this one were looked for after, and the fourth row of the cumsum kept "depends on itself".
+    // Random edits, number 1556.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cumsum_of_a_column_that_asks_for_the_times_its_table_has_not(string how) =>
+        new Edited(how, """
+            table 請求 from "items.csv"
+              key 請求番号
+              col 請求日 : date
+
+            """, ("items.csv", "請求番号,顧客,金額,請求日,担当\nINV-1001,山田商店,120000,2026-11-02,佐々木\nINV-1002,鈴木工業,358000,2026-11-04,佐々木\nINV-1003,佐藤物産,49800,2026-11-05,森\nINV-1004,高橋電機,275000,2026-11-09,森\nINV-1005,山田商店,88000,2026-11-12,佐々木\n"))
+            .Book("  col 請求日 : date\n", "  col 請求日 : date\n  subset s_1 where 顧客 is not empty during first(請求) to last(請求 where 担当 is not empty)\n  col f_2 = count(s_1 before this)\n")
+            .Book("  col f_2 = count(s_1 before this)\n", "  col f_2 = count(s_1 before this)\n  col f_3 = cumsum(s_1)\n")
+            .Book("  col f_3 = cumsum(s_1)\n", "  col f_3 = cumsum(s_1)\n\ntable t_9 from 請求\n  col 同じ = first(請求 where f_3 = 1).請求日\n")
+            .File("items.csv", "49800", "49900");
+
+    // (A table that keeps no row reads no cell of the column it is put in order by, and works the column out all the
+    // same, as the tables are made: the column is noted as read. Not noted, the table was taken from the version before
+    // while the column, which reads a subset before it is made, was made again, after the tables: it said another thing
+    // than in the book opened anew. Random edits, number 1555.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_table_that_keeps_no_row_and_the_column_it_is_put_in_order_by(string how) =>
+        new Edited(how, """
+            table t_5 from 標準液
+              where s_1 is not empty
+              sort f_2 desc
+              top 2
+
+            table 標準液 from items.csv
+              key 濃度
+              subset s_1 where 濃度 is not empty during first(標準液) to last(標準液 where 吸光度 is not empty)
+              col f_2 = count(s_1 before this)
+              col f_6 = largest(t_5, len(text(濃度))).濃度
+
+            table 他 from other.csv
+            """, ("items.csv", "濃度,吸光度\n0.0,0.002\n0.5,0.103\n1.0,0.201\n"), ("other.csv", "a,b\n1,2\n"))
+            .File("other.csv", "1,2", "1,3")
+            .File("other.csv", "1,3", "1,4");
+
+    // (Which row ends each row of a pair, asked for while it is being told: the key of the pair's source counts the
+    // rows of the pair at a moment, and a row whose `by` failed is named by that key in what the pair says of it. It was
+    // told again within itself for every such row, as deep as the stack went, and the rows it ran out on said their
+    // formulas were too deep: more or fewer of them by how deep the book was asked from. Random edits, number 1553.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_key_that_counts_the_rows_of_a_pair_that_names_rows_by_it(string how)
+    {
+        var rows = new System.Text.StringBuilder("id,shop,qty,at\n");
+        for (int i = 0; i < 300; i++) rows.Append($"r{i},{(i % 2 == 0 ? "s0" : "s9")},1,{new DateTime(2027, 1, 1).AddMinutes(i):yyyy-MM-dd HH:mm:ss}\n");
+        var edited = new Edited(how, """
+            table shops from shops.csv
+              key shop
+
+            table items from items.csv
+              key openAt
+              col shop : shops
+              col qty : int
+              col openAt = count(opens where shop = this.shop at this.at)
+
+            pair opens from items
+              by shop
+              time at
+              start opened = qty = 1
+              end 終了 = next
+            """, ("shops.csv", "shop,town\ns0,Kyoto\n"), ("items.csv", rows.ToString()));
+        Assert.DoesNotContain(edited.Now.Diagnostics, d => d.Message.Contains("too deep"));
+        edited.File("shops.csv", "s0,Kyoto", "s8,Kyoto");
+        Assert.DoesNotContain(edited.Now.Diagnostics, d => d.Message.Contains("too deep"));
+    }
 }

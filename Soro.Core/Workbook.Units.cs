@@ -232,7 +232,7 @@ internal sealed record KindKey(string Table, object What)
 internal sealed class FactKey
 {
     public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
-        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times", Pair = "pair", MadeOf = "made of";
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times", Pair = "pair", MadeOf = "made of", Made = "made";
 
     public FactKey(string kind, string of, string said)
     {
@@ -496,6 +496,7 @@ public sealed partial class Workbook
         FactKey.Times => _keyed.TryGetValue(fact.Of, out var t) && TimesSaid(t) == fact.Said,
         FactKey.Pair => _keyed.TryGetValue(fact.Of, out var t) && PairSaid(t.Decl) == fact.Said,
         FactKey.MadeOf => MadeOfSaid(fact.Of) == fact.Said,
+        FactKey.Made => _keyed.TryGetValue(fact.Of, out var t) && !Unsure(t),
         _ => false,
     };
 
@@ -538,7 +539,7 @@ public sealed partial class Workbook
             making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
     }
 
-    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new(), PairScope = new(), MadeOfScope = new();
+    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new(), TimesScope = new(), PairScope = new(), MadeOfScope = new(), MadeScope = new();
 
     // What the column of times of a table is chosen by (TimeColumnFound): the column it is put in order by, the one a
     // pair says, and its columns: of each, its name, whether it is left aside, and of a column of its files the type, of
@@ -594,6 +595,14 @@ public sealed partial class Workbook
         if (t_unit is not { } making || !ReferenceEquals(t_book, this) || making.Found(MadeOfScope, of)) return;
         making.Find(MadeOfScope, of);
         making.Read(Fact(FactKey.MadeOf, of, MadeOfSaid(of)), false);
+    }
+
+    // That the unit being made was told the names of a formula by a pivot that was made: noted once a unit (UnsureNoted).
+    void NoteMade(TableData pivot)
+    {
+        if (t_unit is not { } making || !ReferenceEquals(t_book, this) || KnownTable(pivot) is not { Key: { } key } known || !ReferenceEquals(known, pivot) || making.Found(MadeScope, key)) return;
+        making.Find(MadeScope, key);
+        making.Read(Fact(FactKey.Made, key, ""), false);
     }
 
     // That the unit being made asked for the column of times of a table: noted once a unit (TimesSaid).

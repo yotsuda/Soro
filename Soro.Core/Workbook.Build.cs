@@ -1973,7 +1973,12 @@ public sealed partial class Workbook
         if (where != null && source.RowCount == 0 && WrongName(where.Root, RowCtx(source, 0, where, null)) is { } unknown)
             Error("SR233", $"`where {where.Text}` cannot be told for any row of '{source.Name}' (it has none now): {unknown.Message}", t.Decl.WhereAt, t.Name);
         if (standing != null) rows.Sort((x, y) => standing.Place[x].CompareTo(standing.Place[y]));
-        foreach (var (name, _) in sort) if (source.Find(name) is { } by) AllCellsOf(source, by);
+        // (Noted as read, whole: put in order, the rows kept read its cells, and none kept reads none. A table that kept no
+        // row, `where s_1 is not empty` of a subset that cannot be told, `sort f_2 desc`, was taken from the version
+        // before when f_2 was made again, and f_2, which this works out here as the tables are made, was worked out
+        // after them: "no column of times" where the book opened anew says "read before it is made". Random edits,
+        // number 1555.)
+        foreach (var (name, _) in sort) if (source.Find(name) is { } by) { AllCellsOf(source, by); Note(source, by); }
 
         var keys = new List<(Column Column, bool Descending)>();
         foreach (var (name, descending) in sort)

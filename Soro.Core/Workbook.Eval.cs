@@ -1211,13 +1211,28 @@ public sealed partial class Workbook
     // of `by` (GroupOf: an empty cell is not the empty text) and with nothing taken as "does not end one" that could
     // not be told: a row on which what begins or ends one fails leaves the row before it of its `by` with the
     // mistake, `wrong`, where it was a row that ended nothing. Code review of 2026-12-17, D; DESIGN.md §11.292.)
+    [ThreadStatic] static HashSet<TableData>? t_endRowsTold;
+
     int EndRow(TableData pair, TableData source, int begun, out ErrorValue? wrong)
     {
         Calc? known;
         lock (_endRows) _endRows.TryGetValue(pair, out known);
         if (known == null)
         {
-            known = Remember(() =>
+            // (Asked while it is being told, by a way round: it reads itself. A row whose `by` failed is named in what is
+            // said of it, by its key; the key, a column that counts the rows of this very pair at a moment, asks which row
+            // ends each; and that was told again from the first row, within itself, once more for every such row, until
+            // the stack was nearly out: 2,758 rows said their formulas were too deep, or none did, by how deep the book
+            // was asked from. What asks so is of the order things were asked in, and is not taken by the next version.
+            // Random edits, number 1553.)
+            var telling = t_endRowsTold ??= new(ReferenceEqualityComparer.Instance);
+            if (!telling.Add(pair))
+            {
+                if (_making is { } asking) asking.Loose = true;
+                wrong = Err("SR305", $"which row ends a row of the pair '{pair.Name}' depends on itself: it is asked for while it is being told");
+                return -1;
+            }
+            Func<object?> tell = () =>
             {
                 Note(source.Rows);
                 NotePair(pair);
@@ -1288,7 +1303,9 @@ public sealed partial class Workbook
                     if (begins && !run) open[group] = r; else if (ended || !run) open.Remove(group);
                 }
                 return new EndRows(of, untold, null);
-            });
+            };
+            try { known = Remember(tell); }
+            finally { telling.Remove(pair); }
             lock (_endRows) _endRows[pair] = known;
         }
         else Recall(known);
@@ -7198,6 +7215,12 @@ public sealed partial class Workbook
             if (!_cumsums.TryGetValue((call, source, group), out s) || !Stands(s)) _cumsums[(call, source, group)] = s = new CumsumRows();
         lock (s)
         {
+            // (Of what is so only meanwhile, whoever asks again: its cell is not to be kept either. Whether the sums are
+            // there for it or added up further now: from a row that failed on, each more is that mistake again, and
+            // nothing is read that would say so. `cumsum(s_1)` beside a subset that asks for the table's times, looked
+            // at for the times of a table made from this one: the fourth row kept "s_1 depends on itself", where the
+            // book opened anew had asked for it before. Random edits, number 1556.)
+            bool onlyMeanwhile = s.Meanwhile && FindingTime;
             if (s.Sums.Count <= upTo && !s.Filling && !s.Overflowed)
             {
                 s.Filling = true;
@@ -7207,8 +7230,7 @@ public sealed partial class Workbook
                 finally { Leave(before); s.Filling = false; }
                 if (t_foundMeanwhile != meanwhile && FindingTime) s.Meanwhile = true;
             }
-            // (Of what is so only meanwhile, whoever asks again: its cell is not to be kept either.)
-            else if (s.Meanwhile && FindingTime) t_foundMeanwhile++;
+            if (onlyMeanwhile) t_foundMeanwhile++;
             Recall(s.Memo);
             return upTo < s.Sums.Count ? s.Sums[upTo] : null;
         }

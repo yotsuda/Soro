@@ -41,6 +41,9 @@ public class HundredSeventhTimeTests
     [InlineData("first(logs show 最後 = max(時刻) by 元 sort 最後).元", "\"Update_1.log\"")]
     [InlineData("max(失敗 show first(logs where 内容 starts \"done\" same 元 after max(時刻)).時刻 by 元)", "2026-12-01 10:05:02")]
     [InlineData("max(失敗 show count() by 元) + only(logs show count() by 元)", "9")]
+    // (A key that is a formula, and a condition that says its name: the condition is read by the name the key goes by
+    // among the rows, which was made of the question's words, and the book could not be opened. Random edits, number 1582.)
+    [InlineData("sum(logs show count() where 分 >= 1 by 分 = 時刻.minute)", "8")]
     public void An_aggregate_goes_over_the_groups_of_a_question(string formula, string comes)
     {
         Assert.EndsWith("=> " + comes, Book().Query(formula));

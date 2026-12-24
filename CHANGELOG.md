@@ -54,6 +54,18 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   no id among the rows of one** (an error on a line of its own between the lines of one request), with the column
   that gives each the id it is of. An empty line asked for (`TABLE at "FILE:N"`) is said to be empty, not "within" a
   row of one line; rows quoted under an item of a list of a page leave no line of blanks before them.
+- `[books]` **A question of groups within an aggregate whose key is a formula opens** (DESIGN §11.427):
+  `sum(logs show count() where 分 >= 1 by 分 = 時刻.minute)`, a condition that says the name of a key that is a
+  formula, could not be read, and the book did not open (`expected ')' but found 'show'`).
+- `[books]` **A pair is not told again within itself** (DESIGN §11.427): where the key of the table a pair is made from
+  counts the rows of that pair, and a row whose `by` failed was to be named by it, which row ends each was worked out
+  again inside itself for every such row, as deep as the stack went; thousands of rows said `reads too deep a chain
+  of formulas`, more or fewer by where the book was asked from. The key's cell says the pair depends on itself (SR305).
+- `[editor]` **What a book made from the one before says is what the book opened anew says**, in three more places
+  (DESIGN §11.427; random edits, numbers 1553 to 1590): a column of a table of no rows went on naming a column a pivot
+  did not have after the pivot could be made no more; a `cumsum` kept "depends on itself" on one row after the times
+  of a table made from its own were looked for; a column a table that keeps no row is put in order by said "no column
+  of times" where it is "read before it is made".
 - `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`
   where `at` was no column took the number of the row read for a row of the table kept, and could throw as the book
   was opened (random edits, number 1580).

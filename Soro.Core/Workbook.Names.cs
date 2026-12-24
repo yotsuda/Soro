@@ -83,6 +83,20 @@ public sealed partial class Workbook
     // was wrong with it is said; its columns' formulas are of rows it does not have).
     static bool Unsure(TableData t) => !t.Built || t.Decl.IsPivot && t.Groups == null;
 
+    // Whether nothing can be told of a table's names, noted to the unit being made either way. That nothing can: its
+    // rows (not made yet, it is read when it is made; a pivot that could not be made has others once it can). That
+    // something can, of a pivot: that it was made (FactKey.Made). What the names of a formula were told by while the
+    // pivot stood was taken from the version before after the pivot could be made no more, the table it is made from
+    // gone: a column of a table of no rows went on saying "has no column '佐藤'" of what its aggregate over the pivot
+    // reads, where the book opened anew tells nothing before the rows, and of no rows says nothing. No cell had been
+    // read: the table that asks had no row. Random edits, number 1590.
+    bool UnsureNoted(TableData t)
+    {
+        if (Unsure(t)) { Note(t.Rows); return true; }
+        if (t.Decl.IsPivot) NoteMade(t);
+        return false;
+    }
+
     // A column of a table by its name, noted found or not (a cell that finds one reads it, and so notes it; this reads
     // none). Of a table not made yet, nothing can be told.
     Column? Named(TableData t, string name, ref bool untold)
@@ -90,7 +104,7 @@ public sealed partial class Workbook
         // (That nothing could be told is so of this table as it is now: its rows are noted, or, of none, the unit is not
         // kept. A pivot that could not be made, made in the next version, was not looked at again: the column that read
         // `粗利 - 販管費` went on saying nothing of '販管費', where the book opened anew said it was the source's. §11.302.)
-        if (Unsure(t)) { untold = true; Note(t.Rows); }
+        if (UnsureNoted(t)) untold = true;
         var column = t.Find(name);
         if (column != null) HasColumn(t, name);
         return column;
@@ -291,7 +305,7 @@ public sealed partial class Workbook
             else source = s.Table;
         }
         if (untold || source == null) return null;
-        if (Unsure(source)) { untold = true; Note(source.Rows); return null; }
+        if (UnsureNoted(source)) { untold = true; return null; }
         // (An aggregate of an aggregate of the very rows it goes over, `max(count())` of a group: the inner one is the
         // same on every row, and the outer comes to it again. `秒間最大 = max(count())` by the day gave the day's count
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)

@@ -15,7 +15,8 @@ namespace Soro.Tests;
 /// steps in turn, and the fewest steps that still fail are said.
 /// Every day one number of twelve steps for each book and each way its files are held (a minute or so). After a change to
 /// how a book is made from the one before, more: SORO_FUZZ=6 and SORO_FUZZ_STEPS=24 (a quarter of an hour), from number
-/// SORO_FUZZ_FROM; SORO_FUZZ_LOG names a file that is told how the runs go, SORO_FUZZ_TRACE=1 with the time of each step.
+/// SORO_FUZZ_FROM; SORO_FUZZ_LOG names a file that is told how the runs go, SORO_FUZZ_TRACE=1 with the time of each step;
+/// SORO_FUZZ_BOOK=orders.soro,disk one book (and one way) alone.
 /// </summary>
 public class RandomEditTests
 {
@@ -50,6 +51,10 @@ public class RandomEditTests
     [MemberData(nameof(Books))]
     public void Edits_at_random_give_the_book_opened_anew(string sample, string how)
     {
+        // (SORO_FUZZ_BOOK=orders.soro,disk: the books whose path has the first in it, held the second way where one is
+        // said, to look again at a run that failed. A filter by the name the test is shown by does not find a path.)
+        if (Environment.GetEnvironmentVariable("SORO_FUZZ_BOOK") is { Length: > 0 } book
+            && !(book.Split(',') is var one && sample.Contains(one[0], StringComparison.OrdinalIgnoreCase) && (one.Length < 2 || one[1] == how))) return;
         for (int run = From; run < From + Runs; run++)
         {
             if (!Mine(sample, how, run)) continue;
