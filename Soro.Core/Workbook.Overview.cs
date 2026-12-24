@@ -190,6 +190,8 @@ public sealed partial class Workbook
         var sb = new StringBuilder();
         sb.AppendLine($"{t.Name}: {rows.Count:#,0} rows from {At(first)} to {At(last)} ({SpanSaid(new TimeSpan(last - first))}), by {time.Name}.");
         string by = string.Join(", ", keys.Select(k => k.Name));
+        // (Where the clock its times are written by is said, when its files tell one the book does not read them by: see ClockSaid.)
+        int clockAt = sb.Length;
 
         // The files, when their names say what each is (`filename "{種類}_{開始:datetime …}_{pid:int}.log"`): each a run of
         // what wrote it, and the runs by what their names say, before who wrote. A session asked it of each file itself,
@@ -252,6 +254,7 @@ public sealed partial class Workbook
             fileFirst[id] = Math.Min(fileFirst[id], times[i]);
             fileLast[id] = Math.Max(fileLast[id], times[i]);
         }
+        if (ClockSaid(t, time, fileIds.Select(f => (f.Key, fileLast[f.Value]))) is { } clock) sb.Insert(clockAt, clock + Environment.NewLine);
         // The times nobody wrote, a minute at least, in their order; each between files or not.
         var quiet = new List<(long From, long To, int FromAt, int ToAt, bool Between)>();
         {
@@ -589,6 +592,7 @@ public sealed partial class Workbook
                 sb.AppendLine();
                 sb.AppendLine("## The commonest kinds of row at Warn and above");
                 sb.AppendLine(Part($"{t.Name} show count() where {level.Name} >= \"Warn\" by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}, 型 = shape(firstLine({message.Name})) top 15"));
+                if (WrittenTogether(t, rows, times, fileOf, message, level, keys.Count > 0 ? keys[0] : null, time) is { } together) sb.AppendLine(together);
             }
             }
         }

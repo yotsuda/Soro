@@ -182,7 +182,10 @@ public sealed partial class Workbook
         // (A subset is the rows its `where` keeps, as any `where` does: a row of which an empty cell leaves it untold is none
         // of them. It was a mistake on that row, where the same condition under a table or in an aggregate left the row
         // out; `not NAME` is every other row. DESIGN.md §11.406.)
-        return ApplyType(c.Decl?.Subset == true ? Chooses(v) : v, c);
+        v = ApplyType(c.Decl?.Subset == true ? Chooses(v) : v, c);
+        // (A time the name of the file says, `filename "{開始:datetime …}"`: of the clock the table's lines are written by,
+        // and told by the book's as theirs are. See PrepareCsv.)
+        return c.Into is { } into && v is DateTimeValue { T: var at } ? new DateTimeValue(InZone("", at, into)) : v;
     }
 
     /// <summary>Whether a subset leaves out some row as an empty cell leaves its condition untold: Excel, which compares a "" with a number, would keep it.</summary>

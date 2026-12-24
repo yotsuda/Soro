@@ -44,7 +44,21 @@ public sealed partial class Workbook
         // (One of them to read whole, of as many rows as they mostly have: the steps they all go through filled the kinds of
         // row above, and how one ends was not seen. Soro-Lab r114, DESIGN.md §11.410.)
         var usual = best.Rows.OrderBy(x => x.Value).ElementAt(best.Rows.Count / 2);
-        return $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. One of them from its start to its end, the usual {usual.Value:#,0} rows: "
+        // (The rows that name none and are written among the rows of one, an error a line of its own: which one each is of
+        // is the one named last before it. A session held such errors against "any download that ended well within five
+        // minutes", for want of the id. Soro-Lab r123, DESIGN.md §11.425.)
+        string among = "";
+        var ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "path()");
+        if (AmongOneThing(t, rows, message, ofFile, best.Name) is { Count: > 0 } stood)
+        {
+            string whose = "所属";
+            for (int n = 2; t.Find(whose) != null; n++) whose = "所属" + n;
+            among = $"\nRows that name none stand among the rows of one of them ({stood.Sum(k => k.Rows):#,0} rows: {string.Join("; ", stood.Take(3).Select(k => $"{(k.Kind.Length > 70 ? k.Kind[..69] + "…" : k.Kind)} ({k.Rows:#,0})"))}{(stood.Count > 3 ? $"; and {stood.Count - 3} more kinds" : "")}): "
+                + $"which one each is of, the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {column} ?? last({t.Name} where {column} is not empty before this{(ofFile == null ? "" : $" same {ofFile.Name}")}).{column}`. "
+                + $"What became of the one such a row is of is then asked by it (`any({t.Name} where {whose} = this.{whose} and …)`), not by a window of time, which another of them may fall in.";
+        }
+        return Said() + among;
+        string Said() => $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. One of them from its start to its end, the usual {usual.Value:#,0} rows: "
             + $"`{t.Name} show {(TimeOf(t) is { } time ? time.Name + ", " : "")}{message.Name} where {message.Name} has {Syntax.Lexer.Literal(best.Name + usual.Key + close)}`. What one of them did is its rows together: "
             + $"`find {message.Name} \"{best.Name}{{{column}{(best.Guid ? "" : ":hex")}}}{close}\"` under {t.Name}, then a row for each, `pivot {named.Replace('.', '_').Replace(':', '_')}別 from {t.Name}` with `where {column} is not empty` and `rows {file}{column}`.";
     }

@@ -1084,7 +1084,9 @@ public sealed partial class Workbook
         // (A column the table masks whole is somewhere in the line: where, only the pattern tells. It is not shown.)
         if (Tables.Concat(_keyed.Values).FirstOrDefault(t => t.Files.Contains(file, Workbook.PathComparer) && MaskOf(t).Columns.Count > 0) is { } masking)
             return No($"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …");
-        var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
+        // (An empty line after a row is no line of it: "line 55 is within the row that begins at line 54" stood over a row
+        // of one line. Soro-Lab r123.)
+        var within = start >= line ? "" : line - start >= lines.Count ? $"; line {line} is empty, after the row that begins at line {start}" : $"; line {line} is within the row that begins at line {start}";
         all = lines.Count;
         string name = FileName(file), row = $"{asked.Groups[1].Value} at \"{name}:{start}\"";
         // (`… context 25`: so many lines of the file before and after the line asked, whatever rows they are of, as grep's
@@ -1988,6 +1990,10 @@ public sealed partial class Workbook
                     // (A claim written out as nothing, for a reader: one blank of the two around it.)
                     if ((said.Length == 0 || note != null && Regex.IsMatch(said, @"^\[\^\d+\]$")) && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
                         result.Length--;
+                    // (Rows on a line of their own that is set in, under an item of a list: the table stands at the margin, and
+                    // what the line was set in by is no line before it. It came out as a line of blanks, which a preview
+                    // drew as an empty row of a table. Soro-Lab r123.)
+                    if (said.Contains('\n') && line[..i].Trim().Length == 0) result.Clear();
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;

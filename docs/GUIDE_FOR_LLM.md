@@ -382,7 +382,9 @@ table 全体 from app, db.csv as db
 - **Zones**: a time is told by one clock, and holds no zone. `zone +09:00` (at the margin for the
   book, or under a table that reads files; `zone local`: this machine's) says which: a time
   written without a zone is of it, and a time written with another (`…Z`, `…+01:00`) is moved to
-  it as it is read. **Say it at the margin whenever the files of a book write more than one zone**
+  it as it is read. Under a table it is the clock its files are written by, at the margin the clock the
+  book tells by: a log of UTC read where the clock is +09:00, `zone +00:00` under it and `zone local` at the
+  margin, and its times are moved, those a `filename` reads too. **Say it at the margin whenever the files of a book write more than one zone**
   (a log in `+09:00`, another in `Z`): without it each time is read as its own clock shows it, and
   a row of one table held against the rows of another (`after`, `before`, `around`, a comparison,
   a difference) is hours from the moment it is. That is told (SR228), not put right; so is a table

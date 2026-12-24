@@ -1221,6 +1221,19 @@ public static partial class Inspector
                 draft = $"zone {margin.Groups[1].Value}\n// these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it){which}\n\n" + draft;
                 wb = new Workbook(draft, root.FullName);
             }
+            // A log that writes no zone, whose files tell a clock that is not the one it would be read by (UTC, on a
+            // machine of +09:00: the last line of each file is of the moment the file was last written, by that clock):
+            // the zone it is written by, under its table, and how to have every time told by the clock of the place.
+            // (Nothing said it, and the page of a session gave every time nine hours early. Soro-Lab r123, DESIGN.md §11.425.)
+            foreach (var (name, time) in timed.Select(x => (x.Name, x.Time)))
+            {
+                if (wb.Tables.FirstOrDefault(x => x.Name == name) is not { } table || table.Find(time) is not { } column || wb.ClockFound(table, column) is not var (_, clock, taken, tells)) continue;
+                var head = Regex.Match(draft, $@"(?m)^table {Regex.Escape(name)} from .*\n");
+                if (!head.Success) continue;
+                string writtenBy = Workbook.ZoneWritten(clock);
+                draft = draft[..(head.Index + head.Length)] + $"  zone {writtenBy}\n  // its times say no zone: of {(clock == TimeSpan.Zero ? "UTC" : writtenBy)}, it seems ({tells}). {(wb.Decl.Zone != null ? "Moved to the clock of the book as they are read" : $"Told as written; by the clock of this machine ({Workbook.ZoneWritten(taken)}), `zone local` at the margin of the book: each time is then moved to it as it is read")}\n" + draft[(head.Index + head.Length)..];
+                wb = new Workbook(draft, root.FullName);
+            }
             // What looks like a secret in the files looked at (a token in an address, a password written out): the book
             // to start from hides it wherever it is shown, to a reader and to an AI. Found as the book finds it, with
             // `mask secrets` at the margin (SR227); a folder without any gets no such line. (A customer's logs are read

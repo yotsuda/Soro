@@ -37,7 +37,8 @@ Then read what the work in hand needs, when it needs it:
    from, a table for each kind (with its `format`), one table of them all by time, and a `pair` where
    rows begin and end something; read on a few files, with what is wrong with it. `soro_proposeBook`
    with that text. (On a file or a pattern of files: that kind alone, with its first lines.)
-2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. Files
+2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. `zone +00:00`
+   under a table: the clock its log is written by; `zone local` at the margin, the clock told by. Files
    Soro cannot read (a program's binary logs) are said in the page, counted by a table of the files
    themselves: `table 未読 from "*.bin", "*.dat"` with `each file` under it, and `{{ count(未読) }}` (of those
    read, `{{ countDistinct(全体.元) }}`).

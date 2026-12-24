@@ -956,6 +956,14 @@ public sealed partial class Workbook
             foreach (var (file, from, to) in outlined) KindsOf(t.RecordOf!, from, to, file, field);
             Zoned(c, field);
         }
+        // The times the names of the files say (`filename "{開始:datetime yyyy-MM-dd_HHmmss}_….log"`) are written by what
+        // writes the lines, by the same clock: where the table says its zone and the book another, they are moved as the
+        // times of the lines are. (A log of UTC told by the clock of +09:00: each line stood nine hours after the start
+        // its own file's name gave, and `時刻 - 開始` was nine hours long without a word. Soro-Lab r123, DESIGN.md §11.425.)
+        if (t.Decl.FileNameAt is { } nameSaid)
+            foreach (var c in t.Columns.Where(c => c.Decl is { Formula: not null } of && ReferenceEquals(of.At, nameSaid)))
+                c.Into = (t.Decl.Zone, Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.ZoneLocal != Decl.ZoneLocal) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
+                    ? new Column.ZoneMove(into, Decl.ZoneLocal, from, t.Decl.ZoneLocal) : null;
         void Zoned(Column c, int field)
         {
             {

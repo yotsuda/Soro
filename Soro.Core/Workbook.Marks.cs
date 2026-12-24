@@ -423,7 +423,17 @@ public sealed partial class Workbook
     RowValue? RowAtPlace(TableData t, string place, out string? wrong)
     {
         (int row, wrong) = RowAt(t, place);
-        if (row >= 0) return new RowValue(t.Name, row);
+        // (A row is named by its table's name, and that name is the book's table: of the rows a table with a `where` reads
+        // before it keeps some, which go by the same name, the row is another number, or none. `after this.at` where `at`
+        // was no column, under a table with a `where`: the number of the row read was taken for a row of the table kept,
+        // past its last row, and the book could not be opened. Random edits, number 1580; DESIGN.md §11.425.)
+        var named = _tables.GetValueOrDefault(t.Name);
+        if (row >= 0 && ReferenceEquals(named, t)) return new RowValue(t.Name, row);
+        if (row >= 0)
+        {
+            if (named != null && RowAt(named, place) is (>= 0 and var kept, _)) return new RowValue(named.Name, kept);
+            wrong = $"no row of '{t.Name}' is at {place.Trim()}";
+        }
         // (Which tables the book has is noted by nothing read here: worked out again in the next version, not taken. A row
         // that found its place in no table went on saying so after a table that reads it was added. Random edits, number
         // 1497; DESIGN.md §11.407.)

@@ -42,6 +42,21 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   manager); of files in several folders, the one they are all under and how many. Any table that reads files says its
   folder when the mouse is over the line. `soro_readBook` and the answer to a book written say the same of such a
   table: `…, a row a file (nothing of what it holds is read), in C:\…\logs`.
+- `[books]` `[mcp]` `[cli]` **The clock a log is written by, told by its files** (DESIGN §11.425, trial r123): of a log
+  that writes no zone, the last line of each file is of the moment the file was last written, and the two say how far
+  from UTC the lines are. Where that is not the clock the book reads them by, `TABLE overview` says so first, and the
+  book a folder is started from has `zone +00:00` under the table, with how to tell every time by the clock of the
+  place (`zone local` at the margin). **The times a `filename` reads off the names of the files are moved with those
+  of the lines** where the table says its zone and the book another (they stayed as written, nine hours from the
+  lines of their own file: books that say both zones over such a table change).
+- `[mcp]` `[cli]` **An overview says which kinds of row at Warn and above are written together** (one thing each time,
+  in several lines: `242 rows of 7 kinds, 45 times`) and that the times are what to count; and **the rows that name
+  no id among the rows of one** (an error on a line of its own between the lines of one request), with the column
+  that gives each the id it is of. An empty line asked for (`TABLE at "FILE:N"`) is said to be empty, not "within" a
+  row of one line; rows quoted under an item of a list of a page leave no line of blanks before them.
+- `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`
+  where `at` was no column took the number of the row read for a row of the table kept, and could throw as the book
+  was opened (random edits, number 1580).
 - `[books]` **A column that asks for a row and is given none on any row is told** (SR321, info, DESIGN §11.423):
   `col 回復 = first(成功 after this within 10min same 元).時刻`, empty on every row of its table, with how many rows the
   table looked among has. Either there is none to find, which is what the page is to say, or the rows are written
