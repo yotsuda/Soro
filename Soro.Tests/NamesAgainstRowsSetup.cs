@@ -12,6 +12,6 @@ static class NamesAgainstRowsSetup
 {
 #if DEBUG
     [ModuleInitializer]
-    internal static void Set() => Workbook.NamesAgainstRows = true;
+    internal static void Set() => (Workbook.NamesAgainstRows, Workbook.MemosDeep) = (true, true);
 #endif
 }

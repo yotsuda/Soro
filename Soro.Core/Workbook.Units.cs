@@ -877,6 +877,33 @@ public sealed partial class Workbook
         return unit;
     }
 
+#if DEBUG
+    /// <summary>
+    /// For the tests: a part of a calculation kept (Remember) that is made again within its own making, by the same
+    /// lines, more than <see cref="MemosDeepest"/> deep, throws. It is put where it is kept only once it is made, so one
+    /// asked for meanwhile is made again from the beginning; where each of its rows leads to another such asking it
+    /// goes as deep as the rows, until the stack is nearly out, and how many cells then say "too deep" is by how deep
+    /// the book was asked from (EndRow: random edits, number 1553; DESIGN.md §11.427). Tables made one from another
+    /// ask the same lines each for its own, a few deep.
+    /// </summary>
+    internal static bool MemosDeep;
+    internal const int MemosDeepest = 8;
+    [ThreadStatic] static Dictionary<System.Reflection.MethodInfo, int>? t_memosWithin;
+
+    static int Deeper(System.Reflection.MethodInfo made, int by)
+    {
+        var within = t_memosWithin ??= [];
+        int deep = within.GetValueOrDefault(made) + by;
+        if (deep <= 0) within.Remove(made); else within[made] = deep;
+        if (by > 0 && deep > MemosDeepest)
+        {
+            within.Remove(made);
+            throw new InvalidOperationException($"a part of a calculation kept is made within itself {deep} deep ({made.DeclaringType?.Name}.{made.Name}): asked for while it is being made, it is to say so, or to be told another way");
+        }
+        return deep;
+    }
+#endif
+
     // A part of a calculation kept for whatever asks the same again (an index of a column, the order of a window): made
     // with what it reads noted to it, and that noted to each unit that asks (Recall). It is of this version alone.
     Calc Remember(Func<object?> make)
@@ -885,9 +912,18 @@ public sealed partial class Workbook
         var memo = new Calc("memo", "");
         int meanwhile = t_foundMeanwhile;
         var before = Enter(memo, null, -1);
+#if DEBUG
+        int within = MemosDeep ? Deeper(make.Method, 1) : 0;
+#endif
         try { memo.Made = make(); }
         catch (NotMadeYet) { Unsay(memo, 0); throw; }
-        finally { Leave(before); }
+        finally
+        {
+            Leave(before);
+#if DEBUG
+            if (within > 0) Deeper(make.Method, -1);
+#endif
+        }
         memo.Done = true;
         // (Made while a column of times is being found, of what is so only meanwhile, "there is none yet", "the cell
         // depends on itself": a cell worked out so is not kept (GetCell), and this was, by whoever asked for it. What
