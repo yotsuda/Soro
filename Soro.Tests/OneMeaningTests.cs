@@ -270,7 +270,10 @@ public class OneMeaningTests
         // (Of columns the pivot has not.)
         "倍" or "a.b" or "T.値" or "T.時刻" or "失" or "累" or "平均" => ["pivot", "table of pivot"],
         // (Of a table each row of which is given, over the rows it goes over, `sort` says which rows those are: SR234. A pivot's rows are its groups.)
-        "avg(値 same 元)" or "count(T same 元)" or "rank(sort 値)" => ["table", "table of table", "window"],
+        "avg(値 same 元)" or "rank(sort 値)" => ["table", "table of table", "window"],
+        // (Over another table by its name, the one this is made from too: a value of each row, as in a `where`. Within
+        // a window, the rows are put in order by a formula of each. DESIGN.md §11.439.)
+        "count(T same 元)" => ["window"],
         _ => [],
     },
     ["prev(値)", "next(値)", "境", "nonesuch", "時刻.dat", "at", "at desc", "値 desc 番", "部表.限"]);

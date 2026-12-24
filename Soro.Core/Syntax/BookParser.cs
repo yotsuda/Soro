@@ -544,7 +544,7 @@ public static partial class BookParser
             TakeDefaults();
             AskedTables();
             SortColumns();
-            foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
+            foreach (var pair in Book.Tables.Where(t => t.IsPair).ToList()) Pair(pair);
             // A compare shows how its rows agree first, and is a check of the book: that they all do (DESIGN.md §11.248).
             foreach (var compare in Book.Tables.Where(t => t.IsCompare).ToList())
             {
@@ -720,6 +720,30 @@ public static partial class BookParser
                 return;
             }
             if (startName == endName) { Say(endAt, "SR110", $"the two columns of a pair have two names: '{startName}' is its start"); return; }
+            // A pair with a `where`: the pair with every row of it, by a name of no line, and under the name written the
+            // rows of it the condition keeps, with what is written under the pair: as `table NAME from PAIR` and `where`
+            // are, which is what was said to write where the condition could not be read (SR234). The condition is then
+            // asked of the pair's rows. (TableDecl.RowsOfPair; DESIGN.md §11.439.)
+            // (And one put in order by a column of its own that adds up rows, `sort n desc` of `col n = count()`: by what its
+            // rows hold, which is known when they are made.)
+            if ((pair.Where != null || pair.Sort.Any(by => pair.Cols.FirstOrDefault(c => c.Name == by.Name)?.Formula is { } made && Workbook.Aggregate(made.Root) != null)) && !pair.Asked)
+            {
+                string whole = pair.Name + "_whole";
+                while (Book.Tables.Any(t => t.Name == whole) || Book.Values.Any(v => v.Name == whole)) whole += "_";
+                var all = new TableDecl(whole, pair.At)
+                {
+                    IsPair = true, Asked = true, KeptAs = pair.Name, SourceTable = pair.SourceTable, PairStart = pair.PairStart, PairEnd = pair.PairEnd,
+                    PairEndsAtNext = pair.PairEndsAtNext, PairTime = pair.PairTime, PairGap = pair.PairGap, PairRun = pair.PairRun,
+                };
+                all.PairBy.AddRange(pair.PairBy);
+                all.Shape.AddRange(pair.Shape);
+                Book.Tables.Add(all);
+                (pair.IsPair, pair.RowsOfPair, pair.SourceTable) = (false, true, whole);
+                (pair.PairStart, pair.PairEnd, pair.PairGap, pair.PairRun, pair.PairTime, pair.PairEndsAtNext) = (null, null, null, null, null, false);
+                pair.PairBy.Clear();
+                Pair(all);
+                return;
+            }
             // (`end 終了 = next`: what ends a row is what begins the next, of its `by`. Each row is then found ended by
             // the next as any pair's is, and the row that ended it is not in it: LastingOf.)
             if (pair.PairEndsAtNext)

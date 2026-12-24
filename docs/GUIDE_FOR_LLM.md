@@ -411,7 +411,7 @@ table all from app, db.csv as db
 - Several `where` lines: `and` between them.
 - Not of a column calculated over the rows (`cumsum`, `sum`…): which rows those are is what `where`
   says (SR234). Make a table from B for that.
-- A total over another table, named, is a value of each row:
+- A total over another table, named, is a value of each row, in the `where` or in a `col` it names:
   `where message has "started" and none(exec where message has "finished" same jobId)`.
 - Under a table that reads a file, its columns are calculated over every row of the file before:
   `where` and `sort` may use any of them, `next` and `cumsum` too.
@@ -622,7 +622,10 @@ pair jobs from sessions
 - `col took = ended - began` is empty where it did not end.
 - Of a `start` and an `end`, the other columns are those of the row that begins (`began.COLUMN` too; so is the K of `same K` asked by its row: where the row that ends it is of another K, SR326 says so); a `col` of the pair by a name that row has is the pair's (`col exitCode = ended.exitCode`), and the row's stays `began.exitCode`. Shown: `by`, the two times, its `col`s
   (`show *` for all). A table made from the pair shows the same, and what it calculates itself.
-- `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
+- `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table. Its `where` is
+  asked of its rows, as its `col`s are: `where took > 5min`, `where ended is empty`, `where none(succeeded after this
+  same file)` (after it ended), of a run `where count() > 3`. Which rows it is made from is said before it: a pair
+  from a `subset` of them.
 - The name of an end is its row: its time as a value, and after a point a column of that row,
   anywhere in the book. `ended.message`, `ended.at` are of the row that ends it (empty where none
   does): `col secs = ended.elapsedSeconds`, `{{ first(jobs where jobId = "a1").ended.at }}`,

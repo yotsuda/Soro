@@ -301,6 +301,13 @@ public sealed class TableData(TableDecl decl)
     internal Syntax.TableDecl? RunsOf { get; set; }
 
     /// <summary>
+    /// The table without a name that a table's `where` and `sort` are asked in (Workbook.OwnColumns): the rows of
+    /// <see cref="Source"/>, each at its place there, with the columns the table calculates for them. It has the
+    /// table's name, and a row of it is a row of its source: named so where it asks as a row (`after this`).
+    /// </summary>
+    internal bool Among { get; set; }
+
+    /// <summary>
     /// Of a table that reads a file (or has rows in the book) and chooses some of them (`where`, `sort`, `top`): the table
     /// without a name that reads them, with its columns, which this one is made from (DESIGN.md §11.47). A column, a row
     /// or a cell of its data is changed there. Null for any other table.

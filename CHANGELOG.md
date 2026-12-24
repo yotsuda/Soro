@@ -177,6 +177,14 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   of it by its name or of its rows as `show` asks of them, and both in one: `T show n = count() by file having n >
   10`, `… having count() > 10 and max(level) >= "Error"`. In a question it took the names alone (`having count() > 10`
   was refused), and of the groups an aggregate goes over the formula alone.
+- `[books]` **A pair's `where` is asked of its rows** (DESIGN §11.439), as its `col`s are: `where took > 5min`, `where
+  ended is empty`, `where none(succeeded after this same file)` (after it ended), of a pair of runs `where count() >
+  3`, and by a column of the pair that adds up rows (`col n = count()`, `where n > 3`, `sort n desc`). It was asked of
+  the rows of its source that begin one: `after this` there was after the row that begins it, `during this` was
+  refused, and a column that adds up rows could not be named. **An answer changes** where a pair's `where` said
+  `after this`, `before this` or `around this`. And of any table, a `where` or a `sort` reads a column of the table's
+  own that goes over another table by its name (`col later = count(logs after this same file)`, `where later > 100`),
+  as the same written in the `where` itself was read; it was refused as "calculated over the rows of" the table.
 - `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
   `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
   goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =

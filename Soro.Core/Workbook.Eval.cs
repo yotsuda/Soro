@@ -979,6 +979,9 @@ public sealed partial class Workbook
     // not keep (`where`) is no row of it: empty, the row of no time.
     Value AsNamed(TableData its, int row)
     {
+        // (Where a table's `where` is asked, among the rows of its source: a row of that one, at the same place. By
+        // the table's own name it was a row of the rows not chosen yet. DESIGN.md §11.439.)
+        if (its is { Among: true, Source: { } among }) return AsNamed(among, row);
         if (!_tables.TryGetValue(its.Name, out var named) || ReferenceEquals(named, its)) return new RowValue(its.Name, row);
         var under = named;
         while (under.Segments.Count == 0 && under.Source is { } source && !ReferenceEquals(under, its)) under = source;

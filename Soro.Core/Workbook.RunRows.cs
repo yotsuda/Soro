@@ -17,7 +17,8 @@ public sealed partial class Workbook
     // (A subset of the pair is rows of it: each its run.)
     static TableData? RunSource(TableData? t)
     {
-        while (t is { RunsOf: null, Decl.Subset: true, Source: { } of }) t = of;
+        // (And the rows of a pair its `where` keeps: TableDecl.RowsOfPair.)
+        while (t is { RunsOf: null, Source: { } of } && (t.Decl.Subset || t.Decl.RowsOfPair)) t = of;
         return t is { RunsOf: not null, Source: { } source } ? source : null;
     }
 

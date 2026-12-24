@@ -85,8 +85,8 @@ public sealed partial class Workbook
                 // 'f_9'" in the book made from the one before after `col f_9 = …` was written unreadable below it.
                 // Random edits, number 818; DESIGN.md §11.369.)
                 var said = _said.Where(s => !FollowsUnread(s.Said)).ToList();
-                var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(s.Said.Message) }, s.At, s.Inner)
-                    : QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
+                var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(ByItsName(s.Said.Message)) }, s.At, s.Inner)
+                    : QuickFixes.WithNear(s.Said with { Message = Hidden(ByItsName(s.Said.Message)), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found. Those of a book used all stand at
                 // its `use` line: in the order of the lines they are of there, which is not when each was found. The
                 // keys of a table were looked at earlier in a version made from the one before, to see whether what
@@ -371,6 +371,15 @@ public sealed partial class Workbook
 
     /// <summary>The table of this book a row of a table names.</summary>
     public TableData Of(RowValue row) => _tables[row.Table];
+
+    // What is said of the pair with every row that a pair with a `where` is made from (TableDecl.RowsOfPair), by the
+    // name the book gave the pair: the other is written on no line.
+    string ByItsName(string message)
+    {
+        foreach (var d in Decl.TablesAsked)
+            if (d.KeptAs is { } named && message.Contains(d.Name, StringComparison.Ordinal)) message = message.Replace($"'{d.Name}'", $"'{named}'");
+        return message;
+    }
 
     /// <summary>The `value` lines with what they came to.</summary>
     public IEnumerable<(string Name, Value Value)> Values => _values.Values.Select(s => (s.Decl.Name, ReadValue(s)));
@@ -1728,10 +1737,29 @@ public sealed partial class Workbook
         var own = t.Decl.Cols.Where(c => c.Formula != null && source.Find(c.Name) == null).GroupBy(c => c.Name).ToDictionary(g => g.Key, g => g.First());
         var needed = new List<ColDecl>();
         var refused = new HashSet<string>();
+        // What in a column's formula goes over the rows of the table itself, which are not known before `where` has said
+        // them: a window, an aggregate that names no table, one that names this table. Not one that names another table
+        // (`col later = count(logs after this same file)`: a value of each row, as the same written in the `where`
+        // itself is, and it was refused as "calculated over the rows of" this table, which it is not); nor, of a row
+        // that is a run, one that names none: the rows of its run, of the table the pair is made from. DESIGN.md §11.439.
+        bool runs = t.Decl.RowsOfPair && RunSource(source) != null;
+        string? OverItsRows(Expr? e) => e switch
+        {
+            CallExpr { IsAggregate: true, IsWindow: true } c => c.Name,
+            CallExpr { IsAggregate: true } c => c.Arg is PathExpr { Segs: [NameSeg head, ..] } && _tables.ContainsKey(head.Name) && source.Find(head.Name) == null && !own.ContainsKey(head.Name)
+                ? (head.Name == t.Name ? c.Name : null)
+                : runs ? null : c.Name,
+            CallExpr c => c.Args.Select(OverItsRows).FirstOrDefault(found => found != null) ?? OverItsRows(c.Arg),
+            UnaryExpr u => OverItsRows(u.Operand),
+            MemberExpr m => OverItsRows(m.Of),
+            BinaryExpr b => OverItsRows(b.Left) ?? OverItsRows(b.Right),
+            PathExpr p => p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys).Select(OverItsRows).FirstOrDefault(found => found != null),
+            _ => null,
+        };
         void Need(string name, string by, Statement? line)
         {
             if (!own.TryGetValue(name, out var column) || needed.Contains(column) || refused.Contains(name)) return;
-            if (Aggregate(column.Formula!.Root) is { } over)
+            if ((t.Decl.IsPair ? Aggregate(column.Formula!.Root) : OverItsRows(column.Formula!.Root)) is { } over)
             {
                 refused.Add(name);
                 Error("SR234", $"'{name}' is calculated over the rows of '{t.Name}' ({over}(…)), and `{by}` is what says which rows those are, and in what order: it cannot be used there. " +
@@ -1749,9 +1777,9 @@ public sealed partial class Workbook
         var sort = t.Decl.Sort.Where(s => !refused.Contains(s.Name)).ToList();
         if (needed.Count == 0) return (where, sort, source);
 
-        var decl = new TableDecl(t.Name, t.Decl.At) { SourceTable = source.Name };
+        var decl = new TableDecl(t.Name, t.Decl.At) { SourceTable = source.Name, RowsOfPair = t.Decl.RowsOfPair };
         decl.Cols.AddRange(needed);
-        var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount, RunsOf = OfRuns(t.Decl) ? t.Decl : null };
+        var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount, RunsOf = OfRuns(t.Decl) ? t.Decl : null, Among = !t.Decl.IsPair };
         Keyed(among, $"{t.Key}/among");
         among.Rows = Stand(new RowsKey(among.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
         // (Of a pair: what its source calculates for it by the names the pair has them, which its own columns say, and
@@ -1885,7 +1913,7 @@ public sealed partial class Workbook
     }
 
     // The first aggregate an expression calls (sum, cumsum, prev…), if it calls one.
-    static string? Aggregate(Expr e) => e switch
+    internal static string? Aggregate(Expr e) => e switch
     {
         CallExpr { IsAggregate: true } c => c.Name,
         CallExpr c => c.Args.Select(Aggregate).FirstOrDefault(a => a != null),

@@ -14732,3 +14732,57 @@ all(failed by day = time.date every day, count() > 0)
 
 **手引き**: `write` 9 章の「問いの順」の `having` の行、`FEATURES.md`、`soro_query` の説明、式の中に `having` を書いたときの案内。
 
+### 11.439 対の `where` は、対の行の上で読む。表の `where` は、ほかの表を名指す集計の列も読む（文法の点検の継ぎ目 5）（2026-12-24）
+
+§11.435 の「決めていないもの」の 1 つ目（ピボットの `where` は元の行・対の `where` は対の行）を実物で確かめた。**対の `where` は対の行の上で読まれていなかった**。手引き（3.9）は「`where` … as under a table」、作りは「元の表の、始まりの行の上で読む」（`BookParser.Pair` が `(始まりの条件) and (where)` にして、元の表の行を選ぶ）。対の列（`began`・`ended`・`col`）は名前を付け替えて読めたので、`where took > 5min`・`where ended is empty` は対の行の条件と同じ答えになる。違ったのは:
+
+| 書いたもの | 実物（OneDrive の setup ログ）で起きたこと |
+|---|---|
+| run の対に `where count(logs after this same file) > 100` | **3**。同じ式を `col later = …` に書いて `count(対 where later > 100)` は **2**。`where` の `this` は始まりの行（元の表の行）で、`after this` は「始まりの後」。`col` の `this` は対の行で「終わりの後」。黙って違う |
+| `start`／`end` の対に `where count(logs during this same file) > 2` | SR233「'this' is a row of 'logs', which is no pair」（条件は `(message has "BITS") and (…)` と、書いていない形で言われる）。対は 0 行 |
+| run の対に `col n = count()` と `where n > 3`、`sort n desc` | SR234「'n' is calculated over the rows of 'eps'」。§11.435 の後は、`n` は回の行の数で、対の行の上の集計ではない。`where` は当たらず、対は元の表の行の数（24 行）になる |
+| 対・表に `col later = count(logs after this same file)` と `where later > 100` | SR234（同じ文）。`logs` の上の集計で、この表の行の上ではない。`where count(logs after this same file) > 100` とじかに書けば読む（手引き 3.4「A total over another table, named, is a value of each row」） |
+| run の対に `where level = "Error"`（§11.435 から対に無い列） | **所見なしで 0 行**（問いで尋ねると SR201） |
+
+**決めたこと**
+
+1. **対の `where` は、対の行に尋ねる**。対の `col` と同じ行: `this` は対の行（`after this` は終わりの後、`during this` はその間）、run の対では表を名指さない集計はその回の行。どの行から対を作るかは、対より前に言う（元の表の `subset` から対を作る: 手引きが前から言う形）。
+2. **`where`・`sort` が名前で読む自分の列は、ほかの表を名指す集計を持っていてよい**（表でも対でも）。断るのは今までどおり、その表自身の行の上を行くもの: 窓（`cumsum`・`prev`）、表を名指さない集計（run の対の行を残す表では、回の行なので読む）、自分自身を名指す集計。SR234 の文「calculated over the rows of 'T'」が嘘になる式を、嘘のまま断らない。
+3. **`sort` が、行を足し上げる自分の列を読む対**（`col n = count()` と `sort n desc`）も、同じ形で読む。
+
+**作り**
+
+- **`where` を持つ対は、読むときに 2 つの表になる**（`BookParser.Pair`）: 行を全部持つ対（名前は `{対}_whole`、`Asked`: 一覧にもタブにも出ない。`TableDecl.KeptAs` が本の付けた名前）と、本の付けた名前の表（`TableDecl.RowsOfPair`: その対の行のうち `where` が残すもの。対の下に書いた `col`・`check`・`mark`・`subset`・`sort`・`top`・`show` はこちら）。SR234 が勧めてきた「対から表を作って `where`」（`table NAME from PAIR`）と同じ形で、計算の側は前からある道だけを通る（増分の計算も）。
+- `Workbook.RunSource`: `RowsOfPair` の表の行は、subset の行と同じに「回」。`OwnColumns` の途中の表（among）にも `RowsOfPair` を写す。
+- `OwnColumns.OverItsRows`: 上の 2 の見分け。対そのもの（`IsPair`）の `sort` は今までどおり（among の行は元の表の行で、`this` が違う）: 行を足し上げる列で並べる対は、3 のとおり 2 つの表にして読む。
+- **among の行は、元の表の行として名乗る**（`TableData.Among`、`Workbook.AsNamed`）。among は表の名前を借りているので、`this` を行として読む式（`after this`）が、まだ行を選んでいない本物の表の行を引いていた（「'this' is a row of 't5'」「'se' has not the columns 'began' and 'ended'」）。今までは among に `this` を読む列が入らなかったので出なかった。
+- 所見の文は、`{対}_whole` を本の付けた名前で言う（`Workbook.ByItsName`: 所見を見せる所で 1 度）。
+- `ExcelFormula.Aggregate`: `RowsOfPair` の表の上の、表を名指さない集計も値で書く。
+
+**答えが変わる本**: 対の `where` に、`this` を行として読む時の語（`after this`・`before this`・`around this`）か、それを持つ集計を書いていた本（始まりの後 → 終わりの後）。Lab と見本の 183 冊では 0（対に `where` を書く本は r64 の 1 冊で、`where 元 = "gameprocess_log"`: 答えは同じ）。**読めなくなる本**: 無い。**読めるようになる本**: 上の表の 2〜4 行目。
+
+**確かめたこと**: 実物で、run の対の `where n > 3 and later > 100` が 2 行（`col` に書いて絞った答えと同じ）、じかに書いた形も 2、`sort later desc`・`sort n desc`、`start`／`end` の対の `where inside > 2 and took > 1s` が 1 行（`count(対 where …)` と同じ）、対の下の subset、`where ended is empty` が 307 のまま、表の `where later > 100` が 18（じかに書いた形と同じ）、無い列の `where` が SR233 で本の名前を言うこと。テストとランダム編集、Lab の本との比べは HANDOFF。
+
+**ピボットの `where` は元の行のまま**（変えない）。ピボットの行は元の列を持たないので、`where` の条件が元の行のものか群のものかは中身で決まり、群のものは前から断って書き方を言う（§11.438 の終わり）。対は、行が始まりの行の列を持つ（`start`／`end`）ので、同じ条件が両方に読めた: 手引きの言うとおり「対の行」に揃えた。
+
+**触るときの注意**
+
+- 対の下に書いたものが「対そのもの」に付くか「残した行の表」に付くかは、`where` の有無で変わる。対だけに効く処理（`Decl.IsPair` を見る所）を足すときは、`RowsOfPair` の表でも要るかを考える（`PairBehind`・`PairOf`・`RunSource` は表をたどるので、どちらでも当たる）。
+- プレビューのタブの絵（`TableModel.Pair` は `Decl.IsPair`）は、`where` を持つ対では表の絵になる。別のセッションが pair のタブの絵を作業中（`BookModel.cs` は未コミット）なので、触っていない: `IsPair || RowsOfPair` に。
+
+### 11.440 文法の点検の残り: 実物で確かめて、直さないと決めたもの（2026-12-24）
+
+§11.435 の「決めていないもの」の残りと、手引き `write` の 6 章の途中〜9 章（view・chart・`fit`・solve・scenario・test・「推し量らないもの」）。どれも実物（合成の小さなファイル）で確かめた。
+
+| 見たもの | 実物で見たこと | 決めたこと |
+|---|---|---|
+| `each file`（ファイルが行）と `each 列`（JSON の配列の要素が行。列の名前が `file` なら `each "file"`） | 配列の列 `file` を持つ JSON の行に `each file` と書くと、ファイルの表（1 行、`file`・`size`・`modified`）。`each "file"` は要素の 3 行。CSV に `each "file"` は SR223 | **直さない**。取り違えうるのは「JSON の行」かつ「配列のキーの名前がちょうど `file`」のときだけで、答えは見出しごと別物（黙って近い数字になる取り違えではない）。引用符でデータの名前を言うのは `col length from "length(cm)"` と同じ。`each file()` に変える案は、式の `file()`（関数は括弧）と揃うが、自然に読める `each file` を断ることになる |
+| ファイルの名前が裸でも引用符でも書ける | `from items.csv` と `from "items.csv"` は同じ行。空白のある裸の名前（`from a b.csv`、`from sub dir/s.csv`）も読む。`from items` は表（無ければ SR201 が「ファイルの名前は .csv … で終わる」と言う）、`from "items"` は拡張子の無いファイル。行末の `//` の注も読む | **この節では直さない、利用者に聞く**。同じ値で、取り違えは断られる。ただし「裸の語は、ファイルらしく見えれば（拡張子・`*`・`/`）ファイル、そうでなければ表」という見分けは `from` だけの決まりで、`from logs "Agent*.log"`（名前つきのフォルダ＋引用符の path）や `except 表, "ファイル"` は引用符で分けている。「ファイルは必ず引用符」に揃えれば決まりは 1 つになるが、すべての本の 1 行目が変わる: 製品の顔の話なので、向きを聞く |
+| `mark NAME = 行` が名付けと ★ を兼ねる | `mark big = first(…)` は名前と ★、`value small = first(…)` は名前だけ。`mark qty = 2`・`mark x = "text"` は SR281（行でない: `value`・`subset` を言う）、列と同じ名前は SR271 | **直さない**。同じものの 2 つの書き方ではない（違いは ★）。名付けと ★ を 2 行に分けると、「ページと ★ が同じ行のもの」（§11.259）が 2 行の約束になる |
+| ピボットの塊の `having` | §11.438 | 足さない |
+| view の `across`・`show`、chart の `y`・`x`・`by`・`line`・`fit`、`fit` の `y`・`x`・`where`・`through origin`・`weight`・`by` | chart の `by` は系列、`fit` の `by` は値ごとの線: どちらも「分ける」（§11.406 の決まりのとおり）。chart は計算しない（`y` は列）、`fit` の `y` は式も取る: 役が違う | 継ぎ目なし |
+| solve（`vary`・`maximize`／`minimize`・`subject to` を 1 行ずつ）、scenario・test（`given`・`expect` を 1 行ずつ） | 「1 行に 1 つ、語が先」は本のほかの行と同じ。条件を言う語が `check`（データ）・`expect`（式）・`subject to`（解くときの制約）と 3 つあるが、役が違い、取り違えた形は断られる | 継ぎ目なし |
+| 9 章「問いの順」 | `having` が名前だけだったこと（§11.438 で直した）。ほかは 4〜5 章の決まりと合う | — |
+
+ピボットは鍵を `rows` で、問い・集計・対・`fit`・chart は `by` で言う。ピボットは `rows` と `across` で 2 つの向きを分けて言う塊で、`by` 1 語にすると `across` との対が崩れる: 変えない。
+

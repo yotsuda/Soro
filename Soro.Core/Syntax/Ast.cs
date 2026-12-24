@@ -431,6 +431,19 @@ public sealed class TableDecl(string name, Statement at)
     public string? PairRunOf { get; set; }
 
     /// <summary>
+    /// A `pair` with a `where`: read as two tables, the pair with every row of it (<see cref="Asked"/>, in no list, by
+    /// the name <see cref="SourceTable"/> says here) and this one, the rows of that pair the condition keeps, with the
+    /// columns, checks and marks written under the pair. So the condition is asked of the pair's rows, as its columns
+    /// are: `where took > 5min`, `where count() > 3` of a run, `where none(T after this)` (after it ended). It was read
+    /// on the rows of the source that begin one, where `after this` was after the row that begins it, and a column
+    /// that adds up rows could not be named. DESIGN.md §11.439.
+    /// </summary>
+    public bool RowsOfPair { get; set; }
+
+    /// <summary>Of the pair with every row that a pair with a `where` is made from (<see cref="RowsOfPair"/>): the name the book gave the pair, by which it is said.</summary>
+    public string? KeptAs { get; init; }
+
+    /// <summary>
     /// A `compare`: the rows of its source, each beside the one row of another table that holds the same in the `on`
     /// columns (the first with the first, the second with the second), and the rows of either no row of the other goes
     /// with, alone. It is a table made from its source with one <see cref="Joins"/> of the kind "compare"; the table
