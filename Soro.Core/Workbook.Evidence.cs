@@ -70,10 +70,10 @@ public sealed partial class Workbook
             // (A check at the margin that no row of a table should be so, `count(T where …) = 0` or `all(T where …, …)`,
             // which is read as that: the rows it counted.)
             foreach (var c in Checks.Where(c => c.Table == null && c.Failed > 0))
-                if (c.Decl.Formula.Root is BinaryExpr { Op: "=", Left: CallExpr { Name: "count", Args: [], Arg: PathExpr { Segs: [NameSeg of] }, Where: { } where }, Right: NumberLit { Value: 0 } }
+                if (c.Decl.Formula.Root is BinaryExpr { Op: "=", Left: CallExpr { Name: "count", Args: [], Arg: PathExpr { Segs: [NameSeg of] }, By.Count: 0, Where: var where }, Right: NumberLit { Value: 0 } }
                     && of.Name == t.Name)
                     for (int row = 0; row < t.RowCount; row++)
-                        if (Eval(where, new Ctx(t, row, null, c.Decl.Formula, null)) is BoolValue { B: true }) Reason(row, $"✗ {CheckSaid(c)}");
+                        if (where == null || Eval(where, new Ctx(t, row, null, c.Decl.Formula, null)) is BoolValue { B: true }) Reason(row, $"✗ {CheckSaid(c)}");
             // (The check a compare is: its rows that are not the same in the two tables.)
             if (t.Decl.IsCompare && t.Find(BookParser.CompareState) is { } state)
                 foreach (var c in Checks.Where(c => c.Table == null && c.Failed > 0 && ReferenceEquals(c.Decl.At, t.Decl.At)))

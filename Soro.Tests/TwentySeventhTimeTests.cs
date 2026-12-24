@@ -61,9 +61,10 @@ public class TwentySeventhTimeTests
     {
         var dir = Dir(("setupact.log", Setup));
         var wb = new Workbook("table act from setupact.log\n  format \"{時刻:datetime}, {重さ:level} {発信:word}? {内容}\"\n", dir);
-        var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error).Message;
-        Assert.Contains("`{発信}?` reads no column that some lines leave out", said);
-        Assert.Contains("`[{発信}]?`", said);
+        // (The letter, which no line writes there: said of the format that reads none. DESIGN.md §11.418.)
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR256").Message;
+        Assert.Contains("The `?` after `{発信:word}` is a letter the line writes", said);
+        Assert.Contains("`[{発信:word}]?`", said);
         Assert.Contains("`{発信:6}`", said);
     }
 

@@ -567,7 +567,7 @@ public sealed class ExprParser
 
     /// <summary>That a value is one of those a column of another table holds, as it is written: by a row of that table that has the same.</summary>
     internal static string OneOfTheirs(string value, string table, string column, bool not) =>
-        $"whether a row of '{table}' has the same {(column.Length > 0 ? column : value)} is {(not ? "not " : "")}{(column.Length == 0 || column == value ? $"any({table} same {value})" : $"any({table} where {column} = this.{value})")} (`in` is followed by the values themselves, {value} in (A, B), or by a unit)";
+        $"whether a row of '{table}' has the same {(column.Length > 0 ? column : value)} is {(column.Length == 0 || column == value ? $"{(not ? "none" : "any")}({table} same {value})" : $"{(not ? "none" : "any")}({table} where {column} = this.{value})")} (`in` is followed by the values themselves, {value} in (A, B), or by a unit)";
 
     // What is written there, as it is; the other word where it cannot be cut out of the text.
     string Said(Expr e, string or) => e.Start >= 0 && e.End <= _text.Length && e.Start < e.End ? _text[e.Start..e.End].Trim() : or;
@@ -794,7 +794,7 @@ public sealed class ExprParser
     Expr Call(Token name)
     {
         string? outer = _call;
-        _call = name.Text is "any" or "all" or "first" or "last" or "largest" or "smallest" || Aggregates.Contains(name.Text) || Along(name.Text) ? name.Text : "";
+        _call = name.Text is "any" or "all" or "none" or "first" or "last" or "largest" or "smallest" || Aggregates.Contains(name.Text) || Along(name.Text) ? name.Text : "";
         try { return CallOf(name); }
         finally { _call = outer; }
     }
@@ -814,7 +814,9 @@ public sealed class ExprParser
         // (`any(TABLE where …)`: whether there is such a row; `all(TABLE where …, CONDITION)`: whether it holds for every one
         // of them. Read as the counts they are, `count(…) > 0` and `count(… and not (CONDITION)) = 0`: "every one" and
         // "not one", as a finding says them, where a count against nought was left unwritten. DESIGN.md §11.168.)
-        bool some = name.Text is "any" or "all";
+        // (`none(TABLE where …)`: that there is no such row, `count(…) = 0`: the word the sentence has, "none failed". It was
+        // `not any(…)`, or a count whose "0 件 ✓" stood in the middle of the sentence. Soro-Lab r120, DESIGN.md §11.418.)
+        bool some = name.Text is "any" or "all" or "none";
         // (`largest(沈黙 where 発信 = "x", 長さ)`, `smallest(…, 長さ)`: the row whose 長さ is the largest, the smallest, of
         // those rows. The last and the first by that column, `last(… sort 長さ)`, said by what is asked for: "the first,
         // sorted by length, downwards" was read twice by who wrote it, and once left for a date copied by hand.
@@ -909,7 +911,7 @@ public sealed class ExprParser
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 where = InTime(where);
             }
-            if (name.Text == "any" && arg == null && where == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
+            if (name.Text is "any" or "none" && arg == null && where == null) throw new SyntaxException($"write {name.Text}(TABLE where …): whether there is {(name.Text == "any" ? "a" : "no")} row of the table the condition holds for");
             // (`any(成功 after this within 1s same 元)`: the 元 of the row that `after` names; held against the row that asks,
             // they are matched as `same 元` alone is, by the index of the groups.)
             var whose = new List<Expr?>();
@@ -929,6 +931,9 @@ public sealed class ExprParser
                 while (IsSym(",") && !LastOfACall(name.Text)) { _pos++; by.Add(KeyedBy(name.Text)); }
                 if (!(IsWord("last") || IsWord("sort")) && !Along(name.Text)) throw NoGroups(name.Text, arg, byAt, by);
             }
+            // (`none(T, C)`, as `all` takes its condition: what is asked of the rows of the two others is their `where`.)
+            if (name.Text is "any" or "none" && IsSym(","))
+                throw Here($"what {name.Text}(…) asks of the rows is their `where`: {name.Text}({(arg == null ? "TABLE" : _text[arg.Start..arg.End])} where CONDITION); a condition after a comma is of all(TABLE where …, CONDITION), which must hold for every one of the rows");
             if (name.Text == "all")
             {
                 if (arg == null && where == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
@@ -1403,7 +1408,7 @@ public sealed class ExprParser
             }
             var count = new CallExpr("count", true, args, arg, where, by, sort, name.Start, end) { ByOf = byOf };
             if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
-            return new BinaryExpr(every != null ? "=" : ">", count, new NumberLit(0, Unit.None, false, end, end), name.Start, end) { Grouped = true };
+            return new BinaryExpr(name.Text == "any" ? ">" : "=", count, new NumberLit(0, Unit.None, false, end, end), name.Start, end) { Grouped = true };
         }
         if (name.Text == "rank") return new CallExpr("rank", true, args, null, where, by, sort, name.Start, end) { Desc = turnedAround };
         string called = name.Text switch { "largest" => "last", "smallest" => "first", var said => said };

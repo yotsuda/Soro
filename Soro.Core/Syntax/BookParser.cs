@@ -2092,6 +2092,7 @@ public static partial class BookParser
                     if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `format`");
                     var text = TextOf(rest) ?? throw new SyntaxException("write the format in quotes: format \"{時刻:datetime} [{重さ}] {内容}\"");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text));
+                    table.Format = text;
                     table.Clocks = PatternRows.Clocks(text);
                     table.Levels = PatternRows.Levels(text);
                     table.Times = PatternRows.Times(text);
@@ -2696,7 +2697,7 @@ public static partial class BookParser
         BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" or "and" or "or" or "has" or "starts" or "ends" or "has word" } => true,
         UnaryExpr { Op: "not" } => true,
         CallExpr { IsAggregate: false, Name: "lineHas" or "after" or "before" or "during" or "around" or "at" or "isWorkday" or ExprParser.RowsFrom } => true,
-        CallExpr { Name: "changed" or "any" or "all" } => true,
+        CallExpr { Name: "changed" or "any" or "all" or "none" } => true,
         _ => false,
     };
 

@@ -526,6 +526,13 @@ public sealed partial class Workbook
             }
         }
 
+        if (WentUp(t, rows, times, time, [.. columns.Where(values.ContainsKey)], keys) is { Count: > 0 } risen)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## What went up over time (a number with points, as a version is written: each for a while, and never again)");
+            foreach (var one in risen) sb.AppendLine(one);
+        }
+
         if (level != null)
         {
             sb.AppendLine();

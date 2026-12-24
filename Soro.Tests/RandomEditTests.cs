@@ -1046,7 +1046,7 @@ public class RandomEditTests
                     7 when rng.Next(2) == 0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  col 行 = first({t.Name} same {c})\n  sort 行.{c2} desc\n\nvalue {Name("v")} = first({t.Name} show 行 = last({t.Name} same {c}), n = count() by {c} sort 行.{c2}).n\nvalue {Name("v")} = largest({t.Name} show 行 = first({t.Name} same {c}) by {c}, 行.{c2}).行.{c}"
                         + (wb!.TimesOf(t) is { } runs ? $"\nvalue {Name("v")} = count({t.Name} show n = count() by 日 = {runs.Name}.date every day having n = 0)\n\nabout\n  {{{{ {t.Name} show n = count() by 日 = {runs.Name}.date every day top 3 }}}}" : ""),
                     7 => $"about\n  Of {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n  {{{{ {t.Name} show {c}, {c2} where {c} is not empty }}}}",
-                    8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}\n\n    {{{{ check count({t.Name} where {c} is not empty) = count({t.Name} where {c2} is not empty) }}}}",
+                    8 => $"page {Name("g")}\n  about\n    {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n    {{{{ check count({t.Name}.{c}) > 0 }}}}\n\n    {{{{ check count({t.Name} where {c} is not empty) = count({t.Name} where {c2} is not empty) }}}}\n\ncheck none({t.Name} where {c} is empty)\ncheck all({t.Name}, none({t.Name} where {c2} is empty same {c}))",
                     9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
                     10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} same {c})\n  col running = cumsum({c2})",
                     // (A subset: a condition of each row and the rows it keeps, read both ways. DESIGN.md §11.349.)

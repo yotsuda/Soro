@@ -21,6 +21,15 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 and a condition by a name is a `subset`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`none(TABLE where …)`: that there is no such row** (DESIGN §11.418), beside `any` and `all`: `{{ check none(失敗) }}`.
+  Where it does not hold, how many rows there are, the first of them, and the question that lists them. A condition after
+  a comma, `any(T, C)`, is told of its `where`.
+- `[books]` `[mcp]` `[cli]` **The overview says what went up over time** (DESIGN §11.418): a number with points in a column or in
+  the messages, as a version is written, each value for a while and never again: how many, the first and the last with
+  their times, and the question that lists them.
+- `[books]` A number typed in a page: a table or a paragraph between the items ends no list, so "4 kinds" over a list of four
+  findings with their tables is not told; of a number the lines write, `only(find(T.COLUMN, "retry in {:int} s"))` is
+  said first (SR268, DESIGN §11.418).
 - `[books]` **`each file`: a row for each of the files themselves**, read or not (DESIGN §11.417): under `table 未読 from "*.bin"`,
   its name, size and when it was written, so that a page says how many files were not read with `{{ count(未読) }}`.
 - `[books]` **Several files are each in quotes of its own** (DESIGN §11.417): `from "a b.csv", "*.txt"`. One pair of quotes about
@@ -116,9 +125,9 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   - Any window takes `sort … desc`, and puts an empty key last (it was SR303); `by` and `sort` take a comparison and `-x`.
   - `rows 時刻.date` without a name is a column `date` that is shown; `across` takes a formula so too.
   - `where count() > 3` of a pivot, which reads nothing of a row and kept them all, is refused (SR216).
-- `[books]` **A `?` a line writes after `}`, `]` or `)` is `\?` in a format** (DESIGN §11.405): `find 内容 "Client/{版}\?"`.
-  There a `?` says that a tag may be missing, `[{x}]?`, in `format`, `start`, `end`, `find` and `filename` alike, and one
-  that says so of nothing is refused with what to write. At the end of a `find` alone it was the letter.
+- `[books]` **A `?` a line writes after `]` or `)` is `\?` in a format** (DESIGN §11.405): there a `?` says that a tag may be
+  missing, `[{x}]?`, in `format`, `start`, `end`, `find` and `filename` alike, and one that says so of nothing is refused
+  with what to write. Anywhere else it is the letter, after a column too (DESIGN §11.418): `find 内容 "Client/{版}?"`.
 - `[books]` **`sort r.時刻` under a pivot, of a column that holds a row, puts its rows in that order** (DESIGN §11.405): it was
   passed over without a word, and the rows stood by their keys. `sort 時刻.date` under a table is read too, and a name
   a pivot has not is told, SR205.

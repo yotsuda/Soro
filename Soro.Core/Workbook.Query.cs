@@ -2145,21 +2145,35 @@ public sealed partial class Workbook
     [GeneratedRegex(@"^(\s*)(?:[-*+]|\d+[.)])\s+\S")]
     private static partial Regex ListItem();
 
-    // How many items the list right under a line has (of the line's own, not of a list within it); 0, none.
+    // How many items the list right under a line has (of the line's own, not of a list within it); 0, none. A table quoted
+    // between two items, or more said of one, further in, ends no list; and one that is numbered goes on for as long as its
+    // numbers do, whatever stands between them (a page of findings: `1. **…**`, a paragraph, a table, `2. **…**`). "4 種類"
+    // over such a list was a number typed, as its first table ended it at 3. Soro-Lab r120, DESIGN.md §11.418.
     static int ItemsUnder(string[] lines, int line)
     {
         int under = line + 1;
         while (under < lines.Length && lines[under].Trim().Length == 0) under++;
         if (under >= lines.Length || ListItem().IsMatch(lines[line]) || ListItem().Match(lines[under]) is not { Success: true } first) return 0;
         string indent = first.Groups[1].Value;
-        int items = 0;
+        int items = 0, number = 0;
         for (int k = under; k < lines.Length; k++)
         {
-            if (lines[k].Trim().Length == 0) { if (k + 1 < lines.Length && ListItem().Match(lines[k + 1]) is { Success: true } next && next.Groups[1].Value == indent) continue; break; }
-            if (ListItem().Match(lines[k]) is { Success: true } item && item.Groups[1].Value == indent) items++;
-            else if (lines[k].Length - lines[k].TrimStart().Length <= indent.Length) break;
+            if (lines[k].Trim().Length == 0)
+            {
+                int next = k + 1;
+                while (next < lines.Length && !NextItem(lines[next]) && (lines[next].Trim().Length == 0 || QuoteAlone().IsMatch(lines[next]) || Depth(lines[next]) > indent.Length || number > 0 && !lines[next].TrimStart().StartsWith('#'))) next++;
+                if (next == lines.Length || !NextItem(lines[next])) break;
+                k = next;
+            }
+            if (ListItem().Match(lines[k]) is { Success: true } item && item.Groups[1].Value == indent) { items++; number = NumberAt(lines[k]); }
+            else if (Depth(lines[k]) <= indent.Length) break;
         }
         return items;
+
+        static int Depth(string of) => of.Length - of.TrimStart().Length;
+        static int NumberAt(string of) => Regex.Match(of, @"^\s*(\d{1,3})[.)]\s") is { Success: true } m ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        // (Of a numbered list, the item of the next number: `1.` again, after a paragraph, begins another.)
+        bool NextItem(string of) => ListItem().Match(of) is { Success: true } next && next.Groups[1].Value == indent && NumberAt(of) == (number > 0 ? number + 1 : 0);
     }
 
     // A line of a page that is what it quotes and no more, `{{ 回 show 開始, 終了 }}`: a table, a chart.
@@ -2354,10 +2368,10 @@ public sealed partial class Workbook
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
                 string how = "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.時刻.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
-                    + "; the one count each of some groups has, {{ only(TABLE show count() where … by COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; "
+                    + "; the one count each of some groups has, {{ only(PIVOT.COLUMN) }} of a pivot of them the book has, or {{ only(TABLE show count() where … by COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; "
                     + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + Within()
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
-                    + "one written in a line of the data, {{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}";
+                    + "one the lines of the data write, {{ only(find(TABLE.COLUMN, \"retry in {:int} s\")) }} (of every line that says it, held to be the same), of one row {{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}";
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
@@ -3032,7 +3046,7 @@ public sealed partial class Workbook
         // {{ check only(…) }}" was told only that a date is no claim. Soro-Lab r97, DESIGN.md §11.360.)
         if (came is not BoolValue && Regex.IsMatch(claimed, @"^\s*only\s*\(") && Balanced(claimed.Trim()) && claimed.Trim().EndsWith(')'))
             return Failed($"`{claimed}` is a claim as it is quoted, {{{{ {claimed.Trim()} }}}}: its one value, or no answer and the values it has (SR307). `check` is of what comes to true or false");
-        if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME EXPRESSION`)");
+        if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check none(TABLE where …) }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME EXPRESSION`)");
                 holds = so;
                 // (What it came to, where it does not hold: `✗ (3)`. A ✗ alone said that a claim failed,
                 // and not by how much. DESIGN.md §11.158.)
@@ -3685,7 +3699,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>Whether an aggregate of groups goes over the groups themselves (count, any, first, …), and not over the one thing shown of each (max, only, …).</summary>
-    internal static bool TakesRows(string call) => call is "count" or "any" or "all" or "first" or "last" or "largest" or "smallest";
+    internal static bool TakesRows(string call) => call is "count" or "any" or "all" or "none" or "first" or "last" or "largest" or "smallest";
 
     // Whether a formula of a row says `this` of its own row: not within an aggregate, where it is the row that asks it.
     static bool AsksOutside(Expr? e) => e switch

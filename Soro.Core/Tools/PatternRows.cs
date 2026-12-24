@@ -102,31 +102,42 @@ public static partial class PatternRows
     /// <summary>The types a field of a format is read as: `{時刻:datetime}`, `{n:int}`.</summary>
     public static readonly string[] Types = ["datetime", "date", "time", "int", "number", "word", "hex", "text", "level"];
 
-    // (A `?` after what closes, `}`, `]` or `)`, says that a tag may be missing, `[{x}]?`, wherever the format is written
-    // (`format`, `start`, `find`, `filename`), and nothing else: the letter `?` is `\?` there, `Client/{版}\?`, and is
-    // itself anywhere else (`search?q=`). At the end of a `find` alone it had been the letter, and the same two signs meant
-    // one thing in one line and another in the next: asked of by seven readings. Soro-Lab r89 to r111, DESIGN.md §11.405.)
+    // (A `?` after a bracket the line writes, `]` or `)`, says that the tag may be missing, `[{x}]?`, wherever the format is
+    // written (`format`, `start`, `find`, `filename`), and nothing else: the letter `?` is `\?` there. Anywhere else it is
+    // itself, after a column too: `Client/{版}?` reads 版 up to the `?` of an address. That was refused from §11.405 on, as
+    // someone may mean a column some lines leave out, and every reading after it was refused once for an address. One who
+    // means that is told all the same: a format so written reads no line (SR256), a `find` finds nothing (SR267), and both
+    // say what the `?` is. Soro-Lab r111 to r120, DESIGN.md §11.418.)
     const char QuestionMark = '\u0004';     // the letter, `\?`, while a format is read
 
-    static bool Closes(char c) => c is '}' or ']' or ')';
+    static bool Closes(char c) => c is ']' or ')';
 
-    // Where a format has no column: its `\?` made that letter, and a `?` after what closes refused.
+    /// <summary>What is said of a format that finds nothing and writes a `?` straight after a column; "" where it does not.</summary>
+    public static string LetterAfterAColumn(string format) => Regex.Match(format, @"(?<!\{)\{[^{}]*\}(?=\?)") is { Success: true } m
+        ? $". The `?` after `{m.Value}` is a letter the line writes: what some lines leave out stands in a bracket of its own, `[{m.Value}]?`, and a column that is blank on some lines has its width, `{m.Value.Split(':')[0].TrimEnd('}')}:6}}`" : "";
+
+    // `{版}\?`: the letter is written as it is there, one way.
+    static Syntax.SyntaxException NoBackslash(string closed) =>
+        new($"`{closed}\\?`: after a column a `?` is itself, `{closed}?` (`\\?` is the letter after a bracket alone, `]\\?`, `)\\?`, where a `?` says that the bracket may be missing)");
+
+    // Where a format has no column: its `\?` made that letter, and a `?` after a bracket refused.
     static string Lettered(string format)
     {
-        var text = Regex.Replace(format, @"(?<=[}\])])\\\?", QuestionMark.ToString());
-        if (Regex.Match(text, @"[}\])]\?") is { Success: true } closed) throw NothingMissing(text, closed.Index + 1);
+        var text = Regex.Replace(format, @"(?<=[\])])\\\?", QuestionMark.ToString());
+        if (text.Contains(@"}\?")) throw NoBackslash("}}");
+        if (Regex.Match(text, @"[\])]\?") is { Success: true } closed) throw NothingMissing(text, closed.Index + 1);
         return text;
     }
 
     static Syntax.SyntaxException NothingMissing(string text, int at)
     {
-        int open = at > 1 ? text.LastIndexOf(text[at - 1] == ']' ? '[' : text[at - 1] == ')' ? '(' : '{', at - 1) : -1;
+        int open = at > 1 ? text.LastIndexOf(text[at - 1] == ']' ? '[' : '(', at - 1) : -1;
         string closed = text[(open >= 0 ? open : at - 1)..at].Replace(QuestionMark, '?');
         return new($"`{closed}?`: after a bracket a `?` says that the bracket may be missing, and is so of one that holds one column, with another column after it (`[{{NAME}}]? {{内容}}`, `({{NAME}})? {{内容}}`). A `?` the line itself writes there: `{closed}\\?`");
     }
 
-    /// <summary>What a line writes, as a format writes it: its braces twice, and a `?` after what closes as `\?`.</summary>
-    public static string Written(string text) => Regex.Replace(text.Replace("{", "{{").Replace("}", "}}"), @"(?<=[}\])])\?", @"\?");
+    /// <summary>What a line writes, as a format writes it: its braces twice, and a `?` after a bracket as `\?`.</summary>
+    public static string Written(string text) => Regex.Replace(text.Replace("{", "{{").Replace("}", "}}"), @"(?<=[\])])\?", @"\?");
 
     public static string FromFormat(string format)
     {
@@ -163,6 +174,11 @@ public static partial class PatternRows
             char ch = format[i];
             if ((ch == '{' || ch == '}') && i + 1 < format.Length && format[i + 1] == ch) { written.Append(ch); i++; continue; }
             if (ch == '\\' && i > 0 && Closes(format[i - 1]) && i + 1 < format.Length && format[i + 1] == '?') { written.Append(QuestionMark); i++; continue; }
+            if (ch == '\\' && i > 0 && format[i - 1] == '}' && i + 1 < format.Length && format[i + 1] == '?')
+            {
+                string left = format[Math.Max(0, format.LastIndexOf('{', i - 1))..i];
+                throw NoBackslash(left.Replace("{" + TakenName, "{"));
+            }
             if (ch == '}') throw new Syntax.SyntaxException("a `}` closes no column: write `}}` for a brace");
             if (ch != '{') { written.Append(ch); continue; }
             int close = format.IndexOf('}', i);
@@ -212,13 +228,9 @@ public static partial class PatternRows
                 parts[k - 1] = (null, kept);
                 parts[k + 1] = (null, after[2..]);
             }
-        // (`{発信}? {内容}`: a `?` after a column that no bracket holds was a letter no line writes there, and the format
-        // read no line at all, which was all that was said. DESIGN.md §11.153.)
         for (int k = 0; k < parts.Count; k++)
         {
             if (parts[k] is not { Name: null, Text: var then }) continue;
-            if (then.StartsWith('?') && k > 0 && parts[k - 1].Name is { } left && optional[k - 1] == null && (left == TakenName ? "" : left) is var maybe)
-                throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?` or `({{{maybe}}})?`. A `?` the line itself writes there: `{{{maybe}}}\\?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
             for (int j = 1; j < then.Length; j++) if (then[j] == '?' && Closes(then[j - 1])) throw NothingMissing(then, j);
         }
         var rx = new StringBuilder("^");

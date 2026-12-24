@@ -53,8 +53,8 @@ public sealed partial class Workbook
             if (c is '{' or '}') return false;
             if (until is { } u) { if (c != u) return false; until = null; }
             lazy = false;
-            // (`\?`: the letter, after what closes, where a `?` says that a tag may be missing.)
-            if (c == '?' && sb.Length > 0 && sb[^1] is '}' or ']' or ')') sb.Append('\\');
+            // (`\?`: the letter, after a bracket, where a `?` says that a tag may be missing.)
+            if (c == '?' && sb.Length > 0 && sb[^1] is ']' or ')') sb.Append('\\');
             sb.Append(c);
             return true;
         }

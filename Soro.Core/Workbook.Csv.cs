@@ -1008,7 +1008,7 @@ public sealed partial class Workbook
         {
             string line = TextReport.OneLine(unread, 200);
             string whole = PatternRows.Names(t.Decl.Pattern!, t.Decl.Rest)[^1];
-            Say(new Diagnostic("SR256", Severity.Error, $"the format (or pattern) of '{t.Name}' reads none of its {t.RowCount:#,0} lines: each stands as a row of its own, whole in '{whole}'. The first: `{line}`. Every line is read the same way, from its start: what is written between the columns is on the line as it is written, a blank where the line has one. soro_inspectFile gives a format that reads the file", 0, t.Name), t.Decl.At);
+            Say(new Diagnostic("SR256", Severity.Error, $"the format (or pattern) of '{t.Name}' reads none of its {t.RowCount:#,0} lines: each stands as a row of its own, whole in '{whole}'. The first: `{line}`. Every line is read the same way, from its start: what is written between the columns is on the line as it is written, a blank where the line has one. soro_inspectFile gives a format that reads the file{(t.Decl.Format is { } format ? PatternRows.LetterAfterAColumn(format) : "")}", 0, t.Name), t.Decl.At);
             return;
         }
         foreach (var c in empty)

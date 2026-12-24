@@ -2096,11 +2096,11 @@ public sealed partial class Workbook
     [
         "if", "round", "floor", "ceil", "abs", "workday", "workdays", "isWorkday", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "int", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
-        "fileDate", "line", "lineCount", "source", "formula", "asof", "first", "last", "largest", "smallest", "sum", "count", "avg", "min", "max", "median", "product", "countn",
+        "fileDate", "line", "lineCount", "source", "formula", "asof", "any", "all", "none", "first", "last", "largest", "smallest", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "changed", "rank",
     ];
 
-    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, int, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, exceptionType, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), largest, smallest (a row: largest(TABLE where …, COLUMN)), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, changed, rank";
+    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, int, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, exceptionType, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, any, all, none (none(TABLE where …)), first and last (a row: first(TABLE where …).COLUMN, .at), largest, smallest (a row: largest(TABLE where …, COLUMN)), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, changed, rank";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -4421,6 +4421,13 @@ public sealed partial class Workbook
         if (Eval(count, ctx) is not NumberValue { N: > 0 and var n }) return null;
         string rowsSaid = $"{n:#,0} {(n == 1 ? "row" : "rows")}";
         string? firstSaid = FirstCounted(count, ctx);
+        // (`none(TABLE where …)`, the same count with no condition of `all` in it: those there are, and the question of them,
+        // which is what stands between its brackets. Soro-Lab r120, DESIGN.md §11.418.)
+        if ((count.Where is BinaryExpr { Op: "and", Right: UnaryExpr last } ? last : count.Where as UnaryExpr) is not { OfAll: true })
+        {
+            string there = Regex.Replace(f.Text[(f.Text.IndexOf('(', count.Start) + 1)..(count.End - 1)], @"\s+", " ").Trim();
+            return ($"there {(n == 1 ? "is" : "are")} {rowsSaid}{(firstSaid is { } one ? ", the first " + one : "")}{(n > 1 && Unreadable(there) == null ? $"; all of them: {there}" : "")}", rowsSaid);
+        }
         // (More than the first of them: the question that lists them all. It was written anew from the check, with its
         // condition turned about. Soro-Lab r100, DESIGN.md §11.390.)
         string? asked = ThoseNotSo(f, count);

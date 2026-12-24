@@ -158,7 +158,7 @@ public class HundredNineteenthTimeTests
 
     [Theory]
     [InlineData("logs where id in 失敗.id", "any(失敗 same id)")]
-    [InlineData("logs where id not in 失敗.id", "not any(失敗 same id)")]
+    [InlineData("logs where id not in 失敗.id", "none(失敗 same id)")]
     [InlineData("logs where id in 失敗", "any(失敗 same id)")]
     [InlineData("logs where id in (失敗.id)", "any(失敗 same id)")]
     [InlineData("logs where id in 回.番", "any(回 where 番 = this.id)")]

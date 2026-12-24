@@ -146,11 +146,11 @@ public class HundredEleventhTimeTests
     }
 
     [Theory]
-    [InlineData("find 内容 \"v/{版}\\?\"", "1.2")]
-    [InlineData("find 内容 \"v/{版}\\?x=\"", "1.2")]
-    [InlineData("find 内容 \"(ok)\\? v/{版}\\?\"", "1.2")]
+    [InlineData("find 内容 \"v/{版}?\"", "1.2")]
+    [InlineData("find 内容 \"v/{版}?x=\"", "1.2")]
+    [InlineData("find 内容 \"(ok)\\? v/{版}?\"", "1.2")]
     [InlineData("find 内容 \"?x={版:int}\"", "7")]
-    [InlineData("col 版 = find(内容, \"v/{}\\?\")", "1.2")]
+    [InlineData("col 版 = find(内容, \"v/{}?\")", "1.2")]
     public void A_question_mark_the_line_writes(string line, string answer)
     {
         var dir = TestDirs.New();
@@ -161,8 +161,8 @@ public class HundredEleventhTimeTests
     }
 
     [Theory]
-    [InlineData("format \"{時刻:datetime} {内容}\"\n  find 内容 \"v/{版}?\"", "`{版}\\?`")]
-    [InlineData("format \"{時刻:datetime} {内容}\"\n  find 内容 \"v/{版}?x=\"", "`{版}\\?`")]
+    [InlineData("format \"{時刻:datetime} {内容}\"\n  find 内容 \"v/{版}\\?\"", "`{版}?`")]
+    [InlineData("format \"{時刻:datetime} {内容}\"\n  find 内容 \"v/{版}\\?x=\"", "`{版}?`")]
     [InlineData("format \"{時刻:datetime} {内容}\"\n  find 内容 \"(ok)? v/{版}\"", "`(ok)\\?`")]
     [InlineData("format \"{時刻:datetime} (ok)? {内容}\"", "`(ok)\\?`")]
     [InlineData("start \">>> {題}\"\n  end \"<<< [done]? \"", "`[done]\\?`")]

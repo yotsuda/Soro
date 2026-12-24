@@ -192,7 +192,8 @@ public sealed partial class Server
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
         ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
-        ("any", "any(TABLE where CONDITION): whether there is a row of the table the condition holds for (true or false: count(…) > 0). \"Not one\": not any(…)"),
+        ("any", "any(TABLE where CONDITION): whether there is a row of the table the condition holds for (true or false: count(…) > 0). \"Not one\": none(…)"),
+        ("none", "none(TABLE where CONDITION): that no row of the table is so (true or false: count(…) = 0): \"none failed\", {{ check none(失敗) }}. A check of it that does not hold says how many are, and where the first is"),
         ("all", "all(TABLE where CONDITION, WHAT): whether WHAT holds for every one of those rows (all(ジョブ where 終了 is not empty, 所要 < 1min)); the `where` may be left out. A check of it that does not hold says for how many rows, and where the first is"),
         ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻. first(COLUMN): the first value of the rows, of a group in a pivot (first(版)); first(版 sort 時刻): in that column's order"),
         ("largest", "largest(TABLE where CONDITION, COLUMN): the row of those whose column is the largest (the longest silence: largest(沈黙 where 発信 = \"x\", 長さ)); a column after a point, or .at"),
@@ -259,7 +260,7 @@ public sealed partial class Server
             if (before[i] == ')') depth++;
             else if (before[i] == '(' && depth-- == 0)
                 return System.Text.RegularExpressions.Regex.Match(before[..i], @"([\p{L}_][\p{L}\p{N}_]*)\s*$") is { Success: true } m
-                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countn" or "list";
+                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "none" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countn" or "list";
         }
         return false;
     }

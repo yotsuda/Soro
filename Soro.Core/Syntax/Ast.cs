@@ -491,6 +491,7 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>`level "^!!!" Error, "^!\s" Warn`: how grave a row is by the lines it holds, the first written that finds one.</summary>
     public List<(string Pattern, string Level)> LevelBy { get; } = [];
     public Statement? LevelAt { get; set; }
+    public string? Format { get; set; }                 // the `format` the pattern was made of, as it is written
     public string[] Stamps { get; set; } = [];        // of those, the ones written their own way, `{時刻:datetime MM/dd/yyyy HH:mm:ss}`: `NAME<tab>FORMAT`
     /// <summary>
     /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of

@@ -189,7 +189,7 @@ public static class Names
                 {
                     depth = 0;
                     string called = Regex.Match(bare[..i], @"[\p{L}\p{Nd}_]*$").Value;
-                    adds |= (ExprParser.Aggregates.Contains(called) || called is "first" or "last" or "all" or "any") && called is not ("cumsum" or "prev" or "next" or "rank");
+                    adds |= (ExprParser.Aggregates.Contains(called) || called is "first" or "last" or "all" or "any" or "none") && called is not ("cumsum" or "prev" or "next" or "rank");
                 }
             // (`where` of a pivot: a name its `rows` calculates, else the source's.)
             if ((says.Groups[1].Value switch

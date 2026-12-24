@@ -39,7 +39,8 @@ Then read what the work in hand needs, when it needs it:
    with that text. (On a file or a pattern of files: that kind alone, with its first lines.)
 2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. Files
    Soro cannot read (a program's binary logs) are said in the page, counted by a table of the files
-   themselves: `table 未読 from "*.bin", "*.dat"` with `each file` under it, and `{{ count(未読) }}`.
+   themselves: `table 未読 from "*.bin", "*.dat"` with `each file` under it, and `{{ count(未読) }}` (of those
+   read, `{{ countDistinct(全体.元) }}`).
 3. **`soro_query` `全体 overview`**, before anything else is asked: who wrote and when, how often each
    writes and where it was silent for long against that (with the rows a silence stands between),
    the levels, the commonest kinds of row. Do not start from the levels. Where it says a kind of
@@ -101,7 +102,7 @@ pair 回 from 接続失敗
 - A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave.
   While `count(残り)` is not 0, look at them: `残り show 時刻, 内容, at`. `marked`: its rows have a ★ in the
   preview, the few a reader is to look at (all of them, `logs marked`); nothing it counts changes.
-- A condition reads `has`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
+- A condition reads `has`, `has any ("a", "b")` (one of them), `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file. Outside them a name is
   the row's own, under a pair too: `開始.内容`, `回復.時刻 - 開始`; inside, `this.開始.内容`.
 - `after this` of a row of a pair is after it ended (after 終了, not after its first row), `before this` before it began, `during this` from the one to the other.
@@ -109,15 +110,15 @@ pair 回 from 接続失敗
 - Lines whose Warn is of no matter: a `subset 無害 where …` beside, and `where 重さ >= "Warn" and not 無害` in 警告以上: the level stays as the log wrote it.
 - A pair `by 元` is a row for each run of each file, and `during this`, `after this` still go by the time alone, over every file: with `by 元`,
   `count(接続失敗 during this same 元)`, `first(成功 after this same 元)`.
-- A part of a text: `find 内容 "Client/{版} ("` under the table, a column (up to the `?` of an address, `"Client/{版}\?"`); in a formula, `find(内容, "Client/{} (")`; a number a line says,
-  in the sentence itself, `{{ find(first(拒否).内容, "retry in {:int} s") }}`. A code read
+- A part of a text: `find 内容 "Client/{版} ("` under the table, a column (up to the `?` of an address, `"Client/{版}?"`); in a formula, `find(内容, "Client/{} (")`; a number the lines say,
+  in the sentence itself, `{{ only(find(logs.内容, "retry in {:int} s")) }}` (the same on every one). A code read
   `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
 - How many times a value changed: `count(logs where changed(版 by 発信))`, each writer apart (without `by`, two that each say
   their own change it to and fro). `count(版別)` of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
   (with `sort 最初` under the pivot): not `版別["26.2"]`, a key typed, which stays when the next version comes.
 - Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`, with its point: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
-  `all(T by 元, any(where C))`: of every file. "Every line of svc is a 拒否": `all(logs where 発信 = "svc", 拒否)`, not two
+  `none(T where C)`: no row; `all(T by 元, any(where C))`: of every file. "Every line of svc is a 拒否": `all(logs where 発信 = "svc", 拒否)`, not two
   counts held equal, which may be of other rows. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
   where it happened twice: the rows of 回 are.
 
@@ -127,16 +128,14 @@ pair 回 from 接続失敗
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
 - **"It is followed by …"**: name the row that follows, `subset 完了 where 内容 has "finished"`, and it is one short form
   everywhere (a `subset`, a `count`, a `check`): `any(完了 after this within 窓 same 元)`, "a 完了 comes within 窓, in the
-  same file"; `not any(…)`, none does; `before this`, one came before; `around this within 3 rows same 元`, on either side (not `after …` or
-  `before …`, written twice). Those it is not so of:
-  `subset 未完 where not any(完了 after this within 窓 same 元)`.
+  same file"; `none(…)`, none does; `before this same 元`, one came before, however long; `around this within 3 rows same 元`, on either side. Those it is not so of:
+  `subset 未完 where none(完了 after this within 窓 same 元)`.
 - "It was written during …" (a request, a job): not so many rows, which other threads write between, but the pair of them, `at` the row:
   `all(拒否, any(要求 at this same 元))`, one was going on then (`要求 where 開始.内容 has "BITS" at this`: such a one).
 - The rows about some rows need no mark: `logs show 時刻, 内容 around (logs where CONDITION) within 3 rows` (what to show first).
 - "The first error after" takes one of an hour later as readily: `first(… after this.時刻 within 2min)`. "Straight after" (直後) is said in rows,
   `any(成功 after this within 1 rows same 元)`: minutes hold with other rows between.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: a folder of its tables (`from "state.db/jobs"`); `soro_inspectFile` on it lists them.
-- The levels lie: look at the whole first (step 3), then narrow down.
 - `lines` leaves lines out before they are read: never the lines under a row of a log that writes its
   message there.
 - Summing up the errors of several sources: group by the source too (`by 元, 型`), or a pivot of each.
@@ -340,7 +339,7 @@ table 全体 from designer, agent, auth, 実行
 | that it is so of every day, "毎日出る" | `{{ check all(全体 by 日 = 時刻.date every day, any(where 拒否)) }}` (a day of no line is one of them) |
 | the n-th, "5 回目で回復" | `{{ count(試行 before 回復 same 元) + 1 }} 回目` (`回復` a mark; the attempts of its file). Where the lines number themselves, that number and no count: `find 内容 "attempt #{試行:int}"`, `{{ 回復.試行 }} 回目` (`+ 1` where they begin at 0) |
 | that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`); the very next row, `after this within 1 rows same 元`, or one of the next 3, `within 3 rows` (by rows other lines between count; by time they do not); before it or after it, `around this within 3 rows same 元` |
-| the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | `subset 警告以上 where 重さ >= "Warn"`; further in under it the kinds, `subset 拒否 where コード = 0x80070005`, `subset DL失敗 where …`, each of its rows alone, and after them `others 残り`; then `{{ check count(残り) = 0 }}` and, while it is not 0, `残り show 時刻, 内容, at`: the condition written once |
+| the rows none of several kinds holds (what is left of the Warn rows, sorted into kinds) | `subset 警告以上 where 重さ >= "Warn"`; further in under it the kinds, `subset 拒否 where コード = 0x80070005`, `subset DL失敗 where …`, each of its rows alone, and after them `others 残り`; then `{{ check none(残り) }}` and, while there are some, `残り show 時刻, 内容, at`: the condition written once |
 | the errors known already, each with what it means (a list that grows, of a product read case after case) | rows, not conditions: `table 既知 from "known.csv"` (発信, コード, 語, 意味; a cell left empty: any), `col 意味 = first(既知 where 発信 = this.発信 and (コード is empty or コード = this.コード) and (語 is empty or this.内容 has 語)).意味` under the log, `subset 未知 where 重さ >= "Warn" and 意味 is empty`; how many of each, a pivot `rows 意味`. One more is a row (`soro_editRows`); in the common book, every case has it |
 | how long something went on, "3 分ほど続いた" | `max(DL失敗.時刻) - min(DL失敗.時刻)` (not `countDistinct(DL失敗.時刻.minute)`: how many minutes of the hour it was written in) |
 | of every row but the first, with the row before it | `all(更新先 after first(更新先), 元版 = prev(先版))` (not `where prev(先版) is not empty`, which reads as rows that left 先版 empty) |
@@ -389,7 +388,7 @@ table 全体 from designer, agent, auth, 実行
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300 (or the tool's `width`).
 - **A part of a message**, a column of it: `find 内容 "Initialising client {製品} with senderID"` under the
   table (the words of a `format`, nothing to escape; a column each where it names one, of its kind:
-  `find 内容 "result hr={結果:hex}"`, a text; as a number, `結果 > 0x0`; a `?` the line writes after `}`, `]`, `)` is `\?`, `"Client/{版}\?"`). In a formula, the value,
+  `find 内容 "result hr={結果:hex}"`, a text; as a number, `結果 > 0x0`; a `?` the line writes is itself, `"Client/{版}?"`, and `\?` after `]`, `)`). In a formula, the value,
   `{}` and no name: `find(内容, "result hr={:hex}")`; two parts of one text are the line with a name each
   (`find 内容 "/Win/Patch/{元版}/{先版}/"`), not `find(…)` twice with `{_}`. Where the shape needs a pattern, `match(内容, "code=(\d+)")`
   (`write` 3.8). Both are empty where they find nothing, without a word (unless on no row at all:
@@ -495,7 +494,7 @@ mark 途絶 = largest(沈黙 where 発信 = "Acme.Service.Host", 長さ)
   last line before the silence is `途絶.前.at`, `途絶.前.内容`; of the line that ended it, `途絶.後.at`,
   `途絶.後.版`. Say which end, always (`途絶.at`, `途絶.時刻` are the line before, and say neither).
 - It is a row of a pair, and stands for the silence: `count(agent where 接続待ち during 途絶)`,
-  `count(agent where 内容 has "Heartbeat" during 途絶) = 0` (the two lines at its ends are not in it:
+  `none(agent where 内容 has "Heartbeat" during 途絶)` (the two lines at its ends are not in it:
   the silence is between them), `全体 around 途絶.後 within 30s`. `before 途絶` is up to the line
   before it, that line too; **`after 途絶` is after the silence was over**, from the line that ended
   it on. What came after it fell silent, the silence itself among it, is by the time: `after 途絶.前`.
@@ -549,7 +548,7 @@ pair ジョブ from 実行
   were going on at a time (a row written then would be `during` them). The job each line of a log
   was written in, as a column of the log: `col ジョブ = first(ジョブ at this.時刻).jobId`, of its own writer
   `first(ジョブ where 発信 = this.発信 at this.時刻)`; the run a silence began in, `first(稼働 at 途絶.前)`; none
-  was running: empty, and `count(ジョブ at this.時刻) = 0`. Where two can be going on at once (a pair
+  was running: empty, and `none(ジョブ at this.時刻)`. Where two can be going on at once (a pair
   `by` a job's id), `first` is the one of them begun earliest and `last` the one begun latest: say
   which you mean, by `where` (its own writer, as above) or by which of the two. A time, a row (by its time), or its place, `稼働 at "Agent.log:120"`. Not a column
   of the row held against the time (`開始 <= T and 終了 >= T` leaves out one that did not end), and not
@@ -570,7 +569,7 @@ pair ジョブ from 実行
 - `after`, `before`, `during` and `at` are in `write:logs` 3.11. What goes wrong with them: `after
   this.開始 before this.終了` leaves out the rows written at 開始 and at 終了 (`during this` has both);
   `after ROW`, of a row of a pair or a pivot, is after its *last* line (after it began: `after
-  ROW.開始`), so "after the service stopped" is `count(agent where … after first(稼働 at 停止)) = 0`,
+  ROW.開始`), so "after the service stopped" is `none(agent where … after first(稼働 at 停止))`,
   the run the line 停止 is in, with no counting of how many lines the stopping wrote; one that did
   not end lasts until the next of its `by` begins; with none after it (the last of `end 終了 = next`), it has
   no end, and `after` it is a mistake: what was written since it began is `during ROW`. An
@@ -669,16 +668,16 @@ table 全体 from "C:/Logs/**/*.log"
 
 1. A page of the findings, its numbers, times and places all quoted from the book; and what a
    sentence claims that is no number ("no line says it shut down") with its check beside it,
-   `{{ check count(agent where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
-   finding when the data come to say otherwise. "Every one" and "not one" are `all` and `any`:
+   `{{ check none(agent where 内容 has "Shutdown" after 最後の心拍 within 1min) }}`: ✓, or ✗ and a
+   finding when the data come to say otherwise. "Every one" and "not one" are `all` and `none`:
    `{{ check all(稼働 where 発信 = "Acme.Service.Host", any(全体 where 元 in ("designer", "tray")
    before this.開始 within 1min)) }}` (each start of the service has a row of Designer within the minute
-   before it; where it fails, for how many rows and where the first is), `{{ check not any(agent
+   before it; where it fails, for how many rows and where the first is), `{{ check none(agent
    where 内容 has "Shutdown" after 最後の心拍) }}`. With `show` at its end it is the number and the
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
     (`show "計 {} 件"`: the number at the `{}`; `show` alone: `0 ✓`. The sign comes after the words, so end the sentence with the number, `残りは 0 行 ✓。`. The 0 is not typed beside it).
-   Where the sentence itself says "none" (「1 行もない」, "not one"), leave `show` out: `…には 1 行もない
-   {{ check count(…) = 0 }}。` → `…には 1 行もない ✓。` (the full stop last), and ✗ with the number where it comes not to hold
+   Where the sentence itself says "none" (「1 行もない」, "not one"), it is `none`: `…には 1 行もない
+   {{ check none(…) }}。` → `…には 1 行もない ✓。` (the full stop last), and ✗ with the number where it comes not to hold
    (`✓?`: it holds, and a finding says it may say less than the sentence, SR282; `–`: it holds
    whatever the data are, or of logs that are not there. Neither is a ✓: read the finding).
    What a check holds something to ("within 1 分") is a value of the book, used in the check and
@@ -686,12 +685,12 @@ table 全体 from "C:/Logs/**/*.log"
    "Never again after it": `after MARK`, of a line, begins right after that line, so a mark at the
    first line of a shutdown counts the rest of the shutdown: say it of the run the line is in,
    `after first(稼働 at 停止)` (a row of a pivot of `runs`, or of a pair: after its last line), or
-   mark the line where it was over. A `count(…) = 0` that does not hold says where the first
-   of the rows is and what it says (SR401: `= 22; the first at Agent.log:75117 (Application is
-   shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
+   mark the line where it was over. A `none(…)` that does not hold says how many rows there are,
+   where the first is and what it says (SR401: `there are 22 rows, the first at Agent.log:75117
+   (Application is shutting down...)`). A heading takes quotes as a sentence does (`## {{ 途絶.長さ }} 戻らなかった`),
    and a number typed in one is said as in any line.
-   **A check claims what its sentence claims**: "it stopped without a line of shutdown" is `count(agent
-   where 内容 has "shutting down" during first(稼働 at 途絶.前)) = 0`, not `途絶.内容 has
+   **A check claims what its sentence claims**: "it stopped without a line of shutdown" is `none(agent
+   where 内容 has "shutting down" during first(稼働 at 途絶.前))`, not `途絶.内容 has
    "Heartbeat"`, which says what the last row was. The run is said by what it is (`first(稼働 at
    途絶.前)`, the one the time the silence began is in), not by its number, `稼働[1]`, which is counted
    by eye and is another run when the log grows. "All but those of the setup day" claims of the
@@ -705,12 +704,12 @@ table 全体 from "C:/Logs/**/*.log"
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its name:
    ```
-   check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != 0x0) = 0
+   check 全部0x0 "インストールはすべて 0x0" none(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != 0x0)
    ```
    and in the page, by what the sentence says: it says the claim, `失敗は無い {{ check 全部0x0 }}` → `失敗は無い ✓`;
    it does not, `{{ check 全部0x0 show label }}` → `インストールはすべて 0x0 ✓`. The name is
    what the page says; the label, what a reader is shown in its place: where the name says it all,
-   leave the label out, `check 残り無し count(残り) = 0`.
+   leave the label out, `check 残り無し none(残り)`.
    A quote is a question, with all a question takes: rows that say one thing many times over are
    quoted as their count, `{{ 行 show 行数 = count() by 装置 top 5 }}`, and a few of many as
    `{{ 行 show 時刻, 内容 top 5 }}`, not as the table whole.

@@ -49,7 +49,7 @@ public sealed partial class Workbook
         {
             string? of = listed;
             // (Within an aggregate of a table, `last(切断 where runStart(時刻 gap usual))`: that table's rows.)
-            if (Regex.Matches(question[..call.Index], @"\b(?:first|last|largest|smallest|count|sum|min|max|avg|median|any|all|only|countDistinct)\(\s*([\p{L}_][\p{L}\p{Nd}_]*)(?=[\s.])").LastOrDefault() is { } within
+            if (Regex.Matches(question[..call.Index], @"\b(?:first|last|largest|smallest|count|sum|min|max|avg|median|any|all|none|only|countDistinct)\(\s*([\p{L}_][\p{L}\p{Nd}_]*)(?=[\s.])").LastOrDefault() is { } within
                 && _tables.ContainsKey(within.Groups[1].Value) && Balance(question[within.Index..call.Index]) > 0) of = within.Groups[1].Value;
             try { said.AddRange(FewToBeUsualIn(ExprParser.Parse(call.Value), of)); }
             catch (SyntaxException) { }

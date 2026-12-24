@@ -312,9 +312,9 @@ table 節 from "setupapi*.log"
   what comes after (a `[{操作}]?` written before it takes whatever tag stands there, this one too:
   the tag by how it begins goes first). Round brackets too, `({コード})?`
   (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
-  line writes, the `?` says some lines do not write them. A `?` the line itself writes after `}`, `]` or
-  `)` is `\?`: `"Client/{版}\?"` reads 版 up to the `?` of an address; anywhere else it is itself
-  (`search?q=`). So in `format`, `start`, `end`, `find` and `filename` alike.
+  line writes, the `?` says some lines do not write them. A `?` the line itself writes after `]` or
+  `)` is `\?`; anywhere else it is itself, after a column too: `"Client/{版}?"` reads 版 up to the
+  `?` of an address. So in `format`, `start`, `end`, `find` and `filename` alike.
 - A `datetime` takes the zone written after it, a blank between or none (`+09:00`, `Z`, `UTC`).
 - A name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
 - **A column of a width**, for a log written in columns: `{発信:6}` is six characters of the line,
@@ -322,7 +322,7 @@ table 節 from "setupapi*.log"
   `{重さ:level 21}` the first level in twenty-one (the rest of that room is read past: to keep it,
   `{重さ欄:21}` with `col 重さ = level(重さ欄)`, which reads the first word). The blanks written
   beside such a column are as many as are written. A line that ends in such a column is read as far
-  as it goes. There is no `{NAME}?`: a `?` goes after a bracket only.
+  as it goes.
 
 **The lines a format does not read** go on the row above, in its last column: a stack trace, or
 the message a log writes on the line under its time (then the format reads every [tag] of the
@@ -410,7 +410,7 @@ table 全体 from app, db.csv as db
 - Not of a column calculated over the rows (`cumsum`, `sum`…): which rows those are is what `where`
   says (SR234). Make a table from B for that.
 - A total over another table, named, is a value of each row:
-  `where message has "開始" and count(exec.jobId where message has "終了" same jobId) = 0`.
+  `where message has "開始" and none(exec where message has "終了" same jobId)`.
 - Under a table that reads a file, its columns are calculated over every row of the file before:
   `where` and `sort` may use any of them, `next` and `cumsum` too.
 
@@ -461,7 +461,7 @@ number, a time or a length copied from a table.
 | the marked rows, with those about them | `{{ agent show 時刻, 内容 marked within 2 rows }}` (★ before the marked) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Agent.log:75177`); in a condition too, `where at = "Agent.log:75177"` |
 | a claim that is the sentence | at the margin `check 続く "検査の後は毎回 転送" all(検査, any(転送 after this within 窓))`, on the page `{{ check 続く show label }}`: `検査の後は毎回 転送 ✓` |
-| what a sentence claims, held against the data | `{{ check count(agent where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding, SR264; soro_export leaves out the ✓); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds whatever the data are (nothing counted after the last row of its own kind, `only(X) = min(X)`: SR275), or is of logs not there (SR284): right them before sending. With `show`, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; with words in quotes, `… show "件" }}`, `0 件 ✓` (`show "残り {} 件"`: the number at `{}`). A check of the book by its name, `{{ check 終わる }}`, is the sign alone |
+| what a sentence claims, held against the data | `{{ check none(agent where 内容 has "Shutdown") }}`: ✓ where it holds, ✗ where it does not (a finding, SR264; soro_export leaves out the ✓); `✓?` where it holds and may say less than the sentence (SR282), `–` where it holds whatever the data are (nothing counted after the last row of its own kind, `only(X) = min(X)`: SR275), or is of logs not there (SR284): right them before sending. With `show`, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; with words in quotes, `… show "件" }}`, `0 件 ✓` (`show "残り {} 件"`: the number at `{}`). A check of the book by its name, `{{ check 終わる }}`, is the sign alone |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
@@ -577,7 +577,7 @@ Of a few marks or moments, the rows of each come under it.
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); what is said of its rows before the comma: `percentile(c where … same …, 95%)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps, in the table's own order (`first(agent where 版 = "25.10.20.0").時刻`, `.at`, `.time`); by a column it is `smallest`, `largest`, and no `sort` here |
-| `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME all(稼働 where 発信 = "x", any(全体 where 元 = "designer" before this.開始 within 1min))` (`this` is the row of 稼働 gone over). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says of how many rows, where the first is, and the question that lists them all. Not `内容 has any (…)`, which is of texts |
+| `any(TABLE where …)`, `none(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether there is none; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME all(稼働 where 発信 = "x", any(全体 where 元 = "designer" before this.開始 within 1min))` (`this` is the row of 稼働 gone over). A `none` or `all` that does not hold says of how many rows, where the first is, and the question that lists them all. Not `内容 has any (…)`, which is of texts |
 | `largest(TABLE where …, 所要)`, `smallest(TABLE, 所要)` | the row whose column is the largest (the smallest): "the one that took longest", named by what it is, not by a day written by hand |
 | `changed(版 by 発信)` | whether the value is another than on the row before that has one (of the same 発信): the rows a version, a state changes at. The first row with a value is no change; an empty cell is never a change, nor what the next is held to |
 | `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |

@@ -97,7 +97,7 @@ public class OneMeaningTests
         "count(T)", "sum(T.値)", "avg(T.値)", "max(T.時刻)", "max(T.時刻).date", "first(T).番", "last(T).番", "last(T).時刻", "札.番", "札.at", "札.元.部", "境", "境 * 2", "count(失)", "count(T.失)", "count(失 where 値 > 1)", "sum(失.値)", "sum(失.値 where 値 > 1)", "only(T.全)", "last(失).後.番",
         "count(T where 値 > 3)", "count(T.値 where 値 > 3)", "count(T where 値 > avg(値))", "count(T where 値 > avg(T.値))", "count(T where 値 > avg(値 same 元))", "largest(T, 値).番", "smallest(T, 時刻).番", "largest(T where 種 = \"失\", 値).番", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "last(T.番 sort 値)", "first(T.番 where 種 = \"再\")",
         "countDistinct(T.元)", "countDistinct(T.時刻.date)", "countDistinct(T.元.部)", "count(T after 札)", "count(T where after 札)", "count(T where 種 = \"再\" after 札)", "count(T during 札 to last(T))", "sum(T.値 after 札)", "count(T after 札 same 元)", "count(T where 元 = 札.元)", "count(T before 札 same 元, 種)", "all(T by 元, count() > 1)", "all(T where 値 > 1 by 元, any(where 旗))", "all(T, count(T same 元) > 1)",
-        "max(T show count() by 元)", "max(T show n = count() by 元)", "count(T show n = count() by 元 having n > 3)", "largest(T show n = count() by 元, n).元", "all(T, 値 > 0)", "all(T where 値 is not empty, 値 > 0)", "any(T where 値 > 8)", "any(T, 値 > 8)", "any(失)", "none(T where 値 > 8)",
+        "max(T show count() by 元)", "max(T show n = count() by 元)", "count(T show n = count() by 元 having n > 3)", "largest(T show n = count() by 元, n).元", "all(T, 値 > 0)", "all(T where 値 is not empty, 値 > 0)", "any(T where 値 > 8)", "any(T, 値 > 8)", "any(失)", "none(T where 値 > 8)", "none(T, 値 > 8)",
         "元別[\"A\"].n", "元別[\"C\"].n", "元別[\"A\"].終行.番", "max(元別.n)", "count(元別)", "count(元別 where n > 3)", "largest(元別, n).元", "first(元別).最後", "sum(元別.n)", "部表[\"A\"].限", "count(組)", "count(組 where 終 is empty)", "first(組).始", "last(組).終", "max(組.終 - 組.始)", "count(T during first(組))", "first(T at first(組).始).番",
         "count(T where next(値) > 値)", "max(next(T.時刻) - T.時刻)", "max(T.時刻 - prev(T.時刻))", "countDistinct(runs(T.時刻 gap 1h))", "count(T where changed(元))", "count(T where prev(値) > 2)", "percentile(T.値, 50%)", "median(T.値)", "avg(1, 2, 3)", "max(境, 5)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)", "sum(T.nonesuch)", "nonesuch", "count(T.時刻.date)", "sum(T.値 * 2)", "sum(T.値 * T.桁)", "count(T where T.値 > 3)", "min(T.値 where 旗)", "min(T.値 same 元)", "first(T where 番 = 99).値", "first(T where 番 = 99) is empty", "sum(T.a.b)", "max(T.重さ)", "first(T).後.値", "(last(T).時刻 - first(T).時刻).days", "last(T).時刻 - first(T).時刻", "count(T where at = \"t.csv:4\")", "sum(T.値) / count(T) in %", "札", "first(T)", "組", "T", "失",
     ];
@@ -249,7 +249,7 @@ public class OneMeaningTests
         ("ask", () => Of(dir, "", "", v)),
     ],
     v => [],
-    ["count(T.失)", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "any(T, 値 > 8)", "none(T where 値 > 8)", "max(組.終 - 組.始)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)",
+    ["count(T.失)", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "any(T, 値 > 8)", "none(T, 値 > 8)", "max(組.終 - 組.始)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)",
         "sum(T.nonesuch)", "nonesuch", "min(T.値 same 元)", "sum(T.a.b)", "組", "T", "失"]);
 
     const string Listing = "  col 値 = only(値)\n  col 時刻 = only(時刻)\n  col 元 = only(元)\n  col 後 = only(後)\n  col 種 = only(種)\n  col 旗 = only(旗)\n  col 空 = only(空)\n  col 重さ = only(重さ)\n";

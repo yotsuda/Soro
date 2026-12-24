@@ -9,7 +9,7 @@ public class HundredSixteenthTimeTests
     const string Read = """
         table logs from "*.log"
           format "{時刻:datetime} {発信} {内容}"
-          find 内容 "Client/{版}\?"
+          find 内容 "Client/{版}?"
           col 元 = file()
           subset 開始 where 内容 has "using"
           subset 一時 where 内容 has "temporary"

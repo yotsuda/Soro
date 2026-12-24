@@ -415,7 +415,7 @@ public sealed partial class Workbook
                 bool byFormat = Regex.IsMatch(text, @"\bfind\s*\(") && !Regex.IsMatch(text, @"\bmatch(?:All|Count)?\s*\(");
                 Say(new Diagnostic("SR267", Regex.IsMatch(text, @"\b(?:match(?:All)?|find)\s*\(") || TwoBackslashes(text) != null ? Severity.Warning : Severity.Info, $"'{c.Name}' finds nothing on any of the {t.RowCount:#,0} rows of '{t.Name}': `{text}` comes to {(Regex.IsMatch(text, @"\bmatchCount\s*\(") ? "0" : "empty")} on every one"
                     + (TwoBackslashes(text) is { } twice ? $". {char.ToUpperInvariant(twice[0])}{twice[1..]}"
-                        : byFormat ? $". Look at a row the format is meant for (`{t.Name} top 3`), and hold the format against it: what is written in it is looked for as it is written, large and small letters too; a column reads to the text written after it, and a single word where a blank and another column follow (`{{名前:text}}` for more)"
+                        : byFormat ? $". Look at a row the format is meant for (`{t.Name} top 3`), and hold the format against it: what is written in it is looked for as it is written, large and small letters too; a column reads to the text written after it, and a single word where a blank and another column follow (`{{名前:text}}` for more){PatternRows.LetterAfterAColumn(text)}"
                         : $". Look at a row the pattern is meant for (`{t.Name} top 3`), and hold the pattern against it: `^` and `$` are the start and end of each line"), 0, t.Name, c.Name), c.Decl.At);
             }
         }

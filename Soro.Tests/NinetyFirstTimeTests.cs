@@ -49,17 +49,18 @@ public class NinetyFirstTimeTests
     }
 
     // r91: `find(内容, "ODSP_Sync_Client/{}?")` was refused as a column some lines leave out: the `?` of a URL. Read as the
-    // letter at the end of a find alone, it was asked of by seven readings; r111: `\?`, one way everywhere (§11.405).
+    // letter at the end of a find alone, it was asked of by seven readings; r111: `\?`, one way everywhere (§11.405);
+    // r120: the letter after a column, everywhere, and `\?` after a bracket alone (§11.418).
     [Fact]
-    public void A_question_mark_after_what_a_find_takes_is_written_with_a_backslash()
+    public void A_question_mark_after_what_a_find_takes_is_the_letter()
     {
-        var wb = new Workbook(Lines + "  col v = find(内容, \"ODSP_Sync_Client/{}\\?\")\n", TestDirs.New());
+        var wb = new Workbook(Lines + "  col v = find(内容, \"ODSP_Sync_Client/{}?\")\n", TestDirs.New());
         Assert.EndsWith("=> 2", wb.Query("count(logs where v is not empty)"));
         Assert.EndsWith("=> \"1.1\"", wb.Query("first(logs where v is not empty).v"));
         Assert.EndsWith("=> \"1.2\"", wb.Query("last(logs where v is not empty).v"));
-        // (Without it, said, in a format of a whole line as in a find.)
-        var refused = new Workbook("table t from \"x.log\"\n  format \"{発信}? {内容}\"\n", TestDirs.New());
-        Assert.Contains(refused.Diagnostics, d => d.Message.Contains("a `?` goes after a bracket"));
+        // (With a backslash, said, in a format of a whole line as in a find.)
+        var refused = new Workbook("table t from \"x.log\"\n  format \"{発信}\\? {内容}\"\n", TestDirs.New());
+        Assert.Contains(refused.Diagnostics, d => d.Message.Contains("after a column a `?` is itself, `{発信}?`"));
     }
 
     // r91: `count(…), logs show …` was "unexpected 'show'", then said to be asked alone; r107, answered.

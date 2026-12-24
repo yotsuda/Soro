@@ -51,8 +51,8 @@ public class HundredEighteenthTimeTests
         Assert.Equal(!two, Book(two: two).Query(claim).Contains("looks on both sides"));
 
     [Theory]
-    [InlineData("  find 内容 \"Client/{版}?\"\n", "SR110", "max(len(logs.版))")]
-    [InlineData("  col 版 = find(内容, \"Client/{}\\?\"))\n", "SR111", "first(失敗).版")]
+    [InlineData("  find 内容 \"Client/{版}\\?\"\n", "SR110", "max(len(logs.版))")]
+    [InlineData("  col 版 = find(内容, \"Client/{}?\"))\n", "SR111", "first(失敗).版")]
     [InlineData("  subset 版 where 内容 hass \"Client\"\n", "SR111", "check any(版 before first(失敗))")]
     public void What_follows_from_a_line_that_cannot_be_read_is_not_said(string line, string code, string quoted)
     {
