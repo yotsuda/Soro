@@ -14479,3 +14479,60 @@ Soro-Lab の `trials/r127_20261224`（OneDrive の setup ログ、45 本・16,81
 
 **確かめたこと**: `HundredTwentySeventhTimeTests` 3 件。r127 の本の写しと実物のログで、1（`by 元` で 3 行・時だけなら 2、`by` を消した本は 2 行で何も言わない）、2（27 行目と 35 行目の `{{ 窓 }} 以内`）、3（2 列の問いで 200 桁を超える行）を CLI で見た。Lab の試用の本 156 冊と見本に当てて、対の 1 句は 0 個（Lab の本の多くは §11.431 の名前の変更で表が読めないので、対の句はほとんど試せていない: 出たのは名前を直した r127 の写しだけ）。空白は上の 36 と 1。全テストとランダム編集は HANDOFF。
 
+### 11.433 r128: 主張を問いで尋ねる（`check NAME`・`check 式`）、`around` の後ろの `top` は 1 か所が言う、借りた id がどこまで確かか（2026-12-24）
+
+Soro-Lab の `trials/r128_20261224`（OneDrive の setup ログ、45 本・16,859 行。§11.431 の英語の名前の最初の回。以前の本を見ない回で、inspectFile 1・proposeBook 5（断り 0）・query 9（失敗 1））。利用者:「最終的に、一貫した使いやすい文法を獲得したい。実装コストと既存の .soro ファイルの移行コストは考慮しないでほしい。提案は、取り入れるべきかしっかり吟味して、取り入れるべき内容であれば実装して」。提案 6 つとつまずき 4 つを、その本の写しと実物のログ（この機械の同じフォルダ）、書き手のセッションの記録（`~/.claude/projects` の JSONL）で試してから決めた。**足した語は無い**（`check` は前からページの引用の語で、問いがそれを読むようになった）。消した語も、新しい所見も無い。
+
+| 提案・つまずき | 決めたこと | 理由 |
+|---|---|---|
+| A 近くの行の値に `next(id after this …)`・`nearest(id within 50ms)`。overview は `last`／`next` の両方を出す | **語は足さない**。次の値は前から `first(id after this within 50ms same file)`（実物で読めた）。**overview が、借りた id がどこまで確かかをデータで言う**（下の 3）。`next(… after this …)` の断りが `first(…)` を言う（下の 4）。`nearest`（前後の近いほう）は作らない | `next(X after this)` は `first(X after this)` の 2 つ目の書き方（`next` は表の順のすぐ下の行、という窓の語: §11.423）。`nearest` は黙って片方を選ぶ: この回の正解は「次」で、近さでは決まらない（前の id の最後の行から 3 秒、次の id の最初の行まで 7 ms、という並びがたまたま合うだけ）。どちらかは行を見て書き手が決め、決める材料を overview が出す |
+| B 名前つきの check と、外れた行を引く `TABLE failing NAME` | **名前つきの check は前からある**（`check NAME 式`、`{{ check NAME }}`: §11.166・§11.390）。**足りなかったのは、問いでそれを尋ねられないこと**: 入れた（下の 1）。`failing` は足さない | 外れた行は `TABLE where not (条件)` で、外れた check の答えがその問いを書いた式から作って言う。条件を写したくなければ `subset` に名前を付ける（SR294 が言う。r128 の本も最後は `subset recovered` と `all(bitsChk, recovered)`、外れは `bitsChk where not recovered`）。`failing NAME` はその 2 つ目の書き方で、`all(T, C)` の形でない check（数の比較）には行が無い |
+| C 行が書いている番号を軽く引く。`same owner as first(bitsFailed)` | **語は足さない**。前から 1 つの式で書ける: `{{ max(find(logs.message, "Download attempt #{:int} (") where owner = first(bitsFailed).owner) }}`（実物で 5）。手引き `tasks:logs` の `find` の行に 1 句 | `same K as ROW` は `K = ROW.K` の 2 つ目の書き方。足りなかったのは例 |
+| D ページの文が「変わった」と言い、引く数が `count(PIVOT)` のとき info | **足さない** | 語の一覧でしか見つからない（§11.411。SR322 の「すべて」は 3 回の試用を経て戻した例外で、弱い言い方を外すのに Lab の本ぜんぶが要った）。初めての要望で、書き手自身の誤り。手引きは同じ段で言っている。「見えた版は N 種類」は正しい文でもある。次に出たら、ピボットの鍵が時とともに 1 度ずつ変わるかをデータで見て、答えの句で言う形（§11.432 の対の 1 句と同じ）から考える |
+| E `around … within N rows top 1` の誤りが `unexpected 'top'` だけ | **直した**（下の 2）。文は §11.360 から丁寧だったが、MCP 経由では別の所が先に答えていた | |
+| F `subset … judged Info "理由"`（level の付け替えと理由） | **足さない** | level はログが書いたまま（手引き）。無害な行は前から `subset harmless where …` と `level >= "Error" and not harmless`、理由はページの文。`judged` は列をもう 1 つと、文の置き場所をもう 1 つ作る: 同じことの 2 つ目の書き方 |
+| つまずき 3（`count(byVersion)` を「変わった回数」と書いた） | D | |
+| つまずき 4（「4 回失敗し 5 回目で」が SR268 で書けず、ぼかした） | C の式で引ける。手引きに例 | |
+| そのほか: 読めるが要らないファイル（`.otc`）をページで言う書き方 | 手引きの 1 句（`each file` の表は「読まなかったファイル」のもので、読めないものに限らない） | |
+
+**1. 主張を問いで尋ねる: `check NAME`、`check 式`**（`Workbook.Query.cs` の `Claimed`・`ClaimAsked`）
+
+- ページの `{{ … }}` は問いである（§11.293）。`{{ check … }}` だけがそうでなかった: 問いの `check recoveredAll` は「unexpected 'recoveredAll'」、`check all(…)` は「unexpected 'all'」。名前つきの check が外れたかどうかは、本を propose し直した答えの所見でしか見えず、外れた行は条件を写した問いで引いていた（提案 B の動機）。
+- 問いの答えは、ページが見せる印（`✓`・`✗ (8 rows)`・`0 行 ✓`・`✓?`・`–`。`show`・`show "…"`・`show label` もそのまま）と、ページの所見が言うこと: 成り立たないとき（SR264 の中身: 何行で外れたか、最初の行、`within` を外したら、外れた行を並べる問い）、何も言っていない主張（SR275）、ログの無い主張（SR284）、文より弱いかもしれない主張（SR282）。名前で尋ねたときは、その check の行（式と行番号、表の下の check なら「どの表の各行の」）も言う。表の下の check が外れたら、何行か と `TABLE where not (式)`。
+- 計算は `QuotedNow`（ページの引用と同じ道）。答えられない主張（真偽でない式、無い名前）は、ページと同じ文で「答えられなかった」（MCP の `isError`、CLI の 1）。外れた主張は答え（誤りの印は立たない）。
+- コンマで並べた問いの 1 つとしても書ける（`check a, count(x), check none(y)`）。`check` という名前の表がある本では、今までどおり表への問い。`check where …` などの問いの語が続くものは主張と読まない。
+- **`failing` を足さない代わりに何があるか**: 外れた `check NAME` の答えの最後が、外れた行の問いそのもの（`bitsChk where not (any(ok after this within window same owner))`）。条件が変われば答えも変わるので、写しが食い違うことは無い。
+
+**2. `around`・`marked` の後ろの `top`・`sort` は 1 か所が言う**（`OrderAfter`）
+
+- r128 の問いは `logs show time, writer, message around (logs where file = "…" and code = 0xC0250078) within 12 rows top 1`。CLI は §11.360 の文を返すのに、MCP は「unexpected 'top'」だけだった。MCP は本を読む前に問いの書き方を確かめ（`Workbook.Unreadable`）、その確かめが `within N rows` の窓を式として読んで先に断っていた。**同じ誤りを 2 か所が別の文で言い、AI が見るのは悪いほうだった**（§11.143・§11.350 と同じ種類の食い違い）。
+- 1 つの関数にして、両方がそれを呼ぶ。文は書いた式から作る: 瞬間が行の集まり（`(T where C)`・表の名前）なら「1 つのまわりは `logs around first(logs where …) within 12 rows`（`last(…)`、`largest(…, COLUMN)` も）、少なくするなら括弧の中の条件を狭く」。時刻を並べたものなら「瞬間を少なく」。`top 1` で言いたかったのは「1 つの瞬間のまわり」で、それは前から `around first(…)`（実物で読めた）。前の文は「条件の行を順に: `T where … sort … top N`」と別のことを勧めていた。
+- 勧める形は、問いの `show` と `where` をそのまま持つ（`logs show time, message around first(…) within 12 rows`）。窓の後ろに書いた `where` の後の `top`（`… within 2 rows where C top 1`）も同じ文（前は条件の一部と読んで「cannot read the condition: unexpected 'top'」: `AroundParts` が条件から切り離す）。瞬間が場所や時刻のときは、前からの `TABLE["FILE:LINE"]` も言う。
+- `TABLE marked top 3`・`TABLE marked within 2 rows top 3` も同じ文（前は「unexpected 'marked'」と、窓の書き方の文）。`MarkedParts` が `top`・`sort` で始まる尾も印の問いと読む。
+- **`top` を `around` の後ろで読むようにはしない**: まわりの行は瞬間ごとに表の順で並ぶもので、並べ替えも切り方（瞬間を N 個か、行を N 行か）も 1 つに決まらない。見せる行の数は `rows`。
+
+**3. overview の「id を借りる列」は、どの行まで確かかを言う**（`Workbook.OfOneThing.cs`、`AmongOneThing` の `Between`）
+
+- overview は `col owner = id ?? if(writer = "Chk", last(id before this same file), empty)` を「which one each is of, the one named last before it」と言い切っていた。r128 はそれを入れて `all(bitsChk, any(ok after this within window same owner))` を書き、11 行で外れた。その 11 行は、前の WebClient が `destroyed` で終わった後・次の WebClient の最初の行の前に立つ行で、本当の持ち主は次のほうだった。
+- 実物で数えると、id の無い Chk の 255 行のうち、前の id と次の id が同じ行が 244、違う行が 11（`show count() by same = last(id before …) = first(id after …)`）。**外れた 11 行は、この 11 行そのもの**。挟まれた行は持ち主が 1 つに決まり、境の行は決まらない。この数は overview が前から数えていた（9 割が挟まれている型だけを言う、という見分けに使っていた）のに、言っていなかった。
+- 文を変えた: 「taken to be the one named last before it」。その後ろに、挟まれた行の数と境の行の数、境の行ではこの列は推測であること、次の id は `first(id after this same file)`、そしてどちらかを行で確かめる問い `logs show time, message around (logs where writer = "Chk" and last(id before this same file) != first(id after this same file)) within 3 rows`（実物で 11 行とその前後。`destroyed` の次に Chk、その次に別の id の `BITS temporary file=` が並ぶ）。境の行が無ければ「どの行も 1 つの id の行に挟まれている: ほかの持ち主は無い」。
+- **式そのものは変えない**（前の id のまま）。境の行をどちらに付けるかはログごとに違い（終わりを書く誤りなら前、始まる前に書く誤りなら次）、数からは決まらない。「挟まれた行だけに付ける」式は §11.426 で試して採らなかった（遅く、ほかの書き手の行に付く）。次の id を既定にする根拠も無い: 実物で `first(id after this within 50ms …)` に替えると 255 行のうち 249 行が成り立ち 6 行が外れる（前の id では 244 と 11）。どちらも全部は合わない。
+
+**4. `next(id after this …)`・`prev(id before this …)`**（`WindowReadsAsking`）。窓の語に時の語を書くと、「`this.` は next(…) の中で読まない」と、書いていない `this.` の話をしていた（同じ文が 2 か所にあった: 1 つにした）。`next`・`prev` に `after this`・`before this` などが続くときは、「`next` は表の順のすぐ下の行で、`this` のまわりの時は読まない。行の後に最初に書かれた値は `first(id after this within 50ms same file)`、前に最後に書かれた値は `last(id before this within 50ms same file)`」と、書いた式から作って言う。
+
+**手引き**（`tasks:logs`、3 か所と 1 句。上限 15,000 字の内）: `find` の行に「その行のものの最後の試行」の式、主張の行に「書く前に同じ言葉で尋ねる: `check all(T, C)`、名前で `check NAME`」、「It is followed by」の行に `first(finished after this same file)`、読まなかったファイルの句。`soro_query` の説明に `check` の 1 文。
+
+**直した CI の赤（macOS の 2 件、r128 とは別）**
+
+- `LspTests.A_large_file_is_shown_from_its_start_at_once_and_whole_when_it_is_read`: **製品の競合**。大きな CSV の読み終わりで、頭だけの版（`_reading`）を外してから全体（`_stores`）を置くまでの間に来た要求（Ctrl+↓ の `soro/store/edge` など）は、どちらにも無く `null` が返った。入れ替えを頭の版のロックの中でし、要求の側（`WithStore`）はロックを取ってから「まだ頭の版か」を見直す。Windows と Linux では窓が狭く出なかった。
+- `ToolTests.A_file_that_is_there_outside_the_books_folder_is_the_users_to_say`: テストの期待値。macOS の一時フォルダはリンク（`/var` → `/private/var`）の先で、§11.430 の「リンクの実体の場所も言う」が効いて文が変わる。期待値をそれに合わせた。
+
+**答えが変わる本**: 無い。**答えが変わる問い**: `check …` で始まる問い（前は読めなかった）、`TABLE marked top N`（前は別の誤り）。**読めなくなる本**: 無い。
+
+**確かめたこと**: `HundredTwentyEighthTimeTests` 4 件。r128 の本の写しと実物のログで、1（名前つきの check を足した写しで `check recoveredAll` が ✗ (8 rows) と外れた行の問い、`check all(bitsChk, recovered)` が ✓、`show "{} 行"`、綴り違いの名前）、2（CLI と、mcp-sitter の `soro-dev` で直す前の「unexpected 'top'」）、3（overview の 244 と 11、勧める問いの 11 行）、4 を見た。全テストとランダム編集は HANDOFF。
+
+**触るときの注意**
+
+- 問いの書き方についての文を足すときは、`Workbook.Unreadable`（MCP が本を読む前に呼ぶ）が同じ問いに何を言うかを必ず見る。CLI（`soro query`）は `Unreadable` を通らないので、CLI で確かめただけでは AI が見る文は分からない: `Assert.Equal(wb.Query(q), Workbook.Unreadable(q))` をテストに書く。
+- `Claimed` は `QuotedNow` を直に呼ぶ（`Quoted` の覚えを通さない: 問いは版をまたいで覚えない）。ページの check の印や所見を変えたら、問いの答えも同じに変わる。
+

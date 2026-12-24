@@ -657,7 +657,9 @@ public class ToolTests
         Assert.Empty(guard.Asking);
         // Another's file: not written, and the answer says which, why, and what makes it writable.
         var said = guard.Refuses(theirs);
-        Assert.StartsWith($"Not written: {theirs} is there already, outside the folder of the book ({dir})", said);
+        // (Where the temporary folder is reached through a link, as on macOS, the answer says where the file is too.)
+        string where = WriteGuard.WhereItIs(theirs) is var real && real != theirs ? $"{theirs} (which is {real}, through a link)" : theirs;
+        Assert.StartsWith($"Not written: {where} is there already, outside the folder of the book ({dir})", said);
         Assert.Contains("this client gives Soro no way to ask them", said);
         Assert.Contains("What makes it writable: the file in the book's folder", said);
         Assert.Equal([theirs], guard.Asking);

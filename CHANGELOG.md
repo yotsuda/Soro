@@ -162,6 +162,20 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   and what Soro reads of Japanese data (levels, headers, `万`, `2027年1月`, units) is read as before.
 - `[books]` `[mcp]` `[cli]` **A pair of runs `by K` says how many runs its rows are by the time alone** (DESIGN §11.432,
   trial r127): one outage that two processes wrote of in two files, two seconds apart, was two rows of `pair … by file`
+- `[mcp]` `[cli]` **A claim is asked as a page says it: `check NAME`, `check EXPRESSION`** (DESIGN §11.433, trial r128): a
+  question answers with the sign the page would show (`0 rows ✓` with `show`), the line of a check asked by its name, and
+  what the finding would say where it does not hold, the rows, the first of them and the question that lists them.
+  It was "unexpected 'NAME'": a quote of a page is a question, and this one was not.
+- `[mcp]` **`top` and `sort` after `around` and `marked` are told one way** (DESIGN §11.433): the server's check before
+  the book is read answered "unexpected 'top'" where `soro query` said what to write. One place says it now, from what
+  was written: the rows about one moment are `logs around first(logs where …) within 12 rows`. `TABLE marked top 3` is
+  told the same (it was "unexpected 'marked'").
+- `[mcp]` `[cli]` **An overview says of how many rows the id it lends them is sure** (DESIGN §11.433): of the rows that
+  name no id and stand among those of one, how many stand between two rows of one id, and how many where one ended and
+  another begins; of those `last(id before this)` is a guess, and it gives the one named next, `first(id after this
+  same file)`, and the question that shows them among their neighbours. (255 errors of a log: 244 between, and the 11
+  a claim by the column failed on were the rest.) `next(id after this …)`, `prev(id before this …)` are told the
+  `first(…)` and `last(…)` they meant.
   with `run began to ended gap 10min`, and a page counted "3 happenings" of 2. Where runs of different K stand within
   the gap of one another, the line of the pair in an answer says so, with the first of them: `pair episodes: 3 rows
   from failed; by the time alone, without `by file`, 2 runs: …`. No finding: whether they are one thing or several at

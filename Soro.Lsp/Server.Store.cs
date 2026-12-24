@@ -52,9 +52,15 @@ public sealed partial class Server
         catch (Exception e) { error = e.Message; }
 
         // (Closed meanwhile: nobody waits for it.)
-        if (!_reading.TryRemove(new KeyValuePair<string, Reading>(uri, reading))) { store?.Close(); return; }
-        lock (reading.Head) reading.Head.Close();
-        if (store != null) _stores[uri] = store;
+        // (The start gives way to the whole under the start's lock, which what is asked of the file takes too (WithStore):
+        // between the two, the file was neither being read nor read, and what was asked then was answered with nothing.
+        // Seen on the CI's macOS, 2026-12-24.)
+        lock (reading.Head)
+        {
+            if (!_reading.TryRemove(new KeyValuePair<string, Reading>(uri, reading))) { store?.Close(); return; }
+            if (store != null) _stores[uri] = store;
+            reading.Head.Close();
+        }
         _ = rpc.NotifyWithParameterObjectAsync("soro/store/read", new { uri, ok = store != null, message = error ?? "" });
         SettleLater();
     }
@@ -118,7 +124,10 @@ public sealed partial class Server
     object? WithStore(JsonElement p, Func<CsvStore, object?> act, bool whileRead = false, Func<CsvStore, string, object?>? busy = null, bool writes = false)
     {
         if (p.TryGetProperty("uri", out var asked) && _reading.TryGetValue(asked.GetString() ?? "", out var reading))
-            lock (reading.Head) return whileRead ? act(reading.Head) : (busy ?? ((head, wait) => Changed(head, false, wait)))(reading.Head, reading.Wait);
+            lock (reading.Head)
+                // (Still the start, now that the lock is held: if not, the whole file took its place meanwhile, and is asked below.)
+                if (_reading.TryGetValue(asked.GetString() ?? "", out var still) && ReferenceEquals(still, reading))
+                    return whileRead ? act(reading.Head) : (busy ?? ((head, wait) => Changed(head, false, wait)))(reading.Head, reading.Wait);
         if (!p.TryGetProperty("uri", out var uri) || !_stores.TryGetValue(uri.GetString() ?? "", out var store)) return null;
         // Rows of JSON are only read: what would write to them is refused, in the shape of the request's own answer.
         if (writes && store.ReadOnly) lock (store) return (busy ?? ((s, why) => Changed(s, false, why)))(store, JsonRows.ReadOnlyFile);

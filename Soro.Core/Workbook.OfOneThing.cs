@@ -65,8 +65,19 @@ public sealed partial class Workbook
             string narrow = writers == null
                 ? $" (That is every row without one, those of other things among them: where the rows above are told from the rest, by that alone, `{column} ?? if(CONDITION, last(…), empty)`.)"
                 : $" (Of the rows {(writers.Count == 1 ? $"{writers[0]} writes" : "those write")}, which stand so: a row of another writer between them is of none.)";
-            among = $"\nRows that name none stand among the rows of one of them ({stood.Sum(k => k.Rows):#,0} rows: {string.Join("; ", stood.Take(3).Select(k => $"{(k.Kind.Length > 70 ? k.Kind[..69] + "…" : k.Kind)} ({k.Rows:#,0})"))}{(stood.Count > 3 ? $"; and {stood.Count - 3} more kinds" : "")}): "
-                + $"which one each is of, the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {formula}`.{narrow} "
+            // (How sure that is, by where the rows stand: between two rows of one id there is no other to be of. Where the
+            // one before and the one after differ, one ended and another begins, and the one before is a guess: the row
+            // may be the first of the next (a download's error written before the row that names the download). The
+            // column was given as what the rows are of, a claim of every one of them was held by it, and the rows it
+            // failed on were those. Soro-Lab r128, DESIGN.md §11.433.)
+            int all = stood.Sum(k => k.Rows), apart = all - stood.Sum(k => k.Between);
+            string after = $"first({column} after this{(ofFile == null ? "" : $" same {ofFile.Name}")})";
+            string which = writers == null ? $"{column} is empty and " : $"{writer!.Name} {(writers.Count == 1 ? $"= {Syntax.Lexer.Literal(writers[0])}" : $"in ({string.Join(", ", writers.Select(Syntax.Lexer.Literal))})")} and ";
+            string sure = apart == 0 ? " Each of those rows stands between two rows of one of them: there is no other for it to be of."
+                : $" {all - apart:#,0} of those rows stand between two rows of one of them, and are of it. {apart:#,0} stand where the one before and the one after are not the same, one ended and another begun: of those the column is a guess, "
+                + $"and the one named next is `{after}`. Which of the two such a row is of is read from the rows about it, before the column is relied on: `{t.Name} show {(TimeOf(t) is { } at ? at.Name + ", " : "")}{message.Name} around ({t.Name} where {which}{before} != {after}) within 3 rows`.";
+            among = $"\nRows that name none stand among the rows of one of them ({all:#,0} rows: {string.Join("; ", stood.Take(3).Select(k => $"{(k.Kind.Length > 70 ? k.Kind[..69] + "…" : k.Kind)} ({k.Rows:#,0})"))}{(stood.Count > 3 ? $"; and {stood.Count - 3} more kinds" : "")}): "
+                + $"which one each is of is taken to be the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {formula}`.{narrow}{sure} "
                 + $"What became of the one such a row is of is then asked by it (`any({t.Name} where … same {whose})`), not by a window of time, which another of them may fall in.";
         }
         return Said() + among;

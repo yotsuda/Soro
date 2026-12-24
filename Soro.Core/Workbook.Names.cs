@@ -287,7 +287,7 @@ public sealed partial class Workbook
                 // it too. `true or avg(金額 sort k last this.金額) > 0` went by with nothing said. Code review of 2026-12-17.)
                 if (s.Table == null) return null;
                 if (ReadsAsking(c))
-                    return Err("SR216", $"`{This}.` is not read in {c.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where month <= {This}.month), sum(amount where month <= {This}.month)");
+                    return WindowReadsAsking(c, s.Formula.Slice(c));
                 if (c.Last != null && !SameForEveryRow(c.Last))
                     return Err("SR303", $"`last` takes how many rows, the same for every row: a number written (`last 3`) or a value of the book, not '{s.Formula.Slice(c.Last)}'");
                 // (On a row of a subset, of the table its column is said of: AlongNamed.)

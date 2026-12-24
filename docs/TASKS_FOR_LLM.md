@@ -39,7 +39,7 @@ Then read what the work in hand needs, when it needs it:
    with that text. (On a file or a pattern of files: that kind alone, with its first lines.)
 2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. `zone +00:00`
    under a table: the clock its log is written by; `zone local` at the margin, the clock told by. Files
-   Soro cannot read (a program's binary logs) are said in the page, counted by a table of the files
+   not read (a program's binary logs; ones left out) are said in the page, counted by a table of the files
    themselves: `table unread from "*.bin", "*.dat"` with `each file` under it, and `{{ count(unread) }}` (of those
    read, `{{ countDistinct(all.file) }}`).
 3. **`soro_query` `all overview`**, before anything else is asked: who wrote and when, how often each
@@ -109,27 +109,28 @@ pair episodes from connectFailed
 - `after this` of a row of a pair is after it ended (after `ended`, not after its first row), `before this` before it began, `during this` from the one to the other.
 - Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(connectFailed same id)`, not `in`. By an id the lines name, not by a window of time: `any(finished same id)`.
 - Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as the log wrote it.
-- A pair `by file` is a row for each run of each file (one outage two files write of is two rows: the pair's line in the answer says how many runs they are by the time alone), and `during this`, `after this` still go by the time alone, over every file: with `by file`,
+- A pair `by file` is a row for each run of each file (one outage two files write of is two rows: the pair's line in the answer says how many by the time alone), and `during this`, `after this` still go by the time alone, over every file: with `by file`,
   `count(connectFailed during this same file)`, `first(succeeded after this same file)`.
 - A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")`; a number the lines say,
-  in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one). A code read
+  in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one); the largest of one id's,
+  `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code read
   `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
 - How many times a value changed: `count(logs where changed(version by writer))`, each writer apart (without `by`, two that each say
   their own change it to and fro). `count(byVersion)` of a pivot by version is how many versions there are, not how often it changed. The one now, `last(byVersion).version`, since `last(byVersion).earliest`
   (with `sort earliest` under the pivot): not `byVersion["26.2"]`, a key typed, which stays when the next version comes.
 - Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`: a bare `4` is a number typed); each "every" and "none" has its claim in the same
-  sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
+  sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails (a question too:
+  `check all(T, C)`, `check NAME`). `all(T, C)`: of every row;
   `none(T where C)`: no row; `all(T by file, any(where C))`: of every file. "Every line of svc is denied": `all(logs where writer = "svc", denied)`, not two
   counts held equal. `first(connectFailed)` to `last(connectFailed)` is no "time it lasted"
   where it happened twice: the rows of episodes are.
 
 **Traps**:
-- The page of what was found is the first tab of the preview wherever in the book it is written
-  (several pages: in the order written, before every table). Added to a book that has its tables:
+- The page of what was found is the first tab of the preview wherever in the book it is written. Added to a book that has its tables:
   one edit of `soro_proposeBook` with `old: ""` and the page as `new`.
 - **"It is followed by …"**: name the row that follows, `subset finished where message has "finished"`, and it is one short form
   everywhere (a `subset`, a `count`, a `check`): `any(finished after this within window same file)`, "a finished comes within window, in the
-  same file"; `none(…)`, none does; `before this same file`, one came before, however long (the nearest of them, `last(finished before this same file)`: its `.time`, `.at`); `around this within 3 rows same file`, on either side. Those it is not so of:
+  same file"; `none(…)`, none does; `before this same file`, one came before, however long (the nearest of them, `last(finished before this same file)`: its `.time`, `.at`; the next after, `first(finished after this same file)`); `around this within 3 rows same file`, on either side. Those it is not so of:
   `subset unfinished where none(finished after this within window same file)`.
 - "It was written during …" (a request, a job): not so many rows, which other threads write between, but the pair of them, `at` the row:
   `all(denied, any(requests at this same file))`, one was going on then (`requests where began.message has "BITS" at this`: such a one).

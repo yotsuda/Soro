@@ -6196,6 +6196,21 @@ public sealed partial class Workbook
 
     // ---- aggregates ----
 
+    // A window (`prev`, `next`, `cumsum`, …) that reads the row asking. Written with a time after `this`, `next(id after
+    // this within 50ms same file)`, what was meant is the value written next after the row, which is `first(id after
+    // this …)` (as `last(id before this …)` is the one before): said so, from what was written. (It was said of `this.`,
+    // which the formula did not write. Soro-Lab r128, DESIGN.md §11.433.)
+    ErrorValue WindowReadsAsking(CallExpr call, string written)
+    {
+        if (call.Name is "next" or "prev" && Regex.IsMatch(written, @"\s(?:after|before|around|during|at)\s+this\b"))
+        {
+            string rest = written[(written.IndexOf('(') + 1)..];
+            return Err("SR216", $"{call.Name}(…) goes along the rows in the table's order, the row right {(call.Name == "next" ? "after" : "before")} each (`{call.Name}(COLUMN by KEY)`), and reads no time about `{This}`. "
+                + $"The value written first after a row is `first({Regex.Replace(rest, @"\bbefore(\s+this\b)", "after$1")}` (rows that hold none passed over), the one last before it `last({Regex.Replace(rest, @"\bafter(\s+this\b)", "before$1")}`");
+        }
+        return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where month <= {This}.month), sum(amount where month <= {This}.month)");
+    }
+
     // Which rows an aggregate runs over:
     //   sum(取引.金額 …)  a column written with its table: every row of that table
     //   sum(金額)          in a pivot: the rows of the source behind this row (and, in `cell`, this column)
@@ -6210,7 +6225,7 @@ public sealed partial class Workbook
         // (Which rows of a window count, and what is added up along them, is worked out once for all the rows that ask:
         // nothing of the row asking is read there. The rows like it are `by`; held against it, an aggregate. §11.257.)
         if (window && ReadsAsking(call))
-            return Err("SR216", $"`{This}.` is not read in {call.Name}(…): which rows it goes along is the same for every row that asks. The rows that hold what this row holds are said with `same COLUMN`; rows held against this row another way, with an aggregate: count(where month <= {This}.month), sum(amount where month <= {This}.month)");
+            return WindowReadsAsking(call, ctx.Formula.Slice(call));
         if (window) ctx = AlongNamed(call, ctx);
         // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
         if (SameRowsWrong(call, ctx.Formula) is { } again) return again;

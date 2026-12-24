@@ -34,8 +34,13 @@ public sealed partial class Workbook
         // DESIGN.md §11.360.)
         if (TopLevel(window, " where ") is >= 0 and var after)
         {
-            string more = window[(after + 7)..].Trim();
+            string more = " " + window[(after + 7)..].Trim() + " ";
             window = window[..after].Trim();
+            // (`top`, `sort` after that condition are no part of it: left after the window, where what is said of them
+            // is said, OrderAfter. They were "cannot read the condition: unexpected 'top'".)
+            if (new[] { " top ", " sort " }.Select(w => TopLevel(more, w)).Where(at => at >= 0).DefaultIfEmpty(-1).Min() is >= 0 and var order)
+                (more, window) = (more[..order], window + more[order..].TrimEnd());
+            more = more.Trim();
             where = where == null ? more : $"({where}) and ({more})";
         }
         return (table, show, where, moments, window);
@@ -67,7 +72,8 @@ public sealed partial class Workbook
         }
         if (tail.Length == 0) return (table, show, where, null);
         // (A number alone, `marked 5`: said with how it is written.)
-        return tail.All(char.IsAsciiDigit) || Regex.IsMatch(tail, @"^(?:within|before|after)\s+.+$") ? (table, show, where, tail) : null;
+        // (`top`, `sort` right after it: a question of the marked rows too, for what is said of the word. OrderAfter.)
+        return tail.All(char.IsAsciiDigit) || Regex.IsMatch(tail, @"^(?:within|before|after)\s+.+$|^(?:top|sort)\b") ? (table, show, where, tail) : null;
     }
 
     /// <summary>
@@ -594,8 +600,33 @@ public sealed partial class Workbook
         TopLevel(asked, " show ") is >= 0 and var at
             ? $"what to show comes first in a question, right after the table: `{table} show {asked[(at + 6)..].Trim()} … {asked[..at].Trim()}`" : null;
 
+    // `top`, `sort` after the window of `around` or `marked`: what is written in their place, from what was written. The
+    // rows about moments are listed in the table's order under each, and nothing orders or cuts them; what was meant by
+    // `top 1` is the rows about one moment, which is `around first(…)`. One place says it, for the question and for the
+    // check before the book is read (Unreadable): through the MCP server the check answered first, with "unexpected
+    // 'top'" alone, while `soro query` said the whole of it. Soro-Lab r128, DESIGN.md §11.433; r97, §11.360.
+    static string? OrderAfter(string word, string table, string? moments, string window, string? asked = null)
+    {
+        string tail = " " + window;
+        if (Regex.Match(tail, @"\s(top|sort)\b") is not { Success: true } order || TopLevel(tail, order.Value) < 0) return null;
+        string kept = tail[..order.Index].Trim(), how = kept.Length > 0 ? kept : "within 5 rows";
+        string head = $"`{order.Groups[1].Value}` is not read after `{word}`: the rows about each of the {(word == "around" ? "moments" : "marked rows")} are given, all of them, in the table's order (`rows` says how many rows are shown). ";
+        if (word == "marked")
+            return head + $"About fewer of them: a condition before it, `{table} where CONDITION marked {how}`; about one row, `{table} around first({table} where CONDITION) {how}`. The rows of a condition in an order, with none beside them: `{table} where … sort … top N`";
+        // (The moments as rows: `(T where C)` or a table's name. Times written out, or a column of them, have no first row to name.)
+        string said = (moments ?? "").Trim();
+        string? rows = said.StartsWith('(') && said.EndsWith(')') && Balanced(said[1..^1]) ? said[1..^1].Trim() : Lexer.IsName(said) ? said : null;
+        return head + (rows != null
+            ? $"About one of them: `{asked ?? table} around first({rows}) {how}` (or `last(…)`, `largest(…, COLUMN)`); about fewer, a narrower condition within the brackets."
+            : $"About fewer of them: fewer moments named; about one row, `{asked ?? table} around first(TABLE where CONDITION) {how}`; the one row by where it is written, {table}[\"FILE:LINE\"].")
+            + $" The rows of a condition in an order, with none beside them: `{table} where … sort … top N`";
+    }
+
+    // The rows a question asks of, as it writes them: `TABLE`, `TABLE show A, B`, `TABLE show A, B where C` (RowParts).
+    static string Rows(string table, string? show, string? where) => table + (show == null ? "" : $" show {show.Trim()}") + (where == null ? "" : $" where {where.Trim()}");
+
     // What is wrong with a window after `marked`.
-    static string MarkedHow(string table, string window) => ShowFirst(table, "marked " + window) ??
+    static string MarkedHow(string table, string window) => ShowFirst(table, "marked " + window) ?? OrderAfter("marked", table, null, window) ??
         (window.All(char.IsAsciiDigit) ? $"so many rows about each is `within {window} rows`: {table} marked within {window} rows" : $"after `marked`, {WindowHow}: {table} marked within 5 rows");
     static readonly Regex DottedLines = new(@"^\S+\s+at\s+"".+?:\d+""\s+lines\s+(\d+)\s*\.\.\s*(\d+)$", RegexOptions.CultureInvariant);
     static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+""([^""]+?):(\d+)""(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s+to\s+(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
@@ -696,6 +727,7 @@ public sealed partial class Workbook
     string? Around(string text, int maxRows)
     {
         if (AroundParts(text) is not var (name, show, condition, momentsSaid, windowSaid) || FindTable(name) is not { } t) return null;
+        if (OrderAfter("around", name, momentsSaid, windowSaid, Rows(name, show, condition)) is { } ordered) return No(ordered);
         if (InRowsAbout(momentsSaid, windowSaid) is { } inRows) return AroundRows(t, show, condition, inRows, windowSaid, maxRows);
         if (About(t, momentsSaid, windowSaid, out var wrong) is not var (about, time, moments, window)) return No(wrong!);
         string narrowed = "";
@@ -900,11 +932,7 @@ public sealed partial class Workbook
         if (ShowFirst(t.Name, $"around {momentsSaid.Trim()} {windowSaid.Trim()}") is { } showFirst) { said = showFirst; return null; }
         // (`… around X within 0s top 1` was "cannot read the length: unexpected 'top'", which said nothing of what to
         // write. Soro-Lab r97, DESIGN.md §11.360.)
-        if (Regex.Match(windowSaid, @"\s(top|sort)\b") is { Success: true } order && TopLevel(windowSaid, order.Value) >= 0)
-        {
-            said = $"`{order.Groups[1].Value}` is not read after `around`: the rows about the moments are given in their order, all of them (`rows` says how many are shown). The rows of a condition in an order: {t.Name} where … sort … top N; one row by where it is written: {t.Name}[\"FILE:LINE\"]";
-            return null;
-        }
+        if (OrderAfter("around", t.Name, momentsSaid, windowSaid) is { } ordered) { said = ordered; return null; }
         Formula around;
         try { around = ExprParser.Around($"around {momentsSaid.Trim()} {windowSaid.Trim()}"); }
         catch (SyntaxException e) { said = e.Message; return null; }
@@ -1194,8 +1222,42 @@ public sealed partial class Workbook
         return $"{name}:{start}, the row whole ({all} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Take(shown).Select(l => "  " + l.TrimEnd())) + cut;
     }
 
+    // `check NAME`, `check EXPRESSION` as a question: not a table named `check` asked of (`check where …`).
+    static readonly Regex ClaimAsked = new(@"^\s*check\s+(?!(?:overview|show|where|around|marked|at|sort|top|col|by|having|after|before|during)\b)\S", RegexOptions.CultureInvariant);
+
+    // A claim asked as a page says it, `check NAME` of a check of the book or `check EXPRESSION`: its sign as the page
+    // would show it (with what `show` puts beside it), and what the finding of the page would say of it: the rows it
+    // is not so of, the first of them and the question that lists them; that it is a claim of nothing, or may say less
+    // than its sentence. A quote is a question (§11.293), and this one was not: "unexpected 'NAME'". A check with a
+    // name was seen to fail only by proposing the book again, and its rows were asked for by its condition copied
+    // out. Soro-Lab r128, DESIGN.md §11.433.
+    string Claimed(string question)
+    {
+        var answer = QuotedNow(question, code: true);
+        if (answer.Unanswered is { } why && why != NotSo) return No(why);
+        var said = new StringBuilder(question);
+        string name = Regex.Match(question, @"^check\s+([\p{L}_][\p{L}\p{Nd}_]*)(?:\s+show\b.*)?$", RegexOptions.Singleline) is { Success: true } byName ? byName.Groups[1].Value : "";
+        var named = Checks.Where(c => c.Decl.Name == name).ToList();
+        foreach (var check in named)
+            said.Append($"\n  {(check.Decl.Warn ? "warn" : "check")} {name}{(check.Decl.Label is { } label ? " " + Lexer.Literal(label) : "")} {check.Decl.Formula.Text.Trim()}   ({(check.Table is { } under ? $"of each row of {under}, " : "")}line {LineOf(check.Decl.At)})");
+        said.Append($"\n  => {answer.Text}");
+        if (answer.Unanswered == NotSo)
+        {
+            if (answer.First is { } first) said.Append($"\n  ({first})");
+            // (Of each row of a table: how many it is not so of, and the rows by the condition turned about.)
+            foreach (var check in named.Where(c => c.Table != null && !c.Passed))
+                said.Append($"\n  (not so of {check.Failed:#,0} of the {check.Rows:#,0} rows of {check.Table}{(check.NotEvaluated > 0 ? $", and not calculated of {check.NotEvaluated:#,0}" : "")}: `{check.Table} where not ({check.Decl.Formula.Text.Trim()})`)");
+        }
+        else if (answer.NoLog is { } none) said.Append($"\n  (a claim of what {none}, SR284)");
+        else if (answer.Vacuous is { } vacuous) said.Append($"\n  (a claim of nothing, SR275: it {vacuous})");
+        else if (answer.Weak is { } weak) said.Append($"\n  ({weak})");
+        return said.ToString();
+    }
+
     string Asked(string text, int maxRows, bool? places)
     {
+        // (Several with commas between them are each asked, below.)
+        if (ClaimAsked.IsMatch(text) && FindTable("check") == null && BookParser.SplitOutside(text, ',') is not { Count: > 1 }) return Claimed(text.Trim());
         // (Before the rows about moments: `… by 元 around …` counts those rows by a column.)
         // (Whether it was answered, known here too: a `where` after `by` refused, as of the groups, was said to be read as
         // one of the rows before the refusal. §11.235.)
@@ -1363,7 +1425,7 @@ public sealed partial class Workbook
                 (string One, string Why)? unread = null;
                 int read = 0;
                 foreach (var one in each)
-                    try { ExprParser.Parse(one); read++; }
+                    try { if (!ClaimAsked.IsMatch(one)) ExprParser.Parse(one); read++; }
                     catch (SyntaxException wrong) { unread ??= (one, wrong.Message); }
                 if (unread is var (part, why)) return No(read > 0 ? $"cannot read '{part}': {why}" : $"cannot read '{text}': {ex.Message}");
                 // (One of them asked of a scenario, `g, g in 外れ値も入れた場合`: that one there, as it is asked alone.)
@@ -4239,6 +4301,8 @@ public sealed partial class Workbook
     public static string? Unreadable(string text)
     {
         if (AsSqlOrders(text) is { } sql) return sql;
+        // (A claim, `check NAME` or `check EXPRESSION`: read as a page reads it, which says what is wrong with it. Claimed.)
+        if (ClaimAsked.IsMatch(text)) return null;
         // (Formulas, and a question of rows after them: each. Which names are tables is not known here.)
         // (A second question is refused once the tables are known: Query. What it says of the first alone would be wrong.)
         if (WithQuestion(text, _ => true) is var (formulas, question, second))
@@ -4299,8 +4363,10 @@ public sealed partial class Workbook
             }
             return about is var (moments, window) ? TryAround(moments, window) : null;
         }
-        if (AroundParts(text) is var (_, _, aroundWhere, aroundMoments, aroundWindow)) return TryWhere(aroundWhere) ?? TryAround(aroundMoments, aroundWindow);
-        if (MarkedParts(text) is var (_, _, markedWhere, markedWindow)) return TryWhere(markedWhere) ?? (markedWindow != null ? TryWindow(markedWindow, "marked") : null);
+        if (AroundParts(text) is var (aroundOf, aroundShow, aroundWhere, aroundMoments, aroundWindow))
+            return TryWhere(aroundWhere) ?? OrderAfter("around", aroundOf, aroundMoments, aroundWindow, Rows(aroundOf, aroundShow, aroundWhere)) ?? TryAround(aroundMoments, aroundWindow);
+        if (MarkedParts(text) is var (markedOf, _, markedWhere, markedWindow))
+            return TryWhere(markedWhere) ?? (markedWindow != null ? OrderAfter("marked", markedOf, null, markedWindow) ?? TryWindow(markedWindow, "marked") : null);
         if (RowParts(SortTop(text).Asked) is var (_, _, where)) return TryWhere(where);
         // (Several with commas between them, as Asked answers them: each read. One of them that cannot be read is said
         // by what is wrong with it: of the whole it was "unexpected ','", the comma after the first, and what the one

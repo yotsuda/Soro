@@ -74,7 +74,9 @@ public sealed partial class Workbook
     // `Writers`: the writers of those rows, where each of them writes its rows without an id so, nine in ten (the rows
     // are then told from the rest by their writer); null: there is no column of the writer, or a writer of them writes
     // other rows too.
-    (List<(string Kind, int Rows)> Kinds, List<string>? Writers) AmongOneThing(TableData t, IReadOnlyList<int> rows, Column message, Column? ofFile, Column? writer, string named)
+    // `Between`, of a kind: how many of its rows stand between two rows of one id. The rest stand where the id before
+    // and the id after are not one (or none is after): whose those are is not told by where they stand (§11.433).
+    (List<(string Kind, int Rows, int Between)> Kinds, List<string>? Writers) AmongOneThing(TableData t, IReadOnlyList<int> rows, Column message, Column? ofFile, Column? writer, string named)
     {
         var last = new Dictionary<string, (string Id, List<(string Kind, string Who)> Since)>(StringComparer.Ordinal);
         var stood = new Dictionary<string, (int Among, int All)>(StringComparer.Ordinal);
@@ -108,7 +110,7 @@ public sealed partial class Workbook
         }
         foreach (var (_, since) in last.Values)
             foreach (var row in since) Counted(row, false);
-        List<(string Kind, int Rows)> kinds = [.. stood.Where(k => k.Value.All >= FewestRowsOfThings && k.Value.Among * 10 >= k.Value.All * 9).OrderByDescending(k => k.Value.All).Select(k => (k.Key, k.Value.All))];
+        List<(string Kind, int Rows, int Between)> kinds = [.. stood.Where(k => k.Value.All >= FewestRowsOfThings && k.Value.Among * 10 >= k.Value.All * 9).OrderByDescending(k => k.Value.All).Select(k => (k.Key, k.Value.All, k.Value.Among))];
         var who = kinds.SelectMany(k => writersOf[k.Kind]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         bool told = writer != null && who.Count is > 0 and <= 4 && who.All(w => w.Length > 0 && stoodBy[w] is var by && by.Among * 10 >= by.All * 9
             && Shown(new TextValue(w), writer.Name, t) is { } shown && shown != Masked);
