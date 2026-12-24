@@ -126,6 +126,29 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   many and how one of them writes it; nothing where the rows are the same. In a book where it is written, and before
   the answer to a question; what is told of a condition (this, SR313, a value no cell holds) is told of each of
   several formulas asked at once too.
+- `[books]` **A text of no letters is an empty cell, and what is the same is the same wherever values are told apart**
+  (code review of 2026-12-24, DESIGN §11.430). `same K` had an empty cell and `""` as two rows of its first column and
+  one of its others, `after ROW same K` as one, a pivot as two groups shown alike (and "the key '' appears more than
+  once"), `count(COLUMN)` the `""` as a cell that holds something where `is empty` said it holds nothing. A formula
+  that comes to `""` now leaves its cell empty, and one value stands for all that `=` says are the same, wherever
+  rows are grouped, matched or counted apart: an empty cell of any kind, a number however it is shown, a length of
+  time and its seconds, a day and its midnight, a row and its key, -0 and 0. **Answers change** of books with such
+  cells: `count`, `countDistinct`, `same`, the groups of a pivot, `??`. Such a `same` is written to Excel as a formula.
+- `[books]` `[mcp]` `[cli]` `[editor]` **An export is written over no file of the book's** (DESIGN §11.430): not a file
+  the book reads (the workbook a sheet is read from, the archive a file is in), a book it uses, nor the book itself,
+  whoever says it may be written over, and by where each is on the disk, a link followed. A workbook was asked by
+  nothing: `output: data.xlsx` with `overwrite` put the export where the data was. What is written is also what it is
+  named as (`.xlsx`; a page `.md`, `.html`, `.pdf`, `.docx`; a table `.csv`), from the editor too.
+- `[mcp]` **A part of a book this session has not read is changed by its name only when the user says so** (DESIGN
+  §11.430): an edit by `block` or `rename`, and what `soro_solve` writes, as a whole text is. They are asked, and what
+  the book was is kept for 30 days; where the client cannot ask, the edit is refused (read the book first) and a solve
+  shows its values without writing them. An edit by `old`, copied from the book, is made as ever. The question of a
+  file outside the book's folder says where it is on the disk when a link leads there.
+- `[books]` A pair whose rows end at the next one (`end 終了 = next`) says SR303 where what joins its rows is of kinds
+  that cannot be matched (1 m and 1 s), as a pair with an end of its own does; a time a column's type says how it is
+  written (`: datetime "yyyy/MM/dd HH:mm:ss"`) is moved to the book's clock as the others of its table are (**answers
+  change** where the table and the book say two zones); SR323 is told of a formula of one empty column
+  (`last(id ?? empty …)`), of `mark where …` and of the `where` of a table made from another.
 - `[mcp]` `[cli]` The book a folder is started from names the time a file's name says `ファイル時刻`, not `開始`: a pair
   of the table names its ends `開始` and `終了`, and a row of the pair showed its own under that name, the file's
   unseen behind it (DESIGN §11.429).

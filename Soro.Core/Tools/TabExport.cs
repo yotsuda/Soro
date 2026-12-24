@@ -79,8 +79,12 @@ public static class TabExport
         try
         {
             // Never over a file the book reads: that would be its data written over with what was made of it.
-            if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), path, Workbook.PathComparison)))
-                return new Written(null, Error: $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name.");
+            // (Nor over the book, nor a book it uses; by where each is on the disk: Exported.OfTheBook.)
+            if (Exported.OfTheBook(book, bookPath, path) is { } its) return new Written(null, Error: its);
+            // (And as what it is: a page as Markdown, HTML, PDF or Word, a table as CSV. Asked here, of every way out: the
+            // editor's asked for no ending, and a page went where a file of any kind was.)
+            if (!(page != null ? PageKinds : [".csv"]).Any(kind => path.EndsWith(kind, StringComparison.OrdinalIgnoreCase)))
+                return new Written(null, Error: $"'{tab}' is a {(page != null ? "page: the output must be an .md, .html, .pdf or .docx file" : "table: the output must be a .csv file")}, not {Path.GetFileName(path)}.");
             if (refused?.Invoke(path) is { } outside) return new Written(null, Error: outside);
             if (!overwrite && !Exported.MayWrite(path)) return new Written(null, Exists: path);
             // (What the page quotes that is said in its place, a `⚠` or a `✗` among its lines: told with the page, to

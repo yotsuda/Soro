@@ -60,7 +60,9 @@ public sealed class WriteGuard(string book, IReadOnlyList<string>? roots, bool c
     /// <summary>The question put to the user about the files a call was kept from.</summary>
     public string Question(string tool) =>
         $"Soro ({tool}) is about to change {(Asking.Count == 1 ? "a file" : $"{Asking.Count} files")} outside the folder of the book {Path.GetFileName(book)} ({_home}):\n"
-        + string.Join("\n", Asking.Take(8).Select(f => "  " + f)) + (Asking.Count > 8 ? $"\n  … and {Asking.Count - 8} more" : "")
+        // (Each with where it is on the disk when a link leads there: a yes is to the folder it is in, not the one written.
+        // Code review of 2026-12-24.)
+        + string.Join("\n", Asking.Take(8).Select(f => "  " + f + (WhereItIs(f) is var real && !string.Equals(real, f, Workbook.PathComparison) ? $" (which is {real}, through a link)" : ""))) + (Asking.Count > 8 ? $"\n  … and {Asking.Count - 8} more" : "")
         + "\nAllow it? (The folder of each is then written to without asking, until Soro's server is started again.)";
 
     /// <summary>The user said yes: the folders of the files asked about are theirs to have written.</summary>
@@ -125,34 +127,5 @@ public sealed class WriteGuard(string book, IReadOnlyList<string>? roots, bool c
     /// symbolic link, holds nothing of its own: by the letters of its path a file was in the book's folder, and it was
     /// written where the link led. Code review of 2026-12-17, G.)
     /// </summary>
-    public static string WhereItIs(string full)
-    {
-        var rest = new Stack<string>();
-        string? there = full;
-        while (there != null && !Directory.Exists(there) && !File.Exists(there))
-        {
-            if (Path.GetFileName(there) is { Length: > 0 } name) rest.Push(name);
-            there = Path.GetDirectoryName(there);
-        }
-        if (there == null) return full;
-        // (Each part of what is there, from the root down: a link is followed, and the parts after it are looked at
-        // where it led. Again while one led somewhere, so many times at most: links that lead round are no path.)
-        for (int hops = 0; hops < 40; hops++)
-        {
-            string root = Path.GetPathRoot(there) ?? "", at = root;
-            bool led = false;
-            foreach (var part in there[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
-            {
-                at = Path.Combine(at, part);
-                FileSystemInfo info = Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at);
-                if (info.LinkTarget == null) continue;
-                at = Path.GetFullPath((info.ResolveLinkTarget(returnFinalTarget: true) ?? info).FullName);
-                led = true;
-            }
-            there = at;
-            if (!led) break;
-        }
-        foreach (var name in rest) there = Path.Combine(there, name);
-        return there;
-    }
+    public static string WhereItIs(string full) => Exported.WhereItIs(full);
 }

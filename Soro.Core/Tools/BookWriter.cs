@@ -133,7 +133,9 @@ public static partial class BookWriter
 
     /// <param name="replace">The user said that the book standing there, unread by this process, may be replaced
     /// (asked by the server itself: no word of the AI's stands for theirs. DESIGN.md §11.422).</param>
-    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false, bool draft = false)
+    /// <param name="unseen">The edits name what they change and do not show it (a whole `block`, a `rename`): of a book
+    /// unread, as a whole text is. Code review of 2026-12-24, 5.</param>
+    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false, bool draft = false, bool unseen = false)
     {
         var full = Path.GetFullPath(path);
         // (`draft`: the edits are made in the whole text proposed last and refused, and that is proposed.)
@@ -150,6 +152,18 @@ public static partial class BookWriter
         string over = "";
         bool fresh = false;
         string? copy = null;
+        if (text == null && (unseen || edits?.Any(e => e.Block != null) == true) && Unread(full) is { } unread)
+        {
+            if (!replace)
+                return (false, $"Not written: the book at {full} ({unread}) is one {(Seen.ContainsKey(full) ? "changed since this session read or wrote it" : "this session has not read")}, and a `block` or a `rename` changes a part of it by its name, without its text. "
+                    + "Read it (soro_readBook) and give the edits again; such an edit is made in a book unread only when the user says so.");
+            try { copy = Keep(full); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return (false, $"Not written: the book at {full} ({unread}), which this session has not read, could not be kept before it is changed ({e.Message}).");
+            }
+            over = $" It was {unread}, which was not read: the user said it may be changed. What it was is kept, for {KeptDays} days, at {copy}.";
+        }
         if (text != null && Unread(full) is { } what)
         {
             if (!replace)
@@ -195,6 +209,9 @@ public static partial class BookWriter
 
     /// <summary>The folder the books replaced unread are kept in: beside the files Soro makes, not beside the book.</summary>
     public static string KeptIn => Path.Combine(Path.GetDirectoryName(MadeFiles.Root) ?? MadeFiles.Root, "replaced");
+
+    /// <summary>Keeps a book that is about to be written unread, as it stands, and says where (see Propose).</summary>
+    public static string KeepUnread(string path) => Keep(Path.GetFullPath(path));
 
     // A copy of the book at a path, as it stands, by its name and the time; those kept longer than KeptDays are swept.
     static string Keep(string full)

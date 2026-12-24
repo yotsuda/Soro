@@ -362,7 +362,9 @@ public sealed partial class Workbook
         if (v is SpanValue span && c.Type is { Kind: TypeKind.Unit, Unit: { } declared } && SecondsPer(declared) is { } per) return new NumberValue(Seconds(span).N / per, declared);
         if (v is NumberValue counted && c.Type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
         // (A cell that is empty is empty, whatever its formula had no row for: what reads it finds an empty cell.)
-        if (v is EmptyValue) return EmptyValue.Instance;
+        // (And a text of no letters is an empty cell, wherever it is counted, grouped or matched: `= ""` and `is empty` said so, and what tells
+        // values apart did not, each in its way. Code review of 2026-12-24, 2; DESIGN.md §11.430.)
+        if (v is EmptyValue or TextValue { S.Length: 0 }) return EmptyValue.Instance;
         if (c.Decl is { Codes: true } && v is NumberValue code) v = code with { Plain = true };
         string name = c.Decl?.Beside ?? c.Name;
         if (v is ErrorValue || c.Type.Kind == TypeKind.Infer) return v;
@@ -1257,7 +1259,7 @@ public sealed partial class Workbook
                         // 機械`, a column of rows, was not known where its time was.)
                         var cell = Read(source, r, by[b]!);
                         var joins = cell is RowValue row ? KeyOfRow(row) : cell;
-                        if ((joins is RowValue apart1 ? ("r" + Escaped(apart1.Table) + "\u001d" + apart1.Row, MatchKind(apart1, apart1)) : GroupOf(joins, b == 0)) is not { } g)
+                        if ((joins is RowValue apart1 ? ("r" + Escaped(apart1.Table) + "\u001d" + apart1.Row, MatchKind(apart1, apart1)) : GroupOf(joins)) is not { } g)
                         {
                             var wrong = Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}'");
                             // (A kind that cannot be matched is so of every row; a cell that failed, of the rows it may end.)
@@ -1328,6 +1330,7 @@ public sealed partial class Workbook
         // end, those begun before it whose next begins at it or after; the others are told. Code review of 2026-12-21, low.)
         var apart = new List<(DateTime At, int Row, ErrorValue Why)>();
         var mine = new Value[by.Length];
+        var kinds = by.Select(_ => new HashSet<string>()).ToArray();
         for (int r = 0; r < source.RowCount; r++)
         {
             Alive();
@@ -1353,6 +1356,12 @@ public sealed partial class Workbook
                 apart.Add((at, r, Err(byFailed.Code, $"which row ends this row of the pair '{pair.Name}' is not known: '{by.First(c => Read(source, r, c) is ErrorValue).Name}', what joins them, failed on row {Quote(RowLabel(source, r))} of '{source.Name}', which begins one ({byFailed.Message})")));
                 continue;
             }
+            // (Kinds that cannot be matched with one another, 1 m and 1 s, a text and a number: nothing says which row is the
+            // next of which, as of a pair with an end of its own (EndRow). They were told apart without a word, each the
+            // last of its kind and so without an end. Code review of 2026-12-24, 6.)
+            for (int b = 0; b < by.Length; b++)
+                if ((One(mine[b]) is RowValue row ? MatchKind(row, row) : GroupOf(One(mine[b]))?.Kind) is { } kind && kinds[b].Add(kind) && !KindsMatch(kinds[b]))
+                    return new EndRows(of, [], Err("SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b].Name}', what joins them, is {Kind(mine[b])} on row {Quote(RowLabel(source, r))} of '{source.Name}', which cannot be matched with what it is on the rows before"));
             string group = by.Length == 0 ? "" : GroupText(mine);
             if (!groups.TryGetValue(group, out var rows)) groups[group] = rows = [];
             rows.Add((at, r));
@@ -6432,7 +6441,7 @@ public sealed partial class Workbook
             bool mine = true;
             for (int b = 0; b < columns.Length; b++)
             {
-                if (SameBy(Read(source, r, columns[b]), here[b], b == 0) is not { } same) return false;
+                if (SameBy(Read(source, r, columns[b]), here[b]) is not { } same) return false;
                 mine &= same;
             }
             if (mine) kept.Add(r);
@@ -6487,7 +6496,7 @@ public sealed partial class Workbook
         // After the first column an empty cell is the empty text, as `by` matches them (GroupKey, GroupOf, DESIGN.md §11.52):
         // the rows of a pair by two columns were grouped otherwise when they ended than when they were counted. Code
         // review of 2026-12-21, 10.)
-        return Identity(here.Select((v, b) => b > 0 && v is EmptyValue ? new TextValue("") : v));
+        return Identity(here);
     }
 
     // Of a whole table, the rows of a group: looked up, of several columns in an index of them together. (Each column after
@@ -6560,7 +6569,7 @@ public sealed partial class Workbook
     // What a row's values are matched by, together. (After the first column an empty cell is the empty text, as a search row
     // by row has it and the windows over the chunks do: GroupOf.)
     Value[] GroupKey(Value[] values) =>
-        [.. values.Select((v, b) => b > 0 && v is EmptyValue ? new TextValue("") : MatchKey(v))];
+        [.. values.Select(MatchKey)];
 
     readonly Dictionary<(TableData Table, string By), Calc> _groupIndexes = new();
 
@@ -6787,8 +6796,8 @@ public sealed partial class Workbook
     // looked up: as `=` has it, but of the first column (`first`) an empty cell is not the empty text, as the index has it
     // (Matching, GroupKey, GroupOf; DESIGN.md §11.52). Null: a cell that failed, or kinds that cannot be compared. (By `=`
     // alone, the way the rows were found decided which rows a group had. Code review of 2026-12-22, 1.)
-    bool? SameBy(Value there, Value here, bool first) =>
-        there is ErrorValue ? null : first && (there is EmptyValue) != (here is EmptyValue) ? false : Equal(there, here);
+    bool? SameBy(Value there, Value here) =>
+        there is ErrorValue ? null : Equal(there, here);
 
     // Of these rows, those whose column (the first of its `by` or not) holds a value. An error: what was wrong.
     Value? MatchedOn(string name, Value here, TableData source, bool first, ref IReadOnlyList<int> rows)
@@ -6809,7 +6818,7 @@ public sealed partial class Workbook
         {
             var there = Read(source, r, col);
             if (there is ErrorValue) return there;
-            var eq = SameBy(there, here, first);
+            var eq = SameBy(there, here);
             if (eq == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
             if (eq.Value) kept.Add(r);
         }
@@ -7140,7 +7149,7 @@ public sealed partial class Workbook
                     {
                         var there = Read(source, r, source.Find(call.By[b])!);
                         if (there is ErrorValue failed) { untold[r] = failed; mine = false; }
-                        else if (SameBy(there, here[b], b == 0) is not { } eq) return Err("SR303", $"cannot match by '{BookParser.Said(call.By[b])}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
+                        else if (SameBy(there, here[b]) is not { } eq) return Err("SR303", $"cannot match by '{BookParser.Said(call.By[b])}': it is {Kind(there)} in '{source.Name}' and {Kind(here[b])} here");
                         else mine = eq;
                     }
                     if (mine || untold.ContainsKey(r)) kept.Add(r);
@@ -7182,7 +7191,7 @@ public sealed partial class Workbook
                     {
                         key[b] = Read(source, r, columns[b]);
                         if (key[b] is ErrorValue e) failed = e;
-                        else if (GroupOf(key[b], b == 0) is not { } g) return null;
+                        else if (GroupOf(key[b]) is not { } g) return null;
                         else if (g.Kind != null) kinds[b].Add(g.Kind);
                     }
                     if (failed != null) { untold.Add(r); why[r] = failed; continue; }
@@ -7447,17 +7456,12 @@ public sealed partial class Workbook
     // What two values are matched by, as Equal has them the same: a row stands for its key (a row of a table keyed by
     // several columns, for itself), a number for its amount (its unit is checked apart, as a kind), a day for its start
     // (a day and a time at its midnight are the same).
-    Value MatchKey(Value v) => v switch
-    {
-        RowValue r => KeyOfRow(r) is var key && key is RowValue ? key : MatchKey(key),
-        NumberValue n => new NumberValue(n.N, Unit.None),
-        DateValue d => new DateTimeValue(d.D.ToDateTime(TimeOnly.MinValue)),
-        _ => v,
-    };
+    Value MatchKey(Value v) => One(v) is NumberValue n ? new NumberValue(n.N, Unit.None) : One(v);
 
     static string MatchKind(Value key, Value original) => original switch
     {
         NumberValue n => n.Unit.IsAny ? "number" : $"number in {n.Unit}",
+        SpanValue => $"number in {Second}",
         RowValue r => $"row of {r.Table}",
         _ => key.GetType().Name,
     };

@@ -86,11 +86,11 @@ public class ExportTests
         Assert.Equal("MIN(残り[n])", some["B3"]);
     }
 
-    // Excel has an empty cell and "" as the same (`=` of a formula that gives ""), the first column of `by` as two groups.
+    // Excel has an empty cell and "" as the same (`=` of a formula that gives ""), and so has the book: a formula either way.
     [Theory]
-    [InlineData("if(id = 1, \"\", if(id = 2, empty, \"x\"))", true)]
+    [InlineData("if(id = 1, \"\", if(id = 2, empty, \"x\"))", false)]
     [InlineData("if(id < 3, empty, \"x\")", false)]
-    public void A_group_of_empty_cells_beside_one_of_empty_texts_is_written_as_values(string column, bool asValues)
+    public void A_group_of_empty_cells_and_empty_texts_is_written_as_a_formula(string column, bool asValues)
     {
         var (result, parts) = ExportBook($"""
             table t

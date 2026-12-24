@@ -311,11 +311,17 @@ public static class BookTools
         // asked again). It was an argument of the AI's, `replace: true`, which is no word of theirs. DESIGN.md §11.422.)
         bool replace = false;
         string? unasked = null;
-        if ((text != null || draft) && BookWriter.Unread(path) is { } stands)
+        // (And an edit that names what it changes without showing it, a whole `block` by its first line or a `rename`:
+        // an `old` is copied from the book, and these are written of a book never seen. A page of an unread book was
+        // taken out by `block: "page 所見", new: ""` with no one asked. Code review of 2026-12-24, 5; DESIGN.md §11.430.)
+        bool unseen = text == null && !draft && edits?.Any(e => e is { Block: not null } or { Rename: not null }) == true;
+        if ((text != null || draft || unseen) && BookWriter.Unread(path) is { } stands)
         {
             string full = Path.GetFullPath(path);
             if (ReplaceSaid.TryGetValue(full, out var said) && said == stands) replace = true;
-            else switch (await WriteGuard.Ask(server, $"Soro (soro_proposeBook) is about to put a new text in the place of a book this session has not read:\n  {full} ({stands})\nNothing of it is kept. Allow it?", cancel))
+            else switch (await WriteGuard.Ask(server, unseen
+                ? $"Soro (soro_proposeBook) is about to change, by the name of a part and not by its text, a book this session has not read:\n  {full} ({stands})\nA copy of it as it is will be kept. Allow it?"
+                : $"Soro (soro_proposeBook) is about to put a new text in the place of a book this session has not read:\n  {full} ({stands})\nNothing of it is kept. Allow it?", cancel))
             {
                 case true: (replace, ReplaceSaid[full]) = (true, stands); break;
                 case false: unasked = " The user was asked, and did not allow it."; break;
@@ -342,9 +348,9 @@ public static class BookTools
             made.Add(one);
         }
         cancel.ThrowIfCancellationRequested();       // (given up before it was begun: nothing is written)
-        var (written, message) = BookWriter.Propose(path, text, edits == null ? null : made, Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
+        var (written, message) = BookWriter.Propose(path, text, edits == null ? null : made, Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft, unseen: unseen);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
-        if (!written) return Failed(unasked != null && message.StartsWith("Not written: there is a book at", StringComparison.Ordinal) ? message + unasked : message);
+        if (!written) return Failed(unasked != null && (message.StartsWith("Not written: there is a book at", StringComparison.Ordinal) || message.StartsWith("Not written: the book at", StringComparison.Ordinal)) ? message + unasked : message);
         ReplaceSaid.TryRemove(Path.GetFullPath(path), out _);
         if (created && Open(path) is { } opened) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), opened, message.AsSpan(at)) : message + opened;
         return message;
@@ -431,13 +437,32 @@ public static class BookTools
         [Description("The solve's name. Left out: the book's one, or every solve of the book, each in turn on the book as the one before left it (not two that vary one value).")] string? name = null,
         [Description("Write the values found into the book (default true). False: show them only.")] bool write = true,
         CancellationToken cancel = default)
-        // (It writes the book it is given, in its own folder: nothing to ask of. WriteGuard.)
-        => await Task.FromResult(Reported("soro_solve", () =>
+    {
+        // (It writes the book it is given, in its own folder: nothing to ask of WriteGuard. But a book this session has
+        // not read is another's, and what is found is written into it only when the user says so, a copy kept: as a
+        // whole text or a block is, soro_proposeBook. Else the values are shown, and nothing is written. Code review of
+        // 2026-12-24, 5.)
+        string? unwritten = null, kept = null;
+        if (write && File.Exists(path) && BookWriter.Unread(path) is { } stands)
+            switch (await WriteGuard.Ask(server, $"Soro (soro_solve) is about to write the values it finds into a book this session has not read:\n  {Path.GetFullPath(path)} ({stands})\nA copy of it as it is will be kept. Allow it?", cancel))
+            {
+                case true:
+                    try { kept = BookWriter.KeepUnread(path); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { (write, unwritten) = (false, $"the book could not be kept before it is written ({e.Message})"); }
+                    break;
+                case false: (write, unwritten) = (false, "this session has not read the book, and the user, asked, did not allow it to be written"); break;
+                default: (write, unwritten) = (false, "this session has not read the book, and this client gives Soro no way to ask the user: read it (soro_readBook) and solve again"); break;
+            }
+        return Reported("soro_solve", () =>
     {
         if (!File.Exists(path)) return Failed($"No book at {path}.");
         if (write) BookCache.Forget(path);
-        return Solver.SolveFile(path, name, write, cancel).Report;
-    }));
+        string report = Solver.SolveFile(path, name, write, cancel).Report;
+        if (unwritten != null) report += $"\n\nNothing was written into the book: {unwritten}.";
+        else if (kept != null) report += $"\n\nThe book was not read by this session: the user said it may be written. What it was is kept, for {BookWriter.KeptDays} days, at {kept}.";
+        return report;
+    });
+    }
 
     [McpServerTool(Name = "soro_export", Destructive = true)]
     [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form. With `tab`, writes one tab alone, for someone without Soro: a page as Markdown (.md), what it quotes put in (the numbers, the tables, each `check` with its ✓), and returns that Markdown as it was written, to send on as it is, with each chart the page quotes drawn as a picture beside it (BOOK-TAB.files/CHART.png and .svg; the page shows it over the chart's numbers); a page may also be written as one HTML file (.html: its charts drawn in it, styled to print) a PDF (.pdf: that HTML printed by Edge, Chrome or Chromium of this machine) or a Word document (.docx: headings, tables and lists as Word's own, its charts pictures in it; made here, no Word needed), by the `output` it is given, and with `sources` each number it quotes has a footnote of what it was worked out from; a table or a view as a CSV file of its values.")]
@@ -470,7 +495,7 @@ public static class BookTools
         cancel.ThrowIfCancellationRequested();       // (given up while the book was calculated: nothing is written)
         try
         {
-            var result = XlsxExport.Write(book, target);
+            var result = XlsxExport.Write(book, target, path);
             return $"Written: {result.Path} ({result.Sheets} sheets, {result.Formulas} formulas)" + string.Concat(result.Notes.Select(n => "\n- " + n));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

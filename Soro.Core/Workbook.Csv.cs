@@ -964,6 +964,12 @@ public sealed partial class Workbook
             foreach (var c in t.Columns.Where(c => c.Decl is { Formula: not null } of && ReferenceEquals(of.At, nameSaid)))
                 c.Into = (t.Decl.Zone, Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.ZoneLocal != Decl.ZoneLocal) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
                     ? new Column.ZoneMove(into, Decl.ZoneLocal, from, t.Decl.ZoneLocal) : null;
+        // (And a time a column's type says how it is written, `col 時刻 : datetime "yyyy/MM/dd HH:mm:ss"`, with no zone in
+        // it: of the table's clock as the times a `format` reads are, and moved as they are. It stayed where it was
+        // written, nine hours from the column beside it. Known since §11.425; code review of 2026-12-24, 7.)
+        foreach (var c in t.Columns.Where(c => c.Raw is FieldColumn && c.Type is { Kind: TypeKind.DateTime, Written: { How: var how } } && !how.Contains('z')))
+            c.Into = (t.Decl.Zone, Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.ZoneLocal != Decl.ZoneLocal) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
+                ? new Column.ZoneMove(into, Decl.ZoneLocal, from, t.Decl.ZoneLocal) : null;
         void Zoned(Column c, int field)
         {
             {

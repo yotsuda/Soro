@@ -21,6 +21,7 @@ public sealed partial class Workbook
         const int MaxLocalGroups = 1 << 16;
 
         readonly Workbook _wb;
+        Value GroupKey(Value v) => _wb.GroupKey(v);
         readonly TableData _source;
         readonly Column[] _keys;          // the `rows` columns, then the `across` column if there is one
         readonly string _name;
@@ -255,7 +256,7 @@ public sealed partial class Workbook
         // `rows 日 = 時刻.date every day`: the days between the first and the last, each one, those no row has among them (a
         // day the service ran and wrote no timeout is a row of 0, not a day left out); `every month` so of months. What is
         // no day stays after them, as it was. (No more than a pivot may have: past that, the rows are too many, as said.)
-        static (List<Value> Values, Dictionary<Value, int> Index) Every((List<Value> Values, Dictionary<Value, int> Index) set, string?[]? every, (decimal Low, decimal High)?[]? cycles, int k)
+        (List<Value> Values, Dictionary<Value, int> Index) Every((List<Value> Values, Dictionary<Value, int> Index) set, string?[]? every, (decimal Low, decimal High)?[]? cycles, int k)
         {
             if (every is null || k >= every.Length || every[k] is not { } step) return set;
             // (`every 1` of numbers: the steps from the smallest to the largest, or round the whole of a part of a time,
@@ -309,7 +310,7 @@ public sealed partial class Workbook
         }
 
         // (And any value of the column that is not on the steps, after them: said (SR241), and counted where it is.)
-        static (List<Value> Values, Dictionary<Value, int> Index) Indexed(List<Value> filled, List<Value> had)
+        (List<Value> Values, Dictionary<Value, int> Index) Indexed(List<Value> filled, List<Value> had)
         {
             var index = new Dictionary<Value, int>(filled.Count);
             for (int i = 0; i < filled.Count; i++) index[GroupKey(filled[i])] = i;

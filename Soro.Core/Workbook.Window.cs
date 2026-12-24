@@ -174,14 +174,14 @@ public sealed partial class Workbook
     // point; a date by the moment it starts, as a date and time is. Kinds that cannot be matched with one another are
     // said by the index (KindsMatch), as Aggregate would say them. (A text without the letter the columns are joined by,
     // Escaped: ("a␟tb", "c") and ("a", "b␟tc") were one group. Code review of 2026-12-22, 2.)
-    static (string Group, string? Kind)? GroupOf(Value v, bool first) => v switch
+    static (string Group, string? Kind)? GroupOf(Value v) => v switch
     {
+        EmptyValue or TextValue { S.Length: 0 } => ("e", null),
         TextValue text => ("t" + Escaped(text.S), "text"),
-        EmptyValue => (first ? "e" : "t", null),
         NumberValue n => ("n" + Amount(n.N), MatchKind(n, n)),
         DateValue or DateTimeValue => ("T" + Moment(v)!.Value.Ticks, "moment"),
         MonthValue m => ($"m{m.Year}-{m.Month}", "month"),
-        SpanValue s => ("s" + s.S.Ticks, "span"),
+        SpanValue s => ("n" + Amount(Seconds(s).N), MatchKind(s, s)),
         BoolValue b => (b.B ? "b1" : "b0", "bool"),
         _ => null,
     };
@@ -320,7 +320,7 @@ public sealed partial class Workbook
                 string group = "";
                 for (int b = 0; b < by.Length; b++)
                 {
-                    if (GroupOf(Read(t, row, by[b]), b == 0) is not { } of) return UntoldChunk;
+                    if (GroupOf(Read(t, row, by[b])) is not { } of) return UntoldChunk;
                     if (of.Kind != null) kinds.Add((b, of.Kind));
                     group = b == 0 ? of.Group : group + "\u001f" + of.Group;
                 }

@@ -9,10 +9,10 @@ public class ReviewOf1222Tests
     static string[] Column(Workbook wb, string table, string column) => [.. Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => Cell(wb, table, r, column))];
     static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n").TrimEnd();
 
-    // 1. `by` one column has an empty cell and the text "" as two groups (§11.52), whichever way finds the rows: with a
-    // condition of time, the rows the time found were held against this row's by `=`, which has the two the same.
+    // 1. An empty cell and the text "" are one group of `same`, whichever way finds the rows (they were two of its first
+    // column, §11.52, and one by `=`: one everywhere since the code review of 2026-12-24, DESIGN.md §11.430).
     [Fact]
-    public void An_empty_cell_and_the_empty_text_are_two_groups_of_by_whatever_the_condition()
+    public void An_empty_cell_and_the_empty_text_are_one_group_of_same_whatever_the_condition()
     {
         var wb = new Workbook("table logs\n  key id\n  col 時刻 : datetime\n  col 種 : text\n  col 内容 : text\n"
             + "  col 元 = if(種 = \"a\", \"\", if(種 = \"b\", empty, \"x\"))\n"
@@ -20,23 +20,23 @@ public class ReviewOf1222Tests
             + "  col 全部 = count(logs where 内容 = \"done\" same 元)\n"
             + "  - 1, 2027-01-01 10:00:00, a, check\n  - 2, 2027-01-01 10:00:01, b, done\n  - 3, 2027-01-01 10:00:02, a, other\n  - 4, 2027-01-01 10:00:03, a, other\n", TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("0", Cell(wb, "logs", 0, "全部"));
-        Assert.Equal("0", Cell(wb, "logs", 0, "近い"));
+        Assert.Equal("1", Cell(wb, "logs", 0, "全部"));
+        Assert.Equal("1", Cell(wb, "logs", 0, "近い"));
     }
 
     // 1, the ways that go row by row: a cell of the second column that failed, and a table narrowed to some of its rows.
     [Fact]
-    public void An_empty_cell_and_the_empty_text_are_two_groups_where_the_rows_are_searched_too()
+    public void An_empty_cell_and_the_empty_text_are_one_group_where_the_rows_are_searched_too()
     {
         const string Rows = "  - 1, a, 1\n  - 2, b, 1\n  - 3, a, 1\n  - 4, c, x\n";
         string Book(string col) => "table t\n  key id\n  col 種 : text\n  col 数 : number\n  col 元 = if(種 = \"a\", \"\", if(種 = \"b\", empty, \"x\"))\n" + col + Rows;
         var several = new Workbook(Book("  col 件 = count(t.id same 元, 数)\n"), TestDirs.New());
-        Assert.Equal(["2", "1", "2"], Column(several, "t", "件")[..3]);
+        Assert.Equal(["3", "3", "3"], Column(several, "t", "件")[..3]);
         var narrowed = new Workbook(Book("  subset 組 where id <= 3\n  col 前 = prev(id by 元)\n"), TestDirs.New());
-        Assert.Equal(["", "", "1"], Column(narrowed, "t", "前")[..3]);
+        Assert.Equal(["", "1", "2"], Column(narrowed, "t", "前")[..3]);
         string listed = Asked(narrowed, "t where id <= 3 show id, \"同じ\" = count(t.id same 元, 数)");
-        Assert.Contains("\n 3 2", System.Text.RegularExpressions.Regex.Replace(listed, @" +", " "));
-        Assert.Contains("\n 2 1", System.Text.RegularExpressions.Regex.Replace(listed, @" +", " "));
+        Assert.Contains("\n 3 3", System.Text.RegularExpressions.Regex.Replace(listed, @" +", " "));
+        Assert.Contains("\n 2 3", System.Text.RegularExpressions.Regex.Replace(listed, @" +", " "));
     }
 
     // Found beside 1: the rows a condition of time finds are of the whole table; asked of the rows behind a row of a

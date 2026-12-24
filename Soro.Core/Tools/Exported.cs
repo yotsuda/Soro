@@ -42,6 +42,68 @@ public static class Exported
         return blocking.Count == 0 ? null : $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
     }
 
+    /// <summary>
+    /// Why a file is not written as an export of a book, wherever it is asked to be and whoever says it may be written
+    /// over: it is a file the book reads (or the workbook, the archive that file is in), a book it uses, or the book
+    /// itself: its data, or itself, written over with what was made of it. By where each is on the disk, a link in its
+    /// path followed. Null: it is none of them. Asked by what writes (XlsxExport.Write, TabExport.Write), so by every
+    /// way out: the workbook was asked by none, and `output: data.xlsx` with `overwrite` put the export where the data
+    /// was; a tab was asked by the letters of its path, which a folder that is a link writes otherwise. Code review of
+    /// 2026-12-24, 3; DESIGN.md §11.430.
+    /// </summary>
+    public static string? OfTheBook(Workbook book, string? bookPath, string path)
+    {
+        string target = WhereItIs(Path.GetFullPath(path)), name = Path.GetFileName(path);
+        bool Is(string file) => string.Equals(WhereItIs(Path.GetFullPath(file)), target, Workbook.PathComparison);
+        if (bookPath is { Length: > 0 } && Is(bookPath)) return $"{name} is the book itself: it is not written over. Choose another name.";
+        if (book.UsedBooks.Any(used => Is(used.Path))) return $"{name} is a book this one uses: it is not written over. Choose another name.";
+        foreach (var read in book.DataFiles)
+            // (A sheet of a workbook, a file of an archive, read from a copy made of it: the workbook, the archive.)
+            for (string? at = Path.GetFullPath(Packed.Shown(read)); at != null; at = Path.GetDirectoryName(at))
+            {
+                if (File.Exists(at)) { if (Is(at)) return $"{name} is a file the book reads: it is not written over. Choose another name."; break; }
+                if (Directory.Exists(at)) break;
+            }
+        return null;
+    }
+
+    /// <summary>
+    /// A path as the disk has it: the part of it that is there, each link in it followed to where it leads, and the
+    /// rest (what is yet to be written) as it is written. (A folder that is a link to elsewhere, a junction or a
+    /// symbolic link, holds nothing of its own: by the letters of its path a file was in the book's folder, and it was
+    /// written where the link led. Code review of 2026-12-17, G.)
+    /// </summary>
+    public static string WhereItIs(string full)
+    {
+        var rest = new Stack<string>();
+        string? there = full;
+        while (there != null && !Directory.Exists(there) && !File.Exists(there))
+        {
+            if (Path.GetFileName(there) is { Length: > 0 } name) rest.Push(name);
+            there = Path.GetDirectoryName(there);
+        }
+        if (there == null) return full;
+        // (Each part of what is there, from the root down: a link is followed, and the parts after it are looked at
+        // where it led. Again while one led somewhere, so many times at most: links that lead round are no path.)
+        for (int hops = 0; hops < 40; hops++)
+        {
+            string root = Path.GetPathRoot(there) ?? "", at = root;
+            bool led = false;
+            foreach (var part in there[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+            {
+                at = Path.Combine(at, part);
+                FileSystemInfo info = Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at);
+                if (info.LinkTarget == null) continue;
+                at = Path.GetFullPath((info.ResolveLinkTarget(returnFinalTarget: true) ?? info).FullName);
+                led = true;
+            }
+            there = at;
+            if (!led) break;
+        }
+        foreach (var name in rest) there = Path.Combine(there, name);
+        return there;
+    }
+
     /// <summary>Said when a file is there that Soro did not write, or that was changed since.</summary>
     public static string NotOurs(string path) =>
         $"{Path.GetFileName(path)} is there already, and is not as Soro wrote it (made otherwise, or changed since): it is not written over without being asked.";

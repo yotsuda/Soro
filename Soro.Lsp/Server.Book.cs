@@ -463,12 +463,15 @@ public sealed partial class Server
         if (Behind(doc) is { } behind) return new { error = $"Not exported: {behind}." };
         if (Exported.NotRead(book) is { } notRead) return new { error = notRead };
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
+        // (Said before it is asked whether a file there may be written over: these may not, whatever is answered.)
+        if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return new { error = $"Not exported: the output must be an .xlsx file, not {Path.GetFileName(path)}." };
+        if (Exported.OfTheBook(book, doc.Path, path) is { } its) return new { error = $"Not exported: {its}" };
         if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
         return await Long(doc, () =>
         {
             try
             {
-                var result = XlsxExport.Write(book, path);
+                var result = XlsxExport.Write(book, path, doc.Path);
                 return (object)new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

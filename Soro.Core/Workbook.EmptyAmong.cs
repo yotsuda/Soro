@@ -41,8 +41,12 @@ public sealed partial class Workbook
                         if (segs is [_, NameSeg column]) read = t.Find(column.Name);
                     }
                     else if (c.Arg is PathExpr { Segs: [NameSeg only] }) read = rows?.Find(only.Name);
+                    // (Or a formula of one column of those rows, `last(id ?? empty …)`, `max(id + 0)`: what it reads there is
+                    // as empty, and two letters more left the nought unsaid again. Code review of 2026-12-24, 8.)
+                    bool formed = false;
+                    if (read == null && !named && c.Arg is not (null or PathExpr) && rows != null && ColumnsRead(c.Arg).Distinct().ToList() is [var one] && rows.Find(one) is { } its) (read, formed) = (its, true);
                     // (Not how many of a subset named have one, `count(注記.id) = 0`: none is a number, and may be the claim.)
-                    if (told.Count < 2 && read != null && Valued(read) && !(named && c.Name is "count" or "countDistinct") && over is { Decl.Subset: true, Built: true, RowCount: > 0 and <= 100_000 } && Said(c, over, read, named) is { } said) told.Add(said);
+                    if (told.Count < 2 && read != null && Valued(read) && !(named && c.Name is "count" or "countDistinct") && over is { Decl.Subset: true, Built: true, RowCount: > 0 and <= 100_000 } && Said(c, over, read, named, formed) is { } said) told.Add(said);
                     foreach (var a in c.Args) Walk(a, over);
                     if (c.Arg is not PathExpr) Walk(c.Arg, over);
                     Walk(c.Where, over);
@@ -54,7 +58,21 @@ public sealed partial class Workbook
             }
         }
 
-        string? Said(CallExpr c, TableData over, Column read, bool named)
+        // The columns a formula reads of the row it stands on, by their names alone: not those of an aggregate within it,
+        // whose rows are its own.
+        static IEnumerable<string> ColumnsRead(Expr? e) => e switch
+        {
+            PathExpr { Segs: [NameSeg { Name: var name }] } when name != This => [name],
+            PathExpr => [""],
+            UnaryExpr u => ColumnsRead(u.Operand),
+            BinaryExpr b => ColumnsRead(b.Left).Concat(ColumnsRead(b.Right)),
+            MemberExpr m => ColumnsRead(m.Of),
+            CallExpr { IsAggregate: true } => [""],
+            CallExpr call => call.Args.SelectMany(ColumnsRead).Concat(ColumnsRead(call.Arg)),
+            _ => [],
+        };
+
+        string? Said(CallExpr c, TableData over, Column read, bool named, bool formed)
         {
             Note(over.Rows);
             for (int row = 0; row < over.RowCount; row++) if (Read(over, row, read) is not EmptyValue) return null;
@@ -67,12 +85,12 @@ public sealed partial class Workbook
             if (have == 0) return null;
             string written = f.Slice(c), call = Regex.Replace(written, @"\s+", " ").Trim();
             int at = c.Arg!.Start - c.Start;
-            string? all = !named ? AggregateOfAll(written, c, whole.Name)
+            string? all = formed ? null : !named ? AggregateOfAll(written, c, whole.Name)
                 : at >= 0 && at + over.Name.Length <= written.Length ? written[..at] + whole.Name + written[(at + over.Name.Length)..] : null;
             return $"`{call}` goes over the rows of '{over.Name}'{(named ? "" : ", whose row is read where it stands")}, and '{read.Name}' is empty on "
                 + (over.RowCount == 1 ? "its one row" : over.RowCount == 2 ? "both of them" : $"each of the {over.RowCount:#,0}")
-                + $": it comes to nothing, whatever row asks. '{whole.Name}', which '{over.Name}' is rows of, has one on {have:#,0} {(have == 1 ? "row" : "rows")}"
-                + (all != null ? $": over all of its rows, `{Regex.Replace(all, @"\s+", " ").Trim()}`" : "");
+                + $": {(formed ? "what it is made of there is empty" : "it comes to nothing")}, whatever row asks. '{whole.Name}', which '{over.Name}' is rows of, has one on {have:#,0} {(have == 1 ? "row" : "rows")}"
+                + (all != null ? $": over all of its rows, `{Regex.Replace(all, @"\s+", " ").Trim()}`" : formed ? $": over all of its rows, the column by the table's name, `{whole.Name}.{read.Name}`" : "");
         }
     }
 
@@ -112,6 +130,10 @@ public sealed partial class Workbook
             var rows = !d.IsPivot ? t : d.SourceTable != null && _tables.TryGetValue(d.SourceTable, out var from) ? from : null;
             foreach (var c in d.Cols.Where(c => c.For == null && c.ByPart == null && c.Formula != null)) Tell(c.Formula!, rows, c.At, 0);
             foreach (var c in d.Checks) Tell(c.Formula, rows, c.At, 0);
+            // (And the rows a mark is of, `mark where …` under a table, and those a table keeps of another, `where …`: conditions read on
+            // rows as any. Code review of 2026-12-24, 8.)
+            foreach (var m in d.Marks) if (m.Condition is { } starred && !d.IsPivot) Tell(starred, t, m.At, 0);
+            if (d is { Where: { } keeps, SourceTable: { } of, Subset: false } && d.Joins.Count == 0 && _tables.TryGetValue(of, out var kept)) Tell(keeps, kept, d.WhereAt ?? d.At, 0);
         }
         foreach (var page in Decl.Pages)
             foreach (var text in page.Texts)

@@ -42,8 +42,12 @@ public static partial class XlsxExport
         return Workbook.PastExcelDigits(n) ? null : n;
     }
 
-    public static ExportResult Write(Workbook wb, string path)
+    /// <summary><paramref name="bookPath"/>: where the book is, which is not written over (nor a file it reads: Exported.OfTheBook).</summary>
+    public static ExportResult Write(Workbook wb, string path, string? bookPath = null)
     {
+        // (What is written is a workbook: whoever asks, and whatever it was told may be written over.)
+        if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException($"The output must be an .xlsx file, not {Path.GetFileName(path)}.");
+        if (Exported.OfTheBook(wb, bookPath, path) is { } its) throw new InvalidOperationException(its);
         var notes = new List<string>();
         // (The columns written as values, each with why: said together at the end, a note to a reason. DESIGN.md §11.378.)
         var asValues = new List<(TableData Table, string Column, string Why)>();

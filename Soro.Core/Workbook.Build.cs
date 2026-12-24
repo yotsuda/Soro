@@ -2623,11 +2623,28 @@ public sealed partial class Workbook
     // What rows are grouped by: the value itself (values compare by what they hold), every failed cell as one. Two that
     // `=` says are one are one group, as they are wherever else values are grouped (Identity): 50% and 0.5 (and a year
     // shown plain), a day and that day at 00:00. Code review of 2026-12-21, 2.
-    static Value GroupKey(Value v) => v switch
+    Value GroupKey(Value v) => v is ErrorValue ? FailedKey : One(v);
+
+    /// <summary>
+    /// The one value that stands for every value `=` says is the same as this one: what rows are grouped by, matched by
+    /// and told apart by, wherever that is done (a pivot's rows, `same`, the index of a column, what is distinct, the
+    /// groups of a question, of a fit, of a chart). An empty cell of any kind and the text of no letters; a number
+    /// whatever it is shown as, with a unit not yet told as with none; a length of time as its seconds; a day as its
+    /// midnight; a row as its key, a row of a table that only takes rows of another as that row. Each of these was
+    /// told in some of those places and not in others, and the same rows were one group here and two there. Code
+    /// review of 2026-12-24, 1, 2 and 4; DESIGN.md §11.430.
+    /// </summary>
+    internal Value One(Value v) => v switch
     {
-        ErrorValue => FailedKey,
-        NumberValue n when n.Percent || n.Plain => n with { Percent = false, Plain = false },
+        EmptyValue or TextValue { S.Length: 0 } => EmptyValue.Instance,
+        NumberValue n => n.Percent || n.Plain || n.Unit.IsAny ? new NumberValue(n.N, n.Unit.IsAny ? Unit.None : n.Unit) : n,
+        SpanValue s => Seconds(s),
         DateValue d => new DateTimeValue(d.D.ToDateTime(TimeOnly.MinValue)),
+        RowValue r => KeyOfRow(r) switch
+        {
+            RowValue row => Of(row) is { } of && Stands(of, row.Row) is var (under, at) && !ReferenceEquals(under, of) ? new RowValue(under.Name, at) : row,
+            var key => One(key),
+        },
         _ => v,
     };
 
@@ -3086,7 +3103,7 @@ public sealed partial class Workbook
                 if (ReferenceEquals(read, raw)) return Bad($"a time written as \"{way.How}\"");
                 if (way.How.Contains('z') && (way.Offset != null || way.Local) && DateTimeOffset.TryParse(read, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant))
                     return new DateTimeValue(DateTime.SpecifyKind(way.Local ? TimeZoneInfo.ConvertTimeFromUtc(instant.UtcDateTime, TimeZoneInfo.Local) : instant.UtcDateTime + way.Offset!.Value, DateTimeKind.Unspecified));
-                return TryDateTime(read, out var told) ? new DateTimeValue(told) : Bad($"a time written as \"{way.How}\"");
+                return TryDateTime(read, out var told) ? new DateTimeValue(c.Into is { } moved && !way.How.Contains('z') ? InZone("", told, moved) : told) : Bad($"a time written as \"{way.How}\"");
             }
             case TypeKind.DateTime when type.Unix is { } unix:
                 if (!TryNumber(raw, out var count)) return Bad($"a number counted from 1970-01-01 00:00 UTC (its {Counted(unix.Unit)}: `datetime {Way(unix.Unit)}`)");
@@ -3206,7 +3223,7 @@ public sealed partial class Workbook
     public string KeyText(Value v) => v switch
     {
         TextValue t => t.S,
-        NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
+        NumberValue n => (n.N == 0 ? 0m : n.N).ToString("0.############################", CultureInfo.InvariantCulture),
         DateValue d => d.D.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         // (To the tick: shown to the thousandth, two times of a log a ten-thousandth apart are two keys all the same.)
         DateTimeValue t => t.T.Ticks % TimeSpan.TicksPerMillisecond == 0 ? DateTimeText(t.T) : t.T.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
@@ -3230,9 +3247,9 @@ public sealed partial class Workbook
     /// is how one is written for a reader, and was taken for this: `by` of a fit put the points of "1" and 1 on one line.
     /// Code review of 2026-12-21, 2.
     /// </summary>
-    internal string Identity(Value v) => v switch
+    internal string Identity(Value v) => One(v) switch
     {
-        EmptyValue => "\u0000",
+        EmptyValue or TextValue { S.Length: 0 } => "\u0000",
         TextValue t => "t" + Escaped(t.S),
         NumberValue n => "n" + (n.Unit.IsAny ? "" : Escaped(n.Unit.ToString())) + "\u001d" + KeyText(n with { Percent = false }),
         DateValue d => "T" + d.D.ToDateTime(TimeOnly.MinValue).Ticks.ToString(CultureInfo.InvariantCulture),

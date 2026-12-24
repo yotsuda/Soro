@@ -218,7 +218,8 @@ try
         if (!said.ContainsKey("--force") && !Exported.MayWrite(target)) { Console.Error.WriteLine(Exported.NotOurs(target) + " Give --force to write over it."); return 1; }
         var whole = Workbook.Load(file);
         if (Exported.NotRead(whole) is { } unread) { Console.Error.WriteLine(unread); return 1; }
-        var result = XlsxExport.Write(whole, target);
+        if (Exported.OfTheBook(whole, file, target) is { } its) { Console.Error.WriteLine($"Not exported: {its}"); return 1; }
+        var result = XlsxExport.Write(whole, target, file);
         Console.WriteLine($"{result.Path}: {result.Sheets} sheets, {result.Formulas} formulas");
         foreach (var note in result.Notes) Console.WriteLine("note: " + note);
         return 0;
