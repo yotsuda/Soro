@@ -1379,7 +1379,7 @@
   - **確かめたこと**: 全テスト 3,158 件が Debug と Release で通った。**ランダム編集 1720〜1731（936 回、6 分 9 秒、ピーク 19.6 GB）は全部一致。次は 1732 から**。
   - **`Check-Xlsx`**（書き出しの式の読みに触った: `ExcelFormula.Qualified` が `TableOf` を通る）: ピボットの列に `count(where T.値 > 3)`・`count(where 値 > 3)`・`sum(桁 where T.値 > 3)`・`sum(T.桁 where T.値 > 3)`・`sum(桁) / sum(T.桁)` を書いた小さな本で、Excel の 10 個の式が本と一致した。ほかの本では回していない。
   - **見ていないもの**: e2e と VSIX、`ScalingProbe`、Lab の本との比べ、MCP 経由。MCP サーバーは配置し直していない。手引きは変えていない（`exclude` の項は時の言葉を禁じておらず、群の `where` の項は表の名前つきの列を言っていない）。
-  - **未 push**: `git log origin/main..HEAD` で見る（前の項の 3 つに、今回の 1 つ）。作業ツリーの別のセッションの変更は、今回も入れていない。
+  - **未 push**: `git log origin/main..HEAD` で見る（前の項の 3 つに、今回の `e62c80f` と文書 1 つ）。作業ツリーの別のセッションの変更は、今回も入れていない。**コミットの文を標準入力で渡すときの落とし穴**: `$OutputEncoding = [Text.Encoding]::UTF8` だと文の頭に BOM が付く（`git log` の件名の前に見えない 1 文字。今回付いて、push の前に amend で取った）。`[Text.UTF8Encoding]::new($false)` にする。
 
 
 
