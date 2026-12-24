@@ -279,6 +279,134 @@ public class OneMeaningTests
         ("with and", () => Of(dir, "", "", $"sum(T.桁 where true and ({c}))")),
     ];
 
+    // The rows a check under T does not hold of (their 桁 added up), or what the book says is wrong.
+    static string Checked(string under)
+    {
+        try
+        {
+            var wb = new Workbook(Lf(Book).Replace("  subset 失 where", under + "\n  subset 失 where"), dir);
+            var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && d.Code != "SR401");
+            if (wrong != null) return $"{wrong.Code} {Short(wrong.Message)}".Replace("\n", " ");
+            var check = wb.Checks.Single(c => c.Table == "T");
+            return $"{check.FailedRows.Sum(r => 1L << r)}" + (check.NotEvaluated > 0 ? $" ({check.NotEvaluated} untold)" : "") + (check.Failed != check.FailedRows.Count ? $" ({check.Failed} of {check.FailedRows.Count})" : "");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return $"EXCEPTION {e.GetType().Name} {Short(e.Message)}"; }
+    }
+
+    static readonly Func<long, string> Those = b => $"{b}";
+    static readonly Func<long, string> HowMany = b => $"{System.Numerics.BitOperations.PopCount((ulong)b)}";
+    static readonly Func<long, string> First = b => b == 0 ? "empty" : $"{b & -b}";
+    static readonly Func<long, string> Last = b => b == 0 ? "empty" : $"{1L << System.Numerics.BitOperations.Log2((ulong)b)}";
+
+    // What each place more says of a condition, and what that is of the rows the condition keeps (their 桁 added up, as
+    // `sum(T.桁 where …)` says them): those rows; how many; the first of them, the last; whether there are any.
+    static (string Place, Func<string> Says, Func<long, string> Of)[] PlacesAsked(string c) =>
+    [
+        // (Row 6 is marked by the book: 札.)
+        ("mark", () => Of(dir, $"  mark where {c}", "", "T show sum(桁) marked"), b => $"{b | 32}"),
+        ("marked subset", () => Of(dir, $"  marked subset X where {c}", "", "T show sum(桁) marked"), b => $"{b | 32}"),
+        ("exclude", () => Of(dir, $"  exclude 全 where {c} \"x\"", "", "sum(T.桁 where 全 is empty)"), Those),
+        ("check", () => Checked($"  check not ({c})"), Those),
+        ("warn", () => Checked($"  warn not ({c})"), Those),
+        ("ask where first", () => Of(dir, "", "", $"T where {c} show sum(桁)"), Those),
+        ("any of a group", () => Of(dir, "", "", $"sum(T by 番, if(any(where {c}), only(桁), 0))"), Those),
+        ("count of a group", () => Of(dir, "", "", $"sum(T by 番, count(where {c}) * only(桁))"), Those),
+        ("none of a group", () => Of(dir, "", "", $"255 - sum(T by 番, if(none(where {c}), only(桁), 0))"), Those),
+        ("all of a group", () => Of(dir, "", "", $"sum(T by 番, if(all(where true, {c}), only(桁), 0))"), Those),
+        ("count of a pivot", () => Of(dir, "", $"\npivot X from T\n  rows 番\n  col s = count(where {c}) * only(桁)\n", "sum(X.s)"), Those),
+        ("col of another", () => Of(dir, "", $"\ntable Y from T\n  col X = {c}\n", "sum(Y.桁 where X)"), Those),
+        ("subset of another", () => Of(dir, "", $"\ntable Y from T\n  subset X where {c}\n", "sum(X.桁)"), Those),
+        ("two wheres", () => Of(dir, "", $"\ntable X from T\n  where true\n  where {c}\n", "sum(X.桁)"), Those),
+        ("table of a table", () => Of(dir, "", $"\ntable Y from T\n\ntable X from Y\n  where {c}\n", "sum(X.桁)"), Those),
+        // (A line is of two points or more.)
+        ("fit", () => Of(dir, "", $"\nfit X from T\n  y 桁\n  x 番\n  where {c}\n", "X.n"), b => System.Numerics.BitOperations.PopCount((ulong)b) < 2 ? "refused" : HowMany(b)),
+        ("count", () => Of(dir, "", "", $"count(T where {c})"), HowMany),
+        ("first", () => Of(dir, "", "", $"first(T where {c}).桁"), First),
+        ("mark of the book", () => Of(dir, "", $"\nmark M = first(T where {c})\n", "M.桁"), First),
+        ("last", () => Of(dir, "", "", $"last(T where {c}).桁"), Last),
+        ("largest", () => Of(dir, "", "", $"largest(T where {c}, 桁).桁"), Last),
+        ("any", () => Of(dir, "", "", $"any(T where {c})"), b => b != 0 ? "true" : "false"),
+        ("none", () => Of(dir, "", "", $"none(T where {c})"), b => b == 0 ? "true" : "false"),
+        ("all", () => Of(dir, "", "", $"all(T, {c})"), b => b == 255 ? "true" : "false"),
+    ];
+
+    static readonly string[] OfGroups = ["any of a group", "count of a group", "none of a group", "all of a group", "count of a pivot"];
+
+    // A condition that reads the rows beside a row, or adds up the rows it stands among: within an aggregate of a
+    // group, those are the group's rows, another thing than the table's, and it is not asked there.
+    static bool OfTheRowsAbout(string c) => System.Text.RegularExpressions.Regex.IsMatch(c, @"\b(prev|next|changed|runs|rank|cumsum)\(|\b(avg|max|only)\((値|時刻|全)\b|count\(\)");
+
+    // The places that take a condition otherwise than `sum(T.桁 where …)` does: a mark, cells left out, a check, a
+    // question that begins with the condition, an aggregate of a group, a table made from T, a fit, and what else is
+    // asked of the rows kept (how many, the first, the last, whether any). DESIGN.md §11.446.
+    [Fact]
+    public void What_is_asked_of_the_rows_a_condition_keeps_is_of_those_rows()
+    {
+        var unlike = new string?[Conditions.Length];
+        Parallel.For(0, Conditions.Length, i =>
+        {
+            string c = Conditions[i], kept = Of(dir, "", "", $"sum(T.桁 where {c})");
+            bool refused = !long.TryParse(kept, out long rows);
+            string[] apart = c switch
+            {
+                // (Empty on some rows: a column of true and false, and a check, are told. As Untold of the other places.)
+                _ when Untold.Contains(c) => ["check", "warn", "col of another"],
+                "prev(旗 by 元)" => ["check", "warn"],
+                // (`all(ROWS, CONDITION)`: what comes after the condition with no `and` is of the rows, before the comma.)
+                "種 = \"失\" after 札" => ["all", "all of a group"],
+                // (A subset's rows are those of the whole table, of a group's rows it is said otherwise: SR216.)
+                "after last(失)" => OfGroups,
+                // (On a row of a table that takes the rows of T, the column is the name alone: SR207.)
+                "T.値 > 3" or "T.失" or "prev(T.値) > 2" => ["col of another", "subset of another", "table of a table"],
+                _ => [],
+            };
+            var said = PlacesAsked(c).Where(p => !(OfGroups.Contains(p.Place) && (OfTheRowsAbout(c) || c == "元別.n > 3")))
+                .Select(p => (p.Place, Says: p.Says(), Due: refused || apart.Contains(p.Place) ? "refused" : p.Of(rows))).ToList();
+            // (`exclude` tells its rows by the columns of the file alone: a calculated column, or rows added up, it refuses.)
+            var off = said.Where(s => s.Due == "refused" ? !Wrong(s.Says) : s.Says != s.Due
+                && !(s.Place == "exclude" && s.Says.StartsWith("SR273", StringComparison.Ordinal) && (s.Says.Contains("is calculated") || s.Says.Contains("adds up rows")))).ToList();
+            if (off.Count > 0) unlike[i] = $"{c}: {kept}\n" + string.Join("\n", off.GroupBy(s => (s.Says, s.Due)).Select(g => $"    [{string.Join(", ", g.Select(s => s.Place))}] {g.Key.Says}  (due: {g.Key.Due})"));
+        });
+        var all = unlike.Where(u => u != null).ToList();
+        Assert.True(all.Count == 0, string.Join("\n", all));
+    }
+
+    // Within an aggregate of a group, the table the groups are of, named before a column of the condition, is the row's
+    // own column, as in every condition of its rows: the aggregate stays of the group's rows. Named with the column the
+    // aggregate works on, it is the whole table. (旗 is true of rows 1, 3, 4, 7, 8; 値 > 3 of rows 2, 5, 6, 7.)
+    [Fact]
+    public void The_table_of_the_groups_named_in_a_condition_of_a_group_is_its_rows()
+    {
+        foreach (string c in new[] { "値 > 3", "T.値 > 3" })
+        {
+            Assert.Equal("true   1 | false  3", System.Text.RegularExpressions.Regex.Match(Of(dir, "", "", $"T show n = count(where {c}) by 旗 sort 旗 desc"), @"true +\d+ \| +false +\d+").Value.Replace("|   ", "| "));
+            Assert.Equal("6,596", Of(dir, "", "", $"sum(T by 旗, sum(桁 where {c}) ^ 2)"));
+            Assert.Equal("6,596", Of(dir, "", $"\npivot X from T\n  rows 旗\n  col s = sum(桁 where {c})\n", "sum(X.s ^ 2)"));
+            Assert.Equal("2", Of(dir, "", $"\npivot X from T\n  rows 旗\n  col n = count(where {c})\n", "max(X.n) - min(X.n)"));
+            Assert.Equal("137", Of(dir, "", $"\npair X from T\n  run 初 to 末 gap 1h\n  by 元\n  col n = count(where {c})\n  col 桁計 = sum(桁)\n", "sum(X.桁計 where n = 0)"));
+        }
+        // (The whole of T, by the column added up: the same for every group.)
+        Assert.Equal("25,992", Of(dir, "", "", "sum(T by 旗, sum(T.桁 where T.値 > 3) ^ 2)"));
+        Assert.Equal("228", Of(dir, "", "\npivot X from T\n  rows 旗\n  col s = sum(T.桁 where 値 > 3)\n", "sum(X.s)"));
+        // (What is told of the whole table named in a question of groups: of the table the groups are of, its rows in a
+        // group with no name before them; of a subset, the rows of the group that are of it.)
+        Assert.Contains("`all(where true, 値 > 3)`", Of(dir, "", "", "sum(T by 元, if(all(T, 値 > 3), 1, 0))"));
+        Assert.Contains("`count()`", Of(dir, "", "", "sum(T by 元, count(T))"));
+        Assert.Contains("`count(where 値 > 3)`", Of(dir, "", "", "sum(T by 元, count(T where 値 > 3))"));
+        Assert.Contains("`count(where 失)`", Of(dir, "", "", "sum(T by 元, count(失))"));
+    }
+
+    // Cells are left out by a time as by any condition of the columns of the file: a day, a place, a mark of the book.
+    [Fact]
+    public void Cells_are_left_out_by_a_time()
+    {
+        foreach (var (c, rows) in new[] { ("after 2026-01-02", "224"), ("after 札", "192"), ("at \"t.csv:4\"", "6"), ("after 札 same 元", "64"), ("around 札 within 3d", "56"), ("during 2026-01-01 to 2026-01-02", "31") })
+            Assert.Equal((c, rows), (c, Of(dir, $"  exclude 全 where {c} \"x\"", "", "sum(T.桁 where 全 is empty)")));
+        // (The column of times itself, some of its cells left out: the rows after the day, by the cells that are left.)
+        Assert.Contains("tells the rows by their time, '時刻', which has cells left out itself", new Workbook(Lf(Book).Replace("  subset 失 where", "  exclude 時刻 where 値 = 2 \"x\"\n  exclude 全 where after 2026-01-02 \"x\"\n  subset 失 where"), dir).Diagnostics.First(d => d.Code == "SR273" && d.Severity == Severity.Error).Message);
+        Assert.Contains("tells the rows by their time, '時刻', which has cells left out itself", new Workbook(Lf(Book).Replace("  subset 失 where", "  exclude 時刻 where 種 = \"再\" after 2026-01-02 \"x\"\n  subset 失 where"), dir).Diagnostics.First(d => d.Code == "SR273" && d.Severity == Severity.Error).Message);
+    }
+
     [Fact]
     public void A_time_is_a_condition_as_any_other()
     {

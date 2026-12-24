@@ -1149,7 +1149,13 @@ public sealed class ExprParser
             if (OfNoGroup(of) is { } whole)
             {
                 string said = asked[whole.Start..whole.End], kept = ((NameSeg)((PathExpr)whole.Arg!).Segs[0]).Name;
-                string own = System.Text.RegularExpressions.Regex.Replace(said, $@"^(\w+\(\s*){System.Text.RegularExpressions.Regex.Escape(kept)}(?:\s+where\b)?", m => $"{m.Groups[1].Value}where {kept}{(m.Value.EndsWith("where", StringComparison.Ordinal) ? " and" : "")}");
+                // (The table the groups are of, named again, `all(T by k, all(T, x > 3))`: its rows in a group are the
+                // group's rows, with nothing to keep them by. It was told to write `all(where T, x > 3)`, as of a subset,
+                // which nothing reads. DESIGN.md §11.446.)
+                string own = kept == table.Text
+                    ? System.Text.RegularExpressions.Regex.Replace(said, $@"^(\w+\(\s*){System.Text.RegularExpressions.Regex.Escape(kept)}(\s+where\b|\s*,|\s*\))?", m => m.Groups[1].Value
+                        + (m.Groups[2].Value.Trim() switch { "where" => "where", "," => "where true,", ")" => whole.Name == "count" ? ")" : "COLUMN)", _ => "" }))
+                    : System.Text.RegularExpressions.Regex.Replace(said, $@"^(\w+\(\s*){System.Text.RegularExpressions.Regex.Escape(kept)}(?:\s+where\b)?", m => $"{m.Groups[1].Value}where {kept}{(m.Value.EndsWith("where", StringComparison.Ordinal) ? " and" : "")}");
                 throw SyntaxException.At($"`{said}` is of the whole table, the same for every group: of a group's own rows, no table before the `where`, `{own}`", from, to);
             }
         }

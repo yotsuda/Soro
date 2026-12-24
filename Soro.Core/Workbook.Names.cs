@@ -476,7 +476,7 @@ public sealed partial class Workbook
     TableData? QualifiedHere(CallExpr call, Ctx s, ref bool untold)
     {
         var here = new TablesHere(this, s, true);
-        var named = TableNamedIn(call.Arg, ref here) ?? TableNamedIn(call.Where, ref here);
+        var named = TableOf(call, ref here, GroupsOf(s));
         untold |= here.Untold;
         return named;
     }

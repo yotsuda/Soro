@@ -20,7 +20,19 @@ public sealed partial class Workbook
     // book) is read too, so that what reads the cell is worked out again when those change, as when the cell does. (The
     // columns alone were noted: `exclude v where n > limit`, and a sum of v stayed what it was when `value limit` was
     // changed. DESIGN.md §11.374.)
-    bool LeftOut(TableData t, int row, Column c) => ExcludedRows(t, c) is { } left && row < left.Length && left[row];
+    // (While the table's column of times is being found, a cell is read as it is written: which column holds times is
+    // told by what the file holds, and a condition that asks for a time, `exclude v where after 2027-01-02 "…"`, asked
+    // for the column that was being found by reading the cells it leaves out: it was told there is none, and said so
+    // of every row. What is worked out meanwhile of such a cell is not kept. DESIGN.md §11.446.)
+    bool LeftOut(TableData t, int row, Column c)
+    {
+        if (t_findingTime is { Count: > 0 } finding && finding.Contains(t))
+        {
+            if (LeavesOut(t, c) != null) t_foundMeanwhile++;
+            return false;
+        }
+        return ExcludedRows(t, c) is { } left && row < left.Length && left[row];
+    }
 
     // The lines that leave cells out of a column, as they are written; null: none.
     static string? LeavesOut(TableData t, Column c) => t.Decl.Excludes.Count == 0 ? null
@@ -99,10 +111,26 @@ public sealed partial class Workbook
                 return ("SR273", read.Kind != ColumnKind.Data
                     ? $"the condition reads '{name}', which is calculated: say the rows by the columns of the file (a key, a length, a date)"
                     : $"the condition reads '{name}', which has cells left out itself: say the rows by columns that leave nothing out");
+        // (By the time of each row, `after 2027-01-02`: the table's column of times is read, with no name written. One
+        // that leaves cells out, its own among them, would be read to tell which. DESIGN.md §11.446.)
+        if (TimeWord(e.Condition.Root) && TimeOf(t) is { } time && targets.Contains(time.Name))
+            return ("SR273", $"the condition tells the rows by their time, '{time.Name}', which has cells left out itself: say the rows by columns that leave nothing out");
         // (After the others: what is left reads columns of the file that leave nothing out, and no cell is read for this.)
         if (WrongName(e.Condition.Root, new Ctx(t, 0, null, e.Condition, null)) is { } unknown) return (unknown.Code, unknown.Message);
         return null;
     }
+
+    // Whether a condition is said with a word of time of the row itself (`after …`, `at …`, `around … within …`).
+    static bool TimeWord(Expr e) => e switch
+    {
+        CallExpr c when ExprParser.OfTime(c) => true,
+        CallExpr { IsAggregate: true } => false,
+        CallExpr c => c.Args.Any(TimeWord),
+        UnaryExpr u => TimeWord(u.Operand),
+        MemberExpr m => TimeWord(m.Of),
+        BinaryExpr b => TimeWord(b.Left) || TimeWord(b.Right),
+        _ => false,
+    };
 
     // Each `exclude`: what is wrong with it, or how many cells it leaves out, which, and why. Said, as what the book does
     // not use is a thing the reader is to know.

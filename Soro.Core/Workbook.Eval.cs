@@ -8006,8 +8006,21 @@ public sealed partial class Workbook
     TableData? QualifiedTable(CallExpr call, Ctx ctx)
     {
         var here = new TablesHere(this, ctx, false);
-        return TableNamedIn(call.Arg, ref here) ?? TableNamedIn(call.Where, ref here);
+        return TableOf(call, ref here, GroupsOf(ctx));
     }
+
+    // The table whose rows a row of groups stands for, where the formula is on one: a pivot's, a question's of groups, a
+    // pair's of runs.
+    TableData? GroupsOf(Ctx ctx) => ctx.Pivot != null ? ctx.Table?.Source : ctx.Group?.Source ?? RunSource(ctx.Table);
+
+    // The table an aggregate names: with the column it works on, `sum(取引.金額)`, or, working on none of a table, in its
+    // condition, `count(where 取引.金額 > 3)`. But the table the groups are of, in the condition of an aggregate on a row of
+    // them: there the aggregate is of the group's rows (no table before its `where`), and that table's name before a
+    // column is the row's own column, as in every condition of its rows. (`count(where logs.ms > 3)` under a pivot of
+    // logs counted the rows of the whole of logs, the same for every group, while the pivot's own `where logs.ms > 3`
+    // kept its rows. DESIGN.md §11.446.)
+    internal static TableData? TableOf<T>(CallExpr call, ref T names, TableData? groupsOf) where T : struct, ITableNames =>
+        TableNamedIn(call.Arg, ref names) ?? (TableNamedIn(call.Where, ref names) is { } kept && !ReferenceEquals(kept, groupsOf) ? kept : null);
 
     // Which table a name in an aggregate says, where it stands: null, none, or a column of the row there (`path`: written
     // with a column after it, `取引.金額`).

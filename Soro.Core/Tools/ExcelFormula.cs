@@ -948,7 +948,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     TableData? Qualified(CallExpr c, Scope s)
     {
         var here = new NamedInScope(wb, s);
-        return Workbook.TableNamedIn(c.Arg, ref here) ?? Workbook.TableNamedIn(c.Where, ref here);
+        return Workbook.TableOf(c, ref here, s.Table is { Decl.IsPivot: true, Source: { } behind } ? behind : null);
     }
 
     readonly struct NamedInScope(Workbook wb, Scope s) : Workbook.ITableNames

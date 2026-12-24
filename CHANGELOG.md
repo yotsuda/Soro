@@ -105,6 +105,18 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   with nothing said). Said better: `after (logs where level = "Error")` was "unknown function 'rowsKept'", and a
   column of the rows asked of written alone after a word of time (`count(logs where after began)`) "unknown name",
   with the book's values listed.
+- `[books]` **The table the groups are of, named in the condition of an aggregate of a group, is the row's own column**
+  (DESIGN §11.446: every condition written in the places that take one and were not yet compared: a mark, cells left
+  out, a check, an aggregate of a group, a fit, and what else is asked of the rows kept). **An answer that changes,
+  where nothing was said**: under `pivot byHost from logs`, `col slow = count(where logs.ms > 3)` (and `logs show n =
+  count(where logs.ms > 3) by host`, `sum(ms where logs.failed)`) counted the rows of the whole of `logs`, the same
+  number for every group, while the pivot's own `where logs.ms > 3`, a subset and a column read `logs.ms` as the
+  row's. It is of the group's rows now, as `count(where ms > 3)`. The whole table is named with the column that is
+  added up, as before (`sum(ms) / sum(logs.ms)`). **Read now**: cells left out by a time, `exclude v where after
+  2027-01-02 "recalibrated"`, `… where at "run.csv:14" "…"`: it was "'T' has no column of times" of every row (the
+  column was being looked for by reading the cells that are left out). The column of times itself is not left out by
+  a time (said). Said better: `all(logs, ms > 3)` and `count(logs)` within a question of the groups of `logs` were told
+  to write `all(where logs, ms > 3)`, which nothing reads: `all(where true, ms > 3)`, `count()`.
 - `[editor]` **A count of rows `around` the times of a column follows the column** (DESIGN §11.442; random edits, number
   1686): `count(logs around falls.when within 30min)` kept its number in an open book after the formula of `when` came
   to fail, and a pair of `end … = next` none of whose rows had begun one went on with no end and no word after the

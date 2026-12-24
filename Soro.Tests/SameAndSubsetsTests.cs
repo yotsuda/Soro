@@ -73,7 +73,7 @@ public class SameAndSubsetsTests
     [InlineData("sum(T.値 where 失敗 by 元)", "only(T by 元, sum(値))")]
     [InlineData("sum(T.値 same 元 sort 番 last 2)", "sum(… by 元 sort … last N)")]
     [InlineData("all(T by 元, any(T where 失敗))", "the same for every group")]
-    [InlineData("all(T by 元, any(T where 失敗))", "`any(where T and 失敗)`")]
+    [InlineData("all(T by 元, any(T where 失敗))", "`any(where 失敗)`")]
     [InlineData("all(T by 元)", "what must hold of each group: all(T … by KEY, count() > 5)")]
     public void What_the_one_word_does_not_say_is_said_with_the_other(string asked, string said) =>
         Assert.Contains(said, Book("\nmark 印 = first(T where 番 = 2)\n").Query(asked));
