@@ -1196,7 +1196,12 @@
   - **変わったこと**: `Soro.Mcp/WriteGuard.cs` が、書いてよいかを言う唯一の場所。新しいファイルはどこでも、Soro が書いたままのファイルはどこでも、本のフォルダの中は今までどおり、それ以外の既存のファイルは利用者に尋ねる（elicitation。尋ねられなければ断って訳と直し方を言う）。roots は「その中なら尋ねない」だけで、読むのは `WriteGuard.Roots` の 1 か所（**SDK から roots が消えたら、そのメソッドと `roots` の引数を消すだけ**）。`BookTools` から `OutsideRoots`・`Keeping`・`Outside`・`WhereToWrite` を消した。`soro_proposeBook`・`soro_solve` は境界に尋ねない。`docs/SECURITY-REVIEW.md` と手引き `tasks` の 1 文を直した。
   - **確かめたこと**: 実物の MCP（`soro-dev`、Claude Code）で、roots の外の CSV への `soro_editRows` が 52 分待ってから書き、同じフォルダへの 2 度目はすぐ書いた（問いが利用者の画面に出て、承認まで待った: 利用者が確かめた）。`ToolTests` の境界のテストを書き直した。全テスト 3,038 件が Debug と Release で通った。
   - **見ていないもの**: elicitation の無いクライアントの実物、利用者が断ったとき・答えないとき（呼び出しは答えを待ち続ける）、書き出しの上書きを尋ねる道の実物、VS Code の chat。MCP サーバーは配置し直していない（`tools/Deploy-Mcp.ps1` と `/mcp`）。
-  - **残る判断**: `replace: true` は AI が付けられる（`.soro` だけ）。同じ形で尋ねることにできる。利用者に聞いていない。
+  - ~~残る判断: `replace: true` は AI が付けられる~~ 利用者が承認し、尋ねる形にした（下）。
+- **2026-12-24、その次: 読んでいない本の置き換えも利用者に尋ねる、`replace` を消した（DESIGN §11.422、利用者が承認）**。
+  - **変わったこと**: `soro_proposeBook` の `replace` の引数は無い。全文（`text`・`draft`）が、このセッションが読んでいない既存の本の場所に来たら、サーバーが利用者に尋ねる（`WriteGuard.Ask`、`BookWriter.Unread`）。良いと言われた本は、その姿でいる間は覚える（`BookTools.ReplaceSaid`）。断られた・尋ねられないときは、今までの断りの文にその旨を足す。核の `BookWriter.Propose` の `replace` は「利用者が良いと言った」の意味で残る。道具の説明、手引き `tasks`、`docs/SECURITY-REVIEW.md` を直した。
+  - **確かめたこと**: 実物の MCP（`soro-dev`、Claude Code）で、読んでいない本への全文が利用者に尋ねて待ち、承認の後に置き換えた。全テスト 3,038 件が Debug と Release で通った。
+  - **見ていないもの**: 利用者が断ったとき、尋ねられないクライアントの実物。MCP サーバーは配置し直していない（**AI には `replace` のある古い説明が見える**。`tools/Deploy-Mcp.ps1` と `/mcp`）。
+  - **次の候補**: r119 のランダム編集の 4 つ（未着手）。配置し直した後の試用で、既存の本にぶつかったとき（r121 のつまずき 1）に、別のパスへ書く道が 1 往復で選ばれるかを見る。
 
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。

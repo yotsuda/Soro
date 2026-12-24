@@ -9,8 +9,8 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
   cells and odd cells, and a start for the table. Its `key` line is a guess from distinct values:
   drop it for logs and for any file where a value may repeat.
 - Write and change a book only with `soro_proposeBook` (it writes nothing that cannot be read; and no
-  whole `text` over a book you have not read, unless you say `replace: true`: a book of an earlier
-  session you were told to leave alone stays, and yours goes to another path). Change
+  whole `text` over a book you have not read, unless the user says so, whom Soro asks itself: a book
+  of an earlier session you were told to leave alone stays, and yours goes to another path). Change
   rows of a CSV file only with `soro_editRows` (by key, or `#3` in a table without one; all or nothing). Never write either as text.
 - Ask with `soro_query` and `soro_explain` instead of `soro_readBook` with many rows: they answer the
   question, not the whole book. `rows` keeps `soro_readBook` short.

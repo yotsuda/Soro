@@ -91,8 +91,8 @@ public static partial class BookWriter
 
     // The books as this process last read or wrote them: how long each was, and when it was written. A whole text put in
     // the place of a book that is other than that, one this process never read or one changed since, is not written
-    // unless it is said to be meant (`replace`): a session told to leave the books of before alone wrote its own at the
-    // path of one of them, and the answer was "Written" as of a new book. DESIGN.md §11.169.
+    // unless the user says it may be (`replace`, see Propose): a session told to leave the books of before alone wrote its
+    // own at the path of one of them, and the answer was "Written" as of a new book. DESIGN.md §11.169, §11.422.
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written)> Seen = new(Workbook.PathComparer);
 
     /// <summary>Said when a book is read for the one who may write it next (soro_readBook, a question asked of it): it is known as it stands.</summary>
@@ -118,6 +118,21 @@ public static partial class BookWriter
 
     static bool SeenAsItStands(FileInfo info) => Seen.TryGetValue(info.FullName, out var seen) && seen == (info.Length, info.LastWriteTimeUtc);
 
+    /// <summary>
+    /// Of a path a whole text is proposed at: the book that stands there and that this process has not read or written as
+    /// it stands (how long it is and when it was written), which the text would take the place of; null: none such. It is
+    /// the user's to say whether it may (<see cref="Propose"/>'s `replace`): asked by whoever can ask them.
+    /// </summary>
+    public static string? Unread(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!full.EndsWith(".soro", StringComparison.OrdinalIgnoreCase) || new FileInfo(full) is not { Exists: true } there || SeenAsItStands(there)) return null;
+        int lines = File.ReadLines(full).Count();
+        return $"a book of {lines:#,0} {(lines == 1 ? "line" : "lines")}, written {there.LastWriteTime:yyyy-MM-dd HH:mm}";
+    }
+
+    /// <param name="replace">The user said that the book standing there, unread by this process, may be replaced
+    /// (asked by the server itself: no word of the AI's stands for theirs. DESIGN.md §11.422).</param>
     public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false, bool draft = false)
     {
         var full = Path.GetFullPath(path);
@@ -134,13 +149,11 @@ public static partial class BookWriter
         // (Before anything is calculated: what is refused here is refused whatever the text is.)
         string over = "";
         bool fresh = false;
-        if (text != null && full.EndsWith(".soro", StringComparison.OrdinalIgnoreCase) && new FileInfo(full) is { Exists: true } there && !SeenAsItStands(there))
+        if (text != null && Unread(full) is { } what)
         {
-            int lines = File.ReadLines(full).Count();
-            string what = $"a book of {lines:#,0} {(lines == 1 ? "line" : "lines")}, written {there.LastWriteTime:yyyy-MM-dd HH:mm}";
             if (!replace)
                 return (false, $"Not written: there is a book at {full} already ({what}), {(Seen.ContainsKey(full) ? "changed since this session read or wrote it" : "which this session has not read")}. "
-                    + $"To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path ({Free(full)} is free).");
+                    + $"To change it, read it (soro_readBook) and give `edits`; or write the new book at another path ({Free(full)} is free). A whole text takes the place of such a book only when the user says so.");
             over = $" It is in the place of {what}, which was not read.";
             // (As a new book: nothing of it is "as it was" to the one who did not read it.)
             Seen.TryRemove(full, out _);

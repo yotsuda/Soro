@@ -80,14 +80,21 @@ public sealed class WriteGuard(string book, IReadOnlyList<string>? roots, bool c
     {
         var guard = new WriteGuard(book, await Roots(server, cancel), server.ClientCapabilities?.Elicitation != null);
         string answer = act(guard, false);
-        if (guard.Asking.Count == 0 || server.ClientCapabilities?.Elicitation == null) return answer;
-        ElicitResult said;
-        try { said = await server.ElicitAsync(new ElicitRequestParams { Message = guard.Question(tool), RequestedSchema = new ElicitRequestParams.RequestSchema() }, cancel); }
-        catch (Exception e) when (e is not OperationCanceledException) { return answer; }
-        if (!said.IsAccepted) return answer;
+        if (guard.Asking.Count == 0 || await Ask(server, guard.Question(tool), cancel) != true) return answer;
         guard.Grant();
         forgetFailure();
         return act(guard, true);
+    }
+
+    /// <summary>
+    /// The user asked a question by the server itself, through the client: whether they said yes; null where the client
+    /// gives no way to ask (or the asking failed). The AI is no party to it.
+    /// </summary>
+    public static async Task<bool?> Ask(McpServer server, string question, CancellationToken cancel)
+    {
+        if (server.ClientCapabilities?.Elicitation == null) return null;
+        try { return (await server.ElicitAsync(new ElicitRequestParams { Message = question, RequestedSchema = new ElicitRequestParams.RequestSchema() }, cancel)).IsAccepted; }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }
 
     // The folders the client works in (its roots), where it names some that are folders of this machine; else null.

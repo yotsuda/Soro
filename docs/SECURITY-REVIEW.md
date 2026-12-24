@@ -101,9 +101,10 @@ What the MCP server may write turns on whose a file is, not on where it is: an A
 
 - A file that is not there is made, anywhere; the answer says where.
 - A file Soro wrote, unchanged since, is written over, anywhere.
-- A file in the folder of the book the call is about is written as that tool's own rules have it (a
-  book this session has not read is not replaced without `replace`; an export over a file Soro did
-  not write, not without `overwrite`).
+- A file in the folder of the book the call is about is written as that tool's own rules have it (an
+  export over a file Soro did not write, not without `overwrite`).
+- A book that is there and that this session has not read (or that changed since) is another's
+  wherever it is: a whole new text takes its place only when the user says so, asked as below.
 - Any other file that is there (data a book names from another folder, another's file where an
   export is sent) is changed only when the user says so. The server asks the user itself, through
   the client (MCP elicitation), not through the AI: an argument the AI sets is no consent. A folder
@@ -117,7 +118,8 @@ user's (MCP "roots", deprecated in the protocol) count as the user's word while 
 them: within them nothing is asked. Nothing else rests on them.
 
 What this does not keep from: new files made in number, anywhere; a book in a folder of others'
-data, where everything is "in the book's folder"; and a user who says yes without reading.
+data, where everything is "in the book's folder"; and a user who says yes without reading. No
+argument of a tool stands for the user's word outside the book's folder, nor for replacing a book.
 
 What the MCP server **reads** is not limited to those folders: `soro_inspectFile`, `soro_readBook`,
 `soro_query` and `soro_explain` read any file the user's account can read, by its absolute path. This

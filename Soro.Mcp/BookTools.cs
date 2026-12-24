@@ -293,20 +293,36 @@ public static class BookTools
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
-    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. A `text` at the path of a book you have not read or written (or one changed since) is refused, and says so: read it, write at another path, or say `replace: true`. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix (what was refused so, a whole `text` or the book with the `edits` made, is kept for ten minutes: fix it with `edits` and `draft: true`, not by sending it again). Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
+    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. A `text` at the path of a book you have not read or written (or one changed since) takes its place only when the user says so: Soro asks them itself, where the client lets it, and else refuses and says so (read it and give `edits`, or write at another path). The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix (what was refused so, a whole `text` or the book with the `edits` made, is kept for ten minutes: fix it with `edits` and `draft: true`, not by sending it again). Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
     public static async Task<string> ProposeBook(McpServer server,
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
         [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
         [Description("How many rows of each table to show in the answer (default 5; a subset is said in a line, how many and its first row).")] int rows = 5,
         [Description("What the answer gives of a book that was there: `all` (the default: the tables that changed, the pages, the findings) or `findings` (the lines of the pages that are new, and the findings: for a small edit of a book you have read).")] string show = "all",
-        [Description("With `text`, where a book stands that this session has not read or written: put this text in its place all the same (default false: such a book is not written over).")] bool replace = false,
         [Description("With `edits`, after a whole `text`, or `edits`, was refused (the book could not be read): the edits are made in that text (the whole text, or the book with those edits in it), kept for ten minutes, and the whole is proposed again without being sent (default false: the edits are made in the book as it stands).")] bool draft = false,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancel = default)
-        // (A book is made new anywhere, and the answer says where; one that is there and that this session has not read
-        // is not written over without `replace` (BookWriter.Propose). Its own folder is the book's: WriteGuard.)
-        => await Task.FromResult(Reported("soro_proposeBook", () =>
+    {
+        // (A book is made new anywhere, and the answer says where. Its own folder is the book's: WriteGuard has nothing
+        // to say of it. One that is there and that this session has not read is another's: a whole text takes its
+        // place when the user says so, asked here through the client, and what they said yes to is kept until that
+        // book is written or changes (a text refused for a mistake is proposed again, `draft`, without their being
+        // asked again). It was an argument of the AI's, `replace: true`, which is no word of theirs. DESIGN.md §11.422.)
+        bool replace = false;
+        string? unasked = null;
+        if ((text != null || draft) && BookWriter.Unread(path) is { } stands)
+        {
+            string full = Path.GetFullPath(path);
+            if (ReplaceSaid.TryGetValue(full, out var said) && said == stands) replace = true;
+            else switch (await WriteGuard.Ask(server, $"Soro (soro_proposeBook) is about to put a new text in the place of a book this session has not read:\n  {full} ({stands})\nNothing of it is kept. Allow it?", cancel))
+            {
+                case true: (replace, ReplaceSaid[full]) = (true, stands); break;
+                case false: unasked = " The user was asked, and did not allow it."; break;
+                default: unasked = " This client gives Soro no way to ask them: to have it replaced, the user moves or deletes the file themselves."; break;
+            }
+        }
+        return Reported("soro_proposeBook", () =>
     {
         Tell(progress);
         if (show is not ("all" or "findings")) return Failed($"`show` is `all` or `findings`, not '{show}'. Nothing was written.");
@@ -328,10 +344,15 @@ public static class BookTools
         cancel.ThrowIfCancellationRequested();       // (given up before it was begun: nothing is written)
         var (written, message) = BookWriter.Propose(path, text, edits == null ? null : made, Math.Max(rows, 0), brief: show == "findings", replace: replace, draft: draft);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
-        if (!written) return Failed(message);
+        if (!written) return Failed(unasked != null && message.StartsWith("Not written: there is a book at", StringComparison.Ordinal) ? message + unasked : message);
+        ReplaceSaid.TryRemove(Path.GetFullPath(path), out _);
         if (created && Open(path) is { } opened) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), opened, message.AsSpan(at)) : message + opened;
         return message;
-    }));
+    });
+    }
+
+    // The books the user said may be replaced, each as it stood then: until it is written, or stands otherwise.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> ReplaceSaid = new(Workbook.PathComparer);
 
     [McpServerTool(Name = "soro_explain", ReadOnly = true, Idempotent = true)]
     [Description("Shows how one cell got its value: its formula, the value of every name in it for that row, and the result. Name the cell as in a formula: 明細[\"設計\"].金額, 月次[2027-01, \"外注費\"].実績, or the name of a `value`.")]

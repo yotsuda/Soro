@@ -111,7 +111,8 @@ public class FortiethTimeTests
         var (written, said) = BookWriter.Propose(path, "value c = 3\n", null);
         Assert.False(written);
         Assert.StartsWith($"Not written: there is a book at {path} already (a book of 2 lines, written ", said);
-        Assert.Contains("which this session has not read. To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path (" + Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "-2.soro") + " is free).", said);
+        Assert.Contains("which this session has not read. To change it, read it (soro_readBook) and give `edits`; or write the new book at another path (" + Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "-2.soro") + " is free). A whole text takes the place of such a book only when the user says so.", said);
+        Assert.StartsWith("a book of 2 lines, written ", BookWriter.Unread(path));
         Assert.Equal("value a = 1\nvalue b = 2\n", File.ReadAllText(path));
         // Its edits are of a book that was read some way: they are not asked.
         Assert.True(BookWriter.Propose(path, null, [new TextEdit("value b = 2", "value b = 3")]).Written);
@@ -121,7 +122,8 @@ public class FortiethTimeTests
         Assert.Contains("changed since this session read or wrote it", BookWriter.Propose(path, "value c = 3\n", null).Message);
         BookWriter.Saw(path);
         Assert.True(BookWriter.Propose(path, "value c = 3\n", null).Written);
-        // Said to be meant, it is written, with what it stands in the place of; and answered as a book made now.
+        Assert.Null(BookWriter.Unread(path));
+        // The user having said it may be (asked by the server: §11.422), it is written, with what it stands in the place of; and answered as a book made now.
         File.WriteAllText(path, "value a = 1\n\nvalue b = 2\nvalue d = 4\n");
         var (replaced, answer) = BookWriter.Propose(path, "value c = 3\n", null, replace: true);
         Assert.True(replaced);

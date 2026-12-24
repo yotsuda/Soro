@@ -29,6 +29,10 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   which file, why, and what makes it writable. A client's roots (deprecated in MCP) only spare the question: a client
   without them no longer writes anywhere unasked, and one with them is no longer kept from making a book beside data
   outside them.
+- `[mcp]` **`soro_proposeBook` has no `replace`** (DESIGN §11.422): a whole text at the path of a book the session has not
+  read takes its place only when the user says so, asked by the server through the client; where they do not, or
+  cannot be asked, it is refused as before (read it and give `edits`, or write at another path). **`replace: true`
+  in a call no longer stands for their word.**
 - `[editor]` **In a folder that is not trusted (Restricted Mode) the extension is there** (DESIGN §11.420): a book has its
   colors, nothing is calculated, and a preview asked for is a page that says why, with the button that opens VS Code's
   page of trust; once the folder is trusted, it starts without the window being loaded again. VS Code did not start
