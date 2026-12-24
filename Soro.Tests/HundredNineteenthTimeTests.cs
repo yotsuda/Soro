@@ -45,6 +45,63 @@ public class HundredNineteenthTimeTests
         Assert.Equal("無: 0 of 0 rows", wb.Query("無 show size").Trim());
     }
 
+    // Where the files are is what such a table is looked at for: said with it, in an answer and over its grid (DESIGN.md §11.424).
+    [Fact]
+    public void A_table_of_files_says_the_folder_they_are_in()
+    {
+        var dir = Folder();
+        Directory.CreateDirectory(Path.Combine(dir, "old", "deep"));
+        File.WriteAllText(Path.Combine(dir, "old", "e.dat"), "x");
+        File.WriteAllText(Path.Combine(dir, "old", "deep", "f.dat"), "x");
+        File.WriteAllText(Path.Combine(dir, "rows.csv"), "n\n1\n");
+        var wb = new Workbook(Lf("""
+            table 未読 from "*.bin"
+              each file
+            table 古い from "old/**/*.dat"
+              each file
+            table 無? from "*.none"
+              each file
+            table 数 from rows.csv
+            table 大 from 未読
+              where size > 10
+            """), dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var report = TextReport.Render(wb);
+        Assert.Contains($"table 未読: 2 rows from *.bin (2 files), a row a file (nothing of what it holds is read), in {dir}", report);
+        Assert.Contains($"a row a file (nothing of what it holds is read), in 2 folders under {Path.Combine(dir, "old")}", report);
+        Assert.Contains("table 無: 0 rows from *.none (no file), a row a file (nothing of what it holds is read)\n", Lf(report));
+        Assert.DoesNotContain("table 数: 1 rows from rows.csv,", report);
+
+        var tables = BookModel.Build(wb).Tables.ToDictionary(t => t.Name);
+        Assert.Equal((true, dir, 1), (tables["未読"].EachFile, tables["未読"].Folder, tables["未読"].Folders));
+        Assert.Equal((true, Path.Combine(dir, "old"), 2), (tables["古い"].EachFile, tables["古い"].Folder, tables["古い"].Folders));
+        Assert.Equal((true, null, 0), (tables["無"].EachFile, tables["無"].Folder, tables["無"].Folders));
+        // Any table that reads files has the folder (for the line over it, when the mouse is there); one made from another, none of its own.
+        Assert.Equal((false, dir), (tables["数"].EachFile, tables["数"].Folder));
+        Assert.Null(tables["大"].Folder);
+
+        // Within an archive, the archive in the path; on two drives, none they share.
+        Assert.Null(FilesEach.Folder([]));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Null(FilesEach.Folder([@"C:\a\x.bin", @"D:\a\y.bin"]));
+            Assert.Equal((@"C:\", 2), FilesEach.Folder([@"C:\a\x.bin", @"C:\b\y.bin"]));
+        }
+    }
+
+    // For the preview's test page (editors/vscode/test/book-harness.html?book=data/files-book.json), when SORO_CHART_OUT names a folder.
+    [Fact]
+    public void The_book_for_the_preview()
+    {
+        if (Environment.GetEnvironmentVariable("SORO_CHART_OUT") is not { Length: > 0 } to) return;
+        var dir = Folder();
+        Directory.CreateDirectory(Path.Combine(dir, "old"));
+        File.WriteAllText(Path.Combine(dir, "old", "e.dat"), "x");
+        var wb = new Workbook("table 未読 from \"*.bin\"\n  each file\ntable 古い from \"**/*.dat\"\n  each file\n", dir);
+        var json = System.Text.Json.JsonSerializer.Serialize(BookModel.Build(wb), new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        File.WriteAllText(Path.Combine(to, "files-book.json"), json);
+    }
+
     [Fact]
     public void A_file_that_would_be_unpacked_is_one_file()
     {

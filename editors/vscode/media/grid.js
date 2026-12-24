@@ -1022,7 +1022,26 @@
             where.className = 'book';
             // (Short: where its rows come from. What that means, when the mouse is over it: DESIGN.md §11.87.)
             const what = el('span', 'what', say(t.pivot ? 'wherePivotShort' : 'whereTableShort', t.origin || ''));
-            what.title = say(t.pivot ? 'wherePivot' : 'whereTable', t.origin || '');
+            // (Where its files are, when the mouse is over it; of a table of the files themselves that is what it is looked at
+            // for, and stands in the line, to be pressed: DESIGN.md §11.424.)
+            what.title = t.pivot ? say('wherePivot', t.origin || '')
+                : !t.folder ? say('whereTable', t.origin || '')
+                : t.folders > 1 ? say('whereTableUnder', t.origin || '', t.folder, t.folders) : say('whereTableIn', t.origin || '', t.folder);
+            if (t.eachFile) {
+                const files = el('span', 'what files');
+                files.title = say('whereFiles');
+                // (The words about the folder are the language's: the folder stands where they put it.)
+                const [before, after] = (t.folder ? t.folders > 1 ? say('whereFilesUnderShort', '\u0001', t.folders) : say('whereFilesShort', '\u0001') : say('whereFilesNowhereShort')).split('\u0001');
+                files.append(before);
+                if (t.folder) {
+                    const folder = el('a', 'folder', t.folder);
+                    folder.href = '#';
+                    folder.title = say('whereFolderGo');
+                    folder.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openFolder', table: t.name }); });
+                    files.append(folder, after || '');
+                }
+                where.append(files);
+            }
             where.append(what);
             // Every column, each a link that scrolls the grid across to it: in a table wider than the window, the way to a
             // column without dragging the bar. Those the book calculates have ƒ before them. (Of a pivot every column but

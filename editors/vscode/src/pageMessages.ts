@@ -32,6 +32,7 @@ export const SHAPES = {
     openBook: { book: 's?', make: 'b?' },
     pivotBy: { column: 's' },
     openLink: { url: 's' },
+    openFolder: { table: 's' },
     fields: { table: 's' },
     pivotSet: { table: 's', rows: 'a', cols: 'sz', fn: 'sz', column: 'sz' },
     chartSet: { chart: 's', kind: 's' },

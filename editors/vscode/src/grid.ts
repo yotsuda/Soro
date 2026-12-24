@@ -89,6 +89,8 @@ export interface GridHandlers {
     /** Opens the CSV files the book reads, in another pane than the preview. */
     /** Opens the CSV files of a book (`file`: that one alone, chosen from what `dataFiles` lists). */
     openData?(file?: string): Promise<Said | undefined>;
+    /** Opens, in the system's own file manager, the folder the files of a table of the book are in. */
+    openFolder?(table: string): Promise<Said | undefined>;
     /** The files a book reads, by the table that reads them: each with its name from the book's folder. */
     dataFiles?(): Promise<{ table: string; files: { uri: string; name: string }[] }[]>;
     /** The page now shows this table of the book. */
@@ -159,6 +161,7 @@ type FromPage =
     | { type: 'openBook'; book?: string; make?: boolean }
     | { type: 'pivotBy'; column: string }
     | { type: 'openLink'; url: string }
+    | { type: 'openFolder'; table: string }
     | { type: 'fields'; table: string }
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
     | { type: 'chartSet'; chart: string; kind: string }
@@ -429,6 +432,7 @@ export class GridPanel {
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openBook': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.openBook', vscode.Uri.parse(key), { book: m.book, make: m.make }); break; }
             case 'pivotBy': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.pivotBy', vscode.Uri.parse(key), m.column); break; }
+            case 'openFolder': say(await this.handlers.openFolder?.(m.table)); break;
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
@@ -461,6 +465,13 @@ export function words(): Record<string, string> {
         filesNone: t('No file has that in its name.'),
         whereTable: t('A table of this book · rows from {0}'),
         whereTableShort: t('from {0}'),
+        whereTableIn: t('A table of this book · rows from {0} · in {1}'),
+        whereTableUnder: t('A table of this book · rows from {0} · in {2} folders under {1}'),
+        whereFilesShort: t('Files in {0} · a row each, not what they hold'),
+        whereFilesUnderShort: t('Files in {1} folders under {0} · a row each, not what they hold'),
+        whereFilesNowhereShort: t('Files · a row each, not what they hold'),
+        whereFiles: t('A table of the files themselves: their names, sizes and when they were written. Nothing of what they hold is read.'),
+        whereFolderGo: t('Press to open the folder'),
         wherePivotShort: t('Pivot of {0}'),
         whereFileShort: t('Editable'),
         whereFileReadShort: t('Read only'),

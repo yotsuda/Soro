@@ -37,6 +37,11 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   colors, nothing is calculated, and a preview asked for is a page that says why, with the button that opens VS Code's
   page of trust; once the folder is trusted, it starts without the window being loaded again. VS Code did not start
   the extension at all there: a book was plain text, with no preview and no word of why.
+- `[preview]` `[mcp]` `[cli]` **A table of files (`each file`) says the folder they are in** (DESIGN §11.424): over its grid,
+  `Files in C:\…\logs · a row each, not what they hold`, the folder to be pressed (it is opened in the system's file
+  manager); of files in several folders, the one they are all under and how many. Any table that reads files says its
+  folder when the mouse is over the line. `soro_readBook` and the answer to a book written say the same of such a
+  table: `…, a row a file (nothing of what it holds is read), in C:\…\logs`.
 - `[books]` **A column that asks for a row and is given none on any row is told** (SR321, info, DESIGN §11.423):
   `col 回復 = first(成功 after this within 10min same 元).時刻`, empty on every row of its table, with how many rows the
   table looked among has. Either there is none to find, which is what the page is to say, or the rows are written

@@ -88,7 +88,9 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                     is > 0 and var line ? line
                     : c.Kind == ColumnKind.Cell && table.Decl.TotalAt.TryGetValue("cell", out var cells) ? wb.LineShown(cells)
                     : table.Decl.TotalAt.Values.Select(wb.LineShown).DefaultIfEmpty(wb.LineShown(table.Decl.At)).Min())],
-                Texts: TextsOf(wb, table.Decl.Texts)));
+                Texts: TextsOf(wb, table.Decl.Texts),
+                // (Where its files are: of a table of the files themselves what the grid says first, of any other when the mouse is over its line.)
+                EachFile: table.Decl.EachFile, Folder: FilesEach.Folder(table.FilesRead)?.Folder, Folders: FilesEach.Folder(table.FilesRead)?.Folders ?? 0));
         }
 
         var checks = wb.Checks.Select(c => new CheckModel(wb.LineShown(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Shown)).ToList();
@@ -140,7 +142,7 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null, bool Typed = false, List<string>? Hidden = null, bool Changed = false, bool Marks = false);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null, bool Typed = false, List<string>? Hidden = null, bool Changed = false, bool Marks = false, bool EachFile = false, string? Folder = null, int Folders = 0);
 
 /// <summary>
 /// What a reader asked of a table in its preview: the filters (each of a column, by its place among those shown)

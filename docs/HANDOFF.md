@@ -1212,6 +1212,10 @@
   - **次の候補**:
     1. r119 のランダム編集の 4 つ（同じ種で必ず起きる。まだ手を付けていない）。
     2. 配置し直した後の試用で、行の窓が外れたとき時間の幅がデータから選ばれるか（`within 5s` のように）、空の列に SR321 の 1 往復で気づくか、`nearest` を書かずに `last(… before this)` が書かれるかを見る。
+- **2026-12-24、その次: ファイルの表（`each file`）がフォルダを言う（DESIGN §11.424、利用者の提案）**。
+  - **変わったこと**: プレビューの出どころの行に `C:\…\logs のファイル · 1 ファイルが 1 行、中身は読まない`（フォルダは押すと OS で開く。いくつものフォルダなら共通のフォルダと数）。ファイルを読むほかの表は、その行にマウスを置くとフォルダ。`soro_readBook` の表の頭にも `, a row a file (nothing of what it holds is read), in C:\…`。`FilesEach.Folder`・`Said`、`TableModel` の `EachFile`・`Folder`・`Folders`、`grid.js` の `drawWhere`、ページの知らせ `openFolder`（`src/pageMessages.ts`）、`extension.ts` の `openFolder`、日本語の文言 8 つ。自動の `about` にはしなかった（理由は §11.424）。
+  - **注意**: 複数のファイルを読む表は、同じ名前の「読む表」を `Source` に持つ（`古い src=古い`）。「ファイルの表そのものか」を `Source == null` で見ると、パターンが 2 つ以上のファイルに当たる表が外れる。`FilesRead` が空かどうかで見る。
+  - **見ていないもの**: 実物の VS Code でフォルダが開くこと（試験台では、リンクが出て `openFolder` が送られる所まで）、リモートの窓、macOS・Linux。**VSIX を入れ直すまで利用者の VS Code は前のまま**（`tools/Package-And-Install.ps1`）。MCP サーバーも配置し直していない。
 
 
 - ~~次のセッションの仕事（利用者が決めた、2026-12-20）: まず 520 番を見る~~ 済み（上）。以下は書いたときの記録。

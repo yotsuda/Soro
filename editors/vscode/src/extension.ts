@@ -1337,6 +1337,18 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
                 await openInPane(column, pane => { column = pane; return vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: pane, preserveFocus: true, preview: false }); });
             return undefined;
         },
+        // The folder the files of a table are in, as the book last calculated says it (the page names the table alone:
+        // no path is taken on its word). Within an archive there is no such folder: the nearest that is one, the archive's.
+        openFolder: async (table: string) => {
+            const tables = (latest.get(of())?.book as { tables?: { name: string; folder?: string | null }[] } | null | undefined)?.tables;
+            const said = tables?.find(x => x.name === table)?.folder;
+            if (!said) return undefined;
+            let folder = said;
+            while (!(fs.existsSync(folder) && fs.statSync(folder).isDirectory()) && path.dirname(folder) !== folder) folder = path.dirname(folder);
+            if (!fs.existsSync(folder)) return { message: t('There is no folder {0} here.', said), bad: true };
+            await vscode.env.openExternal(vscode.Uri.file(folder));
+            return undefined;
+        },
         closed: () => {
             previews.delete(self);
             if (book === self) book = [...previews].pop();
