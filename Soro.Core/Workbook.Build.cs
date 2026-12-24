@@ -873,7 +873,7 @@ public sealed partial class Workbook
         SayConditionsAgain();
         SayEmptiesTaken();
         SayEmptyKeys();
-        SayFewToBeUsual(); SayOfEveryKey(); SayAsManyEach();
+        SayFewToBeUsual(); SayOfEveryKey(); SayAsManyEach(); SayEveryUnheld();
         SayAskedAgain();
         SayRowsNamedAsColumns();
         SayMatchesAsFinds();

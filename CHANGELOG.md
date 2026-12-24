@@ -59,6 +59,26 @@ and a condition by a name is a `subset`. Some answers change without a word: see
   was opened (random edits, number 1580).
 - `[books]` **A column that asks for a row and is given none on any row is told** (SR321, info, DESIGN §11.423):
   `col 回復 = first(成功 after this within 10min same 元).時刻`, empty on every row of its table, with how many rows the
+- `[mcp]` **A book replaced unread is kept** (DESIGN §11.426, trial r124): when the user says a whole text may take the
+  place of a book the session has not read, what stood there is copied first to `%LOCALAPPDATA%\Soro\replaced`, for
+  30 days, and the answer says that the user allowed it and where the copy is. A yes is given in a moment, and the
+  book of another session was gone with it.
+- `[books]` `[mcp]` `[cli]` **A sentence of a page that says "every" beside a quote and holds nothing to the data is
+  told** (SR322, info, DESIGN §11.426): "the {{ count(失敗) }} rows are all of one writer", すべて, どの行も, with no
+  `{{ check … }}`, `all(…)`, `none(…)` or `only(…)` in the sentence or after its full stop. Not of a sentence that
+  quotes nothing, nor of "nearly all".
+- `[books]` `[mcp]` `[cli]` **A column written before a word of time is told what the word is of** (DESIGN §11.426):
+  `count(logs where 時刻 during A to B)` said "'and' needs true/false", of a formula with no `and`; it says that
+  `during` is of the rows, by their table's time, how it is written (`logs during …`, `logs where CONDITION during …`)
+  and how the rows outside it are (`where not (during …)`). A question's note that `時刻 >= A and 時刻 <= B` is
+  `during A to B` shows those forms, and is said of the table's own time alone. `last(where C).COLUMN` under a pivot
+  is told `last(COLUMN where C)`.
+- `[mcp]` `[cli]` **An overview gives the id of the one before to the rows of the writers that write among them, and to
+  no other** (DESIGN §11.426): `col 所属 = id ?? if(発信 = "Chk", last(…).id, empty)`. Every row without an id took it,
+  2,090 rows of other writers in the logs it was found with. It asks by `same 所属`, and says the columns of the
+  pivot by id (`count(where …)`, `last(COLUMN where …)`) and how a row reads them (`PIVOT[元, id].結果`).
+- `[books]` **SR294 names a condition asked twice as a `subset`** (`subset NAME where any(…)`; a number, as a column), and
+  is said of formulas that read the row that asks by `after this` or `same K` in a page too (it looked for `this.`).
   table looked among has. Either there is none to find, which is what the page is to say, or the rows are written
   otherwise than the name reads. An empty column said nothing.
 - `[books]` `[mcp]` `[cli]` A claim of so many rows that does not hold, `all(T, any(U around this within 3 rows same 元))`,

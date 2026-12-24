@@ -115,13 +115,14 @@ public sealed partial class Workbook
         if (MixedIn(text) is { } read) answer = $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}";
         // (A time held between two written by hand, `時刻 >= … and 時刻 <= …`: the words of time say it, and take a row or a
         // mark in place of a time. Soro-Lab r83, DESIGN.md §11.337.)
-        if (Regex.Match(text, $@"\b(?<c>[\p{{L}}_][\p{{L}}\p{{Nd}}_]*)\s*(?<o1>>=|>)\s*(?<a>{TimeByHand})\s+and\s+\k<c>\s*(?<o2><=|<)\s*(?<b>{TimeByHand})") is { Success: true } between)
+        if (Regex.Match(text, $@"\b(?<c>[\p{{L}}_][\p{{L}}\p{{Nd}}_]*)\s*(?<o1>>=|>)\s*(?<a>{TimeByHand})\s+and\s+\k<c>\s*(?<o2><=|<)\s*(?<b>{TimeByHand})") is { Success: true } between
+            && Tables.Any(t => text.Contains(t.Name, StringComparison.Ordinal) && TimeOf(t)?.Name == between.Groups["c"].Value))
         {
             string a = between.Groups["a"].Value, b = between.Groups["b"].Value;
             answer = (between.Groups["o1"].Value, between.Groups["o2"].Value) switch
             {
-                (">=", "<=") => $"(`{between.Value}` is `during {a} to {b}`, both of it: so a row or a mark is said in place of a time)",
-                (">", "<") => $"(`{between.Value}` is `after {a} before {b}`, neither of it: so a row or a mark is said in place of a time)",
+                (">=", "<=") => $"(`{between.Value}` is `during {a} to {b}`, both of it, said of the rows with no column before it, `TABLE during … to …`, `TABLE where CONDITION during … to …`: so a row or a mark is said in place of a time)",
+                (">", "<") => $"(`{between.Value}` is `after {a} before {b}`, neither of it, said of the rows with no column before it, `TABLE after … before …`, `TABLE where CONDITION after … before …`: so a row or a mark is said in place of a time)",
                 _ => null,
             } is { } said ? $"{said}\n{answer}" : answer;
         }

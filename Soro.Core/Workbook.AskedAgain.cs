@@ -90,7 +90,8 @@ public sealed partial class Workbook
                 var lines = text.Text.Split('\n');
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    if (!lines[i].Contains("this.", StringComparison.Ordinal)) continue;
+                    // (`after this`, `same 元`: the row that asks is read without a `this.` too.)
+                    if (!lines[i].Contains("this", StringComparison.Ordinal) && !lines[i].Contains(" same ", StringComparison.Ordinal)) continue;
                     foreach (Match quote in Regex.Matches(lines[i], @"\{\{(.*?)\}\}"))
                     {
                         Formula f;
@@ -116,9 +117,14 @@ public sealed partial class Workbook
             {
                 // (Not of copies that all stand among the lines of one table: those are read and changed together.)
                 if (places.Count < 2 || places[0].Block is { } one && places.All(p => ReferenceEquals(p.Block, one))) continue;
+                // (A condition, `any(…)`, is named as a `subset`: led by `col NAME = any(…)`, with the subset in brackets
+                // after it, the column was written, and refused. Soro-Lab r124, DESIGN.md §11.426.)
+                bool condition = Regex.IsMatch(asked, @"^(?:any|none|all)\s*\(");
                 said = new Diagnostic("SR294", Severity.Info, $"`{asked}` is written out {places.Count} times ({Lines(places)}), each time of a row of '{table}': "
-                    + $"a copy changed alone gives those rows another answer. Name it among the columns of '{table}', `col NAME = {asked}` "
-                    + $"(`hidden col` where it is not to be shown; a condition, `subset NAME where …`), and say `NAME` (`{table} where NAME`, `all({table} where …, NAME)`); "
+                    + "a copy changed alone gives those rows another answer. "
+                    + (condition ? $"Name it under '{table}', a condition of its rows, `subset NAME where {asked}`, "
+                        : $"Name it among the columns of '{table}', `col NAME = {asked}` (`hidden col` where it is not to be shown), ")
+                    + $"and say `NAME` (`{table} where NAME`, `all({table} where …, NAME)`); "
                     + "the rows of a table made of its rows, a mark of them, have the column too", 0);
             }
             if (told++ >= 6) break;

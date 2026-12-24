@@ -149,12 +149,20 @@ public static partial class BookWriter
         // (Before anything is calculated: what is refused here is refused whatever the text is.)
         string over = "";
         bool fresh = false;
+        string? copy = null;
         if (text != null && Unread(full) is { } what)
         {
             if (!replace)
                 return (false, $"Not written: there is a book at {full} already ({what}), {(Seen.ContainsKey(full) ? "changed since this session read or wrote it" : "which this session has not read")}. "
                     + $"To change it, read it (soro_readBook) and give `edits`; or write the new book at another path ({Free(full)} is free). A whole text takes the place of such a book only when the user says so.");
-            over = $" It is in the place of {what}, which was not read.";
+            // (What stood there is kept: a yes is given in a moment, to a question read in passing or answered by the
+            // client itself, and the book of another session was gone for good with it. Soro-Lab r124, DESIGN.md §11.426.)
+            try { copy = Keep(full); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return (false, $"Not written: the book at {full} ({what}), which this session has not read, could not be kept before it is replaced ({e.Message}). Write the new book at another path ({Free(full)} is free).");
+            }
+            over = $" It is in the place of {what}, which was not read: the user said it may be. What it was is kept, for {KeptDays} days, at {copy}.";
             // (As a new book: nothing of it is "as it was" to the one who did not read it.)
             Seen.TryRemove(full, out _);
             Told.TryRemove(full, out _);
@@ -162,6 +170,7 @@ public static partial class BookWriter
         }
         var (written, message) = Proposed(path, text, edits, rows, brief, fresh, out var whole);
         if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;
+        if (!written && copy != null) try { File.Delete(copy); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (written) Refused.TryRemove(full, out _);
         else if (text != null)
         {
@@ -179,6 +188,31 @@ public static partial class BookWriter
         else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
             message += " The whole text proposed before was refused, so it was not written: the book is as it was. To change the text that was refused, give these `edits` with `draft: true`; or propose the whole `text` again, with the fix.";
         return (written, message);
+    }
+
+    /// <summary>For so many days a book that was replaced unread is kept.</summary>
+    public const int KeptDays = 30;
+
+    /// <summary>The folder the books replaced unread are kept in: beside the files Soro makes, not beside the book.</summary>
+    public static string KeptIn => Path.Combine(Path.GetDirectoryName(MadeFiles.Root) ?? MadeFiles.Root, "replaced");
+
+    // A copy of the book at a path, as it stands, by its name and the time; those kept longer than KeptDays are swept.
+    static string Keep(string full)
+    {
+        Directory.CreateDirectory(KeptIn);
+        foreach (var old in new DirectoryInfo(KeptIn).EnumerateFiles("*.soro"))
+            if (DateTime.UtcNow - old.LastWriteTimeUtc > TimeSpan.FromDays(KeptDays))
+                try { old.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        string stem = $"{Path.GetFileNameWithoutExtension(full)}-{DateTime.Now:yyyyMMdd-HHmmss}";
+        for (int n = 1; ; n++)
+        {
+            string to = Path.Combine(KeptIn, n == 1 ? stem + ".soro" : $"{stem}-{n}.soro");
+            try { File.Copy(full, to); }
+            catch (IOException) when (File.Exists(to) && n < 100) { continue; }
+            // (Kept from now on, whenever the book was written.)
+            File.SetLastWriteTimeUtc(to, DateTime.UtcNow);
+            return to;
+        }
     }
 
     // (A path beside it that no file has: `logs-2.soro`. One told to leave the book there unread had to make a name up,

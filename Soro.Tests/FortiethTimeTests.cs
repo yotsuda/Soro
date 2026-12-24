@@ -127,7 +127,11 @@ public class FortiethTimeTests
         File.WriteAllText(path, "value a = 1\n\nvalue b = 2\nvalue d = 4\n");
         var (replaced, answer) = BookWriter.Propose(path, "value c = 3\n", null, replace: true);
         Assert.True(replaced);
-        Assert.Matches(@"^Written: .*book\.soro .* It is in the place of a book of 4 lines, written [\d-]+ [\d:]+, which was not read\.\n", answer);
+        var keeping = System.Text.RegularExpressions.Regex.Match(answer, @"^Written: .*book\.soro .* It is in the place of a book of 4 lines, written [\d-]+ [\d:]+, which was not read: the user said it may be\. What it was is kept, for 30 days, at (.+\.soro)\.\n");
+        Assert.True(keeping.Success, answer);
+        // What stood there is kept, as it was, in Soro's own folder (Soro-Lab r124, DESIGN.md §11.426).
+        Assert.Equal(BookWriter.KeptIn, Path.GetDirectoryName(keeping.Groups[1].Value));
+        Assert.Equal("value a = 1\n\nvalue b = 2\nvalue d = 4\n", File.ReadAllText(keeping.Groups[1].Value));
         Assert.DoesNotContain("as it was", answer);
         Assert.Equal("value c = 3\n", File.ReadAllText(path));
     }

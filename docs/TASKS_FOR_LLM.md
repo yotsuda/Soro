@@ -103,12 +103,12 @@ pair 回 from 接続失敗
 
 - A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave.
   While `count(残り)` is not 0, look at them: `残り show 時刻, 内容, at`. `marked`: its rows have a ★ in the
-  preview, the few a reader is to look at (all of them, `logs marked`); nothing it counts changes.
+  preview, the few a reader is to look at (all of them, `logs marked`).
 - A condition reads `has`, `has any ("a", "b")` (one of them), `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same 元`: of its file. Outside them a name is
   the row's own, under a pair too: `開始.内容`, `回復.時刻 - 開始`; inside, `this.開始.内容`.
 - `after this` of a row of a pair is after it ended (after 終了, not after its first row), `before this` before it began, `during this` from the one to the other.
-- Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(接続失敗 same id)`, not `in`.
+- Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(接続失敗 same id)`, not `in`. By an id the lines name, not by a window of time: `any(完了 same id)`.
 - Lines whose Warn is of no matter: a `subset 無害 where …` beside, and `where 重さ >= "Warn" and not 無害` in 警告以上: the level stays as the log wrote it.
 - A pair `by 元` is a row for each run of each file, and `during this`, `after this` still go by the time alone, over every file: with `by 元`,
   `count(接続失敗 during this same 元)`, `first(成功 after this same 元)`.
@@ -118,10 +118,10 @@ pair 回 from 接続失敗
 - How many times a value changed: `count(logs where changed(版 by 発信))`, each writer apart (without `by`, two that each say
   their own change it to and fro). `count(版別)` of a pivot by 版 is how many versions there are, not how often it changed. The one now, `last(版別).版`, since `last(版別).最初`
   (with `sort 最初` under the pivot): not `版別["26.2"]`, a key typed, which stays when the next version comes.
-- Each number of a sentence is quoted, `{{ … }}`, letters straight after it where the language has no blank, `{{ 窓 }}以内` (a section of the page is `4.`, with its point: a bare `4` is a number typed); each "every" and "none" has its claim in the same
+- Each number of a sentence is quoted, `{{ … }}`, letters straight after it where the language has no blank, `{{ 窓 }}以内` (a section of the page is `4.`: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails. `all(T, C)`: of every row;
   `none(T where C)`: no row; `all(T by 元, any(where C))`: of every file. "Every line of svc is a 拒否": `all(logs where 発信 = "svc", 拒否)`, not two
-  counts held equal, which may be of other rows. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
+  counts held equal. `first(接続失敗)` to `last(接続失敗)` is no "time it lasted"
   where it happened twice: the rows of 回 are.
 
 **Traps**:

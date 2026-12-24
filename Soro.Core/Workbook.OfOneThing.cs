@@ -16,7 +16,7 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![\w.])(?<name>[\p{L}_][\w.:]*)(?<open>[(\[])(?<id>(?:0[xX])?[0-9a-fA-F]{8,}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})[)\]]", RegexOptions.CultureInvariant)]
     private static partial Regex NamedById();
 
-    string? OfOneThing(TableData t, IReadOnlyList<int> rows, Column message)
+    string? OfOneThing(TableData t, IReadOnlyList<int> rows, Column message, Column? writer)
     {
         // Of each name: the rows of each id, and the kinds of row there are of it.
         var things = new Dictionary<string, (Dictionary<string, int> Rows, HashSet<string> Kinds, bool Guid)>(StringComparer.Ordinal);
@@ -49,17 +49,28 @@ public sealed partial class Workbook
         // minutes", for want of the id. Soro-Lab r123, DESIGN.md §11.425.)
         string among = "";
         var ofFile = t.Columns.FirstOrDefault(c => c.Decl?.Formula?.Text.Trim() is "file()" or "path()");
-        if (AmongOneThing(t, rows, message, ofFile, best.Name) is { Count: > 0 } stood)
+        var (stood, writers) = AmongOneThing(t, rows, message, ofFile, writer, best.Name);
+        if (stood.Count > 0)
         {
             string whose = "所属";
             for (int n = 2; t.Find(whose) != null; n++) whose = "所属" + n;
+            // (Of the rows of the writers that write so, and of no other: every row without an id took the one before it,
+            // an error of a writer that has nothing to do with it among them, and what was asked by the column was asked
+            // of those too. Where the writers do not tell them apart, that is said. Soro-Lab r124, DESIGN.md §11.426.)
+            string before = $"last({t.Name} where {column} is not empty before this{(ofFile == null ? "" : $" same {ofFile.Name}")}).{column}";
+            string formula = writers == null ? $"{column} ?? {before}"
+                : $"{column} ?? if({writer!.Name} {(writers.Count == 1 ? $"= {Syntax.Lexer.Literal(writers[0])}" : $"in ({string.Join(", ", writers.Select(Syntax.Lexer.Literal))})")}, {before}, empty)";
+            string narrow = writers == null
+                ? $" (That is every row without one, those of other things among them: where the rows above are told from the rest, by that alone, `{column} ?? if(CONDITION, last(…).{column}, empty)`.)"
+                : $" (Of the rows {(writers.Count == 1 ? $"{writers[0]} writes" : "those write")}, which stand so: a row of another writer between them is of none.)";
             among = $"\nRows that name none stand among the rows of one of them ({stood.Sum(k => k.Rows):#,0} rows: {string.Join("; ", stood.Take(3).Select(k => $"{(k.Kind.Length > 70 ? k.Kind[..69] + "…" : k.Kind)} ({k.Rows:#,0})"))}{(stood.Count > 3 ? $"; and {stood.Count - 3} more kinds" : "")}): "
-                + $"which one each is of, the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {column} ?? last({t.Name} where {column} is not empty before this{(ofFile == null ? "" : $" same {ofFile.Name}")}).{column}`. "
-                + $"What became of the one such a row is of is then asked by it (`any({t.Name} where {whose} = this.{whose} and …)`), not by a window of time, which another of them may fall in.";
+                + $"which one each is of, the one named last before it{(ofFile == null ? "" : " in its file")}, as a column under {t.Name} after that `find`: `col {whose} = {formula}`.{narrow} "
+                + $"What became of the one such a row is of is then asked by it (`any({t.Name} where … same {whose})`), not by a window of time, which another of them may fall in.";
         }
         return Said() + among;
         string Said() => $"`{named}` names by an id which one a row is of: {best.Rows.Values.Sum():#,0} rows of {best.Rows.Count:#,0} of them, {(best.Kinds.Count >= 1000 ? "1,000 or more" : $"{best.Kinds.Count:#,0}")} kinds of row. One of them from its start to its end, the usual {usual.Value:#,0} rows: "
             + $"`{t.Name} show {(TimeOf(t) is { } time ? time.Name + ", " : "")}{message.Name} where {message.Name} has {Syntax.Lexer.Literal(best.Name + usual.Key + close)}`. What one of them did is its rows together: "
-            + $"`find {message.Name} \"{best.Name}{{{column}{(best.Guid ? "" : ":hex")}}}{close}\"` under {t.Name}, then a row for each, `pivot {named.Replace('.', '_').Replace(':', '_')}別 from {t.Name}` with `where {column} is not empty` and `rows {file}{column}`.";
+            + $"`find {message.Name} \"{best.Name}{{{column}{(best.Guid ? "" : ":hex")}}}{close}\"` under {t.Name}, then a row for each, `pivot {named.Replace('.', '_').Replace(':', '_')}別 from {t.Name}` with `where {column} is not empty` and `rows {file}{column}`; "
+            + $"its columns say what became of each (`col 回数 = count(where …)`, `col 結果 = last(COLUMN where …)`), and a row of {t.Name} reads them of its own, `{named.Replace('.', '_').Replace(':', '_')}別[{file}{column}].結果`.";
     }
 }

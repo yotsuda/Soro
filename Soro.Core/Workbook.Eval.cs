@@ -1466,11 +1466,26 @@ public sealed partial class Workbook
                 ErrorValue wrong when Unsaid(l) && !Unsaid(wrong) => wrong,
                 _ => l,
             };
-        if (l is not BoolValue lb) return Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Left)}' is {Kind(l)}");
+        if (l is not BoolValue lb) return NoCondition(b, b.Left, l, ctx);
         if (lb.B == (b.Op == "or")) return lb;
         var rv = Eval(b.Right, ctx);
         if (rv is EmptyValue) return EmptySide(b.Right, ctx);
-        return rv is ErrorValue or BoolValue ? rv : Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
+        return rv is ErrorValue or BoolValue ? rv : NoCondition(b, b.Right, rv, ctx);
+    }
+
+    // A side of `and`, `or` that is neither true nor false. (`時刻 during A to B`, a column before a word of time: the
+    // word is of the rows, by the time of their table, and the column before it was read as one more condition,
+    // `時刻 and during …`: "'and' needs true/false", of a formula with no `and` in it. Soro-Lab r124, DESIGN.md §11.426.)
+    ErrorValue NoCondition(BinaryExpr b, Expr side, Value v, Ctx ctx)
+    {
+        string said = ctx.Formula.Slice(side), text = ctx.Formula.Text;
+        if (side is PathExpr && side.End <= text.Length && System.Text.RegularExpressions.Regex.Match(text[side.End..], @"^\s+(after|before|during|around|at)\s") is { Success: true } time)
+        {
+            string word = time.Groups[1].Value;
+            return Err("SR303", $"`{said} {word} …`: `{word}` is said of the rows, by the time of their table, and takes no column before it: `TABLE {word} …`, `TABLE where CONDITION {word} …`, "
+                + $"`where not ({word} …)` for the rows it leaves out. ('{said}' is {Kind(v)}, and was read as a condition of its own. Of a column that is not the table's time, the comparison is written out: {(word == "during" ? $"`{said} >= A and {said} <= B`" : $"`{said} > A`, `{said} < A`")}.)");
+        }
+        return Err("SR303", $"'{b.Op}' needs true/false, but '{said}' is {Kind(v)}");
     }
 
     static bool InHex(Expr e, Ctx ctx) => ctx.Formula.Slice(e).StartsWith("0x", StringComparison.OrdinalIgnoreCase);
@@ -5795,6 +5810,12 @@ public sealed partial class Workbook
 
     Value RowOf(CallExpr c, Ctx ctx)
     {
+        // (`col 結果 = last(where 終了).hr` under a pivot: of a group's own rows no row is asked for, and the value is the
+        // column's, `last(hr where 終了)`. It was told what `last` is, in two forms, neither with the `where` it was
+        // written with. Soro-Lab r124, DESIGN.md §11.426.)
+        if (c.Arg == null && c.Where != null && c.Args.Count == 0)
+            return Err("SR216", $"`{c.Name}(where {ctx.Formula.Slice(c.Where)})` names no table, and of the rows of a group no row is asked for: the {c.Name} value of a column among those the condition holds for, "
+                + $"{c.Name}(COLUMN where {ctx.Formula.Slice(c.Where)}); the {c.Name} such row of a table, {c.Name}(TABLE where …).COLUMN");
         if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t))
             return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(版))");
         if (RowBySort(c, t) is { } bySort) return bySort;

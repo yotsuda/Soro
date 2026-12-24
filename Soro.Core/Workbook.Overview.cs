@@ -584,7 +584,7 @@ public sealed partial class Workbook
             {
             sb.AppendLine($"## The commonest kinds of row (by the shape of the first line of {message.Name})");
             sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}型 = shape(firstLine({message.Name})) top 15"));
-            if (OfOneThing(t, rows, message) is { } things) sb.AppendLine(things);
+            if (OfOneThing(t, rows, message, keys.Count > 0 ? keys[0] : null) is { } things) sb.AppendLine(things);
             // (Those at Warn and above apart, as of the events of Windows: the fifteen commonest were all what one writer
             // says at Info. Both, for a level is what the writer chose. Soro-Lab r103, DESIGN.md §11.395.)
             if (level != null && rows.Any(r => GetCell(t, r, level) is TextValue { S: var grave } && LevelRank(grave) >= LevelRank("Warn")))

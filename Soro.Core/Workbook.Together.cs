@@ -71,14 +71,23 @@ public sealed partial class Workbook
     // The rows that name no id and stand among the rows of one: see OfOneThing. Of each file, a row without the id
     // between a row of an id and the next row with one, which is of the same. By kind (the shape of its first line): those
     // of which nine rows in ten stand so.
-    List<(string Kind, int Rows)> AmongOneThing(TableData t, IReadOnlyList<int> rows, Column message, Column? ofFile, string named)
+    // `Writers`: the writers of those rows, where each of them writes its rows without an id so, nine in ten (the rows
+    // are then told from the rest by their writer); null: there is no column of the writer, or a writer of them writes
+    // other rows too.
+    (List<(string Kind, int Rows)> Kinds, List<string>? Writers) AmongOneThing(TableData t, IReadOnlyList<int> rows, Column message, Column? ofFile, Column? writer, string named)
     {
-        var last = new Dictionary<string, (string Id, List<string> Since)>(StringComparer.Ordinal);
+        var last = new Dictionary<string, (string Id, List<(string Kind, string Who)> Since)>(StringComparer.Ordinal);
         var stood = new Dictionary<string, (int Among, int All)>(StringComparer.Ordinal);
-        void Counted(string kind, bool among)
+        var stoodBy = new Dictionary<string, (int Among, int All)>(StringComparer.Ordinal);
+        var writersOf = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        void Counted((string Kind, string Who) row, bool among)
         {
-            var was = stood.GetValueOrDefault(kind);
-            stood[kind] = (was.Among + (among ? 1 : 0), was.All + 1);
+            var was = stood.GetValueOrDefault(row.Kind);
+            stood[row.Kind] = (was.Among + (among ? 1 : 0), was.All + 1);
+            was = stoodBy.GetValueOrDefault(row.Who);
+            stoodBy[row.Who] = (was.Among + (among ? 1 : 0), was.All + 1);
+            if (!writersOf.TryGetValue(row.Kind, out var its)) writersOf[row.Kind] = its = new(StringComparer.Ordinal);
+            if (its.Count < 8) its.Add(row.Who);
         }
         foreach (int r in rows)
         {
@@ -88,16 +97,21 @@ public sealed partial class Workbook
             string? id = m is { Success: true } && m.Groups["name"].Value + m.Groups["open"].Value == named ? m.Groups["id"].Value : null;
             if (id == null)
             {
-                if (last.TryGetValue(file, out var before) && before.Since.Count < 10_000) before.Since.Add(Shape(line));
-                else Counted(Shape(line), false);
+                var row = (Shape(line), writer != null && GetCell(t, r, writer) is TextValue { S: var w } ? w : "");
+                if (last.TryGetValue(file, out var before) && before.Since.Count < 10_000) before.Since.Add(row);
+                else Counted(row, false);
                 continue;
             }
             if (last.TryGetValue(file, out var had))
-                foreach (var kind in had.Since) Counted(kind, had.Id == id);
+                foreach (var row in had.Since) Counted(row, had.Id == id);
             last[file] = (id, []);
         }
         foreach (var (_, since) in last.Values)
-            foreach (var kind in since) Counted(kind, false);
-        return [.. stood.Where(k => k.Value.All >= FewestRowsOfThings && k.Value.Among * 10 >= k.Value.All * 9).OrderByDescending(k => k.Value.All).Select(k => (k.Key, k.Value.All))];
+            foreach (var row in since) Counted(row, false);
+        List<(string Kind, int Rows)> kinds = [.. stood.Where(k => k.Value.All >= FewestRowsOfThings && k.Value.Among * 10 >= k.Value.All * 9).OrderByDescending(k => k.Value.All).Select(k => (k.Key, k.Value.All))];
+        var who = kinds.SelectMany(k => writersOf[k.Kind]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        bool told = writer != null && who.Count is > 0 and <= 4 && who.All(w => w.Length > 0 && stoodBy[w] is var by && by.Among * 10 >= by.All * 9
+            && Shown(new TextValue(w), writer.Name, t) is { } shown && shown != Masked);
+        return (kinds, told ? who : null);
     }
 }

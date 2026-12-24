@@ -67,7 +67,7 @@ public class SeventySeventhTimeTests
             + $"value 離れ = count(ASSERT where not {Asked})\n";
         var wb = new Workbook(twice, Dir());
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR294");
-        Assert.Contains($"col NAME = {Asked}", said.Message);
+        Assert.Contains($"subset NAME where {Asked}", said.Message);
         Assert.Contains("'異常'", said.Message);
         Assert.Equal(1m, Assert.IsType<NumberValue>(wb.Values.First(v => v.Name == "離れ").Value).N);
         // With the column, each place is told its name; said by it, nothing, and the same answers.
