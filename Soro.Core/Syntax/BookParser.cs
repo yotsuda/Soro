@@ -726,7 +726,7 @@ public static partial class BookParser
             // asked of the pair's rows. (TableDecl.RowsOfPair; DESIGN.md §11.439.)
             // (And one put in order by a column of its own that adds up rows, `sort n desc` of `col n = count()`: by what its
             // rows hold, which is known when they are made.)
-            if ((pair.Where != null || pair.Sort.Any(by => pair.Cols.FirstOrDefault(c => c.Name == by.Name)?.Formula is { } made && Workbook.Aggregate(made.Root) != null)) && !pair.Asked)
+            if ((pair.Where != null || pair.Around != null || pair.Sort.Any(by => pair.Cols.FirstOrDefault(c => c.Name == by.Name)?.Formula is { } made && Workbook.Aggregate(made.Root) != null)) && !pair.Asked)
             {
                 string whole = pair.Name + "_whole";
                 while (Book.Tables.Any(t => t.Name == whole) || Book.Values.Any(v => v.Name == whole)) whole += "_";
@@ -738,6 +738,11 @@ public static partial class BookParser
                 all.PairBy.AddRange(pair.PairBy);
                 all.Shape.AddRange(pair.Shape);
                 Book.Tables.Add(all);
+                // (In its own `where` the pair's name is the pair, every row of it: which of them are kept is what is
+                // being said. `where count(X same K) > 1`, `where X.値 > 1` under `pair X` read the rows kept, which
+                // are not made yet. DESIGN.md §11.443.)
+                if (pair.Where is { } keeps && pair.Cols.All(c => c.Name != pair.Name) && Renamed(keeps.Text, new Dictionary<string, string> { [pair.Name] = whole }) is var asked && asked != keeps.Text)
+                    pair.Where = ExprParser.Parse(asked);
                 (pair.IsPair, pair.RowsOfPair, pair.SourceTable) = (false, true, whole);
                 (pair.PairStart, pair.PairEnd, pair.PairGap, pair.PairRun, pair.PairTime, pair.PairEndsAtNext) = (null, null, null, null, null, false);
                 pair.PairBy.Clear();
@@ -892,7 +897,7 @@ public static partial class BookParser
             {
                 // (Not a subset under it, a condition by a name and no column shown: it was named here, and the pair was
                 // refused for showing what is not shown.)
-                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Where(c => !c.Subset).Select(c => c.Name)).Distinct());
+                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Where(c => !c.Subset && !c.Hidden).Select(c => c.Name)).Distinct());
                 pair.ShowAt = startAt;
             }
         }
@@ -2747,7 +2752,9 @@ public static partial class BookParser
         {
             about = said[(at + "around".Length)..].Trim();
             said = narrowed;
-            if (table.IsPair || table.IsCompare) throw new SyntaxException($"the rows of a {(table.IsPair ? "pair" : "compare")} are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the {(table.IsPair ? "pair" : "compare")} from that");
+            // (Of a pair, its rows about the moments, as a table made from it keeps them: its `where` is asked of its rows.
+            // DESIGN.md §11.439, §11.443.)
+            if (table.IsCompare) throw new SyntaxException("the rows of a compare are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the compare from that");
             if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.time, B.time within 30s`");
             if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `unended.began`, the rows of a mark; then `within 30s`, or `before 10s after 3min`; of rows, `within 3 rows`)");
         }

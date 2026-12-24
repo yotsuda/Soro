@@ -46,7 +46,10 @@ public sealed partial class Workbook
 
         public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped) { Group = Group, Among = Among, Asking = Asking };
         // (On a row of the table narrowed, it stays so: what a window there reads of another row is read among the same rows.)
-        public Ctx Inner(TableData t, int r) => new(t, r, this, formula, null) { Among = Among is { } among && ReferenceEquals(among.Source, t) ? among : null };
+        // (A row of a pivot an aggregate goes over is its group there too, as where its own columns stand: `count(PIVOT
+        // where count() > 3)` counted the pivot's rows in its condition, three of them on each, and kept none, where a
+        // table made from the pivot with that `where` kept the groups of more than three rows. DESIGN.md §11.443.)
+        public Ctx Inner(TableData t, int r) => new(t, r, this, formula, null, grouped: t.Groups != null) { Among = Among is { } among && ReferenceEquals(among.Source, t) ? among : null };
         /// <summary>The same place, the table narrowed to these rows (null: whole again, as an aggregate of a table named goes over it).</summary>
         public Ctx Amid(RowSet? rows) => ReferenceEquals(rows, Among) ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = rows, Asking = Asking };
         /// <summary>The same place, as what an aggregate reads once is read there (see <see cref="Asking"/>).</summary>
@@ -1247,6 +1250,10 @@ public sealed partial class Workbook
                 var by = pair.Decl.PairBy.Select(source.Find).ToArray();
                 if (by.Any(c => c == null)) return new EndRows(of, [], null);
                 if (pair.Decl.PairEndsAtNext) return BegunNext(pair, source, by!, of);
+                // (A pair that says neither: its line written twice, the first with nothing under it, and the second's
+                // column asks by the name they share. No row of it ends; that the name is said twice is said of the book.
+                // The book fell over as it was opened. Random edits, number 1698.)
+                if (pair.Decl.PairStart is null || pair.Decl.PairEnd is null) return new EndRows(of, [], null);
                 var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
                 bool gap = pair.Decl.PairGap != null, run = pair.Decl.PairRun != null;
                 var open = new Dictionary<string, int>();
@@ -5371,12 +5378,12 @@ public sealed partial class Workbook
         // (Which columns it went over is read too: a column taken away left its words in the check's message, which was
         // not made again. Random edits 476, DESIGN.md §11.349.)
         foreach (var c in ShownOf(of))
-            if (GetCell(of, row, c) is TextValue text && Shown(text, c.Name, of) is var shown && shown != Masked && FirstLine(shown) is var line
+            if (Read(of, row, c) is TextValue text && Shown(text, c.Name, of) is var shown && shown != Masked && FirstLine(shown) is var line
                 && line.Contains(' ') && line.Length > said.Length) (said, words) = (line, true);
         // (None of words: what the format reads last, `{内容}`, is what the line says, be it one word. Of a row of
         // another kind, a name or a level alone tells nothing the place does not.)
         if (!words && of.Decl.Pattern is { } pattern && PatternRows.Names(pattern) is [.., var last] && of.Find(last) is { } told
-            && GetCell(of, row, told) is TextValue one && Shown(one, told.Name, of) is var shownOne && shownOne != Masked) said = FirstLine(shownOne);
+            && Read(of, row, told) is TextValue one && Shown(one, told.Name, of) is var shownOne && shownOne != Masked) said = FirstLine(shownOne);
         return $"at {place}{(said.Length > 0 ? $" ({(said.Length > 80 ? said[..80] + "…" : said)})" : "")}";
     }
 
@@ -6240,7 +6247,9 @@ public sealed partial class Workbook
             return WindowReadsAsking(call, ctx.Formula.Slice(call));
         if (window) ctx = AlongNamed(call, ctx);
         // (`max(count())`: an aggregate of an aggregate of the same rows. §11.300.)
-        if (SameRowsWrong(call, ctx.Formula) is { } again) return again;
+        // (The table it goes over is looked for only where there is such an aggregate within it.)
+        if (!window && OfTheSameRows(call.Arg) != null
+            && SameRowsWrong(call, ctx.Formula, QualifiedTable(call, ctx) ?? (ctx.Pivot != null ? ctx.Table!.Source : ctx.Group?.Source ?? RunSource(ctx.Table) ?? ctx.Table)) is { } again) return again;
         // (`count(重さ = "Error")`: true and false are both values. §11.338.)
         if (TruthCountedWrong(call, ctx.Formula, null) is { } truth) return truth;
         // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).

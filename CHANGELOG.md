@@ -75,12 +75,29 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   did not have after the pivot could be made no more; a `cumsum` kept "depends on itself" on one row after the times
   of a table made from its own were looked for; a column a table that keeps no row is put in order by said "no column
   of times" where it is "read before it is made".
-- `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`
-  where `at` was no column took the number of the row read for a row of the table kept, and could throw as the book
+- `[books]` **A condition of the rows of a pair, of a run and of a pivot means the same wherever it is written**
+  (DESIGN §11.443: each of some hundred conditions written in every place that takes one, and held against one
+  another). **Answers that change, where nothing was said**: `pivot Z from X` with `where X.amount > 3`, X a table made
+  from another, had no rows (and `sum(X where X.amount > 3 by K, …)` came to 0); `count(PIVOT where count() > 3)` and
+  `sum(PIVOT.n where max(amount) > 5)` counted the rows of the pivot in the condition, not those behind each of its
+  rows, as a table made from the pivot and a question did. **Refused now, as it was elsewhere**: the table a table is
+  made from by its name on a row of that one (`where T.amount > 3` under a pivot or a pair from a table made from T:
+  it is `amount`), and a column of one row of a run in the `where` of a pair of runs or of a table made from it (it
+  read the first row's: `began.amount`). **Read now, as it was elsewhere**: `where … around MOMENTS within 30s` under
+  a pair (its rows about them); a window put in order by a formula in a column or a subset of a pair (`rank(sort ended
+  - began)`); what adds up the rows of a group (`count() > 3`, `max(amount) > 5`) on the rows of a pivot or a run, in
+  a pivot's `where`, in the `where` of the groups of an aggregate and within an `if` that is added up; and the name of
+  a pair in its own `where`, which is every row of it (`where count(visits same shop) > 1`).
 - `[editor]` **A count of rows `around` the times of a column follows the column** (DESIGN §11.442; random edits, number
   1686): `count(logs around falls.when within 30min)` kept its number in an open book after the formula of `when` came
   to fail, and a pair of `end … = next` none of whose rows had begun one went on with no end and no word after the
-  time it reads failed on every row. The book opened anew said both.
+  time it reads failed on every row. The book opened anew said both. So with the words of the row a check that does
+  not hold names (`the first at app.log:3 (the card was declined)`): of a column that takes them from another table,
+  they stayed when that table's changed (DESIGN §11.444; random edits, number 1702).
+- `[books]` **A book with the line of a pair written twice opens** (DESIGN §11.444; random edits, number 1698): the
+  first with nothing under it and the second ended by `next`, it fell over as it was read.
+- `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`
+  where `at` was no column took the number of the row read for a row of the table kept, and could throw as the book
   was opened (random edits, number 1580).
 - `[mcp]` **A book replaced unread is kept** (DESIGN §11.426, trial r124): when the user says a whole text may take the
   place of a book the session has not read, what stood there is copied first to `%LOCALAPPDATA%\Soro\replaced`, for

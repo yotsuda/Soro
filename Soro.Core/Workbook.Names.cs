@@ -312,7 +312,7 @@ public sealed partial class Workbook
         // and said nothing. Soro-Lab r66, DESIGN.md §11.300.)
         if (!c.IsWindow && (s.Pivot != null ? s.Table?.Source : s.Group?.Source) is { } groupsOf && SubsetOfGroupsWrong(c, groupsOf) is { } allOfIt) return allOfIt;
         if (GroupsCountedWrong(c, s.Table) is { } ofAll) return ofAll;
-        if (!row && SameRowsWrong(c, s.Formula) is { } again) return again;
+        if (!row && SameRowsWrong(c, s.Formula, source) is { } again) return again;
         if (!row && arg != null && TruthCountedWrong(c, s.Formula, source) is { } truth) return truth;
         if (!row && PlaceOrderedWrong(c, s.Formula, source) is { } placed) return placed;
 
@@ -349,8 +349,10 @@ public sealed partial class Workbook
     // Within what an aggregate works on: an aggregate that goes over the same rows and comes to the same on each of
     // them (no table of its own, no `by`, nothing of the row that asks). Null: none.
     // (Said alike by Eval's Aggregate and by AggregateWrong.)
-    ErrorValue? SameRowsWrong(CallExpr c, Formula f) =>
-        c.IsWindow || OfTheSameRows(c.Arg) is not { } again ? null
+    // (`over`: the table it goes over. Not where each of its rows is a group, a pivot's or a run's: an aggregate that
+    // names no table is of that row's group there, another on each. `sum(PIVOT.n * if(count() > 3, 1, 0))`. §11.443.)
+    ErrorValue? SameRowsWrong(CallExpr c, Formula f, TableData? over) =>
+        c.IsWindow || OfTheSameRows(c.Arg) is not { } again || RowsAreGroups(over) ? null
         : Err("SR216", $"`{f.Slice(again)}` in {c.Name}(…) is of all the rows {c.Name} goes over, the same on each of them, and {c.Name} of it comes to it again: an aggregate is not taken of an aggregate of the same rows. "
             + "Of smaller groups (each second, each id), make them rows first: a pivot with `rows second = floor(time, 1s)` and `col n = count()`, then `max(PIVOT.n)`; in a question, `… show n = count() by second = floor(time, 1s) sort n desc top 1`");
 

@@ -1172,6 +1172,8 @@ public sealed partial class Workbook
             // book can use: the same columns, the rows the condition holds for.
             // (A pivot of a pivot by two columns or more: of the combinations that have rows, as that one is listed.
             // DESIGN.md §11.171.)
+            // (The table it is made from, as the book names it: of a pivot or a pair of runs, each row a group.)
+            var from = source;
             if (t.Decl.Where != null || t.Decl.Around != null || source.Groups is { Sets.Length: >= 2 } || Sorts(source))
             {
                 var rows = Choosing($"{t.Key}/where", t, source, source, t.Decl.Where, [], null);
@@ -1184,7 +1186,7 @@ public sealed partial class Workbook
                     t.Source = source = taken;
                 }
             }
-            if (t.Decl.Where is { } narrows && OfNoRow(t.Source!, narrows.Text) is { } same)
+            if (t.Decl.Where is { } narrows && !RowsAreGroups(from) && OfNoRow(t.Source!, narrows.Text) is { } same)
                 Error("SR216", $"{same}: of what the rows of '{t.Name}' come to, a table from it chooses (`table NAME from {t.Name}`, `where n > 1`)", t.Decl.WhereAt, t.Name);
             Pivot(t, source);
             t.SortBy = [.. t.Decl.Sort.Where(s => !AlongItself(t, s.Name))];
@@ -2142,8 +2144,28 @@ public sealed partial class Workbook
     // reads of the table is the file's columns by their names, and it reads no other row.
     // (Not `at MOMENT`: a row of a pair is at the times it lasted, the row of the file it began with at its own. Nor so many
     // rows from one: they are counted along the table, which may have some of the file's rows alone.)
-    static bool OfFile(Expr condition, TableData t, TableData file) =>
-        Aggregate(condition) == null && !SaysAt(condition) && !SaysRowsFrom(condition) && Names(condition).All(n => t.Find(n) is not { } c || Down(c) is { } to && ReferenceEquals(file.Find(n), to));
+    // (Nor a column by a table's name, `X.値`: that is of the row of X being read, and the file's row is no row of X; of
+    // the file's own table, `T.値` on a row of X, it is a whole column there. Said of the file's rows, the first was a
+    // mistake on every row, which a pivot from X took for "keeps none" without a word: `pivot Z from X` with `where X.値
+    // > 3` had no rows, and with `where T.値 > 3` those `where 値 > 3` keeps. DESIGN.md §11.443.)
+    bool OfFile(Expr condition, TableData t, TableData file) =>
+        Aggregate(condition) == null && !SaysAt(condition) && !SaysRowsFrom(condition) && !ByTable(condition, t)
+        // (A name the table has no column of is one of the book, the same wherever it is read: unless the file has a
+        // column of it, which the table does not show, as a pair of runs has none of the columns of one of its rows.
+        // `table X from RUNS` with `where 値 > 1` read the first row's.)
+        && Names(condition).All(n => t.Find(n) is { } c ? Down(c) is { } to && ReferenceEquals(file.Find(n), to) : file.Find(n) == null);
+
+    // Whether a formula names a column by a table of the book, `TABLE.COLUMN`, where the name is no column of the rows read.
+    bool ByTable(Expr e, TableData t) => e switch
+    {
+        PathExpr p => p.Segs is [NameSeg head, NameSeg, ..] && t.Find(head.Name) == null && _tables.ContainsKey(head.Name)
+            || p.Segs.OfType<IndexSeg>().Any(i => i.Keys.Any(k => ByTable(k, t))),
+        UnaryExpr u => ByTable(u.Operand, t),
+        MemberExpr m => ByTable(m.Of, t),
+        BinaryExpr b => ByTable(b.Left, t) || ByTable(b.Right, t),
+        CallExpr c => c.Args.Any(a => ByTable(a, t)) || c.Arg != null && ByTable(c.Arg, t) || c.Where != null && ByTable(c.Where, t) || c.Last != null && ByTable(c.Last, t),
+        _ => false,
+    };
 
     /// <summary>The column of the file's table a column of a table over it is, through the tables between (null: one calculated on the way).</summary>
     internal static Column? Down(Column c)

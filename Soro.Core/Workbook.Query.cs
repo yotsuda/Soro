@@ -3737,6 +3737,8 @@ public sealed partial class Workbook
     // it is the same of every row, and all of them were grouped, or none, without a word. What is wrong; null, nothing.
     string? OfNoRow(TableData source, string condition)
     {
+        // (Of rows that are groups, a pivot's or a run's, what adds up rows is of each row's own: it reads the row.)
+        if (RowsAreGroups(source)) return null;
         Expr said;
         try { said = ExprParser.Parse(condition).Root; }
         catch (SyntaxException) { return null; }

@@ -47,13 +47,20 @@ public class SixtyFourthTimeTests
     }
 
     [Fact]
-    public void Around_is_said_once_and_not_of_a_pair()
+    public void Around_is_said_once_and_of_a_pair_keeps_its_rows()
     {
         var dir = Dir(("app.log", Log));
         var twice = new Workbook(Table + "table t from 全体\n  where around 2026-11-18 08:00:00 within 1s\n  where around 2026-11-18 09:30:00 within 1s\n", dir);
         Assert.Contains(twice.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("said once"));
-        var pair = new Workbook(Table + "pair p from 全体\n  start 開始 = 内容 = \"start\"\n  end 終了 = 内容 = \"ok\"\n  where around 2026-11-18 08:00:00 within 1s\n", dir);
-        Assert.Contains(pair.Diagnostics, d => d.Message.Contains("the rows of a pair are not kept by `around`"));
+        // (Of a pair, its rows about the moments, as a table made from it and a subset under it keep them: it was
+        // refused, "the rows of a pair are not kept by `around`". DESIGN.md §11.443.)
+        const string Pair = "pair p from 全体\n  start 開始 = 内容 = \"start\"\n  end 終了 = 内容 = \"ok\"\n";
+        var near = new Workbook(Table + Pair + "  where around 2026-11-18 08:00:00 within 1s\n", dir);
+        Assert.DoesNotContain(near.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(1, near.FindTable("p")!.RowCount);
+        var far = new Workbook(Table + Pair + "  where around 2026-11-18 12:00:00 within 1s\n", dir);
+        Assert.DoesNotContain(far.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(0, far.FindTable("p")!.RowCount);
     }
 
     [Fact]

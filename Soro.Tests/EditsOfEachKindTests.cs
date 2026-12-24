@@ -1149,6 +1149,39 @@ public class EditsOfEachKindTests
             .File("items.csv", "r1,,1", "r1,2027-01-01 01:00,1")
             .Book("  col when = at\n", "  col when = at + nope\n");
 
+    // (A check that does not hold says the first row it counted by its place and its words: the words are a cell read,
+    // and noted. Of a column that says them from another table, they stayed when that table's words changed. Random
+    // edits, number 1702.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_words_of_the_row_a_check_names_as_they_change(string how) =>
+        new Edited(how, """
+            table codes from "codes.csv"
+              key code
+
+            table logs from "logs.log"
+              format "{id} {code}"
+              col code : codes
+              col meaning = code.meaning
+
+            check count(logs where id != "none") = 0
+            """, ("codes.csv", "code,meaning\nE1,the card was declined\nE2,no answer came\n"), ("logs.log", "l1 E1\nl2 E2\n"))
+            .Says("SR401")
+            .File("codes.csv", "the card was declined", "refused by the bank")
+            .File("codes.csv", "refused by the bank", "2027-03-01")
+            .Book("  col meaning = code.meaning\n", "  col meaning = code.code\n");
+
+    // (A pair's line written twice, the first with nothing under it: the column of the second asks which row ends each
+    // by the name they share, of a pair that says neither what begins nor what ends one. The book fell over as it was
+    // opened. Random edits, number 1698.)
+    [Fact]
+    public void A_pair_whose_line_is_written_twice_is_a_book_that_opens()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), "id,at,qty\nr1,2027-01-01 01:00,1\nr2,2027-01-01 02:00,0\nr3,2027-01-01 03:00,1\n");
+        var wb = new Workbook("table items from \"items.csv\"\n  key id\n  col at : datetime\n\npair p from items\npair p from items\n  time at\n  start began = qty = 1\n  end ended = next\n  col took = ended - began\n\nvalue open = count(p where ended is empty)\n", dir);
+        Assert.Contains(wb.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
     // (The times of a table's rows as the moments of `around`, read whole of a column: as the column changes.)
     [Theory, MemberData(nameof(Hows))]
     public void The_moments_of_around_as_the_column_of_their_times_changes(string how) =>

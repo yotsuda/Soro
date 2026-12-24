@@ -24,6 +24,10 @@ public sealed partial class Workbook
 
     static bool OfRuns(TableDecl d) => d is { IsPair: true, PairRunOf: not null };
 
+    // Whether each row of a table is a group of rows of another: a pivot's, a run's. An aggregate that names no table
+    // is of that group on such a row, wherever the row is read.
+    static bool RowsAreGroups(TableData? t) => t != null && (t.Groups != null || RunSource(t) != null);
+
     // What goes over the rows alike a row in what the pair is `by` and the run it is in: one for a pair, as the rows of
     // its groups are looked up by it.
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableDecl, CallExpr> _runsAlike = new();

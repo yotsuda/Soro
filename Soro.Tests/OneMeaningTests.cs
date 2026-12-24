@@ -110,7 +110,7 @@ public class OneMeaningTests
     {
         string said = Lf(wb.Query(question));
         int at = said.LastIndexOf("=> ", StringComparison.Ordinal);
-        if (at < 0 && System.Text.RegularExpressions.Regex.Match(said, @"\n  sum\(桁\)[^\n]*\n[ -]*\n?\s*([^\n]+)") is { Success: true } one) return one.Groups[1].Value.Trim();
+        if (at < 0 && System.Text.RegularExpressions.Regex.Match(said, @"\n  sum\((桁計?|札数)\)[^\n]*\n[ -]*\n?\s*([^\n]+)") is { Success: true } one) return one.Groups[2].Value.Trim();
         return (at >= 0 ? said[(at + 3)..].Split('\n')[0] : "?? " + said.Replace("\n", " | ")).Trim();
     }
 
@@ -314,6 +314,117 @@ public class OneMeaningTests
         Assert.Equal("元 n", Columns("T.元"));
         Assert.Equal("値_3 n", Columns("値 > 3"));
     }
+
+    // ---- the rows of a pair ----
+
+    // A pair of the book with lines more under it, and lines after the book; what it says when asked.
+    static string OfPair(string pair, string under, string after, string question)
+    {
+        string last = pair == "組" ? "  end 終 = 種 = \"成\"\n  by 元\n" : "  run 初 to 末 gap 1h\n  by 元\n";
+        try
+        {
+            string text = Lf(Book).Replace(last, last + (under.Length > 0 ? under.TrimEnd('\n') + "\n" : "")) + after;
+            var wb = new Workbook(text, dir);
+            var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error);
+            if (wrong != null) return $"{wrong.Code} {Short(wrong.Message)}".Replace("\n", " ");
+            string said = Ask(wb, question);
+            return System.Text.RegularExpressions.Regex.Match(said, @"error (SR\d+)[^:]*: (.*)") is { Success: true } e ? $"{e.Groups[1].Value} {Short(e.Groups[2].Value)}" : said.Length > 200 ? said[..200] : said;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return $"EXCEPTION {e.GetType().Name} {Short(e.Message)}"; }
+    }
+
+    // The rows of 組 (a start and an end, by 元): begun on rows 1, 2, 3, 7 of T, told apart by the 桁 of that row.
+    static readonly string[] PairConditions = [
+        "終 is empty", "終 is not empty", "終 - 始 > 1h", "終.値 > 2", "始.値 > 1", "値 > 1", "元 = \"A\"", "元.部 = \"西\"", "種 = \"失\"", "倍 > 2", "旗",
+        "count(T during this) > 2", "any(T where 種 = \"再\" after this)", "any(T after this same 元)", "none(T where 種 = \"成\" after this same 元)", "count(T during this to next) > 2",
+        "after 札", "before 札", "at 札", "during 札", "around 札 within 3d", "after 2026-01-02", "始 < 2026-01-02", "始.date = 2026-01-01", "終.時刻.date = 2026-01-02",
+        "prev(終) is empty", "prev(終 by 元) is empty", "rank(sort 終 - 始) = 1", "cumsum(1) > 1", "count() > 3", "count(組) > 3", "count(組 same 元) > 1", "this.値 > 1", "T.値 > 3", "組.値 > 1",
+        "値 > avg(値)", "値 > avg(組.値)", "any(組 at this.始)", "true", "始 = min(始 same 元)", "last(T during this).種 = \"成\"", "first(T after this).種 = \"再\"",
+    ];
+
+    [Fact]
+    public void A_condition_keeps_the_same_rows_of_a_pair_wherever_it_stands() => Same(PairConditions, c =>
+    [
+        // (Under a pair of its own, which names itself X.)
+        ("where", () => OfPair("組", "", $"\npair X from T\n  start 始 = 種 = \"失\"\n  end 終 = 種 = \"成\"\n  by 元\n  where {c.Replace("組", "X")}\n", "sum(X.桁)")),
+        ("subset", () => OfPair("組", $"  subset X where {c}", "", "sum(X.桁)")),
+        ("col", () => OfPair("組", $"  col X = {c}", "", "sum(組.桁 where X)")),
+        ("table", () => OfPair("組", "", $"\ntable X from 組\n  where {c}\n", "sum(X.桁)")),
+        ("agg", () => OfPair("組", "", "", $"sum(組.桁 where {c})")),
+        ("value", () => OfPair("組", "", $"\nvalue X = sum(組.桁 where {c})\n", "X")),
+        ("ask", () => OfPair("組", "", "", $"組 show sum(桁) where {c}")),
+        ("pivot", () => OfPair("組", "", $"\npivot X from 組\n  rows 全\n  col s = sum(桁)\n  where {c}\n", "sum(X.s)")),
+        ("groups", () => OfPair("組", "", "", $"sum(組 where {c} by 全, sum(桁))")),
+        ("if", () => OfPair("組", "", "", $"sum(組.桁 * if({c}, 1, 0))")),
+    ],
+    c => c switch
+    {
+        // (Empty on a row that did not end: `where` leaves it out; a column of true and false, and `if`, are told. As Untold.)
+        "終 - 始 > 1h" or "終.値 > 2" => ["col", "if"],
+        // (Of all the rows of the pair, the same on each: of groups it is `having`, and no aggregate of an aggregate. As of T.)
+        "count() > 3" => ["pivot", "groups", "if"],
+        "値 > avg(値)" => ["if"],
+        // (A window put in order by a formula stands in a column or a condition of the table: not where no table is its own.)
+        "rank(sort 終 - 始) = 1" => ["pivot", "groups", "if"],
+        _ => [],
+    },
+    // (After a row that has not ended there is nothing: said, wherever it is asked. `during` takes a row of a pair. The
+    // table the pair is made from, by its name, is a whole column on a row of the pair.)
+    ["any(T where 種 = \"再\" after this)", "any(T after this same 元)", "none(T where 種 = \"成\" after this same 元)", "first(T after this).種 = \"再\"", "during 札", "this.値 > 1", "T.値 > 3"]);
+
+    // The rows of 元別 (a pivot by 元: A and B of four rows each, C of none), told apart by 札数, a power of two each.
+    static readonly string[] PivotConditions = [
+        "n > 3", "count() > 3", "max(値) > 5", "sum(値) > 12", "any(where 種 = \"再\")", "count(where 値 > 4) > 1", "元 = \"A\"", "元.部 = \"西\"", "最後 > 2026-02-01T12:00", "終行.番 = 8",
+        "n > avg(元別.n)", "n = max(元別.n)", "count(元別) > 2", "count(T) > 7", "count(T same 元) > 3", "値 > 3", "種 = \"失\"", "this.n > 3", "true", "n is empty", "最後 is empty",
+        "after 札", "before 札", "during 札", "at 札", "prev(n) is empty", "cumsum(n) > 4", "rank(sort n desc) = 1", "countDistinct(種) > 2", "last(値 sort 時刻) > 3", "元別.n > 3", "T.値 > 3",
+    ];
+
+    [Fact]
+    public void A_condition_keeps_the_same_rows_of_a_pivot_wherever_it_stands() => Same(PivotConditions, c =>
+    [
+        ("col", () => Of(dir, "", $"\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札数 = 2 ^ cumsum(1)\n  col X = {c}\n", "sum(P.札数 where X)")),
+        ("subset", () => Of(dir, "", $"\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札数 = 2 ^ cumsum(1)\n  subset X where {c}\n", "sum(X.札数)")),
+        ("table", () => Of(dir, "", $"{Tagged}\ntable X from P\n  where {c}\n", "sum(X.札数)")),
+        ("agg", () => Of(dir, "", Tagged, $"sum(P.札数 where {c})")),
+        ("value", () => Of(dir, "", $"{Tagged}\nvalue X = sum(P.札数 where {c})\n", "X")),
+        ("ask", () => Of(dir, "", Tagged, $"P show sum(札数) where {c}")),
+        ("groups", () => Of(dir, "", Tagged, $"sum(P where {c} by 元, sum(札数))")),
+        ("if", () => Of(dir, "", Tagged, $"sum(P.札数 * if({c}, 1, 0))")),
+    ],
+    c => c switch
+    {
+        // (Empty on the row of no rows, C: `where` leaves it out; a column of true and false, and `if`, are told. As Untold.)
+        "max(値) > 5" or "最後 > 2026-02-01T12:00" or "last(値 sort 時刻) > 3" => ["col", "if"],
+        _ => [],
+    },
+    // (A column of the rows behind a row is of several rows; another pivot's column, and the source's by its name, whole columns.)
+    ["値 > 3", "種 = \"失\"", "this.n > 3", "during 札", "元別.n > 3", "T.値 > 3"]);
+
+    const string Tagged = "\npivot P from T\n  rows 元\n  col n = count()\n  col 最後 = max(時刻)\n  col 終行 = last(T same 元)\n  col 札数 = 2 ^ cumsum(1)\n";
+
+    // The rows of 回 (runs of rows within an hour, by 元): each the rows of its run, told apart by the 桁 they add up to.
+    static readonly string[] RunConditions = [
+        "count() > 1", "countDistinct(種) > 1", "max(値) > 3", "sum(値) > 4", "末 - 初 > 0s", "初.値 > 1", "末.値 > 2", "元 = \"A\"", "元.部 = \"西\"", "any(where 種 = \"成\")", "count(where 値 > 2) > 0",
+        "count(T during this) > 1", "any(T where 種 = \"再\" after this)", "any(T after this same 元)", "after 札", "before 札", "during 札", "at 札", "around 札 within 3d", "初 < 2026-01-02",
+        "prev(末) is empty", "prev(末 by 元) is empty", "cumsum(1) > 3", "rank(sort sum(値)) = 1", "count(回) > 3", "count(回 same 元) > 3", "値 > 1", "種 = \"失\"", "this.元 = \"A\"", "true", "last(値 sort 時刻) > 2", "only(種) = \"失\"",
+    ];
+
+    [Fact]
+    public void A_condition_keeps_the_same_runs_of_a_pair_wherever_it_stands() => Same(RunConditions, c =>
+    [
+        ("where", () => OfPair("回", "", $"\npair X from T\n  run 初 to 末 gap 1h\n  by 元\n  col 桁計 = sum(桁)\n  where {c}\n", "sum(X.桁計)")),
+        ("subset", () => OfPair("回", $"  col 桁計 = sum(桁)\n  subset X where {c}", "", "sum(X.桁計)")),
+        ("col", () => OfPair("回", $"  col 桁計 = sum(桁)\n  col X = {c}", "", "sum(回.桁計 where X)")),
+        ("table", () => OfPair("回", "  col 桁計 = sum(桁)", $"\ntable X from 回\n  where {c}\n", "sum(X.桁計)")),
+        ("agg", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"sum(回.桁計 where {c})")),
+        ("value", () => OfPair("回", "  col 桁計 = sum(桁)", $"\nvalue X = sum(回.桁計 where {c})\n", "X")),
+        ("ask", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"回 show sum(桁計) where {c}")),
+        ("groups", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"sum(回 where {c} by 元, sum(桁計))")),
+        ("if", () => OfPair("回", "  col 桁計 = sum(桁)", "", $"sum(回.桁計 * if({c}, 1, 0))")),
+    ],
+    c => [],
+    // (A run has no column of one of its rows: the first is `初.値`. A window is put in order by a formula of each row.)
+    ["during 札", "rank(sort sum(値)) = 1", "値 > 1", "種 = \"失\"", "this.元 = \"A\""]);
 
     // A `where` that reads nothing of a row, only adds all of them up, keeps all or none: it is of the groups (`having`).
     [Fact]
