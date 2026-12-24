@@ -1126,6 +1126,48 @@ public class EditsOfEachKindTests
             .Book("  where inside > 2\n", "")
             .Book("  sort n desc\n", "  where none(items after this same shop)\n");
 
+    // (Which row ends each of a pair of `end … = next` is told of the column of when each begins, read whole: where no
+    // row began one, nothing else of the source was read, and it was taken from the version before when the column
+    // came to fail on every row. Random edits, number 1686.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_next_of_a_pair_as_the_time_no_row_had_comes_to_fail(string how) =>
+        new Edited(how, """
+            table items from "items.csv"
+              key id
+              col at : datetime
+              col when = at
+
+            pair p from items
+              time when
+              start began = qty is not empty
+              end ended = next
+
+            value open = count(p where ended is empty)
+            """, ("items.csv", "id,at,qty\nr1,,1\nr2,,1\n"))
+            .Book("  col when = at\n", "  col when = nope\n")
+            .Book("  col when = nope\n", "  col when = at\n")
+            .File("items.csv", "r1,,1", "r1,2027-01-01 01:00,1")
+            .Book("  col when = at\n", "  col when = at + nope\n");
+
+    // (The times of a table's rows as the moments of `around`, read whole of a column: as the column changes.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_moments_of_around_as_the_column_of_their_times_changes(string how) =>
+        new Edited(how, """
+            table logs from "logs.csv"
+              key id
+              col at : datetime
+
+            table falls from "falls.csv"
+              key id
+              col at : datetime
+              col when = at
+
+            value near = count(logs around falls.when within 30min)
+            """, ("logs.csv", "id,at\nl1,2027-01-01 01:00\nl2,2027-01-01 03:00\n"), ("falls.csv", "id,at\nf1,2027-01-01 01:10\n"))
+            .Book("  col when = at\n", "  col when = at + 2h\n")
+            .Book("  col when = at + 2h\n", "  col when = nope\n")
+            .Book("  col when = nope\n", "  col when = at\n");
+
     // (The column of the dates of `holidays` is found by reading the cells of its columns, and a column there that reads a
     // table worked out by the calendar, `col f_1 = count(工程.余裕 where …)`, met a cell being worked out. What was so only
     // while the column was looked for was kept: the book made from the one before said "'工程.終了' depends on itself" of

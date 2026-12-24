@@ -528,6 +528,8 @@ public sealed partial class Workbook
 
     int[] MergedByTime(TableData reads, Column time)
     {
+        // (The column read whole, noted: its cells are read without a word. As BegunNext, random edits 1686.)
+        Note(reads, time);
         AllCellsOf(reads, time);
         var keys = new long[reads.RowCount];
         string? file = null;

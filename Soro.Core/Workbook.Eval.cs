@@ -1335,6 +1335,10 @@ public sealed partial class Workbook
         var apart = new List<(DateTime At, int Row, ErrorValue Why)>();
         var mine = new Value[by.Length];
         var kinds = by.Select(_ => new HashSet<string>()).ToArray();
+        // (The column of when each begins, read whole: noted, as its cells are read without a word. Where no row began
+        // one, nothing else of the source was read, and which row ends which was taken from the version before when
+        // the column came to fail on every row. Random edits, number 1686.)
+        Note(source, began);
         for (int r = 0; r < source.RowCount; r++)
         {
             Alive();
@@ -2461,6 +2465,8 @@ public sealed partial class Workbook
                     return new MomentTicks([], Err("SR303", $"the rows of the pivot '{rows.Name}' stand for times from one to another: as moments, a column of its times, {rows.Name}.COLUMN"));
                 if ((column ?? TimeOf(rows)) is not { } time) return new MomentTicks([], Err("SR303", $"'{rows.Name}' has no column of times to be moments of"));
                 Note(rows.Rows);
+                // (The column read whole, noted: its cells are read without a word. EditsOfEachKindTests.)
+                Note(rows, time);
                 AllCellsOf(rows, time);
                 var ticks = new List<long>();
                 foreach (int r in Listed(rows))
@@ -5413,6 +5419,8 @@ public sealed partial class Workbook
                 {
                     Note(from.Rows);
                     NotePair(pair);
+                    // (The column read whole, noted: its cells are read without a word, as BegunNext reads them.)
+                    Note(from, column);
                     AllCellsOf(from, column);
                     var by = pair.Decl.PairBy.Select(from.Find).ToArray();
                     var times = pair.Decl.PairTimeRead is { } timeSaid ? from.Find(timeSaid) : null;

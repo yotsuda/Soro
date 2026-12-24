@@ -77,6 +77,10 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   of times" where it is "read before it is made".
 - `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`
   where `at` was no column took the number of the row read for a row of the table kept, and could throw as the book
+- `[editor]` **A count of rows `around` the times of a column follows the column** (DESIGN §11.442; random edits, number
+  1686): `count(logs around falls.when within 30min)` kept its number in an open book after the formula of `when` came
+  to fail, and a pair of `end … = next` none of whose rows had begun one went on with no end and no word after the
+  time it reads failed on every row. The book opened anew said both.
   was opened (random edits, number 1580).
 - `[mcp]` **A book replaced unread is kept** (DESIGN §11.426, trial r124): when the user says a whole text may take the
   place of a book the session has not read, what stood there is copied first to `%LOCALAPPDATA%\Soro\replaced`, for
