@@ -106,10 +106,43 @@ public sealed partial class Workbook
             case UnaryExpr u: return NameWrong(u.Operand, s, ref untold);
             case MemberExpr m: return NameWrong(m.Of, s, ref untold);
             case BinaryExpr b: return NameWrong(b.Left, s, ref untold) ?? NameWrong(b.Right, s, ref untold);
-            case CallExpr { IsAggregate: true } c: return AggregateWrong(c, s.Plain(), ref untold);
+            case CallExpr { IsAggregate: true } c: return EitherWrong(c, s.Plain(), true, ref untold) ?? AggregateWrong(c, s.Plain(), ref untold);
             case CallExpr c: return ScalarWrong(c, s, ref untold);
             default: return null;
         }
+    }
+
+    // The name an aggregate goes over, where it is a column of the row there and a table of the book too: `count(終了
+    // during this)` under a pair whose end is 終了, beside `subset 終了` of the log. A name is a column of the row before
+    // it is a table, so the pair's own end was counted, 1 on every row, and `any(終了 after this within 1min)` was false
+    // of every row with a 終了 seconds after it; in a page, where no row asks, the same letters were the subset. Neither
+    // said a word. Where both could be meant, the name alone as rows (`count(X …)`, `any(X …)`, `first(X …)`) and a
+    // column after the name of a row (`X.元` of an end of a pair, of a column that names the rows of another table), it
+    // is refused, and one of the two is renamed. Not under the table of that name, where the name alone is its column
+    // (`pivot 元`, `rows 元`, `count(元)`), nor of a column that names the rows of that very table (`顧客.地域` of `顧客 :
+    // 顧客`), nor where a table alone is nothing (`sum(X)`). Said alike before the rows are read (`noted`) and by a row.
+    // Soro-Lab r121, DESIGN.md §11.419.
+    ErrorValue? EitherWrong(CallExpr c, Ctx s, bool noted, ref bool untold)
+    {
+        if (c.IsWindow || c.Arg is not PathExpr { Segs: [NameSeg { Name: var head }, ..] segs } || !_tables.TryGetValue(head, out var table) || ReferenceEquals(s.Table, table)) return null;
+        bool alone = segs.Count == 1;
+        if (alone ? c.Name is not ("count" or "first" or "last") : segs[1] is not NameSeg) return null;
+        return EitherIn(s.Table, c, s, table, alone, noted, ref untold) ?? EitherIn(s.Table?.Source, c, s, table, alone, noted, ref untold)
+            ?? EitherIn(s.Group?.Source, c, s, table, alone, noted, ref untold);
+    }
+
+    ErrorValue? EitherIn(TableData? here, CallExpr c, Ctx s, TableData table, bool alone, bool noted, ref bool untold)
+    {
+        if (here == null || ReferenceEquals(here, table)) return null;
+        var column = noted ? Named(here, table.Name, ref untold) : here.Find(table.Name);
+        if (untold || column == null || !Valued(column)) return null;
+        bool end = column.There != null;
+        if (!alone && !end && !(column.Type is { Kind: TypeKind.Ref, Table: { } to } && !ReferenceEquals(to, table))) return null;
+        string kind = table.Decl.Subset ? "subset" : table.Decl.IsPivot ? "pivot" : table.Decl.IsPair ? "pair" : "table";
+        var pair = end ? PairOf(here)?.Decl ?? here.Decl : null;
+        string what = pair == null ? "" : table.Name == (pair.PairRun?.Start ?? pair.PairGap?.Start ?? pair.PairStart?.Name) ? ", the row each of them begins with," : ", the row that ends each of them,";
+        return Err("SR203", $"'{table.Name}' is both a column of '{here.Name}'{what} and the {kind} '{table.Name}', and `{System.Text.RegularExpressions.Regex.Replace(s.Formula.Slice(c), @"\s+", " ").Trim()}` could mean either; rename one"
+            + (pair != null ? $" (the pair's, on the line that names it: line {LineOf(pair.PairStart?.At ?? pair.At)})" : ""));
     }
 
     // A name with what follows it, as EvalPath reads it: a column of the row, a column that came by a join, a value, a

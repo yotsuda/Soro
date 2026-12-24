@@ -15,13 +15,45 @@ public sealed partial class Workbook
     IEnumerable<string> HeldNowhereBy(string question)
     {
         if (!question.Contains('=') || !(question.Contains('"') || question.Contains('`'))) return [];
-        if (AroundParts(question) is { Where: { } about } near && _tables.ContainsKey(near.Table)) return HeldNowhere(near.Table, about) is { } one ? [one] : [];
+        if (AroundParts(question) is { } near && _tables.ContainsKey(near.Table))
+        {
+            var said = new List<string>();
+            if (near.Where is { } about && HeldNowhere(near.Table, about) is { } first) said.Add(first);
+            // (The rows it is about, `around (logs where 元 = "…" or …) within 3 rows`: the condition that names them.)
+            if (near.Moments.Trim() is { Length: > 2 } set && set[0] == '(' && set[^1] == ')' && RowParts(set[1..^1]) is var (of, _, kept) && kept != null
+                && HeldNowhere(of, kept) is { } other) said.Add(other);
+            if (near.Where != null || said.Count > 0) return said;
+        }
         if (MarkedParts(question) is { Where: { } starred } marked && _tables.ContainsKey(marked.Table)) return HeldNowhere(marked.Table, starred) is { } one ? [one] : [];
         return OfConditions(question, HeldNowhere);
     }
 
-    // Of one condition over the rows of a table: the first of its parts, joined by `and`, that no row can hold for the text
-    // it is held against. Null: none.
+    // A claim of every one of some rows, `all(logs where 元 = "…", 内容 has "hr=0")`, where there is none of them: it holds
+    // of no row, and the ✓ beside "each of them ended well" says nothing of the log. With a name of a file written from
+    // memory, a figure wrong, the claim held and read as borne out. Said as a claim that may say less than it is meant to
+    // (SR282, `✓?`), with the text no cell holds where that is why. Not of `none(…)` and `count(…) = 0`, which say that
+    // there is none. Null of anything else. Soro-Lab r121, DESIGN.md §11.419.
+    string? EveryOfNone(Formula f)
+    {
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        foreach (var part in Each(f.Root))
+        {
+            if (part is not BinaryExpr { Op: "=", Right: NumberLit { Value: 0 }, Left: CallExpr { Name: "count", IsAggregate: true, IsWindow: false, By.Count: 0, OfTable: null, Arg: PathExpr { Segs: [NameSeg named] }, Where: { } where } count }
+                || !_tables.TryGetValue(named.Name, out var table) || !table.Built) continue;
+            var (kept, fails) = where is BinaryExpr { Op: "and", Right: UnaryExpr { OfAll: true } not } both ? (both.Left, not) : (null, where as UnaryExpr);
+            if (fails is not { OfAll: true }) continue;
+            if (Eval(count with { Where = kept }, new Ctx(null, 0, null, f, null)) is not NumberValue { N: 0 }) continue;
+            string rows = kept == null ? "" : Regex.Replace(f.Slice(kept), @"\s+", " ").Trim();
+            string of = rows.Length == 0 ? named.Name : Regex.IsMatch(rows, @"^(?:after|before|during|at|around|same)\b") ? $"{named.Name} {rows}" : $"{named.Name} where {rows}";
+            return $"it is of every row of `{of}`, and there is none: it holds of no row"
+                + (rows.Length > 0 && HeldNowhere(named.Name, rows) is { } nowhere ? $" ({nowhere})" : "");
+        }
+        return null;
+    }
+
+    // Of one condition over the rows of a table: the first of its parts, joined by `and` or `or`, that no row can hold for
+    // the text it is held against. Null: none. (Within an `or` too: `元 = "…_10140-36424.log" or 発信 = "X"` answered with
+    // the rows of the other side, and the name written from memory, of no file, went unseen. Soro-Lab r121.)
     string? HeldNowhere(string table, string condition)
     {
         if (!condition.Contains('=') || !_tables.TryGetValue(table, out var t) || t.RowCount == 0 || t.Decl.IsCompare) return null;
@@ -30,7 +62,7 @@ public sealed partial class Workbook
         Formula f;
         try { f = ExprParser.Parse(condition.Trim()); }
         catch (SyntaxException) { return null; }
-        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
+        static IEnumerable<Expr> Each(Expr e) => e is BinaryExpr { Op: "and" or "or" } both ? Each(both.Left).Concat(Each(both.Right)) : [e];
         foreach (var part in Each(f.Root))
         {
             if (part is not BinaryExpr { Op: "=", Left: PathExpr { Segs: [NameSeg named] }, Right: TextLit { Value: { Length: > 0 } wanted } } || t.Find(named.Name) is not { } column) continue;

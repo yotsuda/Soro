@@ -86,7 +86,8 @@ public class HundredEighteenthTimeTests
     [InlineData("logs show count() where 重さ = \"Eror\" by 元", "(no row of 'logs' has 重さ = \"Eror\"")]
     [InlineData("logs where 重さ = \"Eror\" around 失敗 within 1 rows", "(no row of 'logs' has 重さ = \"Eror\"")]
     [InlineData("logs where 重さ = \"Error\" and 内容 has \"nothing\"", null)]
-    [InlineData("logs where 重さ = \"Eror\" or 重さ = \"Error\"", null)]
+    // (Within an `or` too, from §11.419: the side that is of no row went unseen behind the rows of the other.)
+    [InlineData("logs where 重さ = \"Eror\" or 重さ = \"Error\"", "(no row of 'logs' has 重さ = \"Eror\"")]
     public void A_value_no_row_has_is_said_before_the_answer(string question, string? said)
     {
         string answer = Book().Query(question);

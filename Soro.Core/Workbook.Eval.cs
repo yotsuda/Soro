@@ -527,7 +527,10 @@ public sealed partial class Workbook
             {
                 // (An aggregate in what another reads once, `after first(稼働 at this.時刻)`: it stands on the row that asks.)
                 if (c.IsAggregate && ctx.Asking) ctx = ctx.Plain();
+                bool unread = false;
                 var v = !c.IsAggregate ? Scalar(c, ctx)
+                    // (A column here and a table of the book by one name, where either could be meant: EitherWrong.)
+                    : EitherWrong(c, ctx, false, ref unread) is { } either ? either
                     : !c.IsWindow && (ctx.Pivot != null ? ctx.Table?.Source : ctx.Group?.Source) is { } grouped && SubsetOfGroupsWrong(c, grouped) is { } whole ? whole
                     : AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx);
 #if DEBUG

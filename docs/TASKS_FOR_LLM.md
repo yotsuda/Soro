@@ -51,7 +51,8 @@ Then read what the work in hand needs, when it needs it:
    too, `by 成功 = 内容 has "hr=0x0"` (true, false).
 5. What happened, as rows: a `pair` is a row for each thing that begins and ends. **How many times
    something failed, and when each was**: `pair 回 from 失敗` with `run 開始 to 終了 gap 10min` under it (rows
-   less than 10 minutes apart are one time), then `count(回)`, `回.終了.at`; when a writer ran, `run … gap usual`,
+   less than 10 minutes apart are one time), then `count(回)`, `回.終了.at` (its two ends are names of their own,
+   none a subset or a table has: `count(終了 during this)` is refused where 終了 is both); when a writer ran, `run … gap usual`,
    `by 発信`. A silence the overview listed: the `pair` of a `gap` it gives. What was begun and not
    ended (a job, a request): `start` and `end` (`soro_inspectFile` writes it for a log whose columns say so).
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at "FILE:LINE"` for a row whole.
@@ -335,7 +336,7 @@ table 全体 from designer, agent, auth, 実行
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 | on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
 | the one value all of them have, "すべて同じ日" | `only(失敗.機器)`, `only(失敗.時刻.date)` (more than one: said, SR307): the quote is the claim |
-| the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307). It is of the whole table, on whatever row it stands: no `this` in it (of each 回, a pivot whose first key is the 回, `rows 回目 = first(回 at this.時刻).開始.at, 元`). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. |
+| the same in each group, "それぞれ 4 回" | `{{ only(失敗 show count() by 元) }}`: the question of the groups within an aggregate, no pivot for one sentence (a group of another count: said, SR307); as a claim, `{{ check all(失敗 by 元, count() = 4) }}`; not `count(失敗) / countDistinct(失敗.元)`, which is an average. It is of the whole table, on whatever row it stands: no `this` in it (of each 回, a pivot whose first key is the 回, `rows 回目 = first(回 at this.時刻).開始.at, 元`). The most of any, `max(失敗 show count() by 元)`; how many have more than 2, `count(失敗 show n = count() by 元 having n > 2)`. |
 | that it is so of every day, "毎日出る" | `{{ check all(全体 by 日 = 時刻.date every day, any(where 拒否)) }}` (a day of no line is one of them) |
 | the n-th, "5 回目で回復" | `{{ count(試行 before 回復 same 元) + 1 }} 回目` (`回復` a mark; the attempts of its file). Where the lines number themselves, that number and no count: `find 内容 "attempt #{試行:int}"`, `{{ 回復.試行 }} 回目` (`+ 1` where they begin at 0) |
 | that each of some rows has another of the same file so soon after it (or before it) | `all(BITS検査, any(logs where 内容 has "BITS temporary file" after this within 1s same 元))` (before it, `before this within 1s`); the very next row, `after this within 1 rows same 元`, or one of the next 3, `within 3 rows` (by rows other lines between count; by time they do not); before it or after it, `around this within 3 rows same 元` |

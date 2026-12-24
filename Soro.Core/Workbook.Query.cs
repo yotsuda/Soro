@@ -140,6 +140,8 @@ public sealed partial class Workbook
         foreach (var few in FewToBeUsualBy(text)) answer = $"({few})\n{answer}";
         // (A pair `by K` whose rows count its source by the time alone: SR318, DESIGN.md §11.415.)
         foreach (var every in OfEveryKeyBy(text)) answer = $"({every})\n{answer}";
+        // (An average of counts that are all one number: how "each has so many" is said. SR319, DESIGN.md §11.419.)
+        foreach (var each in AsManyEachBy(text)) answer = $"({each})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
@@ -2367,9 +2369,16 @@ public sealed partial class Workbook
             if (counted.Count > 0)
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
-                string how = "how many, {{ count(TABLE where …) }}; of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.時刻.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
-                    + "; the one count each of some groups has, {{ only(PIVOT.COLUMN) }} of a pivot of them the book has, or {{ only(TABLE show count() where … by COLUMN) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; "
-                    + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + Within()
+                // (What is asked for most stands first: the sentence is long, and what stood late in it was not read. "Four
+                // tries in the one time it happened" was quoted by a count of the rows of the last file, right by chance,
+                // with the pair there and its column said after six other things; "two in each run" by an average, with
+                // `only(… by …)` said after four. Soro-Lab r121, DESIGN.md §11.419.)
+                bool paired = timed && Tables.Any(t => t.Decl is { IsPair: true, PairGap: null } && t.Source != null);
+                string how = "how many, {{ count(TABLE where …) }}; " + (paired ? Within() : "")
+                    + "how many each of some groups has, where it is one number, {{ only(TABLE show count() where … by COLUMN) }}, or {{ only(PIVOT.COLUMN) }} of a pivot of them the book has (that each has so many, as a claim: {{ check all(TABLE where … by COLUMN, count() = 2) }}); "
+                    + "of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.時刻.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"
+                    + "; a share, {{ text(count(A) / count(B), \"0%\") }}; "
+                    + (timed ? "from one row to another, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); " + (paired ? "" : Within())
                         : "a cell, {{ TABLE[KEY].COLUMN }}, with as many places as it is to have, {{ text(NAME, \"0.00\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}; ")
                     + "one the lines of the data write, {{ only(find(TABLE.COLUMN, \"retry in {:int} s\")) }} (of every line that says it, held to be the same), of one row {{ find(first(TABLE where …).COLUMN, \"(max {:int})\") }}";
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A number is" : $"{written.Count} numbers are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(6).Select(w => $"`{w}`"))}{(written.Count > 6 ? ", …" : "")}): typed, a number does not follow the data.{InBraces(bracedSo)} By what the number is: (1) read off the data: quote it, {how}; (2) what a condition holds rows to: a value of the book, `value 境 = 2`, and {{{{ 境 }}}}; (3) none of the data: a code or part of a name between backticks, `200`, `Windows 11`; any other a text quoted, {{{{ \"20 倍\" }}}}, which stands as it is. (Not said: 0 and 1, the number of a section of the page as it is written there, `2.`, or of several, `1〜3`, how many items the list under the line has, and a number that a formula of its own sentence, or of a table beside it, is written with.)", 0);
@@ -3067,7 +3076,7 @@ public sealed partial class Workbook
                         unanswered[1] = unanswered[1] is { } first ? $"{isSo}; {first}" : isSo;
                     }
                 }
-                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding) ?? AsManyRowsApart(holding);
+                else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding) ?? AsManyRowsApart(holding) ?? EveryOfNone(holding);
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
