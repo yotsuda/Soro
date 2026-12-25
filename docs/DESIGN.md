@@ -15378,3 +15378,38 @@ pivot P from T
 
 **確かめたこと**: `CompletionAuditTests.Of_the_rows_a_text_quotes_what_a_question_takes_is_offered_and_no_name_the_book_made`、`GridEditorTests.A_column_a_table_does_not_show_of_itself_is_shown_by_a_show_line_of_its_own`（書いた行で本を読み直して、見せる列を見る）、`SubsetTests.What_a_subset_cannot_tell_is_not_said_again_of_the_mark_of_a_subset_of_it`。15 冊は、直した版で前の版と同じ所見に戻った（数字は、ログが増えた分だけ違う）。全テスト・e2e・ランダム編集は HANDOFF。
 
+
+### 11.462 2 つの時刻の差が Excel で 5.00000000582 分: 差を時刻の細かさに丸め、長さは「秒 ÷ 86400」と書く（2026-12-25）
+
+**見つけたもの**: §11.460 の回が残した食い違い（対から作る表の `col mins = took.minutes` が Excel で 5.00000000582、本は 5）を、試しの本（ミリ秒の時刻のログ 6 行、対 1 つ）で実物の Excel に掛け、セルの中身を直に読んだ。前の回の見立て（「`Check-Xlsx` の許す幅をわずかに越えただけ」）より重かった。
+
+| 本 | Excel（前） |
+|---|---|
+| `took.minutes` = 5 | 5.00000000582077。列が広いと `5.00000001` と見える（`took / 1min` の列で見た） |
+| `took.seconds` = 7.2 | 7.19999992288649 |
+| `took.seconds >= 7.2` は true | FALSE になりうる（上の値） |
+| `check sum(jobs.took) = 17min + 7.2s` は ✓ | FALSE |
+
+根は 2 つあった。(1) Excel の時刻は 1900 年からの日数の double で、今世紀の日付では最後の桁が 0.6 µs ほど。2 つの時刻の差は、それぞれの丸め（各 0.3 µs まで）を持ったままになる。(2) 式に書いた長さ（`17min`）を日数の小数 `0.0118055555555555555555555556` と書いていたが、Excel は式の中の数を 15 桁で**切り捨てて**持つ（`0.0118055555555555`）。相対 5e-15 のずれで、Excel の比べ（15 桁までは同じと見る）を越える。数の秒を長さにする `*0.0000115740740740740740740741` も同じ。
+
+**決めたこと**:
+
+1. **2 つの時刻の差は、その時刻が書かれている細かさに丸めて書く**: `(ROUND((ended-began)*86400,3)/86400)`。桁は、式が読むもの（列は全部のセル、書かれた時刻・長さ、秒の数、値）のいちばん細かい秒の小数で決める（`ExcelFormula.Rounded`・`Finest`。列ごとに 1 度だけ数える）: 3 桁（ミリ秒）までなら 3、5 桁までなら 5、それより細かければ丸めない（今までどおり）。2 つとも日（日付の列、`.date`、`期限 - 1`）なら整数どうしで、丸めない（`(due-opened)` のまま）。列の最後と最初の差 `max(logs.at) - min(logs.at)` も同じに丸める。式の形から分からないもの（`first(…).at` との差など）は丸めない。
+2. **長さは「秒 ÷ 86400」と書く**: `17min` は `(1020/86400)`、丸 1 日の倍数は日数（`3d` は 3）。数の秒を長さにするのは `/86400`、ミリ秒は `/86400000`（`ExcelFormula.Days`・`Over`）。Excel が自分で割るので、1 の丸めと同じ double になる（同じ割り算）。読む人にも `0.00833333333333333` より `(720/86400)` のほうが分かる。
+
+**µs（6 桁）に丸める形を先に試して、捨てた**: Excel が時刻について持つのは µs ほど、という理由で 6 桁にしたが、`ended + 90s - began` が 390.000001 秒になった（時刻 1 つの誤差が 0.3 µs、3 つ重なると 0.5 µs を越える）。差 1 つでも、2 つの誤差が同じ向きに寄れば越える（見積もりで 4% の行）。ミリ秒のデータをミリ秒に丸めれば、誤差が 500 µs に届くまで外れない。**データで桁を決める**のは §11.205（時間の長さと s の数が混ざった列）と同じやり方。書き出した後の Excel に µs の時刻を貼れば ms に丸まるが、式に `ROUND(…,3)` と見えている。
+
+**式を変えずに `Check-Xlsx` の幅を広げる形は採らなかった**（前の回の案の 1 つ）: 画面に `5.00000001` と見え、比べが逆になる。道具でなく書き出しの誤り。
+
+**`Check-Xlsx` の幅も直した**: 今までの幅（`1e-9 × max(1, |本の値|)`）は、日数で持つ長さには粗かった（1e-9 日は 86 µs）: 上の 390.000001 秒は「一致」と数えられ、セルを直に読んで見つけた。長さの見せ方のセル（`[h]:mm:ss`）は秒に直して同じ相対の幅で、日時のセルは 2 µs で比べる。
+
+**同じ試しの本で見つけた、前からの誤り: 秒の数の集計を長さと比べる式**。`check sum(t.wait) = 91.5s`（`wait : s`）が Excel で `SUM(t[wait])=(91.5/86400)`、秒と日数の比べで FALSE（本は ✓）。`max(t.wait) <= 2min` も同じ（`origin/main` の版でも）。根は 2 つ。(1) 式が何になるかの見立て `TimeOf` が、値の名前を `wb.Values.FirstOrDefault(…) is { }` で探していた。`Values` は組（タプル）の並びで、見つからなくても `is { }` は成り立つ: **値でも列でもない名前（表の名前 `t`）が「ただの数」と読まれ**、「分からない式に秒の数が混ざるかもしれない」の見張り（`Mentions`）が `t.wait` を素通りした。名前を確かめる（`is { Name: not null }`）。(2) 集計は「分からない」だった。`sum`・`avg`・`min`・`max`・`median` は、数える列と同じもの（秒の数、長さ、時刻）と読む。今は `((SUM(t[wait])/86400)=(91.5/86400))`。値で書かれていた式（`took / sum(took)`、「a number of seconds beside a length of time…」の注）も式になる。見本 25 冊の注は、直す前と 1 行も変わらなかった。
+
+**残したもの**: (a) 時刻の差から作った数の `mod` は値で書くまま（§11.459: 1 ulp で「ほぼ 7」と 0 が入れ替わる）。(b) 形から分からない差（行を名指す道、`first(…).at`）は丸めない: 値で書かれる列が多い。(c) 10 µs より細かい時刻（µs のログ）の差は丸めず、Excel では 0.4 µs ほど本と違う（直した `Check-Xlsx` は「違う」と言う）。Excel が持てない細かさで、注も付けていない。(d) Excel の長さの見せ方 `[h]:mm:ss` はミリ秒を見せない（本は `0:00:07.200`）。(e) 書かれた時刻 `2026-12-25 10:00:00.1234567` のミリ秒より下は、前から式に書いていない（`ExcelFormula.Moment`）。(f) fit に渡す長さ `(3/86400)*86400` は畳んでいない。(g) 数どうしの `(a + b) - 0.3 = 0` は Excel で FALSE（2 進の端数。`a + b = 0.3` は Excel が 15 桁で比べるので TRUE）: 時刻に限らない、前からの形。
+
+**同じ回に: Lab の本の前後の比べを、レポートの全部で**（`tools/Compare-Checks.ps1 -Full`。`--brief` は check と所見だけで、列の並びや誰も check しない値の変化が出ない: §11.461 の終わり）。`trials/` の 158 冊を `origin/main`（`dba376e`）の版と今の版（`2fcf41b`）で比べた（11 分）。145 冊は 1 文字も違わない。2 冊は読んでいるログが増えただけ。1 冊（r64）は `table Bongo稼働: 20 rows from Bongo稼働_whole` が `pair Bongo稼働: 20 rows from 全体` に（§11.457 の直しが当たったもの）。**10 冊は、作れなかったピボットの下に空の行が 1 つ増えていた**（§11.453 の退行）: 作れなかったピボットにも隠れた列 `time: began` があり、レポートが「列がある」と見て、列の名前の行を空で書いていた（`--rows 0` では `columns: ` だけの行）。言える列（見せる列か、名前のある見せない列）が 1 つも無い表には書かない（`TextReport`）。§11.457 の 5・§11.460 の 1 の「答えが変わる本」（`join` の表の列が減る）は、Lab の本には 1 冊も無かった。
+
+**補完の `all` の余り**（§11.461 の「見て、変えなかったもの」の (b)）: `sum(ms by ` の候補に `all` が出ていたのは、`by all ("x")` が `all(…)` の呼び出しと読まれ、その断り（「write all(TABLE where …, CONDITION)」）に場所が無く、`ExprParser.WordsAt` が「読み進めた」と数えたため。断りに場所（`all` の名前）を付けた: 候補から消え、エディタの波線も `all` に付く。**場所の無い断りを一律に「読まれなかった」と数える形は採らなかった**: 試すと、正しい候補が 3 か所で消えた（`count(items sort price ` の `where`・`same`・`by`・`sort`、`after bought ` の `to`、ページの問い）。`ExprParser` に場所の無い断りはまだ 44 ある: 同じ余りを見たら、その断りに場所を付ける。
+
+**確かめたこと**: `ExportTests.How_far_two_times_of_day_are_apart_is_rounded_to_what_Excel_holds_of_a_time_and_two_days_are_not`（丸める差、日どうしの差、`.date`）、`How_long_until_an_end_that_is_not_there_…`（§11.459 の式に丸めが入った形）、`Seconds_added_up_are_held_against_a_length_of_time_as_days_and_the_ends_of_a_column_of_times_are_apart_as_two_times`、`SecondsAndPowersTests`（`/86400`）、`MadeForItselfTests.A_pivot_that_could_not_be_made_has_no_line_of_columns_under_it`、`CompletionGrammarTests` の `sum(price by `（直す前は `all`）。実物の Excel と、全テスト・ランダム編集は HANDOFF。
+

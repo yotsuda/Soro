@@ -189,7 +189,8 @@ public class GrammarReviewTests
         Assert.Equal("3", wb.Format(wb.Values.Single(v => v.Name == "year").Value));
         // In Excel: the same parts of what the bracket comes to.
         var excel = new ExcelFormula(wb, x => x.Name, v => v);
-        Assert.Equal("((jobs[[#This Row],[ended]]-jobs[[#This Row],[started]])*1440)", excel.ForColumn(t, t.Find("took")!));
+        // (Two times apart, rounded to what they are written to: DESIGN.md §11.462.)
+        Assert.Equal("((ROUND((jobs[[#This Row],[ended]]-jobs[[#This Row],[started]])*86400,3)/86400)*1440)", excel.ForColumn(t, t.Find("took")!));
     }
 
     // A check that warns is begun by `warn`, as every line says what it is by its first word; a check of a value named

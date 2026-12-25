@@ -199,23 +199,17 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return m.Names[^1] is "date" or "week" ? (Time.Moment, 0) : (Time.Plain, 0);
             case PathExpr path when path.Segs[0] is NameSeg head:
             {
-                var rest = path.Segs.Skip(1).ToList();
-                Column? column = null;
-                TableData? of = null;
-                if (head.Name == Workbook.This)
-                {
-                    if (rest is not [NameSeg asked, ..] || s.Outer?.Table is not { } asking || asking.Find(asked.Name) is not { } theirs) return (Time.Unknown, 0);
-                    (of, column, rest) = (asking, theirs, rest.Skip(1).ToList());
-                }
-                else if (s.Table?.Find(head.Name) is { } c) (of, column) = (s.Table, c);
-                if (column == null && rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified)
-                    (of, column, rest) = (table, qualified, rest.Skip(1).ToList());
+                var (of, column, rest) = ColumnOf(path, head, s);
+                if (column == null && head.Name == Workbook.This) return (Time.Unknown, 0);
                 (Time Kind, decimal Per) kind;
                 // (A part of a fit: a number in its unit.)
                 if (column == null && rest is [NameSeg fitPart] && wb.Fits.FirstOrDefault(f => f.Name == head.Name) is { Wrong: null, By.Count: 0 } fit)
                     return KindOf(new NumberValue(0, fitPart.Name switch { "slope" or "slopeError" => fit.SlopeUnit, "intercept" or "interceptError" => fit.YUnit, "xMin" or "xMax" => fit.XUnit, _ => Unit.None }));
                 if (column != null) kind = KindOf(of!, column);
-                else if (wb.Values.FirstOrDefault(v => v.Name == head.Name) is { } value) kind = KindOf(Written(wb, value.Value));
+                // (A name that is no value's is not known: `is { }` of a pair that FirstOrDefault did not find held, and a table's
+                // name before a column, `sum(t.wait)`, passed for a plain number: a sum of seconds held against a length of
+                // time was SUM(t[wait])=(91.5/86400), seconds against days, FALSE of a check that holds. DESIGN.md §11.462.)
+                else if (wb.Values.FirstOrDefault(v => v.Name == head.Name) is { Name: not null } value) kind = KindOf(Written(wb, value.Value));
                 else return (Time.Unknown, 0);
                 if (rest.Count == 0) return kind;
                 // (所要.seconds, 時刻.date, 時刻.hour: a part of a time is a number, its day a day.)
@@ -249,6 +243,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 }
             }
             case CallExpr c when !c.IsAggregate && c.Name is "abs" or "round" or "floor" or "ceil" && c.Args.Count >= 1: return TimeOf(c.Args[0], s);
+            // (What adds up or picks among the cells of a column is what they are: seconds, lengths of time, times.)
+            case CallExpr { IsAggregate: true, Name: "sum" or "avg" or "min" or "max" or "median", Arg: { } of, Args.Count: 0 }: return TimeOf(of, s);
             case CallExpr { Name: "if" } c when c.Args.Count >= 3 && c.Args.Count % 2 == 1:
             {
                 var ways = Enumerable.Range(0, c.Args.Count / 2).Select(i => TimeOf(c.Args[2 * i + 1], s)).Append(TimeOf(c.Args[^1], s)).Distinct().ToList();
@@ -287,6 +283,90 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     static string Times(string text, decimal by) => by == 1 ? text : $"({text}*{Number(by)})";
 
+    // (A number of seconds as days, and so on: divided, by a whole number. Times 0.0000115740740740740740740741, Excel
+    // kept fifteen digits of that, cut off, and what came of it was not what it holds for the same length of time
+    // written or calculated another way: see Days.)
+    static string Over(string text, decimal by) => by == 1 ? text : $"({text}/{Number(by)})";
+
+    /// <summary>
+    /// To which digit of a second the difference of two times is written rounded, or null of one left as it is. Excel
+    /// does not hold a time as the book does: it is a number of days since 1900, a double, and of a day of this century
+    /// its last digit is some 0.6 µs. Five minutes between two times were 0.00347222222626442 days, their minutes
+    /// 5.00000000582 (shown so in a wide column), 7.2 s were 7.19999992, so that `took.seconds >= 7.2` was FALSE there.
+    /// Rounded to what the times it is made of are written to, the millisecond for most (<see cref="Finest"/>), the
+    /// difference is as the book has it to the sixteenth digit, and so what is calculated from it. To the microsecond
+    /// (all Excel holds of a time) is not far enough: each time is off by up to 0.3 µs, and `ended + 90s - began` was
+    /// 390.000001 s. Times written finer than 10 µs are left as they are, as are two days (whole numbers).
+    /// DESIGN.md §11.462.
+    /// </summary>
+    int? Rounded(BinaryExpr b, Scope s)
+    {
+        if (b.Op != "-" || TimeOf(b.Left, s).Kind != Time.Moment || TimeOf(b.Right, s).Kind != Time.Moment) return null;
+        return Finest(b.Left, s) is { } l && Finest(b.Right, s) is { } r ? Math.Max(l, r) switch { WholeDays => (int?)null, <= 3 => 3, <= 5 => 5, _ => null } : null;
+    }
+
+    const int WholeDays = -1;
+
+    // How many digits of a second the times and lengths of time of what is written have (WholeDays: whole days all of them),
+    // each column by every cell of it; null where that is not known as it is written.
+    int? Finest(Expr e, Scope s)
+    {
+        static int Of(long ticks) => ticks % TimeSpan.TicksPerDay == 0 ? WholeDays : 7 - Math.Abs(ticks % TimeSpan.TicksPerSecond).ToString("0000000", CultureInfo.InvariantCulture).Reverse().TakeWhile(c => c == '0').Count();
+        // (A number in a unit of time, `wait : s`, is the length of time it says: `b - (a + wait)`. Finer than a tick: not known.)
+        static int? OfValue(Value v) => v switch
+        {
+            DateValue => WholeDays, DateTimeValue at => Of(at.T.Ticks), SpanValue span => Of(span.S.Ticks),
+            NumberValue { Unit: var u } n when Workbook.SecondsPer(u) is { } per && Math.Abs(n.N * per) < 1e11m && n.N * per * TimeSpan.TicksPerSecond is var ticks && ticks == Math.Floor(ticks) => Of((long)ticks),
+            _ => null,
+        };
+        switch (e)
+        {
+            case DateLit: return WholeDays;
+            case DateTimeLit at: return Of(at.Value.Ticks);
+            case SpanLit span: return Of(span.Value.Ticks);
+            // (So many days: `期限 - 1`.)
+            case NumberLit n when n.Unit.IsNone && n.Value == Math.Floor(n.Value): return WholeDays;
+            case MemberExpr m: return m.Names[^1] is "date" or "week" ? WholeDays : null;
+            case PathExpr path when path.Segs[0] is NameSeg head:
+            {
+                var (of, column, rest) = ColumnOf(path, head, s);
+                if (rest is [NameSeg { Name: "date" or "week" }]) return WholeDays;
+                if (rest.Count > 0) return null;
+                if (column == null) return wb.Values.FirstOrDefault(v => v.Name == head.Name) is { Name: not null } value ? OfValue(Written(wb, value.Value)) : null;
+                if (_finest.TryGetValue((of!, column), out var known)) return known;
+                // (Of a column with no value, as most times are written: to the millisecond.)
+                int? finest = column.Type.Kind == TypeKind.Date ? WholeDays : 3;
+                bool any = false;
+                for (int row = 0; row < of!.RowCount && finest != null; row++)
+                {
+                    var v = Cell(of, row, column);
+                    if (v is EmptyValue or ErrorValue) continue;
+                    finest = OfValue(v) is { } digits ? any ? Math.Max(finest.Value, digits) : digits : null;
+                    any = true;
+                }
+                return _finest[(of, column)] = finest;
+            }
+            case BinaryExpr { Op: "+" or "-" } b: return Finest(b.Left, s) is { } l && Finest(b.Right, s) is { } r ? Math.Max(l, r) : null;
+            // (The last and the first of a column of times, `max(logs.at) - min(logs.at)`: how long a log goes on.)
+            case CallExpr { IsAggregate: true, Name: "max" or "min", Arg: { } of, Args.Count: 0 }: return Finest(of, s);
+            default: return null;
+        }
+    }
+
+    readonly Dictionary<(TableData, Column), int?> _finest = [];
+
+    // The column a path begins with, of the table of the formula, of the row that asks (`this.`), or of a table named
+    // before it, and what of the path comes after it; no column of a value, a fit, or a name not known.
+    (TableData? Of, Column? Column, List<PathSeg> After) ColumnOf(PathExpr path, NameSeg head, Scope s)
+    {
+        var rest = path.Segs.Skip(1).ToList();
+        if (head.Name == Workbook.This)
+            return rest is [NameSeg asked, ..] && s.Outer?.Table is { } asking && asking.Find(asked.Name) is { } theirs ? (asking, theirs, rest.Skip(1).ToList()) : (null, null, rest);
+        if (s.Table?.Find(head.Name) is { } c) return (s.Table, c, rest);
+        if (rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified) return (table, qualified, rest.Skip(1).ToList());
+        return (null, null, rest);
+    }
+
     // The two sides of an operator, as Excel must have them for what Soro does of them (see Workbook.Operate).
     (string Left, string Right) Timed(BinaryExpr b, string l, string r, Scope s)
     {
@@ -305,8 +385,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         if (b.Op is not ("*" or "^"))
         {
             bool days = b.Op is "+" or "-";
-            if ((kl.Kind == Time.Span || days && kl.Kind == Time.Moment) && kr.Kind == Time.Counted) return (l, Times(r, kr.Per / Day));
-            if ((kr.Kind == Time.Span || days && kr.Kind == Time.Moment) && kl.Kind == Time.Counted) return (Times(l, kl.Per / Day), r);
+            if ((kl.Kind == Time.Span || days && kl.Kind == Time.Moment) && kr.Kind == Time.Counted) return (l, Over(r, Day / kr.Per));
+            if ((kr.Kind == Time.Span || days && kr.Kind == Time.Moment) && kl.Kind == Time.Counted) return (Over(l, Day / kl.Per), r);
             if (b.Op != "/") return (l, r);
         }
         bool United(Time k) => k is Time.United or Time.Counted;
@@ -327,7 +407,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         var made = TimeOf(c.Decl.Formula.Root, s);
         if (made.Kind == Time.Unknown) throw No($"what the formula of '{c.Name}' comes to (a length of time, or a number of seconds) is not known as it is written, and its type makes the one of the other");
         if (counted && made.Kind == Time.Span) return Times($"({formula})", 86400 / Workbook.SecondsPer(c.Type.Unit!)!.Value);
-        if (!counted && made.Kind == Time.Counted) return Times($"({formula})", made.Per / 86400);
+        if (!counted && made.Kind == Time.Counted) return Over($"({formula})", 86400 / made.Per);
         return formula;
     }
 
@@ -429,7 +509,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         $"(DATE({t.Year},{t.Month},{t.Day})+TIME({t.Hour},{t.Minute},{t.Second}){(t.Millisecond == 0 ? "" : "+" + Number(t.Millisecond / 86_400_000m))})";
 
     // A length of time is days in Excel (a part of a day, for less): what lies between two of its days and times.
-    static string Days(TimeSpan span) => Number((decimal)span.Ticks / TimeSpan.TicksPerDay);
+    // (Its seconds over 86400, for Excel to divide: written as a number of days, 0.0118055555555555555555555556 for 17
+    // minutes, Excel kept fifteen digits of it, cut off, and a sum of lengths of time that came to 17 minutes was not
+    // equal to it, nor `<=` it. The division is the one a difference of two times is rounded with: see Rounded.)
+    static string Days(TimeSpan span) => span.Ticks % TimeSpan.TicksPerDay == 0 ? Number(span.Ticks / TimeSpan.TicksPerDay)
+        : $"({Number((decimal)span.Ticks / TimeSpan.TicksPerSecond)}/86400)";
 
     // (A formula is made by going into it, a step for each operator: `a + b + c + …` of 300 used up the stack and ended
     // the process that wrote the workbook, the language server or the MCP server among them. Written as values instead.)
@@ -555,6 +639,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     // (The end of a row of a pair that nothing ended is no row, and how long until it, `終了 - 開始`, is
                     // empty in the book, not a mistake: Excel took the empty cell for 0 and wrote -46,388 days, with no
                     // note of it. Found by Excel itself, DESIGN.md §11.459.)
+                    // (Two times apart, rounded to what they are written to: see Rounded.)
+                    "-" when Rounded(b, s) is { } digits && $"(ROUND(({l}-{r})*86400,{digits})/86400)" is var apart => !s.Array && NoRowCell(b, s) is { } none ? $"IF({none}=\"\",\"\",{apart})" : apart,
                     "-" or "/" when !s.Array && NoRowCell(b, s) is { } none => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",
                     // (And what is calculated of such a difference, `(終了 - 開始) * 2`: "" times 2 is #VALUE! there.)
                     "*" when !s.Array && NoRowCell(b, s) is { } none => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",

@@ -98,12 +98,12 @@ public class SecondsAndPowersTests
         // Two numbers: as they are. A number in s beside a length of time or a day: its days. A length of time among units: its seconds.
         Assert.DoesNotContain("86400", F("速さ"));
         Assert.DoesNotContain("86400", F("T2"));
-        Assert.Contains("*0.0000115740740740740740740741)", F("遅い"));
-        Assert.Contains("*0.0000115740740740740740740741)", F("終了"));
+        Assert.Contains("/86400)", F("遅い"));
+        Assert.Contains("/86400)", F("終了"));
         Assert.EndsWith("*86400)", F("秒で"));
         Assert.EndsWith("*1440)", F("分で"));
-        Assert.EndsWith("*0.0000115740740740740740740741)", F("長さで"));
-        Assert.Contains("[待ち]]*0.0000000115740740740740740741)/0.0000115740740740740740740741", F("比"));
+        Assert.EndsWith("/86400)", F("長さで"));
+        Assert.Contains("[待ち]]/86400000)/(1/86400)", F("比"));
         // (What is not known as it is written is written as values, and said.)
         Assert.Contains(result.Notes, n => n.Contains("'走.合わせて'") && n.Contains("written as values"));
     }

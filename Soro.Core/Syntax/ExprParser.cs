@@ -946,10 +946,12 @@ public sealed class ExprParser
                 throw Here($"what {name.Text}(…) asks of the rows is their `where`: {name.Text}({(arg == null ? "TABLE" : _text[arg.Start..arg.End])} where CONDITION); a condition after a comma is of all(TABLE where …, CONDITION), which must hold for every one of the rows");
             if (name.Text == "all")
             {
-                if (arg == null && where == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(active where writer = \"x\", ended is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
+                // (Said of the call, at its name: a refusal with no place is read by WordsAt as a word taken, and `all` was
+                // offered after `sum(ms by `, where its brackets were read as this call.)
+                if (arg == null && where == null || !IsSym(",")) throw SyntaxException.At("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(active where writer = \"x\", ended is not empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)", name.Start, name.End);
                 _pos++;
                 every = Coalesce();
-                if (GoesOnInAggregate()) throw new SyntaxException($"in all(…) what is said of the rows comes before the comma, and the condition that must hold after it: all(TABLE where … {Cur.Text} …, CONDITION)");
+                if (GoesOnInAggregate()) throw Here($"in all(…) what is said of the rows comes before the comma, and the condition that must hold after it: all(TABLE where … {Cur.Text} …, CONDITION)");
             }
             if (extreme)
             {

@@ -167,13 +167,76 @@ public class ExportTests
         Assert.Contains(result.Notes, n => n.Contains("'jobs.over'") && n.Contains("a fraction of a day"));
         var formulas = Formulas(Sheet(parts, "jobs")).Values.ToList();
         const string ended = "jobs[[#This Row],[ended]]", began = "jobs[[#This Row],[began]]";
-        Assert.Contains($"IF({ended}=\"\",\"\",({ended}-{began}))", formulas);
-        Assert.Contains($"IF({ended}=\"\",\"\",({began}-{ended}))", formulas);
-        Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",({ended}-{began}))/"));
-        Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",({ended}-{began}))*2))", formulas);
+        // (Two times of day apart, to the millisecond they are written to: §11.462, the test below.)
+        static string Apart(string a, string b) => $"(ROUND(({a}-{b})*86400,3)/86400)";
+        Assert.Contains($"IF({ended}=\"\",\"\",{Apart(ended, began)})", formulas);
+        Assert.Contains($"IF({ended}=\"\",\"\",{Apart(began, ended)})", formulas);
+        Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",{Apart(ended, began)})/"));
+        Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",{Apart(ended, began)})*2))", formulas);
         Assert.Contains(formulas, f => f.StartsWith($"({ended}+"));
         Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",ROUND(IF({ended}=\"\",\"\",(IF("));
-        Assert.Contains($"IF({ended}=\"\",\"\",(-IF({ended}=\"\",\"\",({ended}-{began}))))", formulas);
+        Assert.Contains($"IF({ended}=\"\",\"\",(-IF({ended}=\"\",\"\",{Apart(ended, began)})))", formulas);
+    }
+
+    // (A time in Excel is a number of days, a double: of a day of this century its last digit is some 0.6 µs, and five
+    // minutes between two times were 0.00347222222626442 days there, their minutes 5.00000000582 and shown so, 7.2 s
+    // were 7.19999992, and `took.seconds >= 7.2` FALSE where the book has true. The difference of two times of day is
+    // written rounded to what the times are written to (the millisecond; 10 µs of finer ones; not of ones finer still).
+    // Two days apart are whole numbers, left as they are.
+    // As Excel itself was seen to calculate them, tools/Check-Xlsx.ps1; DESIGN.md §11.462.)
+    [Fact]
+    public void How_far_two_times_of_day_are_apart_is_rounded_to_what_Excel_holds_of_a_time_and_two_days_are_not()
+    {
+        var (_, parts) = ExportBook("""
+            table jobs
+              key id
+              col began : datetime
+              col ended : datetime
+              col opened : date
+              col due : date
+              col took = ended - began
+              col secs = took.seconds
+              col left = due - opened
+              col sooner = due - 1 - opened
+              col since = ended - opened
+              col days = ended.date - began.date
+              - a, 2026-12-25 11:00:00.100, 2026-12-25 11:00:07.300, 2026-12-01, 2026-12-25
+            """);
+        var formulas = Formulas(Sheet(parts, "jobs")).Values.ToList();
+        const string ended = "jobs[[#This Row],[ended]]", began = "jobs[[#This Row],[began]]", opened = "jobs[[#This Row],[opened]]", due = "jobs[[#This Row],[due]]";
+        Assert.Contains($"(ROUND(({ended}-{began})*86400,3)/86400)", formulas);
+        Assert.Contains("(jobs[[#This Row],[took]]*86400)", formulas);
+        Assert.Contains($"({due}-{opened})", formulas);
+        Assert.Contains($"(({due}-1)-{opened})", formulas);
+        Assert.Contains($"(ROUND(({ended}-{opened})*86400,3)/86400)", formulas);
+        Assert.Contains($"(INT({ended})-INT({began}))", formulas);
+    }
+
+    // (Seconds added up, held against a length of time: SUM(t[wait])=(91.5/86400), seconds against days, FALSE in Excel
+    // of a check that holds, and `max(t.wait) <= 2min` the same. What a formula comes to was read of a name that is no
+    // value's as of a plain number, so that a table's name before a column of seconds went unseen; and an aggregate was
+    // not known to be what its cells are. The last and the first of a column of times apart are rounded as two times
+    // are. As Excel itself was seen to calculate them, tools/Check-Xlsx.ps1; DESIGN.md §11.462.)
+    [Fact]
+    public void Seconds_added_up_are_held_against_a_length_of_time_as_days_and_the_ends_of_a_column_of_times_are_apart_as_two_times()
+    {
+        var (result, parts) = ExportBook("""
+            table t
+              key id
+              col wait : s
+              col at : datetime
+              - a, 1.5, 2026-12-25 10:00:00
+              - b, 90, 2026-12-25 10:05:00.250
+
+            value whole = max(t.at) - min(t.at)
+            check sum(t.wait) = 91.5s
+            check max(t.wait) <= 2min
+            """);
+        Assert.Empty(result.Notes);
+        var checks = Formulas(Sheet(parts, "checks")).Values.ToList();
+        Assert.Contains("((SUM(t[wait])/86400)=(91.5/86400))", checks);
+        Assert.Contains("((MAX(t[wait])/86400)<=(120/86400))", checks);
+        Assert.Contains("(ROUND((MAX(t[at])-MIN(t[at]))*86400,3)/86400)", Formulas(Sheet(parts, "values")).Values);
     }
 
     [Fact]
@@ -310,7 +373,7 @@ public class ExportTests
             "SLOPE(点[y],点[x])", "INTERCEPT(点[y],点[x])", "CORREL(点[y],点[x])", "INDEX(LINEST(点[y],点[x],TRUE,TRUE),2,1)",
             "INDEX(LINEST(点[y],点[x],FALSE),1)", "0"], values.Take(6));
         // (3s is a length of time, days in Excel: given the fit as its seconds, as the book takes it.)
-        Assert.Matches(@"^\(\(\([\d.]+\*86400\)-INTERCEPT\(点\[y\],点\[x\]\)\)/SLOPE\(点\[y\],点\[x\]\)\)$", values[6]);
+        Assert.Matches(@"^\(\(\(\(3/86400\)\*86400\)-INTERCEPT\(点\[y\],点\[x\]\)\)/SLOPE\(点\[y\],点\[x\]\)\)$", values[6]);
         Assert.Equal(7, values.Count);
         Assert.Equal("(点[[#This Row],[y]]-(SLOPE(点[y],点[x])*点[[#This Row],[x]]+INTERCEPT(点[y],点[x])))", Formulas(Sheet(parts, "点")).Values.First());
         Assert.Contains(result.Notes, n => n.Contains("'一部の傾き'") && n.Contains("the rows a `where` keeps"));

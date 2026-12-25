@@ -153,16 +153,19 @@ public static partial class TextReport
             // (Nor the runs a pivot's `rows` gave no name, `rows 版, runs(時刻 gap usual)`: `_2` was no name to read.)
             // (Nor a subset's: it is said as a subset of its own, `subset 失敗: 30 rows from logs`. Under every table of a book
             // of nine subsets, the same nine names came again, ten times. Soro-Lab r94, DESIGN.md §11.357.)
+            // (A column to say, shown or not: a pivot that could not be made has none but the one it keeps for itself, when
+            // each of its rows began, and an empty line stood under it for the names of its columns. DESIGN.md §11.462.)
+            bool any = t.Shown.Count > 0 || t.Columns.Except(t.Shown).Any(c => !Syntax.BookParser.Worked(c.Name));
             var hidden = Folded([.. t.Columns.Except(t.Shown).Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)) && !GridEditor.Unnamed(t, c) && !GridEditor.Sorting(c) && !Workbook.OfSubset(c)).Select(c => c.Name)]);
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
             // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)
-            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + SomeColumns(t.Shown) + (hidden.Count > 0 ? $" (not shown: {SomeNames(hidden)})" : "")); continue; }
+            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && any) { rest.AppendLine("  columns: " + SomeColumns(t.Shown) + (hidden.Count > 0 ? $" (not shown: {SomeNames(hidden)})" : "")); continue; }
             // (Of a table whose `show` the book wrote, the first few: it chose what is shown, and the names of all the others,
             // 48 columns of a database's table, came with every answer of a session that read it. DESIGN.md §11.329.)
-            if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {SomeNames(hidden, t.Decl.Show.Count > 0 ? MostLeftOut : MostColumnNames)}");
+            if (hidden.Count > 0) rest.AppendLine($"  not shown: {SomeNames(hidden, t.Decl.Show.Count > 0 ? MostLeftOut : MostColumnNames)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
-            if (t.Columns.Count > 0)
+            if (any)
             {
                 if (wb.Listing(t) is { } listing) Grid(rest, wb, listing, [.. Enumerable.Range(0, Math.Min(listing.RowCount, maxRows))], listing.RowCount, totals: true);
                 // (The rows of files, and those a condition keeps of them, a few: a pivot asked to twelve rows came with

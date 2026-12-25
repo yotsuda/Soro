@@ -96,6 +96,7 @@ public class CompletionGrammarTests
     [InlineData("count(items after bought ", "where same by sort last and after before during at around within to")]
     [InlineData("count(items sort ", "")]
     [InlineData("sum(price same ", "")]
+    [InlineData("sum(price by ", "")]                   // (`all` was offered: its brackets read as a call, refused with no place)
     [InlineData("price in ", "")]                       // a unit: any name
     [InlineData("runs(bought ", "and or is has starts ends gap")]
     [InlineData("", "not after before during at around")]      // a `where`: a time alone ends a condition of rows

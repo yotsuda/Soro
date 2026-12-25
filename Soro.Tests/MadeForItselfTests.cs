@@ -85,6 +85,18 @@ public class MadeForItselfTests
         Assert.Contains("ms*2", wb.Query("logs show ms*2"));
     }
 
+    // (A pivot that could not be made has no column but the one it keeps for itself, when each of its rows began: an
+    // empty line stood under it where the names of its columns are, and "columns: " with none. Found by reading the books
+    // of Soro-Lab's trials with the build before and the build now, tools/Compare-Checks.ps1 -Full; DESIGN.md §11.462.)
+    [Fact]
+    public void A_pivot_that_could_not_be_made_has_no_line_of_columns_under_it()
+    {
+        var wb = new Workbook(Lf(Logs) + "pivot p from logs\n  rows file\n  cell count()\npivot q from logs\n  rows file\n  col n = count()\n", Dir());
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR225");
+        Assert.Contains("pivot p: 0 rows from logs\n\npivot q:", TextReport.Render(wb).ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("columns: \n", TextReport.Render(wb, maxRows: 0).ReplaceLineEndings("\n"));
+    }
+
     const string Eps = "pair eps from logs\n  run began to ended gap 10min\n  col n = count()\n";
     const string Jobs = "pair jobs from logs\n  start s = msg has \"start\"\n  end e = msg has \"end\"\n  col took = e - s\n";
 

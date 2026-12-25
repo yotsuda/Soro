@@ -66,7 +66,13 @@ try {
                 $bookSays = if ($null -eq $cell.Written) { '' } elseif ($cell.Type -eq 'str') { [string]$cell.Written } else { [double]::Parse($cell.Written, [cultureinfo]::InvariantCulture) }
                 $same = if ($excelSays -is [double] -and $bookSays -is [double]) {
                     # Excel calculates in binary floating point, the book in decimal: equal to twelve digits is equal.
-                    [Math]::Abs($excelSays - $bookSays) -le 1e-9 * [Math]::Max(1.0, [double][Math]::Abs($bookSays))
+                    # A length of time is days there, and 1e-9 of a day is 86 µs: it is held against the book by its
+                    # seconds (6 min 30 s that Excel had as 390.000001 s passed for the same). A day and time, which
+                    # Excel holds to the microsecond or so, to 2 µs.
+                    $format = [string]$range.NumberFormat
+                    if ($format -match '[yd]' -and $format -match '[hs]') { [Math]::Abs($excelSays - $bookSays) * 86400 -le 2e-6 }
+                    elseif ($format -match '[hs]') { [Math]::Abs($excelSays - $bookSays) * 86400 -le 1e-9 * [Math]::Max(1.0, [double][Math]::Abs($bookSays) * 86400) }
+                    else { [Math]::Abs($excelSays - $bookSays) -le 1e-9 * [Math]::Max(1.0, [double][Math]::Abs($bookSays)) }
                 } else { "$excelSays" -ceq "$bookSays" }
                 if (-not $same) {
                     $differ++

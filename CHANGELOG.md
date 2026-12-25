@@ -660,6 +660,20 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
 - `[cli]` `soro check --json` of several books has one that cannot be read, with `error`.
 - `[excel]` How long a row of a pair took, `col took = ended - began`, is empty in Excel too on a row nothing ended: it was
   minus 46,388 days there, the empty end taken for 0, with no note (DESIGN §11.459). What is calculated of it, `/ 1min`, the same.
+- `[excel]` **How far two times are apart is in Excel what the book has** (DESIGN §11.462): five minutes between two times
+  of a log were 5.00000000582 minutes there (and shown so in a wide column), 7.2 s were 7.19999992, and
+  `took.seconds >= 7.2` was FALSE where the book has true. A time in Excel is a number of days, exact to half a
+  microsecond or so: the difference of two is written rounded to what the times are written to (the millisecond for
+  most logs, `ROUND((ended-began)*86400,3)/86400`; times finer than 10 µs are left as they were, as are two days). A
+  length of time written in a formula, `17min`, is its seconds over 86400 (`(1020/86400)`), a number in seconds made a
+  length of time is divided by 86400: written as a decimal of a day, Excel kept fifteen digits of it, cut off, and
+  `sum(took) = 17min + 7.2s` did not hold there.
+- `[excel]` Seconds added up and held against a length of time, `check sum(t.wait) = 91.5s` of a column `wait : s`, or
+  `max(t.wait) <= 2min`, were seconds against days in Excel, FALSE where the book has the check hold (DESIGN §11.462):
+  now `(SUM(t[wait])/86400)=(91.5/86400)`. What `sum`, `avg`, `min`, `max` and `median` come to is known to be what
+  their column holds, so that `took / sum(took)` is a formula too, where it was written as values.
+- The report of a pivot that could not be made had an empty line under it, for the names of columns it does not have.
+- `[editor]` After `sum(ms by ` VS Code offered `all`, which is refused there.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
   has the two as the same, and its formula counted them together.
 - `[excel]` **Formulas that Excel calculated otherwise than the book, without a word** (DESIGN §11.381). An empty cell was 0

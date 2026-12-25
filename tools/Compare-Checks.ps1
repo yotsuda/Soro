@@ -17,6 +17,9 @@ Many of those books read logs of this machine that are still written: a book who
 (how many rows, a time) is counted apart, "but for the numbers", and is mostly a log that grew between the two runs.
 What each build said of each book is kept in -Out (old\N.txt, new\N.txt, index.tsv).
 
+--brief tells the checks and the findings alone. A change to which columns a table shows, or to a value no check
+reads, is seen with -Full: the whole report of each book, with every table.
+
 .EXAMPLE
 tools/Compare-Checks.ps1 -Old C:\tmp\soro-base\Soro.Cli\bin\Release\net10.0\soro.exe
 #>
@@ -25,7 +28,9 @@ param(
     [string] $New = (Join-Path (Split-Path $PSScriptRoot -Parent) 'Soro.Cli\bin\Release\net10.0\soro.exe'),
     [string] $Books = 'C:\MyProj\Soro-Lab\trials',
     [string] $Out = (Join-Path ([IO.Path]::GetTempPath()) "soro-compare-checks-$(Get-Date -Format 'yyyyMMdd-HHmmss')"),
-    [int] $TimeoutSeconds = 120
+    [int] $TimeoutSeconds = 120,
+    # The whole report (every table with its columns and first rows), not the checks and findings alone.
+    [switch] $Full
 )
 $ErrorActionPreference = 'Stop'
 foreach ($exe in $Old, $New) { if (-not (Test-Path -LiteralPath $exe)) { throw "No soro at $exe" } }
@@ -33,7 +38,7 @@ New-Item -ItemType Directory -Force -Path $Out, "$Out\old", "$Out\new" | Out-Nul
 
 function Invoke-Check([string] $exe, [string] $book, [string] $to) {
     $psi = [Diagnostics.ProcessStartInfo]::new($exe)
-    foreach ($a in 'check', $book, '--brief') { $psi.ArgumentList.Add($a) }
+    foreach ($a in @('check', $book) + @(if (-not $Full) { '--brief' })) { $psi.ArgumentList.Add($a) }
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
@@ -66,7 +71,7 @@ foreach ($b in $found) {
         elseif (-not (Compare-Object (Get-Shape "$Out\old\$n.txt") (Get-Shape "$Out\new\$n.txt") -CaseSensitive)) { $numbers++; 'numbers' }
         else { $other += $n; 'differs' }
     "$n`t$o`t$w`t$how`t$($b.FullName)" | Add-Content -LiteralPath $index -Encoding utf8
-    Write-Progress -Activity 'soro check --brief, before and now' -Status "$n of $($found.Count): $($b.Name)" -PercentComplete (100 * $n / $found.Count)
+    Write-Progress -Activity 'soro check, before and now' -Status "$n of $($found.Count): $($b.Name)" -PercentComplete (100 * $n / $found.Count)
 }
 Write-Host "$n books: $same the same, $numbers the same but for the numbers, $($other.Count) told otherwise. Kept in $Out"
 foreach ($d in $other) {
