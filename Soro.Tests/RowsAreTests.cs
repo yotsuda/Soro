@@ -66,6 +66,28 @@ public class RowsAreTests
         Assert.Equal("", Found(Book("  subset xs where writer = \"X\"\n" + Jobs + "\nvalue a = count(jobs where xs)\n")));
     }
 
+    // What is made from a pair (a table of some of its rows with a column of its own, a subset, a pivot) and what is
+    // asked of those (their columns, keys and rows; the rows of the log during one and after one; the row that began
+    // it; an overview) is the same with a `where` under the pair that keeps every row: of a pair of a start and an end,
+    // of runs, of silences.
+    [Theory]
+    [InlineData("  start began = message has \"start\"\n  end ended = message has \"end\"\n")]
+    [InlineData("  run began to ended gap 10s\n")]
+    [InlineData("  time time\n  gap began to ended over 5s\n")]
+    public void What_is_made_from_a_pair_is_the_same_with_a_where_under_the_pair(string ends)
+    {
+        string pair = "\npair jobs from logs\n  by writer\n" + ends + "  col took = ended - began\n";
+        const string keeps = "  where took >= 0s\n";
+        const string made = "\ntable slow from jobs\n  where took > 5s\n  col twice = took * 2\n\npivot per from jobs\n  rows writer\n  col n = count()\n  col longest = max(took)\n";
+        const string under = "  subset long where took > 5s\n";
+        static string Told(Workbook wb) => System.Text.RegularExpressions.Regex.Replace(Found(wb), @"line \d+", "line N") + "\n"
+            + string.Join("\n", new[] { "jobs", "slow", "per", "long" }.Select(n => wb.FindTable(n) is { } t ? $"{n}: {string.Join(", ", t.Shown.Select(c => c.Name))} | keys {string.Join(", ", t.Keys.Select(k => k.Name))} | {t.RowCount}" : $"{n}: none"))
+            + "\n" + string.Join("\n", new[] { "slow", "per", "long show writer, took", "count(logs where during first(slow))", "count(logs where after first(long))", "jobs where took > 5s show writer, began.message, took", "first(slow).began.message", "slow overview" }.Select(q => wb.Query(q)));
+        var plain = Told(Book(pair + under + made));
+        Assert.Contains("slow: writer, began, ended, took, twice", plain);
+        Assert.Equal(plain, Told(Book(pair + keeps + under + made)));
+    }
+
     // Of a claim that is not so, how its rows are seen among the lines beside them is said of rows that are lines, not
     // of a pair's: it was said of a pair with a `where`.
     [Fact]

@@ -15685,9 +15685,9 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 **残っているもの（読んだが、載せ替えていない）**
 
 - **「作った元へたどる輪」が、所ごとに止まる所を変えている**: `AskedAgain.Under`（`IsPivot`・`IsPair`・`IsCompare`・`join` で止まる）、SR283 の 2 つ（対では止まらない: `start`／`end` の対は始まりの行の列を持つので通ってよい。run の対を通り抜けていたのは上の 3 で直した）、`SameOfOneEnd.PairBehind`、`CountedAlong`（subset だけ）、`ReadFrom`・`RowAtLine`（ピボットまで）、`TimeColumnFound` の中（ピボットを探す）、`GroupOf`・`RunRows`（行をたどる）。これを `RowsAre` に「行が、元の表の 1 行の列を持つ表まで」（HANDOFF の案の `Of`・`HasSourceColumns`）として持たせ、輪を消すのが次。止まる所の違いが意図か漏れかを、1 つずつ本で確かめてから。
-- `Decl.IsPair` の残り（ビルドの「対を作る」所: `Choose`・`OwnColumns`・`Derive`、`Units` の指紋）は (ウ)「どう作るか」で、そのまま。`OnlyTakes`（`!IsPivot && Groups == null && !IsPair`）、`Build.cs` の見せる列の引き継ぎ（`!IsPivot && !IsPair` と `_asPair`）は、`where` のある対で今の答えが正しいかを本で確かめていない。
+- `Decl.IsPair` の残り（ビルドの「対を作る」所: `Choose`・`OwnColumns`・`Derive`、`Units` の指紋）は (ウ)「どう作るか」で、そのまま。`OnlyTakes`（`!IsPivot && Groups == null && !IsPair`）、`Build.cs` の見せる列の引き継ぎ（`!IsPivot && !IsPair` と `_asPair`）は、`where` のある対でも同じ答えになることを本で確かめた（下の「確かめたこと」）: 旗のままにしてある。
 - `t.Groups != null` の残り（24 か所ほど）は「この表は作れたピボット」（`Groups` の中身を使う、条件の速い道に乗せない、所見で飛ばす）で、`RowsOf(t).Kind == RowKind.Groups` と同じ問い。熱い道の入口（`KeptBy…` の 6 つ）にあるので、欄を直に読むままにしてある。
 - 成り立たない主張の注（上の 2）は、対から作った表（`table X from jobs`）には今も付く。対の行なので付けないのが筋だが、前からの答えで、`where` のある対を対に揃えるだけにした。
 
-**確かめたこと**: `RowsAreTests` 4 件（1・1'・2 の 3 件は、直す前の版で落ちることを見た。3 は直す前の答えを試しで見てからテストにした）。全テスト・ランダム編集・Lab の本との比べは HANDOFF。
+**確かめたこと**: `RowsAreTests` 4 件（1・1'・2 の 3 件は、直す前の版で落ちることを見た。3 は直す前の答えを試しで見てからテストにした）。加えて 1 件 × 3 通り: 対（`start`／`end`・run・`gap`）から作った表・subset・ピボットの所見・列・鍵・行の数と問い 8 つが、対に `where` を書いても同じ（直すものは無かった: `OnlyTakes` と見せる列の引き継ぎは、`where` のある対でも同じ答え）。Lab の本 158 冊は、前の版と比べて違うことを言われた本が 0。全テスト・ランダム編集は HANDOFF。
 
