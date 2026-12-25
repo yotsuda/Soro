@@ -544,6 +544,13 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     "has word" => throw No("`has word` has no plain formula: write `has`"),
                     "starts" => $"(LEFT({l},LEN({r}))={r})",
                     "ends" => $"(RIGHT({l},LEN({r}))={r})",
+                    // (The end of a row of a pair that nothing ended is no row, and how long until it, `終了 - 開始`, is
+                    // empty in the book, not a mistake: Excel took the empty cell for 0 and wrote -46,388 days, with no
+                    // note of it. Found by Excel itself, DESIGN.md §11.459.)
+                    "-" or "/" when !s.Array && NoRowCell(b, s) is { } none => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",
+                    // (And what is calculated of such a difference, `(終了 - 開始) * 2`: "" times 2 is #VALUE! there.)
+                    "*" when !s.Array && ((b.Left is BinaryExpr ? NoRowCell(b.Left, s) : null) ?? (b.Right is BinaryExpr ? NoRowCell(b.Right, s) : null)) is { } none
+                        => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",
                     _ => $"({l}{b.Op}{r})",
                 };
             }
@@ -817,6 +824,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     }
 
     string Path(PathExpr p, Scope s) => Reach(p, s).Text;
+
+    // The cell that, empty, is a row that is not there (the end of a row of a pair nothing ended), of what the book
+    // then leaves empty: that end itself, and a difference or a ratio of it (Workbook.EndOfNone). Null: none such.
+    string? NoRowCell(Expr e, Scope s)
+    {
+        if (e is BinaryExpr { Op: "-" or "/" } b) return NoRowCell(b.Left, s) ?? NoRowCell(b.Right, s);
+        if (e is not PathExpr { Segs: [NameSeg] } p || Reach(p, s) is not { Column: { } column, Text: var cell }) return null;
+        while (column is { LinkedTo: { } to }) column = to;
+        return column.Decl is { OfNoRow: true } ? cell : null;
+    }
 
     // What a path is in a formula; and the column it ends on, when it ends on one.
     (string Text, TableData? Of, Column? Column, bool PartOfEmpty) Reach(PathExpr p, Scope s)

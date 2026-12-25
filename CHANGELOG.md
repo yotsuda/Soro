@@ -642,6 +642,8 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
 - `[mcp]` A client whose roots are no folders of this machine (`vscode-vfs:`) gets no file written; the pictures of an
   exported page are not written, nor taken away, through a link that leads out of its folders.
 - `[cli]` `soro check --json` of several books has one that cannot be read, with `error`.
+- `[excel]` How long a row of a pair took, `col took = ended - began`, is empty in Excel too on a row nothing ended: it was
+  minus 46,388 days there, the empty end taken for 0, with no note (DESIGN §11.459). What is calculated of it, `/ 1min`, the same.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
   has the two as the same, and its formula counted them together.
 - `[excel]` **Formulas that Excel calculated otherwise than the book, without a word** (DESIGN §11.381). An empty cell was 0

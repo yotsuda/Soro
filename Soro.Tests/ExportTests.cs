@@ -134,6 +134,41 @@ public class ExportTests
         value 組の数 = countDistinct(t.組)
         """;
 
+    // (The end of a row of a pair that nothing ended is no row: how long until it is empty in the book, and what is
+    // calculated of that. Excel took the empty cell for 0, minus 46,388 days, without a note. A sum with it is a
+    // mistake in the book, said in a note as any empty cell added to is. As Excel itself was seen to calculate them,
+    // tools/Check-Xlsx.ps1; DESIGN.md §11.459.)
+    [Fact]
+    public void How_long_until_an_end_that_is_not_there_is_empty_in_Excel_too()
+    {
+        var (_, parts) = ExportBook("""
+            table log
+              key id
+              col qty : int
+              col at : datetime
+              - r1, 1, 2027-01-01 10:00
+              - r2, 1, 2027-01-01 12:00
+              - r3, 0, 2027-01-01 13:00
+
+            pair jobs from log
+              time at
+              start began = qty = 1
+              end ended = qty = 0
+              col took = ended - began
+              col mins = (ended - began) / 1min
+              col back = began - ended
+              col twice = (ended - began) * 2
+              col plus = ended + 1h
+            """);
+        var formulas = Formulas(Sheet(parts, "jobs")).Values.ToList();
+        const string ended = "jobs[[#This Row],[ended]]", began = "jobs[[#This Row],[began]]";
+        Assert.Contains($"IF({ended}=\"\",\"\",({ended}-{began}))", formulas);
+        Assert.Contains($"IF({ended}=\"\",\"\",({began}-{ended}))", formulas);
+        Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",({ended}-{began}))/"));
+        Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",({ended}-{began}))*2))", formulas);
+        Assert.Contains(formulas, f => f.StartsWith($"({ended}+"));
+    }
+
     [Fact]
     public void Texts_that_differ_in_capitals_alone_are_told_apart_with_EXACT()
     {
