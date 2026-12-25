@@ -958,6 +958,90 @@ public class OneMeaningTests
         Assert.True(all.Count == 0, string.Join("\n", all));
     }
 
+    // ---- the groups a condition keeps ----
+
+    // The groups of T by 種 (失: rows 1, 2, 3 and 7; 成: 4 and 5; 再: 6 and 8), told apart by the 桁 of their rows added
+    // up, 71, 24 and 160: what is said of a group, `having`, in a question, in an aggregate over the groups, and of the
+    // rows of the pivot the groups are. DESIGN.md §11.438.
+    static readonly string[] GroupConditions = [
+        "count() > 2", "n > 2", "max(値) > 4", "sum(値) > 7", "any(where 元 = \"B\")", "count(where 値 > 4) > 0", "種 = \"失\"", "種 != \"再\"", "countDistinct(元) > 1", "最後 > 2026-02-01T12:00",
+        "n > 2 and max(値) > 5", "n > 2 or max(値) > 5", "count() = max(T by 種, count())", "n > avg(T by 種, count())", "count(T) > 7", "count(T same 種) > 2", "値 > 3", "種 = \"失\" and 値 > 3", "true", "after 札", "before 札", "during 札",
+        "rank(sort n desc) = 1", "rank(sort s) = 1", "prev(n) is empty", "cumsum(n) > 4", "last(値 sort 時刻) > 3", "only(全) = \"x\"", "T.値 > 3", "this.n > 2", "n is empty", "s > 100", "count() > 境", "any(where 失)", "count(失) > 3",
+        "min(時刻) < 札.時刻", "sum(値) / count() > 3", "len(種) = 1", "n in (2, 4)", "not (n > 2)", "avg(値) > avg(T.値)", "max(値) = max(T.値)", "count(where 値 > avg(値)) > 1", "nonesuch > 1", "s > sum(桁) - 1", "count() > 2 and 種 != \"失\"",
+    ];
+
+    const string Grouped = "\npivot P from T\n  rows 種\n  col s = sum(桁)\n  col n = count()\n  col 最後 = max(時刻)\n";
+    const string Shown = "T show s = sum(桁), n = count(), 最後 = max(時刻) by 種";
+
+    // What a question of groups says of them: the s of the groups it lists, added up.
+    static string OfGroupsListed(string after, string question)
+    {
+        try
+        {
+            var wb = new Workbook(Lf(Book) + after, dir);
+            var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error);
+            if (wrong != null) return $"{wrong.Code} {Short(wrong.Message)}".Replace("\n", " ");
+            string said = Lf(wb.Query(question));
+            if (System.Text.RegularExpressions.Regex.Match(said, @"error (SR\d+)[^:]*: (.*)") is { Success: true } e) return $"{e.Groups[1].Value} {Short(e.Groups[2].Value)}";
+            var lines = said.Split('\n');
+            int head = Array.FindIndex(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\s+種\s+s\b"));
+            if (head < 0) return System.Text.RegularExpressions.Regex.IsMatch(lines[0], @"— (0|no) groups") ? "0" : "?? " + said.Replace("\n", " | ");
+            long sum = 0;
+            for (int i = head + 1; i < lines.Length && lines[i].StartsWith("  ", StringComparison.Ordinal) && lines[i].Trim().Length > 0; i++)
+                if (lines[i].Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var s, ..] && long.TryParse(s, out long n)) sum += n;
+            return $"{sum}";
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return $"EXCEPTION {e.GetType().Name} {Short(e.Message)}"; }
+    }
+
+    // (Within an aggregate the groups show nothing by a name: what the names stand for, as `having` reads either.)
+    static string Unnamed(string c) => System.Text.RegularExpressions.Regex.Replace(c, @"(?<![\p{L}\p{Nd}_.])(n|s|最後)(?![\p{L}\p{Nd}_(])", m => m.Value switch { "n" => "count()", "s" => "sum(桁)", _ => "max(時刻)" });
+
+    static (string Place, Func<string> Says)[] PlacesOfGroups(string c) =>
+    [
+        ("ask", () => OfGroupsListed("", $"{Shown} having {c}")),
+        ("ask sorted", () => OfGroupsListed("", $"{Shown} having {c} sort s top 5")),
+        ("agg", () => Of(dir, "", "", $"sum(T by 種 having {Unnamed(c)}, sum(桁))")),
+        ("value", () => Of(dir, "", $"\nvalue X = sum(T by 種 having {Unnamed(c)}, sum(桁))\n", "X")),
+        ("col", () => Of(dir, "", $"{Grouped}  col X = {c}\n", "sum(P.s where X)")),
+        ("subset", () => Of(dir, "", $"{Grouped}  subset X where {c}\n", "sum(X.s)")),
+        ("table", () => Of(dir, "", $"{Grouped}\ntable X from P\n  where {c}\n", "sum(X.s)")),
+        ("agg of pivot", () => Of(dir, "", Grouped, $"sum(P.s where {c})")),
+        ("ask of pivot", () => System.Text.RegularExpressions.Regex.Match(Of(dir, "", Grouped, $"P show sum(s) where {c}"), @"^\?\? P: .*\|\s*(\S+)$") is { Success: true } m ? m.Groups[1].Value : Of(dir, "", Grouped, $"P show sum(s) where {c}")),
+        ("if", () => Of(dir, "", Grouped, $"sum(P.s * if({c}, 1, 0))")),
+    ];
+
+    [Fact]
+    public void A_condition_keeps_the_same_groups_wherever_it_stands() => Alike("conditions of groups", GroupConditions, PlacesOfGroups, c => c switch
+    {
+        // (Seams left, each refused where it is not read. Of a time: a question's groups and a pivot's rows are told by the
+        // first column of times they show, and the groups within an aggregate show none. DESIGN.md §11.452.)
+        "after 札" or "before 札" => ["agg", "value"],
+        // (What goes along the groups: read along the rows of a pivot and the groups within an aggregate, as the pivot
+        // lists them; a question lists its groups the largest first, and refuses.)
+        "prev(n) is empty" or "cumsum(n) > 4" => ["ask", "ask sorted"],
+        // (And within a window, no aggregate to put the rows in order by: the groups within an aggregate have no name for it.)
+        "rank(sort n desc) = 1" or "rank(sort s) = 1" => ["ask", "ask sorted", "agg", "value"],
+        _ => [],
+    });
+
+    // What is said of the groups an aggregate goes over is said by the words written: not by the pivot they are before
+    // `having` chooses among them, nor by its column that says which are kept. DESIGN.md §11.452.
+    [Fact]
+    public void What_is_wrong_with_the_groups_within_an_aggregate_is_said_by_what_was_written()
+    {
+        foreach (string c in new[] { "after 札", "値 > 3", "T.値 > 3", "nonesuch > 1", "count(失) > 3" })
+        {
+            string asked = $"sum(T by 種 having {c}, sum(桁))";
+            var wb = new Workbook(Lf(Book) + $"\nvalue X = {asked}\n", dir);
+            var said = wb.Diagnostics.Where(d => d.Severity == Severity.Error).SelectMany(d => new[] { d.Message, d.Table ?? "", d.Column ?? "" }).ToList();
+            Assert.NotEmpty(said);
+            said.Add(new Workbook(Lf(Book), dir).Query(asked));
+            Assert.Contains(said, s => s.Contains($"`having {c}`"));
+            Assert.All(said, s => { Assert.DoesNotContain("keptOfGroups", s); Assert.DoesNotContain("(before having)", s); });
+        }
+    }
+
     // The rows of a pair, of its runs and of a pivot asked of each time (`after`, `before`, `at`, `during`, `around` of a
     // row of each kind of table, a time, a place): the same rows wherever the condition stands. A place is the line
     // written there, whichever table is asked: of the rows of a pair it was the row of the pair begun on that line where

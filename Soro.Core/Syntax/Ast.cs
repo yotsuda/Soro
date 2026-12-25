@@ -127,7 +127,10 @@ public sealed record GroupsAsked(string Text, string Table, string Where, IReadO
     IReadOnlyList<(string Name, string Formula)> Columns, string? Having, string? Sort, int? Top)
 {
     /// <summary>The name of the pivot the groups are, before `having` chooses among them.</summary>
-    public string Pivot => Having == null ? Text : Text + " (before having)";
+    public string Pivot => Having == null ? Text : Text + BeforeHaving;
+
+    /// <summary>What the name of that pivot ends with: written on no line, and not said (Workbook.ByItsName).</summary>
+    public const string BeforeHaving = " (before having)";
 }
 
 /// <summary>

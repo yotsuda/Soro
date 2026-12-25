@@ -15089,3 +15089,40 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 **触るときの注意**: 式の中の集計・窓が「どの表の行か」を、表ができる前に決める所は `SortsOf` と `NamedIn`（並べる式・`by` の式の列を作る先）。計算の側の `TableNamedIn` の読みを変えたら、`NamedIn` も同じに直す。
 
+### 11.452 群の条件（`having`）を場所ごとに比べた: 断りの文の内部の名前を直し、継ぎ目を 2 つ見つけた（決めていない）（2026-12-25）
+
+§11.438（`having` は 1 つの読み方）を、点検の表で確かめた。T を 種 で分けた 3 つの群（失 71・成 24・再 160: 行の 桁 の和で見分ける）に、46 の条件を 10 の場所で書く: 問いの `having`（`T show s = sum(桁), n = count(), 最後 = max(時刻) by 種 having C`、`sort`・`top` つきも）、集計の中の `having`（`sum(T by 種 having C, sum(桁))`、本の `value` でも。見せた名前は式に書き直す: `n` → `count()`）、同じ群のピボット P の `col`・`subset`・`table X from P` の `where`・`sum(P.s where C)`・`P show sum(s) where C`・`if`。`OneMeaningTests.A_condition_keeps_the_same_groups_wherever_it_stands`（`SORO_MEANING_OUT` で `conditions of groups.txt`）。
+
+**33 の条件はどの場所も同じ群、7 つはどの場所も断る**（行の列 `値 > 3`、キーの条件と並べた行の列、`T.値 > 3`、`this.n`、`count(失)`、`during 札`、無い名前）。残る 6 つが下の継ぎ目。名前と式（`n > 2` と `count() > 2`）、`and`・`or`・`not`・`in`、群の中の集計の `where`、ほかの群の集計（`max(T by 種, count())`）、表全体の集計、キーの条件は揃っている。
+
+**直したもの（断りの文）**: 集計の中の `having` が断るとき、本が書かない名前が出ていた。
+
+| 前 | 今 |
+|---|---|
+| SR233「`where keptOfGroups` cannot be told for 3 of the 3 rows of 'T by 種 having after 札, sum(桁) (before having)'」 | 「`having after 札` cannot be told for 3 of the 3 rows of 'T by 種 having after 札, sum(桁)'」 |
+| 所見の表・列（`T by 種 having … (before having).keptOfGroups`）、列の一覧の `keptOfGroups` | 群の名前だけ |
+
+`Workbook.OfGroupsWritten`（`ByItsName` の続き。問いの答えにも: `Query` の `SortedAsked` の道）と `AsWritten`（所見の表・列）。群の名前（`T by 種 having …`）は §11.399 のとおり、書いた言葉そのもの。回帰テスト `What_is_wrong_with_the_groups_within_an_aggregate_is_said_by_what_was_written`。
+
+**見つけた継ぎ目 1（黙って違う答え。決めていない: 利用者に相談）**: **ピボットの行・問いの群に時の言葉（`after`・`before`・`during A to B`・`around`）を尋ねると、その行の時刻は「ピボットが最初に持つ時刻の列」**（`TimeColumnFound`）。書いた順で決まる:
+
+```
+pivot P from T
+  rows 種
+  col s = sum(桁)
+  col 最後 = max(時刻)     ← これだけ、またはこれが先: sum(P.s where after 札) = 231、before 24、around 札 within 3d 24
+  col 最初 = min(時刻)     ← これが先: after 0、before 95、around 184
+```
+
+時刻の列が無ければ SR216（「P には時刻の列が無い」）。`at 札` だけは列を見ず、元の行の最初から最後まで（どの書き方でも 231。時刻の列が無くても）。問い `T show s = sum(桁), 最後 = max(時刻), 最初 = min(時刻) by 種 having after 札` も、`show` の順で 2 群と 0 群に分かれ、時刻を見せなければ「T には時刻の列が無い」（T にはある）。集計の中の `having after 札` は断る（群は時刻の列を見せない）。ピボットの下に `time 列` は書けない（「pair の下に」と断る）ので、言い直す手段も無い。§11.445 の 1 は同じことを「取られる側」（`at P["A"]`）で直した（断る）。尋ねられる側が残っていた。`OneMeaningTests` の `PivotConditions` はどの場所も同じ答えで揃うので、見つからなかった（§11.445 の 1 と同じ: 数を見て見つける類）。
+
+案:
+- **(A) ピボットの行は「始まり」で言う**（元の行の最初の時刻）。対の行・run の対の行と同じ（`組 where after 札` は札より後に始まった行、`at` はその間続いていた行: 実物で確かめた）。`at` は今のまま。問いの群・集計の中の `having` も同じ読みになり、見せた列によらない。**答えが変わる本**: 最初の時刻の列が始まりでないピボット（`max(時刻)` が先、など）。`every` で作った行の無い枠は、どの時の言葉にも当たらなくなる（今は鍵の時刻で当たる）。作り: `TimeOf` が列を返す前提の所が 20 ほどあり（速い道は列のセルの配列を並べて使う）、ピボットに隠れた列を足すか、行の時刻を列でなく関数で読む形に変える。
+- **(B) 時刻の列が 2 つ以上なら断り、ピボットの下に `time 列` を書けるようにする**。1 つなら今のまま。答えは変わらず、順で決まることだけが無くなる。`at`（間）と `after`（列）が別のものを見るのは残る。
+
+勧めは (A)（1 つの意味: 続く行は始まりで言い、`at` は間）。答えが黙って変わる本があり、作りも大きいので、実装していない。
+
+**見つけた継ぎ目 2（断りと読みに分かれる。決めていない）**: **群に沿って進む窓を `having` に書くと**（`prev(count()) is empty`、`cumsum(count()) > 4`）、集計の中（`sum(T by 種 having cumsum(count()) > 4, sum(桁))` = 184）とピボットの行の上は読み（ピボットが並べた順）、問い（`T show … by 種 having cumsum(n) > 4`）は SR212「ここでは尋ねる行が無い」。問いは群を「大きい順」に並べて見せるので、窓の進む順が答えの並びと違って見える。`rank(sort n desc) = 1` は、問いは同じ SR212、集計の中は「並べる式に集計は書けない」（群に名前が無い）、ピボットの行の上は読む。案: 問いも読む（群はピボットの順に進む。答えの末尾の「In the book, as a pivot」と同じ結果）、または集計の中も断る（群の順は `sort … top N` で言う）。黙って違う答えは無い。
+
+**テストの `apart`**: 上の 2 つは、断る場所を理由つきで `apart` に書いた（決まったら消す）。
+

@@ -102,7 +102,8 @@ public sealed partial class Workbook
         if (AsSqlOrders(text) is { } sql) return No(sql);
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
         if (GroupsOfPart(text) is { } ofPart) return No(ofPart);
-        if (SortedAsked(text) is { } sorting) return sorting.WrongAsked() is { } wrongAsked ? No(wrongAsked) : sorting.Query(text, maxRows, places);
+        // (What is said of the groups made for the question, by the words it wrote: OfGroupsWritten.)
+        if (SortedAsked(text) is { } sorting) return sorting.OfGroupsWritten(sorting.WrongAsked() is { } wrongAsked ? No(wrongAsked) : sorting.Query(text, maxRows, places));
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
         var (before, counted) = (_notWhole.Value, new long[1]);

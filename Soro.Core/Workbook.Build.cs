@@ -85,8 +85,8 @@ public sealed partial class Workbook
                 // 'f_9'" in the book made from the one before after `col f_9 = …` was written unreadable below it.
                 // Random edits, number 818; DESIGN.md §11.369.)
                 var said = _said.Where(s => !FollowsUnread(s.Said)).ToList();
-                var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(ByItsName(s.Said.Message)) }, s.At, s.Inner)
-                    : QuickFixes.WithNear(s.Said with { Message = Hidden(ByItsName(s.Said.Message)), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
+                var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(AsWritten(s.Said), s.At, s.Inner)
+                    : QuickFixes.WithNear(AsWritten(s.Said) with { Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found. Those of a book used all stand at
                 // its `use` line: in the order of the lines they are of there, which is not when each was found. The
                 // keys of a table were looked at earlier in a version made from the one before, to see whether what
@@ -381,6 +381,31 @@ public sealed partial class Workbook
         // (And of the table between a compare and its two tables, where that goes by a name: TableDecl.WholeAs.)
         foreach (var d in Decl.Tables)
             if (d.WholeAs is { } whole && message.Contains(whole, StringComparison.Ordinal)) message = message.Replace(whole, d.Name);
+        return OfGroupsWritten(message);
+    }
+
+    // What the book says, of the tables and columns it wrote: those made of them (ByItsName), and the secrets hidden.
+    Diagnostic AsWritten(Diagnostic d) => d with
+    {
+        Message = Hidden(ByItsName(d.Message)),
+        Table = d.Table is { } t && t.EndsWith(GroupsAsked.BeforeHaving, StringComparison.Ordinal) ? t[..^GroupsAsked.BeforeHaving.Length] : d.Table,
+        Column = d.Column == GroupsKept ? null : d.Column,
+    };
+
+    // What is said of the groups an aggregate goes over, `sum(T by K having after 印, …)`, by the words written: the
+    // pivot the groups are before `having` chooses among them, and its column that says which are kept, are on no line.
+    // It was "`where keptOfGroups` cannot be told for 3 of the 3 rows of 'T by K having … (before having)'".
+    // DESIGN.md §11.452.
+    internal string OfGroupsWritten(string message)
+    {
+        if (!message.Contains(GroupsAsked.BeforeHaving, StringComparison.Ordinal)) return message;
+        foreach (var d in Decl.TablesAsked)
+        {
+            if (!d.Name.EndsWith(GroupsAsked.BeforeHaving, StringComparison.Ordinal) || !message.Contains(d.Name, StringComparison.Ordinal)) continue;
+            if (d.Cols.FirstOrDefault(c => c.Name == GroupsKept)?.Formula is { } kept) message = message.Replace($"`where {GroupsKept}`", $"`having {kept.Text.Trim()}`");
+            // (And among the columns a message lists of it, `(columns of '…': 種, n, keptOfGroups; values: …)`.)
+            message = message.Replace(d.Name, d.Name[..^GroupsAsked.BeforeHaving.Length]).Replace($", {GroupsKept}", "");
+        }
         return message;
     }
 

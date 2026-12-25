@@ -156,6 +156,10 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   question of groups, `sum(T where rank(sort 値 * -1) <= 3 by 部, …)`, and within what an aggregate works on, `sum(T.桁 *
   if(rank(sort 値 * -1) <= 3, 1, 0))` (both "no column '値 * -1' to sort by"). They come to the same rows there now,
   and so do the rows alike by a formula, `cumsum(1 by 値 > 3)`, `count(T where … same 時刻.date)`.
+- `[books]` **What is wrong with the `having` of groups within an aggregate is said by the words written** (DESIGN
+  §11.452): `sum(logs by host having after start, sum(ms))` was "`where keptOfGroups` cannot be told for 3 of the 3
+  rows of 'logs by host having after start, sum(ms) (before having)'", names the book makes and no line writes. It
+  says "`having after start` cannot be told for 3 of the 3 rows of 'logs by host having after start, sum(ms)'".
 - `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
   `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
   `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by
