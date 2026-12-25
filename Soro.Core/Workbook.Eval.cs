@@ -2399,7 +2399,7 @@ public sealed partial class Workbook
         if (c is not { Name: "after" or "before", Args.Count: 1 or 2 }) return null;
         var than = Eval(c.Args[0], outer.Asked());
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place) && LineAt(t, place, out _) is { } there) than = there;
-        if (than is not RowValue row || Of(row) is not { Groups: null } of || PairOf(of) != null) return null;
+        if (than is not RowValue row || Of(row) is not { } of || GroupsOf(of) != null || PairOf(of) != null) return null;
         return OfFile(of, row.Row) is { } found ? new LinePlace(found.File, found.Row, SegmentAt(found.File, found.Row)) : null;
     }
 
@@ -2493,7 +2493,7 @@ public sealed partial class Workbook
         // (A row: its time, of a row of a pair when it began.)
         if (than is RowValue row && Of(row) is var of2)
         {
-            if (of2.Groups != null) { wrong = OfSeveralTimes(said, of2); return null; }
+            if (GroupsOf(of2) is { } lasting) { wrong = OfSeveralTimes(said, of2, lasting); return null; }
             if (TimeOf(of2) is not { } time) { wrong = Err("SR303", $"'{said}' is a row of '{of2.Name}', which has no column of times to look about"); return null; }
             than = Read(of2, row.Row, time);
             if (than is ErrorValue) { wrong = than; return null; }
@@ -2524,8 +2524,9 @@ public sealed partial class Workbook
     // not said. It was the row's cell in the first column of the pivot that holds times, whichever that was: `col 最後 =
     // max(時刻)` written above `col 最初 = min(時刻)` or below it, another answer with nothing said. As of all the rows
     // of a pivot (TimesAsMoments). DESIGN.md §11.445.
-    static ErrorValue OfSeveralTimes(string said, TableData pivot) =>
-        Err("SR303", $"'{said}' is a row of the pivot '{pivot.Name}', which stands for the time from the first of its rows to the last: which moment of it is said by a column of its times, {said}.COLUMN (`col began = min(TIME)` under the pivot); the rows written from its first to its last are `during {said}`");
+    // (A row of a table that takes its rows from a pivot is that row of the pivot: GroupsOf.)
+    static ErrorValue OfSeveralTimes(string said, TableData of, TableData pivot) =>
+        Err("SR303", $"'{said}' is a row of {(ReferenceEquals(of, pivot) ? $"the pivot '{pivot.Name}'" : $"'{of.Name}', whose rows are those of the pivot '{pivot.Name}'")}, which stands for the time from the first of its rows to the last: which moment of it is said by a column of its times, {said}.COLUMN (`col began = min(TIME)` under the pivot); the rows written from its first to its last are `during {said}`");
 
     // Whether the row asked of is about one of several moments: as `around X` of each, the rows of a table found once
     // for all the rows that ask (by where the row's time falls among their times).
@@ -2562,8 +2563,8 @@ public sealed partial class Workbook
         {
             known = Remember(() =>
             {
-                if (rows.Groups != null && column == null)
-                    return new MomentTicks([], Err("SR303", $"the rows of the pivot '{rows.Name}' stand for times from one to another: as moments, a column of its times, {rows.Name}.COLUMN"));
+                if (column == null && GroupsOf(rows) is { } lasting)
+                    return new MomentTicks([], Err("SR303", $"the rows of {(ReferenceEquals(rows, lasting) ? $"the pivot '{rows.Name}'" : $"'{rows.Name}', those of the pivot '{lasting.Name}',")} stand for times from one to another: as moments, a column of its times, {rows.Name}.COLUMN"));
                 if ((column ?? TimeOf(rows)) is not { } time) return new MomentTicks([], Err("SR303", $"'{rows.Name}' has no column of times to be moments of"));
                 Note(rows.Rows);
                 // (The column read whole, noted: its cells are read without a word. EditsOfEachKindTests.)
@@ -2668,7 +2669,7 @@ public sealed partial class Workbook
         // lasts until the next of its pair begins; with none after it, nothing is after it. DESIGN.md §11.275.)
         if (than is RowValue row && Of(row) is var of)
         {
-            if (c.Name != "around" && (of.Groups != null || PairOf(of) != null))
+            if (c.Name != "around" && (GroupsOf(of) != null || PairOf(of) != null))
             {
                 if (Held(of, row.Row, out var none) is not var (began, over)) { atOnce = none ?? BoolValue.False; return null; }
                 // (`after` a row that has not ended, and no next of its pair began: there is no after, and every row
@@ -4110,10 +4111,10 @@ public sealed partial class Workbook
         // runs(時刻 gap 10min)` makes a row of each time something ran, and `during` it is what was written meanwhile.
         // It had to be said by two columns of the row, `after 開始 before 終了`, which leaves the two rows at its ends
         // out. Soro-Lab r47 and r48, DESIGN.md §11.254.)
-        if (than is RowValue ofPivot && Of(ofPivot) is { Groups: not null } pivot)
+        if (than is RowValue ofPivot && GroupOf(Of(ofPivot), ofPivot.Row) is var (pivot, itsRow))
         {
             if (c.Args.Count != 1) { atOnce = Err("SR303", $"`ROW to next` is of a row of a pair (until its next begins); a row of the pivot '{pivot.Name}' is from the first of its rows to the last: `during {outer.Formula.Slice(c.Args[0])}`, and after it `after {outer.Formula.Slice(c.Args[0])}`"); return null; }
-            if (Spanned(pivot, ofPivot.Row, out atOnce) is not var (first, last)) return null;
+            if (Spanned(pivot, itsRow, out atOnce) is not var (first, last)) return null;
             return (first, last.AddTicks(1));
         }
         if (than is RowValue plain && c.Args.Count != 1 && PairOf(Of(plain)) == null) return LineToNext(Of(plain), plain.Row, out atOnce, out ties);
@@ -4209,7 +4210,7 @@ public sealed partial class Workbook
         if (v is RowValue row)
         {
             var of = Of(row);
-            if (of.Groups != null) return Spanned(of, row.Row, out atOnce) is var (first, last) ? (first, last.AddTicks(1)) : null;
+            if (GroupOf(of, row.Row) is var (pivot, itsRow)) return Spanned(pivot, itsRow, out atOnce) is var (first, last) ? (first, last.AddTicks(1)) : null;
             if (PairOf(of) is { } pair) return LastingOf(of, row.Row, pair, false, out atOnce);
             if (TimeOf(of) is not { } time) { atOnce = Err("SR216", $"'{of.Name}' has no column of times to tell when its row '{outer.Formula.Slice(said)}' was written"); return null; }
             var when = Read(of, row.Row, time);
@@ -4329,7 +4330,7 @@ public sealed partial class Workbook
         }
         if (than is RowValue row && Of(row) is var of)
         {
-            if (of.Groups != null) { atOnce = OfSeveralTimes(outer.Formula.Slice(c.Args[0]), of); return null; }
+            if (GroupsOf(of) is { } lasting) { atOnce = OfSeveralTimes(outer.Formula.Slice(c.Args[0]), of, lasting); return null; }
             than = TimeOf(of) is { } theirs ? Read(of, row.Row, theirs) : than;
         }
         if (than is ErrorValue) { atOnce = than; return null; }
@@ -4345,7 +4346,8 @@ public sealed partial class Workbook
     // (Half-open, in ticks: from `Began`, of it, up to `Over`, not of it; without end, the last tick there is.)
     (long Began, long Over)? Held(TableData t, int row, out Value? atOnce)
     {
-        if (t.Groups != null) return Spanned(t, row, out atOnce) is var (first, last) ? (first.Ticks, last.Ticks + 1) : null;
+        // (Of a table that takes its rows from a pivot too: GroupsOf.)
+        if (GroupOf(t, row) is var (pivot, itsRow)) return Spanned(pivot, itsRow, out atOnce) is var (first, last) ? (first.Ticks, last.Ticks + 1) : null;
         if (PairOf(t) is { } pair)
             return LastingOf(t, row, pair, false, out atOnce) is var (start, over) ? (start.Ticks, over?.Ticks ?? long.MaxValue) : null;
         atOnce = null;
@@ -4482,10 +4484,10 @@ public sealed partial class Workbook
     Value? WrongAt(CallExpr said, Ctx ctx, TableData t, out bool none)
     {
         none = false;
-        if (t.Groups != null)
+        if (GroupsOf(t) is { } pivot)
         {
-            if (!(t.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) && TimeOf(under) != null))
-                return Err("SR216", $"a row of the pivot '{t.Name}' lasts from the first to the last of the rows it is made of, by their times, and '{t.Decl.SourceTable}' has no column of times");
+            if (!(pivot.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) && TimeOf(under) != null))
+                return Err("SR216", $"a row of the pivot '{pivot.Name}' lasts from the first to the last of the rows it is made of, by their times, and '{pivot.Decl.SourceTable}' has no column of times");
         }
         else if (PairOf(t) is { } pair)
         {
@@ -5330,7 +5332,7 @@ public sealed partial class Workbook
         {
             f = written;
             if (any is not { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: not null, By.Count: 0 } || !_tables.TryGetValue(among.Name, out var looked)) continue;
-            if (asking.RowCount == 0 || looked.RowCount == 0 || asking.Groups == null && PairOf(asking) == null || TimeOf(looked) is not { } time) continue;
+            if (asking.RowCount == 0 || looked.RowCount == 0 || GroupsOf(asking) == null && PairOf(asking) == null || TimeOf(looked) is not { } time) continue;
             var conditions = Each(any.Where).ToList();
             var near = conditions.OfType<CallExpr>().Where(c => c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" }).ToList();
             if (near is not [{ Name: not ("during" or "at"), Args: [PathExpr { Segs: [NameSeg { Name: This }, ..] } end, var within and not TextLit] } moment]) continue;
@@ -5395,7 +5397,7 @@ public sealed partial class Workbook
         foreach (var said in Each(count.Where).OfType<CallExpr>())
         {
             if (said is not { Name: "after", IsAggregate: false, Args: [var than] }) continue;
-            if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
+            if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { } of || GroupsOf(of) != null || PairOf(of) != null) continue;
             if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
             if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End) { ByOf = count.ByOf }, ctx) is not RowValue row
                 || Of(row) is not { } counted || TimeOf(counted) is not { } time || Moment(Read(counted, row.Row, time)) is not { } at) continue;
@@ -5436,7 +5438,7 @@ public sealed partial class Workbook
             foreach (var said in conditions.OfType<CallExpr>())
             {
                 if (said is not { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } || SaysThis(than)) continue;
-                if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { Groups: null } of || PairOf(of) != null) continue;
+                if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { } of || GroupsOf(of) != null || PairOf(of) != null) continue;
                 if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
                 var rest = conditions.Where(c => !ReferenceEquals(c, said)).ToList();
                 if (rest.Any(SaysThis)) continue;
@@ -5510,6 +5512,33 @@ public sealed partial class Workbook
     {
         for (int depth = 0; of != null && depth < 32; depth++, of = of.Decl.SourceTable is { } from && from != of.Name && _tables.TryGetValue(from, out var under) ? under : null)
             if (of.Decl is { IsPair: true, PairStart: not null, PairEnd: not null }) return of;
+        return null;
+    }
+
+    // The pivot a table is, or takes its rows from (`table 多い from 日別`, with a `where`, a `sort`, columns of its own;
+    // a table made from that one): its rows are rows of the pivot, each the time from the first of the rows it is made
+    // of to the last, as the rows of a table made from a pair are the pair's (PairOf). They were moments, the time the
+    // row began: `count(X where at 印)` was the rows begun at that very time where the pivot's are those it falls in,
+    // `during X["b"]` was refused and `after X["b"]` was after it began. DESIGN.md §11.465.
+    TableData? GroupsOf(TableData? of)
+    {
+        for (int depth = 0; of != null && depth < 32; depth++, of = of.Source)
+        {
+            if (of.Groups != null) return of;
+            if (of.Decl.IsPivot || of.Decl.IsPair || of.Decl.IsCompare) return null;
+        }
+        return null;
+    }
+
+    // The row of that pivot a row of such a table is. Null: none (a row a `full join` added, which is of no row of it).
+    (TableData Pivot, int Row)? GroupOf(TableData of, int row)
+    {
+        for (int depth = 0; depth < 32 && row >= 0 && row < of.RowCount; depth++)
+        {
+            if (of.Groups != null) return (of, row);
+            if (of.Source is not { } from || of.Decl.IsPivot || of.Decl.IsPair || of.Decl.IsCompare) return null;
+            (row, of) = (of.SourceRow(row), from);
+        }
         return null;
     }
 

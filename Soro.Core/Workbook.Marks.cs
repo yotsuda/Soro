@@ -849,7 +849,7 @@ public sealed partial class Workbook
             if (tokens[i].Text != tokens[i + 6].Text || tokens[i + 2].Text != tokens[i + 8].Text || one[0] == other[0]) continue;
             int low = one[0] == '>' ? i : i + 6, high = one[0] == '>' ? i + 6 : i;
             string name = tokens[i + 2].Text;
-            if (!_values.TryGetValue(name, out var slot) || ReadValue(slot) is not RowValue row || Of(row) is not { } of || of.Groups == null && PairOf(of) == null) continue;
+            if (!_values.TryGetValue(name, out var slot) || ReadValue(slot) is not RowValue row || Of(row) is not { } of || GroupsOf(of) == null && PairOf(of) == null) continue;
             if (of.Find(tokens[low + 4].Text) is not { } from || of.Find(tokens[high + 4].Text) is not { } to) continue;
             if (Moment(Read(of, row.Row, from)) is not { } since || Moment(Read(of, row.Row, to)) is not { } until) continue;
             if (this.Held(of, row.Row, out _) is not var (began, ended)) continue;
@@ -872,7 +872,7 @@ public sealed partial class Workbook
         var e = quoted.Root;
         if (e is CallExpr { Name: "round" or "floor" or "ceil", Args: [var inner, ..] }) e = inner;
         if (e is not BinaryExpr { Op: "/", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } left, Right: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg per] }, Where: null } }) return null;
-        if (counted.Name == per.Name || !_tables.TryGetValue(per.Name, out var rows) || !_tables.ContainsKey(counted.Name) || rows.Groups == null && PairOf(rows) == null) return null;
+        if (counted.Name == per.Name || !_tables.TryGetValue(per.Name, out var rows) || !_tables.ContainsKey(counted.Name) || GroupsOf(rows) == null && PairOf(rows) == null) return null;
         string condition = left.Where is { } w ? $" where {quoted.Slice(w)}" : "";
         // (Of the runs of those very rows, a row is its rows: RunRows.)
         string each = rows.RunsOf != null && rows.Decl.SourceTable == counted.Name ? $"count({condition.TrimStart()})" : $"count({counted.Name}{condition} during this)";

@@ -1306,7 +1306,7 @@ public sealed partial class Workbook
         // (`稼働 at "Agent.log:120"`, of a pivot or a pair: the row of it that line was written in, as `稼働 at` of any
         // moment. A row of it is written on no line, and the line was shown, whatever table was asked. DESIGN.md §11.394.)
         if (WholeRowAsked(text) is { } placeOf && !placeOf.Groups["only"].Success && !placeOf.Groups["from"].Success && !placeOf.Groups["about"].Success
-            && FindTable(placeOf.Groups[1].Value) is { } lasting && (lasting.Groups != null || PairOf(lasting) != null))
+            && FindTable(placeOf.Groups[1].Value) is { } lasting && (GroupsOf(lasting) != null || PairOf(lasting) != null))
             text = $"{lasting.Name} where at \"{placeOf.Groups[2].Value}:{placeOf.Groups[3].Value}\"";
         else if (WholeRow(text) is { } whole) return whole;
         if (Overview(text, maxRows) is { } overview) return overview;

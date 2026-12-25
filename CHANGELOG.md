@@ -685,6 +685,13 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   (`took > 1min`), a sum with the row itself (`next(n) + n`), `sum` and `avg` over the column, an empty cell of the
   data. **Books that change**: those that read such a column in another formula lose the SR301 of those rows, which are
   empty (with `?? value` written, nothing changes). In Excel the formula is empty by the cell it reads.
+- **A table made from a pivot has the rows of the pivot** (DESIGN §11.465): each the time from the first of the rows it
+  is made of to the last, as a table made from a pair has the pair's, whatever is said of a time. `table busy from
+  perHost` (with a `where`, a `sort`, columns of its own) took each row for the moment it began:
+  `count(busy where at outage)` was the rows begun at that very time, where the pivot's are those the time falls in;
+  `during busy["a"]` was refused, and `after busy["a"]` was after it began. **Books that change**: those that ask such
+  a table `at` a time, or say `after` a row of it; `at` and `around` a row of it are refused as of the pivot's (the
+  moment is said by a column, `busy["a"].first`).
 - `[excel]` On a row of a pair nothing ended, `(ended - began) + 1min`, `(ended - began).seconds` and what is calculated of
   them are empty in Excel as in the book: they were `#VALUE!` there, with no note (DESIGN §11.463).
 - What is refused of an order within an aggregate says a way that is read (DESIGN §11.463): a rank by several keys was

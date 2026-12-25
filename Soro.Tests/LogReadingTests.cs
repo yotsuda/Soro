@@ -1346,6 +1346,97 @@ public class LogReadingTests
         Assert.Contains("1.5", Seen(path));
     }
 
+    // A table that takes its rows from a pivot has the rows of the pivot, each the time from the first of the rows it is
+    // made of to the last, as a table made from a pair has the pair's: whatever is said of a time says the same of the
+    // two. They were moments, when each began: `at` a mark was the rows begun at that very time (1 where the pivot has
+    // 2), `during` a row of it was refused, `after` one was after it began, and `at` and `around` one took a moment the
+    // pivot's row refuses to be. DESIGN.md §11.465.
+    [Fact]
+    public void A_table_made_from_a_pivot_has_the_rows_of_the_pivot_whatever_is_said_of_their_time()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "id,kind,n,at\n1,a,3,2026-12-01 10:00:00\n2,b,1,2026-12-01 10:01:00\n3,a,2,2026-12-01 10:02:00\n4,b,5,2026-12-01 10:03:00\n5,a,2,2026-12-01 10:04:00\n6,c,4,2026-12-01 10:05:00\n");
+        var wb = new Workbook("""
+            table t from "t.csv"
+              key id
+              time at
+
+            mark m = first(t where id = 2)
+
+            pivot p from t
+              rows kind
+              col last = max(at)
+              col first = min(at)
+              col n = count()
+
+            table x from p
+
+            table y from p
+              where n > 1
+              sort n desc
+              col span = last - first
+
+            table z from y
+              where kind = "b"
+
+            """, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (The answer alone: not what is said under it of rows of the very time of the mark.)
+        string Says(string question) => System.Text.RegularExpressions.Regex.Replace(wb.Query(question), @"^.*=> ", "", System.Text.RegularExpressions.RegexOptions.Singleline).Split('\n')[0].Trim();
+        // What is asked of a row of the pivot, of the same row of each table made from it: the answer of the pivot (a
+        // refusal: that it is refused), and what it is.
+        (string Asked, string Answer)[] of =
+        [
+            ("count(t where after {0}[\"b\"])", "2"), ("count(t where before {0}[\"b\"])", "1"), ("count(t where during {0}[\"b\"])", "3"),
+            ("count(t where during {0}[\"a\"] to {0}[\"b\"])", "4"), ("count(t where at {0}[\"b\"])", "refused"), ("count(t where around {0}[\"b\"] within 1min)", "refused"),
+            ("count(t where around {0} within 1min)", "refused"), ("count(t where during {0}[\"b\"] to next)", "refused"),
+            ("count({0} where at m)", "2"), ("first({0} at m).kind", "\"a\""), ("count({0} where after m)", "1"), ("count({0} where before m)", "1"),
+            ("count({0} where around m within 1min)", "2"), ("count({0} where during m to next)", "1"),
+        ];
+        foreach (var (asked, answer) in of)
+            foreach (string table in new[] { "p", "x" })
+            {
+                string said = Says(string.Format(asked, table));
+                Assert.Equal((asked, table, answer), (asked, table, said.Contains("SR303") || said.Contains("error") ? "refused" : said));
+            }
+        // (Of what a `where` and a `sort` keep of them, the rows kept: `y` has those of "a" and "b", `z` the one of "b".)
+        Assert.Equal(("3", "2", "\"a\""), (Says("count(t where during y[\"b\"])"), Says("count(y where at m)"), Says("first(y at m).kind")));
+        Assert.Equal(("3", "1", "2"), (Says("count(t where during z[\"b\"])"), Says("count(z where at m)"), Says("count(t where after first(z))")));
+        Assert.Contains("'x', whose rows are those of the pivot 'p'", wb.Query("count(t where at x[\"b\"])"));
+
+        // (A row comes that makes a row of the pivot last longer: what was asked of the table made from it is worked out
+        // again, as a book opened anew has it.)
+        string book = """
+            table t from "t.csv"
+              key id
+              time at
+              col running = count(x where at this)
+
+            mark m = first(t where id = 2)
+
+            pivot p from t
+              rows kind
+              col n = count()
+
+            table x from p
+              where n > 1
+
+            value held = count(x where at m)
+            value within = count(t where during x["b"])
+            value later = count(t where after x["b"])
+
+            """;
+        string path = Path.Combine(dir, "b.soro");
+        File.WriteAllText(path, book);
+        static string Seen(string p) { var kept = BookCache.Get(p).Book; lock (kept) return Equivalence.Seen(kept); }
+        Assert.Equal(Equivalence.Seen(new Workbook(book, dir)), Seen(path));
+        File.AppendAllText(Path.Combine(dir, "t.csv"), "7,b,1,2026-12-01 10:06:00\n8,c,1,2026-12-01 10:07:00\n");
+        string anew = Equivalence.Seen(new Workbook(book, dir));
+        Assert.Equal(anew, Seen(path));
+        var grown = new Workbook(book, dir);
+        Assert.Equal(("2", "6", "1"), (grown.Format(grown.Evaluate("held")), grown.Format(grown.Evaluate("within")), grown.Format(grown.Evaluate("later"))));
+    }
+
     [Fact]
     public void A_place_that_marks_no_row_is_said()
     {

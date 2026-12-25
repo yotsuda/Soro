@@ -14990,7 +14990,7 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 | 見たこと | 決めたこと |
 |---|---|
 | run の対・ピボットから作る表（`table Y from 回`）の列・subset・`where` の `count() > 1`・`max(値) > 3`: Y の行の数、「列が無い」 | §11.445 の決まり（それから作る表はふつうの表） |
-| ピボットから作る表の行に尋ねる `at 印`: Y の「時刻の列」（最初に時刻を持つ列）がその時刻か。ピボットの行は最初から最後までの間 | 同じ決まり。ふつうの表の時刻は `time 列` で言える。対から作る表は対の行のまま（`PairOf` が元をたどる）で、ここだけ違う: 揃えるなら「ピボットから `where` も `col` も無しに作った表は、行の時を引き継ぐ」だが、時刻の列を持つ表の時刻を別のものにするので、しない |
+| ピボットから作る表の行に尋ねる `at 印`: Y の「時刻の列」（最初に時刻を持つ列）がその時刻か。ピボットの行は最初から最後までの間 | 同じ決まり。ふつうの表の時刻は `time 列` で言える。対から作る表は対の行のまま（`PairOf` が元をたどる）で、ここだけ違う: 揃えるなら「ピボットから `where` も `col` も無しに作った表は、行の時を引き継ぐ」だが、時刻の列を持つ表の時刻を別のものにするので、しない。**取り下げた（2026-12-25、§11.465）: ピボットから作る表の行はピボットの行のまま** |
 | `first(対 where 条件)`・本の `mark M = first(…)`: 条件が言えない行が後ろにあっても、その前に見つかった行を答える | 正しい答え（後ろの行は答えを変えない）。`count`・`sum`・`any` は全部の行を見るので断る |
 | 対の行の `check`・列で、空で言えない条件（`終 - 始 > 1h`） | SR301（§11.446 と同じ） |
 | ピボットの下の `mark where`、`marked subset` | SR110（前から: ピボットの行は多くの行を表す） |
@@ -15482,4 +15482,26 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 **答えが変わる本**: 上の表の左の形を書いていた本で、SR301 が消えて空になる（`?? 値` を書いた本は変わらない）。その列を `sum`・`avg` する式は、SR301 の伝わりでなく SR306（空がある）を言う。
 
 **確かめたこと**: `LogReadingTests.What_a_column_is_empty_of_is_read_from_its_cell_as_from_the_formula`（表・対・対から作る表、比較・和・`sum` は今までどおり、行を足したときの増分と開き直しの突き合わせ）、`ExportTests.What_reads_a_cell_that_is_empty_of_a_row_not_there_is_empty_in_Excel_too`、`LogReadingTests.What_lies_between_…`（`差 * 2` の期待を今の決まりに）、`OneMeaningTests.A_value_of_the_book_…`（`max(組.終 - 組.始)` を「断る」の組から外した）。実物の Excel、全テスト、ランダム編集は HANDOFF。
+
+### 11.465 ピボットから作る表の行は、ピボットの行のまま「間」（2026-12-25、利用者が承認）
+
+§11.463 の 4 と相談 2。§11.447 の「しない」を取り下げる（その理由「時刻の列を持つ表の時刻を別のものにする」は、§11.453 で作る表の時刻が隠れた始まりになって、当たらなくなった）。
+
+**決まり**: ピボットから行を取る表（`table 多い from 日別`。`where`・`sort`・自分の `col` があっても、その表からさらに作った表も）の行は、ピボットの行: 元の行の最初から最後までの間。対から作る表が対の行のままなのと同じ。時を言う言葉は、ピボットに書いても作った表に書いても同じ答え。
+
+| 書いたもの（`p` はピボット、`x` は `table x from p`） | 前の `x` | 今の `x`（`p` と同じ） |
+|---|---|---|
+| `count(x where at 印)`、`first(x at 印)` | 始まりがその時刻の行（1） | その時に続いている行（2） |
+| `count(t where during x["b"])` | 断る（「対の行でない」） | その間の行（3） |
+| `count(t where after x["b"])` | 始まった後（4） | 終わった後（2: §11.275） |
+| `at x["b"]`、`around x["b"] within …`、`around x within …` | 始まりの時刻を瞬間に | 断る（§11.445 の 1: 「どの瞬間かは列で `x["b"].COLUMN`、その間の行は `during`」。文は「'x' の行はピボット 'p' の行」と言う） |
+| `during x["b"] to next` | その行から次の行まで | 断る（`p` と同じ: 「`ROW to next` は対の行」） |
+
+`before 行`・`during A to B`、尋ねられる側の `after 印`・`before 印`・`around 印 within`・`during A to B` は前から同じ答え（どれも始まりで言う: §11.453）。
+
+**作り**: `PairOf` の隣に 2 つ。`GroupsOf(t)`（表から `Source` をたどってピボットを返す。対・compare・作れなかったピボットで止まる）と `GroupOf(t, row)`（その行がピボットのどの行か。`full join` が足した行は無し）。行が表す時の芯 `Held(t, row)` がこれで分け、`Spanned(ピボット, その行)` に渡す。あとは「ピボットの行か」を `t.Groups != null` で見ていた所を `GroupsOf` に: 取る側（`MomentOf`・`MomentTimes`・`MomentAt`・`TimesAsMoments`・`Lasting`・`Stood`・`LineAnchor`）、尋ねられる側（`WrongAt`）、所見 5 か所（`Workbook.Eval.cs` 3、`Marks.cs` 2）、問いの `表 at "FILE:LINE"`（`Query.cs`）。列の読み（`x["b"].first`、自分の `col`）、鍵、並びは今までどおり作った表のもの。
+
+**答えが変わる本**: ピボットから作る表に `at 印` を尋ねる式（続いている行を数える: 増えうる）、その行を `after` に渡す式（終わった後になる: 減りうる）、`at`・`around` に渡す式（断りになる。瞬間は列で）。`during 行` は断りから答えに。
+
+**確かめたこと**: `LogReadingTests.A_table_made_from_a_pivot_has_the_rows_of_the_pivot_whatever_is_said_of_their_time`（14 通りの言い方を `p` と `x` で、`where`・`sort` つきの `y` とその先の `z` も）。全テスト・ランダム編集は HANDOFF。
 
