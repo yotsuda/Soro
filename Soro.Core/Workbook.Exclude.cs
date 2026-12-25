@@ -121,16 +121,7 @@ public sealed partial class Workbook
     }
 
     // Whether a condition is said with a word of time of the row itself (`after …`, `at …`, `around … within …`).
-    static bool TimeWord(Expr e) => e switch
-    {
-        CallExpr c when ExprParser.OfTime(c) => true,
-        CallExpr { IsAggregate: true } => false,
-        CallExpr c => c.Args.Any(TimeWord),
-        UnaryExpr u => TimeWord(u.Operand),
-        MemberExpr m => TimeWord(m.Of),
-        BinaryExpr b => TimeWord(b.Left) || TimeWord(b.Right),
-        _ => false,
-    };
+    static bool TimeWord(Expr e) => e.Any(static x => x is CallExpr c && ExprParser.OfTime(c), Expr.OutsideAggregates);
 
     // Each `exclude`: what is wrong with it, or how many cells it leaves out, which, and why. Said, as what the book does
     // not use is a thing the reader is to know.

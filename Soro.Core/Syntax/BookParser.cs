@@ -573,10 +573,9 @@ public static partial class BookParser
                     compare.WholeAs = whole;
                     var names = new Dictionary<string, string> { [compare.Name] = whole };
                     bool own = compare.Cols.All(c => c.Name != compare.Name);
-                    if (own && compare.Where is { } keeps && Renamed(keeps.Text, names) is var asked && asked != keeps.Text)
-                        compare.Where = ExprParser.Parse(asked);
+                    if (own && compare.Where is { } keeps && RenamedRead(keeps, names) is { } asked) compare.Where = asked;
                     if (own && compare.Around is var (moments, saidAt) && Renamed(moments.Text, names) is var about && about != moments.Text)
-                        compare.Around = (ExprParser.Around(about), saidAt);
+                        try { compare.Around = (ExprParser.Around(about), saidAt); } catch (SyntaxException) { }
                 }
                 // (Of every row of the two as they are paired: `where` under a compare says which rows it lists.)
                 string agree = $"agree({compare.Name})";
@@ -712,7 +711,7 @@ public static partial class BookParser
                     // own. What the pivot itself says of the source's rows by those names (its `where`, the keys its
                     // windows run within) is read by the names there. DESIGN.md §11.255.
                     var there = pivot.PivotRowsMade.Where(m => m.Formula != null).GroupBy(m => m.Name).ToDictionary(g => g.Key, g => Made(pivot.Name, g.Key));
-                    if (pivot.Where is { } narrowing && Renamed(narrowing.Text, there) is var narrowed && narrowed != narrowing.Text) pivot.Where = ExprParser.Parse(narrowed);
+                    if (pivot.Where is { } narrowing && RenamedRead(narrowing, there) is { } narrowed) pivot.Where = narrowed;
                     for (int i = 0; i < pivot.PivotRowsMade.Count; i++)
                     {
                         if (pivot.PivotRowsMade[i] is not { Formula: { } formula } made) continue;
@@ -766,13 +765,13 @@ public static partial class BookParser
                 // (In its own `where` the pair's name is the pair, every row of it: which of them are kept is what is
                 // being said. `where count(X same K) > 1`, `where X.値 > 1` under `pair X` read the rows kept, which
                 // are not made yet. DESIGN.md §11.443.)
-                if (pair.Where is { } keeps && pair.Cols.All(c => c.Name != pair.Name) && Renamed(keeps.Text, new Dictionary<string, string> { [pair.Name] = whole }) is var asked && asked != keeps.Text)
-                    pair.Where = ExprParser.Parse(asked);
+                if (pair.Where is { } keeps && pair.Cols.All(c => c.Name != pair.Name) && RenamedRead(keeps, new Dictionary<string, string> { [pair.Name] = whole }) is { } asked)
+                    pair.Where = asked;
                 // (And in the moments its `where` ends with, `where … around first(X) within 3d`, `around X within 1
                 // rows`: they were "read while the tables are made", "no column of times", and of rows counted, no row
                 // kept with nothing said. DESIGN.md §11.445.)
                 if (pair.Around is var (moments, saidAt) && pair.Cols.All(c => c.Name != pair.Name) && Renamed(moments.Text, new Dictionary<string, string> { [pair.Name] = whole }) is var about && about != moments.Text)
-                    pair.Around = (ExprParser.Around(about), saidAt);
+                    try { pair.Around = (ExprParser.Around(about), saidAt); } catch (SyntaxException) { }
                 // (And there the pair has the columns written under it, `where count(X where took > 10s) > 1` of `col took
                 // = e - s`: those the condition names, and what they read, are calculated of every row of the pair too.
                 // They were of the rows kept alone, and the pair's name in its `where` had its two ends and no more:
@@ -2656,6 +2655,24 @@ public static partial class BookParser
 
     // A formula's text with some names said by others, where they stand alone (not in a text, not after a point, not as
     // the name of a function): what a pair or a pivot says of its source's rows by the names of its own columns.
+    // A formula with some names said by others (Renamed), read; null: it says none of them. The names are put in by
+    // their letters, and a name that is a word of the grammar too (a key `word`, `last`, `empty`) is put where the word
+    // stands, `msg has word "x"`, `x is not empty`: what comes of that is no formula, and then the names that are such
+    // words are left as they are written, the words they are there. (It was read with nothing to catch what it threw:
+    // `max(T where a is not empty by (empty), count())` and the book could not be opened at all. Random edits, number
+    // 1799; DESIGN.md §11.456.)
+    static Formula? RenamedRead(Formula said, IReadOnlyDictionary<string, string> names)
+    {
+        for (int tried = 0; tried < 2; tried++)
+        {
+            string renamed = Renamed(said.Text, names);
+            if (renamed == said.Text) return null;
+            try { return ExprParser.Parse(renamed); }
+            catch (SyntaxException) { names = names.Where(n => !ExprParser.Words.Contains(n.Key)).ToDictionary(n => n.Key, n => n.Value); }
+        }
+        return null;
+    }
+
     static string Renamed(string text, IReadOnlyDictionary<string, string> names) => names.Count == 0 ? text
         : System.Text.RegularExpressions.Regex.Replace(text, @"""[^""]*""|`(?:[^`]|``)*`|(?<![\p{L}\p{Nd}_.])([\p{L}_][\p{L}\p{Nd}_]*)(?![\p{L}\p{Nd}_]|\s*\()",
             m => m.Groups[1].Success && names.TryGetValue(m.Groups[1].Value, out var other) ? other : m.Value);

@@ -86,6 +86,24 @@ public class MadeForItselfTests
     }
 
     [Fact]
+    public void A_key_named_as_a_word_of_the_grammar_is_no_book_that_cannot_be_opened()
+    {
+        // (The names a pivot's keys have in its source are put into its `where` by their letters: a key `empty` went
+        // where the word stands, `is not empty`, and what was thrown was caught by nothing. Random edits, number 1799.)
+        var wb = new Workbook(Lf(Logs) + "value v = max(logs where msg is not empty by (empty), count())\n", Dir());
+        // (One group, of the rows that hold nothing there: all nine.)
+        Assert.Contains("=> 9", wb.Query("v"));
+        // A key `word` beside the word: `has word "job"` is the word, as it is written.
+        var words = new Workbook(Lf(Logs) + "pivot p from logs\n  rows word = level\n  col n = count()\n  where msg has word \"job\"\n", Dir());
+        Assert.Equal("", string.Join("\n", words.Diagnostics.Where(d => d.Severity == Severity.Error)));
+        Assert.Contains("=> 5", words.Query("sum(p.n)"));
+        // And a key by another name is still read by it in the pivot's `where`.
+        var named = new Workbook(Lf(Logs) + "pivot p from logs\n  rows kind = level\n  col n = count()\n  where kind = \"Error\"\n", Dir());
+        Assert.Equal("", string.Join("\n", named.Diagnostics.Where(d => d.Severity == Severity.Error)));
+        Assert.Contains("=> 3", named.Query("sum(p.n)"));
+    }
+
+    [Fact]
     public void What_is_said_of_a_pair_is_said_of_one_with_a_where()
     {
         var dir = Dir();

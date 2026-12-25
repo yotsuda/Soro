@@ -15,6 +15,43 @@ public abstract record Expr(int Start, int End)
     /// it is another expression, and what is kept by the words of a condition is kept by this too: <see cref="Formula.Words"/>.
     /// </summary>
     public string? Unwritten { get; init; }
+
+    /// <summary>
+    /// The first expression that is <paramref name="such"/>, this one or one within it, as they are written; null: none.
+    /// <paramref name="into"/>: whether to look within one that is not (null: within all).
+    /// This is the one place that says what an expression has inside it (the operands, what a point follows, the keys
+    /// between brackets, and of a call its arguments, what it works on, its condition and its `last N`): what asks
+    /// "is there such a thing in this formula" goes by it, and so passes no part by. Each of some fifty such questions
+    /// was written out by hand, a `switch` of its own, and looked into the parts its writer thought of (the arguments
+    /// of a call and not its condition, or not the keys between brackets). DESIGN.md §11.455.
+    /// (Not <see cref="CallExpr.ByOf"/>: the row a key of `same` is of is written among the arguments already.)
+    /// </summary>
+    public Expr? First(Func<Expr, bool> such, Func<Expr, bool>? into = null)
+    {
+        if (such(this)) return this;
+        if (into != null && !into(this)) return null;
+        switch (this)
+        {
+            case UnaryExpr u: return u.Operand.First(such, into);
+            case BinaryExpr b: return b.Left.First(such, into) ?? b.Right.First(such, into);
+            case MemberExpr m: return m.Of.First(such, into);
+            case PathExpr p:
+                foreach (var seg in p.Segs)
+                    if (seg is IndexSeg index)
+                        foreach (var key in index.Keys) if (key.First(such, into) is { } inKey) return inKey;
+                return null;
+            case CallExpr c:
+                foreach (var a in c.Args) if (a.First(such, into) is { } inArg) return inArg;
+                return c.Arg?.First(such, into) ?? c.Where?.First(such, into) ?? c.Last?.First(such, into);
+            default: return null;
+        }
+    }
+
+    /// <summary>Whether this expression, or one within it, is <paramref name="such"/> (<see cref="First"/>).</summary>
+    public bool Any(Func<Expr, bool> such, Func<Expr, bool>? into = null) => First(such, into) != null;
+
+    /// <summary>For <see cref="First"/>: not within an aggregate, whose rows are its own (what is asked of the rows a formula stands on stops there).</summary>
+    public static readonly Func<Expr, bool> OutsideAggregates = e => e is not CallExpr { IsAggregate: true };
 }
 
 public sealed record NumberLit(decimal Value, Unit Unit, bool Percent, int Start, int End) : Expr(Start, End);

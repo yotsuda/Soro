@@ -3934,33 +3934,14 @@ public sealed partial class Workbook
     /// </summary>
     internal static bool HavingOfRows(string? having)
     {
-        static bool OfRows(Expr? e) => e switch
-        {
-            CallExpr { IsWindow: true } => true,
-            CallExpr c when ExprParser.OfTime(c) => true,
-            CallExpr { IsAggregate: true } => false,
-            CallExpr c => c.Args.Any(OfRows) || OfRows(c.Arg),
-            UnaryExpr u => OfRows(u.Operand),
-            BinaryExpr b => OfRows(b.Left) || OfRows(b.Right),
-            MemberExpr m => OfRows(m.Of),
-            _ => false,
-        };
-        return having != null && ExprParserOrNull(having) is { } held && OfRows(held);
+        return having != null && ExprParserOrNull(having) is { } held && held.Any(static x => x is CallExpr c && (c.IsWindow || ExprParser.OfTime(c)), Expr.OutsideAggregates);
     }
 
     /// <summary>Whether an aggregate of groups goes over the groups themselves (count, any, first, …), and not over the one thing shown of each (max, only, …).</summary>
     internal static bool TakesRows(string call) => call is "count" or "any" or "all" or "none" or "first" or "last" or "largest" or "smallest";
 
     // Whether a formula of a row says `this` of its own row: not within an aggregate, where it is the row that asks it.
-    static bool AsksOutside(Expr? e) => e switch
-    {
-        PathExpr { Segs: [NameSeg { Name: This }, ..] } => true,
-        MemberExpr m => AsksOutside(m.Of),
-        UnaryExpr u => AsksOutside(u.Operand),
-        BinaryExpr b => AsksOutside(b.Left) || AsksOutside(b.Right),
-        CallExpr { IsAggregate: false } c => c.Args.Any(AsksOutside),
-        _ => false,
-    };
+    static bool AsksOutside(Expr? e) => e?.Any(static x => x is PathExpr { Segs: [NameSeg { Name: This }, ..] }, Expr.OutsideAggregates) == true;
 
     string? Grouped(string text, int maxRows, GroupsShown? into = null)
     {
@@ -4059,15 +4040,7 @@ public sealed partial class Workbook
             MemberExpr m => AsksAsARow(m.Of),
             _ => false,
         };
-        static bool SaysThis(Expr? e) => e switch
-        {
-            PathExpr { Segs: [NameSeg { Name: This }, ..] } => true,
-            CallExpr c => SaysThis(c.Arg) || SaysThis(c.Where) || c.Args.Any(SaysThis),
-            UnaryExpr u => SaysThis(u.Operand),
-            BinaryExpr b => SaysThis(b.Left) || SaysThis(b.Right),
-            MemberExpr m => SaysThis(m.Of),
-            _ => false,
-        };
+        static bool SaysThis(Expr? e) => e?.Any(static x => x is PathExpr { Segs: [NameSeg { Name: This }, ..] }) == true;
 
         // The rows the condition keeps, each into the group of its keys; then what is asked, over each group's rows. (Of the
         // table as it is calculated: the book is not calculated again.)

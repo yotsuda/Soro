@@ -1929,13 +1929,7 @@ public sealed partial class Workbook
     }
 
     // Whether a condition says `at MOMENT` of the rows it is asked of (not of the rows of an aggregate within it).
-    static bool SaysAt(Expr? e) => e switch
-    {
-        UnaryExpr u => SaysAt(u.Operand),
-        BinaryExpr b => SaysAt(b.Left) || SaysAt(b.Right),
-        CallExpr { IsAggregate: false } c => c is { Name: "at", Args.Count: 1 } || c.Args.Any(SaysAt),
-        _ => false,
-    };
+    static bool SaysAt(Expr? e) => e?.Any(static x => x is CallExpr { IsAggregate: false, Name: "at", Args.Count: 1 }, Expr.OutsideAggregates) == true;
 
     // Of those, the names with more written after them: `開始.時刻`, `表[key].列`.
     internal static IEnumerable<string> NamesWithMore(Expr e) => e switch
@@ -1980,16 +1974,7 @@ public sealed partial class Workbook
     }
 
     // The first aggregate an expression calls (sum, cumsum, prev…), if it calls one.
-    internal static string? Aggregate(Expr e) => e switch
-    {
-        CallExpr { IsAggregate: true } c => c.Name,
-        CallExpr c => c.Args.Select(Aggregate).FirstOrDefault(a => a != null),
-        UnaryExpr u => Aggregate(u.Operand),
-        MemberExpr m => Aggregate(m.Of),
-        BinaryExpr b => Aggregate(b.Left) ?? Aggregate(b.Right),
-        PathExpr p => p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys).Select(Aggregate).FirstOrDefault(a => a != null),
-        _ => null,
-    };
+    internal static string? Aggregate(Expr e) => (e.First(static x => x is CallExpr { IsAggregate: true }) as CallExpr)?.Name;
 
     // The rows of the source a table made from it keeps (`where`), in its order (`sort`), so many (`top`): the unit of its
     // rows, which reads the source's rows and what the condition and the order read of its cells (`among`: the source's
@@ -2226,16 +2211,7 @@ public sealed partial class Workbook
         && Names(condition).All(n => t.Find(n) is { } c ? Down(c) is { } to && ReferenceEquals(file.Find(n), to) : file.Find(n) == null);
 
     // Whether a formula names a column by a table of the book, `TABLE.COLUMN`, where the name is no column of the rows read.
-    bool ByTable(Expr e, TableData t) => e switch
-    {
-        PathExpr p => p.Segs is [NameSeg head, NameSeg, ..] && t.Find(head.Name) == null && _tables.ContainsKey(head.Name)
-            || p.Segs.OfType<IndexSeg>().Any(i => i.Keys.Any(k => ByTable(k, t))),
-        UnaryExpr u => ByTable(u.Operand, t),
-        MemberExpr m => ByTable(m.Of, t),
-        BinaryExpr b => ByTable(b.Left, t) || ByTable(b.Right, t),
-        CallExpr c => c.Args.Any(a => ByTable(a, t)) || c.Arg != null && ByTable(c.Arg, t) || c.Where != null && ByTable(c.Where, t) || c.Last != null && ByTable(c.Last, t),
-        _ => false,
-    };
+    bool ByTable(Expr e, TableData t) => e.Any(x => x is PathExpr { Segs: [NameSeg head, NameSeg, ..] } && t.Find(head.Name) == null && _tables.ContainsKey(head.Name));
 
     /// <summary>The column of the file's table a column of a table over it is, through the tables between (null: one calculated on the way).</summary>
     internal static Column? Down(Column c)

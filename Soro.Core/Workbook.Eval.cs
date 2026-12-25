@@ -6747,16 +6747,7 @@ public sealed partial class Workbook
     }
 
     // A window (prev, next, cumsum, rank, `last N`) in a formula, not within an aggregate of its own rows.
-    static bool WindowIn(Expr? e) => e switch
-    {
-        CallExpr { IsWindow: true } => true,
-        CallExpr { IsAggregate: true } => false,
-        CallExpr c => c.Args.Any(WindowIn),
-        UnaryExpr u => WindowIn(u.Operand),
-        BinaryExpr b => WindowIn(b.Left) || WindowIn(b.Right),
-        MemberExpr m => WindowIn(m.Of),
-        _ => false,
-    };
+    static bool WindowIn(Expr? e) => e?.Any(static x => x is CallExpr { IsWindow: true }, Expr.OutsideAggregates) == true;
 
     Value OverRows(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {

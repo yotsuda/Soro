@@ -48,13 +48,7 @@ public sealed partial class Workbook
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CallExpr> AlongKeys = new(StringComparer.Ordinal);
 
     /// <summary>Whether a condition says so many rows from one of the rows it is asked of (not of those of an aggregate within it).</summary>
-    static bool SaysRowsFrom(Expr? e) => e switch
-    {
-        UnaryExpr u => SaysRowsFrom(u.Operand),
-        BinaryExpr b => SaysRowsFrom(b.Left) || SaysRowsFrom(b.Right),
-        CallExpr { IsAggregate: false } c => c.Name == ExprParser.RowsFrom || c.Args.Any(SaysRowsFrom),
-        _ => false,
-    };
+    static bool SaysRowsFrom(Expr? e) => e?.Any(static x => x is CallExpr { IsAggregate: false, Name: ExprParser.RowsFrom }, Expr.OutsideAggregates) == true;
 
     // The table whose rows are counted: of a subset, the one it is a subset of.
     static TableData CountedAlong(TableData t)
