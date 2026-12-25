@@ -49,6 +49,23 @@ public class RowsAreTests
         Assert.Equal(plain, kept);
     }
 
+    // A row of a pair of runs is a run, no row of its source: a condition on what it is `by` keeps runs, and the same
+    // letters on the source keep rows. They were told as one condition written twice (SR283), with "`eps where NAME`
+    // (its rows are of 'logs')" for a subset under the source, which is no name under a pair of runs. Of a pair of a
+    // start and an end, whose row is the row that begins it, it is said as it was.
+    [Fact]
+    public void A_condition_of_runs_is_no_copy_of_the_same_on_the_rows_they_are_made_of()
+    {
+        const string runs = "\npair eps from logs\n  by writer\n  run began to ended gap 10s\n  col n = count()\n";
+        static string Two(string pair) => $"\nvalue a = count({pair} where writer = \"X\")\n\ncheck a >= 0\n\nvalue b = count(logs where writer = \"X\")\n\ncheck b >= 0\n";
+        var ofRuns = Book(runs + Two("eps"));
+        Assert.Equal("", Found(ofRuns));
+        Assert.Contains("=> 1", ofRuns.Query("a"));
+        Assert.Contains("=> 3", ofRuns.Query("b"));
+        Assert.Contains("`jobs where NAME` (its rows are of 'logs')", Found(Book(Jobs + Two("jobs"))));
+        Assert.Equal("", Found(Book("  subset xs where writer = \"X\"\n" + Jobs + "\nvalue a = count(jobs where xs)\n")));
+    }
+
     // Of a claim that is not so, how its rows are seen among the lines beside them is said of rows that are lines, not
     // of a pair's: it was said of a pair with a `where`.
     [Fact]

@@ -2856,7 +2856,10 @@ public sealed partial class Workbook
         {
             (string Table, string Where)? into = null;
             if (columns.ContainsKey(key)) continue;
-            for (var made = _tables[key.Table]; made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 }
+            // (Not through a table whose rows are groups, a pair of runs: its row is no row of its source, and has none of
+            // its columns but what it is `by`. `count(回 where K = "a")`, the runs of a, beside `count(元 where K = "a")`,
+            // its rows, were "written out 2 times", and "`回 where NAME`" of a subset under 元 is no name there. §11.468.)
+            for (var made = _tables[key.Table]; made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 } && !RowsOf(made).Groups
                 && !SaysOwn(made, key.Where) && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
             {
                 if (columns.ContainsKey((from, key.Where))) { into = null; break; }
@@ -2885,7 +2888,7 @@ public sealed partial class Workbook
             // and nothing was said: Soro-Lab r61, DESIGN.md §11.295. A name of the other table's column is that column
             // here too: a made table is given no column of a name its source has, SR204.)
             var (column, whose) = (columns.GetValueOrDefault((table, where)), table);
-            for (var made = _tables[table]; column == null && made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 }
+            for (var made = _tables[table]; column == null && made.Decl is { SourceTable: { } from, IsPivot: false, IsCompare: false, Joins.Count: 0 } && !RowsOf(made).Groups
                 && !SaysOwn(made, where) && _tables.TryGetValue(from, out var source) && !ReferenceEquals(source, made); made = source)
                 if (columns.GetValueOrDefault((from, where)) is { } theirs && _tables[table].Find(theirs.Name) != null) (column, whose) = (theirs, from);
             if (column != null)

@@ -15667,24 +15667,27 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 
 **読んで決めたこと: 書かれ方の旗は、そのまま 1 語**。HANDOFF の案は「(ア) 書かれ方は `TableDecl.SaidAs` の 1 つに、旗を直に見る 213 か所を全部載せ替える」だった。読むと、`Decl.IsPivot` の 73 か所のほとんどは「ピボットと書かれた」（グリッドの断り、補完の名札、宣言を並べて見る所見）か、「ピボットを作る」（ビルド）で、**ピボットには形の違う双子が無い**（`where` のある対の `_whole`、compare の `_whole` に当たるものが無い）ので、`Decl.IsPivot` がそのまま (ア) の 1 語になっている。`SaidAsPair`・`IsCompare`・`Subset` も同じ。これらを `SaidAs == …` に書き換えても読みやすさは増えず、置き換えの誤りの危険だけが増えるので、**しない**。不具合を生んだのは「行が何であるか」を旗で尋ねる所（§11.454 の `IsPair`、§11.465 の `Groups`）で、そちらを `RowsOf` に寄せる。
 
-**見つけて直したもの（答えが変わる）**。`Decl.IsPair` を直に見る 18 か所を、`where` のある対（`RowsOfPair` の表と `_whole` の対の 2 つになる: §11.439）で読み直して、2 つ。
+**見つけて直したもの（答えが変わる）**。`Decl.IsPair` を直に見る 18 か所を、`where` のある対（`RowsOfPair` の表と `_whole` の対の 2 つになる: §11.439）で読み直して 2 つ、元へたどる輪を run の対（行は群: §11.435）で読み直して 1 つ。どれも小さな本で再現してから直した。
 
 | # | 書いたもの | 前 | 今 |
 |---|---|---|---|
 | 1 | `where` のある対の下に、元の表の列と同じ名前の `col`（`col drv = last(logs where … during this).drv`、`logs` にも `drv`） | SR204「'jobs' already has a column 'drv'」。`where` の無い対は読む（始まりの行のものは `began.drv`: §11.374） | 読む。答えは `where` の無い対と同じ |
 | 1' | その列を名指す条件（`count(jobs where drv is not empty)`）と、元の表の同じ字の列（`col known = drv is not empty`） | SR283「`jobs where known` と書け」（対の `drv` は別の列なのに、元の表の条件の写しと言う） | 言わない（`where` の無い対と同じ） |
 | 2 | 成り立たない `all(jobs, …)` の注 | `where` のある対にだけ「each with those beside it as `jobs around (…) within 3 rows`」が付く | 付かない（`where` の無い対と同じ: 対の行はファイルの行の並びの中の 1 行でない） |
+| 3 | run の対 `eps`（`by writer`）と、`count(eps where writer = "X")`（回の数: 1）・`count(logs where writer = "X")`（行の数: 3） | SR283「`logs where writer = "X"` is written out 2 times … `subset NAME` を `logs` の下に作り `eps where NAME` と書け（its rows are of 'logs'）」。言われたとおりに書くと SR206（run の対に、元の表の列は無い: §11.435） | 言わない。`start`／`end` の対（行は始まりの行で、元の列を持つ）には今までどおり言う |
 
-根は同じ: `OwnOfPair`（対が自分で計算する列か）と、その 2 か所が `Decl.IsPair` だけを見ていた。`where` のある対では、`col` は残した行の表（`RowsOfPair`、`IsPair` でない）に書かれる。`OwnOfPair` は `IsPair || RowsOfPair` に、`SaysOwn` は `OwnOfPair` に任せ（§11.454 の「残っているもの」の最後の項）、注は `PairWritten(表) == null` に。
+3 の根は、SR283 の「作った元へたどる輪」2 つ（`Query.cs` の、同じ条件をまとめる輪と列を探す輪）が、行が群である表（run の対、その subset、`where` が残した行の表）を通り抜けていたこと。`RowsOf(made).Groups` で止める。
 
-**答えが変わる本**: 上の 3 つ。**読めるようになる本**: 1。Lab の本との前後の比べは HANDOFF。
+1・2 の根は同じ: `OwnOfPair`（対が自分で計算する列か）と、その 2 か所が `Decl.IsPair` だけを見ていた。`where` のある対では、`col` は残した行の表（`RowsOfPair`、`IsPair` でない）に書かれる。`OwnOfPair` は `IsPair || RowsOfPair` に、`SaysOwn` は `OwnOfPair` に任せ（§11.454 の「残っているもの」の最後の項）、注は `PairWritten(表) == null` に。
+
+**答えが変わる本**: 上の表のもの（所見と注が出なくなる）。**読めるようになる本**: 1。Lab の本との前後の比べは HANDOFF。
 
 **残っているもの（読んだが、載せ替えていない）**
 
-- **「作った元へたどる輪」が、所ごとに止まる所を変えている**: `AskedAgain.Under`（`IsPivot`・`IsPair`・`IsCompare`・`join` で止まる）、SR283 の 2 つ（`Query.cs` の `written` をまとめる輪と列を探す輪: **対では止まらない**。`start`／`end` の対は始まりの行の列を持つので通ってよいが、**run の対は元の列を持たない（§11.435）のに通る**: `count(回 where K = "a")` と `count(元 where K = "a")` を「同じ条件」とまとめうる。再現はまだ）、`SameOfOneEnd.PairBehind`、`CountedAlong`（subset だけ）、`ReadFrom`・`RowAtLine`（ピボットまで）、`TimeColumnFound` の中（ピボットを探す）、`GroupOf`・`RunRows`（行をたどる）。これを `RowsAre` に「行が、元の表の 1 行の列を持つ表まで」（HANDOFF の案の `Of`・`HasSourceColumns`）として持たせ、輪を消すのが次。止まる所の違いが意図か漏れかを、1 つずつ本で確かめてから。
+- **「作った元へたどる輪」が、所ごとに止まる所を変えている**: `AskedAgain.Under`（`IsPivot`・`IsPair`・`IsCompare`・`join` で止まる）、SR283 の 2 つ（対では止まらない: `start`／`end` の対は始まりの行の列を持つので通ってよい。run の対を通り抜けていたのは上の 3 で直した）、`SameOfOneEnd.PairBehind`、`CountedAlong`（subset だけ）、`ReadFrom`・`RowAtLine`（ピボットまで）、`TimeColumnFound` の中（ピボットを探す）、`GroupOf`・`RunRows`（行をたどる）。これを `RowsAre` に「行が、元の表の 1 行の列を持つ表まで」（HANDOFF の案の `Of`・`HasSourceColumns`）として持たせ、輪を消すのが次。止まる所の違いが意図か漏れかを、1 つずつ本で確かめてから。
 - `Decl.IsPair` の残り（ビルドの「対を作る」所: `Choose`・`OwnColumns`・`Derive`、`Units` の指紋）は (ウ)「どう作るか」で、そのまま。`OnlyTakes`（`!IsPivot && Groups == null && !IsPair`）、`Build.cs` の見せる列の引き継ぎ（`!IsPivot && !IsPair` と `_asPair`）は、`where` のある対で今の答えが正しいかを本で確かめていない。
 - `t.Groups != null` の残り（24 か所ほど）は「この表は作れたピボット」（`Groups` の中身を使う、条件の速い道に乗せない、所見で飛ばす）で、`RowsOf(t).Kind == RowKind.Groups` と同じ問い。熱い道の入口（`KeptBy…` の 6 つ）にあるので、欄を直に読むままにしてある。
 - 成り立たない主張の注（上の 2）は、対から作った表（`table X from jobs`）には今も付く。対の行なので付けないのが筋だが、前からの答えで、`where` のある対を対に揃えるだけにした。
 
-**確かめたこと**: `RowsAreTests` 3 件（直す前の版で 3 件とも落ちることを見た）。全テストは HANDOFF。
+**確かめたこと**: `RowsAreTests` 4 件（1・1'・2 の 3 件は、直す前の版で落ちることを見た。3 は直す前の答えを試しで見てからテストにした）。全テスト・ランダム編集・Lab の本との比べは HANDOFF。
 
