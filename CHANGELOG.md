@@ -144,6 +144,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   time it reads failed on every row. The book opened anew said both. So with the words of the row a check that does
   not hold names (`the first at app.log:3 (the card was declined)`): of a column that takes them from another table,
   they stayed when that table's changed (DESIGN §11.444; random edits, number 1702).
+- `[books]` **The `where` of a compare is asked of every row of the two as they are paired** (DESIGN §11.450), as the
+  `where` of a table made from the compare is. It ends with `around`, `where state != "same" around 2026-12-01T10:00
+  within 15s` (refused before: "the rows of a compare are not kept by `around`"); the compare's own name in it is all
+  its rows, `where count(X same 顧客) > 1`, `around X.日付 within 3d` (they were "cannot be told" of every row); and
+  the row that asks is a row of it, `where any(送信 after this)` (told "no table with times" of every row, where
+  `table Y from X` with the same `where` kept its rows). Found by writing 47 conditions in ten places each.
 - `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
   `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
   `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by

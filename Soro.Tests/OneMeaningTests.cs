@@ -780,6 +780,70 @@ public class OneMeaningTests
         ("if", () => OfPair("組", "", "", $"sum(組.桁 * if({c}, 1, 0))")),
     ];
 
+    // ---- the rows of a compare ----
+
+    // T held against U (u.csv: row 3 of another 値, row 5 not there, a row 9 of its own), as 照: its rows told apart by
+    // 印, the 桁 of T's row, and 512 of the row U alone has. With lines more under it, and lines after the book.
+    const string Compared = "\ntable U from \"u.csv\"\n  col 時刻 : datetime\n  col 重さ : text\n\ncompare 照 from T with U on 番\n  col 印 = if(桁 is empty, 512, 桁)\n";
+
+    static string OfCompare(string under, string after, string question)
+    {
+        try
+        {
+            var wb = new Workbook(Lf(Book) + Compared + (under.Length > 0 ? under.TrimEnd('\n') + "\n" : "") + after, dir);
+            // (That the two do not agree is what the compare says, SR401, and no line that is wrong.)
+            var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && d.Code != "SR401");
+            if (wrong != null) return $"{wrong.Code} {Short(wrong.Message)}".Replace("\n", " ");
+            string said = Ask(wb, question);
+            return System.Text.RegularExpressions.Regex.Match(said, @"error (SR\d+)[^:]*: (.*)") is { Success: true } e ? $"{e.Groups[1].Value} {Short(e.Groups[2].Value)}" : said.Length > 200 ? said[..200] : said;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return $"EXCEPTION {e.GetType().Name} {Short(e.Message)}"; }
+    }
+
+    static readonly string[] CompareConditions = [
+        "state = \"same\"", "state != \"same\"", "state = \"differs\"", "differs has \"値\"", "state has \"only\"", "値 > 1", "U.値 > 1", "U.値 != 値", "U.値 - 値 > 0", "旗", "U.旗", "元 = \"A\"", "U.元 = \"A\"", "元.部 = \"西\"", "種 = \"失\"",
+        "値 is empty", "U.値 is empty", "倍 > 2", "印 > 100", "after 札", "before 札", "at 札", "around 札 within 3d", "around 札 within 1 rows", "after 2026-01-02", "時刻 < 2026-01-02", "U.時刻 > 2026-02-02", "時刻.date = 2026-01-01",
+        "prev(値) > 2", "changed(元)", "rank(sort 値) <= 3", "cumsum(1) > 2", "count() > 3", "count(照) > 3", "count(T same 元) > 3", "count(照 same 元) > 3", "値 > avg(値)", "値 > avg(照.値)", "this.値 > 1", "T.値 > 3", "照.値 > 1",
+        "true", "any(T where 種 = \"成\" after this same 元)", "any(U where 番 = this.番)", "count(U where 値 > this.値) > 2", "失", "last(T before this).種 = \"失\"",
+    ];
+
+    [Fact]
+    public void A_condition_keeps_the_same_rows_of_a_compare_wherever_it_stands()
+    {
+        Tell("conditions of a compare", CompareConditions, PlacesOfCompare);
+        Same(CompareConditions, PlacesOfCompare, c => c switch
+        {
+            // (Empty on the row one of the two alone has: `where` leaves it out; a column of true and false, and `if`, are told. As Untold.)
+            "値 > 1" or "U.値 > 1" or "U.値 - 値 > 0" or "倍 > 2" or "時刻 < 2026-01-02" or "U.時刻 > 2026-02-02" or "prev(値) > 2" or "rank(sort 値) <= 3" or "照.値 > 1" => ["col", "if"],
+            // (And what is true or false itself, empty there: `if` asks for one of the two.)
+            "旗" or "U.旗" or "失" => ["if"],
+            // (Of all the rows of the compare, the same on each: of groups it is `having`, and no aggregate of an aggregate. As of T.)
+            "count() > 3" => ["pivot", "groups", "if"],
+            _ => [],
+        },
+        // (Rows are counted from a row of the table asked; an average over a column with an empty cell; `this` and a whole
+        // column, as of T; and after or before the row U alone has, which has no time, there is nothing to tell.)
+        ["around 札 within 1 rows", "値 > avg(値)", "値 > avg(照.値)", "this.値 > 1", "T.値 > 3", "any(T where 種 = \"成\" after this same 元)", "last(T before this).種 = \"失\""]);
+    }
+
+    // (What a question of the rows together says: its one number.)
+    static string Together(string said) => said.StartsWith("?? 照:", StringComparison.Ordinal) && said.LastIndexOf('|') is > 0 and var at ? said[(at + 1)..].Trim() : said;
+
+    static (string Place, Func<string> Says)[] PlacesOfCompare(string c) =>
+    [
+        // (Under a compare of its own, which names itself X.)
+        ("where", () => OfCompare("", $"\ncompare X from T with U on 番\n  col 印 = if(桁 is empty, 512, 桁)\n  where {c.Replace("照", "X")}\n", "sum(X.印)")),
+        ("subset", () => OfCompare($"  subset X where {c}", "", "sum(X.印)")),
+        ("col", () => OfCompare($"  col X = {c}", "", "sum(照.印 where X)")),
+        ("table", () => OfCompare("", $"\ntable X from 照\n  where {c}\n", "sum(X.印)")),
+        ("agg", () => OfCompare("", "", $"sum(照.印 where {c})")),
+        ("value", () => OfCompare("", $"\nvalue X = sum(照.印 where {c})\n", "X")),
+        ("ask", () => Together(OfCompare("", "", $"照 show sum(印) where {c}"))),
+        ("pivot", () => OfCompare("", $"\npivot X from 照\n  rows 全\n  col s = sum(印)\n  where {c}\n", "sum(X.s)")),
+        ("groups", () => OfCompare("", "", $"sum(照 where {c} by 全, sum(印))")),
+        ("if", () => OfCompare("", "", $"sum(照.印 * if({c}, 1, 0))")),
+    ];
+
     // The rows of 元別 (a pivot by 元: A and B of four rows each, C of none), told apart by 札数, a power of two each.
     static readonly string[] PivotConditions = [
         "n > 3", "count() > 3", "max(値) > 5", "sum(値) > 12", "any(where 種 = \"再\")", "count(where 値 > 4) > 1", "元 = \"A\"", "元.部 = \"西\"", "最後 > 2026-02-01T12:00", "終行.番 = 8",

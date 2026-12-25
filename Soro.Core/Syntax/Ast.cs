@@ -465,6 +465,14 @@ public sealed class TableDecl(string name, Statement at)
     /// between the two calculates its columns `state` and `differs`. DESIGN.md §11.248.
     /// </summary>
     public bool IsCompare { get; set; }
+
+    /// <summary>
+    /// Of a compare whose own `where` says its name (`where count(X same 顧客) > 1`, `where … around X.日付 within 3d`):
+    /// the name, written on no line, that the table between it and its two tables goes by, every row of the two as they
+    /// are paired. Its `where` reads that name where it wrote its own: which rows are kept is what is being said, as
+    /// under a pair (<see cref="KeptAs"/>). Null: its `where` does not say its name. DESIGN.md §11.450.
+    /// </summary>
+    public string? WholeAs { get; set; }
     /// <summary>`except 備考, 更新日`: columns both tables have by one name that are not held against each other.</summary>
     public List<(string Name, Statement At)> CompareExcept { get; } = [];
     /// <summary>

@@ -553,6 +553,23 @@ public static partial class BookParser
                     compare.Show.AddRange([CompareState, CompareDiffers, "*"]);
                     compare.ShowAt = compare.At;
                 }
+                // (In its own `where`, and the moments that ends with, the compare's name is every row of the two as they
+                // are paired, the table between: which of them are listed is what is being said. As under a pair.)
+                // (That table goes by a name of its own, on no line, whenever a `where` is asked of its rows: the row that
+                // asks, `where any(T after this)`, is a row of it, and by the compare's name it was looked for among the
+                // rows being chosen, "no table with times", on every row.)
+                if (compare.Where != null || compare.Around != null)
+                {
+                    string whole = compare.Name + "_whole";
+                    while (Book.Tables.Any(t => t.Name == whole) || Book.Values.Any(v => v.Name == whole)) whole += "_";
+                    compare.WholeAs = whole;
+                    var names = new Dictionary<string, string> { [compare.Name] = whole };
+                    bool own = compare.Cols.All(c => c.Name != compare.Name);
+                    if (own && compare.Where is { } keeps && Renamed(keeps.Text, names) is var asked && asked != keeps.Text)
+                        compare.Where = ExprParser.Parse(asked);
+                    if (own && compare.Around is var (moments, saidAt) && Renamed(moments.Text, names) is var about && about != moments.Text)
+                        compare.Around = (ExprParser.Around(about), saidAt);
+                }
                 // (Of every row of the two as they are paired: `where` under a compare says which rows it lists.)
                 string agree = $"agree({compare.Name})";
                 Book.Checks.Add(compare.At.Read("compare agrees", () => new CheckDecl(ExprParser.Made(agree), false, compare.At, $"{compare.SourceTable} and {compare.Joins[0].Alias} agree")));
@@ -2759,7 +2776,6 @@ public static partial class BookParser
             said = narrowed;
             // (Of a pair, its rows about the moments, as a table made from it keeps them: its `where` is asked of its rows.
             // DESIGN.md §11.439, §11.443.)
-            if (table.IsCompare) throw new SyntaxException("the rows of a compare are not kept by `around`: make the table it is of so (`table NAME from TABLE`, `where … around MOMENTS within 30s` under it), and the compare from that");
             if (table.Around != null) throw new SyntaxException("`around` is said once of a table: several moments with commas between, `where … around A.time, B.time within 30s`");
             if (about.Length == 0) throw new SyntaxException("write: where … around MOMENTS within 30s (the moments: a row, a time, a column of times of a table, `unended.began`, the rows of a mark; then `within 30s`, or `before 10s after 3min`; of rows, `within 3 rows`)");
         }

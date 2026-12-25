@@ -378,6 +378,9 @@ public sealed partial class Workbook
     {
         foreach (var d in Decl.TablesAsked)
             if (d.KeptAs is { } named && message.Contains(d.Name, StringComparison.Ordinal)) message = message.Replace($"'{d.Name}'", $"'{named}'");
+        // (And of the table between a compare and its two tables, where that goes by a name: TableDecl.WholeAs.)
+        foreach (var d in Decl.Tables)
+            if (d.WholeAs is { } whole && message.Contains(whole, StringComparison.Ordinal)) message = message.Replace(whole, d.Name);
         return message;
     }
 
@@ -1587,9 +1590,12 @@ public sealed partial class Workbook
         var green = new Green([.. t.Decl.Shape, found]);
         var unit = Kept(key, green) ?? Make(key, green, () => Joined(t, tables, joins));
         var rows = (int[][])unit.Made!;
-        var between = new TableData(new TableDecl(t.Name, t.Decl.At) { SourceTable = left.Name })
+        // (A compare whose `where` says its own name: the table between goes by a name of no line, which that `where`
+        // reads, and what is said of it is said by the compare's. TableDecl.WholeAs.)
+        var between = new TableData(new TableDecl(t.Decl.WholeAs ?? t.Name, t.Decl.At) { SourceTable = left.Name, Asked = t.Decl.WholeAs != null, KeptAs = t.Decl.WholeAs != null ? t.Name : null })
             { Source = left, Origin = left.Name, RowMap = [.. rows.Select(r => r[0])], RowCount = rows.Length };
         Keyed(between, key.Table);
+        if (t.Decl.WholeAs is { } whole) _tables[whole] = between;
         between.Rows = unit;
         var places = Enumerable.Range(0, tables.Count).Select(s => s == 0 ? between.RowMap : rows.Select(r => s < r.Length ? r[s] : -1).ToArray()).ToList();
         foreach (var (name, alias, ofName, parts, type) in columns)

@@ -76,6 +76,39 @@ public class CompareTests
         Assert.Contains("=> 1", wb.Query("count(差分 where differs has \"数量\")"));
     }
 
+    // The `where` of a compare is asked of every row of the two as they are paired, as the `where` of a table made
+    // from it is: the row that asks is one of them (`after this`), the compare's own name is all of them, and it
+    // ends with `around` as any `where` does. (The row that asks was looked for among the rows being chosen, "no
+    // table with times" on every row; the name was "read while the tables are made"; `around` was refused. DESIGN.md §11.450.)
+    [Fact]
+    public void The_where_of_a_compare_is_asked_of_its_rows_as_that_of_a_table_made_from_it()
+    {
+        const string sent = "table 送信\n  key id\n  col 時刻 : datetime\n  col 宛先 : text\n  - a, 2026-12-01 10:00:00, 東\n  - b, 2026-12-01 10:00:10, 西\n  - c, 2026-12-01 10:00:20, 東\n  - d, 2026-12-01 11:00:00, 西\n\n";
+        const string got = "table 受信\n  key id\n  col 時刻 : datetime\n  col 宛先 : text\n  - a, 2026-12-01 10:00:00, 東\n  - b, 2026-12-01 10:00:10, 北\n  - c, 2026-12-01 10:00:20, 東\n  - d, 2026-12-01 11:00:00, 西\n\n";
+        foreach (var (where, ids) in new (string, string[])[]
+        {
+            ("any(送信 where 宛先 = \"西\" after this)", ["a", "b", "c"]),
+            ("count(X same 宛先) > 1 and state = \"same\"", ["a", "c", "d"]),
+            ("X.宛先 = \"西\"", ["b", "d"]),
+            ("around 2026-12-01T10:00:10 within 15s", ["a", "b", "c"]),
+            ("state = \"same\" around first(X where state = \"differs\").時刻 within 15s", ["a", "c"]),
+        })
+        {
+            var own = Book(sent + got + $"compare X from 送信 with 受信 on id\n  where {where}\n");
+            var made = Book(sent + got + $"compare 全 from 送信 with 受信 on id\n\ntable X from 全\n  where {where.Replace("X", "全")}\n");
+            Assert.True(own.Diagnostics.All(d => d.Code == "SR401"), $"{where}: {Said(own)}");
+            Assert.Equal(ids, Cells(own, "X", "id"));
+            Assert.Equal(ids, Cells(made, "X", "id"));
+            // (And every row is still held against its other, whichever are listed.)
+            Assert.Contains("3 the same, 1 differ (宛先 1)", Assert.Single(own.Diagnostics).Message);
+            Assert.DoesNotContain("_whole", Said(own) + TextReport.Render(own));
+        }
+        // What cannot be told of a row is said by the compare's name.
+        var untold = Book(sent + got + "compare X from 送信 with 受信 on id\n  where 宛先 > avg(X.nonesuch)\n");
+        Assert.Contains("'X'", Said(untold));
+        Assert.DoesNotContain("_whole", Said(untold));
+    }
+
     [Fact]
     public void Rows_that_hold_the_same_are_paired_in_their_order_one_with_one()
     {

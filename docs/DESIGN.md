@@ -15045,3 +15045,22 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 **時間を見るテスト**: `SeventyFourthTimeTests.A_pivot_of_many_empty_cells_…` は秒の上限（20 秒 → 40 秒）で 2 度落ちていた（2026-12-20、12-25。どちらも全テストの負荷の中）。同じ形のピボット（120 万セル）を数の列の上で先に作り、その時間の 6 倍 + 2 秒より短いことを見る形にした（直す前の不具合は 25 倍以上）。
 
+
+### 11.450 compare の `where` は、突き合わせた行の全部に尋ねる（2026-12-25）
+
+§11.443 が残した「compare の `where … around`」を、対・ピボットと同じ形の表（`OneMeaningTests.A_condition_keeps_the_same_rows_of_a_compare_wherever_it_stands`: 47 の条件を、compare 自身の `where`・その下の `subset`・`col`・compare から作る表の `where`・集計・値・問い・ピボットの `where`・群の集計・`if` の 10 の場所に書く。行は `印`（T の 桁、U だけの行は 512）で見分ける）で確かめた。場所で食い違ったのは、どれも **compare 自身の `where`** だけ:
+
+| # | compare 自身の `where` に書いたもの | 前 | 今 |
+|---|---|---|---|
+| 1 | `where … around 時刻 within 幅` | 断り（「compare の行は `around` で残せない。元の表を先に絞れ」）。ほかの 9 か所は読む | 読む（ほかと同じ行） |
+| 2 | 自分の名前（`where count(X same 顧客) > 1`、`where X.値 > 1`、`around X.時刻 within 3d`） | SR233「全部の行で言えない」（作っている最中の表を読む） | 突き合わせた行の全部（対の自分の `where` と同じ: §11.443） |
+| 3 | 尋ねる行（`where any(T after this)`、`count(T after this) > 0`） | SR233 が**全部の行**で「'this' は時刻の無い表の行」。compare から作る表（`table Y from X` の `where`）では読める | 読む（時刻の無い行、片方だけの行だけが言えない） |
+
+**根は 1 つ**: compare は「2 つの表の間の表（`between`: 突き合わせた行の全部。`state`・`differs` はここで計算する）」と、そこから `where` で行を選ぶ表の 2 つでできている（§11.248）。その間の表が compare と同じ名前を名乗っていたので、`where` を読む間、行（`this`）や名前（`X`）が「いま行を選んでいる最中の表」に当たった。**`where`（か `around`）を持つ compare の間の表は、行に書かれない名前 `{名前}_whole` を名乗る**（`TableDecl.WholeAs`、`_tables` にもその名前で入れる。`Asked`・`KeptAs` つきなので一覧には出ない）。自分の `where` と `around` の中の自分の名前は、パーサーがその名前に読み替える（対の `{対}_whole` と同じ。`BookParser.PutTogether` の compare の所）。`around` の断りは外しただけで読めた（compare は前から「間の表から作る表」なので、表の `where … around` の道をそのまま通る）。
+
+**外に出る名前**: 所見は `ByItsName` が compare の名前に戻す（`'X_whole'` も、式の中の `X_whole.値` も）。`explain` の答えも戻す（`Workbook.Explain`）。問いの答えの文に `_whole` が出る所は見つけていない（`X`、`count(X)`、`first(X).state`、`X where …`、`X show … by …` で見た）。`where` の無い compare は今までどおり（間の表が compare そのもの）。
+
+**直さなかったもの**: 片方だけの行（時刻が空）に `after this` を尋ねたときの文「`after` takes a row of a table with times, or a time, but 'this' is a row of 'X'」は、表に時刻が無いように読める（無いのはその行の時刻）。compare から作る表でも同じ文で、前から。`around 札 within 1 rows`（行で数える窓）は、印の行が compare の行でないので、どの場所でも断る（表 T に尋ねよと言う）。
+
+回帰テスト: `CompareTests.The_where_of_a_compare_is_asked_of_its_rows_as_that_of_a_table_made_from_it`（5 つの `where` を、compare 自身と、`where` の無い compare から作る表に書いて同じ行。`_whole` が所見と報告に出ない）。
+

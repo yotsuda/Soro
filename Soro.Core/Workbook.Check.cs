@@ -798,6 +798,15 @@ public sealed partial class Workbook
     /// </summary>
     public string Explain(string cell)
     {
+        string said = Explained(cell);
+        // (The table between a compare and its two tables, where it goes by a name of no line: by the compare's.)
+        foreach (var d in Decl.Tables)
+            if (d.WholeAs is { } whole && said.Contains(whole, StringComparison.Ordinal)) said = said.Replace(whole, d.Name);
+        return said;
+    }
+
+    string Explained(string cell)
+    {
         if (Wider(cell) is { } wider) return wider.Explain(cell);
         Formula formula;
         try { formula = ExprParser.Parse(cell); }
