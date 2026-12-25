@@ -15039,7 +15039,7 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 **直し**: 時刻の列を丸ごと計算した後（`AllCellsOf(t, time)`）に `Note(t, time)`（列全体を読んだ記録）。`About`（`around` の行）と、`marked within 幅` の 2 か所（問いと引用）。段で進む群は、読む列ごとに `Note(stepped, c)`。回帰テストは `EditsOfEachKindTests.The_rows_about_a_moment_as_the_times_they_are_told_by_change`（3 通り。直す前に 3 つとも落ちることを見た）。直した後の全テストで、見張りが挙げるものは 0。
 
-**見張りを使うとき**: `$env:SORO_UNNOTED_OUT = 'ファイル'` で `dotnet test Soro.Tests -c Debug`（8 分。スタックを取るので少し遅く、時間を見るテストが 1 度落ちた）。挙がったら、**表の宣言も行も変えずにその列のセルだけを変える編集**（その列が読む `value` を書き換える）で再現を書く。挙がるのは「テストが通った道」だけ: 通らない道の漏れは見えない（ランダム編集と合わせて使う）。`GetCell` を通らない読み（`c.Cells[row]` を直に読む所、`c.Raw`）も見えない。
+**見張りを使うとき**: `$env:SORO_UNNOTED_OUT = 'ファイル'` で `dotnet test Soro.Tests -c Debug`（8 分。スタックを取るので少し遅く、時間を見るテストが 1 度落ちた）。挙がったら、**表の宣言も行も変えずにその列のセルだけを変える編集**（その列が読む `value` を書き換える）で再現を書く。挙がるのは「テストが通った道」だけ: 通らない道の漏れは見えない（ランダム編集と合わせて使う）。`GetCell` を通らない読みは見えないが、調べると列のセル（`c.Cells[…]`）を直に読むのは `GetCell` の中だけだった（`c.Raw![…]` を計算の中で読むのは `GetCell`・`exclude` の誤りの文・`mask` だけで、ファイルの文字そのもの）。**見張りつきのランダム編集**: ファイル名に `{pid}` を書くとプロセスごとのファイルになる（`$env:SORO_UNNOTED_OUT = 'dir\unnoted-{pid}.txt'` で `tools/Run-RandomEdits.ps1`）。1762〜1767（468 回、5 分 2 秒）は全部一致で、20 プロセスとも挙げたものは 0。
 
 **合わせて（点検の場所）**: `OneMeaningTests.What_a_formula_comes_to_does_not_turn_on_what_is_written_beside_it`（§11.448）に 3 つの場所を足した: compare の行の列（`照:`。T と、行が 1 つ違い・1 つ無く・1 つ多い U を突き合わせる）、fit の `where`（`線:`）、`use` で取り込んだ本（`借:` 取り込んだ本の表の列、`借値:` その本の値、`借群:` この本がその表から作るピボットの列。`use` の行は、先に書くものが取り込んだ本のものなら頭、そうでなければ末尾）。合わせて 12 の場所、364 式。新しいぶつかりは無かった。鍵を `Slice` に戻すと、足した 3 つの場所で 70 個（取り込んだ本 41、fit 23、compare 6）が食い違うので、効いている。
 

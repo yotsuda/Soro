@@ -394,6 +394,8 @@ public sealed partial class Workbook
     static string? Hooked(string? file)
     {
         if (file is not { Length: > 0 }) return null;
+        // (Of several processes at once, tools/Run-RandomEdits.ps1: a file each, `unnoted-{pid}.txt`.)
+        file = file.Replace("{pid}", Environment.ProcessId.ToString());
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             // (Looked at again once all is made: a read noted after the cell was read, by the end of the loop, is noted.)
