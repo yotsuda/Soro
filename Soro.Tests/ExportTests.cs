@@ -288,6 +288,50 @@ public class ExportTests
         Assert.Contains("(ROUND((MAX(t[at])-MIN(t[at]))*86400,3)/86400)", Formulas(Sheet(parts, "values")).Values);
     }
 
+    // (Two times apart where one of them is not a column of the row as it is written: the row named by its key, the row
+    // a cell names, the one of two that is there (`??`, `if`), the later of two on the row, a time cut to a step. They
+    // were left as they are, and 7.2 s were 7.20000055 in Excel; how far a row is from one named by its key, divided by
+    // a length of time, was written as values, what the named row's column is being not known. Times of a tenth of a
+    // microsecond are left as they are, and that is said once of the workbook. As Excel itself was seen to calculate
+    // them, tools/Check-Xlsx.ps1; DESIGN.md §11.466.)
+    [Fact]
+    public void Two_times_apart_are_rounded_however_each_is_said_and_times_finer_than_Excel_holds_are_said_to_be()
+    {
+        const string Columns = """
+            table logs
+              key id
+              col at : datetime
+              col stop : datetime
+              col ref : logs
+              col keyed = (at - logs["a"].at) / 1min
+              col viaRef = (at - ref.at).seconds
+              col orElse = ((stop ?? at) - at).seconds
+              col viaIf = (if(stop is empty, at, stop) - at).seconds
+              col later = (max(at, stop) - at).seconds
+              col cut = (at - floor(at, 1min)).seconds
+
+            """;
+        var (result, parts) = ExportBook(Columns + """
+              - a, 2026-12-25 10:00:00.123, 2026-12-25 10:05:00.123, a
+              - b, 2026-12-25 10:05:00.123, , a
+
+            value whole = (logs["b"].at - logs["a"].at).seconds
+            """);
+        Assert.Empty(result.Notes);
+        var formulas = Formulas(Sheet(parts, "logs")).Values.Distinct().ToList();
+        Assert.Equal(6, formulas.Count);
+        Assert.All(formulas, f => Assert.Contains("*86400,3)/86400)", f));
+        Assert.Contains("""((ROUND((INDEX(logs[at],MATCH("b",logs[id],0))-INDEX(logs[at],MATCH("a",logs[id],0)))*86400,3)/86400)*86400)""", Formulas(Sheet(parts, "values")).Values);
+
+        (result, parts) = ExportBook(Columns + """
+              - a, 2026-12-25 10:00:00.1234567, 2026-12-25 10:05:00.123, a
+              - b, 2026-12-25 10:05:00.123, , a
+            """);
+        Assert.Contains(result.Notes, n => n.StartsWith("Some times are written finer than 10 µs", StringComparison.Ordinal));
+        Assert.Single(result.Notes);
+        Assert.All(Formulas(Sheet(parts, "logs")).Values, f => Assert.DoesNotContain("ROUND((", f.Replace("INT(ROUND(", "")));
+    }
+
     [Fact]
     public void Texts_that_differ_in_capitals_alone_are_told_apart_with_EXACT()
     {

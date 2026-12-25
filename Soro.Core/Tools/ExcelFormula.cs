@@ -41,7 +41,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     string Start(Expr root, Scope scope)
     {
-        AsArray = false;
+        (AsArray, _finer) = (false, false);
         return Expr(root, scope);
     }
 
@@ -51,16 +51,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // formula of Excel says 0: written as values.)
         c.CellIndex >= 0 && t.Decl.PivotEvery.Count > 0 ? throw No("the cells of a pivot of `every` are empty outside the days their column has rows of, which a formula does not say")
         : wb.LeavesUntold(t, c) ? throw No("a row whose condition an empty cell leaves untold is none of the subset, where Excel compares the empty text")
-        : Fits(Typed(c, Result(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null)));
+        : Made(Typed(c, Result(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null)));
 
-    public string ForValue(Formula f) => Fits(Result(f.Root, new Scope(null, false)));
+    public string ForValue(Formula f) => Made(Result(f.Root, new Scope(null, false)));
 
     /// <summary>The cell of another table a column shows, `""` where it is empty (a formula that comes to an empty cell gives 0).</summary>
     public string ForLinked(string cell, TableData of, Column column) => Empties(of, column) ? $"IF({cell}=\"\",\"\",{cell})" : cell;
 
     string Result(Expr root, Scope scope)
     {
-        AsArray = false;
+        (AsArray, _finer) = (false, false);
         return Given(root, scope);
     }
 
@@ -84,6 +84,22 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     const int Longest = 8192;
     static string Fits(string formula) =>
         formula.Length < Longest ? formula : throw No($"the formula would be {formula.Length:#,0} characters long, and Excel takes {Longest:#,0} at most");
+
+    /// <summary>
+    /// Whether a formula made, and written, has two times apart that are written finer than Excel holds a time (finer
+    /// than 10 µs: see <see cref="Rounded"/>): what it comes to there may be a microsecond off the book's.
+    /// </summary>
+    public bool FinerThanHeld { get; private set; }
+
+    // (Of the formula being made: it may yet be left unwritten, a column of values.)
+    bool _finer;
+
+    string Made(string formula)
+    {
+        formula = Fits(formula);
+        FinerThanHeld |= _finer;
+        return formula;
+    }
 
     // ---- a number of seconds and a length of time ----
     //
@@ -302,7 +318,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     int? Rounded(BinaryExpr b, Scope s)
     {
         if (b.Op != "-" || TimeOf(b.Left, s).Kind != Time.Moment || TimeOf(b.Right, s).Kind != Time.Moment) return null;
-        return Finest(b.Left, s) is { } l && Finest(b.Right, s) is { } r ? Math.Max(l, r) switch { WholeDays => (int?)null, <= 3 => 3, <= 5 => 5, _ => null } : null;
+        if (Finest(b.Left, s) is not { } l || Finest(b.Right, s) is not { } r) return null;
+        // (Finer than is rounded: left as it is, and said once of the workbook. XlsxExport.)
+        if (Math.Max(l, r) > 5) _finer = true;
+        return Math.Max(l, r) switch { WholeDays => (int?)null, <= 3 => 3, <= 5 => 5, _ => null };
     }
 
     const int WholeDays = -1;
@@ -319,6 +338,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             NumberValue { Unit: var u } n when Workbook.SecondsPer(u) is { } per && Math.Abs(n.N * per) < 1e11m && n.N * per * TimeSpan.TicksPerSecond is var ticks && ticks == Math.Floor(ticks) => Of((long)ticks),
             _ => null,
         };
+        int? Among(IEnumerable<Expr> ways)
+        {
+            int finest = WholeDays;
+            foreach (var way in ways)
+            {
+                if (Finest(way, s) is not { } digits) return null;
+                finest = Math.Max(finest, digits);
+            }
+            return finest;
+        }
         switch (e)
         {
             case DateLit: return WholeDays;
@@ -349,6 +378,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case BinaryExpr { Op: "+" or "-" } b: return Finest(b.Left, s) is { } l && Finest(b.Right, s) is { } r ? Math.Max(l, r) : null;
             // (The last and the first of a column of times, `max(logs.at) - min(logs.at)`: how long a log goes on.)
             case CallExpr { IsAggregate: true, Name: "max" or "min", Arg: { } of, Args.Count: 0 }: return Finest(of, s);
+            // (One of the times written, whichever: `(stop ?? at) - at`, `if(stop is empty, at, stop) - at`, the later of two
+            // on the row, `max(at, stop) - at`. They were left as they are, and 7.2 s were 7.20000055 in Excel.)
+            case BinaryExpr { Op: "??" } b: return Among([b.Left, b.Right]);
+            case CallExpr { Name: "if" } c when c.Args.Count >= 3 && c.Args.Count % 2 == 1: return Among(Enumerable.Range(0, c.Args.Count / 2).Select(i => c.Args[2 * i + 1]).Append(c.Args[^1]));
+            case CallExpr { IsAggregate: false, Name: "max" or "min", Args.Count: >= 2 } c: return Among(c.Args);
+            // (A time cut to a step, `floor(at, 1min)`: so many steps from midnight, a time as fine as the step is written.)
+            case CallExpr { IsAggregate: false, Name: "floor" or "ceil" or "round", Args: [var cut, var step] } when TimeOf(cut, s).Kind == Time.Moment && TimeOf(step, s).Kind == Time.Span:
+                return Finest(cut, s) == null ? null : Finest(step, s);
             default: return null;
         }
     }
@@ -360,11 +397,18 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     (TableData? Of, Column? Column, List<PathSeg> After) ColumnOf(PathExpr path, NameSeg head, Scope s)
     {
         var rest = path.Segs.Skip(1).ToList();
+        (TableData? Of, Column? Column, List<PathSeg> After) at;
         if (head.Name == Workbook.This)
-            return rest is [NameSeg asked, ..] && s.Outer?.Table is { } asking && asking.Find(asked.Name) is { } theirs ? (asking, theirs, rest.Skip(1).ToList()) : (null, null, rest);
-        if (s.Table?.Find(head.Name) is { } c) return (s.Table, c, rest);
-        if (rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified) return (table, qualified, rest.Skip(1).ToList());
-        return (null, null, rest);
+            at = rest is [NameSeg asked, ..] && s.Outer?.Table is { } asking && asking.Find(asked.Name) is { } theirs ? (asking, theirs, rest.Skip(1).ToList()) : (null, null, rest);
+        else if (s.Table?.Find(head.Name) is { } c) at = (s.Table, c, rest);
+        else if (rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified) at = (table, qualified, rest.Skip(1).ToList());
+        // (A row named by its key, `logs["a"].at`: the column of that table, whichever row of it.)
+        else if (rest is [IndexSeg, NameSeg cell, ..] && wb.FindTable(head.Name) is { } keyed && keyed.Find(cell.Name) is { } ofRow) at = (keyed, ofRow, rest.Skip(2).ToList());
+        else return (null, null, rest);
+        // (From a cell that names a row of another table to a column of that row, `役割.単価`, as Reach goes.)
+        while (at is { Column.Type: { Kind: TypeKind.Ref, Table: { } target }, After: [NameSeg next, ..] } && target.Find(next.Name) is { } to)
+            at = (target, to, at.After.Skip(1).ToList());
+        return at;
     }
 
     // The two sides of an operator, as Excel must have them for what Soro does of them (see Workbook.Operate).
@@ -413,7 +457,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     /// <summary>A check as one cell that is TRUE when it holds: for a check on a table, when no row fails it.</summary>
     public string ForCheck(TableData? t, Formula f) =>
-        Fits(t == null ? Start(f.Root, new Scope(null, false)) : $"SUMPRODUCT(--NOT({Start(f.Root, new Scope(t, true))}){(Filled(t) is { } filled ? "*" + filled : "")})=0");
+        Made(t == null ? Start(f.Root, new Scope(null, false)) : $"SUMPRODUCT(--NOT({Start(f.Root, new Scope(t, true))}){(Filled(t) is { } filled ? "*" + filled : "")})=0");
 
     // An Excel table has a row at least: one the book has no rows of is written with an empty one, which is no row of it
     // (`count(残り) = 0` was FALSE in Excel, and the smallest of no rows 0). The rows with something in their key, then:

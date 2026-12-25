@@ -698,6 +698,15 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   told to be `rank(…)` under a table in that order, which is refused there (now `cumsum(1)`, `cumsum(1 by K)`), the
   first and the last by several `first(NAME …)` of that table, and an order by an aggregate
   (`cumsum(1 sort count(t same kind))`) the column to make of it, `col NAME = count(t same kind)`.
+- `[excel]` Two times apart are rounded to what they are written to however each is said (DESIGN §11.466): the row named
+  by its key (`at - logs["a"].at`), the row a cell names (`at - ref.at`), the one of two that is there
+  (`(stop ?? at) - at`, `if(stop is empty, at, stop) - at`), the later of two on the row (`max(at, stop) - at`), a time
+  cut to a step (`at - floor(at, 1min)`). They were left as they are, and 7.2 s were 7.20000055 there. How far a row is
+  from one named by its key, divided by a length of time (`(at - logs["a"].at) / 1min`), is a formula, where it was
+  written as values. Of times written finer than 10 µs (the seven digits of many logs), which are not rounded, the
+  workbook says once that how far apart two of them are may be a microsecond off the book's.
+- A column named `same` is put in order by turned around too, `rank(sort same desc)`: it was read as a `same` clause and
+  refused, where `sort same`, `by same` and `where same = 1` read the column.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
   has the two as the same, and its formula counted them together.
 - `[excel]` **Formulas that Excel calculated otherwise than the book, without a word** (DESIGN §11.381). An empty cell was 0

@@ -159,6 +159,30 @@ public class SortByFormulaTests
     }
 
     /// <summary>
+    /// A column named `same`, a word of the grammar, is the column wherever a column stands: turned around too,
+    /// `rank(sort same desc)`, which was read as a `same` clause and refused. DESIGN.md §11.466.
+    /// </summary>
+    [Fact]
+    public void A_column_named_same_is_put_in_order_by_turned_around_too()
+    {
+        var wb = new Workbook("""
+            table t
+              key id
+              col same : number
+              col up = rank(sort same)
+              col down = rank(sort same desc)
+              col along = cumsum(1 sort same desc)
+              - a, 3
+              - b, 1
+              - c, 2
+            """, TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["3", "1", "2"], Column(wb, "t", "up"));
+        Assert.Equal(["1", "3", "2"], Column(wb, "t", "down"));
+        Assert.Equal(["1", "3", "2"], Column(wb, "t", "along"));
+    }
+
+    /// <summary>
     /// What is refused within an aggregate, several keys and an order by an aggregate, is refused with the way to write
     /// it, and that way is read: a rank by several was told to be `rank(…)` under a table in that order, which is
     /// refused there for having no `sort`; an order by an aggregate was told nothing. DESIGN.md §11.463.

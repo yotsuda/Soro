@@ -246,6 +246,9 @@ public sealed class ExprParser
         if (Cur.Kind == Tok.Name && Reserved.Contains(Cur.Text)) throw Here($"expected what to sort by, a column or a formula, but found '{Cur.Text}'");
         // (A value to put in order by, or a comparison, false before true, as a `sort` line takes one. `and` and `or` end
         // it, as they do the rest of the aggregate.)
+        // (A column named `same`, turned around: no `same` clause stands after `sort`, and `desc` is no key of one. It was
+        // read as one and refused, where `sort same` alone, `by same` and `where same = 1` read the column.)
+        if (IsWord("same") && (At(1, "desc") || At(1, "asc"))) return Take().Text;
         var e = Deeper(Compared);
         if (e is PathExpr { Segs: [NameSeg one] }) return one.Name;
         static bool SaysThis(Expr? x) => x switch

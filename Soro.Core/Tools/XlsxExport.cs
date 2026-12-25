@@ -329,6 +329,9 @@ public static partial class XlsxExport
             book.Finish(defined, styles);
         });
         notes.AddRange(WrittenAsValues(asValues));
+        // (Times of a tenth of a microsecond, as many logs write them: Excel has each as a number of days, good to
+        // 0.3 µs or so, and two of them apart are not rounded to what they are written to, as coarser ones are.)
+        if (formulas.FinerThanHeld) notes.Add("Some times are written finer than 10 µs, finer than Excel holds a time (a number of days, good to a microsecond or so): how far apart two of them are, calculated there, may be a microsecond off the book's.");
         return new ExportResult(System.IO.Path.GetFullPath(path), plan.Count, formulaCount, notes);
     }
 

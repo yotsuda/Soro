@@ -5,10 +5,12 @@
 # It needs Excel on this machine. Excel is started hidden, opens the file read-only, and is closed
 # again; nothing is saved.
 #
-# Usage: pwsh tools/Check-Xlsx.ps1 BOOK.soro [...]      (build the solution first: it runs Soro.Cli's Debug build)
+# Usage: pwsh tools/Check-Xlsx.ps1 BOOK.soro [...] [-Show 40]     (build the solution first: it runs Soro.Cli's Debug build)
+# Of each book the first 8 cells that differ are shown: -Show says how many.
 # Exit code 0 when every formula of every book agrees and Excel did not have to repair a file.
 
-param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Books)
+[CmdletBinding(PositionalBinding = $false)]
+param([Parameter(Mandatory, Position = 0, ValueFromRemainingArguments)][string[]]$Books, [int]$Show = 8)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -76,7 +78,7 @@ try {
                 } else { "$excelSays" -ceq "$bookSays" }
                 if (-not $same) {
                     $differ++
-                    if ($differ -le 8) { Write-Host "   ! $($cell.Sheet)!$($cell.Address): Excel $excelSays, the book $bookSays   =$($cell.Formula)" }
+                    if ($differ -le $Show) { Write-Host "   ! $($cell.Sheet)!$($cell.Address): Excel $excelSays, the book $bookSays   =$($cell.Formula)" }
                 }
             }
             Write-Host "   $($cells.Count) formulas; $($cells.Count - $differ) agree with the book, $differ differ"
