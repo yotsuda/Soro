@@ -258,7 +258,7 @@ public sealed class ExprParser
             _ => false,
         };
         if (SaysThis(e)) throw SyntaxException.At($"within {of}(…), what its rows are put in order by is the same for every row that asks: `this.` is not read there", e.Start, e.End);
-        if (e is CallExpr { IsAggregate: true }) throw SyntaxException.At($"within {of}(…), the rows are put in order by a formula of each of them, not by an aggregate of them all", e.Start, e.End);
+        if (e is CallExpr { IsAggregate: true }) throw SyntaxException.At($"within {of}(…), the rows are put in order by a formula of each of them, not by an aggregate of them all. What an aggregate tells of each row is a column of the table (`col NAME = {System.Text.RegularExpressions.Regex.Replace(_text[e.Start..e.End], @"\s+", " ").Trim()}` under it), and the order is by that column", e.Start, e.End);
         return BookParser.SortedBy + System.Text.RegularExpressions.Regex.Replace(_text[e.Start..e.End], @"\s+", " ").Trim();
     }
 
@@ -978,8 +978,16 @@ public sealed class ExprParser
                     if (IsWord("asc")) throw new SyntaxException(name.Text == "rank" ? $"rank(… sort {said}) counts 1 the smallest as it is: no `asc` (`desc`: 1 the largest)" : $"{name.Text}(… sort {said}) goes by {said} as it is: no `asc` (`desc`: the largest first)");
                     turnedAround = Take().Text == "desc";
                 }
+                // (What is written under the table in that order is said as it is read there: a rank with no `sort` is
+                // refused, and where a row stands among rows as they stand is a count along them; the first and the last
+                // of a table are asked of it by its name.)
                 if (IsSym(",") && name.Text != "percentile")
-                    throw Here($"{name.Text}(… sort …) goes by one column or formula. By several: a table in that order (`table NAME from TABLE`, `sort A, B` under it), and {name.Text}(…) under it, which goes along its rows as they stand");
+                    throw Here($"{name.Text}(… sort …) goes by one column or formula. By several: a table in that order (`table NAME from TABLE`, `sort A, B` under it), and " + name.Text switch
+                    {
+                        "rank" => "cumsum(1) under it, which counts along its rows as they stand: where each row stands (cumsum(1 by K), within each K)",
+                        "first" or "last" => $"{name.Text}(NAME …), the {name.Text} of its rows as they stand",
+                        _ => $"{name.Text}(…) under it, which goes along its rows as they stand",
+                    });
             }
             // `avg(売上 by 科目 sort 月 last 3)`: of this row and the rows before it in the order, three in all (a moving
             // average); empty where there are fewer before it. DESIGN.md §11.244.

@@ -527,8 +527,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     {
         string text = ExprOf(e, s);
         // (What is calculated of how long until an end that is not there, `round((終了 - 開始) / 1h, 2)`, `abs(…)`, `-(…)`:
-        // empty in the book, and #VALUE! of "" in Excel. DESIGN.md §11.459.)
-        return !s.Array && e is UnaryExpr { Op: not "not" } or CallExpr { IsAggregate: false } && NoRowCell(e, s) is { } none ? $"IF({none}=\"\",\"\",{text})" : text;
+        // empty in the book, and #VALUE! of "" in Excel. DESIGN.md §11.459. A part of it too, `(終了 - 開始).seconds`: §11.463.)
+        return !s.Array && e is UnaryExpr { Op: not "not" } or CallExpr { IsAggregate: false } or MemberExpr && NoRowCell(e, s) is { } none ? $"IF({none}=\"\",\"\",{text})" : text;
     }
 
     string ExprOf(Expr e, Scope s)
@@ -643,7 +643,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     "-" when Rounded(b, s) is { } digits && $"(ROUND(({l}-{r})*86400,{digits})/86400)" is var apart => !s.Array && NoRowCell(b, s) is { } none ? $"IF({none}=\"\",\"\",{apart})" : apart,
                     "-" or "/" when !s.Array && NoRowCell(b, s) is { } none => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",
                     // (And what is calculated of such a difference, `(終了 - 開始) * 2`: "" times 2 is #VALUE! there.)
-                    "*" when !s.Array && NoRowCell(b, s) is { } none => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",
+                    // (A sum with it too, `(終了 - 開始) + 1min`, which the book leaves empty as it does the product.)
+                    "*" or "+" when !s.Array && NoRowCell(b, s) is { } none => $"IF({none}=\"\",\"\",({l}{b.Op}{r}))",
                     _ => $"({l}{b.Op}{r})",
                 };
             }
@@ -930,7 +931,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         if (e is BinaryExpr { Op: "-" or "/" } b) return NoRowCell(b.Left, s) ?? NoRowCell(b.Right, s);
         // (Of such a difference, not of the end itself: `終了 * 2` and `abs(終了)` are mistakes in the book.)
         string? Of(Expr part) => part is PathExpr ? null : NoRowCell(part, s);
-        if (e is BinaryExpr { Op: "*" } times) return Of(times.Left) ?? Of(times.Right);
+        if (e is BinaryExpr { Op: "*" or "+" } times) return Of(times.Left) ?? Of(times.Right);
+        if (e is MemberExpr part) return Of(part.Of);
         if (e is UnaryExpr { Op: not "not" } minus) return Of(minus.Operand);
         if (e is CallExpr { IsAggregate: false, Name: "abs" or "round" or "floor" or "ceil" or "mod" or "sqrt" or "exp" or "ln" or "log10", Args: [var first, ..] }) return Of(first);
         if (e is not PathExpr { Segs: [NameSeg] } p || Reach(p, s) is not { Column: { } column, Text: var cell }) return null;

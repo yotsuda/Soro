@@ -15415,3 +15415,45 @@ pivot P from T
 
 **確かめたこと**: `ExportTests.How_far_two_times_of_day_are_apart_is_rounded_to_what_Excel_holds_of_a_time_and_two_days_are_not`（丸める差、日どうしの差、`.date`）、`How_long_until_an_end_that_is_not_there_…`（§11.459 の式に丸めが入った形）、`Seconds_added_up_are_held_against_a_length_of_time_as_days_and_the_ends_of_a_column_of_times_are_apart_as_two_times`、`SecondsAndPowersTests`（`/86400`）、`MadeForItselfTests.A_pivot_that_could_not_be_made_has_no_line_of_columns_under_it`、`CompletionGrammarTests` の `sum(price by `（直す前は `all`）。実物の Excel と、全テスト・ランダム編集は HANDOFF。
 
+### 11.463 断りが言う書き方は通る書き方か: 窓の複数の鍵と集計での並び、終わらない行の差の和と部分が Excel で `#VALUE!`（2026-12-25）
+
+HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計での並びの断りの文、`use` で取り込んだ本の名前、§11.459 の「見ていないもの」）を、小さな本を CLI と実物の Excel に掛けて見た。
+
+**1. 断りが言う書き方**（§11.445 で「断る」と決めた 2 つ。断りの文を読み、言われたとおりに書いて通るかを見た）:
+
+| 書いたもの | 前の断り | 今 |
+|---|---|---|
+| `rank(sort 種, 値 desc)`、`rank(by 種 sort 値 desc, id)` | 「…その順の表を作り、その下に `rank(…)`」。**言われたとおり `rank()`・`rank(by 種)` と書くと「rank needs the order it ranks by」で断られる**（rank は `sort` が要る） | 「…その下に `cumsum(1)`: 並んだとおりに数える。各行が何番目か（`cumsum(1 by K)` は K ごと）」 |
+| `first(T sort 種, 値)`、`last(T where … sort 種, 値)` | 「…その下に `first(…)`」（表の下に書くものではない） | 「…`first(NAME …)`: 並んだとおりの最初の行」 |
+| `cumsum(1 sort count(T same 種))`、`rank(sort count())`、`largest(T, count(…))` | 「集計では並べない」だけ。書き方を言わない | 「集計が各行について言うことは表の列（`col NAME = count(T same 種)` をその下に）。並びはその列で」。書いた集計を `col` の行にして添える |
+
+`cumsum`・`avg(… last N)` の複数の鍵の断り（「その下に `cumsum(…)`」）は、言われたとおりで通るので変えていない。**複数の鍵を取らない決まり（§11.406: `largest` などのコンマと読み分けられない）は変えていない**。同じ値どうしを同じ順位にする `rank` は、複数の鍵では書けないまま（`cumsum(1)` は同じ値にも続きの番号を振る）。
+
+**見たが変えなかったもの**: 文法の語と同じ名前の列（`col same = …`）は、窓の `sort same` では列、`sort same desc` では `same` の節と読まれて断られる（「`same desc` follows what it is the same as…」）。断りで、黙って違う答えは無い。§11.456 の「残る限り」と同じ根（語と名前の読み分けは場所ごと）。
+
+**2. `use` で取り込んだ本の名前**: 表・`time`・subset・`mark where`・対・ピボット・値・印・check を書いた本と、それを `use` して、取り込んだ名前を表の `where`・`col`（`p[kind].total`、`after noon`）・対から作る表・対のピボット・値（`count(t where after noon)`、`count(t during first(spans))`）・check で読む本を作り、同じ中身を 1 冊に書いた本と `soro check` の全文を比べた。違いは、頭の `use "base.soro": …` の 1 行、`t.csv (of base.soro)`、行番号だけ。出口の読み（`explain`・書き出し・補完）は §11.460・§11.461 で見てある。点検の表（`OneMeaningTests`）には入れていない: 取り込む本の文は `use` の行に差し込んで同じ読み手が読む作り（§11.232）で、場所ごとの読みの違いを生む所が無い。
+
+**3. 対の列の窓と、時刻順に束ねる表の上の対**（§11.459 の「見ていないもの」）: 2 つのファイルを時刻順に束ねた表（`from "w*.csv"`、ミリ秒の時刻）の上に、`start`・`end`・`by` の対（終わらない行 1 つ）と `end = next` の対を作り、`prev(took)`・`took - prev(took)`・`cumsum(took)`・`rank(sort took desc)`・`cumsum(1)`・`began - prev(ended)`・`avg(took sort began last 2)`・`next(took)` と、対から作る表の `took / sum(took)`・`cumsum(took)` を書いた。本の数は手で確かめて正しい（終わらない行は、差が空、`cumsum`・`avg … last` はその行だけ SR306、`rank` は空）。実物の Excel は、本が誤りと言うセルのほかは全部一致（窓の列は値で書く）。
+
+**その Excel で見つけた食い違い 2 つ（§11.459 の続き）**: 終わらない行で、本は空、Excel は `#VALUE!`、注なし。
+
+| 式 | 前 | 今 |
+|---|---|---|
+| `(ended - began) + 1min`（差との和。本は `NoStep` のまま空: §11.123 の「その結果から計算したものも空」） | `(IF(ended="","",…)+(60/86400))` → `""+数` | `IF(ended="","",(…+…))`。§11.459 は `-`・`/`・`*` だけを包んでいた |
+| `(ended - began).seconds`・`.minutes`、それを使う式（`(ended - began).seconds + 1`、`round(….seconds)`） | `(IF(ended="","",…)*86400)` → `""*86400` | 部分（`MemberExpr`）も `IF(ended="","",…)` で包む（`ExcelFormula.NoRowCell`・`Expr`） |
+
+`ended + 1h`（終わりそのものとの和）は今までどおり包まない（本でも SR301）。
+
+**4. ピボットから作る表の `at`**（§11.447 が残し、§11.453 で形が変わったもの）: ピボット `p`（`rows kind`、3 行: 10:00〜10:04、10:01〜10:03、10:05）と `table x from p`・`table y from p`（`where n > 1`）に、同じ問いを書いて比べた。`col first = min(at)` と `col last = max(at)` の順を入れ替えても答えは変わらない（§11.453 の隠れた列 `time: began` が時刻の列になったので、§11.445 の 1 の「書いた順で決まる」は、作る表にも残っていない）。`after`・`before`・`around … within`・`during A to B` は `p` と `x` で同じ答え（どれも始まりで言う）。**違うのは 2 つ**:
+
+| 書いたもの | ピボット `p` | 作った表 `x` |
+|---|---|---|
+| `count(… where at 印)`（印は 10:01） | 2（その時に続いている行: 始まりから最後までの間） | 1（始まりがその時刻の行） |
+| `count(t where during 行)`、`count(t where at 行)` | `during p["b"]` は 3（間の行）、`at p["b"]` は断る（§11.445 の 1） | `during x["b"]` は断る（「対の行でない」）、`at x["b"]` は 1（始まりの時刻の行） |
+
+つまり `x` の行は「始まりの瞬間」、`p` の行は「間」。対から作る表は対の行のまま（間）なので、対とピボットで違う。§11.447 は「時刻の列を持つ表の時刻を別のものにするので、しない」と決めたが、§11.453 の後は作る表の時刻も利用者が書いた列でなく隠れた始まりで、その理由は弱くなった。**作っていない: 下の相談の 2 つ目**。
+
+**利用者に相談する継ぎ目 1（作っていない）: 差を列に分けると、空が誤りに変わる**。終わらない行で、`col a = (ended - began) / 1min` は空、`col took = ended - began` と `col a = took / 1min` に分けると SR301（「'took' is empty, and an empty cell is not zero」）。`* 2`・`+ 1min`・`round(… / 1h, 2)`・`took.seconds + 1` も同じ（`took.seconds`・`took.minutes` だけは分けても空）。§11.123 が決めた形（「列に入った後は、ただの空のセル」）で、`ApplyType` が計算した空を 1 つの空（`EmptyValue.Instance`）に揃えている。ログの読みでは、対に `col took = ended - began` を書き、それを別の列や対から作る表で `/ 1min` するのがふつうの形で、終わらない行があるたびに誤りになる（`?? 0s` と書くと偽の 0 が平均に入る: §11.123 が `next(時刻) ?? 時刻` の回避策を退けたのと同じこと）。**案**: 計算した列のセルは「無い行との差」（`NoStep`）を持ったままにする。それを読む `-`・`/`・`*`・`+` と関数・部分は、1 つの式に書いたときと同じに空。比較（`took > 1min`）と `sum`・`avg` は今までどおり知らせる。データの空のセル、`if(…, …, empty)` の空は今までどおり。調べたこと: セルは `Value` をそのまま持つ（`cells.Set`）ので、熱い道に足すものは無い。`EmptyValue.Instance` と同一かを見る所は `Workbook.Eval.cs` に 4 つ。増分は、値の等しさに `Of` が入っている（窓の答えの持ち越しのため、前から）。Excel へは、式が `NoStep` になりうる列を読む式を `IF(列="","",…)` で包む（`NoRowCell` が列の式をたどる）。**答えが変わる本**: そうした列を読む式の SR301 が消え、空になる（`?? 値` を書いた本は変わらない）。
+
+**利用者に相談する継ぎ目 2（作っていない）: ピボットから作る表の行は「間」か「始まりの瞬間」か**（上の 4）。**案**: ピボットから作る表（`where`・`col`・`sort` があっても）の行は、ピボットの行のまま「始まりから最後までの間」と読む。対から作る表（`PairOf` が元をたどる）と同じ決まりになり、`at 印`・`during 行` が `p` と `x` で同じ答えになる。`at x["b"]` は `at p["b"]` と同じに断る（瞬間は列で `x["b"].first`）。触る所は、時の言葉が「間を持つ行か」を見る所（`of.Groups != null || PairOf(of) != null` の形で 10 か所ほど: `Workbook.Eval.cs`・`Marks.cs`・`Query.cs`）を、ピボットから作る表もたどる 1 つの問いに寄せること。**答えが変わる本**: ピボットから作る表に `at 印` を尋ねる式（数が増える）、その行を `at` に渡す式（断りになる）。
+

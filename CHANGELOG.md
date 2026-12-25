@@ -676,6 +676,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   the book shows it (`0:00:07.200`, `10:07:13.250`): 7.2 s were shown as `0:00:07`, and the times of a log to the second.
 - The report of a pivot that could not be made had an empty line under it, for the names of columns it does not have.
 - `[editor]` After `sum(ms by ` VS Code offered `all`, which is refused there.
+- `[excel]` On a row of a pair nothing ended, `(ended - began) + 1min`, `(ended - began).seconds` and what is calculated of
+  them are empty in Excel as in the book: they were `#VALUE!` there, with no note (DESIGN §11.463).
+- What is refused of an order within an aggregate says a way that is read (DESIGN §11.463): a rank by several keys was
+  told to be `rank(…)` under a table in that order, which is refused there (now `cumsum(1)`, `cumsum(1 by K)`), the
+  first and the last by several `first(NAME …)` of that table, and an order by an aggregate
+  (`cumsum(1 sort count(t same kind))`) the column to make of it, `col NAME = count(t same kind)`.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
   has the two as the same, and its formula counted them together.
 - `[excel]` **Formulas that Excel calculated otherwise than the book, without a word** (DESIGN §11.381). An empty cell was 0

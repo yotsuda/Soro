@@ -157,4 +157,58 @@ public class SortByFormulaTests
         Assert.Contains("`this.` is not read there", wb.Query("largest(u, this.金額 - 金額)"));
         Assert.Contains("not by an aggregate of them all", wb.Query("u show k = cumsum(金額 sort sum(金額))"));
     }
+
+    /// <summary>
+    /// What is refused within an aggregate, several keys and an order by an aggregate, is refused with the way to write
+    /// it, and that way is read: a rank by several was told to be `rank(…)` under a table in that order, which is
+    /// refused there for having no `sort`; an order by an aggregate was told nothing. DESIGN.md §11.463.
+    /// </summary>
+    [Fact]
+    public void What_is_refused_of_an_order_within_an_aggregate_says_a_way_that_is_read()
+    {
+        const string rows = """
+            table t
+              key id
+              col id : number
+              col kind
+              col n : number
+              - 1, a, 3
+              - 2, b, 1
+              - 3, a, 2
+              - 4, b, 5
+              - 5, a, 2
+              - 6, c, 4
+
+            """;
+        string Refused(string line) => string.Join("\n", new Workbook(rows + line + "\n", TestDirs.New()).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+
+        Assert.Contains("cumsum(1) under it", Refused("value v = count(t where rank(by kind sort n desc, id) = 1)"));
+        Assert.Contains("first(NAME …), the first of its rows as they stand", Refused("value v = first(t sort kind, n).id"));
+        Assert.Contains("last(NAME …), the last of its rows as they stand", Refused("value v = last(t where n > 1 sort kind, n).id"));
+        Assert.Contains("avg(…) under it, which goes along its rows as they stand", Refused("table u from t\n  col a = avg(n by kind sort n, id last 2)"));
+        Assert.Contains("`col NAME = count(t same kind)` under it", Refused("table u from t\n  col a = cumsum(1 sort count(t same kind))"));
+
+        var wb = new Workbook(rows + """
+            table u from t
+              sort kind, n desc
+              col place = cumsum(1)
+              col within = cumsum(1 by kind)
+              col moving = avg(n by kind last 2)
+
+            table w from t
+              col alike = count(t same kind)
+              col along = cumsum(1 sort alike)
+
+            value first = first(u).id
+            value last = last(u where n > 1).id
+            """, TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["1", "3", "5", "4", "2", "6"], Column(wb, "u", "id"));
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], Column(wb, "u", "place"));
+        Assert.Equal(["1", "2", "3", "1", "2", "1"], Column(wb, "u", "within"));
+        Assert.Equal(["", "2.5", "2", "", "3", ""], Column(wb, "u", "moving"));
+        Assert.Equal(["4", "2", "5", "3", "6", "1"], Column(wb, "w", "along"));
+        Assert.EndsWith("=> 1", wb.Query("first"));
+        Assert.EndsWith("=> 6", wb.Query("last"));
+    }
 }

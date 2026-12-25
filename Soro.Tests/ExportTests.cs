@@ -162,6 +162,9 @@ public class ExportTests
               col hours = round((ended - began) / 1h, 2)
               col away = -(ended - began)
               col over = mod((ended - began) / 1min, 7)
+              col later = (ended - began) + 1min
+              col secs = (ended - began).seconds
+              col more = (ended - began).seconds + 1
             """);
         // (What is left of a number made from times: 1.0000000035 in Excel, of a fraction of a day. As values.)
         Assert.Contains(result.Notes, n => n.Contains("'jobs.over'") && n.Contains("a fraction of a day"));
@@ -176,6 +179,11 @@ public class ExportTests
         Assert.Contains(formulas, f => f.StartsWith($"({ended}+"));
         Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",ROUND(IF({ended}=\"\",\"\",(IF("));
         Assert.Contains($"IF({ended}=\"\",\"\",(-IF({ended}=\"\",\"\",{Apart(ended, began)})))", formulas);
+        // (A sum with it, a part of it and what is calculated of the part, which the book leaves empty as well: they were
+        // #VALUE! in Excel, of "" added to and of "" times 86400. §11.463.)
+        Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",{Apart(ended, began)})+"));
+        Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",{Apart(ended, began)})*86400))", formulas);
+        Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",{Apart(ended, began)})*86400))+1))", formulas);
     }
 
     // (A time in Excel is a number of days, a double: of a day of this century its last digit is some 0.6 µs, and five
