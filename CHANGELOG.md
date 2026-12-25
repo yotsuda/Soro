@@ -183,7 +183,9 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `max(T by K, sum(a))` at "(T by K, sum(a))" (it was "(T by K, sum(a).sum_a)"). A `join` and a compare of the
   table a pair is made from no longer have, as columns of their own, what the pair has that table calculate (`jobs_s`,
   `jobs_e_alone`: listed among their columns, shown, and written to Excel; DESIGN §11.457), and the workbook of Excel
-  has no sheet `jobs_whole` of a pair with a `where`.
+  has no sheet `jobs_whole` of a pair with a `where`. The footnote of a page written with its sources says a pair or
+  a compare with a `where` once (it was the pair's lines twice, of 2 rows and of 3, and "table `c_whole`: 10 rows"),
+  and the preview does not offer those columns among the hidden ones of the pair's source.
 - `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
   `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
   `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by

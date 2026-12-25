@@ -44,7 +44,7 @@ public sealed partial class Workbook
         // (A column of a table of several sources is a formula of each: `all.took`: `app = took`, `web = ms * 1ms`.)
         bool Column(TableData t, string column)
         {
-            if (t.Lookup(column)?.Decl is not { } decl) return false;
+            if (t.Decl.KeptAs != null || t.Lookup(column)?.Decl is not { } decl) return false;
             string name = Code($"{t.Name}.{column}");
             if (decl.Formula is { } f) Add($"col {t.Name}.{column}", name, $"{name} = {Code(f.Text)}", (f.Text, t));
             else if (decl.ByPart is { Count: > 0 } parts && t.Decl.Parts.Count == parts.Count)
@@ -58,13 +58,21 @@ public sealed partial class Workbook
             var (text, home) = next.Dequeue();
             var names = NamesIn(text);
             // (A name alone is a column of a table the same text names, or of the table it is written in.)
-            var near = names.Select(n => FindTable(n.Head)).OfType<TableData>().Prepend(home).OfType<TableData>().Distinct().ToList();
+            var near = names.Select(n => FindTable(n.Head)).OfType<TableData>().Prepend(home).OfType<TableData>().Where(t => t.Decl.KeptAs == null).Distinct().ToList();
             foreach (var (head, member) in names)
             {
                 if (FindTable(head) is { } table)
                 {
-                    if (member != null) Column(table, member);
                     var d = table.Decl;
+                    // (What the book made of a pair or a compare with a `where`, the one with every row, is on no line:
+                    // not said, and what it is made from follows. It was the pair's lines a second time with another
+                    // number of rows, and "`c_whole.state` = `compared()`; table `c_whole`: 10 rows". DESIGN.md §11.457.)
+                    if (d.KeptAs != null)
+                    {
+                        if (seen.Add($"table {table.Name}") && d.SourceTable is { Length: > 0 } under) next.Enqueue((under, null));
+                        continue;
+                    }
+                    if (member != null) Column(table, member);
                     // (Where its rows come from, as the book names it: another table, those it joins, what it keeps.)
                     string from = string.Join(" ", new[] { d.SourceTable, d.LinesOf }.Concat(d.Parts.Where(p => !p.IsFile).Select(p => p.Source)).Concat(d.Joins.Select(j => j.Table)).OfType<string>());
                     Add($"table {table.Name}", Code(table.Name), TableSaid(table), (from, null), ($"{d.Where?.Text}{(d.Around is var (about, _) ? $" {about.Text}" : "")}".Trim() is { Length: > 0 } kept ? kept : null, table));

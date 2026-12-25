@@ -154,6 +154,8 @@ public class MadeForItselfTests
             Assert.Contains("logs2.ms", columns);
         }
         Assert.DoesNotContain("jobs_", TextReport.Render(wb));
+        // (Nor a column the preview offers to show again, of the table the pair is made from.)
+        foreach (var name in new[] { "logs", "logs2", "joined", "c" }) Assert.Empty(GridEditor.Hidden(wb.Tables.First(t => t.Name == name)));
         // (What the first table works out for itself stays, unseen: the rows of a pivot joined to something are told in
         // time by when they began.)
         // (The five rows of a.log, which began at 10:00:00; by the times of logs2 it would be the one of 09:59:59.)
@@ -194,6 +196,21 @@ public class MadeForItselfTests
             Assert.StartsWith("d row 1, differs is 'differs' of 'c':\nc row 1, differs is the columns in which", Lf(differs));
             Assert.Contains("logs2.time = 2026-01-01 09:59:59", differs);
         }
+    }
+
+    [Fact]
+    public void What_a_quote_was_worked_out_from_names_no_table_the_book_made()
+    {
+        // (The footnote of a page written out with its sources: the pair's lines twice, of 2 rows and of 3, and
+        // "`c_whole.state` = `compared()`; table `c_whole`: 10 rows". DESIGN.md §11.457.)
+        var wb = new Workbook(Lf(Logs) + "table logs2 from \"logs2.csv\"\n  col time: datetime\n" + Jobs + "  where e is not empty and count(jobs) > 1\n"
+            + "compare c from logs with logs2 on msg\n  where state != \"same\" and count(c) > 0\n", Dir());
+        string jobs = wb.SourcesOf("count(jobs)"), c = wb.SourcesOf("count(c)");
+        Assert.Equal("`count(jobs)`: `pair jobs from logs` `where e is not empty and count(jobs) > 1`: 2 rows; `table logs from \"logs.csv\"`: 9 rows.", jobs);
+        Assert.DoesNotContain("_whole", c);
+        Assert.DoesNotContain("compared()", c);
+        Assert.Contains("`table logs2 from \"logs2.csv\"`: 9 rows", c);
+        Assert.Contains("`table logs from \"logs.csv\"`: 9 rows", c);
     }
 
     [Fact]

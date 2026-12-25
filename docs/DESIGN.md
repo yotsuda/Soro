@@ -15245,7 +15245,7 @@ pivot P from T
 
 ### 11.457 同じ形の見直しを compare と群の集計に: 2 つの表の行は 1 つ目の場所で言う、作った名前を `explain` と所見の場所に出さない（2026-12-25）
 
-§11.454 の「次の候補」（`where` のある compare と、群の集計の隠れたピボットが出口に出ないか）を、小さな本 6 冊を CLI で動かして見た。`_whole` と `(before having)` は所見・報告・問いの答えには出ていなかった。出ていたのは下の 6 つ（5・6 は、直した後の `Check-Xlsx` の注とシートの名前で見つけた）。1 と 5 は文法の直しより前からの不具合。
+§11.454 の「次の候補」（`where` のある compare と、群の集計の隠れたピボットが出口に出ないか）を、小さな本 6 冊を CLI で動かして見た。`_whole` と `(before having)` は所見・報告・問いの答えには出ていなかった。出ていたのは下の 8 つ（5・6 は、直した後の `Check-Xlsx` の注とシートの名前で、7・8 は、ページを `--sources --evidence` で書き出したものと `soro check --json` で見つけた）。1・5・8 は文法の直しより前からの不具合。
 
 | # | 書いたもの | 前 | 根 |
 |---|---|---|---|
@@ -15255,6 +15255,8 @@ pivot P from T
 | 4 | 値の中の群の集計の誤り（`max(T by K, sum(a))`） | 所見の場所が `(T by K, sum(a).sum_a)` | 群ごとに計算する式の列の名前（問いの答えの見出しになる `sum_a`）が、所見の列として出ていた。集計の中では、その名前はどこにも書かれない |
 | 5 | 対（ピボット）の元の表から作る `join` の表・compare | **対が元の表に計算させる列（`jobs_s`・`jobs_e_alone`・`eps_began_first`…）を自分の列として持つ**: 列の一覧（「columns of 'lj': …」）、報告、Excel のシートに見える列として。`join` の無い `table X from 元` には無い（§11.255 から） | `Join` が 1 つ目の表の列を全部並べていた。つなぐ側の表は `sort: …`・`time: began` だけ外していた（§11.454） |
 | 6 | `where` のある対を Excel へ | 「全部の行の対」が `jobs_whole` というシートになり、注にも「every column of 'jobs_whole'」 | 書き出しは `EveryTable`（本の表と、式の中の群の問いの表）を全部シートにする。全部の行の対もそこにある |
+| 7 | ページの脚注（`sources`）で、`where` のある対・compare を引く | 対の行が 2 度（「`pair jobs from logs` `where …`: 2 rows; `pair jobs from logs` `where …`: 3 rows」）、compare は「`c_whole.state` = `compared()`; table `c_whole`: 10 rows」 | 脚注は表の「元」を名前でたどる。残した行の表の元は全部の行の表（書かれない名前）で、それも 1 つの表として言っていた |
+| 8 | プレビューの「隠れた列」の一覧（対・ピボットの元の表） | 対が元の表に計算させる列（`jobs_s`…）が、もう一度見せられる列として並ぶ（§11.255 から） | `GridEditor.Hidden` が外すのは `sort: …` の類と名前の無い鍵だけだった |
 
 **決めたこと**
 
@@ -15264,6 +15266,8 @@ pivot P from T
 4. **群の集計の所見は、作った列の名前を場所に付けない**（`Workbook.MadeOfGroups`: 問いの字で名乗る表の、その字の中に無い名前の列）。問いの答え（`T show sum(a) by K`）の見出し `sum_a` は今までどおり。
 5. **`join` の表と compare は、ほかの対・ピボットがその表に計算させる列（`ColDecl.For` があり、その表自身の列として名乗らないもの）を、どちらの表からも持ち込まない**（`Workbook.Join` の `ForAnother`）。1 つ目の表が自分のために作る列（`sort: …`・`time: began`）は今までどおり持ち、どこにも見せない（`Shown`）: ピボットから作る `join` の表の行は、それで「始まり」の時刻を持つ（テストで見た）。
 6. **「全部の行の対」（`KeptAs` のある表）は Excel のシートにしない**（`XlsxExport` の `ofTheBook`）。読む式は無い（残した行の対の列は、`where`・`sort` で行を選ぶ表として値で書く）。compare の間の表は前からシートでない。式の中の群の問いの表（`T by K, sum(a)`）は、式が読むので今までどおりシート。
+7. **脚注は、本が作った表（`KeptAs` のある表）を言わず、その元をたどる**（`Workbook.SourcesOf`。その表の列も言わない）。
+8. **「隠れた列」の一覧に、ほかの対・ピボットのための列を並べない**（`GridEditor.Hidden`）。
 
 **答えが変わる本**: ファイルの表 2 つの compare と、名前の違う列での `join` で、行の場所（`at`・`file()`・`line()`・`path()` など）を読む本、そういう表の行に `mark at "2 つ目のファイル:行"` を書いた本（1 つ目のファイルの行で書く）。`where` のある対の元の表を Excel に書き出すと、見出しが `jobs_whole_s` から `jobs_s` に、シート `jobs_whole` が無くなる。**読めなくなる本**: 対の元の表から作った `join`・compare の上で、対の作った列を名前（`jobs_s`）で読んでいた本（書かれない名前。対の列は対の表で読む）。
 
@@ -15274,7 +15278,9 @@ pivot P from T
 - compare の check の注「(the table 'c' has the rows: c where state != "same")」は、合わない行を見る問い。compare 自身の `where` のことではない。
 - Excel のピボットのシートの隠れた列 `time: began` は、§11.454 で `Hide` を消した後も隠れて書かれる（実物で見た）。
 
-**テスト**: `MadeForItselfTests` に 4 件（`A_row_of_two_tables_is_told_by_where_the_first_has_it`・`What_a_pair_has_its_source_calculate_is_no_column_of_a_join_or_a_sheet_of_its_own`・`How_a_cell_came_to_be_is_said_by_what_the_book_wrote`・`What_an_aggregate_works_out_of_its_groups_is_said_by_the_words_written`）。直す前の動きは CLI で見た（上の表の「前」。テストを直す前の版で落として見てはいない）。
+**残っているもの（見たが直していない）**: 拠りどころの行（`evidence`）は、compare の合わない行を 1 つ目の表のファイルの行だけで見せる（2 つ目の表の、合わなかった相手の行は見せない。`differs` の行は両方を並べるほうが読める）。
+
+**テスト**: `MadeForItselfTests` に 5 件（`A_row_of_two_tables_is_told_by_where_the_first_has_it`・`What_a_pair_has_its_source_calculate_is_no_column_of_a_join_or_a_sheet_of_its_own`・`How_a_cell_came_to_be_is_said_by_what_the_book_wrote`・`What_a_quote_was_worked_out_from_names_no_table_the_book_made`・`What_an_aggregate_works_out_of_its_groups_is_said_by_the_words_written`）。直す前の動きは CLI で見た（上の表の「前」。テストを直す前の版で落として見てはいない）。
 
 **触るときの注意**
 - 表の列をほかの表へ写す所を足すときは、`ColDecl.For`（ほかの対・ピボットのための列）を写さない。`join` の無い表は `OwnColumns` の先（`made.Col != null && !own`）、`join` は `ForAnother`。

@@ -754,7 +754,9 @@ public static partial class GridEditor
     }
 
     /// <summary>The columns of a table that it does not show: each can be shown again from the preview.</summary>
-    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c) && !Sorting(c)).Select(c => c.Name)];
+    /// <remarks>Not what a pair or a pivot made from the table has it calculate (`jobs_s`): of no line, and no column to
+    /// show (the preview offered it among the hidden columns. DESIGN.md §11.457).</remarks>
+    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c) && !Unnamed(t, c) && !Sorting(c) && c is not { Decl.For: not null, There: null }).Select(c => c.Name)];
 
     /// <summary>A column a `sort` works out, `sort: len(名前)`: what the rows are put in order by, no column the book names (DESIGN.md §11.341).</summary>
     public static bool Sorting(Column c) => Syntax.BookParser.Worked(c.Name);
