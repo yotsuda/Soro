@@ -15732,7 +15732,7 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 
 - **SR283（同じ条件の写し）は、ピボット・compare の行の条件には今も言わない**（`RowsAskedFor` と `SayConditionsAgain` の `Kind == Plain` の 4 か所。理由は「条件の列をその下に書けない」と書いてある）。いまは `subset NAME where …` がピボットにも compare にも書ける（試した: `count(per where big)`・`count(big)` とも正しい）ので、理由は古い。`table busy from per` には言う（勧めも正しい）。言うように広げるかは、所見が増える話なので利用者に聞く。
 - **問いの答えの「M = …」の行は、ファイルの表・`where` の無い対の `count(T where after M)` には出ない**（`KeptByChunks` の道は名前の値を記録しない）。`where` のある対・対から作った表には出る。答えは同じ。行の種類でなく、ファイルの塊で数える道かどうかの違い。
-- 輪そのものを `RowsAre` の欄に寄せること（§11.468 の案の `Of`・`HasSourceColumns`）: `GroupOf`・`RunRows`・`RowAtLine`・`ReadFrom` は行をたどる・ファイルまで下りる輪で、止まる所は `RowUnder`・`RowsLookedAt` と同じだった。字を 1 か所にするだけの載せ替えで、答えは変わらない。していない。
+- 輪そのものを `RowsAre` の欄に寄せること（§11.468 の案の `Of`・`HasSourceColumns`）: **`GroupOf` は寄せた**（ピボットがどれかは `RowsOf(表).Pivot`、行をそこまで下ろすだけ。答えは変わらない）。`RunRows`（呼ぶ側が `RunSource` を確かめた後で回の対まで行を下ろす）・`RowAtLine`・`ReadFrom`（ファイルを読む表まで下りる。止まる所は `RowUnder` と同じ）・`TimeColumnFound` の中のピボット探しは、行やファイルをたどる輪で「行が何か」を決めていない: そのまま。
 
 **確かめたこと**: `RowsAreTests` に 2 つ（1 と 3 は対の 3 通り × `where` の有無 × 作った表・subset、2 はピボットと compare）。どれも直す前の版で落ちることを見た。全テスト・ランダム編集・Lab の本との比べは HANDOFF。
 

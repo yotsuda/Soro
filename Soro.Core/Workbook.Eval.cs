@@ -5510,12 +5510,10 @@ public sealed partial class Workbook
     // The row of the pivot a table takes its rows from (GroupsOf) that a row of such a table is. Null: none (a row a `full join` added, which is of no row of it).
     (TableData Pivot, int Row)? GroupOf(TableData of, int row)
     {
-        for (int depth = 0; depth < 32 && row >= 0 && row < of.RowCount; depth++)
-        {
-            if (of.Groups != null) return (of, row);
-            if (of.Source is not { } from || of.Decl.IsPivot || of.Decl.IsPair || of.Decl.IsCompare) return null;
-            (row, of) = (of.SourceRow(row), from);
-        }
+        // (Which pivot, and that there is one, is what the table's rows are: the walk to it is there alone, RowsLookedAt.)
+        if (RowsOf(of).Pivot is not { } pivot) return null;
+        for (; row >= 0 && row < of.RowCount; (row, of) = (of.SourceRow(row), of.Source!))
+            if (ReferenceEquals(of, pivot)) return (pivot, row);
         return null;
     }
 
