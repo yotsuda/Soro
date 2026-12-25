@@ -290,7 +290,7 @@ public static partial class XlsxExport
                 if (formula != null && value is ErrorValue failed)
                     notes.Add($"The value '{v.Name}' is an error in the book ({failed.Code}: {failed.Message}), and Excel calculates it anyway (an empty cell is 0 there, and what a formula left empty is a text, more than any number): what Excel shows there is not the book's.");
                 defined.Add((valueNames[v.Name], $"'{sheetName.Replace("'", "''")}'!$B${sheet.Count + 1}"));
-                sheet.Row([Cell.Text(v.Name), masking && wb.Shown(value, v.Name) is var shown && shown != wb.Format(value) ? Cell.Text(shown) : Cell.Of(wb, value, styles.For(Format(value, true)), formula), Cell.Text(v.Formula.Text)]);
+                sheet.Row([Cell.Text(v.Name), masking && wb.Shown(value, v.Name) is var shown && shown != wb.Format(value) ? Cell.Text(shown) : Cell.Of(wb, value, styles.For(Format(value, true, Fine(value))), formula), Cell.Text(v.Formula.Text)]);
             }
             sheet.End();
         }
@@ -369,26 +369,31 @@ public static partial class XlsxExport
             for (int r = 0; r < Math.Min(t.RowCount, 200); r++)
                 if (written(wb.GetCell(t, r, c)) is NumberValue n) return DigitsFormat(n, places);
         Value? first = null;
-        bool whole = true;
+        bool whole = true, fine = false;
         for (int r = 0; r < Math.Min(t.RowCount, 200); r++)
         {
             var v = written(wb.GetCell(t, r, c));
             if (v is EmptyValue or ErrorValue) continue;
             first ??= v;
             if (v is NumberValue n && n.N != decimal.Truncate(n.N)) whole = false;
+            fine |= Fine(v);
         }
-        return first == null ? null : Format(first, whole);
+        return first == null ? null : Format(first, whole, fine);
     }
 
-    static string? Format(Value v, bool whole) => v switch
+    // Whether a time or a length of time has a part of a second: the column is shown to the millisecond then, as the
+    // book shows it (7.2 s was 0:00:07 in Excel, and the times of a log were shown to the second. DESIGN.md §11.462).
+    static bool Fine(Value v) => v is SpanValue { S: var span } && span.Ticks % TimeSpan.TicksPerSecond != 0 || v is DateTimeValue { T: var at } && at.Ticks % TimeSpan.TicksPerSecond != 0;
+
+    static string? Format(Value v, bool whole, bool fine) => v switch
     {
         NumberValue { Percent: true } => "0.0%",
         NumberValue n when !n.Unit.IsNone && !n.Unit.IsAny => (whole ? "#,##0" : "#,##0.0#") + $"\" {n.Unit.ToString().Replace("\"", "")}\"",
         NumberValue { Plain: true } => whole ? "0" : null,
         NumberValue => whole ? "#,##0" : null,
         DateValue => "yyyy-mm-dd",
-        DateTimeValue => "yyyy-mm-dd hh:mm:ss",
-        SpanValue => "[h]:mm:ss",
+        DateTimeValue => fine ? "yyyy-mm-dd hh:mm:ss.000" : "yyyy-mm-dd hh:mm:ss",
+        SpanValue => fine ? "[h]:mm:ss.000" : "[h]:mm:ss",
         _ => null,
     };
 

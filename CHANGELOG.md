@@ -672,6 +672,8 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `max(t.wait) <= 2min`, were seconds against days in Excel, FALSE where the book has the check hold (DESIGN §11.462):
   now `(SUM(t[wait])/86400)=(91.5/86400)`. What `sum`, `avg`, `min`, `max` and `median` come to is known to be what
   their column holds, so that `took / sum(took)` is a formula too, where it was written as values.
+- `[excel]` A column of times or of lengths of time that has parts of a second is shown to the millisecond in Excel, as
+  the book shows it (`0:00:07.200`, `10:07:13.250`): 7.2 s were shown as `0:00:07`, and the times of a log to the second.
 - The report of a pivot that could not be made had an empty line under it, for the names of columns it does not have.
 - `[editor]` After `sum(ms by ` VS Code offered `all`, which is refused there.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel

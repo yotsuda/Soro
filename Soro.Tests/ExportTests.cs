@@ -210,6 +210,10 @@ public class ExportTests
         Assert.Contains($"(({due}-1)-{opened})", formulas);
         Assert.Contains($"(ROUND(({ended}-{opened})*86400,3)/86400)", formulas);
         Assert.Contains($"(INT({ended})-INT({began}))", formulas);
+        // (And shown to the millisecond, as the book shows them: 7.2 s was 0:00:07 in Excel.)
+        string styles = parts["xl/styles.xml"].ToString();
+        Assert.Contains("[h]:mm:ss.000", styles);
+        Assert.Contains("yyyy-mm-dd hh:mm:ss.000", styles);
     }
 
     // (Seconds added up, held against a length of time: SUM(t[wait])=(91.5/86400), seconds against days, FALSE in Excel
