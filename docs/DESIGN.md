@@ -15701,3 +15701,38 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 
 **確かめたこと**: `RowsAreTests` 4 件（1・1'・2 の 3 件は、直す前の版で落ちることを見た。3 は直す前の答えを試しで見てからテストにした）。加えて 1 件 × 3 通り: 対（`start`／`end`・run・`gap`）から作った表・subset・ピボットの所見・列・鍵・行の数と問い 8 つが、対に `where` を書いても同じ（直すものは無かった: `OnlyTakes` と見せる列の引き継ぎは、`where` のある対でも同じ答え）。Lab の本 158 冊は、前の版と比べて違うことを言われた本が 0。全テスト・ランダム編集は HANDOFF。
 
+
+### 11.469 (B) の続き: 「作った元へたどる輪」を形を変えた表で確かめた。直した食い違い 3 つ（2026-12-26）
+
+§11.468 の「残っているもの」の最初の項。輪を 1 つずつ、形を変えた表（`where` のある対、対から作った表、対の subset、ピボットから作った表、compare から作った表）の本で、変える前の表と同じことを言うかを試した。**3 つが違い、直した**（答えが変わる）。残りは同じだった。
+
+| # | 輪 | 書いたもの | 前 | 今 |
+|---|---|---|---|---|
+| 1 | `TimeColumnFound`（表の時刻の列） | `by hour`（`col hour = floor(time, 1h)`）の対 `jobs` の、`where` のある形・`table jobsM from jobs`・`subset jobsS` に `count(X where after M)`・`first(X after M)`・`last(X before M)` | 時刻の列は「最初の、時刻を持つ列」= `hour`。`after M` は「後の時間帯の行」で、run の対では 4 でなく 3、`first(X after M)` は 10:00:30 に始まった回でなく 11:01:00 の回。`start`／`end`・`gap` の対では、始まりの行の隠れた `time`（値は `began` と同じ）で、overview が「by time」と言い `runs(time gap usual)` を勧めた（`time` は見せていない列） | 対が始まる時刻（`began`）。`where` の無い対と同じ答え、同じ overview |
+| 2 | `AskedAgain.Under`（SR294） | `this` を読む同じ集計（`count(logs where during this)`）を、ピボット `per` の行に 2 度（`all(per, …)` と `count(per where … > 100)`） | 何も言わない。同じことを `table busy from per` の行に書くと SR294「each time of a row of 'per'」。ピボットの下にその式の列（`col d = count(logs where during this)`）があっても「2 times」と言い、列の名前を言わない。compare も同じ（compare の行には言わず、compare から作った表の行には「of a row of 'c'」） | ピボット・compare の行にも、それから作った表の行と同じ SR294。その式の列がピボット・compare の下にあれば、その名前を言う |
+| 3 | `CountedAlong` の先（`RowsToldFrom` の `Placed`） | 対の subset `jobsS` で `count(jobsS after first(jobsS) within 2 rows)`（`start`／`end` の対と run の対） | SR303「the row at a.log:3 of 'logs' is no row of 'jobs', whose rows are counted」。`gap` の対と、`jobs`・`table jobsM from jobs` では 2 | 2（どの形でも同じ） |
+
+**根**
+
+1. `TimeColumnFound` は「対が言う時刻」を表の宣言の旗（`IsPair`・`PairStart`）で見ていた。`where` のある対の残した行の表（`RowsOfPair`）は、その 2 つを全部の行の対（`_whole`）へ渡して持たない。対から作った表と subset は、もとから持たない。どれも一般の道（最初の、時刻を持つ列）に落ちた。`TimeSaidOf(表)` に寄せた: 自分の `time 列`、対なら始まり、**行が対の行である表（`RowsOf(t).Pair`、ピボットの行は除く）ならその対の始まり**。増分の記録（`TimesSaidNow`: 時刻の列を選ぶもとの指紋）にも同じものを入れた。
+2. `SayAskedAgain` は、集計が回る表を「ふつうの行の表」（`Kind == Plain`）に限り、ピボットの列は「行が尋ねる式」に数えず（`asks = null`）、compare は飛ばしていた。表から作った表は元へ上る（`Under`）ので、ピボットから作った表の行は「'per' の行」と言われ、ピボット自身は言われなかった。ピボットの下の列は、ピボットの行ごとに尋ねられる（`col d = count(logs where during this)` は行ごとに 9・4・2）: ふつうの表と同じに数える。compare の下の列も同じ。
+3. `Placed` は、名指した行の表が「数える表そのもの」でなければ、対の行を「始まりの行から終わりの行まで」として元の表の行（終わった行）に移していた。これは、対の行から**ログの行**を数える（`count(logs after this within 3 rows)`）ための道。数える表も同じ対の行の表（対、その subset、`where` が残した行、対から作った表）なら、行はその表の 1 行で、そのまま数える: `PairOf(数える表)` が同じ対なら、この道に入らない。
+
+**同じだったもの（直すものは無い）**
+
+- `GroupOf`（ピボットの行をたどる）: 止まる所は `RowsLookedAt` のピボットの輪と同じ字。`RunRows`（回の行をたどる）: 呼ぶ側が `RunSource != null` を確かめた後で、たどるのは subset と `where` が残した行だけ。
+- `RowAtLine`（ファイルの行から表の行へ）: `where` のある対でも、ファイルの 9 行のどれも同じ行（テスト）。`ReadFrom`（時計を言う表）: overview の全文が `where` の有無で同じ（テスト）。
+- `SameOfOneEnd.PairBehind` は §11.468 の 4 で済み。
+
+**決めたこと（利用者には締めの報告で伝える）**: 2 は「言わないほうに揃える」（ピボットから作った表にも言わない）こともできた。言うほうにした: ピボットの行（とくに `runs` のピボットの回）に `count(logs where during this)` を尋ねるのは、対の行に尋ねるのと同じ使い方で、写しが食い違う害も、列にすれば 1 か所になる得も同じ。勧める書き方（ピボット・compare の下の `col NAME = …`、条件なら `subset NAME where …`）は、どちらも書けて同じ答えになることを本で確かめた。
+
+**答えが変わる本**: 行が対の行である表（`where` のある対、対から作った表、対の subset）で、対の `by` に時刻の列があるもの（`after`・`before`・`first(… after)`・`around` の答え）。`start`／`end`・`gap` の対のそれらの表は、答えは同じで overview の言い方だけ（「by began」）。**所見が増える本**: ピボット・compare の行に `this` を読む同じ集計を 2 か所で書いた本（SR294、情報）。**読めるようになる問い**: 3。
+
+**残っているもの（見たが直していない）**
+
+- **SR283（同じ条件の写し）は、ピボット・compare の行の条件には今も言わない**（`RowsAskedFor` と `SayConditionsAgain` の `Kind == Plain` の 4 か所。理由は「条件の列をその下に書けない」と書いてある）。いまは `subset NAME where …` がピボットにも compare にも書ける（試した: `count(per where big)`・`count(big)` とも正しい）ので、理由は古い。`table busy from per` には言う（勧めも正しい）。言うように広げるかは、所見が増える話なので利用者に聞く。
+- **問いの答えの「M = …」の行は、ファイルの表・`where` の無い対の `count(T where after M)` には出ない**（`KeptByChunks` の道は名前の値を記録しない）。`where` のある対・対から作った表には出る。答えは同じ。行の種類でなく、ファイルの塊で数える道かどうかの違い。
+- 輪そのものを `RowsAre` の欄に寄せること（§11.468 の案の `Of`・`HasSourceColumns`）: `GroupOf`・`RunRows`・`RowAtLine`・`ReadFrom` は行をたどる・ファイルまで下りる輪で、止まる所は `RowUnder`・`RowsLookedAt` と同じだった。字を 1 か所にするだけの載せ替えで、答えは変わらない。していない。
+
+**確かめたこと**: `RowsAreTests` に 2 つ（1 と 3 は対の 3 通り × `where` の有無 × 作った表・subset、2 はピボットと compare）。どれも直す前の版で落ちることを見た。全テスト・ランダム編集・Lab の本との比べは HANDOFF。
+

@@ -341,6 +341,18 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   §11.468): `count(episodes where writer = "X")`, how many runs, beside `count(logs where writer = "X")`, how many
   rows, was "written out 2 times" (SR283), with `episodes where NAME` for a subset under `logs`, which a pair of runs
   has not (its row is the run, not a row of `logs`).
+- `[books]` **A table whose rows are a pair's goes in time by when they begin, as the pair does** (DESIGN §11.469):
+  the rows of a pair its `where` keeps, a table made from it (`table slow from jobs`), a subset of it. It went by the
+  first of its columns that holds times: of a pair `by` a column of times (`by hour`), `count(slow where after M)`
+  was the rows of a later hour and not those begun after M, and `first(slow after M)` another row; of a pair of a
+  start and an end the answers were the same, and an overview said "by time", the hidden time of the row that begins
+  it. **An answer changes** of such tables of a pair `by` a column of times. And so many rows from a row of a subset
+  of a pair, counted along the pair's rows, are counted (`count(long after first(long) within 2 rows)`): it was
+  refused, "the row at a.log:3 of 'logs' is no row of 'jobs', whose rows are counted".
+- `[books]` **A formula that reads the row that asks, written out again of the rows of a pivot or a compare, is told
+  as of any table's: SR294** (DESIGN §11.469): `count(logs where during this)` in two checks of a pivot's rows, with
+  the column to name it by under the pivot, `col NAME = …`, or by the name of the column there that is that very
+  formula. It was told of a table made from the pivot's rows ("of a row of 'per'") and not of the pivot itself.
 - `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
   `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
   goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =

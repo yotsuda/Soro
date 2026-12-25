@@ -27,8 +27,11 @@ public sealed partial class Workbook
         }
         static string Plain(string text) => Regex.Replace(text, @"\s+", " ").Trim();
         // (What an aggregate goes over: the table it names, else the rows of the table it is written under.)
+        // (A pivot or a compare as any table: `all(日別, count(logs where during this) >= 1)` is asked of each row of
+        // the pivot. Left out, the same written of a table made from the pivot's rows was told, "of a row of '日別'",
+        // and written of the pivot itself was not. DESIGN.md §11.469.)
         string? RowsOf(CallExpr c, string? under) =>
-            c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.TryGetValue(named.Name, out var t) && this.RowsOf(t).Kind == RowKind.Plain ? named.Name
+            c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.ContainsKey(named.Name) ? named.Name
             : c.Arg is null or PathExpr { Segs: [NameSeg] } ? under : null;
         // (`asking`: the table of the row `this` is, where the expression stands; null where no row asks.)
         void Walk(Expr? e, Formula f, string? asking, string? under, Statement at, int inner, TableDecl? block)
@@ -62,10 +65,11 @@ public sealed partial class Workbook
         foreach (var c in Decl.Checks) Walk(c.Formula.Root, c.Formula, null, null, c.At, 0, null);
         foreach (var d in Decl.Tables)
         {
-            if (d.IsCompare || !_tables.ContainsKey(d.Name)) continue;
+            if (!_tables.ContainsKey(d.Name)) continue;
             string? own = d.IsPivot ? d.Where == null && d.Around == null ? d.SourceTable : null : d.Name;
-            // (A column's formula is asked of each row of its table: one that is such an aggregate alone is its name.)
-            string? asks = d.IsPivot ? null : d.Name;
+            // (A column's formula is asked of each row of its table: one that is such an aggregate alone is its name.
+            // Of a pivot too, whose row asks what is written under it: `col 件数 = count(logs where during this)`.)
+            string? asks = d.Name;
             foreach (var c in d.Cols.Where(c => c.For == null && c.ByPart == null && c.Formula != null))
             {
                 // (`any(…)` and `all(…)` are read as a count against nought, written as the call.)
@@ -75,7 +79,7 @@ public sealed partial class Workbook
                     BinaryExpr { Left: CallExpr { IsAggregate: true } counted, Right: NumberLit { Value: 0 } } said when said.Start == counted.Start => counted,
                     _ => null,
                 };
-                if (asks != null && call != null && ReadsAsking(call) && Plain(c.Formula.Slice(call)) == Plain(c.Formula.Text))
+                if (call != null && ReadsAsking(call) && Plain(c.Formula.Slice(call)) == Plain(c.Formula.Text))
                 {
                     columns.TryAdd((Under(d.Name), Plain(c.Formula.Text)), c);
                     continue;

@@ -554,6 +554,17 @@ public sealed partial class Workbook
     internal static string? SortSaid(string? sort) =>
         sort is { } s ? BookParser.Said(s) : sort;
 
+    // The column a table is said to be in time by: the one `time COLUMN` under it names; of a pair, the time its rows
+    // begin at; and of a table whose rows are a pair's (the rows of one its `where` keeps, `table 遅い from ジョブ`, a
+    // subset of it), that pair's. Such a table went by the first of its columns that holds times: of a pair `by` a
+    // column of times (`by hour` of `col hour = floor(time, 1h)`), the hour, and `count(jobs where after M)` was the
+    // rows of a later hour, 3, where the pair without a `where` told those begun after M, 4; of a pair of a start and
+    // an end, the hidden time of the row that begins it, which an overview named (`runs(time gap usual)`). Not of a
+    // pivot's rows, which go by when the first of the rows behind them began. DESIGN.md §11.469.
+    string? TimeSaidOf(TableData t) =>
+        t.Decl.IsPair || t.Decl.PairStart != null ? t.Decl.PairStart?.Name
+        : t.Decl.PairTime ?? (RowsOf(t) is { Pivot: null, Pair.Decl.PairStart: { } begins } ? begins.Name : null);
+
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
     // (Asked only through TimeOf, which marks that it is being found: the cells read to find it may meet what is so only
     // meanwhile, a table not made yet, and are not kept then. `around` asked here itself, and a column of the table that
@@ -576,7 +587,7 @@ public sealed partial class Workbook
 #endif
         }
         // (Said: `time COLUMN` under the table; of a pair, the time its rows begin at.)
-        if ((t.Decl.IsPair || t.Decl.PairStart != null ? t.Decl.PairStart?.Name : t.Decl.PairTime) is { } said && t.Find(said) is { } named) return named;
+        if (TimeSaidOf(t) is { } said && t.Find(said) is { } named) return named;
         // (Of a pivot, and of a table made from its rows: when each row began, the first of the rows it is made of, as
         // a row of a pair is told by when it began. It was the first column of the pivot that holds times, whichever
         // the book wrote first: `after M` of a pivot with `col last = max(time)` above `col first = min(time)` was

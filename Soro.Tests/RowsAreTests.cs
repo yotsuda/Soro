@@ -149,4 +149,75 @@ public class RowsAreTests
         Assert.DoesNotContain("beside it", made.Query("all(slow, took < 5s)"));
         Assert.Contains("each with those beside it as `logs around (…) within 3 rows`", made.Query("all(logs, message has \"start\")"));
     }
+
+    // A table whose rows are a pair's goes in time by when the pair's rows begin, as the pair does: the rows of a pair
+    // its `where` keeps, a table made from it, a subset of it. It went by the first of its columns that holds times:
+    // of a pair `by` a column of times, that one (the rows "after M" were those of a later hour, not those begun
+    // after M), and of a pair of a start and an end, the hidden time of the row that begins it, which an overview
+    // named. DESIGN.md §11.469.
+    [Theory]
+    [InlineData("  start began = message has \"start\"\n  end ended = message has \"end\"\n", "=> 3")]
+    [InlineData("  run began to ended gap 10s\n", "=> 4")]
+    [InlineData("  time time\n  gap began to ended over 5s\n", "=> 4")]
+    public void What_has_the_rows_of_a_pair_is_in_time_by_when_they_begin(string ends, string after)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"),
+            "2026-12-01 10:00:00 X: start\n2026-12-01 10:00:05 X: load\n2026-12-01 10:00:10 X: end\n2026-12-01 10:00:25 Y: start\n2026-12-01 10:00:30 Y: end\n"
+            + "2026-12-01 11:01:00 Z: start\n2026-12-01 11:01:01 Z: end\n2026-12-01 11:30:00 X: start\n2026-12-01 11:30:20 X: end\n");
+        const string read = "table logs from \"*.log\"\n  format \"{time:datetime yyyy-MM-dd HH:mm:ss} {writer}: {message}\"\n  col hour = floor(time, 1h)\n";
+        string pair = "\npair jobs from logs\n  by hour\n" + ends + "  col took = ended - began\n";
+        const string keeps = "  where took >= 0s\n";
+        const string made = "  subset jobsS where took > -1s\n\ntable jobsM from jobs\n  where took > -2s\n\nvalue M = first(logs where message has \"load\").time\n";
+        // (What a question read by name, `M = …`, is listed where the rows are not found by the pieces of a file: left out here.)
+        static string Told(Workbook wb, string t, bool whole) => string.Join("\n", new[] { $"count({t} where after M)", $"count({t} where before M)", $"first({t} after M).began", $"last({t} before M).began", $"count({t} after first({t}) within 2 rows)" }
+            .Select(q => string.Join("\n", wb.Query(q).Split('\n').Where(line => !line.StartsWith("  M = ", StringComparison.Ordinal))))
+            .Append(whole ? wb.Query($"{t} overview") : wb.Query($"{t} overview").Split('\n')[0])).Replace("\r", "").Replace(t, "jobs");
+        var plain = new Workbook(read + pair + made, dir);
+        var kept = new Workbook(read + pair + keeps + made, dir);
+        Assert.Equal("", Found(plain));
+        Assert.Equal("", Found(kept));
+        Assert.Contains("count(jobs where after M)\n  " + after, Told(plain, "jobs", true));
+        Assert.Contains(", by began.", Told(plain, "jobs", true));
+        Assert.Equal(Told(plain, "jobs", true), Told(kept, "jobs", true));
+        // (And the row of it written on a line of the file is the same row.)
+        static string OnLines(Workbook wb, string dir) => string.Join(",", Enumerable.Range(0, 9).Select(line => wb.RowAtLine(wb.FindTable("jobs")!, Path.Combine(dir, "a.log"), line)));
+        Assert.Contains("0,", OnLines(plain, dir));
+        Assert.Equal(OnLines(plain, dir), OnLines(kept, dir));
+        foreach (var wb in new[] { plain, kept })
+        {
+            Assert.Equal(Told(plain, "jobs", false), Told(wb, "jobsM", false));
+            Assert.Equal(Told(plain, "jobs", false), Told(wb, "jobsS", false));
+        }
+    }
+
+    // A formula that reads the row that asks, written out again of the rows of a pivot or of a compare, is told as of
+    // any table's (SR294), and by the name of the column under it that is that very formula. It was told of a table
+    // made from the pivot's rows, "of a row of 'per'", and of the pivot itself nothing was said, nor was its column
+    // known. DESIGN.md §11.469.
+    [Fact]
+    public void What_a_row_of_a_pivot_or_a_compare_is_asked_again_is_told_as_of_a_table_made_from_it()
+    {
+        static string Told(Workbook wb) => System.Text.RegularExpressions.Regex.Replace(string.Join("\n", wb.Diagnostics.Where(d => d.Code == "SR294").Select(d => d.Message)), @"lines? [\d, ]+\d", "line N");
+        const string pivot = "\npivot per from logs\n  rows writer\n  col n = count()\n";
+        const string busy = "\ntable busy from per\n  where n >= 1\n";
+        static string Asks(string t) => $"\ncheck all({t}, count(logs where during this) >= 1)\n\ncheck count({t} where count(logs where during this) > 100) = 0\n";
+        var ofPivot = Told(Book(pivot + Asks("per")));
+        Assert.Contains("`count(logs where during this)` is written out 2 times (line N), each time of a row of 'per'", ofPivot);
+        Assert.Equal(ofPivot, Told(Book(pivot + busy + Asks("busy"))));
+        var named = Told(Book(pivot + "  col d = count(logs where during this)\n" + Asks("per")));
+        Assert.Contains("'per' has a column that is that very formula, 'd'", named);
+        Assert.Equal(named, Told(Book(pivot + "  col d = count(logs where during this)\n" + busy + Asks("busy"))));
+
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "inv.csv"), "id,amount\n1,100\n2,200\n3,300\n");
+        File.WriteAllText(Path.Combine(dir, "pay.csv"), "id,amount\n1,100\n2,250\n4,400\n");
+        const string compare = "table inv from \"inv.csv\"\n\ntable pay from \"pay.csv\"\n\ncompare c from inv with pay on id\n";
+        const string some = "\ntable x from c\n  where id > 0\n";
+        static string Below(string t) => $"\ncheck all({t}, count(inv where amount < this.amount) >= 0)\n\ncheck count({t} where count(inv where amount < this.amount) > 100) = 0\n";
+        var ofCompare = Told(new Workbook(compare + Below("c"), dir));
+        Assert.Contains("each time of a row of 'c'", ofCompare);
+        Assert.Equal(ofCompare, Told(new Workbook(compare + some + Below("x"), dir)));
+        Assert.Contains("'c' has a column that is that very formula, 'below'", Told(new Workbook(compare + "  col below = count(inv where amount < this.amount)\n" + Below("c"), dir)));
+    }
 }

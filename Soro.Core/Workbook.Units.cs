@@ -627,7 +627,7 @@ public sealed partial class Workbook
 
     string TimesSaidNow(TableData t)
     {
-        var parts = new List<string> { t.Decl.Sort is [var (first, _), ..] ? first : "", t.Decl.PairStart?.Name ?? t.Decl.PairTime ?? "" };
+        var parts = new List<string> { t.Decl.Sort is [var (first, _), ..] ? first : "", t.Decl.PairStart?.Name ?? t.Decl.PairTime ?? "", TimeSaidOf(t) ?? "" };
         foreach (var c in t.Columns)
         {
             if (c.Kind == ColumnKind.Data && c.Type.Kind == TypeKind.Infer && c.Raw != null) c.Type = InferType(c.Raw);

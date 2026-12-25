@@ -213,7 +213,10 @@ public sealed partial class Workbook
             // (A row of a pair is from the row it began with to the one that ended it: before the first, after the last, as
             // `before` and `after` it in time are. What lasts until the next begins is over at that row, which is the first
             // after it; a silence lies between its two rows.)
-            if (!ReferenceEquals(of, along) && PairOf(of) is { } pair && pair.Source is { } source)
+            // (Not where the rows counted are that pair's too, a subset of it named among its rows, `count(長い after
+            // first(長い) within 2 rows)`: the row is one of them, as it stands. It was taken to the row that ended it, a
+            // row of the log, "no row of 'jobs', whose rows are counted". DESIGN.md §11.469.)
+            if (!ReferenceEquals(of, along) && PairOf(of) is { } pair && !ReferenceEquals(PairOf(along), pair) && pair.Source is { } source)
             {
                 while (!ReferenceEquals(its, source))
                 {
