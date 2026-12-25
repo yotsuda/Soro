@@ -857,21 +857,30 @@ public sealed partial class Workbook
     }
 
     /// <summary>How the cell at a row and a column got its value.</summary>
-    public string ExplainCell(TableData table, int row, Column column)
+    /// <param name="saidAs">The cell as it was asked, when it is explained where it is calculated: in the table of every
+    /// row that a compare with a `where` is kept of, the same table to its reader, with other numbers of its rows.</param>
+    public string ExplainCell(TableData table, int row, Column column, string? saidAs = null)
     {
         var sb = new StringBuilder();
         var head = table.Name;
 
         // Written the way a formula names the cell, so it can be pasted back.
-        var label = table.Keys.Count == 0 ? $"{head} row {row + 1}, {column.Name}"
-            : $"{head}[{string.Join(", ", table.Keys.Select(k => Seen(Read(table, row, k), k.Name, table)))}].{column.Name}";
+        var label = saidAs ?? (table.Keys.Count == 0 ? $"{head} row {row + 1}, {column.Name}"
+            : $"{head}[{string.Join(", ", table.Keys.Select(k => Seen(Read(table, row, k), k.Name, table)))}].{column.Name}");
         var result = GetCell(table, row, column);
         // (A column that stands in another table, where that one calculates it: said as it is calculated there, not
         // only where it stands. `振り子["70"].T` gave "is 'T' of '振り子' ["70"]" and no formula. DESIGN.md §11.184.)
         if (column.Kind == ColumnKind.Linked && Home(table, row, column) is var (at, atRow, atColumn) && atColumn.Kind is ColumnKind.Computed or ColumnKind.Cell or ColumnKind.Linked && !ReferenceEquals(at, table))
         {
-            string there = ExplainCell(at, atRow, atColumn);
-            return at.Name == table.Name ? there : $"{label} is '{atColumn.Name}' of '{at.Name}':\n{there}";
+            // (The table of every row of a compare with a `where`, `c_whole`, is the compare to its reader: "c row 3, state
+            // is 'state' of 'c': c row 6, …" said the same table twice, by two numbers. DESIGN.md §11.457.)
+            // (And from a table made of the compare, the row is said by its number among the rows the compare keeps.)
+            if (at.Decl.KeptAs is { } written && written != table.Name && _tables.GetValueOrDefault(written) is { } kept && ReferenceEquals(kept.Source, at)
+                && kept.Find(atColumn.Name) is { } keptColumn && (kept.RowMap == null ? atRow : Array.IndexOf(kept.RowMap, atRow)) is >= 0 and var keptRow)
+                return $"{label} is '{keptColumn.Name}' of '{kept.Name}':\n{ExplainCell(kept, keptRow, keptColumn)}";
+            bool same = (at.Decl.KeptAs ?? at.Name) == table.Name;
+            string there = ExplainCell(at, atRow, atColumn, same ? label : null);
+            return same ? there : $"{label} is '{atColumn.Name}' of '{at.Name}':\n{there}";
         }
         switch (column.Kind)
         {
@@ -880,7 +889,10 @@ public sealed partial class Workbook
                 var f = column.Decl!.Formula!;
                 var trace = new List<(string Text, Value Value)>();
                 Eval(f.Root, RowCtx(table, row, f, trace, column));
-                sb.AppendLine($"{label} = {f.Text}   (line {LineOf(column.Decl.At)})");
+                // (The two columns a compare makes are of no formula a book writes: `state = compared()` was said.)
+                if (table.Compares && column.Name is BookParser.CompareState or BookParser.CompareDiffers && ComparedOf(table) is { } held)
+                    sb.AppendLine($"{label} is {(column.Name == BookParser.CompareState ? "how the rows" : "the columns in which the rows")} of '{held.LeftName}' and '{held.RightName}' {(column.Name == BookParser.CompareState ? "agree" : "differ")}, as the compare holds them against each other   (line {LineOf(column.Decl.At)})");
+                else sb.AppendLine($"{label} = {f.Text}   (line {LineOf(column.Decl.At)})");
                 if (column.CellIndex >= 0 && table.Groups != null)
                     sb.AppendLine($"  over the {table.Groups.Rows(row, column.CellIndex).Count} rows of '{table.Source!.Name}' where {table.Decl.PivotCols} is {column.Name}");
                 foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, table)}{(text == This ? ToItsEnd(table, row, f) : "")}");

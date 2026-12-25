@@ -52,11 +52,14 @@ public static partial class XlsxExport
         // (The columns written as values, each with why: said together at the end, a note to a reason. DESIGN.md §11.378.)
         var asValues = new List<(TableData Table, string Column, string Why)>();
         var names = new Names();
-        var tableNames = wb.EveryTable.ToDictionary(t => t, t => names.Defined(t.Name));
+        // (Not the pair with every row that a pair with a `where` is kept of: a table of no line, which the book made for
+        // that `where`, and which no formula of the workbook reads. It was a sheet, `jobs_whole`. DESIGN.md §11.457.)
+        var ofTheBook = wb.EveryTable.Where(t => t.Decl.KeptAs == null).ToList();
+        var tableNames = ofTheBook.ToDictionary(t => t, t => names.Defined(t.Name));
         var valueNames = wb.Decl.Values.Select(v => v.Name).Distinct().ToDictionary(n => n, n => names.Defined(n));
         // The name of each column in its table of the workbook: its own, but where another of the table has it in other
         // capitals (t2 and T2), which Excel takes for one and so does not open the file: then `T2 (2)`.
-        var columnNames = wb.EveryTable.ToDictionary(t => t, t =>
+        var columnNames = ofTheBook.ToDictionary(t => t, t =>
         {
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var named = new Dictionary<string, string>();
@@ -89,7 +92,7 @@ public static partial class XlsxExport
 
         // ---- a sheet for each table ----
 
-        foreach (var t in wb.EveryTable)
+        foreach (var t in ofTheBook)
         {
             if (t.Columns.Count == 0) { notes.Add($"'{t.Name}' has no columns (its file was not read): it is left out."); continue; }
             var sheetName = names.Sheet(t.Name);
@@ -117,7 +120,7 @@ public static partial class XlsxExport
                     // A table made from another shows that one's columns: each cell is the cell of the same row there.
                     else if (column.Kind == ColumnKind.Linked && t.Decl.Joins.Count > 0)
                         throw new NotSupportedException("the table joins the rows of others (`join`), which a formula of a table cannot say");
-                    else if (column.Kind == ColumnKind.Linked && t.Source != null && t.RowMap != null)
+                    else if (column.Kind == ColumnKind.Linked && t.Source != null && (t.RowMap != null || t.Source.Decl.KeptAs != null))
                         throw new NotSupportedException("the table takes some of the rows of another, or in another order (`where`, `sort`), which a formula of a table cannot say");
                     // (`from "app/web.log" as web, "db.csv" as db`: the rows of several sources, one after another.)
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && !tableNames.ContainsKey(t.Source))

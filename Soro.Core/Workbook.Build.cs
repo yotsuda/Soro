@@ -410,8 +410,16 @@ public sealed partial class Workbook
     {
         Message = Hidden(ByItsName(d.Message)),
         Table = d.Table is { } t ? (t.EndsWith(GroupsAsked.BeforeHaving, StringComparison.Ordinal) ? t[..^GroupsAsked.BeforeHaving.Length] : ByItsName(t)) : null,
-        Column = d.Column == GroupsKept ? null : d.Column,
+        Column = d.Column == GroupsKept || MadeOfGroups(d.Table, d.Column) ? null : d.Column,
     };
+
+    // Whether a column is one made for what an aggregate works out of each of its groups, `max(T by K, sum(a))`: the
+    // groups are a pivot of no line, named by the words written, and the column by letters made of the formula
+    // (`sum_a`), which stand nowhere in the book. It was said "(T by K, sum(a).sum_a)". A name the words hold is
+    // written: a key, `n = count()` of a question. DESIGN.md §11.457.
+    bool MadeOfGroups(string? table, string? column) => table != null && column != null
+        && Decl.TablesAsked.FirstOrDefault(a => a.Name == table) is { IsPair: false } asked
+        && !Regex.IsMatch(asked.Name, $@"(?<![\p{{L}}\p{{Nd}}_]){Regex.Escape(column)}(?![\p{{L}}\p{{Nd}}_])");
 
     // What is said of the groups an aggregate goes over, `sum(T by K having after 印, …)`, by the words written: the
     // pivot the groups are before `having` chooses among them, and its column that says which are kept, are on no line.
@@ -1527,7 +1535,13 @@ public sealed partial class Workbook
     {
         var tables = new List<TableData> { left };
         // The columns so far: each with where its cells are (which of the tables, and the column there).
-        var columns = left.Columns.Select(c => (c.Name, c.Alias, OfName: c.OfName ?? c.Name, Parts: new List<(int Slot, Column Column)> { (0, c) }, c.Type)).ToList();
+        // (Not what a pair or a pivot made from a table has that table calculate for it, `jobs_s`: of that table's rows,
+        // by a name of no line. A join and a compare of a table a pair is made from had them as columns of their own,
+        // listed, shown, and in a sheet of Excel; a table made from it without a join has none of them. What the book
+        // works out in the first table, `sort: …`, `time: began`, stays, and is shown nowhere (TableData.Shown): the rows
+        // of a pivot joined to something are told in time by it. DESIGN.md §11.457.)
+        static bool ForAnother(Column c) => c is { Decl.For: not null, There: null };
+        var columns = left.Columns.Where(c => !ForAnother(c)).Select(c => (c.Name, c.Alias, OfName: c.OfName ?? c.Name, Parts: new List<(int Slot, Column Column)> { (0, c) }, c.Type)).ToList();
         var aliases = new HashSet<string>();
         // Each join, with what its rows are matched by (a column so far, and a column of the joined table); no table: one
         // that cannot be joined, which stands as one without rows, so that the columns after it keep their places.
@@ -1568,7 +1582,7 @@ public sealed partial class Workbook
                 // (Not what the book works out in the joined table for itself, `sort: …`, `time: began`: of that table's
                 // rows, and nothing here reads it. Of two pivots compared, when each row began was held against the
                 // other's, and a row whose counts agree "differs".)
-                if (BookParser.Worked(c.Name)) continue;
+                if (BookParser.Worked(c.Name) || ForAnother(c)) continue;
                 // Joined on by one name: the column that is there already is this one too (and, in a `full join`, holds it where the table has no row).
                 if (on.FirstOrDefault(o => o.Same && o.Right == c) is { Left: { } same })
                 {

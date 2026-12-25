@@ -1208,7 +1208,7 @@ public sealed partial class Workbook
         }
         string end = pair.Decl.PairEnd!.Value.Name;
         // (What fails there is said here, of the cell that reads it: nothing says it of the column itself.)
-        if (source.Find(BookParser.Made(pair.Name, BookParser.EndColumn(end, name))) is { Decl: { OfEndRow: true, For: { } maker } } carried && maker == pair.Name)
+        if (source.Find(BookParser.Made(pair.Decl.KeptAs ?? pair.Name, BookParser.EndColumn(end, name))) is { Decl: { OfEndRow: true, For: { } maker } } carried && maker == pair.Name)
             return Read(source, row, carried) is ErrorValue failed ? Err(failed.Code, failed.Message) : Read(source, row, carried);
         ReadAt? none = null;
         int ended = EndRow(pair, source, row, out var wrong);
@@ -1947,15 +1947,21 @@ public sealed partial class Workbook
             source ??= t.PartAlias;
             if (t.Decl.IsPivot) return (null, -1, source);
             if (t.Source is not { } from) return (t.Decl.SourceFile != null ? t : null, row, source);
-            // A table with `join`: the row of the first of its tables that has one; else the row of its source.
+            // A table with `join`, a compare, a table of several sources: the row of the table it is made from (the first
+            // of its tables) when the row is one of it; else of the first of the others that has it (a source after the
+            // first; a row a `full join` or a compare has of the table joined alone).
+            // (Not by the first column that takes from another table: that one may take from the table joined alone,
+            // `on a = b` of two names, and the columns of a compare side by side; a row of both was then told by where
+            // the second is written, and one of the first alone by where the first is. DESIGN.md §11.457.)
             (TableData Table, int Row)? into = null;
-            foreach (var c in t.Columns)
-            {
-                if (c.Joined == null) continue;
-                foreach (var part in c.Joined)
-                    if (part.Rows[row] >= 0) { if (part.Table != null) into = (part.Table, part.Rows[row]); break; }
-                break;
-            }
+            if (t.SourceRow(row) < 0)
+                foreach (var c in t.Columns)
+                {
+                    if (c.Joined == null) continue;
+                    foreach (var part in c.Joined)
+                        if (part.Rows[row] >= 0 && part.Table != null) { into = (part.Table, part.Rows[row]); break; }
+                    if (into != null) break;
+                }
             (t, row) = into ?? (from, t.SourceRow(row));
         }
         return (null, -1, source);

@@ -15243,3 +15243,41 @@ pivot P from T
 
 **テスト**: `MadeForItselfTests.A_key_named_as_a_word_of_the_grammar_is_no_book_that_cannot_be_opened`。
 
+### 11.457 同じ形の見直しを compare と群の集計に: 2 つの表の行は 1 つ目の場所で言う、作った名前を `explain` と所見の場所に出さない（2026-12-25）
+
+§11.454 の「次の候補」（`where` のある compare と、群の集計の隠れたピボットが出口に出ないか）を、小さな本 6 冊を CLI で動かして見た。`_whole` と `(before having)` は所見・報告・問いの答えには出ていなかった。出ていたのは下の 6 つ（5・6 は、直した後の `Check-Xlsx` の注とシートの名前で見つけた）。1 と 5 は文法の直しより前からの不具合。
+
+| # | 書いたもの | 前 | 根 |
+|---|---|---|---|
+| 1 | ファイルの表 2 つの `compare`、名前の違う列での `join`（`left join B on a = b`） | **両方にある行が 2 つ目の表の場所で名指される**（`at`・`file()`・`line()`・所見の `[first 'logs2.csv:7']`・`c["logs.csv:8"]` は「行が無い」）。1 つ目にしか無い行は 1 つ目の場所。同じ名前の列での `join` は 1 つ目の場所 | `Under` が「ほかの表から取る最初の列」の部分だけを見ていた。同じ名前の `on` の列は両方の表から取る（1 つ目が先）が、名前の違う `on` と、列を隣どうしに並べ替える compare では、最初のそういう列が 2 つ目の表だけから取る |
+| 2 | `where` のある対の `explain`、Excel の元の表のシート | 対が元の表に計算させる列が `jobs_whole_s`・`eps_whole_began_first`（`where` を書く前は `jobs_s`） | 列の名前を、対の宣言の名前（全部の行の対は `jobs_whole`）から作っていた |
+| 3 | compare の `state`・`differs` の `explain` | `c row 6, state = compared()`（本に書けない中だけの関数）。`where` のある compare は `c row 3, state is 'state' of 'c':` の下に `c row 6, …`（同じ表を 2 度、別の行の番号で） | `explain` は「計算している表」の名前と行で言い、間の表（`c_whole`）は名前を戻すと同じ `c` |
+| 4 | 値の中の群の集計の誤り（`max(T by K, sum(a))`） | 所見の場所が `(T by K, sum(a).sum_a)` | 群ごとに計算する式の列の名前（問いの答えの見出しになる `sum_a`）が、所見の列として出ていた。集計の中では、その名前はどこにも書かれない |
+| 5 | 対（ピボット）の元の表から作る `join` の表・compare | **対が元の表に計算させる列（`jobs_s`・`jobs_e_alone`・`eps_began_first`…）を自分の列として持つ**: 列の一覧（「columns of 'lj': …」）、報告、Excel のシートに見える列として。`join` の無い `table X from 元` には無い（§11.255 から） | `Join` が 1 つ目の表の列を全部並べていた。つなぐ側の表は `sort: …`・`time: began` だけ外していた（§11.454） |
+| 6 | `where` のある対を Excel へ | 「全部の行の対」が `jobs_whole` というシートになり、注にも「every column of 'jobs_whole'」 | 書き出しは `EveryTable`（本の表と、式の中の群の問いの表）を全部シートにする。全部の行の対もそこにある |
+
+**決めたこと**
+
+1. **`join` の表・compare・元がいくつもある表の行は、作る元の表（1 つ目）の行であればその場所。そうでなければ、ほかの表のうち最初にその行を持つもの**（`full join`・compare の「2 つ目にだけある行」、2 つ目より後の元の行）。`Workbook.Under` の 1 か所。場所から行を引く索引（`Placed`・`RowAt`）、`mark at`、拠りどころの行（`Evidence`）は `Under` を通るので揃う。
+2. **対が元の表に作る列の名前は、書かれた対の名前から**（`BookParser.Pair` の `writtenAs = KeptAs ?? Name`。`OfEndRow` が探す名前も）。`For`（どの対のための列か）は今までどおり全部の行の対。
+3. **`explain` は、名前を戻すと同じ表になる所では、尋ねた行の言い方のまま、計算している所の中身を言う**（`ExplainCell` の `saidAs`）。compare から作った表からたどるときは、compare が残した行の番号で言う。compare が作る 2 つの列は式を見せず、「'A' と 'B' の行がどう合うか／合わない列」と言う。
+4. **群の集計の所見は、作った列の名前を場所に付けない**（`Workbook.MadeOfGroups`: 問いの字で名乗る表の、その字の中に無い名前の列）。問いの答え（`T show sum(a) by K`）の見出し `sum_a` は今までどおり。
+5. **`join` の表と compare は、ほかの対・ピボットがその表に計算させる列（`ColDecl.For` があり、その表自身の列として名乗らないもの）を、どちらの表からも持ち込まない**（`Workbook.Join` の `ForAnother`）。1 つ目の表が自分のために作る列（`sort: …`・`time: began`）は今までどおり持ち、どこにも見せない（`Shown`）: ピボットから作る `join` の表の行は、それで「始まり」の時刻を持つ（テストで見た）。
+6. **「全部の行の対」（`KeptAs` のある表）は Excel のシートにしない**（`XlsxExport` の `ofTheBook`）。読む式は無い（残した行の対の列は、`where`・`sort` で行を選ぶ表として値で書く）。compare の間の表は前からシートでない。式の中の群の問いの表（`T by K, sum(a)`）は、式が読むので今までどおりシート。
+
+**答えが変わる本**: ファイルの表 2 つの compare と、名前の違う列での `join` で、行の場所（`at`・`file()`・`line()`・`path()` など）を読む本、そういう表の行に `mark at "2 つ目のファイル:行"` を書いた本（1 つ目のファイルの行で書く）。`where` のある対の元の表を Excel に書き出すと、見出しが `jobs_whole_s` から `jobs_s` に、シート `jobs_whole` が無くなる。**読めなくなる本**: 対の元の表から作った `join`・compare の上で、対の作った列を名前（`jobs_s`）で読んでいた本（書かれない名前。対の列は対の表で読む）。
+
+**合わせて直したこと（2 の直しが見せた）**: 対の列の宣言を版をまたいで使い回す鍵（`at.Read("pair 名前 = 式")`）に、どの対のための列か（`For`）が入っていなかった。`where` を書き足すと、同じ名前・同じ式の列を全部の行の対が作り、前の版の（書かれた対のための）宣言を拾った: 開いたままの本だけ、`explain` の `this` が「どこまでか」を言わない（`EditsOfEachKindTests.The_rows_a_pairs_where_keeps_…` の 3 通りが教えた）。名前が `jobs_whole_s` と違っていた間は起きなかった。鍵に対の名前を入れた。
+
+**見たが、変えなかったもの**
+- `where` が読めない行の所見（SR233）の「(the first: 1)」は、鍵の無い表ではどの表でも行の番号（compare だけのことではない）。
+- compare の check の注「(the table 'c' has the rows: c where state != "same")」は、合わない行を見る問い。compare 自身の `where` のことではない。
+- Excel のピボットのシートの隠れた列 `time: began` は、§11.454 で `Hide` を消した後も隠れて書かれる（実物で見た）。
+
+**テスト**: `MadeForItselfTests` に 4 件（`A_row_of_two_tables_is_told_by_where_the_first_has_it`・`What_a_pair_has_its_source_calculate_is_no_column_of_a_join_or_a_sheet_of_its_own`・`How_a_cell_came_to_be_is_said_by_what_the_book_wrote`・`What_an_aggregate_works_out_of_its_groups_is_said_by_the_words_written`）。直す前の動きは CLI で見た（上の表の「前」。テストを直す前の版で落として見てはいない）。
+
+**触るときの注意**
+- 表の列をほかの表へ写す所を足すときは、`ColDecl.For`（ほかの対・ピボットのための列）を写さない。`join` の無い表は `OwnColumns` の先（`made.Col != null && !own`）、`join` は `ForAnother`。
+- 対が元の表に作る列の名前を変えるときは、宣言の使い回しの鍵（`BookParser.Pair` の `at.Read`）も見る。
+- 2 つ以上の表の行を持つ表の「行の場所」は `Under` の 1 か所。列の並び順に頼らない。
+

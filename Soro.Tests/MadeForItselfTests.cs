@@ -104,6 +104,111 @@ public class MadeForItselfTests
     }
 
     [Fact]
+    public void A_row_of_two_tables_is_told_by_where_the_first_has_it()
+    {
+        // (By the first column that takes from another table, it was: of a join `on a = b` of two names, and of a compare,
+        // whose columns stand side by side, that one takes from the table joined alone, and a row of both was at
+        // logs2.csv, a row of the first alone at logs.csv. DESIGN.md §11.457.)
+        var dir = Dir();
+        File.AppendAllText(Path.Combine(dir, "logs2.csv"), "2026-01-01T12:30:00,a.log,Info,1,extra\n");
+        var wb = new Workbook(Lf(Logs) + Lf("""
+            table logs2 from "logs2.csv"
+              col time: datetime
+              col m2 = msg
+            table joined from logs
+              left join logs2 on msg = m2
+              col place = at
+            table named from logs
+              left join logs2 on msg
+              col place = at
+            compare c from logs with logs2 on msg
+              col place = at
+            """), dir);
+        Assert.Equal("", string.Join("\n", wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code != "SR401")));
+        foreach (var table in new[] { "joined", "named" })
+        {
+            Assert.Contains("=> 0", wb.Query($"count({table} where place has \"logs2.csv\")"));
+            Assert.Contains("logs.csv:2", wb.Query($"first({table}).place"));
+        }
+        // (The one row the second has alone is where the second has it; the nine others where the first does.)
+        Assert.Contains("=> 1", wb.Query("count(c where place has \"logs2.csv\")"));
+        Assert.Contains("=> 9", wb.Query("count(c where place has \"logs.csv\")"));
+        Assert.Contains("logs2.csv:11", wb.Query("first(c where state = \"only in logs2\").place"));
+        Assert.Contains("\"differs\"", wb.Explain("c[\"logs.csv:2\"].state"));
+    }
+
+    [Fact]
+    public void What_a_pair_has_its_source_calculate_is_no_column_of_a_join_or_a_sheet_of_its_own()
+    {
+        // (A join and a compare of the table a pair is made from took the columns the pair has it calculate, `jobs_s`,
+        // as their own: listed, shown, written to Excel. And the pair with every row, of a pair with a `where`, was a
+        // sheet of the workbook, `jobs_whole`. DESIGN.md §11.457.)
+        var dir = Dir();
+        var wb = new Workbook(Lf(Logs) + "table logs2 from \"logs2.csv\"\n  col time: datetime\n" + Jobs + "  where e is not empty and count(jobs) > 1\n" + Eps.Replace("pair eps from logs", "pair eps from logs2")
+            + "table joined from logs\n  left join logs2 on msg\ncompare c from logs with logs2 on msg\npivot byFile from logs\n  rows file\n  col n = count()\ntable timed from byFile\n  join logs2 on file\n", dir);
+        Assert.Equal("", string.Join("\n", wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code != "SR401")));
+        foreach (var name in new[] { "joined", "c" })
+        {
+            var columns = wb.Tables.First(t => t.Name == name).Columns.Select(c => c.Name).ToList();
+            Assert.DoesNotContain(columns, c => c.StartsWith("jobs_", StringComparison.Ordinal) || c.Contains("eps_", StringComparison.Ordinal));
+            Assert.Contains("logs2.ms", columns);
+        }
+        Assert.DoesNotContain("jobs_", TextReport.Render(wb));
+        // (What the first table works out for itself stays, unseen: the rows of a pivot joined to something are told in
+        // time by when they began.)
+        // (The five rows of a.log, which began at 10:00:00; by the times of logs2 it would be the one of 09:59:59.)
+        Assert.Contains("=> 5", wb.Query("count(timed where before 2026-01-01T10:00:05)"));
+
+        string target = Path.Combine(dir, "book.xlsx");
+        var result = XlsxExport.Write(wb, target);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(target);
+        using var reader = new StreamReader(zip.GetEntry("xl/workbook.xml")!.Open());
+        string sheets = reader.ReadToEnd();
+        Assert.Contains("name=\"jobs\"", sheets);
+        Assert.DoesNotContain("_whole", sheets);
+        Assert.DoesNotContain(result.Notes, n => n.Contains("_whole", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void How_a_cell_came_to_be_is_said_by_what_the_book_wrote()
+    {
+        // The two times of a pair with a `where`, which its source calculates for it: by the pair's name.
+        var pair = new Workbook(Lf(Logs) + Jobs + "  where e is not empty and count(jobs) > 1\n" + Eps + "  where n > 0 and count(eps) > 1\n", Dir());
+        Assert.Equal("", string.Join("\n", pair.Diagnostics.Where(d => d.Severity == Severity.Error)));
+        foreach (var cell in new[] { "first(jobs).s", "first(jobs).e", "first(eps).began", "first(eps).ended" })
+            Assert.DoesNotContain("_whole", pair.Explain(cell));
+        Assert.Contains("'jobs_s' of 'logs'", pair.Explain("first(jobs).s"));
+
+        // The two columns of a compare, and of one with a `where`: the same table once, by the row asked, and by no
+        // formula the book cannot write.
+        var dir = Dir();
+        const string both = "table logs2 from \"logs2.csv\"\n  col time: datetime\ncompare c from logs with logs2 on msg\n";
+        foreach (var where in new[] { "", "  where state != \"same\" and count(c) > 0\n" })
+        {
+            var wb = new Workbook(Lf(Logs) + both + where + "table d from c\n  where differs has \"time\"\n", dir);
+            Assert.Equal("", string.Join("\n", wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code != "SR401")));
+            string state = wb.Explain("first(c).state"), differs = wb.Explain("first(d).differs");
+            Assert.StartsWith("c row 1, state is how the rows of 'logs' and 'logs2' agree", state);
+            Assert.DoesNotContain("compared()", state);
+            Assert.DoesNotContain("of 'c'", state);
+            Assert.StartsWith("d row 1, differs is 'differs' of 'c':\nc row 1, differs is the columns in which", Lf(differs));
+            Assert.Contains("logs2.time = 2026-01-01 09:59:59", differs);
+        }
+    }
+
+    [Fact]
+    public void What_an_aggregate_works_out_of_its_groups_is_said_by_the_words_written()
+    {
+        var wb = new Workbook(Lf(Logs) + "value x = max(logs by file, sum(msg))\nvalue z = max(logs by level having count() > 1, sum(ms) / (count() - 3))\n", Dir());
+        var wrong = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+        Assert.Equal(["SR303", "SR304"], wrong.Select(d => d.Code).Order());
+        // (The column made for the formula, `sum_msg`, stands nowhere in the book.)
+        Assert.All(wrong, d => Assert.Null(d.Column));
+        Assert.Contains(wrong, d => d.Table == "logs by file, sum(msg)");
+        Assert.Contains(wrong, d => d.Table == "logs by level having count() > 1, sum(ms) / (count() - 3)");
+    }
+
+    [Fact]
     public void What_is_said_of_a_pair_is_said_of_one_with_a_where()
     {
         var dir = Dir();

@@ -172,6 +172,18 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   or "no column of times"), and what goes along the groups, `… having cumsum(n) > 100`, `having prev(n) is empty`
   (they were "here no row asks"). And `having around M within 3d` is the groups' (the `around` was taken for the
   rows', and `having` left with nothing).
+- `[books]` **A row of two tables is where the first of them has it** (DESIGN §11.457): a row of a `compare` of two
+  files that both have, and of a `join` by columns of two names (`left join pay on id = invoice`), was told by where
+  the second table is written (`at`, `file()`, `line()`, "[first 'pay.csv:7']" of a finding, and `c["inv.csv:8"]` was
+  "no row"), while a row of the first alone, and every row of a `join` by one name, was told by the first. All are
+  told by the first now; a row the second has alone (`only in pay`, `full join`) by the second. **Answers change** of a
+  book that reads the place of such rows. And how a cell came to be (`soro explain`, `soro_explain`) says no name the
+  book made: `jobs_s` of a pair with a `where` (it was `jobs_whole_s`, in the sheet of Excel too), the `state` of a
+  compare as "how the rows of 'inv' and 'pay' agree" (it was `state = compared()`), and what is wrong within
+  `max(T by K, sum(a))` at "(T by K, sum(a))" (it was "(T by K, sum(a).sum_a)"). A `join` and a compare of the
+  table a pair is made from no longer have, as columns of their own, what the pair has that table calculate (`jobs_s`,
+  `jobs_e_alone`: listed among their columns, shown, and written to Excel; DESIGN §11.457), and the workbook of Excel
+  has no sheet `jobs_whole` of a pair with a `where`.
 - `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
   `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
   `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by

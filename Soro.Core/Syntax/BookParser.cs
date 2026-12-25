@@ -856,7 +856,10 @@ public static partial class BookParser
             pair.PairTimeRead = time;
             string by = pair.PairBy.Count > 0 ? " by " + string.Join(", ", pair.PairBy) : "";
             string either = $"({starts.Text}) or ({ends.Text})";
-            pair.PairLost = $"{pair.Name}_{endName}_alone";
+            // (What the pair has the source calculate for it goes by the name the pair is written by: the pair with every
+            // row that a `where` is kept of made `jobs_whole_s`, which an explanation and a sheet of Excel said. DESIGN.md §11.457.)
+            string writtenAs = pair.KeptAs ?? pair.Name;
+            pair.PairLost = $"{writtenAs}_{endName}_alone";
             // `終了.COLUMN`, a column after the name of the end: that column of the row that ends it (how it ended, what
             // it came to, where it is written), empty where none does. The name of an end is its row: its time where a
             // value stands, and the row's columns after a point (as `開始.COLUMN` is of the row that begins it, the pair's
@@ -877,24 +880,24 @@ public static partial class BookParser
             // (`As`: the name the pair has the column by. In the source it is `ジョブ_開始`: DESIGN.md §11.255.)
             (string Name, string Formula, Statement At, string? As)[] made =
             [
-                (Made(pair.Name, startName), $"if({starts.Text}, {time}, empty)", startAt, startName),
-                (Made(pair.Name, endName), $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt, endName),
+                (Made(writtenAs, startName), $"if({starts.Text}, {time}, empty)", startAt, startName),
+                (Made(writtenAs, endName), $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt, endName),
                 (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt, null),
             ];
-            var ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt, (string?)null));
+            var ofEnds = ofEnd.Select(e => (Made(writtenAs, e.Value), $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt, (string?)null));
             // (`end 終了 = next`: the row that begins the next later, of its `by`, Workbook.BegunNext; read there.)
             if (pair.PairEndsAtNext)
             {
                 string named = Lexer.Literal(pair.Name);
-                made[1] = (Made(pair.Name, endName), $"if({starts.Text}, ended({time}, {named}), empty)", endAt, endName);
-                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({starts.Text}, ended({e.Key}, {named}), empty)", endAt, (string?)null));
+                made[1] = (Made(writtenAs, endName), $"if({starts.Text}, ended({time}, {named}), empty)", endAt, endName);
+                ofEnds = ofEnd.Select(e => (Made(writtenAs, e.Value), $"if({starts.Text}, ended({e.Key}, {named}), empty)", endAt, (string?)null));
             }
             // `gap 前 to 後 over …`: a row begins where the next of its `by` is long after it, and that next row ends it.
             // How long is long: a length written, or twenty times the usual time between the rows of that `by` (the
             // median), a minute at least, of a `by` of twenty rows or more: what `TABLE overview` calls a silence.
             if (pair.PairGap is var (_, _, over, _))
             {
-                string gap = $"{pair.Name}_{startName}_gap", long_ = $"{pair.Name}_{startName}_over";
+                string gap = $"{writtenAs}_{startName}_gap", long_ = $"{writtenAs}_{startName}_over";
                 // (What goes along the rows takes each `by` apart; what adds them up, the rows of the `same`.)
                 string alike = by.Length > 0 ? " same " + by[" by ".Length..] : "";
                 pair.PairLost = null;
@@ -904,17 +907,17 @@ public static partial class BookParser
                     (gap, $"next({time}{by}) - {time}", startAt, null),
                     (long_, over != null ? $"{gap} is not empty and {gap} >= ({over})"
                         : $"{gap} is not empty and {gap} >= 20 * median({gap}{alike}) and {gap} >= 1min and count({alike.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt, null),
-                    (Made(pair.Name, startName), $"if({long_}, {time}, empty)", startAt, startName),
-                    (Made(pair.Name, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
+                    (Made(writtenAs, startName), $"if({long_}, {time}, empty)", startAt, startName),
+                    (Made(writtenAs, endName), $"if({long_}, ended(next({time}{by})), empty)", endAt, endName),
                 ];
-                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({long_}, next({e.Key}{by}), empty)", endAt, (string?)null));
+                ofEnds = ofEnd.Select(e => (Made(writtenAs, e.Value), $"if({long_}, next({e.Key}{by}), empty)", endAt, (string?)null));
             }
             // `run 開始 to 終了 gap …`: a row begins where the first of the rows close in time is, and the last of them ends
             // it, which may be that very row. (A row without a time is in no run, and parts none.)
             if (pair.PairRun is var (_, _, apart, _))
             {
-                string first = $"{pair.Name}_{startName}_first", last = $"{pair.Name}_{startName}_last", of = $"({time} gap {apart} where {time} is not empty{by})";
-                string run = pair.PairRunOf = $"{pair.Name}_{startName}_run";
+                string first = $"{writtenAs}_{startName}_first", last = $"{writtenAs}_{startName}_last", of = $"({time} gap {apart} where {time} is not empty{by})";
+                string run = pair.PairRunOf = $"{writtenAs}_{startName}_run";
                 pair.PairLost = null;
                 (starts, ends) = (ExprParser.Parse(first), ExprParser.Parse(last));
                 (pair.PairStart, pair.PairEnd) = ((startName, starts, startAt), (endName, ends, endAt));
@@ -923,10 +926,10 @@ public static partial class BookParser
                     (first, $"runStart{of}", startAt, null),
                     (last, $"runEnd{of}", startAt, null),
                     (run, $"runs{of}", startAt, null),
-                    (Made(pair.Name, startName), $"if({first}, {time}, empty)", startAt, startName),
-                    (Made(pair.Name, endName), $"if({first}, if({last}, {time}, next({time} where {last}{by})), empty)", endAt, endName),
+                    (Made(writtenAs, startName), $"if({first}, {time}, empty)", startAt, startName),
+                    (Made(writtenAs, endName), $"if({first}, if({last}, {time}, next({time} where {last}{by})), empty)", endAt, endName),
                 ];
-                ofEnds = ofEnd.Select(e => (Made(pair.Name, e.Value), $"if({first}, if({last}, {e.Key}, next({e.Key} where {last}{by})), empty)", endAt, (string?)null));
+                ofEnds = ofEnd.Select(e => (Made(writtenAs, e.Value), $"if({first}, if({last}, {e.Key}, next({e.Key} where {last}{by})), empty)", endAt, (string?)null));
             }
             try
             {
@@ -934,7 +937,9 @@ public static partial class BookParser
                 foreach (var (name, formula, at, shown) in made.Concat(ofEnds))
                 {
                     ColDecl col;
-                    try { col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Made(formula), OfNoRow = shown == endName, As = shown, For = pair.Name, OfEndRow = ofEndRows.Contains(name) }); }
+                    // (Kept by the pair it is for, too: a `where` written under a pair makes the same column for another
+                    // pair, the one with every row, and the one kept from the book before was for the pair written.)
+                    try { col = at.Read($"pair {pair.Name}: {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Made(formula), OfNoRow = shown == endName, As = shown, For = pair.Name, OfEndRow = ofEndRows.Contains(name) }); }
                     // (Letters of a page that were no column of a row: no column is made of them.)
                     catch (SyntaxException) when (ofEndRows.Contains(name)) { continue; }
                     if (source == null) continue;
