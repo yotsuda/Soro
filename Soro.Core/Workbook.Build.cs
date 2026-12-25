@@ -372,17 +372,7 @@ public sealed partial class Workbook
     /// <summary>The table of this book a row of a table names.</summary>
     public TableData Of(RowValue row) => _tables[row.Table];
 
-    /// <summary>
-    /// The pair a table of the book is, as the book wrote it: itself, or, of a pair with a `where`, the pair with every
-    /// row that its rows are kept of (TableDecl.RowsOfPair), which has what the pair says of itself (what begins and
-    /// ends a row, its `by`, its run). Null: no pair. What is said of a pair is said of both: it was asked of
-    /// `Decl.IsPair` alone, and a pair lost what is said of it when a `where` was written under it (the rows that end
-    /// what nothing began, SR262; a count by the time alone, SR318; how many runs by the time alone).
-    /// </summary>
-    public TableData? PairWritten(TableData t) => t.Decl.IsPair ? (t.Decl.KeptAs == null ? t : null)
-        : t.Decl.RowsOfPair && t.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var whole) && whole.Decl.IsPair ? whole : null;
-
-    /// <summary>The same of a table as it is written: the lines of the pair it is.</summary>
+    /// <summary>The pair a table is, as the book wrote it (PairWritten of the table), of a table as it is written: the lines of the pair it is.</summary>
     internal TableDecl? PairWritten(TableDecl d) => d.IsPair ? (d.KeptAs == null ? d : null)
         : d.RowsOfPair ? Decl.TablesAsked.FirstOrDefault(whole => whole.IsPair && whole.Name == d.SourceTable) : null;
 

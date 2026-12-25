@@ -5507,30 +5507,7 @@ public sealed partial class Workbook
         return $"at {place}{(said.Length > 0 ? $" ({(said.Length > 80 ? said[..80] + "…" : said)})" : "")}";
     }
 
-    // The pair a table is, or is made from (`table 未完 from ジョブ`): its rows are rows of the pair.
-    TableData? PairOf(TableData? of)
-    {
-        for (int depth = 0; of != null && depth < 32; depth++, of = of.Decl.SourceTable is { } from && from != of.Name && _tables.TryGetValue(from, out var under) ? under : null)
-            if (of.Decl is { IsPair: true, PairStart: not null, PairEnd: not null }) return of;
-        return null;
-    }
-
-    // The pivot a table is, or takes its rows from (`table 多い from 日別`, with a `where`, a `sort`, columns of its own;
-    // a table made from that one): its rows are rows of the pivot, each the time from the first of the rows it is made
-    // of to the last, as the rows of a table made from a pair are the pair's (PairOf). They were moments, the time the
-    // row began: `count(X where at 印)` was the rows begun at that very time where the pivot's are those it falls in,
-    // `during X["b"]` was refused and `after X["b"]` was after it began. DESIGN.md §11.465.
-    TableData? GroupsOf(TableData? of)
-    {
-        for (int depth = 0; of != null && depth < 32; depth++, of = of.Source)
-        {
-            if (of.Groups != null) return of;
-            if (of.Decl.IsPivot || of.Decl.IsPair || of.Decl.IsCompare) return null;
-        }
-        return null;
-    }
-
-    // The row of that pivot a row of such a table is. Null: none (a row a `full join` added, which is of no row of it).
+    // The row of the pivot a table takes its rows from (GroupsOf) that a row of such a table is. Null: none (a row a `full join` added, which is of no row of it).
     (TableData Pivot, int Row)? GroupOf(TableData of, int row)
     {
         for (int depth = 0; depth < 32 && row >= 0 && row < of.RowCount; depth++)

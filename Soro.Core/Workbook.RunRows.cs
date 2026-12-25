@@ -13,20 +13,11 @@ namespace Soro;
 // pair calculates, not those of one of its rows (that row is `began`: `began.message`). DESIGN.md §11.435.
 public sealed partial class Workbook
 {
-    // The table whose rows the runs of a pair are made of, where a table is such a pair; null: any other table.
-    // (A subset of the pair is rows of it: each its run.)
-    static TableData? RunSource(TableData? t)
-    {
-        // (And the rows of a pair its `where` keeps: TableDecl.RowsOfPair.)
-        while (t is { RunsOf: null, Source: { } of } && (t.Decl.Subset || t.Decl.RowsOfPair)) t = of;
-        return t is { RunsOf: not null, Source: { } source } ? source : null;
-    }
-
     static bool OfRuns(TableDecl d) => d is { IsPair: true, PairRunOf: not null };
 
     // Whether each row of a table is a group of rows of another: a pivot's, a run's. An aggregate that names no table
     // is of that group on such a row, wherever the row is read.
-    static bool RowsAreGroups(TableData? t) => t != null && (t.Groups != null || RunSource(t) != null);
+    bool RowsAreGroups(TableData? t) => t != null && (t.Groups != null || RunSource(t) != null);
 
     // What goes over the rows alike a row in what the pair is `by` and the run it is in: one for a pair, as the rows of
     // its groups are looked up by it.

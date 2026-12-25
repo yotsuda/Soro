@@ -226,6 +226,18 @@ internal sealed record Subtotal(bool Clean, decimal Sum, int Count, decimal Min,
 public sealed record Compared(TableData Left, TableData Right, string LeftName, string RightName, int[] LeftRows, int[] RightRows,
     IReadOnlyList<(string Name, Column Left, Column Right, Syntax.Formula? Near)> Held, IReadOnlyList<string> LeftOnly, IReadOnlyList<string> RightOnly, IReadOnlyList<string> Except);
 
+/// <summary>
+/// What a row of a table is: found once for a table, where it is first asked (Workbook.RowsOf), and read from there by
+/// whatever asks. It was asked of the table's flags and by walking to what it is made from, each place for itself, and
+/// a table whose shape was changed (a pair with a `where`, a table made from a pivot) was told differently from place
+/// to place. DESIGN.md §11.468.
+/// </summary>
+/// <param name="Pair">The pair its rows are rows of: itself, or the one it is made from, by the names the book says (`table 未完 from ジョブ`). Null: none.</param>
+/// <param name="Pivot">The pivot its rows are rows of: itself, or the one it takes its rows from (`table 多い from 日別`), each the time from the first of the rows behind it to the last. Null: none, or the pivot could not be made.</param>
+/// <param name="RunBehind">Of a pair of runs, a subset of one, or the rows of one its `where` keeps: the table whose rows the runs are made of. Each row is its run, a group of rows there. Null: any other table.</param>
+/// <param name="Written">The pair the table is, as the book wrote it: itself, or, of a pair with a `where`, the pair with every row. Null: no pair.</param>
+internal sealed record RowsAre(TableData? Pair, TableData? Pivot, TableData? RunBehind, TableData? Written);
+
 public sealed class TableData(TableDecl decl)
 {
     public string Name => Decl.Name;
@@ -314,13 +326,21 @@ public sealed class TableData(TableDecl decl)
     /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
     public string Origin { get; internal set; } = "";
 
-    public TableData? Source { get; internal set; }
+    public TableData? Source { get => _source; internal set { _source = value; RowsKnown = null; } }
+    TableData? _source;
+
+    /// <summary>
+    /// What a row of the table is, once found (Workbook.RowsOf, the one place that finds it and the one that reads this);
+    /// null: not looked at yet, or the table has been given another source, other groups or another run since.
+    /// </summary>
+    internal RowsAre? RowsKnown;
 
     /// <summary>
     /// Of a pair of runs (and the table its `where` is asked in): the pair. Each of its rows is the rows of its run in
     /// <see cref="Source"/>, which an aggregate that names no table goes over (Workbook.RunRows). Null: any other table.
     /// </summary>
-    internal Syntax.TableDecl? RunsOf { get; set; }
+    internal Syntax.TableDecl? RunsOf { get => _runsOf; set { _runsOf = value; RowsKnown = null; } }
+    Syntax.TableDecl? _runsOf;
 
     /// <summary>
     /// The table without a name that a table's `where` and `sort` are asked in (Workbook.OwnColumns): the rows of
@@ -343,7 +363,8 @@ public sealed class TableData(TableDecl decl)
     internal string? PartAlias { get; set; }
 
     /// <summary>For a pivot: which rows of the source table stand behind each of its rows and cells.</summary>
-    internal Workbook.PivotGroups? Groups { get; set; }
+    internal Workbook.PivotGroups? Groups { get => _groups; set { _groups = value; RowsKnown = null; } }
+    Workbook.PivotGroups? _groups;
 
     public Dictionary<string, Value> Totals { get; } = new();
 
