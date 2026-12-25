@@ -1058,6 +1058,83 @@ public class EditsOfEachKindTests
             .Book("  by shop\n", "")
             .Book("  time at\n", "  by shop\n  time at\n");
 
+    // (A pair that ends at the next to begin, of a table that reads a file and chooses of its rows: the column of when
+    // each ends is calculated where the file is read, of every row of the file in the file's order, and asked there
+    // which row ends each: of a table no pair is made from. Under a `sort` no row of the pair ended, opened anew, and
+    // the book made from the one before told the ends it had; under a `where` the same. Asked of the rows the pair is
+    // made from: the next of those the `where` keeps, in whatever order they are put. Random edits, number 1823;
+    // DESIGN.md §11.458.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_sort_and_a_where_under_the_table_a_pair_that_ends_at_the_next_is_made_from(string how) =>
+        new Edited(how, """
+            table items from "items.csv"
+              key id
+              col day = at.date
+
+            pair opens from items
+              by shop
+              time at
+              start opened = qty = 1
+              end 終了 = next
+              col endId = 終了.id
+
+            table later from opens
+              col 次 = count(opens after this within 3 rows)
+
+            check count(opens where 終了 is empty) = 2
+            """, ("items.csv", "id,shop,qty,at\nr1,s1,1,2027-01-01 10:00\nr2,s2,1,2027-01-01 11:00\nr3,s1,0,2027-01-01 12:00\nr4,s1,1,2027-01-02 10:00\nr5,s2,1,2027-01-02 11:00\nr6,s1,1,2027-01-03 10:00\n"))
+            .Is("opens", 0, "endId", "r4")
+            .Is("opens", 0, "終了", "2027-01-02 10:00:00")
+            .Book("  col day = at.date\n", "  col day = at.date\n  sort day desc\n")
+            .Is("opens", 0, "id", "r6")
+            .Is("opens", 0, "endId", "")
+            .Is("opens", 3, "endId", "r4")
+            .Is("opens", 3, "終了", "2027-01-02 10:00:00")
+            .Is("opens", 4, "endId", "r5")
+            .Book("  sort day desc\n", "  sort day desc\n  where id != \"r4\"\n")
+            .Is("opens", 2, "id", "r1")
+            .Is("opens", 2, "endId", "r6")
+            .Is("opens", 2, "終了", "2027-01-03 10:00:00")
+            .Book("  sort day desc\n", "")
+            .Is("opens", 0, "endId", "r6")
+            .Book("  where id != \"r4\"\n", "")
+            .Is("opens", 0, "endId", "r4");
+
+    // (A pair of a `start` and an `end`, of such a table: which row ends each was gone along in the order of the table,
+    // and under `sort at desc` the row that "ended" one was a row before it began: the rows after a row of the pair
+    // were counted from there, beside a column of its end that was right. Gone along as that column is, the rows of
+    // the file in the file's order; a row that ends one and that the table's `where` leaves out is read by its
+    // columns, and is no row of the table to count from. DESIGN.md §11.458.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_sort_and_a_where_under_the_table_a_pair_of_a_start_and_an_end_is_made_from(string how) =>
+        new Edited(how, """
+            table items from "items.csv"
+              key id
+
+            pair p from items
+              by shop
+              time at
+              start began = qty = 1
+              end ended = qty = 0
+              col endId = ended.id
+
+            table later from p
+              col n = count(items after this within 2 rows)
+            """, ("items.csv", "id,shop,qty,at\nr1,s1,1,2027-01-01 10:00\nr2,s1,0,2027-01-01 11:00\nr3,s1,5,2027-01-01 12:00\nr4,s1,1,2027-01-02 10:00\nr5,s1,5,2027-01-02 11:00\nr6,s1,0,2027-01-03 10:00\n"))
+            .Is("later", 0, "n", "2")
+            .Is("later", 1, "n", "0")
+            .Book("  key id\n\npair p", "  key id\n  sort at desc\n\npair p")
+            .Is("later", 0, "id", "r4")
+            .Is("later", 0, "endId", "r6")
+            .Is("later", 0, "n", "2")
+            .Is("later", 1, "endId", "r2")
+            .Is("later", 1, "n", "1")
+            .Book("  sort at desc\n", "  where id != \"r2\"\n")
+            .Is("p", 0, "endId", "r2")
+            .Is("later", 1, "n", "0")
+            .Book("  where id != \"r2\"\n", "")
+            .Is("later", 0, "n", "2");
+
     // (A row of a pair of runs is the rows of its run: what it counts of them follows a row that joins a run or leaves
     // it, a run cut in two by its gap, and the `by` taken out and put back. DESIGN.md §11.435.)
     [Theory, MemberData(nameof(Hows))]

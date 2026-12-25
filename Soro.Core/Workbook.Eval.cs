@@ -1189,8 +1189,8 @@ public sealed partial class Workbook
             if (t.Source is not { } under || depth >= 32) return Err("SR209", $"the end of a row of '{pair.Name}' is read on a row of the pair, and '{at.Table.Name}' is not made of its rows");
             (t, row) = (under, t.SourceRow(row));
         }
-        int ended = EndRow(pair, source, row, out var wrong);
-        return wrong ?? (ended >= 0 ? new RowValue(source.Name, ended) : (Value)EmptyValue.NoRow);
+        int ended = EndRow(pair, source, row, out var wrong, out var outside);
+        return wrong ?? (ended >= 0 ? new RowValue(source.Name, ended) : outside is { } left ? EndedOutside(pair, source, left) : (Value)EmptyValue.NoRow);
     }
 
     // `終了.message`, `途絶.後.at`: a column of the row that ends a row of a pair, read from the cell of its time. One the
@@ -1211,8 +1211,8 @@ public sealed partial class Workbook
         if (source.Find(BookParser.Made(pair.Decl.KeptAs ?? pair.Name, BookParser.EndColumn(end, name))) is { Decl: { OfEndRow: true, For: { } maker } } carried && maker == pair.Name)
             return Read(source, row, carried) is ErrorValue failed ? Err(failed.Code, failed.Message) : Read(source, row, carried);
         ReadAt? none = null;
-        int ended = EndRow(pair, source, row, out var wrong);
-        return wrong ?? (ended >= 0 ? OfRow(source, ended, name, ref none) : EmptyValue.NoRow);
+        int ended = EndRow(pair, source, row, out var wrong, out var outside);
+        return wrong ?? (ended >= 0 ? OfRow(source, ended, name, ref none) : outside is var (along, left) ? OfRow(along, left, name, ref none) : EmptyValue.NoRow);
     }
 
     // The row of a pair's source that ends the row of it begun at a row of the source, as the pair finds it
@@ -1225,8 +1225,11 @@ public sealed partial class Workbook
     // mistake, `wrong`, where it was a row that ended nothing. Code review of 2026-12-17, D; DESIGN.md §11.292.)
     [ThreadStatic] static HashSet<TableData>? t_endRowsTold;
 
-    int EndRow(TableData pair, TableData source, int begun, out ErrorValue? wrong)
+    // (`outsideAt`: where no row of the source ends it, the row that does, of the table the rows are gone along: one
+    // the source's `where` leaves out.)
+    int EndRow(TableData pair, TableData source, int begun, out ErrorValue? wrong, out (TableData Along, int Row)? outsideAt)
     {
+        outsideAt = null;
         Calc? known;
         lock (_endRows) _endRows.TryGetValue(pair, out known);
         if (known == null)
@@ -1259,10 +1262,26 @@ public sealed partial class Workbook
                 if (pair.Decl.PairStart is null || pair.Decl.PairEnd is null) return new EndRows(of, [], null);
                 var (starts, ends) = (pair.Decl.PairStart!.Value.When, pair.Decl.PairEnd!.Value.When);
                 bool gap = pair.Decl.PairGap != null, run = pair.Decl.PairRun != null;
+                // (Gone along as the column of when each ends goes along them, where that is calculated: under a table that
+                // reads a file and puts its rows in another order, `sort at desc`, the rows of the file in the file's
+                // order. Gone along in the order of the table, the row that ended one was the one before it began, and
+                // the rows after the end of a row of the pair were counted from there, beside a column of its end that
+                // was right. Seen with random edits, number 1823; DESIGN.md §11.458.)
+                var along = AlongOf(pair, source);
+                bool there = !ReferenceEquals(along, source);
+                var told = of;
+                if (there)
+                {
+                    Note(along.Rows);
+                    by = pair.Decl.PairBy.Select(along.Find).ToArray();
+                    if (by.Any(c => c == null)) return new EndRows(of, [], null);
+                    told = new int[along.RowCount];
+                    Array.Fill(told, -1);
+                }
                 var open = new Dictionary<string, int>();
                 var untold = new Dictionary<int, ErrorValue>();
                 var kinds = by.Select(_ => new HashSet<string>()).ToArray();
-                for (int r = 0; r < of.Length; r++)
+                for (int r = 0; r < told.Length; r++)
                 {
                     Alive();
                     string? group = "";
@@ -1271,11 +1290,11 @@ public sealed partial class Workbook
                     {
                         // (A row of a table stands for its key, as `by` matches it: refused, what ended a row of a pair `by
                         // 機械`, a column of rows, was not known where its time was.)
-                        var cell = Read(source, r, by[b]!);
+                        var cell = Read(along, r, by[b]!);
                         var joins = cell is RowValue row ? KeyOfRow(row) : cell;
                         if ((joins is RowValue apart1 ? ("r" + Escaped(apart1.Table) + "\u001d" + apart1.Row, MatchKind(apart1, apart1)) : GroupOf(joins)) is not { } g)
                         {
-                            var wrong = Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}'");
+                            var wrong = Err(cell is ErrorValue e ? e.Code : "SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(along, r))} of '{source.Name}'");
                             // (A kind that cannot be matched is so of every row; a cell that failed, of the rows it may end.)
                             if (cell is not ErrorValue) return new EndRows(of, [], wrong);
                             (group, apart) = (null, wrong);
@@ -1286,17 +1305,17 @@ public sealed partial class Workbook
                             // (Kinds that cannot be matched with one another, 1 m and 1 s: nothing says which row ends which,
                             // as the time of the end says of every row. The number alone joined them. Code review of 2026-12-22, 2.)
                             if (g.Kind != null && kinds[b].Add(g.Kind) && !KindsMatch(kinds[b]))
-                                return new EndRows(of, [], Err("SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(source, r))} of '{source.Name}', which cannot be matched with what it is on the rows before"));
+                                return new EndRows(of, [], Err("SR303", $"which row ends a row of the pair '{pair.Name}' is not known: '{by[b]!.Name}', what joins them, is {Kind(cell)} on row {Quote(RowLabel(along, r))} of '{source.Name}', which cannot be matched with what it is on the rows before"));
                         }
                     }
                     bool ended = true, begins = true;
                     if (!gap)
                     {
-                        var (ending, beginning) = (Chooses(Eval(ends.Root, new Ctx(source, r, null, ends, null))), Chooses(Eval(starts.Root, new Ctx(source, r, null, starts, null))));
+                        var (ending, beginning) = (Chooses(Eval(ends.Root, new Ctx(along, r, null, ends, null))), Chooses(Eval(starts.Root, new Ctx(along, r, null, starts, null))));
                         if (ending is not BoolValue || beginning is not BoolValue)
                         {
                             // (It may end the row its `by` began before it, and may begin one: that row is not told.)
-                            var doubt = Err((ending as ErrorValue ?? beginning as ErrorValue)?.Code ?? "SR303", $"which row ends this row of the pair '{pair.Name}' is not known: whether row {Quote(RowLabel(source, r))} of '{source.Name}' begins or ends one could not be told");
+                            var doubt = Err((ending as ErrorValue ?? beginning as ErrorValue)?.Code ?? "SR303", $"which row ends this row of the pair '{pair.Name}' is not known: whether row {Quote(RowLabel(along, r))} of '{source.Name}' begins or ends one could not be told");
                             if (group == null) { foreach (int doubted in open.Values) untold[doubted] = doubt; open.Clear(); }
                             else if (open.Remove(group, out int doubted)) untold[doubted] = doubt;
                             continue;
@@ -1315,10 +1334,28 @@ public sealed partial class Workbook
                     }
                     // (The first of a run is told before its last: one row alone is both.)
                     if (run && begins) open[group] = r;
-                    if (open.TryGetValue(group, out int begunAt) && ended) of[begunAt] = r;
+                    if (open.TryGetValue(group, out int begunAt) && ended) told[begunAt] = r;
                     if (begins && !run) open[group] = r; else if (ended || !run) open.Remove(group);
                 }
-                return new EndRows(of, untold, null);
+                if (!there) return new EndRows(of, untold, null);
+                // (Told by the rows of the table the pair is made from, as they are asked: a row that ends one and is no
+                // row of that table, its `where` keeping it out, is no row to name there.)
+                var here = RowsHere(source, along);
+                var untoldHere = new Dictionary<int, ErrorValue>();
+                int[]? outside = null;
+                for (int r = 0; r < of.Length; r++)
+                {
+                    if (RowIn(along, source, r) is not (>= 0 and var under)) continue;
+                    if (untold.TryGetValue(under, out var why)) untoldHere[r] = why;
+                    else if (told[under] < 0) continue;
+                    else if (here[told[under]] >= 0) of[r] = here[told[under]];
+                    else
+                    {
+                        if (outside == null) Array.Fill(outside = new int[of.Length], -1);
+                        outside[r] = told[under];
+                    }
+                }
+                return new EndRows(of, untoldHere, null, along, outside);
             };
             try { known = Remember(tell); }
             finally { telling.Remove(pair); }
@@ -1327,7 +1364,26 @@ public sealed partial class Workbook
         else Recall(known);
         var rows = (EndRows)known.Made!;
         wrong = rows.Wrong ?? rows.Untold.GetValueOrDefault(begun);
+        if (wrong == null && begun >= 0 && begun < rows.Of.Length && rows.Outside is { } outside && outside[begun] >= 0) outsideAt = (rows.Along!, outside[begun]);
         return wrong == null && begun >= 0 && begun < rows.Of.Length ? rows.Of[begun] : -1;
+    }
+
+    int EndRow(TableData pair, TableData source, int begun, out ErrorValue? wrong) => EndRow(pair, source, begun, out wrong, out _);
+
+    // What is said of a row of a pair that a row ended which the table the pair is made from does not keep: where a
+    // row of that table is to be named.
+    ErrorValue EndedOutside(TableData pair, TableData source, (TableData Along, int Row) ended) =>
+        Err("SR303", $"what ended this row of the pair '{pair.Name}', {(PlaceName(ended.Along, ended.Row) is { } place ? $"the row at {place}" : $"the row {Quote(RowLabel(ended.Along, ended.Row))}")}, is no row of '{source.Name}': its `where` leaves it out, and its columns are calculated of every row of the file (a column of that row is read as ever, `{pair.Decl.PairEnd!.Value.Name}.NAME`)");
+
+    // The table whose rows a pair's column of when each ends is calculated along: the one the pair is made from, or,
+    // where that reads a file and chooses of its rows, the table without a name under it where the file is read.
+    static TableData AlongOf(TableData pair, TableData source)
+    {
+        string end = pair.Decl.PairEnd!.Value.Name;
+        if (source.Columns.FirstOrDefault(c => c.Decl is { } made && made.As == end && made.For == pair.Name) is not { } column) return source;
+        var t = source;
+        while (column.LinkedTo is { } down && t.Source is { } under && OnlyTakes(t)) (t, column) = (under, down);
+        return t;
     }
 
     // Of `end 終了 = next`: the row that ends each is the next of its `by` to begin later than it, by the time the pair
@@ -1405,7 +1461,9 @@ public sealed partial class Workbook
         return new EndRows(of, untold, null);
     }
 
-    sealed record EndRows(int[] Of, Dictionary<int, ErrorValue> Untold, ErrorValue? Wrong);
+    // (`Along`, `Outside`: of a pair gone along another table than its source, the rows of that table that end a row
+    // of the source and are no rows of it; -1 of the others.)
+    sealed record EndRows(int[] Of, Dictionary<int, ErrorValue> Untold, ErrorValue? Wrong, TableData? Along = null, int[]? Outside = null);
     readonly Dictionary<TableData, Calc> _endRows = new(ReferenceEqualityComparer.Instance);
 
     static bool SaysWeekday(Expr e) => e is MemberExpr { Names: [.., "weekday"] } or PathExpr { Segs: [.., NameSeg { Name: "weekday" }] };
@@ -5725,8 +5783,18 @@ public sealed partial class Workbook
                 // the pair's name after it: the value read on the row that begins the next later, BegunNext.)
                 if (c.Args is [var of, TextLit { Value: var named }] && ctx.Table is { } source && _tables.TryGetValue(named, out var atNext))
                 {
-                    int e = EndRow(atNext, source, ctx.Row, out var wrongly);
+                    // (Asked of the rows the pair is made from, as everything else asks which row ends one: under a table
+                    // that reads a file and chooses of its rows, `where`, `sort`, this column is calculated where the
+                    // file is read, of every row of the file in the file's order, a table without a name that no pair
+                    // is of. Asked there, no row began one, and that was kept for all who asked after: under a `sort`
+                    // no row of the pair ended; asked for first by the rows of the table, the rows were told by their
+                    // places in another order. Random edits, number 1823; DESIGN.md §11.458.)
+                    var rows = atNext.Source ?? source;
+                    int begun = ctx.Row;
+                    if (!ReferenceEquals(rows, source) && (begun = RowsHere(rows, source)[begun]) < 0) return EmptyValue.NoRow;
+                    int e = EndRow(atNext, rows, begun, out var wrongly);
                     if (wrongly != null) return wrongly;
+                    if (e >= 0 && !ReferenceEquals(rows, source)) e = RowIn(source, rows, e);
                     if (e < 0) return EmptyValue.NoRow;
                     var there = Eval(of, ctx.Inner(source, e));
                     return there is EmptyValue ? EmptyValue.NoRow : there;

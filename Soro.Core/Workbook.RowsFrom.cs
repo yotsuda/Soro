@@ -224,8 +224,9 @@ public sealed partial class Workbook
                 itself = pair.Decl.PairGap != null || c.Side == "after" && pair.Decl.PairEndsAtNext;
                 if (c.Side == "after")
                 {
-                    int ended = EndRow(pair, source, its2, out var untold);
+                    int ended = EndRow(pair, source, its2, out var untold, out var outside);
                     if (untold != null) return untold;
+                    if (outside is { } left) return EndedOutside(pair, source, left);
                     if (ended < 0) return Err("SR303", $"'{said}' has not ended: no row is after it. From the row it began with, `after {said}.at within 3 rows`");
                     its2 = ended;
                 }

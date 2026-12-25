@@ -474,8 +474,17 @@ public class RandomEditTests
             return Timed(" dir", () => Regex.Replace(sb.ToString(), "unpacked-[0-9a-f]{32}", "unpacked").Replace(dir, "<dir>").Replace(dir.Replace("\\", "\\\\"), "<dir>").Replace(dir.Replace('\\', '/'), "<dir>"));
         }
 
+        static int s_parted;
+
         static string Parted(string one, string a, string other, string b)
         {
+            // (SORO_FUZZ_PARTED=FOLDER: the two written there whole, each time two part, to be held against each other.)
+            if (Environment.GetEnvironmentVariable("SORO_FUZZ_PARTED") is { Length: > 0 } folder)
+            {
+                int n = Interlocked.Increment(ref s_parted);
+                File.WriteAllText(Path.Combine(folder, $"{n}-a ({one}).txt"), a);
+                File.WriteAllText(Path.Combine(folder, $"{n}-b ({other}).txt"), b);
+            }
             var x = a.Split('\n');
             var y = b.Split('\n');
             int at = 0;
