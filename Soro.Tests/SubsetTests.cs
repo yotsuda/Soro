@@ -28,6 +28,21 @@ public class SubsetTests
 
     static string Answer(Workbook wb, string asked) => wb.Query(asked).Split("=> ")[^1].Trim();
 
+    // A marked subset of a subset whose condition names nothing: what is wrong is said once, of the subset that names
+    // it. The mark said it again, of the rows the inner condition holds of ("mark: `where 失敗` cannot be told for 2 of
+    // the 6 rows"): 15 of the books of Soro-Lab's r112 to r127 got an error more. DESIGN.md §11.461.
+    [Fact]
+    public void What_a_subset_cannot_tell_is_not_said_again_of_the_mark_of_a_subset_of_it()
+    {
+        var wb = new Workbook(Table + "  subset 警告以上 where 重さ >= \"Warn\"\n    marked subset 失敗 where 結果 = 0x8020006F\n", Dir());
+        var errors = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+        Assert.Contains(errors, d => d.Message.Contains("unknown name '重さ'"));
+        Assert.DoesNotContain(errors, d => d.Message.StartsWith("mark:", StringComparison.Ordinal));
+        // (What the mark's own condition names wrongly is said of the mark.)
+        var own = new Workbook(Table + "  mark where 結果 = 0x8020006F and 重さ >= \"Warn\"\n", Dir());
+        Assert.Contains(own.Diagnostics, d => d.Message.StartsWith("mark: unknown name '重さ'", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_subset_is_a_condition_of_a_row_and_the_rows_it_keeps()
     {

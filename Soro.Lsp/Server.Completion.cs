@@ -355,23 +355,42 @@ public sealed partial class Server
         // In a text (under `about` or `page NAME`), nothing is the book: nothing is offered. But for what a text quotes of the book
         // (`{{ … }}`): there a value, a table and what a formula calls are written, as after `value NAME =`.
         bool quoting = false;
+        // Whether what is written is rows of a table a text quotes, `{{ TABLE where … }}`: read as between the brackets of
+        // `first(TABLE where …`.
+        bool rowsAsked = false;
         if (InText(lines, at))
         {
             int open = before.LastIndexOf("{{", StringComparison.Ordinal);
             if (open < 0 || before.IndexOf("}}", open, StringComparison.Ordinal) >= 0) return null;
             var asked = before[(open + 2)..].TrimStart();
             // `{{ TABLE show ` the columns of that table; `{{ TABLE where ` what a condition on its rows is made of.
-            var of = System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
+            // (The `show` may come after the rows are chosen, `{{ TABLE where … sort … show `: the last one of the question.
+            // The columns are those one may write: none the book made for itself, `jobs_s` of a pair. DESIGN.md §11.461.)
+            var of = System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+(?:.*\s)?show\s+(.*)$");
             if (of.Success && book?.FindTable(of.Groups[1].Value) is { } quoted && !of.Groups[2].Value.Contains(" where "))
             {
                 var said = of.Groups[2].Value.Split(',');
-                if (!said[^1].Trim().All(Lexer.IsNameChar)) return null;
+                if (!said[^1].Trim().All(c => Lexer.IsNameChar(c) || c == '.')) return null;
                 var taken = said.SkipLast(1).Select(n => n.Trim()).ToHashSet();
-                return quoted.Columns.Where(c => Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+                return quoted.Sayable.Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
             }
             // `{{ TABLE `: what a question asks of a table (as soro_query asks it).
             if (System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+\p{L}*$") is { Success: true } asking && book?.FindTable(asking.Groups[1].Value) != null)
                 return QuestionWords.Select((w, i) => (object)new { label = w.Word, kind = 14, detail = w.For, sortText = $"{i:D4}", insertText = w.Word + " " }).ToList();
+            // `{{ TABLE where `, `sort`, `by`, a word of time: the rows of the table, chosen and put in order as between the
+            // brackets of an aggregate, `first(TABLE where … sort …`. What is offered there is offered here, and after what
+            // is whole, the two words a question ends with.
+            if (System.Text.RegularExpressions.Regex.IsMatch(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+(?:where|sort|by|after|before|during|around|at)\s")
+                && book?.FindTable(asked[..asked.IndexOfAny([' ', '\t'])]) is { } askedOf)
+            {
+                // (`{{ TABLE … by `: what its rows are counted by, columns of it.)
+                if (System.Text.RegularExpressions.Regex.Match(asked, @"\sby\s+((?:[\p{L}_][\p{L}\p{N}_.]*\s*,\s*)*)[\p{L}\p{N}_.]*$") is { Success: true } counted)
+                {
+                    var taken = counted.Groups[1].Value.Split(',').Select(n => n.Trim()).ToHashSet();
+                    return askedOf.Sayable.Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+                }
+                (asked, rowsAsked) = ("first(" + asked, true);
+            }
             // (`{{ check NAME `, of a check of the book: what is said of it, its label or what its left came to. §11.343.)
             if (System.Text.RegularExpressions.Regex.Match(asked, @"^check\s+([\p{L}_][\p{L}\p{N}_]*)\s+\p{L}*$") is { Success: true } checkNamed
                 && book?.Checks.Any(c => c.Decl.Name == checkNamed.Groups[1].Value) == true)
@@ -743,9 +762,20 @@ public sealed partial class Server
             var (grammar, nameStands) = ExprParser.WordsAt(text[..^begun.Length], CallNames);
             // (A time alone, `after 再起動`, ends a condition of rows: a `where`. A value, a column or a check is no condition of rows.)
             if (starts != "where" && text[..^begun.Length].Trim().Length == 0) grammar.RemoveAll(w => w is "after" or "before" or "during" or "at");
+            // (Of rows, not of an aggregate over them: no `last 3`. A question chooses its rows once, and after their order
+            // says only how many and which columns: `TABLE sort ms where …` is not read.)
+            if (rowsAsked)
+            {
+                bool chosen = System.Text.RegularExpressions.Regex.IsMatch(text, @"^\s*first\(\S+\s+where\s"), ordered = System.Text.RegularExpressions.Regex.IsMatch(text, @"\ssort\s");
+                grammar.RemoveAll(w => w == "last" || w == "where" && (chosen || ordered) || ordered && w is "by" or "sort" or "same" or "after" or "before" or "during" or "at" or "around");
+            }
             // (After a value they are all there is, first. Where a name stands, after the names, the values and the tables: a
             // formula mostly begins with a column or what is called, seldom with `not`.)
             var words = grammar.Select((w, i) => Item(w, 14 /* keyword */, WordSays.GetValueOrDefault(w), w + " ", again: true, order: nameStands ? 980 + i : i, place: nameStands ? null : ' ')).ToList();
+            // (Of the rows a text quotes, `{{ TABLE where … `: after what is whole, how many of them and which columns.)
+            if (rowsAsked && System.Text.RegularExpressions.Regex.IsMatch(text[..^begun.Length], @"[\p{L}\p{N}_"")\]]\s+$")
+                && !System.Text.RegularExpressions.Regex.IsMatch(text[..^begun.Length], @"\b(?:where|sort|by|and|or|not|after|before|during|around|at|within|has|in|is|starts|ends|word|any|all|top|to)\s+$"))
+                words.AddRange(QuestionWords.Where(w => w.Word is "top" or "show").Select((w, i) => Item(w.Word, 14, w.For, w.Word + " ", again: true, order: 995 + i, place: nameStands ? null : ' ')));
             if (!nameStands) return held.Concat(words).ToList();
 
             // (One that is given nothing is put in whole, with its closing bracket: there is nothing to type between them. One

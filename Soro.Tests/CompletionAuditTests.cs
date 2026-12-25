@@ -39,7 +39,10 @@ public class CompletionAuditTests
     static string UriOf(string path) => new Uri(path).AbsoluteUri.Replace(":", "%3A").Replace("file%3A", "file:");
 
     // The labels offered at the end of a book that is `Head` and these lines, in their order.
-    internal static async Task<List<string>> Offered(string more)
+    internal static Task<List<string>> Offered(string more) => Offered(Head, more, new() { ["items.csv"] = Items, ["kinds.csv"] = Kinds });
+
+    // The labels offered at the end of a book that is `head` and these lines, in their order.
+    internal static async Task<List<string>> Offered(string head, string more, Dictionary<string, string> files)
     {
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
@@ -49,9 +52,8 @@ public class CompletionAuditTests
         rpc.StartListening();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "items.csv"), Items, new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(dir, "kinds.csv"), Kinds, new UTF8Encoding(false));
-        var text = Head + more;
+        foreach (var (name, content) in files) File.WriteAllText(Path.Combine(dir, name), content, new UTF8Encoding(false));
+        var text = head + more;
         var uri = UriOf(Path.Combine(dir, "book.soro"));
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
         var lines = text.Split('\n');
@@ -112,6 +114,32 @@ public class CompletionAuditTests
         var labels = await Offered(place);
         if (offered.StartsWith('!')) Assert.DoesNotContain(offered[1..], labels);
         else Assert.Equal(offered, string.Join(" ", labels));
+    }
+
+    // Of the rows a text quotes, `{{ TABLE where … sort … show … }}`: what the question takes at each place, and no name the
+    // book made for itself (`jobs_s`, which a pair has its source calculate: they stood after `{{ logs show `). After
+    // `where`, `sort` and `by` nothing was offered. DESIGN.md §11.461.
+    [Fact]
+    public async Task Of_the_rows_a_text_quotes_what_a_question_takes_is_offered_and_no_name_the_book_made()
+    {
+        const string head = "table logs from \"logs.csv\"\n  col time: datetime\npair jobs from logs\n  start s = msg has \"start\"\n  end e = msg has \"end\"\n  where e is not empty\n";
+        async Task<string> At(string quoted, int first = int.MaxValue) =>
+            string.Join(" ", (await Offered(head, "about\n  {{ " + quoted, new() { ["logs.csv"] = "time,file,ms,msg\n2026-01-01T10:00:00,a.log,5,start\n2026-01-01T10:00:20,a.log,4,end\n" })).Take(first));
+        Assert.Equal("time file ms msg", await At("logs show "));
+        Assert.Equal("file ms msg", await At("logs where ms > 1 sort ms desc show time, "));
+        Assert.Equal("time file ms msg", await At("logs by "));
+        Assert.Equal("time ms msg", await At("logs where ms > 1 by file, "));
+        // (A condition, as between the brackets of `count(logs where …`: the columns first, the words of time last.)
+        Assert.Equal("time file ms msg if", await At("logs where ", 5));
+        Assert.EndsWith(" not after before during at around", await At("logs where "));
+        Assert.Equal("time file ms msg s e if", await At("jobs sort ", 7));
+        // (After what is whole: what the question goes on with. It chooses its rows once, and after their order says only
+        // how many and which columns.)
+        Assert.Equal("same by sort and or after before during at around show top", await At("logs where ms > 1 "));
+        var ordered = (await At("logs where ms > 1 sort ms ")).Split(' ');
+        Assert.Contains("desc", ordered);
+        Assert.Equal(["show", "top"], ordered[^2..]);
+        Assert.DoesNotContain(ordered, w => w is "where" or "by" or "sort" or "last" or "after");
     }
 
     [Fact]

@@ -31,6 +31,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   **What a book used gives** is said in a line of the report for each `use` (`use "base.soro": tables logs, jobs;
   value longest; 2 checks`), and where something of it is written is said by its file (`base.soro:25`): how a cell got
   its value said `(line 0)`.
+- `[editor]` `[preview]` **The rows a page quotes are completed as a question reads them, and a column not shown is
+  shown by a line** (DESIGN §11.461): after `{{ logs where `, `sort`, `by` and a word of time VS Code offers the columns
+  and what a condition is made of, after what is whole `sort`, `show`, `top`; it offered nothing there, and after
+  `{{ logs show ` the columns a pair has its table calculate (`jobs_s`). In the preview, a column that a pair, or a
+  table made from another or with a `join`, does not show of itself is shown again by a `show` line written under it
+  (`show s, e, took, ms`): it was refused as hidden "by a pattern", of a table with neither a `hide` nor a `show`.
 - `[books]` **A file is always in quotes, and a name alone is a table of the book** (DESIGN §11.441):
   `table items from "items.csv"`, `from "runs/*.csv"`, `from "a.log", "b.log"`, `from "web.log" as web, "db.csv" as db`,
   and a row of a file bookmarked at the margin, `mark at "Agent.log:120"` (as a formula writes a place,

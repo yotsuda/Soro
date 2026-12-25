@@ -1027,9 +1027,10 @@ public sealed partial class Workbook
                 var v = told ?? Chooses(Eval(m.Condition.Root, on));
                 // (Not of a calculated column it reads that cannot be calculated itself: that column says it, on its own
                 // line, where it is put right. "mark: '-' needs numbers, but in 't1 - t2'…" sent one to the `mark`. Soro-Lab F0038.)
+                bool SaidOfAColumn(int row, ErrorValue e) => t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, row, c) is ErrorValue own && own.Message == e.Message);
                 if (v is ErrorValue e)
                 {
-                    if (t.RowCount == 0 || !t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, 0, c) is ErrorValue own && own.Message == e.Message))
+                    if (t.RowCount == 0 || !SaidOfAColumn(0, e))
                         Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
                 }
                 else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at \"KEY\"", m.At, t.Name);
@@ -1042,7 +1043,9 @@ public sealed partial class Workbook
                     (int First, int Count, ErrorValue? Why) untold = (-1, 0, null);
                     for (int r = 1; r < t.RowCount; r++)
                         if (Chooses(Eval(m.Condition.Root, new Ctx(t, r, null, m.Condition, null))) is ErrorValue failed && untold.Count++ == 0) (untold.First, untold.Why) = (r, failed);
-                    if (untold.Why != null)
+                    // (Nor here of a column it reads that cannot be calculated on those rows: `mark where SUBSET`, the subset
+                    // one of another whose condition names nothing. The other says it, once. DESIGN.md §11.461.)
+                    if (untold.Why != null && !SaidOfAColumn(untold.First, untold.Why))
                         Error(untold.Why.Code, $"mark: `where {m.Condition.Text}` cannot be told for {(untold.Count > 1 ? $"{untold.Count:#,0} of the {t.RowCount:#,0} rows of '{t.Name}' (the first: {Quote(RowLabel(t, untold.First))}); they are not marked" : $"the row {Quote(RowLabel(t, untold.First))} of '{t.Name}'; it is not marked")}: {untold.Why.Message}", m.At, t.Name);
                 }
             }

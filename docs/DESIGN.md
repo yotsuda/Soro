@@ -15353,3 +15353,28 @@ pivot P from T
 
 **確かめたこと**: `MadeForItselfTests.What_a_table_does_not_show_is_not_shown_beside_the_rows_joined_to_it_either`、同じクラスの `ab show *`（答えに `b.n` があること）、`UseTests.How_a_cell_of_a_book_used_got_its_value_is_said_with_where_that_book_writes_it`（`use` の 1 行も）、`GrammarReviewTests.A_question_of_rows_is_put_in_order_and_cut_as_the_lines_under_a_table_say_it`（`top` の 2 つ）。CLI と MCP の開発ビルドで、上の 4 つの「前」と「今」。全テスト・ランダム編集は HANDOFF。
 
+### 11.461 出口の読みの残り: 補完の候補、「隠れた列」を押したときの行、Lab の本の前後の比べ（2026-12-25）
+
+**補完の候補**: `where` のある対 2 つ・ピボット 2 つ・`where` のある compare 2 つ・対から作る `join` の表の本の後ろに 1 行を足し、130 ほどの場所（余白、`value`、`表.`、集計の中、表・対・ピボット・compare・chart・fit の下の各行、ページの `{{ }}`）で候補を全部書き出して読んだ。作った名前が出たのは 1 か所。
+
+| | 前 | 今 |
+|---|---|---|
+| 1 | ページの `{{ logs show ` に、対が元の表に計算させる列（`eps_began_first`・`jobs_s`・`jobs_e_alone`…）が並んだ（`quoted.Columns` を回していた。ほかの場所は `TableData.Sayable`）。compare の `b.n`・`logs2.file` は出なかった | `Sayable`（ほかの場所と同じ: 名前で書ける列と、表の名前つきの列） |
+| 2 | `{{ 表 where `・`{{ 表 sort `・`{{ 表 by `・`{{ 表 after ` は何も出なかった（コードの注は「`{{ TABLE where ` what a condition on its rows is made of」と言っていた）。`{{ 表 where … show ` も出なかった（`show` は表の名前のすぐ後ろだけ） | 行の問いは、集計の括弧の中と同じに読む（`first(表 where … sort …` と読み替えて、式の補完に渡す）: 列、関数、時の言葉。言い終わった所では、問いが続ける語（`sort`・`by`・`and`…）と `show`・`top`。`by` の後ろは列。`show` は問いの最後のもの |
+
+**問いの語の並び**は CLI で確かめてから決めた: `表 where … sort … top N show …`。`sort` の後ろの `where`・`by`・2 つ目の `sort` と時の言葉は断られるので、出さない。`where` は 1 度。`last`（集計の `last 3`）は出さない。
+
+**見て、変えなかったもの**: (a) `mark 名前 = 表 where ` は何も出ない: この形は §11.349 で `subset` に置き換わっていて、本が断る（1 度、候補を出すように作りかけて、CLI で断られるのを見て戻した）。(b) `sum(ms by ` の候補が `all` だけ: 集計の `by` は断られる書き方（`same` か、表を前に書く群の形）なので列が出ないのは正しい。`all` は `ExprParser.WordsAt` の読み方から出る余り。(c) 対から作る表・対の `表.` と条件の中に、対が見せない元の行の列（`time`・`ms`…）が出る: 読める列で、正しい。
+
+**「隠れた列」を押したとき**（§11.457 の 8・§11.460 の 1 で、一覧に並ぶものを決めた続き）: 対（見せるのは鍵・2 つの時刻・自分の `col`）と、`join` のある表・表から作る表（元が見せないものは見せない）の「隠れた列」を押すと、「'jobs' hides 'ms' by a pattern: change its `hide` or `show` line in the book」と断っていた。その表には `hide` も `show` も無い。今は、**その表に `show` の行を書く**: いま見せている列と、押した列（`show s, e, took, ms`）。自分の `hide`・`show` を持たない表だけ（持つ表は今までどおり、その行を直す）。名前で書けない列（`b.n`）を見せている表は断り、`show *` を言う。
+
+**Lab の本の前後の比べ**: `trials/` の本 158 冊を、`origin/main`（`dba376e`、§11.444 まで）の版と今の版で `soro check --brief` した（1 冊 120 秒まで。時間切れは無かった）。141 冊は 1 文字も違わない。2 冊（r14・r17）は読んでいる実物のログが走りの間に 1 行増えただけ。**15 冊（r112〜r127）は、今の版が誤りを 1〜3 つ多く言っていた**:
+
+| | 前 | 今 |
+|---|---|---|
+| 3 | `subset 警告以上 where 重さ >= "Warn"`（`重さ` はもう無い名前）の下の `marked subset 失敗 where コード = …`: §11.447 の 3（一部の行で言えない `mark where` を言う）が、内側の条件が成り立つ行（24 行）について「mark: `where 失敗` cannot be told for 24 of the 16,994 rows … unknown name '重さ'」と言った。同じ誤りは `logs.警告以上` の行で言われている | 言わない。条件が読む計算列（subset も）がその行で同じ誤りなら、その列が言う（最初の行についての F0038 の決まり、§11.195 と同じ見分けを、後ろの行にも: `CheckMarks` の `SaidOfAColumn`） |
+
+`--brief` は check と所見だけなので、列の並び（§11.457 の 5・§11.460 の 1 の「答えが変わる本」）はこの比べには出ない。所見と check の数・文は、上の 15 冊のほかに変わっていなかった。
+
+**確かめたこと**: `CompletionAuditTests.Of_the_rows_a_text_quotes_what_a_question_takes_is_offered_and_no_name_the_book_made`、`GridEditorTests.A_column_a_table_does_not_show_of_itself_is_shown_by_a_show_line_of_its_own`（書いた行で本を読み直して、見せる列を見る）、`SubsetTests.What_a_subset_cannot_tell_is_not_said_again_of_the_mark_of_a_subset_of_it`。15 冊は、直した版で前の版と同じ所見に戻った（数字は、ログが増えた分だけ違う）。全テスト・e2e・ランダム編集は HANDOFF。
+

@@ -607,6 +607,32 @@ public class GridEditorTests
         Assert.Equal(apart.Replace("  hide when\n", "").Replace("\r\n", "\n"), Cut(apart, GridEditor.Unhide(two, twoPath, apart, two.FindTable("items")!, "when").Cuts));
     }
 
+    // A column a table does not show of itself (a pair, the columns of the row that begins; a table with rows joined to
+    // it, what those tables do not show): shown again from the preview, the table gets a `show` of its own. It was
+    // refused, "hides 'ms' by a pattern: change its `hide` or `show` line", of a table that has neither. DESIGN.md §11.461.
+    [Fact]
+    public void A_column_a_table_does_not_show_of_itself_is_shown_by_a_show_line_of_its_own()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "logs.csv"), "time,file,ms,msg\n2026-01-01T10:00:00,a.log,5,start job\n2026-01-01T10:00:20,a.log,4,end job\n2026-01-01T11:00:00,b.log,9,start job\n");
+        const string book = "table logs from \"logs.csv\"\n  col time: datetime\npair jobs from logs\n  start s = msg has \"start\"\n  end e = msg has \"end\"\n  col took = e - s\n  where s is not empty\n"
+            + "table owners\n  key file\n  col owner : text\n  hidden col code = upper(owner)\n  - a.log, ann\n  - b.log, bob\ntable owned from jobs\n  join owners on file\n";
+        string path = Path.Combine(dir, "b.soro");
+        var wb = new Workbook(book, dir);
+        Assert.Equal(["time", "file", "ms", "msg"], GridEditor.Hidden(wb.FindTable("jobs")!));
+        Assert.Equal(["time", "file", "ms", "msg", "code"], GridEditor.Hidden(wb.FindTable("owned")!));
+
+        string pair = AppliedAll(book, GridEditor.Unhide(wb, path, book, wb.FindTable("jobs")!, "ms").Edits);
+        Assert.Contains("  col took = e - s\n  show s, e, took, ms\n  where s is not empty\n", pair);
+        Assert.Equal(["s", "e", "took", "ms"], new Workbook(pair, dir).FindTable("jobs")!.Shown.Select(c => c.Name));
+
+        string joined = AppliedAll(book, GridEditor.Unhide(wb, path, book, wb.FindTable("owned")!, "code").Edits);
+        Assert.EndsWith("  join owners on file\n  show s, e, took, owner, code\n", joined);
+        var shows = new Workbook(joined, dir);
+        Assert.DoesNotContain(shows.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["s", "e", "took", "owner", "code"], shows.FindTable("owned")!.Shown.Select(c => c.Name));
+    }
+
     [Fact]
     public void An_empty_file_open_in_a_grid_is_a_table_not_begun_as_on_the_disk()
     {

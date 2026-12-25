@@ -820,6 +820,18 @@ public static partial class GridEditor
             }
             return new GridChange(true, "", edits) { Cuts = cuts };
         }
+        // (No line of the table hides it: the table does not show it of itself. One made from another, or with rows joined
+        // to it, shows what those show; a pair what it is by, its two times and its own columns. A `show` of its own says
+        // what it shows now, and this one after them. It was refused as hidden "by a pattern", of a table with neither a
+        // `hide` nor a `show`. DESIGN.md §11.461.)
+        if (t.Decl.Show.Count == 0 && t.Decl.HideLines.Count == 0 && wb.LineOf(t.Decl.At) > 0)
+        {
+            var shown = t.Shown.Select(c => c.Name).Append(column.Name).ToList();
+            if (shown.FirstOrDefault(n => !Lexer.IsName(n)) is { } odd)
+                return GridChange.Refuse($"'{t.Name}' shows '{odd}', which cannot be named in the book (letters and digits, no blanks): write what it shows in a `show` line under it, `show *` for every column.");
+            int after = ColumnsEnd(wb, lines, t);
+            return new GridChange(true, "", [new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, "\n  show " + string.Join(", ", shown))]);
+        }
         return GridChange.Refuse($"'{t.Name}' hides '{column.Name}' by a pattern: change its `hide` or `show` line in the book.");
     }
 
