@@ -305,7 +305,7 @@ static void Log(int rows)
     Workbook? wb = null;
     void Whole(string what, string path, string format, PatternRows.Dated? on)
     {
-        var book = $"table l from {Path.GetFileName(path)}\n" + (on != null ? "  day 2027-01-05\n" : "") + $"  format \"{format}\"\n"
+        var book = $"table l from \"{Path.GetFileName(path)}\"\n" + (on != null ? "  day 2027-01-05\n" : "") + $"  format \"{format}\"\n"
             + "  col 段 = level(重さ)\n  col 頭 = firstLine(内容)\n  col 形 = shape(頭)\n\npivot 段別 from l\n  rows 段\n  col 件数 = count()\n";
         Report(what, Time(runs, () => { Touch(path); wb = new Workbook(book, dir); Gone(Made(path, format, on)); }));
         if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
