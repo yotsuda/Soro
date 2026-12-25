@@ -159,6 +159,8 @@ public class ExportTests
               col back = began - ended
               col twice = (ended - began) * 2
               col plus = ended + 1h
+              col hours = round((ended - began) / 1h, 2)
+              col away = -(ended - began)
             """);
         var formulas = Formulas(Sheet(parts, "jobs")).Values.ToList();
         const string ended = "jobs[[#This Row],[ended]]", began = "jobs[[#This Row],[began]]";
@@ -167,6 +169,8 @@ public class ExportTests
         Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",({ended}-{began}))/"));
         Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",({ended}-{began}))*2))", formulas);
         Assert.Contains(formulas, f => f.StartsWith($"({ended}+"));
+        Assert.Contains(formulas, f => f.StartsWith($"IF({ended}=\"\",\"\",ROUND(IF({ended}=\"\",\"\",(IF("));
+        Assert.Contains($"IF({ended}=\"\",\"\",(-IF({ended}=\"\",\"\",({ended}-{began}))))", formulas);
     }
 
     [Fact]
