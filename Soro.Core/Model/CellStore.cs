@@ -21,7 +21,9 @@ namespace Soro;
 internal sealed class CellStore
 {
     // What a row holds.
-    const byte None = 0, Busy = 1, Empty = 2, Text = 3, Day = 4, Time = 5, False = 6, True = 7, Other = 8, Number = 16;
+    // (Empty of a row that is not there, and of what lies between a row and one that is not: what a formula left so is
+    // read from its cell as it was calculated, and what is calculated of it is empty as in one formula. DESIGN.md §11.464.)
+    const byte None = 0, Busy = 1, Empty = 2, Text = 3, Day = 4, Time = 5, False = 6, True = 7, Other = 8, NoRow = 9, NoStep = 10, Number = 16;
 
     /// <summary>
     /// How the rows of a table are cut into blocks: where each begins, and the count last; of a file's table, the chunk
@@ -165,6 +167,8 @@ internal sealed class CellStore
             return kind switch
             {
                 Empty => EmptyValue.Instance,
+                NoRow => EmptyValue.NoRow,
+                NoStep => EmptyValue.NoStep,
                 Text => new TextValue((string)block!.Refs![at]!),
                 Day => new DateValue(DateOnly.FromDayNumber((int)block!.Longs![at])),
                 Time => new DateTimeValue(new DateTime(block!.Longs![at] & TicksMask, (DateTimeKind)((ulong)block.Longs[at] >> 62))),
@@ -195,7 +199,7 @@ internal sealed class CellStore
         byte kind;
         switch (v)
         {
-            case EmptyValue: kind = Empty; break;
+            case EmptyValue e: kind = ReferenceEquals(e, EmptyValue.Instance) ? Empty : e == EmptyValue.NoStep ? NoStep : NoRow; break;
             case TextValue t: block.Lane(ref block.Refs)[at] = t.S; kind = Text; break;
             case DateValue d: block.Lane(ref block.Longs)[at] = d.D.DayNumber; kind = Day; break;
             case DateTimeValue t: block.Lane(ref block.Longs)[at] = t.T.Ticks | (long)t.T.Kind << 62; kind = Time; break;

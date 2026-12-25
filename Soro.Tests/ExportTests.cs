@@ -186,6 +186,43 @@ public class ExportTests
         Assert.Contains($"IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",(IF({ended}=\"\",\"\",{Apart(ended, began)})*86400))+1))", formulas);
     }
 
+    // (A column that reads the cell of such a difference, `col took = ended - began` and then `took / 1min`, leaves it empty
+    // in the book as one formula of the two does (DESIGN.md §11.464): in Excel too, by the cell it reads, where "" over a
+    // number is #VALUE!. A column empty of a row itself, `col 前 = prev(at)`, beside `-` and `/` alone, as the book has it.)
+    [Fact]
+    public void What_reads_a_cell_that_is_empty_of_a_row_not_there_is_empty_in_Excel_too()
+    {
+        var (result, parts) = ExportBook("""
+            table log
+              key id
+              col qty : int
+              col at : datetime
+              - r1, 1, 2027-01-01 10:00
+              - r2, 1, 2027-01-01 12:00
+              - r3, 0, 2027-01-01 13:00
+
+            pair jobs from log
+              time at
+              start began = qty = 1
+              end ended = qty = 0
+              col took = ended - began
+              col mins = took / 1min
+              col twice = mins * 2
+              col secs = took.seconds + 1
+              col later = took + 1min
+              col qtys = qty * 2
+            """);
+        var formulas = Formulas(Sheet(parts, "jobs")).Values.ToList();
+        const string took = "jobs[[#This Row],[took]]", mins = "jobs[[#This Row],[mins]]";
+        Assert.Contains($"IF({took}=\"\",\"\",({took}/(60/86400)))", formulas);
+        Assert.Contains($"IF({mins}=\"\",\"\",({mins}*2))", formulas);
+        Assert.Contains($"IF({took}=\"\",\"\",(IF({took}=\"\",\"\",({took}*86400))+1))", formulas);
+        Assert.Contains($"IF({took}=\"\",\"\",({took}+(60/86400)))", formulas);
+        // (A column of the file's cells is as it was.)
+        Assert.Contains("(jobs[[#This Row],[qty]]*2)", formulas);
+        Assert.DoesNotContain(result.Notes, n => n.Contains("is an error in the book"));
+    }
+
     // (A time in Excel is a number of days, a double: of a day of this century its last digit is some 0.6 µs, and five
     // minutes between two times were 0.00347222222626442 days there, their minutes 5.00000000582 and shown so, 7.2 s
     // were 7.19999992, and `took.seconds >= 7.2` FALSE where the book has true. The difference of two times of day is

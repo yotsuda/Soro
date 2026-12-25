@@ -1267,14 +1267,83 @@ public class LogReadingTests
         Assert.Equal(("0:00:20", "0:00:10", "0:00:20"), (wb.Format(wb.Evaluate("中央")), wb.Format(wb.Evaluate("最短")), wb.Format(wb.Evaluate("平均"))));
 
         // What is not of the two rows is said as it was: a sum that begins nowhere, a cell that is empty, a row that is there
-        // with an empty cell, a comparison, and what reads the empty cell.
+        // with an empty cell, a comparison. What reads the cell of such a difference reads what the formula left there, and
+        // is empty as the two are in one formula (it was a mistake, "an empty cell is not zero": DESIGN.md §11.464).
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at,n\n2026-12-01 10:00:00,1\n,2\n2026-12-01 10:00:40,3\n");
         var strict = new Workbook("table t from \"b.csv\"\n  col 次まで = next(at) - at\n  col 残 = prev(残) + n\n  col 長い = next(n) - n > 1\n  col 差 = next(n) - n\n  col 倍 = 差 * 2\n", dir);
         Assert.Equal("SR301|SR301|", Column(strict, "次まで"));
         Assert.StartsWith("SR301", Column(strict, "残"));
         Assert.Equal("false|false|SR301", Column(strict, "長い"));
-        Assert.Equal("2|2|SR301", Column(strict, "倍"));
+        Assert.Equal("2|2|", Column(strict, "倍"));
         Assert.Contains(strict.Diagnostics, d => d.Message.Contains("'prev(残)' is empty") && d.Message.Contains("?? <value>"));
+    }
+
+    // What is empty for a row that is not there is that in its cell: a column that reads the cell calculates what one
+    // formula of the two calculates. `col took = ended - began` and then `took / 1min`, in the pair or in a table made
+    // from it, was "an empty cell is not zero" on every row nothing ended, where `(ended - began) / 1min` is empty;
+    // `col 前 = prev(at)` and `at - 前` the same on the first row. What is said of an empty cell as ever: a comparison, a
+    // sum that begins nowhere, `sum` and `avg` over the column. DESIGN.md §11.464.
+    [Fact]
+    public void What_a_column_is_empty_of_is_read_from_its_cell_as_from_the_formula()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "at,job,what,n\n2026-12-01 10:00:00,j1,start,1\n2026-12-01 10:02:00,j1,end,2\n2026-12-01 10:03:00,j2,start,4\n");
+        const string book = """
+            table t from "a.csv"
+              time at
+              col 前 = prev(at)
+              col 間 = at - 前
+              col 間秒 = 間 / 1s
+              col 一式 = (at - prev(at)) / 1s
+              col 次 = next(n)
+              col 和 = 次 + n
+
+            pair jobs from t
+              start began = what = "start"
+              end ended = what = "end"
+              by job
+              col took = ended - began
+              col mins = took / 1min
+              col one = (ended - began) / 1min
+              col twice = mins * 2
+              col secs = took.seconds + 1
+              col long = took > 1min
+              col or0 = mins ?? 0
+
+            table slow from jobs
+              col hours = round(took / 1h, 2)
+              col more = twice + 1
+
+            value longest = max(jobs.ended - jobs.began)
+            value all = sum(jobs.mins)
+            value some = sum(jobs.mins where mins is not empty)
+            value none = count(jobs where mins is empty)
+
+            """;
+        var wb = new Workbook(book, dir);
+        string Column(string table, string name) => string.Join("|", Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => wb.GetCell(wb.FindTable(table)!, r, wb.FindTable(table)!.Find(name)!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(wb.FindTable(table)!, r, wb.FindTable(table)!.Find(name)!)).Trim()));
+        Assert.Equal("|120|60", Column("t", "間秒"));
+        Assert.Equal(Column("t", "一式"), Column("t", "間秒"));
+        Assert.Equal("3|6|SR301", Column("t", "和"));
+        Assert.Equal("2|", Column("jobs", "mins"));
+        Assert.Equal(Column("jobs", "one"), Column("jobs", "mins"));
+        Assert.Equal("4|", Column("jobs", "twice"));
+        Assert.Equal("121|", Column("jobs", "secs"));
+        Assert.Equal("true|SR301", Column("jobs", "long"));
+        Assert.Equal("2|0", Column("jobs", "or0"));
+        Assert.Equal("0.03|", Column("slow", "hours"));
+        Assert.Equal("5|", Column("slow", "more"));
+        Assert.Equal("0:02:00", wb.Format(wb.Evaluate("longest")));
+        Assert.True(wb.Evaluate("all") is ErrorValue { Code: "SR306" });
+        Assert.Equal(("2", "1"), (wb.Format(wb.Evaluate("some")), wb.Format(wb.Evaluate("none"))));
+        // (A row comes that ends the second: the cells that were empty of it are worked out again, as a book opened anew has them.)
+        string path = Path.Combine(dir, "b.soro");
+        File.WriteAllText(path, book);
+        static string Seen(string p) { var kept = BookCache.Get(p).Book; lock (kept) return Equivalence.Seen(kept); }
+        Assert.Equal(Equivalence.Seen(new Workbook(book, dir)), Seen(path));
+        File.AppendAllText(Path.Combine(dir, "a.csv"), "2026-12-01 10:04:30,j2,end,8\n");
+        Assert.Equal(Equivalence.Seen(new Workbook(book, dir)), Seen(path));
+        Assert.Contains("1.5", Seen(path));
     }
 
     [Fact]

@@ -676,6 +676,15 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   the book shows it (`0:00:07.200`, `10:07:13.250`): 7.2 s were shown as `0:00:07`, and the times of a log to the second.
 - The report of a pivot that could not be made had an empty line under it, for the names of columns it does not have.
 - `[editor]` After `sum(ms by ` VS Code offered `all`, which is refused there.
+- **What is empty for a row that is not there is that in its cell too** (DESIGN §11.464): `col took = ended - began` of a
+  pair and then `col mins = took / 1min`, in the pair or in a table made from it, was a mistake on every row nothing
+  ended, "'took' is empty, and an empty cell is not zero", where `(ended - began) / 1min` in one formula is empty.
+  A column that reads such a cell now calculates what the one formula does: `took * 2`, `took + 1min`,
+  `round(took / 1h, 2)`, `took.seconds + 1`; `col before = prev(at)` and `at - before` on the first row;
+  `n - first(T where …).n` where no row is found; `max(jobs.ended - jobs.began)`. Said as before: a comparison
+  (`took > 1min`), a sum with the row itself (`next(n) + n`), `sum` and `avg` over the column, an empty cell of the
+  data. **Books that change**: those that read such a column in another formula lose the SR301 of those rows, which are
+  empty (with `?? value` written, nothing changes). In Excel the formula is empty by the cell it reads.
 - `[excel]` On a row of a pair nothing ended, `(ended - began) + 1min`, `(ended - began).seconds` and what is calculated of
   them are empty in Excel as in the book: they were `#VALUE!` there, with no note (DESIGN §11.463).
 - What is refused of an order within an aggregate says a way that is read (DESIGN §11.463): a rank by several keys was

@@ -928,16 +928,57 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     // then leaves empty: that end itself, and a difference or a ratio of it (Workbook.EndOfNone). Null: none such.
     string? NoRowCell(Expr e, Scope s)
     {
-        if (e is BinaryExpr { Op: "-" or "/" } b) return NoRowCell(b.Left, s) ?? NoRowCell(b.Right, s);
+        if (e is BinaryExpr { Op: "-" or "/" } b) return Gone(b.Left, s, true) ?? Gone(b.Right, s, true);
         // (Of such a difference, not of the end itself: `終了 * 2` and `abs(終了)` are mistakes in the book.)
-        string? Of(Expr part) => part is PathExpr ? null : NoRowCell(part, s);
-        if (e is BinaryExpr { Op: "*" or "+" } times) return Of(times.Left) ?? Of(times.Right);
-        if (e is MemberExpr part) return Of(part.Of);
-        if (e is UnaryExpr { Op: not "not" } minus) return Of(minus.Operand);
-        if (e is CallExpr { IsAggregate: false, Name: "abs" or "round" or "floor" or "ceil" or "mod" or "sqrt" or "exp" or "ln" or "log10", Args: [var first, ..] }) return Of(first);
-        if (e is not PathExpr { Segs: [NameSeg] } p || Reach(p, s) is not { Column: { } column, Text: var cell }) return null;
-        while (column is { LinkedTo: { } to }) column = to;
-        return column.Decl is { OfNoRow: true } ? cell : null;
+        if (e is BinaryExpr { Op: "*" or "+" } times) return Gone(times.Left, s, false) ?? Gone(times.Right, s, false);
+        if (e is MemberExpr part) return Gone(part.Of, s, false);
+        if (e is UnaryExpr { Op: not "not" } minus) return Gone(minus.Operand, s, false);
+        if (e is CallExpr { IsAggregate: false, Name: "abs" or "round" or "floor" or "ceil" or "mod" or "sqrt" or "exp" or "ln" or "log10", Args: [var first, ..] }) return Gone(first, s, false);
+        return null;
+    }
+
+    // The cell of what is calculated with that, empty, leaves the calculation empty in the book: a formula that is so
+    // itself; a column some cell of which holds what was calculated of a row that is not there (`col took = ended - began`,
+    // read by `took / 1min`: the cell keeps what it is empty of, DESIGN.md §11.464), a part of it too (`took.seconds`);
+    // and, beside `-` and `/` (noRow), a column that is empty of such a row itself: the end of a pair, `col 前 = prev(時刻)`.
+    string? Gone(Expr e, Scope s, bool noRow)
+    {
+        if (e is not PathExpr p) return NoRowCell(e, s);
+        if (p.Segs is not [NameSeg name, ..]) return null;
+        var head = p;
+        if (p.Segs.Count > 1)
+        {
+            // (A part of a column of the row itself, `took.seconds`: empty where the column is.)
+            if (s.Table?.Find(name.Name) is not { Type.Kind: not TypeKind.Ref }) return null;
+            for (int i = 1; i < p.Segs.Count; i++)
+                if (p.Segs[i] is not NameSeg { Name: var said } || !(said is "days" or "hours" or "minutes" or "seconds" or "milliseconds" || Workbook.DateParts.Contains(said))) return null;
+            head = new PathExpr([name], p.Start, p.End);
+        }
+        if (Reach(head, s) is not { Column: { } column, Of: { } of, Text: var cell }) return null;
+        var from = column;
+        while (from is { LinkedTo: { } to }) from = to;
+        if (noRow && from.Decl is { OfNoRow: true }) return cell;
+        var (none, step) = NotThere(of, column);
+        return step || noRow && none ? cell : null;
+    }
+
+    readonly Dictionary<(TableData, Column), (bool NoRow, bool NoStep)> _notThere = [];
+
+    // Whether some cell of a column is empty of a row that is not there, and of what is calculated of one. (A cell of a
+    // file is neither: only what a formula left so.)
+    (bool NoRow, bool NoStep) NotThere(TableData t, Column c)
+    {
+        if (_notThere.TryGetValue((t, c), out var known)) return known;
+        bool none = false, step = false;
+        var from = c;
+        while (from is { LinkedTo: { } to }) from = to;
+        if (from.Kind != ColumnKind.Data)
+            for (int r = 0; r < t.RowCount && !(none && step); r++)
+                if (wb.GetCell(t, r, c) is EmptyValue e && !ReferenceEquals(e, EmptyValue.Instance))
+                {
+                    if (e == EmptyValue.NoStep) step = true; else none = true;
+                }
+        return _notThere[(t, c)] = (none, step);
     }
 
     // What a path is in a formula; and the column it ends on, when it ends on one.

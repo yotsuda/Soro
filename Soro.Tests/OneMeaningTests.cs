@@ -660,7 +660,7 @@ public class OneMeaningTests
         ("ask", () => Of(dir, "", "", v)),
     ],
     v => [],
-    ["count(T.失)", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "any(T, 値 > 8)", "none(T, 値 > 8)", "max(組.終 - 組.始)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)",
+    ["count(T.失)", "last(T sort 値).番", "first(T sort 時刻.date desc).番", "any(T, 値 > 8)", "none(T, 値 > 8)", "count()", "値", "sum(値)", "this.値", "T.値", "count(T where nonesuch = 1)",
         "sum(T.nonesuch)", "nonesuch", "min(T.値 same 元)", "sum(T.a.b)", "組", "T", "失"]);
 
     const string Listing = "  col 値 = only(値)\n  col 時刻 = only(時刻)\n  col 元 = only(元)\n  col 後 = only(後)\n  col 種 = only(種)\n  col 旗 = only(旗)\n  col 空 = only(空)\n  col 重さ = only(重さ)\n";

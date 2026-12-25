@@ -367,10 +367,14 @@ public sealed partial class Workbook
         // (A length of time under `: s` is its seconds, under `: ms` its milliseconds; a number in s under `: timespan` the length it is.)
         if (v is SpanValue span && c.Type is { Kind: TypeKind.Unit, Unit: { } declared } && SecondsPer(declared) is { } per) return new NumberValue(Seconds(span).N / per, declared);
         if (v is NumberValue counted && c.Type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
-        // (A cell that is empty is empty, whatever its formula had no row for: what reads it finds an empty cell.)
+        // (A cell that is empty for a row that is not there, `col took = ended - began` of what nothing ended, `col 前 =
+        // prev(時刻)` of the first row, is that in its cell too: what another column calculates of it, `took / 1min`, is
+        // empty as it is written in one formula, where it was a mistake, "an empty cell is not zero", of every such row.
+        // DESIGN.md §11.464, which takes back the last line of §11.123.)
+        if (v is EmptyValue) return v;
         // (And a text of no letters is an empty cell, wherever it is counted, grouped or matched: `= ""` and `is empty` said so, and what tells
         // values apart did not, each in its way. Code review of 2026-12-24, 2; DESIGN.md §11.430.)
-        if (v is EmptyValue or TextValue { S.Length: 0 }) return EmptyValue.Instance;
+        if (v is TextValue { S.Length: 0 }) return EmptyValue.Instance;
         if (c.Decl is { Codes: true } && v is NumberValue code) v = code with { Plain = true };
         string name = c.Decl?.Beside ?? c.Name;
         if (v is ErrorValue || c.Type.Kind == TypeKind.Infer) return v;
@@ -3556,9 +3560,9 @@ public sealed partial class Workbook
             // (What else is held against them is read all the same: beside what cannot be said, a mistake there is the
             // answer of each row, and `金額 > this.空 and 金額 < this.壊` was no row with the empty one written first,
             // the mistake with it second. Code review of 2026-12-17, B; DESIGN.md §11.292.)
+            // (Empty of whatever kind, as a cell now holds each: held against, they are the one thing, nothing. §11.464.)
             if (than is EmptyValue)
             {
-                if (!ReferenceEquals(than, EmptyValue.Instance) && !ReferenceEquals(than, EmptyValue.NoRow)) return null;
                 unsaid = true;
                 continue;
             }
@@ -3660,7 +3664,6 @@ public sealed partial class Workbook
                 if (than is ErrorValue) return null;
                 if (than is EmptyValue)
                 {
-                    if (!ReferenceEquals(than, EmptyValue.Instance)) return null;
                     unsaid = true;
                     continue;
                 }
