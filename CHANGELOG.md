@@ -334,7 +334,8 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   that begins has that one, `began.drv`). With a `where` under the pair it was refused, "'jobs' already has a column
   'drv'" (SR204), and a condition of the pair's rows on it was told to be a copy of the source's (SR283). And a claim
   of such a pair that is not so says what it says of any pair (it added "each with those beside it as `jobs around (…)
-  within 3 rows`"). And `same K` asked by a row of such a pair whose two ends are of different K is told (SR326), in
+  within 3 rows`"; nor does one of a table made from a pair now, `table slow from jobs`: the rows beside a row of a
+  pair are other rows of the pair, not the lines of the log about it). And `same K` asked by a row of such a pair whose two ends are of different K is told (SR326), in
   the book and to a question, as of a pair without a `where`: nothing was said of it.
 - `[books]` **A condition of the runs of a pair is not told as a copy of the same on the rows they are made of** (DESIGN
   §11.468): `count(episodes where writer = "X")`, how many runs, beside `count(logs where writer = "X")`, how many

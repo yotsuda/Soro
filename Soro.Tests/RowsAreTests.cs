@@ -143,5 +143,10 @@ public class RowsAreTests
         Assert.Contains("not so of 2 rows", plain);
         Assert.DoesNotContain("beside it", plain);
         Assert.Equal(plain, Book(Jobs + Kept).Query(claim));
+        // (Nor of a table made from a pair, whose rows are the pair's; of the lines of the log it is said.)
+        var made = Book(Jobs + "\ntable slow from jobs\n  where took > 0s\n");
+        Assert.Contains("not so of 2 rows", made.Query("all(slow, took < 5s)"));
+        Assert.DoesNotContain("beside it", made.Query("all(slow, took < 5s)"));
+        Assert.Contains("each with those beside it as `logs around (…) within 3 rows`", made.Query("all(logs, message has \"start\")"));
     }
 }

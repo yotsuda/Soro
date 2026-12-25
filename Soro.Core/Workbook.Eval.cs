@@ -4613,7 +4613,11 @@ public sealed partial class Workbook
         string? asked = ThoseNotSo(f, count);
         // (And how each is seen where it stands, among the lines beside it: `marked 3`, for the rows of a mark, was tried of
         // it. Soro-Lab r113, DESIGN.md §11.409.)
-        string beside = asked != null && count.Arg is PathExpr { Segs: [NameSeg { Name: var of }] } && FindTable(of) is { } its && CountedAlong(its) is { RowCount: > 0 } along && PairWritten(along) == null && PlaceName(along, 0) != null
+        // (Of rows that are lines of a log: not of a pair's, nor of a table whose rows are a pair's, `table 遅い from
+        // jobs`. The rows beside one of those are other jobs, which tell little of it; what is asked next of it is the
+        // row itself, which the question after says, or the lines during it. It was said of a pair with a `where` and
+        // of a table made from a pair, by the flag of the table. DESIGN.md §11.468.)
+        string beside = asked != null && count.Arg is PathExpr { Segs: [NameSeg { Name: var of }] } && FindTable(of) is { } its && CountedAlong(its) is { RowCount: > 0 } along && RowsOf(along).Pair == null && PlaceName(along, 0) != null
             ? $", each with those beside it as `{along.Name} around (…) within 3 rows`" : "";
         string all1 = n > 1 && asked != null ? $"; all of them{beside}: {asked}" : "";
         // (Of a row where an empty cell leaves it untold, neither the condition nor its `not` holds: how many of them.)
