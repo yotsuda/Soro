@@ -152,7 +152,7 @@ public sealed partial class Workbook
         if (untold || column == null || !Valued(column)) return null;
         bool end = column.There != null;
         if (!alone && !end && !(column.Type is { Kind: TypeKind.Ref, Table: { } to } && !ReferenceEquals(to, table))) return null;
-        string kind = table.Decl.Subset ? "subset" : table.Decl.IsPivot ? "pivot" : table.Decl.IsPair ? "pair" : "table";
+        string kind = table.Decl.Subset ? "subset" : table.Decl.IsPivot ? "pivot" : table.Decl.SaidAsPair ? "pair" : "table";
         var pair = end ? PairOf(here)?.Decl ?? here.Decl : null;
         string what = pair == null ? "" : table.Name == (pair.PairRun?.Start ?? pair.PairGap?.Start ?? pair.PairStart?.Name) ? ", the row each of them begins with," : ", the row that ends each of them,";
         return Err("SR203", $"'{table.Name}' is both a column of '{here.Name}'{what} and the {kind} '{table.Name}', and `{System.Text.RegularExpressions.Regex.Replace(s.Formula.Slice(c), @"\s+", " ").Trim()}` could mean either; rename one"

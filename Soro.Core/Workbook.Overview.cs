@@ -499,7 +499,7 @@ public sealed partial class Workbook
                 }
                 // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
                 // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
-                if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("silences") == null
+                if (!t.Decl.SaidAsPair && !Tables.Any(p => PairWritten(p) is { Decl: { PairGap: not null } gaps } && gaps.SourceTable == t.Name) && FindTable("silences") == null
                     && new[] { "since", "until", "length" }.All(n => t.Find(n) == null))
                 {
                     sb.AppendLine();

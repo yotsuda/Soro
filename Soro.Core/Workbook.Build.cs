@@ -372,15 +372,36 @@ public sealed partial class Workbook
     /// <summary>The table of this book a row of a table names.</summary>
     public TableData Of(RowValue row) => _tables[row.Table];
 
-    // What is said of the pair with every row that a pair with a `where` is made from (TableDecl.RowsOfPair), by the
-    // name the book gave the pair: the other is written on no line.
-    string ByItsName(string message)
+    /// <summary>
+    /// The pair a table of the book is, as the book wrote it: itself, or, of a pair with a `where`, the pair with every
+    /// row that its rows are kept of (TableDecl.RowsOfPair), which has what the pair says of itself (what begins and
+    /// ends a row, its `by`, its run). Null: no pair. What is said of a pair is said of both: it was asked of
+    /// `Decl.IsPair` alone, and a pair lost what is said of it when a `where` was written under it (the rows that end
+    /// what nothing began, SR262; a count by the time alone, SR318; how many runs by the time alone).
+    /// </summary>
+    public TableData? PairWritten(TableData t) => t.Decl.IsPair ? (t.Decl.KeptAs == null ? t : null)
+        : t.Decl.RowsOfPair && t.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var whole) && whole.Decl.IsPair ? whole : null;
+
+    /// <summary>The same of a table as it is written: the lines of the pair it is.</summary>
+    internal TableDecl? PairWritten(TableDecl d) => d.IsPair ? (d.KeptAs == null ? d : null)
+        : d.RowsOfPair ? Decl.TablesAsked.FirstOrDefault(whole => whole.IsPair && whole.Name == d.SourceTable) : null;
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BookDecl, List<(Regex Made, string Written)>> s_madeNames = [];
+
+    /// <summary>
+    /// A text the book says (a finding, an answer, how a cell came to its value), with the names of what it wrote where
+    /// those of what was made of it stand: the pair with every row that a pair with a `where` is kept of, and the table
+    /// between a compare with a `where` and its two tables, go by a name of no line (`NAME_whole`), and are said by the
+    /// name written. One place for all that is said. (Of a pair the name was put back only between quotes, and the
+    /// pair's own `where` was said as `where count(eps_whole) > 1`.)
+    /// </summary>
+    internal string ByItsName(string message)
     {
-        foreach (var d in Decl.TablesAsked)
-            if (d.KeptAs is { } named && message.Contains(d.Name, StringComparison.Ordinal)) message = message.Replace($"'{d.Name}'", $"'{named}'");
-        // (And of the table between a compare and its two tables, where that goes by a name: TableDecl.WholeAs.)
-        foreach (var d in Decl.Tables)
-            if (d.WholeAs is { } whole && message.Contains(whole, StringComparison.Ordinal)) message = message.Replace(whole, d.Name);
+        var names = s_madeNames.GetValue(Decl, static decl =>
+            [.. decl.TablesAsked.Where(d => d.KeptAs != null).Select(d => (d.Name, d.KeptAs!)).Concat(decl.Tables.Where(d => d.WholeAs != null).Select(d => (d.WholeAs!, d.Name)))
+                .Select(n => (new Regex($@"(?<![\p{{L}}\p{{Nd}}_]){Regex.Escape(n.Item1)}(?![\p{{L}}\p{{Nd}}_])"), n.Item2))]);
+        foreach (var (made, written) in names)
+            if (made.IsMatch(message)) message = made.Replace(message, written.Replace("$", "$$"));
         return OfGroupsWritten(message);
     }
 
@@ -388,7 +409,7 @@ public sealed partial class Workbook
     Diagnostic AsWritten(Diagnostic d) => d with
     {
         Message = Hidden(ByItsName(d.Message)),
-        Table = d.Table is { } t && t.EndsWith(GroupsAsked.BeforeHaving, StringComparison.Ordinal) ? t[..^GroupsAsked.BeforeHaving.Length] : d.Table,
+        Table = d.Table is { } t ? (t.EndsWith(GroupsAsked.BeforeHaving, StringComparison.Ordinal) ? t[..^GroupsAsked.BeforeHaving.Length] : ByItsName(t)) : null,
         Column = d.Column == GroupsKept ? null : d.Column,
     };
 
@@ -866,13 +887,14 @@ public sealed partial class Workbook
             // What is hidden is taken from what would be shown: `show *` with `hide 原価`, or `hide` alone.
             var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideLineOf(name) ?? t.Decl.HideAt)).ToHashSet();
             // (Not of a table left with the column the book made for it alone, a pivot that could not be made: said there.)
-            if (hidden.Count > 0 && shown.All(hidden.Contains) && shown.Any(c => c.Name != BookParser.RowsBegan))
+            if (hidden.Count > 0 && shown.All(c => hidden.Contains(c) || BookParser.Worked(c.Name)) && shown.Any(c => !BookParser.Worked(c.Name)))
             {
                 Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideAt, t.Name);
                 continue;
             }
             shown.RemoveAll(hidden.Contains);
-            if (!shown.SequenceEqual(t.Columns)) t.Visible = shown;
+            shown.RemoveAll(c => BookParser.Worked(c.Name));
+            if (!shown.SequenceEqual(t.Shown)) t.Visible = shown;
         }
 
         // A table made from another (its rows, some of them: `table 失敗 from 全体`, `mark 過多 = 全体 where …`), without a
@@ -888,9 +910,9 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count == 0 && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
             if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs)
             {
-                var own = t.Visible ?? t.Columns;
+                var own = t.Shown;
                 var shown = theirs.Select(c => t.Find(c.Name)).OfType<Column>().Concat(t.Columns.Where(c => t.Decl.Cols.Any(d => ReferenceEquals(d, c.Decl)))).Distinct().Where(own.Contains).ToList();
-                if (shown.Count > 0 && !shown.SequenceEqual(t.Columns))
+                if (shown.Count > 0 && !shown.SequenceEqual(own))
                 {
                     t.Visible = shown;
                     if (from.Decl.IsPair || _asPair.Contains(from)) _asPair.Add(t);
@@ -1192,7 +1214,8 @@ public sealed partial class Workbook
     void Derive(TableData t, TableData source)
     {
         t.Source = source;
-        t.Origin = source.Name;
+        // (Of a pair with a `where`, what the pair is made from: the pair with every row between them is on no line.)
+        t.Origin = t.Decl.RowsOfPair && source.Decl is { IsPair: true, KeptAs: not null } ? source.Origin : source.Name;
         if (t.Decl.Rows.Count > 0) Error("SR220", $"'{t.Name}' takes its rows from '{source.Name}', so it cannot have rows of its own", t.Decl.Rows[0].At, t.Name);
 
         if (t.Decl.IsPivot)
@@ -1273,6 +1296,9 @@ public sealed partial class Workbook
             if (!own && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
             // (A row of a pair of runs is its run, not the row that begins it: it has what a group has. DESIGN.md §11.435.)
             if (!own && OfRuns(t.Decl) && !t.Decl.PairBy.Contains(c.Name)) continue;
+            // (Of a pair with a `where`: a column written under it that the pair with every row calculates too, for the
+            // pair's name in that `where` (BookParser.Pair). It is the pair's own here, by its line.)
+            if (t.Decl.RowsOfPair && source.Decl.KeptAs != null && c.Decl is { For: null } && t.Decl.Cols.Any(d => d.Name == c.Name && d.Formula != null && !d.Subset)) continue;
             t.Columns.Add(new Column(own ? made.Col!.As! : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, There = own ? c.Name : null });
         }
     }
@@ -1539,6 +1565,10 @@ public sealed partial class Workbook
 
             foreach (var c in right.Columns)
             {
+                // (Not what the book works out in the joined table for itself, `sort: …`, `time: began`: of that table's
+                // rows, and nothing here reads it. Of two pivots compared, when each row began was held against the
+                // other's, and a row whose counts agree "differs".)
+                if (BookParser.Worked(c.Name)) continue;
                 // Joined on by one name: the column that is there already is this one too (and, in a `full join`, holds it where the table has no row).
                 if (on.FirstOrDefault(o => o.Same && o.Right == c) is { Left: { } same })
                 {
@@ -1559,7 +1589,8 @@ public sealed partial class Workbook
             var onLeft = pairing.On.SelectMany(o => o.Left.Where(p => p.Slot == 0).Select(p => p.Column)).ToHashSet();
             var onRight = pairing.On.Select(o => o.Right).ToHashSet();
             // (Not what a pivot or a pair calculates in a table for itself: no column of the table as the book writes it.)
-            static bool Hidden(TableData of, Column c) => of.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl));
+            // (Nor what the book works out for itself, `time: began` of a pivot.)
+            static bool Hidden(TableData of, Column c) => BookParser.Worked(c.Name) || of.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl));
             var said = new List<(string Name, Column Left, Column Right, Formula? Near)>();
             foreach (var same in t.Decl.CompareSame)
             {

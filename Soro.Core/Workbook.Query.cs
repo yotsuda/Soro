@@ -82,7 +82,11 @@ public sealed partial class Workbook
     /// anything else is an expression, as in a `value` line: `sum(明細.金額 where 役割 = "実装")`.
     /// </summary>
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
-    public string Query(string text, int maxRows = 50, bool? places = null)
+    public string Query(string text, int maxRows = 50, bool? places = null) =>
+        // (What the book made for itself of a pair or a compare with a `where` is said by the name written: ByItsName.)
+        ByItsName(Answered(text, maxRows, places));
+
+    string Answered(string text, int maxRows, bool? places)
     {
         // (A table the book does not have, asked of: said so before the question is read any further. §11.234.)
         if (NoSuchTable(text) is { } none) return No(none);
@@ -437,7 +441,7 @@ public sealed partial class Workbook
         var kept = new StringBuilder();
         // (Not that it searches a text that is cut: the answer says so before it.)
         foreach (var d in with.Diagnostics.Where(d => Added(d) && d.Code != "SR258")) kept.Append($"  {d.Code}, {lines[d.Line - head - 1].Trim()}: {d.Message}\n");
-        kept.Append($"In the book, under `{(under.Decl.IsPivot ? "pivot" : under.Decl.IsPair ? "pair" : under.Decl.IsCompare ? "compare" : "table")} {under.Name}`{(ReferenceEquals(under, t) ? "" : $", which '{table}' is rows of")}:\n{string.Join("\n", lines)}\n");
+        kept.Append($"In the book, under `{(under.Decl.IsPivot ? "pivot" : under.Decl.SaidAsPair ? "pair" : under.Decl.IsCompare ? "compare" : "table")} {under.Name}`{(ReferenceEquals(under, t) ? "" : $", which '{table}' is rows of")}:\n{string.Join("\n", lines)}\n");
         int pivot = answer.ToString().IndexOf("In the book, as a pivot", StringComparison.Ordinal);
         return pivot >= 0 ? answer.Insert(pivot, kept.ToString()).ToString() : answer.Append('\n').Append(kept).ToString().TrimEnd();
     }
@@ -2536,9 +2540,10 @@ public sealed partial class Workbook
             // 35 秒ほど" was written "何度か" when the count was said, the form for it not being. Soro-Lab r113, DESIGN.md §11.409.)
             string Within()
             {
-                if (Tables.FirstOrDefault(t => t.Decl is { IsPair: true, PairGap: null } && t.Source != null) is not { } pair)
+                // (`pair`: the table of the name written; `its`: the pair it is, which says its ends. PairWritten.)
+                if (Tables.Select(t => (pair: t, its: PairWritten(t))).FirstOrDefault(p => p.its is { Decl.PairGap: null, Source: not null }) is not ({ } pair, { } its))
                     return "how many times it happened, and how long it took, a pair: `pair episodes from TABLE` with `run began to ended gap 10min` (rows close in time as one) or `start began = CONDITION`, `end ended = CONDITION` under it, `col length = ended - began`, and {{ count(episodes) }}, {{ median(episodes.length) }}; ";
-                return $"how long one of '{pair.Name}' takes, a column of it, `col length = {pair.Decl.PairRun?.End ?? pair.Decl.PairEnd?.Name} - {pair.Decl.PairRun?.Start ?? pair.Decl.PairStart?.Name}`, and {{{{ median({pair.Name}.length) }}}}; how many within one of them, `col attempts = count({CountedAlong(pair.Source!).Name} where … during this)`, and {{{{ max({pair.Name}.attempts) }}}}; ";
+                return $"how long one of '{pair.Name}' takes, a column of it, `col length = {its.Decl.PairRun?.End ?? its.Decl.PairEnd?.Name} - {its.Decl.PairRun?.Start ?? its.Decl.PairStart?.Name}`, and {{{{ median({pair.Name}.length) }}}}; how many within one of them, `col attempts = count({CountedAlong(pair.Source!).Name} where … during this)`, and {{{{ max({pair.Name}.attempts) }}}}; ";
             }
             if (typed.Count > 0)
             {
@@ -2557,7 +2562,7 @@ public sealed partial class Workbook
                 // tries in the one time it happened" was quoted by a count of the rows of the last file, right by chance,
                 // with the pair there and its column said after six other things; "two in each run" by an average, with
                 // `only(… by …)` said after four. Soro-Lab r121, DESIGN.md §11.419.)
-                bool paired = timed && Tables.Any(t => t.Decl is { IsPair: true, PairGap: null } && t.Source != null);
+                bool paired = timed && Tables.Any(t => PairWritten(t) is { Decl.PairGap: null, Source: not null });
                 string how = "how many, {{ count(TABLE where …) }}; " + (paired ? Within() : "")
                     + "how many each of some groups has, where it is one number, {{ only(TABLE where … by COLUMN, count()) }}, or {{ only(PIVOT.COLUMN) }} of a pivot of them the book has (that each has so many, as a claim: {{ check all(TABLE where … by COLUMN, count() = 2) }}); "
                     + "of how many kinds, {{ countDistinct(TABLE.COLUMN where …) }}" + (timed ? " (days, `TABLE.time.date`)" : "") + "; how many files, read or not, {{ count(TABLE) }} of a table `from \"*.bin\"` with `each file` under it"

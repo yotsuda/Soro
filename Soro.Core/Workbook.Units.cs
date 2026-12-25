@@ -829,8 +829,10 @@ public sealed partial class Workbook
         NoteMadeOf(here.Name);
         foreach (var d in Decl.Tables)
         {
-            if (d.SourceTable != here.Name) continue;
-            if (d is { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) })
+            // (A pair with a `where` too: what it is made of is said by the pair with every row. PairWritten.)
+            var pair = PairWritten(d);
+            if ((pair ?? d).SourceTable != here.Name) continue;
+            if (pair is { PairStart: var (start, _, _), PairEnd: var (end, _, _) })
             {
                 if (name == start || name == end)
                     return $"; '{name}' is an end of the rows of the pair '{d.Name}', made of the rows of '{here.Name}': a row of '{here.Name}' has no end. The row of '{d.Name}' that a row ends, first({d.Name} where {end} = ROW); that it begins, first({d.Name} where {start} = ROW); those its time is in, {d.Name} at ROW";

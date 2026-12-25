@@ -684,7 +684,7 @@ public sealed partial class Server
                 // After the name of an end of a pair (`終了.`, `途絶.後.`): the columns of the row at that end, those of the
                 // pair's source, and where it is written; after the parts of its time. DESIGN.md §11.289.
                 string end = dotted.Groups[1].Value;
-                if (book?.Tables.FirstOrDefault(t => t.Decl is { IsPair: true } d && (d.PairStart?.Name == end || d.PairEnd?.Name == end))?.Source is { } ended)
+                if (book?.Tables.Select(book.PairWritten).FirstOrDefault(t => t?.Decl is { } d && (d.PairStart?.Name == end || d.PairEnd?.Name == end))?.Source is { } ended)
                 {
                     parts ??= [];
                     parts.AddRange(ended.Sayable.Where(c => Lexer.IsName(c.Name)).Select((c, i) => Item(c.Name, 5 /* field */, About(ended, c), order: 100 + i)));

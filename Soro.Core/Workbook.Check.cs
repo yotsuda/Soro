@@ -273,7 +273,7 @@ public sealed partial class Workbook
         if (t.Reads != null)
             foreach (var c in t.Columns)
             {
-                if (c.Decl is { OfEndRow: true } || !FailedUnder(c)) continue;
+                if (c.Decl is { SaidByItsReader: true } || !FailedUnder(c)) continue;
                 var failing = new List<int>();
                 for (int r = 0; r < t.RowCount; r++) if (GetCell(t, r, c) is ErrorValue) failing.Add(r);
                 foreach (var code in failing.GroupBy(r => ((ErrorValue)GetCell(t, r, c)).Code))
@@ -301,7 +301,7 @@ public sealed partial class Workbook
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
             // (A column of the row that ends a pair's row: said by the cell that reads it, see ColDecl.OfEndRow.)
-            if (c.Decl is { OfEndRow: true }) continue;
+            if (c.Decl is { SaidByItsReader: true }) continue;
             // (Of a pivot of several keys, a combination no row stands behind is left out where it is shown, and what fails
             // there is not said: `開始 - prev(終了)` of a writer's third run, which it never had. DESIGN.md §11.114.)
             var failed = t.Groups is { Sets.Length: >= 2 } groups ? cells.Failed.Where(r => groups.Rows(r).Count > 0) : cells.Failed;
@@ -338,7 +338,7 @@ public sealed partial class Workbook
         if (t.RowCount > 0 || t.Key == null) return;
         foreach (var c in t.Columns)
         {
-            if (c.Kind is ColumnKind.Data or ColumnKind.Linked || c.Decl?.Formula is not { } formula || c.Decl.OfEndRow) continue;
+            if (c.Kind is ColumnKind.Data or ColumnKind.Linked || c.Decl?.Formula is not { } formula || c.Decl.SaidByItsReader) continue;
             Made(new LeafKey("names", c.Name, t.Key), new Green(c.Decl, formula, c.CellIndex), () =>
             {
                 if (WrongName(formula.Root, RowCtx(t, 0, formula, null, c)) is not { } unknown) return false;
@@ -797,13 +797,8 @@ public sealed partial class Workbook
     /// name in it for that row, and the result.
     /// </summary>
     public string Explain(string cell)
-    {
-        string said = Explained(cell);
-        // (The table between a compare and its two tables, where it goes by a name of no line: by the compare's.)
-        foreach (var d in Decl.Tables)
-            if (d.WholeAs is { } whole && said.Contains(whole, StringComparison.Ordinal)) said = said.Replace(whole, d.Name);
-        return said;
-    }
+        // (What the book made of a pair or a compare with a `where` goes by a name of no line: said by the name written.)
+        => ByItsName(Explained(cell));
 
     string Explained(string cell)
     {

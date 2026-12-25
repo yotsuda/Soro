@@ -18,12 +18,13 @@ public sealed partial class Workbook
         int told = 0;
         foreach (var d in Decl.Tables)
         {
-            if (!d.IsPair || d.PairBy.Count == 0 || d.SourceTable is not { } from || !_tables.ContainsKey(d.Name) || !_tables.ContainsKey(from)) continue;
+            // (The pair it is: of one with a `where`, the pair with every row, whose lines say what it is `by`. PairWritten.)
+            if (PairWritten(d) is not { PairBy.Count: > 0, SourceTable: { } from } pair || !_tables.ContainsKey(d.Name) || !_tables.ContainsKey(from)) continue;
             foreach (var c in d.Cols.Where(c => c.For == null && c.ByPart == null))
             {
                 if (c.Formula is not { } f || !f.Text.Contains(This, StringComparison.Ordinal)) continue;
                 foreach (var call in AggregatesIn(f.Root))
-                    if (OfEveryKey(f, call, d, from) is { } said && told++ < 6) lock (_said) _said.Add((c.At, 0, new Diagnostic("SR318", Severity.Info, said, 0)));
+                    if (OfEveryKey(f, call, pair, from, d.Name) is { } said && told++ < 6) lock (_said) _said.Add((c.At, 0, new Diagnostic("SR318", Severity.Info, said, 0)));
             }
         }
         foreach (var page in Decl.Pages)
@@ -39,19 +40,20 @@ public sealed partial class Workbook
     {
         var found = new List<string>();
         if (!MayGoByTime(question) || RowParts(SortTop(question).Asked) is not (var listed, { } show, _)
-            || Decl.Tables.FirstOrDefault(d => d.Name == listed) is not { IsPair: true, PairBy.Count: > 0, SourceTable: { } from } pair || !_tables.ContainsKey(listed) || !_tables.ContainsKey(from)) return found;
+            || Decl.Tables.FirstOrDefault(d => d.Name == listed) is not { } written || PairWritten(written) is not { PairBy.Count: > 0, SourceTable: { } from } pair || !_tables.ContainsKey(listed) || !_tables.ContainsKey(from)) return found;
         foreach (var column in BookParser.SplitOutside(show, ','))
         {
             Formula f;
             try { f = ExprParser.Parse(Regex.Replace(column, @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*", "").Trim()); }
             catch (SyntaxException) { continue; }
             foreach (var call in AggregatesIn(f.Root))
-                if (OfEveryKey(f, call, pair, from) is { } said && !found.Contains(said)) found.Add(said);
+                if (OfEveryKey(f, call, pair, from, listed) is { } said && !found.Contains(said)) found.Add(said);
         }
         return found;
     }
 
-    string? OfEveryKey(Formula f, CallExpr call, TableDecl pair, string from)
+    // (`named`: the table of the pair's rows as the book names it, which the formula stands under or is asked of.)
+    string? OfEveryKey(Formula f, CallExpr call, TableDecl pair, string from, string named)
     {
         if (call.IsWindow || call.By.Count > 0 || call.Arg is not PathExpr { Segs: [NameSeg { Name: var of }, ..] } || of != from || TimeOfThis(call.Where) is not { } time) return null;
         string Plain(string text) => Regex.Replace(text, @"\s+", " ").Trim();
@@ -65,12 +67,12 @@ public sealed partial class Workbook
         lock (_units)
         {
             _asked = true;
-            return Made(new LeafKey("of every key", written, pair.Name), new Green(written, alike, pair.Name), () =>
+            return Made(new LeafKey("of every key", written, named), new Green(written, alike, named), () =>
             {
                 string apart = $"({written}) != ({alike})";
-                if (Evaluate($"count({pair.Name} where {apart})") is not NumberValue { N: > 0 and var n } || Evaluate($"count({pair.Name})") is not NumberValue { N: var all }
-                    || Evaluate($"first({pair.Name} where {apart})") is not RowValue first || FindTable(pair.Name) is not { } t) return null;
-                return $"`{written}` goes by the time alone, over the rows of every {keys}, where '{pair.Name}' is `by {keys}`: on {n:#,0} of its {all:#,0} rows it comes to another answer than over the row's own (the first, the row at {PlaceName(t, first.Row) ?? RowLabel(t, first.Row)}). "
+                if (Evaluate($"count({named} where {apart})") is not NumberValue { N: > 0 and var n } || Evaluate($"count({named})") is not NumberValue { N: var all }
+                    || Evaluate($"first({named} where {apart})") is not RowValue first || FindTable(named) is not { } t) return null;
+                return $"`{written}` goes by the time alone, over the rows of every {keys}, where '{named}' is `by {keys}`: on {n:#,0} of its {all:#,0} rows it comes to another answer than over the row's own (the first, the row at {PlaceName(t, first.Row) ?? RowLabel(t, first.Row)}). "
                     + $"Of the row's own: `{own}`"
                     + (pair.PairBy is [var one] ? $". Of the others: `{from} where {BookParser.Said(one)} != this.{BookParser.Said(one)}`" : "");
             });

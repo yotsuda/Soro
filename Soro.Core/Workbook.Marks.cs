@@ -472,7 +472,7 @@ public sealed partial class Workbook
         if (files.Count == 0) return $": a place is a file and its line, \"FILE:LINE\", as `at` gives it{(part.Length > 0 ? $", and no file the book reads has {Lexer.Literal(part)} in its name" : "")}";
         // (The table asked, where it reads the file; else the first that does: a pivot has no file.)
         var reads = asked != null && asked.Files.Contains(files[0], Workbook.PathComparer) ? asked
-            : Tables.FirstOrDefault(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Files.Contains(files[0], Workbook.PathComparer));
+            : Tables.FirstOrDefault(t => !t.Decl.IsPivot && !t.Decl.SaidAsPair && t.Files.Contains(files[0], Workbook.PathComparer));
         return $": a place is a file and its line, {Lexer.Literal(FileName(files[0]) + ":1")}. {(files.Count == 1 ? "One file" : $"{files.Count:#,0} files")} the book reads {(files.Count == 1 ? "has" : "have")} {Lexer.Literal(part)} in the name"
             + (reads != null ? $"; {(files.Count == 1 ? "its rows" : "the rows of the first")}: `{reads.Name} where file() = {Lexer.Literal(Path.GetFileName(Packed.Shown(files[0])))}`" : "");
     }

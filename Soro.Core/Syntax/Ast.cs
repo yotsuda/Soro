@@ -224,6 +224,14 @@ public sealed class ColDecl(string name, Statement at)
     /// letters may be of another pair whose end has the same name). DESIGN.md §11.289.
     /// </summary>
     public bool OfEndRow { get; init; }
+    /// <summary>
+    /// A column written under a pair with a `where`, as the pair with every row calculates it too, for the pair's name
+    /// in that `where` (BookParser.Pair): the column is said where it is written, of the rows kept, and what fails in
+    /// this one, on a row the `where` leaves out, is said by the cell that reads it.
+    /// </summary>
+    public bool OfEveryRow { get; init; }
+    /// <summary>Whether what fails in the column is said by the cell that reads it, and by nothing of the column itself.</summary>
+    public bool SaidByItsReader => OfEndRow || OfEveryRow;
     /// <summary>`col 心拍 = count(where …) of robot` in a pivot whose rows run without a gap (`every day`): the column is of that source, and is empty on the rows before the first the source has a row at and after the last (nothing is known of it there). DESIGN.md §11.142.</summary>
     public string? OfSource { get; init; }
     /// <summary>Of a column calculated beside a source's own (<see cref="PartsBeside"/>), the name the book writes it by.</summary>
@@ -457,6 +465,13 @@ public sealed class TableDecl(string name, Statement at)
     /// that adds up rows could not be named. DESIGN.md §11.439.
     /// </summary>
     public bool RowsOfPair { get; set; }
+
+    /// <summary>
+    /// Whether the book wrote it as a `pair`: one, or the rows of one its `where` keeps (<see cref="RowsOfPair"/>); not
+    /// the pair with every row made for that one (<see cref="KeptAs"/>). What says of a table what it is, to a reader,
+    /// asks this; what is said of a pair is asked of Workbook.PairWritten.
+    /// </summary>
+    public bool SaidAsPair => RowsOfPair || IsPair && KeptAs == null;
 
     /// <summary>Of the pair with every row that a pair with a `where` is made from (<see cref="RowsOfPair"/>): the name the book gave the pair, by which it is said.</summary>
     public string? KeptAs { get; init; }

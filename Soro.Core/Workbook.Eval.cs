@@ -4568,7 +4568,7 @@ public sealed partial class Workbook
     // claim is no such one.
     string JustOutside(Formula f, CallExpr count, decimal failing)
     {
-        if (count is not { Arg: PathExpr { Segs: [NameSeg over] }, Where: { } where, By.Count: 0 } || FindTable(over.Name) is not { Decl: { IsPair: true, PairStart: var (start, _, _), PairEnd: var (end, _, _) } } asking
+        if (count is not { Arg: PathExpr { Segs: [NameSeg over] }, Where: { } where, By.Count: 0 } || FindTable(over.Name) is not { } asking || PairWritten(asking)?.Decl is not { PairStart: var (start, _, _), PairEnd: var (end, _, _) }
             || (where is BinaryExpr { Op: "and", Right: UnaryExpr { Op: "not" } not } ? not : where as UnaryExpr) is not { Op: "not", Grouped: true, Operand: var condition }
             || condition is not BinaryExpr { Op: ">", Left: CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: { } looking } any, Right: NumberLit { Value: 0 } }
             || FindTable(among.Name) is not { } looked || TimeOf(looked) is not { } theirs) return "";
@@ -4707,7 +4707,7 @@ public sealed partial class Workbook
             // (`this` of a pair: what is after it is after it ended, what is before it before it began.)
             string Away(string side)
             {
-                string ends = side == "after" && asking.Decl is { IsPair: true } pair ? pair.PairRun?.End ?? pair.PairEnd?.Name ?? its.Name : its.Name;
+                string ends = side == "after" && PairWritten(asking)?.Decl is { } pair ? pair.PairRun?.End ?? pair.PairEnd?.Name ?? its.Name : its.Name;
                 // (Of rows, `within 3 rows same 元`, the keys are the moment's own.)
                 string alike = moment.By.Count > 0 ? " same " + string.Join(", ", moment.By.Select(BookParser.Said)) : "";
                 string nearest = $"{(side == "after" ? "first" : "last")}({f.Text[(any.Start + "any(".Length)..moment.Start]}{side} this{alike}{f.Text[moment.End..any.End]}.{theirs.Name}";

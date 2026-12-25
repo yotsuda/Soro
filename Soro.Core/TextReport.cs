@@ -102,7 +102,7 @@ public static partial class TextReport
             // (A book checked on part of its files: its tables' rows are of those files, `≈` as a value of them is in an
             // answer. "logs: 42231 rows" was taken for the log's. Soro-Lab r65, DESIGN.md §11.299.)
             string part = wb.Sampled.Count > 0 && !(t.Segments.Count == 0 && t.InlineRows.Count > 0) ? "≈" : "";
-            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.Subset ? "subset" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{(t.Decl.EachFile ? FilesEach.Said(t.FilesRead) : "")}{key}"
+            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.SaidAsPair ? "pair" : t.Decl.IsCompare ? "compare" : t.Decl.Subset ? "subset" : "table")} {t.Name}: {part}{listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{(t.Decl.IsCompare ? $" with {t.Decl.Joins[0].Alias}" : "")}{(t.Decl.EachFile ? FilesEach.Said(t.FilesRead) : "")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : "")
                 // (Runs `by K` that the time alone would make fewer of: DESIGN.md §11.432.)
                 + wb.RunsByTimeAlone(t));

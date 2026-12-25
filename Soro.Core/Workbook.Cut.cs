@@ -536,7 +536,9 @@ public sealed partial class Workbook
     // one, or a start was not written). They are in no row of the pair, and nothing else says so. DESIGN.md §11.135.
     void SayPairs()
     {
-        foreach (var t in Tables.Where(t => t.Decl is { IsPair: true, PairLost: not null, PairEnd: not null } && t.Source != null))
+        // (`said`: the table of the name written; `t`: the pair it is, that one or, of a pair with a `where`, the pair
+        // with every row. PairWritten.)
+        foreach (var (said, t) in Tables.Select(said => (said, PairWritten(said))).Where(p => p.Item2 is { Decl: { PairLost: not null, PairEnd: not null }, Source: not null }).Select(p => (p.said, p.Item2!)))
         {
             var (endName, endWhen, endAt) = t.Decl.PairEnd!.Value;
             if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source)) continue;
@@ -549,7 +551,7 @@ public sealed partial class Workbook
             string why = t.Decl.PairBy.Count == 0 && PairedBy(t, source, lost) is { } by
                 ? $"each of them has the {by} of a row that began before it, as when one thing begins several at once (processes, each by its id): `by {by}` under the pair takes each end to its own start"
                 : "the file begins after it began, or what begins is written another way";
-            Say(new Diagnostic("SR262", Severity.Info, $"{(alone == 1 ? "1 row" : $"{alone:#,0} rows")} of '{source.Name}' {(alone == 1 ? "ends" : "end")} what no row before {(alone == 1 ? "it" : "them")} began ({(alone == 1 ? "" : "the first ")}at {PlaceName(source, first) ?? RowLabel(source, first)}): {(alone == 1 ? "it is" : "they are")} in no row of '{t.Name}' (`end {endName} = {endWhen.Text}` with no `start` before{(t.Decl.PairBy.Count > 0 ? $", of the same {string.Join(", ", t.Decl.PairBy)}" : "")}: {why})", 0, t.Name), endAt);
+            Say(new Diagnostic("SR262", Severity.Info, $"{(alone == 1 ? "1 row" : $"{alone:#,0} rows")} of '{source.Name}' {(alone == 1 ? "ends" : "end")} what no row before {(alone == 1 ? "it" : "them")} began ({(alone == 1 ? "" : "the first ")}at {PlaceName(source, first) ?? RowLabel(source, first)}): {(alone == 1 ? "it is" : "they are")} in no row of '{said.Name}' (`end {endName} = {endWhen.Text}` with no `start` before{(t.Decl.PairBy.Count > 0 ? $", of the same {string.Join(", ", t.Decl.PairBy)}" : "")}: {why})", 0, said.Name), endAt);
         }
     }
 
@@ -643,7 +645,7 @@ public sealed partial class Workbook
             // reads files are calculated in the order of the files, DESIGN.md §11.47: a `next` there is of the row
             // after it in its file, beside rows shown in another order, and nothing said so.)
             var windows = t.Decl.Sort.Count > 0 ? t.Decl.Cols.Where(c => c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).Select(c => c.Name).ToList() : [];
-            if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || t.Decl.IsPair || _inTime.Contains(t)) continue;
+            if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || t.Decl.SaidAsPair || _inTime.Contains(t)) continue;
             // (Told of the letters of a file's time; of a column `time` names whose cells are no such letters (a time of
             // a database, `col timeStamp : datetime unixms`), of the times worked out. A table of GPU errors said `time
             // timeStamp` and listed them by their id, 02:30:48 before 02:30:46, without a word. Soro-Lab r75.)

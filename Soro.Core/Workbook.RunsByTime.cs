@@ -16,7 +16,8 @@ public sealed partial class Workbook
     /// </summary>
     internal string? RunsByTimeAlone(TableData pair)
     {
-        if (pair.Decl is not { IsPair: true, PairRun: var (start, end, apart, _), PairBy.Count: > 0 } || pair.RowCount is < 2 or > 100_000) return null;
+        // (Of the rows of the table named: of a pair with a `where`, those it keeps. What the pair says of itself is the pair's.)
+        if (PairWritten(pair)?.Decl is not { PairRun: var (start, end, apart, _), PairBy: { Count: > 0 } keys } || pair.RowCount is < 2 or > 100_000) return null;
         if (pair.Find(start) is not { } began || pair.Find(end) is not { } ended) return null;
         Formula gapSaid;
         try { gapSaid = ExprParser.Parse(apart); }
@@ -38,7 +39,7 @@ public sealed partial class Workbook
             if (runs[i].To > reached) reached = runs[i].To;
         }
         if (first < 0) return null;
-        string by = string.Join(", ", pair.Decl.PairBy);
+        string by = string.Join(", ", keys);
         return $"; by the time alone, without `by {by}`, {(alone == 1 ? "1 run" : $"{alone} runs")}: rows of different {by} are within `gap {apart.Trim()}` of one another (the first, the one that begins {Shown(pair, first, began)}), "
             + "one thing written by several or several things at one time";
     }

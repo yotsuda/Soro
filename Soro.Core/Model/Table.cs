@@ -243,8 +243,30 @@ public sealed class TableData(TableDecl decl)
     /// The columns shown, in the order they are shown: all of them, unless the table says which
     /// (`show A, B`). A column that is not shown is still a column: formulas, pivots and checks use it.
     /// </summary>
-    public IReadOnlyList<Column> Shown => Visible ?? Columns;
-    internal List<Column>? Visible { get; set; }
+    /// (Never one the book works out for itself, `sort: …`, `by: …`, `time: began`: whoever lists a table's columns to
+    /// a reader lists these, and none of them has to know of those. A compare of two pivots showed `time: began` of each,
+    /// and a `show *` took it. BookParser.Worked.)
+    public IReadOnlyList<Column> Shown => _visible ?? Unworked();
+
+    /// <summary>The columns the table says it shows (`show`, `hide`, what the table it is made from shows); null: all of them.</summary>
+    internal List<Column>? Visible
+    {
+        get => _visible;
+        set => _visible = value != null && value.Exists(WorkedOut) ? [.. value.Where(c => !WorkedOut(c))] : value;
+    }
+    List<Column>? _visible;
+
+    static bool WorkedOut(Column c) => Syntax.BookParser.Worked(c.Name);
+
+    // All the columns but those the book works out for itself: the list itself where there is none (as of most tables).
+    Tuple<int, IReadOnlyList<Column>>? _unworked;
+    IReadOnlyList<Column> Unworked()
+    {
+        var known = _unworked;
+        if (known == null || known.Item1 != Columns.Count)
+            _unworked = known = Tuple.Create(Columns.Count, Columns.Exists(WorkedOut) ? [.. Columns.Where(c => !WorkedOut(c))] : (IReadOnlyList<Column>)Columns);
+        return known.Item2;
+    }
 
     /// <summary>
     /// For a table made from another with `where` or `sort`: the row of that table each of its rows is

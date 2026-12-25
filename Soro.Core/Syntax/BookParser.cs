@@ -440,11 +440,9 @@ public static partial class BookParser
             foreach (var (t, name, at) in needed) Make(t, name, at);
             // (When each row of a pivot began, the first of the rows it is made of: the column its rows are told in
             // time by, as a pair has the one its rows begin at. Not shown. DESIGN.md §11.453.)
+            // (Not shown, as nothing the book works out for itself is: TableData.Shown.)
             foreach (var t in Book.Tables.Where(t => t.IsPivot && t.Cols.All(c => c.Name != RowsBegan)))
-            {
                 t.Cols.Add(t.At.Read("col " + RowsBegan, () => new ColDecl(RowsBegan, t.At) { Formula = ExprParser.Made($"{ExprParser.RowsBegan}()"), Hidden = true }));
-                t.Hide.Add(RowsBegan);
-            }
         }
 
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
@@ -775,6 +773,40 @@ public static partial class BookParser
                 // kept with nothing said. DESIGN.md §11.445.)
                 if (pair.Around is var (moments, saidAt) && pair.Cols.All(c => c.Name != pair.Name) && Renamed(moments.Text, new Dictionary<string, string> { [pair.Name] = whole }) is var about && about != moments.Text)
                     pair.Around = (ExprParser.Around(about), saidAt);
+                // (And there the pair has the columns written under it, `where count(X where took > 10s) > 1` of `col took
+                // = e - s`: those the condition names, and what they read, are calculated of every row of the pair too.
+                // They were of the rows kept alone, and the pair's name in its `where` had its two ends and no more:
+                // "unknown name 'took'", and "'took' is a column of 'X'" in the same breath. Not one that goes over the
+                // pair's own rows (a window, an aggregate of them): of the rows kept that is another thing, and is not
+                // known before they are.)
+                if (pair.Where?.Text.Contains(whole, StringComparison.Ordinal) == true || pair.Around?.Item1.Text.Contains(whole, StringComparison.Ordinal) == true)
+                {
+                    var under = pair.Cols.Where(c => c is { Formula: not null, Subset: false, ByPart: null, For: null }).GroupBy(c => c.Name).ToDictionary(g => g.Key, g => g.First());
+                    static IEnumerable<string> Words(string? text) => text == null ? [] : System.Text.RegularExpressions.Regex.Matches(text, @"[\p{L}_][\p{L}\p{Nd}_]*").Select(m => m.Value);
+                    var wanted = new HashSet<ColDecl>();
+                    void Want(string name)
+                    {
+                        if (under.TryGetValue(name, out var c) && wanted.Add(c)) foreach (var read in Words(c.Formula!.Text)) Want(read);
+                    }
+                    foreach (var said in Words(pair.Where?.Text).Concat(Words(pair.Around?.Item1.Text))) Want(said);
+                    bool OverItself(Expr? e) => e switch
+                    {
+                        CallExpr { IsAggregate: true, IsWindow: true } => true,
+                        CallExpr { IsAggregate: true } c => (c.OfTable ?? (c.Arg is PathExpr { Segs: [NameSeg head, ..] } && !under.ContainsKey(head.Name) && Book.Tables.Any(t => t.Name == head.Name) ? head.Name : null)) is { } of
+                            ? of == pair.Name || of == whole
+                            : all.PairRun == null,
+                        CallExpr c => c.Args.Any(OverItself) || OverItself(c.Arg) || OverItself(c.Where),
+                        UnaryExpr u => OverItself(u.Operand),
+                        MemberExpr m => OverItself(m.Of),
+                        BinaryExpr b => OverItself(b.Left) || OverItself(b.Right),
+                        PathExpr p => p.Segs.OfType<IndexSeg>().Any(i => i.Keys.Any(OverItself)),
+                        _ => false,
+                    };
+                    var not = wanted.Where(c => OverItself(c.Formula!.Root)).ToHashSet();
+                    while (wanted.FirstOrDefault(c => !not.Contains(c) && Words(c.Formula!.Text).Any(read => under.TryGetValue(read, out var one) && not.Contains(one))) is { } reads) not.Add(reads);
+                    foreach (var c in pair.Cols.Where(c => wanted.Contains(c) && !not.Contains(c)))
+                        all.Cols.Add(c.At.Read($"of every row: col {c.Name}", () => new ColDecl(c.Name, c.At) { Formula = c.Formula, TypeText = c.TypeText, Hidden = true, OfEveryRow = true }));
+                }
                 (pair.IsPair, pair.RowsOfPair, pair.SourceTable) = (false, true, whole);
                 (pair.PairStart, pair.PairEnd, pair.PairGap, pair.PairRun, pair.PairTime, pair.PairEndsAtNext) = (null, null, null, null, null, false);
                 pair.PairBy.Clear();
