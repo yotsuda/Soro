@@ -332,6 +332,71 @@ public class ExportTests
         Assert.All(Formulas(Sheet(parts, "logs")).Values, f => Assert.DoesNotContain("ROUND((", f.Replace("INT(ROUND(", "")));
     }
 
+    // (A row of a log keeps 500 characters of the lines under it, and what searches such a cell or reads it to its end
+    // reads it whole, from the file: the workbook holds the cell as it is kept, and LEN of it was 547 where the book has
+    // 953, a text past the cut not found, with no note. Written as values. What reads its beginning, or a text made of
+    // it as it is kept, is a formula as before. Found by Excel itself, of a book of Soro-Lab r28; DESIGN.md §11.466.)
+    [Fact]
+    public void What_reads_all_of_a_text_is_written_as_values_where_a_cell_holds_the_beginning_of_a_longer_one()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "long.log"), "2026-12-01 10:00:00 [INFO] head of the first\n" + new string('a', 400) + "\n" + new string('b', 400) + " needle\n2026-12-01 10:00:20 [INFO] short\n");
+        File.WriteAllText(Path.Combine(dir, "short.log"), "2026-12-01 10:00:00 [INFO] head with a needle\n2026-12-01 10:00:20 [INFO] short\n");
+        (ExportResult Result, List<string> Formulas) Exported(string file)
+        {
+            var target = Path.Combine(dir, file + ".xlsx");
+            var result = XlsxExport.Write(new Workbook($$"""
+                table app from "{{file}}.log"
+                  format "{time:datetime} [{level}] {message}"
+                  col long = len(message)
+                  col found = message has "needle"
+                  col tail = message ends "needle"
+                  col end = right(message, 6)
+                  col head = message starts "head"
+                  col small = lower(message) has "needle"
+
+                value n = count(app where message has "needle")
+                """, dir), target);
+            using var zip = ZipFile.OpenRead(target);
+            var parts = zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); });
+            return (result, [.. Formulas(Sheet(parts, "app")).Values.Concat(Formulas(Sheet(parts, "values")).Values).Distinct()]);
+        }
+
+        var (cut, kept) = Exported("long");
+        Assert.Equal(2, kept.Count);
+        Assert.Contains(kept, f => f.Contains("LEFT("));
+        Assert.Contains(kept, f => f.Contains("LOWER("));
+        Assert.Contains(cut.Notes, n => n.Contains("'app.long'") && n.Contains("len(…) reads all of a text, and some cells of 'app.message' hold the beginning of a longer one"));
+        Assert.Contains(cut.Notes, n => n.Contains("'app.found'") && n.Contains("`has` reads all of a text"));
+        Assert.Contains(cut.Notes, n => n.Contains("'app.tail'") && n.Contains("`ends` reads all of a text"));
+        Assert.Contains(cut.Notes, n => n.Contains("'app.end'") && n.Contains("right(…) reads all of a text"));
+        Assert.Contains(cut.Notes, n => n.Contains("The value 'n'") && n.Contains("`has` reads all of a text"));
+
+        var (whole, all) = Exported("short");
+        Assert.Equal(7, all.Count);
+        Assert.DoesNotContain(whole.Notes, n => n.Contains("reads all of a text"));
+    }
+
+    // (A time written in a formula has the part of its second as it is written, over 86400: what was finer than a
+    // millisecond was left out, and a comparison with it, or how far a row is from it, was that much off. DESIGN.md §11.466.)
+    [Fact]
+    public void A_time_written_in_a_formula_has_every_digit_of_its_second()
+    {
+        var (_, parts) = ExportBook("""
+            table t
+              key id
+              col at : datetime
+              col fine = at > 2026-12-25 10:00:00.1234567
+              col quarter = at > 2026-12-25 10:00:00.250
+              col whole = at > 2026-12-25 10:00:00
+              - a, 2026-12-25 10:00:00.200
+            """);
+        var formulas = Formulas(Sheet(parts, "t")).Values.ToList();
+        Assert.Contains(formulas, f => f.Contains("(DATE(2026,12,25)+TIME(10,0,0)+(0.1234567/86400))"));
+        Assert.Contains(formulas, f => f.Contains("(DATE(2026,12,25)+TIME(10,0,0)+(0.25/86400))"));
+        Assert.Contains(formulas, f => f.Contains("(DATE(2026,12,25)+TIME(10,0,0))"));
+    }
+
     [Fact]
     public void Texts_that_differ_in_capitals_alone_are_told_apart_with_EXACT()
     {

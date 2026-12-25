@@ -549,8 +549,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         _ => throw No("a failed cell cannot be written in a formula"),
     };
 
+    // (The part of a second as it is written, over 86400 for Excel to divide, as a length of time is (Days): what was
+    // finer than a millisecond, `10:00:00.1234567`, was left out, and what is calculated from the time was up to a
+    // millisecond off the book's with nothing said.)
     static string Moment(DateTime t) =>
-        $"(DATE({t.Year},{t.Month},{t.Day})+TIME({t.Hour},{t.Minute},{t.Second}){(t.Millisecond == 0 ? "" : "+" + Number(t.Millisecond / 86_400_000m))})";
+        $"(DATE({t.Year},{t.Month},{t.Day})+TIME({t.Hour},{t.Minute},{t.Second}){(t.Ticks % TimeSpan.TicksPerSecond == 0 ? "" : $"+({Number((decimal)(t.Ticks % TimeSpan.TicksPerSecond) / TimeSpan.TicksPerSecond)}/86400)")})";
 
     // A length of time is days in Excel (a part of a day, for less): what lies between two of its days and times.
     // (Its seconds over 86400, for Excel to divide: written as a number of days, 0.0118055555555555555555555556 for 17
@@ -628,6 +631,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     throw No($"`{b.Op}` finds a number as one of its own, not inside a longer one or an id, which a plain formula does not tell (a text written in the formula that neither begins nor ends with a digit is one)");
                 // (A run of `or`, or of `and`, is one OR(…) or AND(…): `重さ in (…)` of 70 values was OR(OR(OR(…))) 69 deep,
                 // and Excel takes 64 functions inside one another at most. 255 to one OR at most, as Excel takes.)
+                if (b.Op is "has" or "ends") WholeRead(b.Left, s, $"`{b.Op}`");
                 if (b.Op is "or" or "and" && !s.Array)
                 {
                     var parts = new List<string>();
@@ -805,6 +809,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
             case CallExpr c:
             {
+                if (c.Name is "len" or "right" && c.Args.Count >= 1) WholeRead(c.Args[0], s, $"{c.Name}(…)");
                 var args = c.Args.Select(a => Expr(a, s)).ToList();
                 return (c.Name, args.Count) switch
                 {
@@ -912,6 +917,24 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         for (int r = 0; r < t.RowCount; r++)
             made.Add(Cell(t, r, c), wb);
         return _sides[(t, c)] = made;
+    }
+
+    readonly Dictionary<(TableData, Column), bool> _cut = [];
+
+    // What searches a text or reads it to its end (`has`, `ends`, `len`, `right`), of a column a cell of which holds the
+    // beginning of a longer text: the 500 characters a row of a log keeps of the lines under it, and its mark. The book
+    // reads such a cell whole, from its file (Workbook.Whole), and the workbook holds it as it is kept: LEN of it was 547
+    // where the book has 953, and a text past the cut was not found, with no note. Written as values. (A text made of
+    // such a cell, `lower(内容) has "x"`, is of what is kept in the book too.) Found by Excel itself, DESIGN.md §11.466.
+    void WholeRead(Expr text, Scope s, string by)
+    {
+        if (text is not PathExpr { Segs: [NameSeg head, ..] } path || ColumnOf(path, head, s) is not { Of: { } of, Column: { } column, After.Count: 0 }) return;
+        if (!_cut.TryGetValue((of, column), out bool cut))
+        {
+            for (int r = 0; r < of.RowCount && !cut; r++) cut = Cell(of, r, column) is TextValue { S: var held } && Workbook.IsCut(held);
+            _cut[(of, column)] = cut;
+        }
+        if (cut) throw No($"{by} reads all of a text, and some cells of '{of.Name}.{column.Name}' hold the beginning of a longer one (what a row keeps of the lines under it): the book reads those whole, from their file, which a formula over the cell does not");
     }
 
     readonly Dictionary<(TableData, Column), bool> _empties = [];

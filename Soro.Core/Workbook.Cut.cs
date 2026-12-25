@@ -147,7 +147,7 @@ public sealed partial class Workbook
     List<(string Pattern, string? Lines)> ReadersOf(TableData t) => t.Decl.Sections.Contains("\tstart") ? []
         : [.. Decl.Tables.Where(x => x.LinesOf == t.Decl.Name && x.Pattern != null).Select(x => (x.Pattern!, x.Lines))];
 
-    static bool IsCut(string text) => text.Contains(PatternRows.CutMark, StringComparison.Ordinal);
+    internal static bool IsCut(string text) => text.Contains(PatternRows.CutMark, StringComparison.Ordinal);
 
     // ---- a cell that was cut, whole (DESIGN.md §11.134) ----
     //

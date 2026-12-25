@@ -705,6 +705,14 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   from one named by its key, divided by a length of time (`(at - logs["a"].at) / 1min`), is a formula, where it was
   written as values. Of times written finer than 10 µs (the seven digits of many logs), which are not rounded, the
   workbook says once that how far apart two of them are may be a microsecond off the book's.
+- `[excel]` A time written in a formula has every digit of its second there, `10:00:00.1234567` as
+  `TIME(10,0,0)+(0.1234567/86400)`: what was finer than a millisecond was left out, and a comparison with the time, or
+  how far a row is from it, was up to a millisecond off the book's.
+- `[excel]` What searches a text or reads it to its end (`has`, `ends`, `len`, `right`), of a column where a cell holds the
+  beginning of a longer text (the 500 characters a row of a log keeps of the lines under it), is exported as values,
+  with a note (DESIGN §11.466): the book reads such a cell whole, from its file, and the workbook holds it as it is
+  kept. `len(body)` was 547 in Excel where the book has 953, and a text past the cut was not found there, with nothing
+  said. Columns with no such cell are formulas as before.
 - A column named `same` is put in order by turned around too, `rank(sort same desc)`: it was read as a `same` clause and
   refused, where `sort same`, `by same` and `where same = 1` read the column.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
