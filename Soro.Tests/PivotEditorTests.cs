@@ -124,7 +124,7 @@ public class PivotEditorTests
     {
         var (text, wb) = After(["region"], null, null, null);
         Assert.Equal("pivot summary from data\n  rows region\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total total\n  note \"by region\"", Pivot(text));
-        Assert.Equal(3, wb.FindTable("summary")!.Columns.Count);
+        Assert.Equal(3, wb.FindTable("summary")!.Sayable.Count());
 
         // And back: a column across again, with the cell that says the same as the column did.
         var (back, _) = After(["region"], "owner", null, null, text);

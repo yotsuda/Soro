@@ -547,6 +547,17 @@ public sealed partial class Workbook
         }
         // (Said: `time COLUMN` under the table; of a pair, the time its rows begin at.)
         if ((t.Decl.IsPair || t.Decl.PairStart != null ? t.Decl.PairStart?.Name : t.Decl.PairTime) is { } said && t.Find(said) is { } named) return named;
+        // (Of a pivot, and of a table made from its rows: when each row began, the first of the rows it is made of, as
+        // a row of a pair is told by when it began. It was the first column of the pivot that holds times, whichever
+        // the book wrote first: `after M` of a pivot with `col last = max(time)` above `col first = min(time)` was
+        // other rows than with the two the other way round, and nothing said. None where the rows it is made of have
+        // no times. DESIGN.md §11.453.)
+        if (t.Find(BookParser.RowsBegan) is { } began)
+        {
+            var pivot = t;
+            while (!pivot.Decl.IsPivot && pivot.Source is { } up) pivot = up;
+            return pivot.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) && TimeOf(under) != null ? began : null;
+        }
         if (t.Decl.Sort is [var (first, _), ..] && t.Find(first) is { } sorted && Times(sorted)) return sorted;
         // (A column that itself asks for the table's time, `after`, `before` or `during` in its formula, last: it is no
         // column to tell them by, and read first it would be told there is none before the others were looked at.)
@@ -3638,7 +3649,9 @@ public sealed partial class Workbook
         if (by < 0) return null;
         (string, string)? around = null;
         string? unread = null;
-        if (TopLevel(text, " around ") is >= 0 and var at && BookParser.BeforeAround(text[..at], text[at..]) is { } head0)
+        // (Not one after `having`: said of the groups, `… by K having around M within 3d`, it is the condition's own. It
+        // was taken for the rows' and `having` left with nothing, "write the condition of the groups". DESIGN.md §11.453.)
+        if (TopLevel(text, " around ") is >= 0 and var at && !(TopLevel(text, " having ") is var chosen && chosen > by && chosen < at) && BookParser.BeforeAround(text[..at], text[at..]) is { } head0)
         {
             string said = at > by ? text[(at + 8)..] : text[(at + 8)..by];
             // (A `where` after the window, before the keys: of the rows, as one before `around`. DESIGN.md §11.360.)
@@ -3896,16 +3909,38 @@ public sealed partial class Workbook
     }
 
     /// <summary>
-    /// A question of groups asked alone whose keys run by steps (`T show count() by 日 = 時刻.date every day`), as it is
+    /// A question of groups asked alone whose keys run by steps (`T show count() by 日 = 時刻.date every day`), or whose
+    /// `having` asks of each group as a row among rows (<see cref="HavingOfRows"/>), as it is
     /// written within an aggregate: `show` said, no name for a pivot. Null: it is none.
     /// </summary>
     internal static string? StepsAsked(string question)
     {
         if (GroupParts(ShowFirst(question)) is not var (of, shown, condition, keys, top, wrong, sort, around, having, _)) return null;
-        if (wrong != null || !keys.Any(k => BookParser.EveryOf(k).Every != null)) return null;
+        if (wrong != null || !(keys.Any(k => BookParser.EveryOf(k).Every != null) || HavingOfRows(having))) return null;
         return $"{of} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")}{(condition.Length > 0 ? $" where {condition}" : "")}"
             + (around is var (moments, window) ? $" around {moments.Trim()} {window.Trim()}" : "")
             + $" by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")}";
+    }
+
+    /// <summary>
+    /// Whether the `having` of a question of groups asks of each group what is asked of a row among rows: when it was
+    /// (`having after M`), or what goes along the groups (`having cumsum(n) > 4`). Not what an aggregate within it asks
+    /// of the group's rows.
+    /// </summary>
+    internal static bool HavingOfRows(string? having)
+    {
+        static bool OfRows(Expr? e) => e switch
+        {
+            CallExpr { IsWindow: true } => true,
+            CallExpr c when ExprParser.OfTime(c) => true,
+            CallExpr { IsAggregate: true } => false,
+            CallExpr c => c.Args.Any(OfRows) || OfRows(c.Arg),
+            UnaryExpr u => OfRows(u.Operand),
+            BinaryExpr b => OfRows(b.Left) || OfRows(b.Right),
+            MemberExpr m => OfRows(m.Of),
+            _ => false,
+        };
+        return having != null && ExprParserOrNull(having) is { } held && OfRows(held);
     }
 
     /// <summary>Whether an aggregate of groups goes over the groups themselves (count, any, first, …), and not over the one thing shown of each (max, only, …).</summary>
@@ -3947,11 +3982,18 @@ public sealed partial class Workbook
         var written = keys;
         TableData? stepped = null;
         int beforeHaving = 0;
-        if (keys.Any(k => BookParser.EveryOf(k).Every != null))
+        // (And groups whose `having` asks of each what is asked of a row among rows, when it was or what goes along them,
+        // `having after M`, `having cumsum(n) > 4`: the rows of that pivot, as the same `having` within an aggregate is
+        // read. A question told each group by the first column of times it showed, or had "no column of times", and
+        // of what goes along the groups "here no row asks". DESIGN.md §11.453.)
+        bool every = keys.Any(k => BookParser.EveryOf(k).Every != null);
+        if (every || HavingOfRows(having))
         {
-            if (Sampled.Count > 0) return No("the book was calculated on part of its files, and makes no table of groups that run by steps: ask it without `every`, or write the pivot in the book");
+            if (Sampled.Count > 0) return No(every ? "the book was calculated on part of its files, and makes no table of groups that run by steps: ask it without `every`, or write the pivot in the book"
+                : "the book was calculated on part of its files, and makes no table of groups to ask each of when it was, or what goes along them: write the pivot in the book");
             if (BookParser.GroupsIn(text) is not [var asSteps, ..] || (stepped = FindTable(asSteps.Text)) is not { Built: true })
-                return No($"cannot group so: `every` makes rows of steps no row is of, and the pivot for it could not be made: `rows {string.Join(", ", keys)}` under a pivot from {table.Name}");
+                return No(every ? $"cannot group so: `every` makes rows of steps no row is of, and the pivot for it could not be made: `rows {string.Join(", ", keys)}` under a pivot from {table.Name}"
+                    : $"cannot group so: `having {having}` asks of each group as a row among the groups, and the pivot for it could not be made: `rows {string.Join(", ", keys)}` under a pivot from {table.Name}, and a table from it with `where {having}`");
             Note(stepped.Rows);
             beforeHaving = FindTable(asSteps.Pivot) is { } whole ? Listed(whole).Count : 0;
             listed = [];
@@ -4252,7 +4294,9 @@ public sealed partial class Workbook
             foreach (var c in from) Note(stepped, c);
             results = [.. Listed(stepped).Select(r => from.Select(c => GetCell(stepped, r, c)).ToArray()).Select(cells => (cells[..keyed.Count], cells[keyed.Count..]))];
             all = beforeHaving;
-            inOrder = sort == null && top == null;
+            // (Without steps and without a `sort`: listed as any groups are, the largest first.)
+            if (every) inOrder = sort == null && top == null;
+            else if (sort == null) results = [.. results.Order(Comparer<(Value[] Keys, Value[] Values)>.Create(Compare))];
         }
 
         int shown = Math.Min(results.Count, top ?? maxRows);

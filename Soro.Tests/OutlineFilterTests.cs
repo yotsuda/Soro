@@ -76,7 +76,7 @@ public class OutlineFilterTests
         // As many as can be read are spread.
         var few = new Workbook("table files from \"files.csv\"\npivot byLines from files\n  rows kind\n  across lines\n  cell count()\n", dir);
         Assert.DoesNotContain(few.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal(1 + 97, few.FindTable("byLines")!.Columns.Count);
+        Assert.Equal(1 + 97, few.FindTable("byLines")!.Sayable.Count());
     }
 
     [Fact]

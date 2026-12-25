@@ -718,7 +718,7 @@ public class OneMeaningTests
         {
             var wb = new Workbook(Lf(Book) + $"\npivot X from T\n  rows {rows}\n{more}  col n = count()\n", dir);
             Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-            return string.Join(" ", wb.FindTable("X")!.Columns.Select(c => c.Name));
+            return string.Join(" ", wb.FindTable("X")!.Sayable.Select(c => c.Name));
         }
         Assert.Equal("date n", Columns("時刻.date"));
         Assert.Equal("元 部 n", Columns("元, 元.部"));
@@ -1014,23 +1014,53 @@ public class OneMeaningTests
     [Fact]
     public void A_condition_keeps_the_same_groups_wherever_it_stands() => Alike("conditions of groups", GroupConditions, PlacesOfGroups, c => c switch
     {
-        // (Seams left, each refused where it is not read. Of a time: a question's groups and a pivot's rows are told by the
-        // first column of times they show, and the groups within an aggregate show none. DESIGN.md §11.452.)
-        "after 札" or "before 札" => ["agg", "value"],
-        // (What goes along the groups: read along the rows of a pivot and the groups within an aggregate, as the pivot
-        // lists them; a question lists its groups the largest first, and refuses.)
-        "prev(n) is empty" or "cumsum(n) > 4" => ["ask", "ask sorted"],
-        // (And within a window, no aggregate to put the rows in order by: the groups within an aggregate have no name for it.)
-        "rank(sort n desc) = 1" or "rank(sort s) = 1" => ["ask", "ask sorted", "agg", "value"],
+        // (Within a window, no aggregate to put the rows in order by, and the groups within an aggregate have no name
+        // for what they show: the seam left of a window's `sort`, DESIGN.md §11.445.)
+        "rank(sort n desc) = 1" or "rank(sort s) = 1" => ["agg", "value"],
         _ => [],
     });
+
+    // A row of a pivot is told in time by when it began, the first of the rows it is made of, whatever columns of times
+    // the pivot has and in whichever order they are written (it was the first of them: `after 札` was 失 and 再 with
+    // `最後` first, and no group with `最初` first); `at` is of the whole time it lasted. So are the groups of a
+    // question, whatever it shows, and those within an aggregate. DESIGN.md §11.453.
+    [Fact]
+    public void A_row_of_a_pivot_is_told_by_when_it_began_whatever_its_columns()
+    {
+        // 失: rows 1, 2, 3 and 7 (from 01-01 10:00:00 to 02-01); 成: 4 and 5 (01-01 23:59:59 to 01-02); 再: 6 and 8 (from 札, 01-04, to 02-02).
+        (string Asked, string Comes)[] told = [
+            ("after 札", "0"), ("before 札", "95"), ("at 札", "231"), ("around 札 within 3d", "184"), ("during 2026-01-01 to 2026-01-03", "95"),
+            ("after 2026-01-01T12:00", "184"), ("before 2026-01-01T12:00", "71"), ("at 2026-01-01T12:00", "71"), ("after \"t.csv:4\"", "184"),
+        ];
+        foreach (string columns in new[] { "  col 最後 = max(時刻)\n", "  col 最初 = min(時刻)\n  col 最後 = max(時刻)\n", "  col 最後 = max(時刻)\n  col 最初 = min(時刻)\n", "", "  col 最後 = max(時刻)\n  sort 最後 desc\n" })
+        {
+            string pivot = $"\npivot P from T\n  rows 種\n  col s = sum(桁)\n{columns}";
+            string shown = "T show s = sum(桁)" + string.Concat(System.Text.RegularExpressions.Regex.Matches(columns, @"col (\S+ = \S+)").Select(m => ", " + m.Groups[1].Value)) + " by 種";
+            foreach (var (asked, comes) in told)
+            {
+                Assert.Equal((columns, asked, comes), (columns, asked, Of(dir, "", pivot, $"sum(P.s where {asked})")));
+                Assert.Equal((columns, asked, comes), (columns, asked, Of(dir, "", pivot + $"\ntable X from P\n  where {asked}\n", "sum(X.s)")));
+                Assert.Equal((columns, asked, comes), (columns, asked, Of(dir, "", pivot + $"  col X = {asked}\n", "sum(P.s where X)")));
+                Assert.Equal((columns, asked, comes), (columns, asked, Of(dir, "", "", $"sum(T by 種 having {asked}, sum(桁))")));
+                Assert.Equal((columns, asked, comes), (columns, asked, OfGroupsListed("", $"{shown} having {asked}")));
+            }
+            // (The column is the pivot's own, and not shown: not among its columns, in a question, or in what is wrong.)
+            var wb = new Workbook(Lf(Book) + pivot, dir);
+            Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+            Assert.DoesNotContain("began", wb.Query("P"));
+            Assert.DoesNotContain(wb.FindTable("P")!.Shown, c => c.Name.Contains("began"));
+            Assert.Equal("2026-01-01 10:00:00", Ask(wb, "P[\"失\"].time"));
+        }
+        // (A pivot of rows that have no times: none to tell its rows by, said.)
+        Assert.StartsWith("SR216", Of(dir, "", "\npivot P from 部表\n  rows 部\n  col n = count()\n", "sum(P.n where after 札)"));
+    }
 
     // What is said of the groups an aggregate goes over is said by the words written: not by the pivot they are before
     // `having` chooses among them, nor by its column that says which are kept. DESIGN.md §11.452.
     [Fact]
     public void What_is_wrong_with_the_groups_within_an_aggregate_is_said_by_what_was_written()
     {
-        foreach (string c in new[] { "after 札", "値 > 3", "T.値 > 3", "nonesuch > 1", "count(失) > 3" })
+        foreach (string c in new[] { "during 札", "値 > 3", "T.値 > 3", "nonesuch > 1", "count(失) > 3" })
         {
             string asked = $"sum(T by 種 having {c}, sum(桁))";
             var wb = new Workbook(Lf(Book) + $"\nvalue X = {asked}\n", dir);

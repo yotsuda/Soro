@@ -56,7 +56,7 @@ public static partial class PivotEditor
         pivot.Decl.Cell?.Formula?.Text ?? (Values(pivot) is [var one] ? one.Formula!.Text : "");
 
     // The `col` lines of a pivot that are one function of one column.
-    static List<ColDecl> Values(TableData pivot) => [.. pivot.Decl.Cols.Where(c => c.Formula != null && Simple().IsMatch(c.Formula.Text.Trim()))];
+    static List<ColDecl> Values(TableData pivot) => [.. pivot.Decl.Cols.Where(c => c.Formula != null && !BookParser.Worked(c.Name) && Simple().IsMatch(c.Formula.Text.Trim()))];
 
     // A pivot without `cell` that calculates several values in `col` lines of its own.
     static bool Several(TableData pivot) => pivot.Decl.Cell == null && Values(pivot).Count > 1;
@@ -72,7 +72,7 @@ public static partial class PivotEditor
         var simple = Simple().Match(formula);
         return new PivotFields(source.Name, columns, pivot.Decl.PivotRows, pivot.Decl.PivotCols,
             simple.Success ? simple.Groups[1].Value : null, simple.Success && simple.Groups[2].Success ? simple.Groups[2].Value : null, formula,
-            Several(pivot) ? [.. pivot.Decl.Cols.Where(c => c.Formula != null).Select(c => c.Name)] : null);
+            Several(pivot) ? [.. pivot.Decl.Cols.Where(c => c.Formula != null && !BookParser.Worked(c.Name)).Select(c => c.Name)] : null);
     }
 
     // `sum(金額)`, with what an empty cell counts as when the column has empty cells: `sum(金額 ?? 0円)`.

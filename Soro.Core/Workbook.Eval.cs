@@ -4508,6 +4508,19 @@ public sealed partial class Workbook
         return span;
     }
 
+    // When a row of a pivot began: the time of the first of the rows it is made of, what `after`, `before`, `around` and
+    // `during A to B` tell the row by when they are asked of it, as a row of a pair is told by when it began (`at` is of
+    // the whole time it lasted, Spanned). Empty: a row of no rows, or a source that has no times. A time that failed
+    // among its rows is said where it is written. DESIGN.md §11.453.
+    Value Began(TableData pivot, int row)
+    {
+        var source = pivot.Decl.SourceTable is { } from && _tables.TryGetValue(from, out var under) ? under : null;
+        if (source == null || TimeOf(source) is not { } time) return EmptyValue.Instance;
+        var of = new PathExpr([new NameSeg(time.Name)], 0, 0);
+        var least = Eval(new CallExpr("min", true, [], of, null, [], null, 0, 0), new Ctx(pivot, row, null, new Formula(of, time.Name), null, grouped: true));
+        return least is ErrorValue failed ? failed with { Propagated = true } : Moment(least) is { } first ? new DateTimeValue(first) : EmptyValue.Instance;
+    }
+
     // Of an `all(TABLE where …, CONDITION)` that does not hold (read as the count it is, of the rows it fails for, against
     // nought: the parser): for how many of the rows, and where the first of them is. What a count against nought, written
     // out, could not say. Null of anything else. DESIGN.md §11.168.
@@ -5639,6 +5652,13 @@ public sealed partial class Workbook
                 return Eval(c.Args[^1], ctx);
             }
             case "agree": return Agree(c);
+            // (Of a pivot, its column of when each row began: BookParser.RowsBegan. DESIGN.md §11.453.)
+            case ExprParser.RowsBegan:
+            {
+                var at = ctx;
+                while (at != null && at.Table == null) at = at.Outer;
+                return c.Args.Count == 0 && at?.Table is { Decl.IsPivot: true } pivot ? Began(pivot, at.Row) : Err("SR216", $"{c.Name}() is what a pivot calculates for when each of its rows began");
+            }
             // (Of a compare, in the table between it and its two tables: how the two rows of this row agree, and in which
             // columns they do not. The cells are read as any formula reads them. DESIGN.md §11.248.)
             case "compared" or "differing":

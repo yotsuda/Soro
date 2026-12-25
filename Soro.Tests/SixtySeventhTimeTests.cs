@@ -67,7 +67,7 @@ public class SixtySeventhTimeTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity >= Severity.Warning);
         var p = wb.FindTable("p")!;
         // (The hours 0 to 23, each a column; an hour of no row 0, not empty.)
-        Assert.Equal([.. Enumerable.Range(0, 24).Select(h => h.ToString())], p.Columns.Skip(1).Select(c => c.Name));
+        Assert.Equal([.. Enumerable.Range(0, 24).Select(h => h.ToString())], p.Sayable.Skip(1).Select(c => c.Name));
         Assert.Equal(7, p.RowCount);
         Assert.Matches(@"Wed(\s+0){7}\s+1\s+2(\s+0){15}\n", Asked(wb, "p"));
         // `rows` takes it of numbers too: the steps from the smallest to the largest.

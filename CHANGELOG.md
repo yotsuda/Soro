@@ -160,6 +160,18 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   §11.452): `sum(logs by host having after start, sum(ms))` was "`where keptOfGroups` cannot be told for 3 of the 3
   rows of 'logs by host having after start, sum(ms) (before having)'", names the book makes and no line writes. It
   says "`having after start` cannot be told for 3 of the 3 rows of 'logs by host having after start, sum(ms)'".
+- `[books]` **A row of a pivot is told in time by when it began** (DESIGN §11.453): the time of the first of the rows
+  it is made of, as a row of a pair is. Asked `after`, `before`, `around … within …` or `during A to B`, a pivot's row
+  was told by the first column of times the pivot happened to have: `count(byHost where after restart)` was other
+  rows with `col last = max(time)` written above `col first = min(time)` than with the two the other way round,
+  and "no column of times" of a pivot with neither. (`at` is, as before, of the whole time the row lasted.) **Answers
+  change** of a pivot asked so whose first column of times was not when its rows began; a slot of `every` that no
+  row is of is at no time now.
+- `[books]` **The `having` of a question reads what the `having` within an aggregate reads** (DESIGN §11.453): when
+  each group was, `logs show n = count() by host having after restart` (told by the first time the question showed,
+  or "no column of times"), and what goes along the groups, `… having cumsum(n) > 100`, `having prev(n) is empty`
+  (they were "here no row asks"). And `having around M within 3d` is the groups' (the `around` was taken for the
+  rows', and `having` left with nothing).
 - `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
   `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
   `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by

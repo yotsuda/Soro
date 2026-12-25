@@ -397,7 +397,7 @@ public class WorkbookTests
             """);
         Assert.Empty(Codes(wb));
         var p = wb.FindTable("p")!;
-        Assert.Equal(["shop", "2027-01", "2027-02", "all"], p.Columns.Select(c => c.Name));   // months in order, though February comes first in the data
+        Assert.Equal(["shop", "2027-01", "2027-02", "all"], p.Sayable.Select(c => c.Name));   // months in order, though February comes first in the data
         Assert.Equal(["north", "south", "west"], Enumerable.Range(0, 3).Select(r => wb.RowLabel(p, r)));
         Assert.Equal(130, Number(wb, "p", 0, "2027-01"));
         Assert.Equal(0, Number(wb, "p", 2, "all"));                        // west sold nothing and still has its row

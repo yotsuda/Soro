@@ -489,7 +489,7 @@ public sealed partial class Workbook
     static HashSet<string>? _scalars;
     static HashSet<string> Scalars => _scalars ??=
     [
-        .. PlaceFunctions, .. TextFunctions, "formula", "lineHas", "rowOf", "above", "if", "agree", "compared", "differing", "ended", "abs", "round", "floor", "ceil", "mod",
+        .. PlaceFunctions, .. TextFunctions, "formula", "lineHas", "rowOf", "above", "if", "agree", "compared", "differing", ExprParser.RowsBegan, "ended", "abs", "round", "floor", "ceil", "mod",
         "workday", "workdays", "isWorkday", "sqrt", "pi", "exp", "ln", "log10", "asof", "month", "year", "day", ".at", ".xAt", ".xAtError", ".inRange",
     ];
 

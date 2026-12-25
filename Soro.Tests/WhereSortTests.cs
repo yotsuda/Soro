@@ -76,10 +76,10 @@ public class WhereSortTests
         Assert.Equal(["1,200 円", "1,900 円", "2,200 円", "2,200 円"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(tools, r, tools.Find("running")!))));
         Assert.Equal("2,200 円", wb.Format(wb.Values.Single(v => v.Name == "total").Value));
         var byKind = wb.FindTable("byKind")!;
-        Assert.Equal(["server|1,900 円", "tool|300 円"], Enumerable.Range(0, byKind.RowCount).Select(r => string.Join("|", byKind.Columns.Select(c => wb.Format(wb.GetCell(byKind, r, c))))));
+        Assert.Equal(["server|1,900 円", "tool|300 円"], Enumerable.Range(0, byKind.RowCount).Select(r => string.Join("|", byKind.Sayable.Select(c => wb.Format(wb.GetCell(byKind, r, c))))));
         // `where` in a pivot: only those rows of the table are grouped (travel is there, e and c are not).
         var early = wb.FindTable("early")!;
-        Assert.Equal(["tool|300 円", "server|1,200 円", "travel|50 円"], Enumerable.Range(0, early.RowCount).Select(r => string.Join("|", early.Columns.Select(c => wb.Format(wb.GetCell(early, r, c))))));
+        Assert.Equal(["tool|300 円", "server|1,200 円", "travel|50 円"], Enumerable.Range(0, early.RowCount).Select(r => string.Join("|", early.Sayable.Select(c => wb.Format(wb.GetCell(early, r, c))))));
         // The rows behind a row of it are rows of the table with the condition: gone to, they are lines of the file.
         var (kept, behind) = wb.Behind(early, 1)!.Value;
         Assert.Equal([2], behind.Select(r => wb.RowPlace(kept, r)!.Value.Line));
@@ -150,7 +150,7 @@ public class WhereSortTests
         var (wb, _) = Calc("pivot byKind from all\n  rows kind\n  col sum = sum(amount ?? 0円)\n\ntable ranked from byKind\n  sort sum desc\n");
         NoErrors(wb);
         var ranked = wb.FindTable("ranked")!;
-        Assert.Equal(["server|1,900 円", "tool|300 円", "travel|50 円"], Enumerable.Range(0, 3).Select(r => string.Join("|", ranked.Columns.Select(c => wb.Format(wb.GetCell(ranked, r, c))))));
+        Assert.Equal(["server|1,900 円", "tool|300 円", "travel|50 円"], Enumerable.Range(0, 3).Select(r => string.Join("|", ranked.Sayable.Select(c => wb.Format(wb.GetCell(ranked, r, c))))));
     }
 
     [Fact]

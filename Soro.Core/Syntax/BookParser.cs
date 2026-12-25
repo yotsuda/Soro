@@ -438,6 +438,13 @@ public static partial class BookParser
                     foreach (var (table, sort) in SortsAsked(quote.Groups[1].Value, Book)) if (tables.GetValueOrDefault(table) is { } t) Need(t, sort, text.At);
             foreach (var (table, sort) in Also.Value ?? []) if (tables.GetValueOrDefault(table) is { } t) Need(t, sort, t.At);
             foreach (var (t, name, at) in needed) Make(t, name, at);
+            // (When each row of a pivot began, the first of the rows it is made of: the column its rows are told in
+            // time by, as a pair has the one its rows begin at. Not shown. DESIGN.md §11.453.)
+            foreach (var t in Book.Tables.Where(t => t.IsPivot && t.Cols.All(c => c.Name != RowsBegan)))
+            {
+                t.Cols.Add(t.At.Read("col " + RowsBegan, () => new ColDecl(RowsBegan, t.At) { Formula = ExprParser.Made($"{ExprParser.RowsBegan}()"), Hidden = true }));
+                t.Hide.Add(RowsBegan);
+            }
         }
 
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
@@ -498,7 +505,7 @@ public static partial class BookParser
             }
             foreach (var e in Book.Tests.SelectMany(t => t.Expect)) Text(e.Text, e.At);
             foreach (var text in Book.Texts.Concat(Book.Tables.SelectMany(t => t.Texts)).Concat(Book.Views.SelectMany(v => v.Texts)).Concat(Book.Charts.SelectMany(c => c.Texts)).Concat(Book.Pages.SelectMany(p => p.Texts)))
-                if (HoldsGroups(text.Text) || text.Text.Contains(" every ", StringComparison.Ordinal))
+                if (HoldsGroups(text.Text) || text.Text.Contains(" every ", StringComparison.Ordinal) || text.Text.Contains(" having ", StringComparison.Ordinal))
                     foreach (System.Text.RegularExpressions.Match quote in System.Text.RegularExpressions.Regex.Matches(text.Text, @"\{\{(.*?)\}\}"))
                         Text(quote.Groups[1].Value, text.At, 1 + text.Text.AsSpan(0, quote.Index).Count('\n'));
             foreach (var g in AlsoGroups.Value ?? []) if (known.Add(g.Text)) asked.Enqueue((g, new Statement(g.Text), 0));
@@ -3198,8 +3205,10 @@ public static partial class BookParser
 
     // A question of groups that runs by steps, asked alone, `T show count() by 日 = 時刻.date every day`: answered of the
     // pivot it is, as one within an aggregate is, so that the steps are run in one place. DESIGN.md §11.405.
+    // (Or one whose `having` may ask of each group as a row among rows, `having after M`, `having cumsum(n) > 4`:
+    // whether it does is told as it is read, Workbook.StepsAsked. DESIGN.md §11.453.)
     static bool EveryAsked(string question) =>
-        System.Text.RegularExpressions.Regex.IsMatch(question, @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s.*\bby\s.*\severy\s");
+        System.Text.RegularExpressions.Regex.IsMatch(question, @"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s.*\bby\s.*\s(every|having)\s");
 
     /// <summary>The questions of groups a question asked of the book goes over, which the book is to make as it is read for it (as <see cref="Also"/>). Null: none.</summary>
     public static readonly AsyncLocal<IReadOnlyList<GroupsAsked>?> AlsoGroups = new();
@@ -3216,8 +3225,14 @@ public static partial class BookParser
     /// </summary>
     public const string KeyedBy = "by: ";
 
-    /// <summary>Whether a column is one the book works out for a formula after `sort` or `by` (`sort: …`, `by: …`): not shown, not said.</summary>
-    public static bool Worked(string name) => name.StartsWith(SortedBy, StringComparison.Ordinal) || name.StartsWith(KeyedBy, StringComparison.Ordinal);
+    /// <summary>
+    /// The name of the column of a pivot that holds when each of its rows began (the time of the first of the rows it is
+    /// made of): what its rows are told in time by. No formula can write it, and it is not shown. DESIGN.md §11.453.
+    /// </summary>
+    public const string RowsBegan = "time: began";
+
+    /// <summary>Whether a column is one the book works out for a formula after `sort` or `by` (`sort: …`, `by: …`), or for the times of a pivot's rows: not shown, not said.</summary>
+    public static bool Worked(string name) => name.StartsWith(SortedBy, StringComparison.Ordinal) || name.StartsWith(KeyedBy, StringComparison.Ordinal) || name == RowsBegan;
 
     /// <summary>A column's name as it is written: of one the book works out, its formula (`by: len(名前)` is `len(名前)`).</summary>
     public static string Said(string name) =>

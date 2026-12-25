@@ -109,10 +109,14 @@ public sealed class ExprParser
         ["agree"] = "a `compare` is a check of the book itself: whether its two tables agree is said by it",
         ["compared"] = "a `compare` gives each row its `state` (same, differs, only in …)",
         ["differing"] = "a `compare` gives each row its `differs`, the columns that are not the same",
+        [RowsBegan] = "a row of a pivot is told in time by the first of the rows it is made of: as a column, `col NAME = min(TIME)`",
         [Moments] = "several moments are written after `around`, with commas: around A, B within 1s",
         [RowsKept] = "the times of the rows of a table a condition keeps are written after `around`: around (jobs where ended is empty).began within 1s",
         [RowsFrom] = "the rows so many rows from one are written `after ROW within 3 rows`, `before ROW within 3 rows`, `around ROW within 3 rows`",
     };
+
+    /// <summary>What a pivot's column of when each of its rows began calls (BookParser.RowsBegan): the time of the first of the rows a row is made of.</summary>
+    public const string RowsBegan = "rowsBegan";
 
     /// <summary>The name of the moments `(T where C).COLUMN` of `around`: Arg the column, Where the condition.</summary>
     public const string RowsKept = "rowsKept";
@@ -1163,7 +1167,8 @@ public sealed class ExprParser
         // column it keeps them by. Named by what is written.)
         var shown = new List<string>();
         if (asked != null) shown.Add(asked);
-        if (held != null) shown.Add($"{Workbook.GroupsKept} = {held}");
+        // (`having around M within 3d`: within brackets, as the question written out has an `around` of its rows.)
+        if (held != null) shown.Add($"{Workbook.GroupsKept} = {(System.Text.RegularExpressions.Regex.IsMatch(held, @"\baround\b") ? $"({held})" : held)}");
         string written = System.Text.RegularExpressions.Regex.Replace(_text[table.Start.._tokens[close].Start], @"\s+", " ").Trim();
         GroupsAsked groups;
         try { groups = Workbook.GroupsWithin(call, $"{table.Text} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")} {clauses}{(held != null ? $" having {Workbook.GroupsKept}" : "")}", written); }

@@ -127,7 +127,8 @@ public static partial class XlsxExport
                 }
                 catch (NotSupportedException e)
                 {
-                    asValues.Add((t, column.Name, e.Message));
+                    // (But for the column a pivot has of when its rows began, which no formula names: values, hidden.)
+                    if (column.Name != Syntax.BookParser.RowsBegan) asValues.Add((t, column.Name, e.Message));
                 }
             }
             // (Lengths of time beside numbers in s: all numbers in s, as formulas over the column take them, and as a
