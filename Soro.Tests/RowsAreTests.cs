@@ -105,6 +105,34 @@ public class RowsAreTests
         Assert.Equal(plain, Told(Book(Jobs + col + Kept + again)));
     }
 
+    // `same K` asked by a row of a pair whose two ends are of different K is told (SR326): where a column or a check
+    // of the pair, or of a subset of it, writes it, and where a question asks it. Of a pair with a `where` nothing was
+    // said: the pair was looked for by its flag among the tables written, and such a pair is two tables, neither of
+    // them that. And what is written again of the rows of a pair of runs is told the same with a `where` under it.
+    [Fact]
+    public void Same_of_one_end_is_told_of_a_pair_with_a_where()
+    {
+        const string loose = "\npair jobs from logs\n  start began = message has \"start\"\n  end ended = message has \"end\"\n  col took = ended - began\n";
+        const string same = "  col later = count(logs after this same writer)\n  subset long where took > 5s\n\ncheck count(long where count(logs after this same writer) > 100) = 0\n";
+        const string asked = "jobs where count(logs after this same writer) > 0";
+        var plain = Book(loose + same);
+        var kept = Book(loose + Kept + same);
+        Assert.Equal(2, plain.Diagnostics.Count(d => d.Code == "SR326"));
+        Assert.Equal(2, kept.Diagnostics.Count(d => d.Code == "SR326"));
+        Assert.Contains("a row of 'jobs', and a row of a pair has the writer of the row that begins it: on 1 of its 2 rows", Found(kept));
+        Assert.Contains("(SR326: ", plain.Query(asked));
+        Assert.Contains("(SR326: ", kept.Query(asked));
+        Assert.DoesNotContain("_whole", Found(kept) + kept.Query(asked));
+
+        const string runs = "\npair jobs from logs\n  by writer\n  run began to ended gap 10s\n  col took = ended - began\n  col busy = count(logs where during this)\n";
+        const string again = "  subset long where took > 5s\n\ncheck all(jobs, count(logs where during this) >= 0)\n\ncheck all(long, count(logs where during this) >= 1)\n"
+            + "\ncheck count(jobs where count(logs where after this) > 100) = 0\n\ncheck count(long where count(logs where after this) > 100) = 0\n";
+        static string Told(Workbook wb) => System.Text.RegularExpressions.Regex.Replace(Found(wb), @"lines? [\d, ]+\d", "line N") + "\n" + wb.Query("jobs");
+        var ofRuns = Told(Book(runs + again));
+        Assert.Contains("SR294", ofRuns);
+        Assert.Equal(ofRuns, Told(Book(runs + "  where took >= 0s\n" + again)));
+    }
+
     // Of a claim that is not so, how its rows are seen among the lines beside them is said of rows that are lines, not
     // of a pair's: it was said of a pair with a `where`.
     [Fact]

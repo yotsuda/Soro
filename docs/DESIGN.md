@@ -15667,7 +15667,7 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 
 **読んで決めたこと: 書かれ方の旗は、そのまま 1 語**。HANDOFF の案は「(ア) 書かれ方は `TableDecl.SaidAs` の 1 つに、旗を直に見る 213 か所を全部載せ替える」だった。読むと、`Decl.IsPivot` の 73 か所のほとんどは「ピボットと書かれた」（グリッドの断り、補完の名札、宣言を並べて見る所見）か、「ピボットを作る」（ビルド）で、**ピボットには形の違う双子が無い**（`where` のある対の `_whole`、compare の `_whole` に当たるものが無い）ので、`Decl.IsPivot` がそのまま (ア) の 1 語になっている。`SaidAsPair`・`IsCompare`・`Subset` も同じ。これらを `SaidAs == …` に書き換えても読みやすさは増えず、置き換えの誤りの危険だけが増えるので、**しない**。不具合を生んだのは「行が何であるか」を旗で尋ねる所（§11.454 の `IsPair`、§11.465 の `Groups`）で、そちらを `RowsOf` に寄せる。
 
-**見つけて直したもの（答えが変わる）**。`Decl.IsPair` を直に見る 18 か所を、`where` のある対（`RowsOfPair` の表と `_whole` の対の 2 つになる: §11.439）で読み直して 2 つ、元へたどる輪を run の対（行は群: §11.435）で読み直して 1 つ。どれも小さな本で再現してから直した。
+**見つけて直したもの（答えが変わる）**。`Decl.IsPair` を直に見る 18 か所を、`where` のある対（`RowsOfPair` の表と `_whole` の対の 2 つになる: §11.439）で読み直して 2 つ、元へたどる輪を run の対（行は群: §11.435）で読み直して 1 つ、対を宣言から探す輪（`PairBehind`）を `where` のある対で読み直して 1 つ。どれも小さな本で再現してから直した。
 
 | # | 書いたもの | 前 | 今 |
 |---|---|---|---|
@@ -15675,6 +15675,9 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 | 1' | その列を名指す条件（`count(jobs where drv is not empty)`）と、元の表の同じ字の列（`col known = drv is not empty`） | SR283「`jobs where known` と書け」（対の `drv` は別の列なのに、元の表の条件の写しと言う） | 言わない（`where` の無い対と同じ） |
 | 2 | 成り立たない `all(jobs, …)` の注 | `where` のある対にだけ「each with those beside it as `jobs around (…) within 3 rows`」が付く | 付かない（`where` の無い対と同じ: 対の行はファイルの行の並びの中の 1 行でない） |
 | 3 | run の対 `eps`（`by writer`）と、`count(eps where writer = "X")`（回の数: 1）・`count(logs where writer = "X")`（行の数: 3） | SR283「`logs where writer = "X"` is written out 2 times … `subset NAME` を `logs` の下に作り `eps where NAME` と書け（its rows are of 'logs'）」。言われたとおりに書くと SR206（run の対に、元の表の列は無い: §11.435） | 言わない。`start`／`end` の対（行は始まりの行で、元の列を持つ）には今までどおり言う |
+| 4 | `where` のある対（`by` なし、始まりと終わりで `writer` が違う行がある）の `col later = count(logs after this same writer)`、その subset の check、問い `jobs where count(logs after this same writer) > 0` | 何も言わない。`where` の無い対には SR326（所見 2 つと問いの注: 「`same writer` は始まりの行の writer。N 行では終わりの行が別の writer」） | 同じ SR326 を、書いた名前（`jobs`）と残した行の数で言う |
+
+4 の根は `SameOfOneEnd.PairBehind` が、書かれた表の宣言の中から `IsPair` で対を探していたこと（`where` のある対は、書かれた表が `RowsOfPair`、対は一覧に出ない `_whole`: どちらも当たらない）。§11.454 の 4 で直した「対について言うことが `where` で消える」の見落としで、`PairWritten(宣言)` に寄せた。名前・行・対の下の `col` は残した行の表のもの。
 
 3 の根は、SR283 の「作った元へたどる輪」2 つ（`Query.cs` の、同じ条件をまとめる輪と列を探す輪）が、行が群である表（run の対、その subset、`where` が残した行の表）を通り抜けていたこと。`RowsOf(made).Groups` で止める。
 

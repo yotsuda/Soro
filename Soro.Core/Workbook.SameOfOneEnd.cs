@@ -21,6 +21,10 @@ public sealed partial class Workbook
         for (int depth = 0; name != null && depth < 8; depth++)
         {
             if (Decl.Tables.FirstOrDefault(d => d.Name == name) is not { } d) return null;
+            // (The pair as the book wrote it: of one with a `where`, the pair with every row, which says what begins and
+            // ends a row. It was looked for by `IsPair` among the tables written, where a pair with a `where` is none, and
+            // nothing was said of one. DESIGN.md §11.468.)
+            if (PairWritten(d) is { } pair) return pair;
             if (d.IsPair) return d;
             if (d.IsPivot || d.IsCompare || d.Joins.Count > 0) return null;
             name = d.SourceTable;
@@ -63,20 +67,22 @@ public sealed partial class Workbook
 
         string? Said(CallExpr c, string key, TableDecl pair)
         {
-            if (key.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal) || pair.PairBy.Contains(key) || pair.Cols.Any(col => col.Name == key && col.For == null)
+            // (Of a pair with a `where`: its name, its rows and the columns written under it are those of the rows kept.)
+            var rows = pair.KeptAs is { } kept && Decl.Tables.FirstOrDefault(d => d.Name == kept) is { } written0 ? written0 : pair;
+            if (key.StartsWith(BookParser.KeyedBy, StringComparison.Ordinal) || pair.PairBy.Contains(key) || pair.Cols.Concat(rows.Cols).Any(col => col.Name == key && col.For == null)
                 || pair.PairEndsAtNext || pair.PairGap != null || pair.PairRun != null || pair is not { PairStart: var (start, _, _), PairEnd: var (end, _, _) }
                 || pair.SourceTable is not { } from || !_tables.TryGetValue(from, out var source) || source.Find(key) == null
-                || !_tables.TryGetValue(pair.Name, out var t) || !t.Built || t.RowCount is 0 or > 100_000) return null;
+                || !_tables.TryGetValue(rows.Name, out var t) || !t.Built || t.RowCount is 0 or > 100_000) return null;
             string k = BookParser.Said(key), written = Regex.Replace(f.Slice(c), @"\s+", " ").Trim();
             string apart = $"{end} is not empty and {start}.{k} != {end}.{k}";
             lock (_units)
             {
                 _asked = true;
-                return Made(new LeafKey("same of one end", (written, key), pair.Name), new Green(written, key, pair.Name), () =>
+                return Made(new LeafKey("same of one end", (written, key), rows.Name), new Green(written, key, rows.Name), () =>
                 {
-                    if (Evaluate($"count({pair.Name} where {apart})") is not NumberValue { N: > 0 and var n } || Evaluate($"count({pair.Name})") is not NumberValue { N: var all }
-                        || Evaluate($"first({pair.Name} where {apart})") is not RowValue first) return null;
-                    return $"`same {k}` in `{written}` is of the row that asks, a row of '{pair.Name}', and a row of a pair has the {k} of the row that begins it: "
+                    if (Evaluate($"count({rows.Name} where {apart})") is not NumberValue { N: > 0 and var n } || Evaluate($"count({rows.Name})") is not NumberValue { N: var all }
+                        || Evaluate($"first({rows.Name} where {apart})") is not RowValue first) return null;
+                    return $"`same {k}` in `{written}` is of the row that asks, a row of '{rows.Name}', and a row of a pair has the {k} of the row that begins it: "
                         + $"on {n:#,0} of its {all:#,0} rows the row that ends it holds another {k} (the first, the row at {PlaceName(t, first.Row) ?? RowLabel(t, first.Row)}). "
                         + $"There the rows of the {k} it began in are kept, and nothing is asked of the one it ended in: of that one, `where {k} = this.{end}.{k}` in place of `same {k}`";
                 });
