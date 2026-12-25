@@ -149,6 +149,22 @@ public sealed partial class Workbook
 
     internal static bool IsCut(string text) => text.Contains(PatternRows.CutMark, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Whether a text is a cell that was cut, which what searches it reads whole from its file (<see cref="Whole"/>):
+    /// the cell's own text, not one made of it (`upper(内容)` holds the mark too, and is searched as it is kept).
+    /// </summary>
+    internal static bool ReadWhole(string text) => IsCut(text) && _cutAt.TryGetValue(text, out _);
+
+    /// <summary>
+    /// A text for what reads so many characters of it from its start (`left`, `mid`): the cell whole, from its file,
+    /// when it was cut and what is read goes past what a row keeps; else the text itself. As `right` and `len` read
+    /// such a cell: `mid(内容, 790, 20)` was empty of a text `len` says is 826 long, and `left(内容, 600)` the 500
+    /// characters with the words of the mark after them, with nothing said. (No cell is cut before
+    /// <see cref="PatternRows.MostCarried"/> characters: what reads no further looks for no mark.) DESIGN.md §11.466.
+    /// </summary>
+    internal static string PastTheCut(string s, long reach) =>
+        reach > PatternRows.MostCarried && s.IndexOf(PatternRows.CutMark, StringComparison.Ordinal) is >= 0 and var cut && reach > cut ? Whole(s) : s;
+
     // ---- a cell that was cut, whole (DESIGN.md §11.134) ----
     //
     // What a row keeps of the lines under it is cut at 500 characters, so that a log is not held whole. What searches a

@@ -631,7 +631,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     throw No($"`{b.Op}` finds a number as one of its own, not inside a longer one or an id, which a plain formula does not tell (a text written in the formula that neither begins nor ends with a digit is one)");
                 // (A run of `or`, or of `and`, is one OR(…) or AND(…): `重さ in (…)` of 70 values was OR(OR(OR(…))) 69 deep,
                 // and Excel takes 64 functions inside one another at most. 255 to one OR at most, as Excel takes.)
-                if (b.Op is "has" or "ends") WholeRead(b.Left, s, $"`{b.Op}`");
+                if (b.Op is "has" or "ends") WholeRead(b.Left, s, $"`{b.Op}` reads all of a text");
                 if (b.Op is "or" or "and" && !s.Array)
                 {
                     var parts = new List<string>();
@@ -809,7 +809,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
             case CallExpr c:
             {
-                if (c.Name is "len" or "right" && c.Args.Count >= 1) WholeRead(c.Args[0], s, $"{c.Name}(…)");
+                if (c.Name is "len" or "right" && c.Args.Count >= 1) WholeRead(c.Args[0], s, $"{c.Name}(…) reads all of a text");
+                // (`left` and `mid` too, where they may go past what a row keeps: Workbook.PastTheCut.)
+                else if (c is { Name: "left", Args: [var cell, var count] } && count is not NumberLit { Value: <= PatternRows.MostCarried }
+                    || c is { Name: "mid", Args: [var from, var first, var many] } && !(first is NumberLit { Value: var a } && many is NumberLit { Value: var n } && a - 1 + n <= PatternRows.MostCarried))
+                    WholeRead(c.Args[0], s, $"{c.Name}(…) may read further into a text than a row keeps of it");
                 var args = c.Args.Select(a => Expr(a, s)).ToList();
                 return (c.Name, args.Count) switch
                 {
@@ -925,16 +929,18 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     // beginning of a longer text: the 500 characters a row of a log keeps of the lines under it, and its mark. The book
     // reads such a cell whole, from its file (Workbook.Whole), and the workbook holds it as it is kept: LEN of it was 547
     // where the book has 953, and a text past the cut was not found, with no note. Written as values. (A text made of
-    // such a cell, `lower(内容) has "x"`, is of what is kept in the book too.) Found by Excel itself, DESIGN.md §11.466.
+    // such a cell, `lower(内容) has "x"`, or a column of one, `col 小 = lower(内容)`, is of what is kept in the book too:
+    // told by the cell being the one its file is read for, not by the mark, which such a text holds as well.) Found by
+    // Excel itself, DESIGN.md §11.466.
     void WholeRead(Expr text, Scope s, string by)
     {
         if (text is not PathExpr { Segs: [NameSeg head, ..] } path || ColumnOf(path, head, s) is not { Of: { } of, Column: { } column, After.Count: 0 }) return;
         if (!_cut.TryGetValue((of, column), out bool cut))
         {
-            for (int r = 0; r < of.RowCount && !cut; r++) cut = Cell(of, r, column) is TextValue { S: var held } && Workbook.IsCut(held);
+            for (int r = 0; r < of.RowCount && !cut; r++) cut = Cell(of, r, column) is TextValue { S: var held } && Workbook.ReadWhole(held);
             _cut[(of, column)] = cut;
         }
-        if (cut) throw No($"{by} reads all of a text, and some cells of '{of.Name}.{column.Name}' hold the beginning of a longer one (what a row keeps of the lines under it): the book reads those whole, from their file, which a formula over the cell does not");
+        if (cut) throw No($"{by}, and some cells of '{of.Name}.{column.Name}' hold the beginning of a longer one (what a row keeps of the lines under it): the book reads those whole, from their file, which a formula over the cell does not");
     }
 
     readonly Dictionary<(TableData, Column), bool> _empties = [];

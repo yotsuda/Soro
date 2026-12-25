@@ -713,6 +713,10 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   with a note (DESIGN §11.466): the book reads such a cell whole, from its file, and the workbook holds it as it is
   kept. `len(body)` was 547 in Excel where the book has 953, and a text past the cut was not found there, with nothing
   said. Columns with no such cell are formulas as before.
+- `left` and `mid` that go past what a row of a log keeps of the lines under it (500 characters) read the cell whole,
+  from its file, as `right` and `len` do (DESIGN §11.466): `mid(message, 790, 20)` was empty of a text `len` says is 826
+  long, and `left(message, 600)` the 500 characters with the words of the cell's mark after them, with nothing said.
+  **Books that change**: those that read such a cell past its 500 characters with `left` or `mid`.
 - A column named `same` is put in order by turned around too, `rank(sort same desc)`: it was read as a `same` clause and
   refused, where `sort same`, `by same` and `where same = 1` read the column.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel

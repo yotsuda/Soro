@@ -37,6 +37,22 @@ public class NineteenthTimeTests
     const string Long = "2026-12-01 10:00:00 => [INFO] [Svc] [1.0] head of the first\n";
     static string Cut() => Dir(Long + new string('a', 400) + "\n" + new string('b', 400) + " needle\n" + "2026-12-01 10:00:20 => [INFO] [Js] [1.0] short\n");
 
+    // (`left` and `mid` that go past what a row keeps read the cell whole, from its file, as `right` and `len` do:
+    // `mid(内容, 815, 20)` was empty of a text `len` says is 826 long, and `left(内容, 600)` the 500 characters with the
+    // words of the mark after them, with nothing said. A text made of the cell is of what is kept. DESIGN.md §11.466.)
+    [Fact]
+    public void What_reads_into_a_text_past_what_a_row_keeps_reads_it_whole()
+    {
+        var wb = Calc("  col 先 = len(left(内容, 600))\n  col 中 = mid(内容, 815, 20)\n  col 頭 = left(内容, 4)\n  col 小 = mid(upper(内容), 815, 20)\n  col 長 = len(内容)\n", Cut());
+        NoErrors(wb);
+        Assert.Equal("826", Cell(wb, "robot", 0, "長"));
+        Assert.Equal("600", Cell(wb, "robot", 0, "先"));
+        Assert.Equal("bbbbb needle", Cell(wb, "robot", 0, "中"));
+        Assert.Equal("head", Cell(wb, "robot", 0, "頭"));
+        Assert.Equal("", Cell(wb, "robot", 0, "小"));
+        Assert.Equal("5", Cell(wb, "robot", 1, "先"));
+    }
+
     // ---- what is not looked through is said, by whatever way the question reads it ----
 
     [Fact]

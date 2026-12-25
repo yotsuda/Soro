@@ -354,6 +354,8 @@ public class ExportTests
                   col end = right(message, 6)
                   col head = message starts "head"
                   col small = lower(message) has "needle"
+                  col upper = upper(message)
+                  col inUpper = upper has "NEEDLE"
 
                 value n = count(app where message has "needle")
                 """, dir), target);
@@ -363,7 +365,9 @@ public class ExportTests
         }
 
         var (cut, kept) = Exported("long");
-        Assert.Equal(2, kept.Count);
+        // (And a column made of the cell as it is kept, searched: of the 500 characters in the book and in Excel alike.)
+        Assert.Equal(4, kept.Count);
+        Assert.Contains(kept, f => f.Contains("FIND(UPPER(\"NEEDLE\")"));
         Assert.Contains(kept, f => f.Contains("LEFT("));
         Assert.Contains(kept, f => f.Contains("LOWER("));
         Assert.Contains(cut.Notes, n => n.Contains("'app.long'") && n.Contains("len(…) reads all of a text, and some cells of 'app.message' hold the beginning of a longer one"));
@@ -373,7 +377,7 @@ public class ExportTests
         Assert.Contains(cut.Notes, n => n.Contains("The value 'n'") && n.Contains("`has` reads all of a text"));
 
         var (whole, all) = Exported("short");
-        Assert.Equal(7, all.Count);
+        Assert.Equal(9, all.Count);
         Assert.DoesNotContain(whole.Notes, n => n.Contains("reads all of a text"));
     }
 

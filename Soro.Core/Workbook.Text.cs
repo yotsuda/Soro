@@ -562,6 +562,7 @@ public sealed partial class Workbook
                 if (count != 2) return Usage($"{c.Name}(TEXT, COUNT)");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (WholeOf(1, out var n) is { } badCount) return badCount;
+                if (c.Name == "left") s = PastTheCut(s, n);
                 n = Math.Min(n, s.Length);
                 return new TextValue(c.Name == "left" ? s[..n] : s[^n..]);
             }
@@ -571,6 +572,7 @@ public sealed partial class Workbook
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (WholeOf(1, out var from) is { } badFrom) return badFrom;
                 if (WholeOf(2, out var n) is { } badCount) return badCount;
+                s = PastTheCut(s, (long)Math.Max(from - 1, 0) + Math.Max(n, 0));
                 int start = Math.Clamp(from - 1, 0, s.Length);
                 return new TextValue(s.Substring(start, Math.Min(n, s.Length - start)));
             }
