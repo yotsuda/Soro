@@ -88,6 +88,23 @@ public class RowsAreTests
         Assert.Equal(plain, Told(Book(pair + keeps + under + made)));
     }
 
+    // What is said of a formula and of a condition written out again (SR294, SR283), and of a count by the time alone
+    // (SR318), is said the same of a pair with a `where`: of the pair's column that is that formula, of a subset of the
+    // pair, by the pair's name.
+    [Fact]
+    public void What_is_written_again_of_a_pair_s_rows_is_told_the_same_with_a_where_under_it()
+    {
+        const string col = "  col busy = count(logs where during this)\n";
+        const string again = "  subset long where took > 5s\n\ncheck all(jobs, count(logs where during this) >= 0)\n\ncheck all(long, count(logs where during this) >= 1)\n\nvalue most = max(jobs.busy)\n"
+            + "\ncheck count(jobs where count(logs where after this) > 100) = 0\n\ncheck count(long where count(logs where after this) > 100) = 0\n";
+        static string Told(Workbook wb) => System.Text.RegularExpressions.Regex.Replace(Found(wb), @"lines? [\d, ]+\d", "line N");
+        var plain = Told(Book(Jobs + col + again));
+        Assert.Contains("SR294 `count(logs where during this)` is written out (line N), and 'jobs' has a column that is that very formula, 'busy'", plain);
+        Assert.Contains("`long where NAME` (its rows are of 'jobs')", plain);
+        Assert.Contains("SR318", plain);
+        Assert.Equal(plain, Told(Book(Jobs + col + Kept + again)));
+    }
+
     // Of a claim that is not so, how its rows are seen among the lines beside them is said of rows that are lines, not
     // of a pair's: it was said of a pair with a `where`.
     [Fact]
