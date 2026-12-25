@@ -100,7 +100,7 @@ public sealed partial class Workbook
         }
         // (`all(…), count(…), logs show … where …`: each answered in turn, the question of rows with the commas after it.)
         if (WithQuestion(text, name => _tables.ContainsKey(name)) is var (formulas, question, apart))
-            return apart != null ? No(apart) : string.Join("\n\n", formulas.Append(question).Select(one => Query(one, maxRows, places)));
+            return apart != null ? No(apart) : EachAsked([.. formulas, question], one => Query(one, maxRows, places));
         // (`order by` and `limit` of SQL, wherever in a question they stand: said with how Soro writes them. After a
         // condition or a `sort` they were "unexpected 'desc'", "write the columns to sort by". DESIGN.md §11.293.)
         if (AsSqlOrders(text) is { } sql) return No(sql);
@@ -162,6 +162,32 @@ public sealed partial class Workbook
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
+    }
+
+    // Several things asked with commas between them, each answered in turn. One of them that goes unanswered (it cannot
+    // be read, a name it says is not there, it comes to an error) is said so under itself, and the others are answers:
+    // the whole was marked not answered, ten answers of eleven read as an error for one name. All of them: not answered.
+    // Soro-Lab r125, DESIGN.md §11.428, §11.467.
+    string EachAsked(IReadOnlyList<string> each, Func<string, string> ask)
+    {
+        var asker = NotAnswered.Value;
+        var answers = new List<string>();
+        int unanswered = 0;
+        foreach (var one in each)
+        {
+            var its = new System.Runtime.CompilerServices.StrongBox<bool>();
+            NotAnswered.Value = its;
+            try { answers.Add(ask(one)); }
+            finally { NotAnswered.Value = asker; }
+            if (its.Value)
+            {
+                unanswered++;
+                // (Why, alone, says nothing of which: under what was asked.)
+                if (!answers[^1].StartsWith(one, StringComparison.Ordinal)) answers[^1] = $"{one}\n  not answered: {answers[^1]}";
+            }
+        }
+        if (unanswered == each.Count) No("");
+        return (unanswered > 0 && unanswered < each.Count ? $"({unanswered} of the {each.Count} asked {(unanswered == 1 ? "is" : "are")} not answered, as said under {(unanswered == 1 ? "it" : "each")}; the rest are.)\n\n" : "") + string.Join("\n\n", answers);
     }
 
     // What is asked with commas between, formulas and then a question of a table's rows or groups, `all(…), count(…), logs
@@ -1456,34 +1482,16 @@ public sealed partial class Workbook
                 var each = several.Select(p => p.Trim()).ToList();
                 // (One of them that cannot be read is said by what is wrong with it, when another of them can be: of
                 // the whole it was "unexpected ','", and what the one was told, how it is written, was lost.)
-                (string One, string Why)? unread = null;
-                int read = 0;
+                // (And the others are answered all the same, as beside one that is read and comes to an error: three of
+                // nine that could not be read were three questions asked again, each for the next one's refusal. None of
+                // them read: the whole is no list, and is said as it was written.)
+                bool read = false;
                 foreach (var one in each)
-                    try { if (!ClaimAsked.IsMatch(one)) ExprParser.Parse(one); read++; }
-                    catch (SyntaxException wrong) { unread ??= (one, wrong.Message); }
-                if (unread is var (part, why)) return No(read > 0 ? $"cannot read '{part}': {why}" : $"cannot read '{text}': {ex.Message}");
+                    try { if (!ClaimAsked.IsMatch(one)) ExprParser.Parse(one); read = true; break; }
+                    catch (SyntaxException) { }
+                if (!read) return No($"cannot read '{text}': {ex.Message}");
                 // (One of them asked of a scenario, `g, g in 外れ値も入れた場合`: that one there, as it is asked alone.)
-                // (One of them that goes unanswered is said so under itself, and the others are answers: the whole was
-                // marked not answered, ten answers of eleven read as an error for one name. All of them: not answered.
-                // Soro-Lab r125, DESIGN.md §11.428.)
-                var asker = NotAnswered.Value;
-                var answers = new List<string>();
-                int unanswered = 0;
-                foreach (var one in each)
-                {
-                    var its = new System.Runtime.CompilerServices.StrongBox<bool>();
-                    NotAnswered.Value = its;
-                    try { answers.Add(InScenario(one) != null ? Query(one, maxRows, places) : Asked(one, maxRows, places)); }
-                    finally { NotAnswered.Value = asker; }
-                    if (its.Value)
-                    {
-                        unanswered++;
-                        // (Why, alone, says nothing of which: under what was asked.)
-                        if (!answers[^1].StartsWith(one, StringComparison.Ordinal)) answers[^1] = $"{one}\n  not answered: {answers[^1]}";
-                    }
-                }
-                if (unanswered == each.Count) No("");
-                return (unanswered > 0 && unanswered < each.Count ? $"({unanswered} of the {each.Count} asked {(unanswered == 1 ? "is" : "are")} not answered, as said under {(unanswered == 1 ? "it" : "each")}; the rest are.)\n\n" : "") + string.Join("\n\n", answers);
+                return EachAsked(each, one => InScenario(one) != null ? Query(one, maxRows, places) : Asked(one, maxRows, places));
             }
             return No($"cannot read '{text}': {ex.Message}");
         }
@@ -4413,7 +4421,9 @@ public sealed partial class Workbook
         if (WithQuestion(text, _ => true) is var (formulas, question, second))
         {
             if (second != null) return null;
-            return formulas.Append(question).Select(Unreadable).FirstOrDefault(bad => bad != null);
+            // (Refused here when none of them reads; else each is answered or told what is wrong with it, by Query.)
+            var each = formulas.Append(question).Select(Unreadable).ToList();
+            return each.All(bad => bad != null) ? each[0] : null;
         }
         // (The columns of a question, each a formula; then the question that is left.)
         if (ColParts(text) is var (onTable, added, rest, badCols))
@@ -4480,7 +4490,9 @@ public sealed partial class Workbook
         {
             if (BookParser.SplitOutside(text, ',') is not { Count: > 1 } several || several.Any(p => p.Trim().Length == 0) || Regex.IsMatch(text, @"\d,\d")) return unread;
             var each = several.Select(p => Try($"'{p.Trim()}'", p.Trim())).ToList();
-            return each.All(bad => bad == null) ? null : each.All(bad => bad != null) ? unread : each.First(bad => bad != null);
+            // (Some of them read: those are answered, and each of the others is told under itself what is wrong with it,
+            // by Asked. Refused whole for the first of them, three of nine badly written were three more calls.)
+            return each.All(bad => bad != null) ? unread : null;
         }
         return null;
     }

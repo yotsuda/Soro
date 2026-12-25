@@ -53,10 +53,20 @@ public class SixtiethTimeTests
         // What reads as it did: a comparison in brackets held against another, `not` before one, the two written with `and`.
         ExprParser.Parse("(内容 has \"a\") = (内容 has \"b\")");
         ExprParser.Parse("not 内容 has \"a\" and 内容 not has \"b\" and 0s < 所要 and 所要 < 10s");
-        // Of several things asked, the one that cannot be read, by itself: before the files are read too.
+        // Of several things asked, the one that cannot be read, by itself, under itself: the others are answered. (It was
+        // refused whole, for the first of them: three badly written among nine were three calls more. DESIGN.md §11.467.)
+        // None of them read: refused before the files are read.
         var wb = Calc(Log(), App);
-        Assert.Equal("cannot read 'count(app where 内容 has \"beat\" = false)': that a condition does not hold is said with `not`: write `内容 not has \"beat\"`",
-            Workbook.Unreadable("count(app), count(app where 内容 has \"beat\" = false)"));
+        const string notSo = "count(app where 内容 has \"beat\" = false)";
+        const string why = "that a condition does not hold is said with `not`: write `内容 not has \"beat\"`";
+        Assert.Null(Workbook.Unreadable($"count(app), {notSo}"));
+        var two = Asked(wb, $"count(app), {notSo}, count(app where 内容 = 内容)");
+        Assert.StartsWith("(2 of the 3 asked are not answered, as said under each; the rest are.)\n\ncount(app)\n  => 83", two);
+        Assert.Contains($"\n\n{notSo}\n  not answered: cannot read '{notSo}': {why}\n\n", two);
+        Assert.Contains("count(app where 内容 = 内容)\n  not answered: cannot read 'count(app where 内容 = 内容)': `内容 = 内容` holds a thing against itself", two);
+        Assert.Contains(why, Workbook.Unreadable($"{notSo}, count(app where 内容 = 内容)"));
+        Assert.Null(Workbook.Unreadable($"{notSo}, app show 内容"));
+        Assert.Contains($"{notSo}\n  not answered: cannot read", Asked(wb, $"{notSo}, app show 内容"));
         Assert.Contains("=> 3", Asked(wb, "count(app), count(app where 内容 not has \"beat\")"));
     }
 

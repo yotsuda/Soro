@@ -128,7 +128,12 @@ public class HundredSeventhTimeTests
         Assert.Contains("is a second question of rows", wb.Query("count(logs), logs show time, 失敗 show time"));
         // (What the tools look at before the book is read.)
         Assert.Null(Workbook.Unreadable("count(失敗), logs show time, 元 where message has \"done\""));
-        Assert.NotNull(Workbook.Unreadable("count(失敗), logs show time where message has"));
+        // (One of them that cannot be read is told under itself, and the others are answered; refused before the book
+        // is read when none of them reads. DESIGN.md §11.467.)
+        Assert.Null(Workbook.Unreadable("count(失敗), logs show time where message has"));
+        var half = wb.Query("count(失敗), logs show time where message has").ReplaceLineEndings("\n");
+        Assert.StartsWith("(1 of the 2 asked is not answered, as said under it; the rest are.)\n\ncount(失敗)\n  => 8\n\nlogs show time where message has\n  not answered: cannot read the condition", half);
+        Assert.NotNull(Workbook.Unreadable("count(失敗 where), logs show time where message has"));
         Assert.Contains("無い", Workbook.UnknownNames(Read, "count(失敗), logs show time where 無い = 1")!);
         Assert.Null(Workbook.UnknownNames(Read, "logs show time where all(logs by 元, count() > 2) and 元 = \"Install_1.log\""));
     }
