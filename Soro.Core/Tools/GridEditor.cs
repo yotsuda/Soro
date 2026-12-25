@@ -917,7 +917,7 @@ public static partial class GridEditor
     {
         string old = mark.Row!;
         if (wb.Tables.FirstOrDefault(t => t.Find(old) != null) is { } with)
-            return GridChange.Refuse($"'{with.Name}' has a column '{old}' too: rename the bookmark in the book (line {wb.LineOf(mark.At)}).");
+            return GridChange.Refuse($"'{with.Name}' has a column '{old}' too: rename the bookmark in the book ({wb.WrittenAt(mark.At)}).");
         int markAt = wb.LineOf(mark.At) - 1;
         var edits = NameSaid(bookPath, bookText, old, name);
         if (!edits.Any(e => e.Line == markAt))

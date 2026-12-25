@@ -834,7 +834,7 @@ public sealed partial class Workbook
         {
             var trace = new List<(string Text, Value Value)>();
             var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, trace));
-            sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   (line {LineOf(slot.Decl.At)})");
+            sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   ({WrittenAt(slot.Decl.At)})");
             foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, null)}");
             sb.Append($"  => {Result(v, head, null)}");
             return sb.ToString();
@@ -891,8 +891,8 @@ public sealed partial class Workbook
                 Eval(f.Root, RowCtx(table, row, f, trace, column));
                 // (The two columns a compare makes are of no formula a book writes: `state = compared()` was said.)
                 if (table.Compares && column.Name is BookParser.CompareState or BookParser.CompareDiffers && ComparedOf(table) is { } held)
-                    sb.AppendLine($"{label} is {(column.Name == BookParser.CompareState ? "how the rows" : "the columns in which the rows")} of '{held.LeftName}' and '{held.RightName}' {(column.Name == BookParser.CompareState ? "agree" : "differ")}, as the compare holds them against each other   (line {LineOf(column.Decl.At)})");
-                else sb.AppendLine($"{label} = {f.Text}   (line {LineOf(column.Decl.At)})");
+                    sb.AppendLine($"{label} is {(column.Name == BookParser.CompareState ? "how the rows" : "the columns in which the rows")} of '{held.LeftName}' and '{held.RightName}' {(column.Name == BookParser.CompareState ? "agree" : "differ")}, as the compare holds them against each other   ({WrittenAt(column.Decl.At)})");
+                else sb.AppendLine($"{label} = {f.Text}   ({WrittenAt(column.Decl.At)})");
                 if (column.CellIndex >= 0 && table.Groups != null)
                     sb.AppendLine($"  over the {table.Groups.Rows(row, column.CellIndex).Count} rows of '{table.Source!.Name}' where {table.Decl.PivotCols} is {column.Name}");
                 foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, table)}{(text == This ? ToItsEnd(table, row, f) : "")}");

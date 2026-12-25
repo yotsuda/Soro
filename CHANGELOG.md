@@ -21,6 +21,16 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A table with a `join` shows what the tables it is made of show** (DESIGN §11.460): what its own table
+  does not show (the columns of the row that begins, of a pair; a `hidden col`; what a `hide` names) and what each
+  table joined does not, is not shown beside them either. A pair joined to a table of names laid out every column of
+  its log. `show *` under it shows them all. A compare shows what it holds against each other, as before.
+  **`show *` in a question and in a page's `{{ }}`**, as under a table: `jobs show *` (every column, those not shown
+  too), `long show job, logs.*`; a column named by its own name keeps its place. It was refused ("cannot read '*'").
+  A `*` between two names is a product still (`qty*2`).
+  **What a book used gives** is said in a line of the report for each `use` (`use "base.soro": tables logs, jobs;
+  value longest; 2 checks`), and where something of it is written is said by its file (`base.soro:25`): how a cell got
+  its value said `(line 0)`.
 - `[books]` **A file is always in quotes, and a name alone is a table of the book** (DESIGN §11.441):
   `table items from "items.csv"`, `from "runs/*.csv"`, `from "a.log", "b.log"`, `from "web.log" as web, "db.csv" as db`,
   and a row of a file bookmarked at the margin, `mark at "Agent.log:120"` (as a formula writes a place,

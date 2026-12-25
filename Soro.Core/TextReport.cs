@@ -54,6 +54,19 @@ public static partial class TextReport
         if (wb.Decl.Title != null) rest.AppendLine($"book {Soro.Syntax.Lexer.Literal(wb.Decl.Title)}");
         Texts(rest, wb, wb.Decl.Texts);
 
+        // What each book used gives this one, a line for each: the text of this book writes none of it, and whoever
+        // reads the report to change a table or a value has to know which file it is written in (the tables of a file
+        // alone said so, by their file: `logs.csv (of base.soro)`. DESIGN.md §11.460).
+        var ofUsed = wb.Tables.Select(t => (t.Decl.At, t.Name, Kind: "tables"))
+            .Concat(wb.Decl.Values.Select(v => (v.At, v.Name, Kind: wb.BookMarks.Any(m => m.Row == v.Name) ? "marks" : "values")))
+            .Concat(wb.Checks.Where(c => c.Table == null).Select(c => (c.Decl.At, Name: c.Decl.Name ?? "", Kind: "checks")))
+            .Select(g => (Used: wb.Tree.UsedAt(g.At), g.Name, g.Kind)).Where(g => g.Used != null)
+            .GroupBy(g => g.Used!.Value.Path).ToList();
+        if (ofUsed.Count > 0) rest.AppendLine();
+        foreach (var book in ofUsed)
+            rest.AppendLine($"use {Soro.Syntax.Lexer.Literal(Path.GetFileName(book.Key))}: " + string.Join("; ", book.GroupBy(g => g.Kind).Select(kind =>
+                kind.Key == "checks" ? (kind.Count() == 1 ? "1 check" : $"{kind.Count()} checks") : $"{(kind.Select(g => g.Name).Distinct().Count() == 1 ? kind.Key[..^1] : kind.Key)} {string.Join(", ", kind.Select(g => g.Name).Distinct())}")));
+
         var values = wb.Values.ToList();
         if (values.Count > 0)
         {

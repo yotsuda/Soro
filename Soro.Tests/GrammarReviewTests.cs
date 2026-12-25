@@ -43,6 +43,12 @@ public class GrammarReviewTests
         Assert.StartsWith("e: 2 of 3 rows the question keeps (`top 2`), of 4", slowest);
         Assert.Matches(@"a\.log\s+120[\s\S]*c\.log\s+90", slowest);
         Assert.DoesNotContain("50", slowest);
+        // (Of all the rows: no "of 4 rows the question keeps, of 4". And a `top` written before the condition or the
+        // order is told where it goes: "cannot read 'ms top 2': unexpected 'top'", it was. DESIGN.md §11.460.)
+        Assert.StartsWith("e: 2 of 4 rows (`top 2`)\n", wb.Query("e sort ms desc top 2").Replace("\r\n", "\n"));
+        Assert.Equal("`top 2` is said last, after the condition and the order, as it keeps the first rows of those: e show file, ms where status != 200 sort ms desc top 2",
+            wb.Query("e show file, ms top 2 where status != 200 sort ms desc"));
+        Assert.Contains("e sort ms desc top 2", wb.Query("e top 2 sort ms desc"));
         Assert.Contains("has no column 'x' to sort by", wb.Query("e sort x"));
         Assert.Null(Workbook.Unreadable("e where status != 200 sort ms desc top 2"));
         // What `having` is told to write is so.

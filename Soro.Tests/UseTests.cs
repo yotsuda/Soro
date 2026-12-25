@@ -41,6 +41,22 @@ public class UseTests
     }
 
     [Fact]
+    public void How_a_cell_of_a_book_used_got_its_value_is_said_with_where_that_book_writes_it()
+    {
+        var (common, _) = Folders();
+        var beside = new Workbook("use \"shop.soro\"\n\nvalue twice = total * 2\n", common);
+        Assert.Equal("", Errors(beside));
+        // (This book has no line of it: `(line 0)`, it said. DESIGN.md §11.460.)
+        Assert.Contains("(shop.soro:8)", beside.Explain("first(orders).amount"));
+        Assert.Contains("(shop.soro:11)", beside.Explain("total"));
+        Assert.Contains("(line 3)", beside.Explain("twice"));
+        Assert.DoesNotContain("line 0", beside.Explain("first(orders).amount") + beside.Explain("total"));
+        // What the book used gives this one is said in a line: the text of this book writes none of it.
+        Assert.Contains("use \"shop.soro\": tables prices, orders; values limit, total; 1 check\n", TextReport.Render(beside).Replace("\r\n", "\n"));
+        Assert.DoesNotContain("use \"", TextReport.Render(Workbook.Load(Path.Combine(common, "shop.soro"))));
+    }
+
+    [Fact]
     public void A_book_used_is_read_as_if_written_where_its_line_stands_its_files_from_where_it_is()
     {
         var (common, _) = Folders();

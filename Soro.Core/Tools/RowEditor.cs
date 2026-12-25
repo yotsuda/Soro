@@ -71,7 +71,7 @@ public static class RowEditor
                     var column = op.Column == null ? null : t.Find(op.Column);
                     if (column == null) return (false, Refuse($"'{t.Name}' has no column '{op.Column}' (columns: {string.Join(", ", t.Columns.Select(c => c.Name))})."));
                     if (column.Raw == null)
-                        return (false, Refuse($"'{column.Name}' is calculated (line {wb.LineOf(column.Decl?.At)} of the book): change its formula, or the columns it uses."));
+                        return (false, Refuse($"'{column.Name}' is calculated ({wb.WrittenAt(column.Decl?.At)}): change its formula, or the columns it uses."));
                     Add(new TableOp(file, TableOp.Set) { Row = record, Field = fields.IndexOf(column), Value = op.Value ?? "" });
                     break;
                 }

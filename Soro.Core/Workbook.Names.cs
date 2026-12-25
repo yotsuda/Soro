@@ -156,7 +156,7 @@ public sealed partial class Workbook
         var pair = end ? PairOf(here)?.Decl ?? here.Decl : null;
         string what = pair == null ? "" : table.Name == (pair.PairRun?.Start ?? pair.PairGap?.Start ?? pair.PairStart?.Name) ? ", the row each of them begins with," : ", the row that ends each of them,";
         return Err("SR203", $"'{table.Name}' is both a column of '{here.Name}'{what} and the {kind} '{table.Name}', and `{System.Text.RegularExpressions.Regex.Replace(s.Formula.Slice(c), @"\s+", " ").Trim()}` could mean either; rename one"
-            + (pair != null ? $" (the pair's, on the line that names it: line {LineOf(pair.PairStart?.At ?? pair.At)})" : ""));
+            + (pair != null ? $" (the pair's, on the line that names it: {WrittenAt(pair.PairStart?.At ?? pair.At)})" : ""));
     }
 
     // A name with what follows it, as EvalPath reads it: a column of the row, a column that came by a join, a value, a

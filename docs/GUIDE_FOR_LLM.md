@@ -452,7 +452,7 @@ number, a time or a length copied from a table.
 |---|---|
 | a value | `{{ sum(items.amount) }}` (a column is written with its table) |
 | the rows of a table | `{{ items }}`, `{{ items where amount > 100万円 }}` |
-| some of its columns, in this order | `{{ items show item, amount where amount > 100万円 }}` |
+| some of its columns, in this order (`show *`: all) | `{{ items show item, amount where amount > 100万円 }}` |
 | a formula as a column, named or not | `{{ items show time, left(message, 200), n = len(message) }}` |
 | a number with its uncertainty | `{{ g ± gError }}`: `9.794 ± 0.035 m/s²`, the uncertainty to two significant figures, the number to its place, the unit once |
 | a heading of any words, of rows listed | `{{ pendulum show "string length L / m" = text(L, "0.00"), "T² / s²" = T2 }}` |

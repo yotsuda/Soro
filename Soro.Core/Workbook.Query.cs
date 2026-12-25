@@ -1271,7 +1271,7 @@ public sealed partial class Workbook
         string name = Regex.Match(question, @"^check\s+([\p{L}_][\p{L}\p{Nd}_]*)(?:\s+show\b.*)?$", RegexOptions.Singleline) is { Success: true } byName ? byName.Groups[1].Value : "";
         var named = Checks.Where(c => c.Decl.Name == name).ToList();
         foreach (var check in named)
-            said.Append($"\n  {(check.Decl.Warn ? "warn" : "check")} {name}{(check.Decl.Label is { } label ? " " + Lexer.Literal(label) : "")} {check.Decl.Formula.Text.Trim()}   ({(check.Table is { } under ? $"of each row of {under}, " : "")}line {LineOf(check.Decl.At)})");
+            said.Append($"\n  {(check.Decl.Warn ? "warn" : "check")} {name}{(check.Decl.Label is { } label ? " " + Lexer.Literal(label) : "")} {check.Decl.Formula.Text.Trim()}   ({(check.Table is { } under ? $"of each row of {under}, " : "")}{WrittenAt(check.Decl.At)})");
         said.Append($"\n  => {answer.Text}");
         if (answer.Unanswered == NotSo)
         {
@@ -1406,7 +1406,8 @@ public sealed partial class Workbook
             // kept, and the counts under it were read as of all of them. Soro-Lab r92.)
             var all = beforeTop ?? rows;
             sb.AppendLine(all.Count > rows.Count
-                ? $"{t.Name}: {rows.Count} of {all.Count:#,0} rows the question keeps (`top {rows.Count}`), of {Listed(t).Count:#,0}"
+                ? all.Count == Listed(t).Count ? $"{t.Name}: {rows.Count} of {all.Count:#,0} rows (`top {rows.Count}`)"
+                : $"{t.Name}: {rows.Count} of {all.Count:#,0} rows the question keeps (`top {rows.Count}`), of {Listed(t).Count:#,0}"
                 : $"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
             // (Of all the rows kept, before `top`: of the eight shown, "0x80070005" 0 was read as a word `has` had missed. r92.)
             // (Of `has any (…)`, how many of the rows each word holds for: 281 rows of six words, and which word found them
@@ -1534,6 +1535,15 @@ public sealed partial class Workbook
         beforeTop = null;
         string whole = text;
         (text, var sort, var top) = SortTop(text);
+        // (`logs top 2 where qty > 2`, `logs show job, qty top 3 sort qty desc`: so many rows are kept last, of those the
+        // condition keeps in the order said, and `top` is written last. "cannot read 'qty top 3': unexpected 'top'" did
+        // not say where it goes. DESIGN.md §11.460.)
+        if (top == null && TopLevel(whole, " top ") is >= 0 and var early && Regex.Match(whole[(early + 5)..], @"^\s*([0-9]+)\s+(?=(?:where|sort|show)\b)") is { Success: true } soon
+            && _tables.ContainsKey(Regex.Match(whole.TrimStart(), @"^\S*").Value))
+        {
+            said = $"`top {soon.Groups[1].Value}` is said last, after the condition and the order, as it keeps the first rows of those: {whole[..early].Trim()} {whole[(early + 5 + soon.Length)..].Trim()} top {soon.Groups[1].Value}";
+            return null;
+        }
         if (RowParts(text) is not var (name, show, condition)) return null;
         if (!_tables.TryGetValue(name, out var t))
         {
@@ -1847,9 +1857,24 @@ public sealed partial class Workbook
     {
         said = null;
         only = [];
-        foreach (var name in TopLevelParts(list).Select(n => n.Trim()))
+        var parts = TopLevelParts(list).Select(n => n.Trim()).ToList();
+        foreach (var name in parts)
         {
             if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return false; }
+            // (`show *`, `show job, *`, `show logs.*`: the columns a pattern names, as the `show` under a table says them:
+            // `*` alone, all the others, those the table does not show too (of a pair, the columns of the row that
+            // begins). A column named by its own name keeps the place its name has. `jobs show *` was "cannot read '*'",
+            // and the columns a table does not show were asked one by one. A `*` between two names is a product, as in
+            // any formula. DESIGN.md §11.460.)
+            if (Regex.IsMatch(name, @"^[\p{L}\p{Nd}_.*]+$") && (name[0] == '*' || name[^1] == '*'))
+            {
+                var like = new Regex("^" + string.Join(".*", name.Split('*').Select(Regex.Escape)) + "$");
+                var named = parts.Select(t.Find).OfType<Column>().ToHashSet();
+                var some = t.Sayable.Where(c => like.IsMatch(c.Name)).ToList();
+                if (some.Count == 0) { said = $"no column of '{t.Name}' has a name like '{name}' (columns: {ColumnNames(t)})"; return false; }
+                foreach (var c in some) if (!only.Contains(c) && !named.Contains(c)) only.Add(c);
+                continue;
+            }
             if (t.Find(name) is null && !Regex.IsMatch(name, @"^distinct\s", RegexOptions.IgnoreCase) && !Lexer.IsName(name))
             {
                 // (A heading in quotes, `"糸の長さ L / m" = text(L, "0.00")`: any words, for a table a page quotes. A name
@@ -2863,7 +2888,7 @@ public sealed partial class Workbook
                 first = again.MinBy(p => LineOf(p.At) + p.Inner);
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out ({Lines(again)}), and "
                     + (whose == table ? $"'{table}' has" : $"'{whose}', whose rows those of '{table}' are, has")
-                    + $" a column that is that very condition, '{column.Name}' (line {LineOf(column.At)}): "
+                    + $" a column that is that very condition, '{column.Name}' ({WrittenAt(column.At)}): "
                     + $"say it by that name, `{table} where {column.Name}`"
                     // (A subset's rows by its name: all of them, and listed. §11.349.)
                     + (column.Subset && whose == table ? $", or the rows themselves, `count({column.Name})`, `first({column.Name})`, in a page `{{{{ {column.Name} show A, B }}}}`" : "")
@@ -2893,7 +2918,7 @@ public sealed partial class Workbook
                     + $"; in a pivot of '{table}', `where NAME` under it, `count(where NAME)`";
                 said = new Diagnostic("SR283", Severity.Info, $"`{table} where {where}` is written out {places.Count} times ({Lines(places)}): a copy changed alone asks for other rows. "
                     + (kept.GetValueOrDefault((table, where)) is { } rows
-                        ? $"'{rows.Name}' (line {LineOf(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`, in a page `{{{{ {rows.Name} show A, B }}}}`); where a column of a pivot counts them, {name}"
+                        ? $"'{rows.Name}' ({WrittenAt(rows.At)}) is those rows: where all of them are meant, say them by that name (`count({rows.Name})`, `all({rows.Name}, …)`, in a page `{{{{ {rows.Name} show A, B }}}}`); where a column of a pivot counts them, {name}"
                         : char.ToUpperInvariant(name[0]) + name[1..]), 0);
             }
             lock (_said) _said.Add((first.At, first.Inner, said));
@@ -2936,7 +2961,7 @@ public sealed partial class Workbook
                 var first = by.MinBy(c => LineOf(c.At) + c.Inner);
                 string condition = Regex.Replace(by.Key.Formula!.Text, @"\s+", " ").Trim();
                 var said = new Diagnostic("SR283", Severity.Info, $"`{condition}` is written out as a part of a condition ({(lines.Count == 1 ? "line" : "lines")} {string.Join(", ", lines.Take(MostLinesSaid))}{(lines.Count > MostLinesSaid ? $" and {lines.Count - MostLinesSaid} more" : "")}), "
-                    + $"and '{by.Key.Name}' (line {LineOf(by.Key.At)}) is a subset of '{d.Name}' by that very condition: say it by that name there, `{by.Key.Name} and …`; were one changed alone, the two would be of different rows", 0);
+                    + $"and '{by.Key.Name}' ({WrittenAt(by.Key.At)}) is a subset of '{d.Name}' by that very condition: say it by that name there, `{by.Key.Name} and …`; were one changed alone, the two would be of different rows", 0);
                 lock (_said) _said.Add((first.At, first.Inner, said));
             }
         }

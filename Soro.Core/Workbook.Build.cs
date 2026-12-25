@@ -508,8 +508,10 @@ public sealed partial class Workbook
     /// <summary>The books this one uses that could not be read (not there): once one is, the book is another.</summary>
     public IReadOnlyList<string> UsedBooksUnread => [.. _booksAsked.Where(p => !_tree.Used.ContainsKey(p)).Distinct()];
 
-    // Where a statement is written, as a finding about two of the same name says it: of a book used, its file and line.
-    string WrittenAt(Statement at) => _tree.UsedAt(at) is var (_, path, line) ? $"{System.IO.Path.GetFileName(path)}:{line}" : $"line {LineOf(at)}";
+    // Where a statement is written, as what names a line of the book says it (a finding about two of the same name, how
+    // a cell got its value, what a change is refused for): of a book used, its file and line, for this book has no line
+    // of it (`line 0`, they said. DESIGN.md §11.460).
+    internal string WrittenAt(Statement? at) => _tree.UsedAt(at) is var (_, path, line) ? $"{System.IO.Path.GetFileName(path)}:{line}" : $"line {LineOf(at)}";
 
     // Of two of one name, where the other is, when one of them is of a book used (the reader of this book sees no line of
     // it): `, in uipath.soro:12 too`. Nothing when both are of this book.
@@ -879,10 +881,10 @@ public sealed partial class Workbook
             foreach (var (at, names) in t.Decl.HideLines)
                 foreach (var name in names)
                     if (t.Decl.Cols.FirstOrDefault(c => c.Name == name) is { Hidden: false } made)
-                        Error("SR110", $"'{name}' has a line of its own (line {LineOf(made.At)}): it is not shown by that line, `hidden col {name} …` in place of `col {name} …`; `hide` names the columns that have none (of the file, of a pair or a pivot)", at, t.Name);
+                        Error("SR110", $"'{name}' has a line of its own ({WrittenAt(made.At)}): it is not shown by that line, `hidden col {name} …` in place of `col {name} …`; `hide` names the columns that have none (of the file, of a pair or a pivot)", at, t.Name);
             foreach (var name in t.Decl.Show)
                 if (t.Decl.Cols.FirstOrDefault(c => c.Name == name) is { Hidden: true } kept)
-                    Error("SR110", $"'{name}' is not shown (`hidden col`, line {LineOf(kept.At)}) and is named in `show`: write it `col {name} …` to show it", t.Decl.ShowAt, t.Name);
+                    Error("SR110", $"'{name}' is not shown (`hidden col`, {WrittenAt(kept.At)}) and is named in `show`: write it `col {name} …` to show it", t.Decl.ShowAt, t.Name);
             var shown = new List<Column>();
             // A column named by its own name keeps the place its name has in the line: a pattern before it does not take it.
             var named = t.Decl.Show.Where(n => !n.Contains('*')).Select(t.Find).OfType<Column>().ToHashSet();
@@ -915,8 +917,21 @@ public sealed partial class Workbook
         // the four conditions ログ hid. Soro-Lab r73, DESIGN.md §11.318.)
         // (And where the runs of a pair of its rows are calculated in it, which are not shown: the subset a `run` was of
         // listed the nine conditions its table hid. Soro-Lab r113, DESIGN.md §11.409.)
-        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count == 0 && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
-            if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs)
+        // (And of a table that joins others to its rows: what its table does not show, and what each table joined does
+        // not, is not shown beside them either. A pair joined to a table of names laid out every column of the log the
+        // pair does not show, and a column the table of names hid. Not of a compare: what it holds against each other
+        // is what it shows. DESIGN.md §11.460.)
+        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count == 0 && t.Decl.SourceTable != null))
+            if (t.Decl.Joins.Count > 0)
+            {
+                if (t.Decl.IsCompare || t.Source is not { Source: { } left } between) continue;
+                bool NotShownThere(Column c) => c.LinkedTo is { } beside && between.Columns.Contains(beside)
+                    && (beside.Joined is [var first, ..] ? !first.Table.Shown.Contains(first.Column) : beside.LinkedTo is { } its && !left.Shown.Contains(its));
+                var own = t.Shown;
+                var shown = own.Where(c => !NotShownThere(c)).ToList();
+                if (shown.Count > 0 && shown.Count < own.Count) t.Visible = shown;
+            }
+            else if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs)
             {
                 var own = t.Shown;
                 var shown = theirs.Select(c => t.Find(c.Name)).OfType<Column>().Concat(t.Columns.Where(c => t.Decl.Cols.Any(d => ReferenceEquals(d, c.Decl)))).Distinct().Where(own.Contains).ToList();
@@ -978,7 +993,7 @@ public sealed partial class Workbook
                     // (A name a mark at the margin gives: `mark 重さ = "Error"` written there, where a mark under the table
                     // was meant, was said as a column and a value of one name. DESIGN.md §11.144.)
                     Error("SR203", BookMarks.FirstOrDefault(m => m.Row == name) is { } marking
-                        ? $"'{name}' is a column of '{t.Name}', and `mark {name} = …` at the margin (line {LineOf(marking.At)}) makes it the name of a row too: a mark at the margin names a row (`mark NAME = first(TABLE where …)`). To mark the rows a condition holds for, write the mark under its table, two spaces in, and take the one at the margin away"
+                        ? $"'{name}' is a column of '{t.Name}', and `mark {name} = …` at the margin ({WrittenAt(marking.At)}) makes it the name of a row too: a mark at the margin names a row (`mark NAME = first(TABLE where …)`). To mark the rows a condition holds for, write the mark under its table, two spaces in, and take the one at the margin away"
                         : $"'{name}' is both a column of '{t.Name}' and a value, and '{formula.Text}' could mean either; rename one", at, t.Name, name);
         }
     }

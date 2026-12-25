@@ -112,7 +112,7 @@ public sealed partial class Workbook
             Diagnostic said;
             if (columns.TryGetValue((table, asked), out var column))
                 said = new Diagnostic("SR294", Severity.Info, $"`{asked}` is written out ({Lines(places)}), and '{table}' has a column that is that very formula, "
-                    + $"'{column.Name}' (line {LineOf(column.At)}): say it by that name, of a row of '{table}'", 0);
+                    + $"'{column.Name}' ({WrittenAt(column.At)}): say it by that name, of a row of '{table}'", 0);
             else
             {
                 // (Not of copies that all stand among the lines of one table: those are read and changed together.)

@@ -15334,3 +15334,22 @@ pivot P from T
 
 **同じ回に見たこと（§11.458 の続き）**: 本に行を書いた表・複数のファイルの表に `sort at desc`・`sort qty, id desc` を足した本を、足す前と比べた（対 5 種・値 20 個）: 同じ。
 
+### 11.460 出口の読みの残り: `join` の表が隠した列を並べる、取り込んだ本の場所が「line 0」、問いの `show *` と `top`（2026-12-25）
+
+**やり方**: §11.457 と同じ。`where` のある対 2 つ・ピボットとそこから作る表・`where` のある compare・対から作る `join` の表を持つ本と、それを `use` で取り込む本を、`soro check`（文と `--json`）・`query`・`explain`・`export`（ページの `--sources --evidence`、Excel のシートの名前と隠した列）・MCP の `soro_readBook` まで動かして、文と名前を読んだ。作った名前（`_whole`、`jobs_s`）は、§11.457 で決めた所（`explain` の「'jobs_ended' of 'logs'」、Excel の注）のほかには出ていなかった。見つけて直したのは 4 つ。
+
+| | 前 | 今 |
+|---|---|---|
+| 1 | **`join` のある表は、元の表が見せない列を全部並べていた**（前から。§11.143 で「表から作る表は元と同じものを見せる」を入れたとき、`join` のある表を外していた）。対から作る `join` の表に、対が見せないログの列（`at`・`kind`・`qty`）が並び、つないだ表の `hidden col` も並んだ。§11.143・§11.294・§11.318・§11.409 と同じ苦情の形 | 自分の `show` の無い `join` の表は、元の表が見せない列と、つないだ各表が見せない列を見せない（`Workbook.Build.cs`、「表から作る表」の輪の中。列ごとに、間の表の列がどの表のどの列かをたどる）。自分の `col` は見せる。`show *` と書けば全部。Excel のシートでも隠れる |
+| 2 | **取り込んだ本に書かれたものの場所が「(line 0)」**: `explain` の `kinds["start"].share = …   (line 0)`、値も同じ。この本にはその行が無いので 0 | `(base.soro:25)`。`Workbook.WrittenAt`（前からあった、同じ名前が 2 つあるときの言い方）に寄せた。文の中で「line N」と言う 14 か所: `explain` の 3、問いの `check 名前`、SR110 の 2（`hidden col`）、印と列の名前の衝突、対の名前の案内、同じ条件の所見 3、`editRows` の「calculated」、プレビューの印の改名 |
+| 3 | 問いの `jobs show *` は「cannot read '*': unexpected '*'」。表の下の `show` は `*`・`名前*` を取るのに、問いは取らなかった。手引きの 3.9 は「(`show *` for all)」と言うので、対が見せない列を見ようとしてこう書く（前のセッションの私も書いた: `MadeForItselfTests` の `wb.Query("ab show *")` は断りの文に「began」が無いことを見ていただけだった） | 問いとページの `{{ }}` の `show` も、表の下と同じ型を取る: `*` だけは残りの全部（見せない列も。本が作った名前は入らない: `TableData.Sayable`）、`logs.*`・`*At`。自分の名前で書いた列はその場所のまま。当たる列が無ければ、列の一覧つきで断る。**両端のどちらにも無い `*`（`qty*2`）は今までどおり掛け算**。群の問い（`… by K`）の `show *` は今までどおり断る（群に列は無い） |
+| 4 | `use` のある本のレポート（`soro check`、`soro_readBook`、`soro_proposeBook` の答え）は、どの表・値が取り込んだ本のものかを言わなかった（ファイルを読む表だけ `logs.csv (of base.soro)`）。本文に無い表を直そうとする読み手は、どのファイルを開けばよいか分からない。`use` が 2 つあれば見分けもつかない | 頭に、取り込んだ本ごとに 1 行: `use "base.soro": tables logs, jobs, …; value longest; 2 checks`（`TextReport.Render`。`brief` では言わない） |
+
+**問いの `top` の点検（HANDOFF の前からの候補）**: 行の問いと群の問いに `top` を 13 通り書いて読んだ。数と並びに誤りは無かった。文を 2 つ直した。(5) `logs top 2 where qty > 2`・`logs show job, qty top 3 sort qty desc` は「cannot read 'qty top 3': unexpected 'top'」→ `top N` は条件と並びの後、最後に書くと言い、書き直した問いを添える（`Workbook.RowsOf` の入口。表の名前で始まる問いだけ）。(6) 条件の無い `jobs sort took desc top 1` の見出し「1 of 3 rows the question keeps (`top 1`), of 3」→「1 of 3 rows (`top 1`)」。残したもの: 行をまとめた答え（`logs show sum(qty) top 2`）は `top` を黙って読み飛ばす（答えは 1 行で、変わらない）。`after`・`around` の後ろの `top` は前から断る。
+
+**決めたこと（1）**: compare は外した。compare は「突き合わせるもの」を見せる表で、`differs` が名指す列が見えなくなるのは困る。`join` の列の並び（元の表、つないだ表、自分の `col`）は変えていない。**答えが変わる本**: 自分の `show` の無い `join` の表で、元の表かつないだ表に見せない列があるもの（列が減る。計算は変わらない）。
+
+**見たが変えなかったもの**: (a) `--json` の対の列の `formula` が、本が読み替えた式（`if(kind = "start", at, empty)`、`ended(next(…))`）。プレビューの見出しに出る。`explain` も同じ式を言う（§11.457 の「見たが変えなかったもの」と同じ扱い）。(b) 表の下の `show *` と問いの `show *` は、列を表の列の順に並べる: compare では `state`・`differs` が最後に来る（`show` なしでは最初）。(c) `_asPair`（`Workbook.Build.cs`）は足すだけで誰も読んでいない。
+
+**確かめたこと**: `MadeForItselfTests.What_a_table_does_not_show_is_not_shown_beside_the_rows_joined_to_it_either`、同じクラスの `ab show *`（答えに `b.n` があること）、`UseTests.How_a_cell_of_a_book_used_got_its_value_is_said_with_where_that_book_writes_it`（`use` の 1 行も）、`GrammarReviewTests.A_question_of_rows_is_put_in_order_and_cut_as_the_lines_under_a_table_say_it`（`top` の 2 つ）。CLI と MCP の開発ビルドで、上の 4 つの「前」と「今」。全テスト・ランダム編集は HANDOFF。
+

@@ -48,7 +48,41 @@ public class MadeForItselfTests
         Assert.Contains("2 the same", report);
         Assert.DoesNotContain("began", wb.Query("ab"));
         Assert.DoesNotContain("began", wb.Query("joined"));
+        // (`show *` in a question: every column one may write, and none the book made. It was refused, "cannot read
+        // '*'", and this line held of the refusal. DESIGN.md §11.460.)
+        Assert.Contains("b.n", wb.Query("ab show *"));
         Assert.DoesNotContain("began", wb.Query("ab show *"));
+    }
+
+    [Fact]
+    public void What_a_table_does_not_show_is_not_shown_beside_the_rows_joined_to_it_either()
+    {
+        var wb = new Workbook(Lf(Logs) + Jobs + Lf("""
+            table owners
+              key file
+              col owner : text
+              hidden col code = upper(owner)
+              - a.log, ann
+              - b.log, bob
+            table owned from jobs
+              join owners on file
+              col long = ms > 5
+            table all from jobs
+              join owners on file
+              show *
+            """), Dir());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // The pair shows what it is by, its two times and its `col`s, not the columns of the row that begins; the table
+        // of owners does not show `code`. Beside each other they showed all of both.
+        Assert.Equal(["s", "e", "took", "owner", "long"], wb.FindTable("owned")!.Shown.Select(c => c.Name));
+        // (Said, they are shown; and a question shows them by `*`, the named one at its own place.)
+        Assert.Contains("code", wb.FindTable("all")!.Shown.Select(c => c.Name));
+        Assert.Contains("msg", wb.FindTable("all")!.Shown.Select(c => c.Name));
+        string every = wb.Query("owned show long, *").Split('\n')[1];
+        Assert.Matches(@"^\s*long\s+time\s+file\s.*\bcode\b", every);
+        Assert.Contains("no column of 'owned' has a name like 'z*'", wb.Query("owned show z*"));
+        // (A `*` between two names is a product still.)
+        Assert.Contains("ms*2", wb.Query("logs show ms*2"));
     }
 
     const string Eps = "pair eps from logs\n  run began to ended gap 10min\n  col n = count()\n";
