@@ -23,6 +23,8 @@ foreach (int rows in sizes)
 {
     Console.WriteLine();
     Console.WriteLine($"=== {rows:N0} rows ===");
+    // (SORO_BENCH_ONLY=log: the logs alone.)
+    if (Environment.GetEnvironmentVariable("SORO_BENCH_ONLY") == "log") { Log(rows); continue; }
     var text = Make(rows);
     Console.WriteLine($"text: {text.Length / 1_000_000.0:N1} million characters");
     Tree(text, rows);
@@ -300,6 +302,10 @@ static void Log(int rows)
 
     Report("log: read the file into rows", Time(runs, () => { Touch(full); File.Delete(Made(full, Dated, null)); }));
     Report("log: the same, times of a day given their day", Time(runs, () => { Touch(clock); File.Delete(Made(clock, Clock, day)); }));
+    // (Bodies longer than a row keeps, under a tenth as many rows: every cell cut, and what it leaves out told by its mark.)
+    var bodies = WriteBodies(Path.Combine(dir, "bodies.log"), rows / 10);
+    Console.WriteLine($"log: bodies {new FileInfo(bodies).Length / 1_000_000.0:N1} MB");
+    Report("log: bodies longer than a row keeps, read into rows", Time(runs, () => { Touch(bodies); File.Delete(Made(bodies, Dated, null)); }));
 
     // As a book reads it: its level, its first line, the shape of that, and a pivot of the levels.
     Workbook? wb = null;
@@ -328,6 +334,21 @@ static string WriteLog(string path, int rows, bool withDay)
           .Append(" [").Append(levels[r % 23 == 0 ? 2 : r % 7 == 0 ? 1 : r % 5 == 0 ? 3 : 0]).Append("] 要求 ").Append(r)
           .Append(" を処理しました id=").Append(r * 7919 % 100_000).Append(" in ").Append(r % 900).Append("ms\n");
         if (r % 50 == 0) sb.Append("   at Soro.Pay.Run() in Pay.cs:line 42\n   at Soro.Program.Main()\n");
+    }
+    File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+    return path;
+}
+
+// A log of answers: under each row three lines of 400 characters, and under every 500th one line of 20,000.
+static string WriteBodies(string path, int rows)
+{
+    var start = new DateTime(2027, 1, 5, 22, 0, 0);
+    var sb = new StringBuilder();
+    for (int r = 0; r < rows; r++)
+    {
+        sb.Append(start.AddMilliseconds(r * 1337L).ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)).Append(" [INF] 応答 ").Append(r).Append('\n');
+        for (int line = 0; line < 3; line++) sb.Append("  {\"id\": ").Append(r % 97).Append(", \"body\": \"").Append((char)('a' + (r + line) % 26), 380).Append("\"}\n");
+        if (r % 500 == 0) sb.Append("  ").Append((char)('A' + r % 26), 20_000).Append('\n');
     }
     File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
     return path;

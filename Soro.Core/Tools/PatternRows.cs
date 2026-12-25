@@ -73,8 +73,14 @@ public static partial class PatternRows
 
     static ulong Told(ReadOnlySpan<char> text)
     {
+        // (Four characters at a time, as one number: a character at a time, a log of bodies longer than a row keeps was
+        // read a third slower, 192 ms to 264 of 130 MB. Each step is spread downward too, for what is told is kept by
+        // its upper digits.)
+        const ulong By = 1099511628211;
         ulong told = 14695981039346656037 ^ MadeFiles.Key;
-        foreach (char c in text) told = (told ^ c) * 1099511628211;
+        var fours = System.Runtime.InteropServices.MemoryMarshal.Cast<char, ulong>(text);
+        foreach (ulong four in fours) { told = (told ^ four) * By; told ^= told >> 29; }
+        foreach (char c in text[(fours.Length * 4)..]) { told = (told ^ c) * By; told ^= told >> 29; }
         return told;
     }
 
