@@ -56,7 +56,7 @@ public sealed partial class Workbook
     // column `find` reads from that column is, where the rows differ. Null: none.
     string? NumberAsText(string table, string condition)
     {
-        if (!MayHoldNumberAsText(condition) || !_tables.TryGetValue(table, out var t) || t.Groups != null || t.Decl.IsCompare || t.RowCount == 0) return null;
+        if (!MayHoldNumberAsText(condition) || !_tables.TryGetValue(table, out var t) || RowsOf(t).Kind != RowKind.Plain || t.RowCount == 0) return null;
         foreach (var word in new[] { " same ", " by ", " sort ", " last " })
             if (TopLevel(condition + " ", word) is >= 0 and var cut)
             {

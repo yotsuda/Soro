@@ -138,7 +138,7 @@ public sealed partial class Workbook
     // how many of the rows it keeps they are. Null: none, or not most of them.
     string? EmptiesTaken(string table, string condition)
     {
-        if (!MayTakeEmpties(condition) || !_tables.TryGetValue(table, out var t) || t.Groups != null || t.Decl.IsCompare) return null;
+        if (!MayTakeEmpties(condition) || !_tables.TryGetValue(table, out var t) || RowsOf(t).Kind != RowKind.Plain) return null;
         foreach (var word in new[] { " same ", " by ", " sort ", " last " })
             if (TopLevel(condition + " ", word) is >= 0 and var cut)
             {

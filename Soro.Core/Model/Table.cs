@@ -236,7 +236,32 @@ public sealed record Compared(TableData Left, TableData Right, string LeftName, 
 /// <param name="Pivot">The pivot its rows are rows of: itself, or the one it takes its rows from (`table 多い from 日別`), each the time from the first of the rows behind it to the last. Null: none, or the pivot could not be made.</param>
 /// <param name="RunBehind">Of a pair of runs, a subset of one, or the rows of one its `where` keeps: the table whose rows the runs are made of. Each row is its run, a group of rows there. Null: any other table.</param>
 /// <param name="Written">The pair the table is, as the book wrote it: itself, or, of a pair with a `where`, the pair with every row. Null: no pair.</param>
-internal sealed record RowsAre(TableData? Pair, TableData? Pivot, TableData? RunBehind, TableData? Written);
+/// <param name="Kind">What the table's own rows are made of: rows of their own, the groups of a pivot, the rows of two tables held against each other.</param>
+internal sealed record RowsAre(TableData? Pair, TableData? Pivot, TableData? RunBehind, TableData? Written, RowKind Kind)
+{
+    /// <summary>
+    /// Whether a row is a time from one moment to another, not one moment: a row of a pair or of a pivot, and of a table
+    /// that takes its rows from one. What is asked `after` such a row is after it ended, and it is no line of a file.
+    /// </summary>
+    public bool Spans => Pivot != null || Pair != null;
+
+    /// <summary>
+    /// Whether a row is a group of rows of another table: a pivot's, a run's (and of a subset of a pair of runs, or the
+    /// rows of one its `where` keeps). An aggregate that names no table is of that group on such a row, wherever the row is read.
+    /// </summary>
+    public bool Groups => Kind == RowKind.Groups || RunBehind != null;
+}
+
+/// <summary>What the rows of a table are made of (<see cref="RowsAre.Kind"/>).</summary>
+internal enum RowKind
+{
+    /// <summary>Rows of its own, or of the table it is made from: each has its cells, and a condition written of them is read on each.</summary>
+    Plain,
+    /// <summary>A pivot that was made: each row stands for the rows of its source behind it.</summary>
+    Groups,
+    /// <summary>A compare: each row is a row of one table beside the row of the other that goes with it, or one of either alone.</summary>
+    Compared,
+}
 
 public sealed class TableData(TableDecl decl)
 {

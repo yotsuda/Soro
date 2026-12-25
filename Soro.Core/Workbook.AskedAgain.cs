@@ -28,7 +28,7 @@ public sealed partial class Workbook
         static string Plain(string text) => Regex.Replace(text, @"\s+", " ").Trim();
         // (What an aggregate goes over: the table it names, else the rows of the table it is written under.)
         string? RowsOf(CallExpr c, string? under) =>
-            c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.TryGetValue(named.Name, out var t) && t.Groups == null && !t.Decl.IsCompare ? named.Name
+            c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.TryGetValue(named.Name, out var t) && this.RowsOf(t).Kind == RowKind.Plain ? named.Name
             : c.Arg is null or PathExpr { Segs: [NameSeg] } ? under : null;
         // (`asking`: the table of the row `this` is, where the expression stands; null where no row asks.)
         void Walk(Expr? e, Formula f, string? asking, string? under, Statement at, int inner, TableDecl? block)

@@ -48,7 +48,20 @@ public sealed partial class Workbook
         var written = t.Decl.IsPair ? (t.Decl.KeptAs == null ? t : null)
             : t.Decl.RowsOfPair && t.Decl.SourceTable is { } whole && _tables.TryGetValue(whole, out var every) && every.Decl.IsPair ? every : null;
 
-        return new RowsAre(pair, pivot, behind, written);
+        return new RowsAre(pair, pivot, behind, written, t.Groups != null ? RowKind.Groups : t.Decl.IsCompare ? RowKind.Compared : RowKind.Plain);
+    }
+
+    // A row of a table as the table under all it is made from has it: that table and the row there, each table on the
+    // way taking the row from the next. It ends at a pivot (a row of one is of no one row under it), and where the row
+    // is of no row under it (one a `full join` added: the row is then outside the table it ends at).
+    static (TableData Table, int Row) RowUnder(TableData t, int row)
+    {
+        while (!t.Decl.IsPivot && t.Source != null && row >= 0 && row < t.RowCount)
+        {
+            row = t.SourceRow(row);
+            t = t.Source;
+        }
+        return (t, row);
     }
 
     // The pair a table is, or is made from (`table 未完 from ジョブ`): its rows are rows of the pair.

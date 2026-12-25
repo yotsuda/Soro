@@ -329,6 +329,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `after this`, `before this` or `around this`. And of any table, a `where` or a `sort` reads a column of the table's
   own that goes over another table by its name (`col later = count(logs after this same file)`, `where later > 100`),
   as the same written in the `where` itself was read; it was refused as "calculated over the rows of" the table.
+- `[books]` **A pair with a `where` has a column of its own by a name of its source, as one without has** (DESIGN
+  §11.468): `col drv = last(logs where … during this).drv` under `pair jobs from logs`, `logs` having a `drv` (the row
+  that begins has that one, `began.drv`). With a `where` under the pair it was refused, "'jobs' already has a column
+  'drv'" (SR204), and a condition of the pair's rows on it was told to be a copy of the source's (SR283). And a claim
+  of such a pair that is not so says what it says of any pair (it added "each with those beside it as `jobs around (…)
+  within 3 rows`").
 - `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
   `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
   goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =

@@ -17,7 +17,7 @@ public sealed partial class Workbook
 
     // Whether each row of a table is a group of rows of another: a pivot's, a run's. An aggregate that names no table
     // is of that group on such a row, wherever the row is read.
-    bool RowsAreGroups(TableData? t) => t != null && (t.Groups != null || RunSource(t) != null);
+    bool RowsAreGroups(TableData? t) => t != null && RowsOf(t).Groups;
 
     // What goes over the rows alike a row in what the pair is `by` and the run it is in: one for a pair, as the rows of
     // its groups are looked up by it.

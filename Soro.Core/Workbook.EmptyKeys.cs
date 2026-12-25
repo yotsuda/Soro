@@ -101,7 +101,7 @@ public sealed partial class Workbook
     string? EmptyKey(Formula f, string table, string key, List<Expr> others)
     {
         var t = _tables[table];
-        if (t.Groups != null || t.Decl.IsCompare || t.Find(key) == null || !ReadByPattern(t, new PathExpr([new NameSeg(key)], 0, 0)) || others.Any(SaysThis)) return null;
+        if (RowsOf(t).Kind != RowKind.Plain || t.Find(key) == null || !ReadByPattern(t, new PathExpr([new NameSeg(key)], 0, 0)) || others.Any(SaysThis)) return null;
         string kept = string.Join(" and ", others.Select(o => f.Slice(o).Trim()));
         // (Kept with what it read, as SR313's counts are.)
         lock (_units)

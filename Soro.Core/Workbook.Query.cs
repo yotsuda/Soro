@@ -2719,7 +2719,7 @@ public sealed partial class Workbook
     {
         var found = new List<(string, string)>();
         string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+(""[^""]*""|`(?:[^`]|``)*`))?\s*$", "");
-        if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.TryGetValue(listed, out var rows) && rows.Groups == null && !rows.Decl.IsCompare)
+        if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.TryGetValue(listed, out var rows) && RowsOf(rows).Kind == RowKind.Plain)
         {
             if (ConditionWritten(keeps) is { } condition) found.Add((listed, condition));
             return found;
@@ -2745,7 +2745,7 @@ public sealed partial class Workbook
                     if (c is not { IsAggregate: true, Where: { } where }
                         || Each(where).Any(part => !ExprParser.OfTime(part) && SaysThis(part, 0))) break;
                     string? of = c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.ContainsKey(named.Name) ? named.Name : c.Arg is null or PathExpr { Segs: [NameSeg] } ? under : null;
-                    if (of == null || !_tables.TryGetValue(of, out var asked) || asked.Groups != null || asked.Decl.IsCompare) break;
+                    if (of == null || !_tables.TryGetValue(of, out var asked) || RowsOf(asked).Kind != RowKind.Plain) break;
                     // (As it is written, from where it begins to the bracket that closes it or the comma after it (`all(T
                     // where C, CONDITION)`), and no further than a time, `by` or `sort`: what is read of a condition is
                     // not always where it was written, `has all (…)` being two conditions of one place.)
@@ -2819,7 +2819,7 @@ public sealed partial class Workbook
             foreach (var c in d.Checks) Look(c.Formula, c.At, d.IsPivot ? null : own, d);
             foreach (var m in d.Marks) if (m.Condition is { } starred && !d.IsPivot && ConditionWritten(starred.Text) is { } condition) Add((d.Name, condition), m.At, 0, d);
             // (The rows of another table a condition keeps, as a table or a mark of them: `mark 切断 = robot where …`.)
-            if (d is { Where: { } keeps, Around: null, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && source.Groups == null && !source.Decl.IsCompare
+            if (d is { Where: { } keeps, Around: null, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && RowsOf(source).Kind == RowKind.Plain
                 && ConditionWritten(keeps.Text) is { } rows)
             {
                 Add((from, rows), d.WhereAt ?? d.At, 0, null);
@@ -2827,7 +2827,7 @@ public sealed partial class Workbook
             }
             // (The rows a pivot is of: `pivot 稼働 from 全体` `where 元 = "robot" and 発信 = "…"` beside the same condition in
             // a mark and a check, and nothing was said of the pivot's line. Soro-Lab r68, DESIGN.md §11.312.)
-            if (d is { IsPivot: true, Where: { } groups, Around: null, SourceTable: { } of } && _tables.TryGetValue(of, out var grouped) && grouped.Groups == null && !grouped.Decl.IsCompare
+            if (d is { IsPivot: true, Where: { } groups, Around: null, SourceTable: { } of } && _tables.TryGetValue(of, out var grouped) && RowsOf(grouped).Kind == RowKind.Plain
                 && ConditionWritten(groups.Text) is { } grouping)
                 Add((of, grouping), d.WhereAt ?? d.At, 0, d);
         }
@@ -3013,7 +3013,6 @@ public sealed partial class Workbook
     // `起動 where ドライバ行`, the empty column of the row that began: Soro-Lab r77, DESIGN.md §11.328.)
     bool SaysOwn(TableData made, string where)
     {
-        if (!made.Decl.IsPair) return false;
         try { return Names(ExprParser.Parse(where).Root).Any(n => OwnOfPair(made, n)); }
         catch (SyntaxException) { return false; }
     }

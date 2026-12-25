@@ -1170,11 +1170,7 @@ public sealed partial class Workbook
     /// <summary>The CSV file and the line (from 0) a row of a table comes from, or null when it comes from no file.</summary>
     public (string File, int Line)? RowPlace(TableData t, int row)
     {
-        while (!t.Decl.IsPivot && t.Source != null && row >= 0 && row < t.RowCount)
-        {
-            row = t.SourceRow(row);
-            t = t.Source;
-        }
+        (t, row) = RowUnder(t, row);
         // (No row: one a `full join` added from the joined table, which the table itself has no row for.)
         if (t.Decl.SourceFile == null || row < 0 || row >= t.RowCount) return null;
         var (file, _, line) = Place(t, row);
@@ -1318,7 +1314,10 @@ public sealed partial class Workbook
 
     // Whether a pair calculates a column of that name itself (`col 終了コード = 終了.終了コード`): the row that begins has
     // one too, and it is `開始.終了コード` there.
-    static bool OwnOfPair(TableData t, string name) => t.Decl.IsPair && t.Decl.Cols.Any(d => d.Name == name && d.Formula != null);
+    // (And of the rows of a pair its `where` keeps, under which the pair's columns are written: they took the column of
+    // that name from the pair with every row, which has the source's, and the pair's own was "already a column" there,
+    // SR204, where a pair without a `where` has it. DESIGN.md §11.468.)
+    static bool OwnOfPair(TableData t, string name) => (t.Decl.IsPair || t.Decl.RowsOfPair) && t.Decl.Cols.Any(d => d.Name == name && d.Formula != null);
 
     // The table without a name under one that reads a file (or has rows in the book) and chooses some of them: it reads
     // them as such a table does, chunk by chunk, with the table's columns, its key and what it masks. Not the lines that

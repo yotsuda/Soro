@@ -2399,7 +2399,7 @@ public sealed partial class Workbook
         if (c is not { Name: "after" or "before", Args.Count: 1 or 2 }) return null;
         var than = Eval(c.Args[0], outer.Asked());
         if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place) && LineAt(t, place, out _) is { } there) than = there;
-        if (than is not RowValue row || Of(row) is not { } of || GroupsOf(of) != null || PairOf(of) != null) return null;
+        if (than is not RowValue row || Of(row) is not { } of || RowsOf(of).Spans) return null;
         return OfFile(of, row.Row) is { } found ? new LinePlace(found.File, found.Row, SegmentAt(found.File, found.Row)) : null;
     }
 
@@ -2410,11 +2410,7 @@ public sealed partial class Workbook
     // no file (of the book, a pivot's, one a `full join` added).
     static (TableData File, int Row)? OfFile(TableData t, int row)
     {
-        while (!t.Decl.IsPivot && t.Source != null && row >= 0 && row < t.RowCount)
-        {
-            row = t.SourceRow(row);
-            t = t.Source;
-        }
+        (t, row) = RowUnder(t, row);
         return t.Decl.SourceFile == null || t.Segments.Count == 0 || row < 0 || row >= t.RowCount ? null : (t, row);
     }
 
@@ -2669,7 +2665,7 @@ public sealed partial class Workbook
         // lasts until the next of its pair begins; with none after it, nothing is after it. DESIGN.md §11.275.)
         if (than is RowValue row && Of(row) is var of)
         {
-            if (c.Name != "around" && (GroupsOf(of) != null || PairOf(of) != null))
+            if (c.Name != "around" && RowsOf(of).Spans)
             {
                 if (Held(of, row.Row, out var none) is not var (began, over)) { atOnce = none ?? BoolValue.False; return null; }
                 // (`after` a row that has not ended, and no next of its pair began: there is no after, and every row
@@ -4617,7 +4613,7 @@ public sealed partial class Workbook
         string? asked = ThoseNotSo(f, count);
         // (And how each is seen where it stands, among the lines beside it: `marked 3`, for the rows of a mark, was tried of
         // it. Soro-Lab r113, DESIGN.md §11.409.)
-        string beside = asked != null && count.Arg is PathExpr { Segs: [NameSeg { Name: var of }] } && FindTable(of) is { } its && CountedAlong(its) is { RowCount: > 0, Decl.IsPair: false } along && PlaceName(along, 0) != null
+        string beside = asked != null && count.Arg is PathExpr { Segs: [NameSeg { Name: var of }] } && FindTable(of) is { } its && CountedAlong(its) is { RowCount: > 0 } along && PairWritten(along) == null && PlaceName(along, 0) != null
             ? $", each with those beside it as `{along.Name} around (…) within 3 rows`" : "";
         string all1 = n > 1 && asked != null ? $"; all of them{beside}: {asked}" : "";
         // (Of a row where an empty cell leaves it untold, neither the condition nor its `not` holds: how many of them.)
@@ -5332,7 +5328,7 @@ public sealed partial class Workbook
         {
             f = written;
             if (any is not { Name: "count", Arg: PathExpr { Segs: [NameSeg among] }, Where: not null, By.Count: 0 } || !_tables.TryGetValue(among.Name, out var looked)) continue;
-            if (asking.RowCount == 0 || looked.RowCount == 0 || GroupsOf(asking) == null && PairOf(asking) == null || TimeOf(looked) is not { } time) continue;
+            if (asking.RowCount == 0 || looked.RowCount == 0 || !RowsOf(asking).Spans || TimeOf(looked) is not { } time) continue;
             var conditions = Each(any.Where).ToList();
             var near = conditions.OfType<CallExpr>().Where(c => c is { IsAggregate: false, Name: "after" or "before" or "around" or "during" or "at" }).ToList();
             if (near is not [{ Name: not ("during" or "at"), Args: [PathExpr { Segs: [NameSeg { Name: This }, ..] } end, var within and not TextLit] } moment]) continue;
@@ -5397,7 +5393,7 @@ public sealed partial class Workbook
         foreach (var said in Each(count.Where).OfType<CallExpr>())
         {
             if (said is not { Name: "after", IsAggregate: false, Args: [var than] }) continue;
-            if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { } of || GroupsOf(of) != null || PairOf(of) != null) continue;
+            if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { } of || RowsOf(of).Spans) continue;
             if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
             if (Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End) { ByOf = count.ByOf }, ctx) is not RowValue row
                 || Of(row) is not { } counted || TimeOf(counted) is not { } time || Moment(Read(counted, row.Row, time)) is not { } at) continue;
@@ -5438,7 +5434,7 @@ public sealed partial class Workbook
             foreach (var said in conditions.OfType<CallExpr>())
             {
                 if (said is not { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } || SaysThis(than)) continue;
-                if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { } of || GroupsOf(of) != null || PairOf(of) != null) continue;
+                if (Eval(than, ctx.Asked()) is not RowValue mark || Of(mark) is not { } of || RowsOf(of).Spans) continue;
                 if (TimeOf(of) is not { } theirs || Moment(Read(of, mark.Row, theirs)) is not { } then) continue;
                 var rest = conditions.Where(c => !ReferenceEquals(c, said)).ToList();
                 if (rest.Any(SaysThis)) continue;
