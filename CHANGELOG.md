@@ -150,6 +150,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   its rows, `where count(X same 顧客) > 1`, `around X.日付 within 3d` (they were "cannot be told" of every row); and
   the row that asks is a row of it, `where any(送信 after this)` (told "no table with times" of every row, where
   `table Y from X` with the same `where` kept its rows). Found by writing 47 conditions in ten places each.
+- `[books]` **A window put in order by a formula is read wherever a condition is** (DESIGN §11.451): `rank(sort 値 * -1)
+  <= 3`, `cumsum(1 sort 終 - 始)`, `prev(番 sort 時刻.date)` were read in a column, a `where`, a subset and the `where`
+  of an aggregate, and refused in three places: the `where` of a pivot ("each row stands for several of its rows"), a
+  question of groups, `sum(T where rank(sort 値 * -1) <= 3 by 部, …)`, and within what an aggregate works on, `sum(T.桁 *
+  if(rank(sort 値 * -1) <= 3, 1, 0))` (both "no column '値 * -1' to sort by"). They come to the same rows there now,
+  and so do the rows alike by a formula, `cumsum(1 by 値 > 3)`, `count(T where … same 時刻.date)`.
 - `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
   `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
   `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by

@@ -412,7 +412,10 @@ public static partial class BookParser
             foreach (var t in Book.Tables.ToList())
             {
                 foreach (var c in t.Cols.ToList()) Of(c.Formula, Rows(t), c.At, t);
-                Of(t.Where, t, t.WhereAt ?? t.At);
+                // (A pivot's `where` is of the rows it is made of, as its columns' aggregates are: a window there put in
+                // order by a formula, `where rank(sort 値 * -1) <= 3`, has its column under that table. Made under the
+                // pivot it was SR208, "each row stands for several of its rows". DESIGN.md §11.451.)
+                Of(t.Where, Rows(t), t.WhereAt ?? t.At);
                 foreach (var c in t.Checks) Of(c.Formula, t, c.At);
                 foreach (var m in t.Marks) Of(m.Condition, t, m.At);
                 foreach (var x in t.Excludes) Of(x.Condition, t, x.At);
@@ -3079,6 +3082,10 @@ public static partial class BookParser
             {
                 var rows = c.IsWindow ? along : over;
                 if (c.IsAggregate && c.Arg is PathExpr { Segs: [NameSeg named, ..] } && isTable(named.Name)) rows = named.Name;
+                // (The table it names within what it works on, `sum(T.桁 * if(rank(sort 値 * -1) <= 3, 1, 0))`, or, working
+                // on none, in its condition: as the calculation reads it, Workbook.TableNamedIn. A window in there had no
+                // table to have its column under, and was "no column '値 * -1' to sort by". DESIGN.md §11.451.)
+                else if (c.IsAggregate && (NamedIn(c.Arg, isTable) ?? (rows == null ? NamedIn(c.Where, isTable) : null)) is { } within) rows = within;
                 if (c.Sort is { } sort && sort.StartsWith(SortedBy, StringComparison.Ordinal) && rows != null) need(rows, sort);
                 // (A key of `by` that is a formula, `by: …`: of the rows gone over, and of the row that asks, which is of
                 // the table the formula stands along: of a window the same rows; of an aggregate the table of its column,
@@ -3111,6 +3118,21 @@ public static partial class BookParser
                 break;
         }
     }
+
+    // The table named, with a column of it, in what an aggregate works on or in its condition: Workbook.TableNamedIn, as
+    // it is read before the book has tables (a column of the row called as a table is, is not told apart here: the
+    // column made for nothing is not shown, and the calculation reads the name its own way).
+    static string? NamedIn(Expr? e, Func<string, bool> isTable) => e switch
+    {
+        PathExpr { Segs: [NameSeg head, NameSeg, ..] } => isTable(head.Name) ? head.Name : null,
+        UnaryExpr u => NamedIn(u.Operand, isTable),
+        MemberExpr m => NamedIn(m.Of, isTable),
+        BinaryExpr b => NamedIn(b.Left, isTable) ?? NamedIn(b.Right, isTable),
+        CallExpr { OfTable: { } of } when isTable(of) => of,
+        CallExpr c when !c.IsWindow && (c.IsAggregate || c.Where != null) => null,
+        CallExpr c => c.Args.Select(a => NamedIn(a, isTable)).FirstOrDefault(n => n != null) ?? NamedIn(c.Arg, isTable),
+        _ => null,
+    };
 
     /// <summary>
     /// Of a question (or a text's quote), the aggregates in it put in order by a formula, and the table each goes over: a

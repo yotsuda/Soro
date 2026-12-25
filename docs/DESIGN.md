@@ -15066,3 +15066,26 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 回帰テスト: `CompareTests.The_where_of_a_compare_is_asked_of_its_rows_as_that_of_a_table_made_from_it`（5 つの `where` を、compare 自身と、`where` の無い compare から作る表に書いて同じ行。`_whole` が所見と報告に出ない）。
 
+### 11.451 式で並べる窓は、条件が書ける場所のどこでも読む（2026-12-25）
+
+§11.443 が「残っている継ぎ目」と置いたもの。式で並べる窓（`rank(sort 値 * -1)`、`cumsum(1 sort 後.時刻 - 時刻)`、`prev(番 sort 値 * -1)`、`sum(値 sort 値 * -1 last 2)`、`rank(sort 時刻.date)`）は、表の `col`・`where`・`subset`・集計の `where`・問いでは読み、3 つの場所でだけ断っていた（黙って違う答えは無かった）。
+
+| # | 書いた場所 | 前 | 今 |
+|---|---|---|---|
+| 1 | ピボットの `where`（`pivot X from T` の `where rank(sort 値 * -1) <= 3`） | SR208「'値' は T の列で、X の行は T の何行かを表す」 | 読む（T の行の順位。ほかの場所と同じ行） |
+| 2 | 群の問いの `where`（`sum(T where … by K, …)`、`sum(T by K where …, …)`） | SR233「T の 8 行のうち 8 行で言えない: T には並べる列 '値 * -1' が無い」 | 読む |
+| 3 | 集計が働く式の中（`sum(T.桁 * if(rank(sort 値 * -1) <= 3, 1, 0))`） | SR213「T には並べる列 '値 * -1' が無い」 | 読む |
+
+**§11.443 の見立ては外れていた**: 「並べる式は表に隠れた列（`sort: 式`）として足す作りで、表の文でない所には足す先が無い。直すなら、窓が自分で式を行ごとに読む形に」と書いたが、足す先はどの場所にもあった（窓が進む表）。断っていたのは、**その表を決める所（`BookParser.SortsOf`）が、計算の側（`Workbook.TableOf`・`TableNamedIn`: §11.404）と違う読みをしていた**から。窓の作りは変えていない。
+
+- 1・2: ピボットの `where` は元の表の行の上で読む（ピボットの列の集計と同じ）のに、列をピボットの下に作っていた（そこに `値` は無い）。群の問いは同じピボットを作るので、同じ訳。→ `SortColumns` がピボットの `where` を元の表（`Rows(t)`）について読む。
+- 3: 集計の表を、働くものが `T` か `T.列` そのもののときだけ読んでいた（`sum(T.桁 where …)` は読め、`sum(T.桁 * if(…))` は読めない）。計算は式の中の `T.桁` から T を読む。→ `NamedIn`（`TableNamedIn` と同じ形を、表ができる前の名前で）: 働く式の中、無ければ条件の中の「表.列」。`by 式` の列（`by: …`）も同じ所で決まる（下）。
+
+**式の `by`・`same` も同じ 3 か所で断っていた**（`cumsum(1 by 値 > 3)`、`rank(by 時刻.date sort …)`、`count(T where … same 値 > 3)`: 「T には合わせる列 '値 > 3' が無い」）。鍵の式の列（`by: 式`）を作る先も同じ所で決まるので、同じ直しで読める。
+
+**点検**: `OneMeaningTests` の条件の表に、表 T の 12 式（並べる式 9、鍵の式 3。16 か所と、残した行に尋ねる 24 か所）、対（`rank(sort 終 - 始) = 1` の `apart` を消した）、run の対 2 式、ピボット 2 式、compare 2 式。直す前は T の 12 式とも上の 3 か所で分かれ（直しを外して確かめた）、直した後はどこも同じ行（空で言えない 2 式の `col`・`if` の SR301 は §11.406 の `Untold`）。群の中の集計の `where`（`count(where rank(…) <= 3)`）は、群の行の中の順位（§11.446 の決まり。点検では群の場所に尋ねない: `OfTheRowsAbout` に `last N` を足した）。`A_condition_keeps_the_same_rows_wherever_it_stands` も `SORO_MEANING_OUT` に `conditions.txt` を書くようにした。
+
+**残っている継ぎ目（窓の `sort`）**: 複数の鍵（`cumsum(1 sort 種, 値)`）、集計での並び（`rank(sort count(T same 元))`）、`T.値`。どれも読むときに断る（§11.445）。
+
+**触るときの注意**: 式の中の集計・窓が「どの表の行か」を、表ができる前に決める所は `SortsOf` と `NamedIn`（並べる式・`by` の式の列を作る先）。計算の側の `TableNamedIn` の読みを変えたら、`NamedIn` も同じに直す。
+

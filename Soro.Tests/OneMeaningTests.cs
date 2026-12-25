@@ -91,6 +91,7 @@ public class OneMeaningTests
         "any(組 at this.時刻)", "時刻 = max(T.時刻 where 種 = \"失\")", "時刻 > max(失.時刻)", "時刻 = max(時刻)", "時刻 = max(時刻 same 元)", "値 = 元別[元].n", "部表[\"A\"].限 < 値", "only(T.全) = \"x\"", "全 = only(全)",
         "if(旗, 値 > 2, false)", "true", "値 > 1 or 値 is empty", "符 = 0", "符 != 0", "0 < 符", "符 in (0, 0x80070005)", "符 = 0x0",
         "this.値 > 3", "this.this = 札", "len(種) = 1", "値 / 0 > 1", "値 = 9 ", "prev(旗 by 元)", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3", "any(T where 種 = \"成\" after this same 元)", "after 札 same 元", "種 = \"失\" or before 札 same 元", "around 札 within 3d same 元", "around 札 within 2 rows", "after 札 within 1 rows", "before 札 within 2 rows same 元", "around 失 within 1 rows", "around (T where 種 = \"再\") within 1 rows same 元", "around 札 before 1 rows after 2 rows or 番 = 1", "after \"t.csv:4\" within 2 rows", "any(T where 種 = \"成\" after this within 2 rows)", "any(T after this within 1 rows same 元)", "count(T same 元, 種) > 1", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "count() > 3", "source() = \"t.csv\"", "line() = 3",
+        "rank(sort 値 * -1) <= 3", "rank(sort 値 * -1 desc) <= 3", "cumsum(1 sort 値 * -1) <= 3", "prev(番 sort 値 * -1) > 2", "rank(by 元 sort 値 * -1) = 1", "rank(sort 後.時刻 - 時刻) = 1", "rank(sort 値 * 境) <= 3", "sum(値 sort 値 * -1 last 2) > 8", "rank(sort 時刻.date) = 1", "cumsum(1 by 値 > 3) <= 2", "rank(by 時刻.date sort 値 * -1) = 1", "count(T where 値 > 1 same 値 > 3) > 3",
     ];
 
     static readonly string[] Keys = [
@@ -165,7 +166,7 @@ public class OneMeaningTests
 
     // A condition an empty cell leaves untold on some rows: `where` leaves those rows out, wherever it stands; as a value
     // (a column of true and false, `if`) it is neither, and is said (SR301).
-    static readonly HashSet<string> Untold = ["次値 > 3", "後.値 > 3", "後.時刻 - 時刻 > 1h", "prev(値) > 2", "prev(T.値) > 2", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3"];
+    static readonly HashSet<string> Untold = ["次値 > 3", "後.値 > 3", "後.時刻 - 時刻 > 1h", "prev(値) > 2", "prev(T.値) > 2", "not prev(旗 by 元)", "値 > 1 and prev(旗 by 元)", "prev(旗 by 元) or 値 > 3", "prev(番 sort 値 * -1) > 2", "sum(値 sort 値 * -1 last 2) > 8"];
 
     // (Looking over: what each place says of each thing, written to the file SORO_MEANING_OUT names.)
     static void Tell(string name, IReadOnlyList<string> of, Func<string, (string Place, Func<string> Says)[]> places)
@@ -255,7 +256,10 @@ public class OneMeaningTests
     }
 
     [Fact]
-    public void A_condition_keeps_the_same_rows_wherever_it_stands() => Same(Conditions, PlacesOfT,
+    public void A_condition_keeps_the_same_rows_wherever_it_stands()
+    {
+        Tell("conditions", Conditions, PlacesOfT);
+        Same(Conditions, PlacesOfT,
     c => c switch
     {
         _ when Untold.Contains(c) => ["col", "if"],
@@ -270,6 +274,7 @@ public class OneMeaningTests
         _ => [],
     },
     ["T.a.b = 5", "this.値 > 3", "this.this = 札", "値 / 0 > 1", "T.nonesuch > 1", "最後 > 時刻", "元別.n > 3", "source() = \"t.csv\""]);
+    }
 
     static (string Place, Func<string> Says)[] PlacesOfT(string c) =>
     [
@@ -346,7 +351,7 @@ public class OneMeaningTests
 
     // A condition that reads the rows beside a row, or adds up the rows it stands among: within an aggregate of a
     // group, those are the group's rows, another thing than the table's, and it is not asked there.
-    static bool OfTheRowsAbout(string c) => System.Text.RegularExpressions.Regex.IsMatch(c, @"\b(prev|next|changed|runs|rank|cumsum)\(|\b(avg|max|only)\((値|時刻|全)\b|count\(\)");
+    static bool OfTheRowsAbout(string c) => System.Text.RegularExpressions.Regex.IsMatch(c, @"\b(prev|next|changed|runs|rank|cumsum)\(|\b(avg|max|only)\((値|時刻|全)\b|count\(\)|\blast \d");
 
     // The places that take a condition otherwise than `sum(T.桁 where …)` does: a mark, cells left out, a check, a
     // question that begins with the condition, an aggregate of a group, a table made from T, a fit, and what else is
@@ -757,8 +762,6 @@ public class OneMeaningTests
         // (Of all the rows of the pair, the same on each: of groups it is `having`, and no aggregate of an aggregate. As of T.)
         "count() > 3" => ["pivot", "groups", "if"],
         "値 > avg(値)" => ["if"],
-        // (A window put in order by a formula stands in a column or a condition of the table: not where no table is its own.)
-        "rank(sort 終 - 始) = 1" => ["pivot", "groups", "if"],
         _ => [],
     },
     // (After a row that has not ended there is nothing: said, wherever it is asked. `during` takes a row of a pair. The
@@ -803,7 +806,7 @@ public class OneMeaningTests
     static readonly string[] CompareConditions = [
         "state = \"same\"", "state != \"same\"", "state = \"differs\"", "differs has \"値\"", "state has \"only\"", "値 > 1", "U.値 > 1", "U.値 != 値", "U.値 - 値 > 0", "旗", "U.旗", "元 = \"A\"", "U.元 = \"A\"", "元.部 = \"西\"", "種 = \"失\"",
         "値 is empty", "U.値 is empty", "倍 > 2", "印 > 100", "after 札", "before 札", "at 札", "around 札 within 3d", "around 札 within 1 rows", "after 2026-01-02", "時刻 < 2026-01-02", "U.時刻 > 2026-02-02", "時刻.date = 2026-01-01",
-        "prev(値) > 2", "changed(元)", "rank(sort 値) <= 3", "cumsum(1) > 2", "count() > 3", "count(照) > 3", "count(T same 元) > 3", "count(照 same 元) > 3", "値 > avg(値)", "値 > avg(照.値)", "this.値 > 1", "T.値 > 3", "照.値 > 1",
+        "prev(値) > 2", "changed(元)", "rank(sort 値) <= 3", "cumsum(1) > 2", "count() > 3", "count(照) > 3", "count(T same 元) > 3", "count(照 same 元) > 3", "rank(sort U.値 - 値) = 1", "cumsum(1 sort 番 * -1) <= 2", "値 > avg(値)", "値 > avg(照.値)", "this.値 > 1", "T.値 > 3", "照.値 > 1",
         "true", "any(T where 種 = \"成\" after this same 元)", "any(U where 番 = this.番)", "count(U where 値 > this.値) > 2", "失", "last(T before this).種 = \"失\"",
     ];
 
@@ -882,7 +885,7 @@ public class OneMeaningTests
     static readonly string[] PivotConditions = [
         "n > 3", "count() > 3", "max(値) > 5", "sum(値) > 12", "any(where 種 = \"再\")", "count(where 値 > 4) > 1", "元 = \"A\"", "元.部 = \"西\"", "最後 > 2026-02-01T12:00", "終行.番 = 8",
         "n > avg(元別.n)", "n = max(元別.n)", "count(元別) > 2", "count(T) > 7", "count(T same 元) > 3", "値 > 3", "種 = \"失\"", "this.n > 3", "true", "n is empty", "最後 is empty",
-        "after 札", "before 札", "during 札", "at 札", "prev(n) is empty", "cumsum(n) > 4", "rank(sort n desc) = 1", "countDistinct(種) > 2", "last(値 sort 時刻) > 3", "元別.n > 3", "T.値 > 3",
+        "after 札", "before 札", "during 札", "at 札", "prev(n) is empty", "cumsum(n) > 4", "rank(sort n desc) = 1", "rank(sort n * -1) = 1", "cumsum(1 sort n * 2 - 終行.番) > 1", "countDistinct(種) > 2", "last(値 sort 時刻) > 3", "元別.n > 3", "T.値 > 3",
     ];
 
     [Fact]
@@ -914,7 +917,7 @@ public class OneMeaningTests
     static readonly string[] RunConditions = [
         "count() > 1", "countDistinct(種) > 1", "max(値) > 3", "sum(値) > 4", "末 - 初 > 0s", "初.値 > 1", "末.値 > 2", "元 = \"A\"", "元.部 = \"西\"", "any(where 種 = \"成\")", "count(where 値 > 2) > 0",
         "count(T during this) > 1", "any(T where 種 = \"再\" after this)", "any(T after this same 元)", "after 札", "before 札", "during 札", "at 札", "around 札 within 3d", "初 < 2026-01-02",
-        "prev(末) is empty", "prev(末 by 元) is empty", "cumsum(1) > 3", "rank(sort sum(値)) = 1", "count(回) > 3", "count(回 same 元) > 3", "値 > 1", "種 = \"失\"", "this.元 = \"A\"", "true", "last(値 sort 時刻) > 2", "only(種) = \"失\"",
+        "prev(末) is empty", "prev(末 by 元) is empty", "cumsum(1) > 3", "rank(sort sum(値)) = 1", "rank(sort 末 - 初) = 1", "cumsum(1 sort 初.値 * -1) > 1", "count(回) > 3", "count(回 same 元) > 3", "値 > 1", "種 = \"失\"", "this.元 = \"A\"", "true", "last(値 sort 時刻) > 2", "only(種) = \"失\"",
     ];
 
     [Fact]
