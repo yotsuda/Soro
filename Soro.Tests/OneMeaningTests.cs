@@ -844,6 +844,40 @@ public class OneMeaningTests
         ("if", () => OfCompare("", "", $"sum(照.印 * if({c}, 1, 0))")),
     ];
 
+    // The rows of a compare asked of each time, and of the rows of the compare as what a time is said by.
+    [Fact]
+    public void A_time_keeps_the_same_rows_of_a_compare_wherever_it_stands()
+    {
+        string[] taken = [.. Taken, "first(照)", "last(照)", "first(照 where state = \"differs\")", "照", "(照 where state = \"differs\")", "first(照).時刻", "first(照).U.時刻", "U", "first(U)"];
+        Alike("taken of a compare", [.. taken.SelectMany(r => Takers.Select(t => string.Format(t, r))).Distinct()], PlacesOfCompare);
+    }
+
+    static readonly string[] CompareOrders = [
+        "値", "値 desc", "U.値", "U.値 desc", "U.値 - 値", "state", "state desc, 番 desc", "differs", "元", "元.部", "時刻", "時刻 desc", "U.時刻", "時刻.date", "桁 desc", "番 * -1", "種, 値", "倍", "空", "印", "印 desc",
+        "prev(値)", "rank(sort 値)", "count(照 same 元)", "avg(値 same 元)", "値 is empty", "T.値", "照.値", "nonesuch", "at", "this.値", "count(U where 値 > this.値)", "count(U where 値 > this.値) desc, 番",
+    ];
+
+    const string CompareLines = "\ncompare X from T with U on 番\n  col 印 = if(桁 is empty, 512, 桁)\n";
+
+    [Fact]
+    public void An_order_puts_the_rows_of_a_compare_the_same_way_wherever_it_stands() => Alike("orders of a compare", CompareOrders, o =>
+    [
+        ("compare", () => OfCompare("", $"{CompareLines}  sort {o.Replace("照", "X")}\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("table", () => OfCompare("", $"\ntable X from 照\n  sort {o}\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("table of table", () => OfCompare("", $"\ntable P from 照\n  sort {o}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("table of compare", () => OfCompare("", $"{CompareLines.Replace("compare X", "compare P")}  sort {o.Replace("照", "P")}\n\ntable X from P\n  col i = cumsum(1)\n", "sum(X.番 * 10 ^ X.i)")),
+        ("window", () => OfCompare($"  col i = cumsum(1 sort {o})", "", "sum(照.番 * 10 ^ 照.i)")),
+    ],
+    o => o switch
+    {
+        // (The compare by its own name, over the rows `sort` puts in order: SR234, as of any table.)
+        "count(照 same 元)" => ["compare", "table of compare", "window"],
+        // (Within a window: by one column or formula, of each row, no aggregate; and the table the compare is made from by
+        // its name is a whole column there, where a `sort` line reads the row's own. Left so, as of a pair: DESIGN.md §11.445.)
+        _ when o.Contains(", ") || o.StartsWith("count(U where", StringComparison.Ordinal) || o == "T.値" => ["window"],
+        _ => [],
+    });
+
     // The rows of 元別 (a pivot by 元: A and B of four rows each, C of none), told apart by 札数, a power of two each.
     static readonly string[] PivotConditions = [
         "n > 3", "count() > 3", "max(値) > 5", "sum(値) > 12", "any(where 種 = \"再\")", "count(where 値 > 4) > 1", "元 = \"A\"", "元.部 = \"西\"", "最後 > 2026-02-01T12:00", "終行.番 = 8",

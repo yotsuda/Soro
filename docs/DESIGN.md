@@ -15062,5 +15062,7 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 **直さなかったもの**: 片方だけの行（時刻が空）に `after this` を尋ねたときの文「`after` takes a row of a table with times, or a time, but 'this' is a row of 'X'」は、表に時刻が無いように読める（無いのはその行の時刻）。compare から作る表でも同じ文で、前から。`around 札 within 1 rows`（行で数える窓）は、印の行が compare の行でないので、どの場所でも断る（表 T に尋ねよと言う）。
 
+**続けて、並びと時の言葉も同じ形で見た（直すものは無かった）**: `An_order_puts_the_rows_of_a_compare_the_same_way_wherever_it_stands`（33 の並びを、compare 自身の `sort`・compare から作る表・その表から作る表・並べた compare から作る表・窓の `sort` の 5 か所に）と `A_time_keeps_the_same_rows_of_a_compare_wherever_it_stands`（`after`・`before`・`at`・`during`・`around` に、表・対・run・ピボット・compare の行、時刻、場所を渡した 419 通りを 10 の場所に。184 通りは 10 か所とも同じ行を答え、残りは 10 か所とも断る）。並びで場所が分かれるのは、対と同じ前からの継ぎ目だけ（窓の中の複数の鍵・集計での並び・`T.値`、自分の名前での `sort` の SR234: §11.445）。
+
 回帰テスト: `CompareTests.The_where_of_a_compare_is_asked_of_its_rows_as_that_of_a_table_made_from_it`（5 つの `where` を、compare 自身と、`where` の無い compare から作る表に書いて同じ行。`_whole` が所見と報告に出ない）。
 
