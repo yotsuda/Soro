@@ -46,13 +46,43 @@ public static partial class PatternRows
     public const int MostCarried = 500;
 
     /// <summary>
-    /// What a cell says where it was cut, then how many more lines it would have had: what stands past it is in the file
-    /// alone, and no search of the cell finds it (a book says so, SR255). DESIGN.md §11.117.
+    /// What a cell says where it was cut, then how many more lines it would have had and a number that tells what was
+    /// left out (`, 2 more lines left out, rest 3fa9c21b77e0`: see FoldBy): what stands past it is in the file alone,
+    /// and is read from there by what searches the cell (Workbook.Whole). DESIGN.md §11.117, §11.134, §11.466.
     /// </summary>
     public static readonly string CutMark = $"… cut at {MostCarried} characters";
 
     // Of a line that is cut, how far past the cut it is looked at for a secret the cut would fall in.
     const int SecretReach = 8192;
+
+    // ---- what a cell that was cut leaves out, told by a number in its mark (DESIGN.md §11.466) ----
+    //
+    // Two rows whose lines begin alike and differ past the 500 characters held the very same text, the mark and all,
+    // and were one to all that holds a cell against another: one key of a pivot, one value of countDistinct, `=` each
+    // other (the same exception with other frames further in). The mark ends with a number of what was left out,
+    // `, rest 3fa9c21b77e0`: the cells are then the same text when the rows are, and nothing that compares them is
+    // changed. Of each line, what of it did not go on the row; of the lines of a row, each folded into the one before,
+    // in their order. (Empty lines are not told: how many there are is in the line breaks the cell keeps.) A piece's
+    // head (Head) tells its lines the same way before it is known what the row holds: a line it keeps is cut where it
+    // is put, so what stands past all that is kept of it (LooksAt) is told apart, when it is read; and the lines it
+    // only counts are left out whole, folded among themselves, to be folded onto the row's as one.
+    // (Told with a number of this machine's own, MadeFiles.Key: the mark is written out, in a page handed on, and
+    // without that number it says nothing of a secret that stands past the cut.)
+    const int LooksAt = MostCarried + SecretReach;
+    const ulong FoldBy = 0x9E3779B97F4A7C15;
+
+    static ulong Told(ReadOnlySpan<char> text)
+    {
+        ulong told = 14695981039346656037 ^ MadeFiles.Key;
+        foreach (char c in text) told = (told ^ c) * 1099511628211;
+        return told;
+    }
+
+    // What of a line stands past all a head keeps of it; 0 of one that has nothing there.
+    static ulong TailOf(ReadOnlySpan<char> line) => line.Length > LooksAt ? Told(line[LooksAt..]) : 0;
+
+    // What a line leaves out that `fits` of its characters went on the row of: the line as far as is looked at, and its tail.
+    static ulong LeftOutOf(ReadOnlySpan<char> line, int fits, ulong tail) => Told(line[fits..Math.Min(line.Length, LooksAt)]) * FoldBy + tail;
 
     // How much of a line goes on a row that has room for so much of it, and not for all: not half of a character, and not
     // the first part of a secret, which `mask secrets` would not know for one any more (a JWT without its signature) and
@@ -849,7 +879,8 @@ public static partial class PatternRows
     sealed class Head
     {
         public bool Begun;                                              // whether a row starts in the piece
-        public readonly List<(Line Kind, string? Text, int Count)> First = [];   // (an empty line: Count of them, no Text; of a long line, as much as Fit looks at)
+        public readonly List<(Line Kind, string? Text, int Count, ulong Tail)> First = [];   // (an empty line: Count of them, no Text; of a long line, as much as Fit looks at, and what stands past that told: TailOf)
+        public ulong Fold = 1, Folded;                                  // the lines after those, each left out whole: what they make of what the row has left out so far (times Fold, plus Folded)
         int _length, _empties;                                          // what the lines kept come to with their line breaks, and the empty lines after them
         bool _full;
         public long Others, Breaks, Trailing;                           // after those: lines that go on it, the line breaks they add, the empty lines after the last
@@ -861,13 +892,13 @@ public static partial class PatternRows
                 if (kind == Line.Empty)
                 {
                     if (First.Count > 0 && First[^1].Kind == Line.Empty) First[^1] = First[^1] with { Count = First[^1].Count + 1 };
-                    else First.Add((Line.Empty, null, 1));
+                    else First.Add((Line.Empty, null, 1, 0));
                     _empties++;
                 }
                 else
                 {
                     line = line.TrimEnd();
-                    First.Add((Line.Other, line[..Math.Min(line.Length, MostCarried + SecretReach)].ToString(), 1));
+                    First.Add((Line.Other, line[..Math.Min(line.Length, LooksAt)].ToString(), 1, TailOf(line)));
                     _full = _length + line.Length > MostCarried;
                     _length += _empties + 1 + line.Length;
                     _empties = 0;
@@ -875,7 +906,12 @@ public static partial class PatternRows
                 return;
             }
             if (kind == Line.Empty) Trailing++;
-            else { Others++; Breaks += Trailing + 1; Trailing = 0; }
+            else
+            {
+                Others++; Breaks += Trailing + 1; Trailing = 0;
+                line = line.TrimEnd();
+                (Fold, Folded) = (Fold * FoldBy, Folded * FoldBy + LeftOutOf(line, 0, TailOf(line)));
+            }
         }
     }
 
@@ -939,6 +975,7 @@ public static partial class PatternRows
         readonly StringBuilder _carried = new();   // what goes on the row's last column, from the lines under it
         int _cutAt = -1;                            // where in it the cell was cut (past MostCarried); -1: it holds every line
         int _left;                                  // lines under it left out whole, after the cut
+        ulong _rest;                                // what was left out, of every line under it, told by one number (LeftOutOf, each folded into the last)
         int _blanks;                                // empty lines met since the last line of the row: on it if a line goes on it, else between rows
 
         public void Write(IReadOnlyList<string> cells)
@@ -1008,20 +1045,22 @@ public static partial class PatternRows
         // of one line of JSON came to nothing, and a text with its middle gone read as if it were whole. DESIGN.md §11.117.)
         // (The line breaks go on all the same, so that the rows after it keep their lines.)
         // A line under the row: on it, but for those after the line its section ends with, which are as empty lines.
-        void Under(ReadOnlySpan<char> line)
+        void Under(ReadOnlySpan<char> line, ulong? tail = null)
         {
             if (_ended) { _blanks++; return; }
-            Put(line);
+            Put(line, tail);
             if (_end != null)
             {
                 try { _ended = _end.IsMatch(line.ToString()); } catch (RegexMatchTimeoutException) { }
             }
         }
 
-        void Put(ReadOnlySpan<char> line)
+        // (`tail`: of a line a head kept as far as it is looked at, what stands past that; null of a line that is here whole.)
+        void Put(ReadOnlySpan<char> line, ulong? tail)
         {
             int room = _cutAt >= 0 ? 0 : MostCarried - _carried.Length;
             int fits = line.Length <= room ? line.Length : room > 0 ? Fit(line, room) : 0;
+            if (fits < line.Length) _rest = _rest * FoldBy + LeftOutOf(line, fits, tail ?? TailOf(line));
             if (fits == 0)
             {
                 if (_cutAt < 0) _cutAt = _carried.Length;
@@ -1041,6 +1080,7 @@ public static partial class PatternRows
             _carried.Clear().Append(other._carried);
             _cutAt = other._cutAt;
             _left = other._left;
+            _rest = other._rest;
             _blanks = other._blanks;
             _ended = other._ended;
         }
@@ -1049,11 +1089,13 @@ public static partial class PatternRows
         // at once (the cell is full by then: they add line breaks, and are left out).
         public void Apply(Head head)
         {
-            foreach (var (kind, text, count) in head.First)
+            foreach (var (kind, text, count, tail) in head.First)
                 if (kind == Line.Empty) _blanks += count;
-                else Under(text);
+                else Under(text, tail);
             if (head.Others > 0)
             {
+                // (Left out whole, each of them. Not of a section that has ended: its cell has none of them.)
+                if (!_ended) _rest = _rest * head.Fold + head.Folded;
                 _carried.Append('\n', checked((int)(_blanks + head.Breaks)));
                 _left += checked((int)head.Others);
                 _blanks = checked((int)head.Trailing);
@@ -1072,7 +1114,9 @@ public static partial class PatternRows
                 _blanks = 0;
                 // (Said where it was cut, on the line it was cut in: no line is added, and the first line of a body says the same
                 // whatever empty lines stand after it.)
-                if (_cutAt >= 0) _carried.Insert(_cutAt, CutMark + (_left > 0 ? $", {_left:#,0} more {(_left == 1 ? "line" : "lines")} left out" : ""));
+                // (And what it leaves out, by a number: two rows that are the same as far as they are kept are the same text
+                // only when they are the same past it too. Twelve digits of it.)
+                if (_cutAt >= 0) _carried.Insert(_cutAt, CutMark + (_left > 0 ? $", {_left:#,0} more {(_left == 1 ? "line" : "lines")} left out" : "") + $", rest {_rest >> 16:x12}");
                 if (_carried.Length > 0) _row[^1] += _carried.ToString();
                 Write(_row);
             }
@@ -1080,6 +1124,7 @@ public static partial class PatternRows
             _carried.Clear();
             _cutAt = -1;
             _left = 0;
+            _rest = 0;
             for (; _blanks > 0; _blanks--) writer.Write('\n');
         }
     }

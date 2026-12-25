@@ -216,9 +216,10 @@ How a `format` reads a line is in `write:logs` 3.2 (`{NAME:TYPE}`, a tag some li
 
 **The lines under a row** (a stack trace, a message under its time):
 - Ask `message has "Exception"`, group by `shape(firstLine(message))`, by `exception(message)`, by `version`.
-- A cell shows 500 characters of them and ends `… cut at 500 characters`. **A search is of the whole
+- A cell shows 500 characters of them and says `… cut at 500 characters, rest 3fa9c21b77e0` there (the
+  number tells what was left out: two such cells are equal, one group, only when the rows are). **A search is of the whole
   row all the same**: `message has "…"`, `ends`, `match(message, …)`, `exception(message)`, `firstLine(message)`,
-  `len`, `right` read such a row from its file. Search the column itself: a text made of it
+  `len`, `right`, and `left` and `mid` past the 500, read such a row from its file. Search the column itself: a text made of it
   (`lower(message) has …`, a column `shape(message)`) is of the 500 characters, and says `(Not looked
   through: …)`. `has` takes large and small letters alike anyway.
 

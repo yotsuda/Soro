@@ -18,7 +18,7 @@ public class PatternRowsTests
         var rng = new Random(7);
         for (int i = 0; i < 3000; i++)
         {
-            if (i == 1500) for (int t = 0; t < 4000; t++) text.Append(t % 13 == 0 ? "\n\n" : t % 101 == 0 ? new string('x', 700) + "\n" : $"    body {t}\n");
+            if (i == 1500) for (int t = 0; t < 4000; t++) text.Append(t % 13 == 0 ? "\n\n" : t == 2000 ? new string('y', 9000) + $" tail {t}\n" : t % 101 == 0 ? new string('x', 700) + "\n" : $"    body {t}\n");
             string end = (i % 7) switch { 0 => "\r\n", 3 => "\r", _ => "\n" };
             text.Append($"{10 + i / 3600 % 10:00}:{i / 60 % 60:00}:{i % 60:00}.{i % 1000:000} {(i % 5 == 0 ? "ERROR" : "INFO")} 要求 {i} を処理しました{end}");
             if (i % 11 == 0) for (int t = 0; t < rng.Next(1, 40); t++) text.Append($"   at Soro.Frame{t}.行{t}() in 場所{t}.cs:line {t}\n");
@@ -134,10 +134,11 @@ public class PatternRowsTests
         Assert.Contains("=> 1", wb.Query("count(t where 内容 has \"GetResourceUrl Available\")"));
         // As much as there is room for; after the cut, no line more, though it would have had room.
         Assert.StartsWith("GetResourceUrl Available xxx", Body(wb, 0));
-        Assert.EndsWith("x… cut at 500 characters, 1 more line left out", Body(wb, 0));
-        Assert.EndsWith("z… cut at 500 characters", Body(wb, 1));
+        // (And a number of what was left out, after the mark: Rest.)
+        Assert.Matches("x… cut at 500 characters, 1 more line left out" + Rest + "$", Body(wb, 0));
+        Assert.Matches("z… cut at 500 characters" + Rest + "$", Body(wb, 1));
         Assert.Equal("whole\n  under", Body(wb, 2));
-        Assert.Equal(new string('w', 500) + "… cut at 500 characters", Body(wb, 3));
+        Assert.Matches("^" + new string('w', 500) + "… cut at 500 characters" + Rest + "$", Body(wb, 3));
         // The rows after a cut keep their lines.
         Assert.Equal(["1", "5", "8", "10"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find("行")!))));
     }
@@ -174,14 +175,43 @@ public class PatternRowsTests
     {
         var jwt = "eyJhbGciOiJSUzI1NiJ9." + new string('A', 300) + "." + new string('B', 100);
         var wb = Read($"10:00:00 [INFO]\n{new string('x', 400)} token {jwt} after\n10:00:01 [INFO]\n{new string('x', 400)} \"password\": \"Bearer {jwt}\"\n10:00:02 [INFO]\n{jwt} {new string('x', 500)}\n", "  mask secrets\n");
-        Assert.Equal(new string('x', 400) + " token … cut at 500 characters", Body(wb, 0));
+        Assert.Matches("^" + new string('x', 400) + " token … cut at 500 characters" + Rest + "$", Body(wb, 0));
         Assert.DoesNotContain("eyJ", Body(wb, 1));
         // (A secret that is whole before the cut stays: it is known for one, and masked.)
         Assert.StartsWith(jwt, Body(wb, 2));
         Assert.StartsWith("‹secret› xxx", wb.Shown(wb.FindTable("t")!, 2, wb.FindTable("t")!.Find("内容")!));
         // Nor is half of a character left.
         var kanji = Read($"10:00:00 [INFO]\n{new string('x', 499)}𠮷𠮷\n");
-        Assert.Equal(new string('x', 499) + "… cut at 500 characters", Body(kanji, 0));
+        Assert.Matches("^" + new string('x', 499) + "… cut at 500 characters" + Rest + "$", Body(kanji, 0));
+    }
+
+    // What a mark ends with: the number that tells what the cell leaves out.
+    const string Rest = ", rest [0-9a-f]{12}";
+
+    // (Two rows whose lines begin alike and differ past what a row keeps held the very same text, mark and all: one
+    // value of countDistinct, one key of a pivot, `=` each other, alike by `same`, with nothing said. The same exception
+    // with other frames further in is so. The mark tells what was left out by a number, and the cells are the same
+    // text when the rows are, not otherwise. DESIGN.md §11.466.)
+    [Fact]
+    public void Rows_that_differ_past_what_a_row_keeps_are_not_one_key_and_rows_that_are_the_same_are()
+    {
+        string Row(int second, string end) => $"10:00:{second:00} [INFO] failed\n{new string('a', 400)}\n{new string('b', 400)} {end}\n   at Frame.{end}()\n";
+        var wb = Read(Row(0, "one") + Row(1, "two") + Row(2, "one") + "10:00:03 [INFO] short\n",
+            "  col alike = count(t same 内容)\n  col asFirst = 内容 = first(t).内容\npivot p from t\n  rows 内容\n  col n = count()\nvalue different = countDistinct(t.内容)\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        string Cell(int row, string column) => wb.Format(wb.GetCell(t, row, t.Find(column)!));
+        Assert.Equal(Body(wb, 0), Body(wb, 2));
+        Assert.NotEqual(Body(wb, 0), Body(wb, 1));
+        Assert.Equal(Body(wb, 0)[..500], Body(wb, 1)[..500]);
+        Assert.Matches("… cut at 500 characters, 1 more line left out" + Rest, Body(wb, 0));
+        Assert.Equal(["2", "1", "2", "1"], Enumerable.Range(0, 4).Select(r => Cell(r, "alike")));
+        Assert.Equal(["true", "false", "true", "false"], Enumerable.Range(0, 4).Select(r => Cell(r, "asFirst")));
+        Assert.Equal(3, wb.FindTable("p")!.RowCount);
+        Assert.Contains("=> 3", wb.Query("different"));
+        // (And read whole all the same, by what searches the cell or reads it to its end.)
+        Assert.Contains("=> 1", wb.Query("count(t where 内容 has \"Frame.two\")"));
+        Assert.Contains("=> \"Frame.one()\"", wb.Query("right(first(t).内容, 11)"));
     }
 
     [Fact]

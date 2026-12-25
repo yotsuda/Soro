@@ -21,7 +21,7 @@ public static class MadeFiles
     /// What is made, as it is written. Made of the same file, another version of a maker must not be read as this one:
     /// one more, whenever what a maker writes changes.
     /// </summary>
-    const int Version = 8;      // (8: a blank and `Z:` after a time is no zone, §11.365. 7: a level of a format takes a `:` or `!` after it, §11.318. 6: a time takes the zone written a blank after it, §11.258. 5: a space of a pattern finds any kind of space, §11.166. 4: which files are read as UTF-8, and times written their own way: DESIGN.md §11.148, §11.151)
+    const int Version = 9;      // (9: the mark of a cell that was cut tells what it leaves out, `, rest 3fa9c21b77e0`, §11.466. 8: a blank and `Z:` after a time is no zone, §11.365. 7: a level of a format takes a `:` or `!` after it, §11.318. 6: a time takes the zone written a blank after it, §11.258. 5: a space of a pattern finds any kind of space, §11.166. 4: which files are read as UTF-8, and times written their own way: DESIGN.md §11.148, §11.151)
 
     /// <summary>
     /// The ending of a file a maker may write beside the one it makes, at the path it is given with this after it: what
@@ -32,6 +32,52 @@ public static class MadeFiles
 
     /// <summary>The folder they are kept in. (The tests keep theirs apart.)</summary>
     internal static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Soro", "made");
+
+    /// <summary>
+    /// A number of this machine's own, made by chance once and kept with the made files: what is told of a text by a
+    /// number that is written out (the mark of a cell that was cut tells what it leaves out, PatternRows) is told with
+    /// it, so that the number says nothing of the text to one who has not this. (Without it, a short secret past the
+    /// cut could be guessed and the guess held against the number, in a book that masks secrets.) A made file is named
+    /// by it too: with another, all are made again, and none of one is read beside one of the other.
+    /// </summary>
+    internal static ulong Key
+    {
+        get
+        {
+            if (_key is { } known && ReferenceEquals(known.Root, Root)) return known.Key;
+            lock (Making)
+            {
+                var root = Root;
+                var file = Path.Combine(root, KeyFile);
+                byte[]? held = null;
+                for (int tried = 0; tried < 2 && held == null; tried++)
+                {
+                    try { if (File.ReadAllBytes(file) is { Length: 8 } read) { held = read; break; } }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    // (Written whole under a name of its own and moved there: of two that make it at once, one is kept, and read by both.)
+                    var made = RandomNumberGenerator.GetBytes(8);
+                    var temp = Temp(file);
+                    try
+                    {
+                        Directory.CreateDirectory(root);
+                        File.WriteAllBytes(temp, made);
+                        File.Move(temp, file);
+                        held = made;
+                    }
+                    catch (IOException) when (File.Exists(file)) { Delete(temp); }
+                    // (Nowhere to keep it: for this process alone, which can keep no made file either.)
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Delete(temp); held = made; }
+                }
+                var key = BitConverter.ToUInt64(held ?? RandomNumberGenerator.GetBytes(8));
+                _key = new KeyOf(root, key);
+                return key;
+            }
+        }
+    }
+
+    sealed record KeyOf(string Root, ulong Key);
+    static volatile KeyOf? _key;
+    const string KeyFile = "key";
 
     /// <summary>Not used for so long, a made file is swept.</summary>
     static readonly TimeSpan Unused = TimeSpan.FromDays(30);
@@ -102,7 +148,7 @@ public static class MadeFiles
     {
         // (The same file, however its path is written: on Windows, in any case.)
         var path = OperatingSystem.IsWindows() ? source.FullName.ToUpperInvariant() : source.FullName;
-        var said = $"{Version}\n{kind}\n{path}\n{length}\n{written.Ticks}\n{how}";
+        var said = $"{Version}\n{Key:x}\n{kind}\n{path}\n{length}\n{written.Ticks}\n{how}";
         return $"{kind}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(said)).AsSpan(0, 16))}";
     }
 
@@ -166,6 +212,7 @@ public static class MadeFiles
                     if (!Directory.Exists(file.FullName[..^mark.Length]) && now - file.LastWriteTimeUtc > TimeSpan.FromHours(1)) Delete(file.FullName);
                     continue;
                 }
+                if (file.Name == KeyFile) continue;
                 bool half = file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
                 if (half ? now - file.LastWriteTimeUtc > TimeSpan.FromHours(1) : now - file.LastAccessTimeUtc > Unused) { if (Gone(file)) deleted++; }
                 else if (!half) kept.Add(file);

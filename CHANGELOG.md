@@ -717,6 +717,14 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   from its file, as `right` and `len` do (DESIGN §11.466): `mid(message, 790, 20)` was empty of a text `len` says is 826
   long, and `left(message, 600)` the 500 characters with the words of the cell's mark after them, with nothing said.
   **Books that change**: those that read such a cell past its 500 characters with `left` or `mid`.
+- **Rows of a log that differ only past what a row keeps of the lines under it are no longer one key** (DESIGN §11.466).
+  Two rows whose lines begin alike for 500 characters and differ after them (the same exception with other frames further
+  in) held the very same text, and were one value of `countDistinct`, one row of a pivot, equal by `=`, alike by `same`,
+  with nothing said. The mark of a cell that was cut ends with a number of what it leaves out, `… cut at 500
+  characters, 2 more lines left out, rest 3fa9c21b77e0`: the cells are the same text when the rows are, and not
+  otherwise. The number is told with a key of the machine's own (kept with the cache of made files), so that it says
+  nothing of a secret past the cut in a page handed on; it differs from one machine to another. **Books that change**:
+  those that group or compare by such a column. What is made of logs is made again, once.
 - A column named `same` is put in order by turned around too, `rank(sort same desc)`: it was read as a `same` clause and
   refused, where `sort same`, `by same` and `where same = 1` read the column.
 - `[excel]` An aggregate `by` a column that holds both empty cells and the text "" is exported as values, with a note: Excel
