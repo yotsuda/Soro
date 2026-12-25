@@ -186,7 +186,7 @@ public static partial class XlsxExport
                         notes.Add($"'{t.Name}.{name}': {(left.Count == 1 ? "1 cell is" : $"{left.Count} cells are")} written empty, as the book leaves {(left.Count == 1 ? "it" : "them")} out ({string.Join(", ", left.Take(5).Select(r => raw[r]))}{(left.Count > 5 ? ", …" : "")}): {e.Reason}.");
             for (int c = 0; c < t.Columns.Count; c++)
                 if (failed[c] is { First: var first, Count: var count })
-                    notes.Add($"'{t.Name}.{t.Columns[c].Name}': {(count == 1 ? "1 cell is" : $"{count:N0} cells are")} an error in the book ({first.Code}: {first.Message}), and Excel calculates {(count == 1 ? "it" : "them")} anyway (an empty cell is 0 there): what Excel shows there is not the book's.");
+                    notes.Add($"'{t.Name}.{t.Columns[c].Name}': {(count == 1 ? "1 cell is" : $"{count:N0} cells are")} an error in the book ({first.Code}: {first.Message}), and Excel calculates {(count == 1 ? "it" : "them")} anyway (an empty cell is 0 there, and what a formula left empty is a text, more than any number): what Excel shows there is not the book's.");
             for (int c = 0; c < t.Columns.Count; c++)
                 if (rounded[c] is { } one)
                     notes.Add($"'{t.Name}.{t.Columns[c].Name}' has numbers of more than 15 digits ({one}): Excel keeps 15, and shows them rounded. If they are ids, `col {t.Columns[c].Name} : text` in the book writes them as they are.");
@@ -288,7 +288,7 @@ public static partial class XlsxExport
                 try { if (!masking) { formula = Entered(formulas, formulas.ForValue(v.Formula)); formulaCount++; } }
                 catch (NotSupportedException e) { notes.Add($"The value '{v.Name}' is written as a value, not as a formula: {e.Message}."); }
                 if (formula != null && value is ErrorValue failed)
-                    notes.Add($"The value '{v.Name}' is an error in the book ({failed.Code}: {failed.Message}), and Excel calculates it anyway (an empty cell is 0 there): what Excel shows there is not the book's.");
+                    notes.Add($"The value '{v.Name}' is an error in the book ({failed.Code}: {failed.Message}), and Excel calculates it anyway (an empty cell is 0 there, and what a formula left empty is a text, more than any number): what Excel shows there is not the book's.");
                 defined.Add((valueNames[v.Name], $"'{sheetName.Replace("'", "''")}'!$B${sheet.Count + 1}"));
                 sheet.Row([Cell.Text(v.Name), masking && wb.Shown(value, v.Name) is var shown && shown != wb.Format(value) ? Cell.Text(shown) : Cell.Of(wb, value, styles.For(Format(value, true)), formula), Cell.Text(v.Formula.Text)]);
             }

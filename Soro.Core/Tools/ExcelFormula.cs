@@ -661,6 +661,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     _ => $"({Days(args[0], args[0])}=1)",
                 };
             }
+            // (What is left of a number made from times, `mod((終了 - 開始) / 1min, 7)`: Excel has a time as a fraction of
+            // a day, two hours over a minute as 120.0000000035, and what is left over a whole multiple of 7 was
+            // 1.0000000035, or nearly 7 where the book has 0. Written as values. Found by Excel itself, DESIGN.md §11.459.)
+            case CallExpr { IsAggregate: false, Name: "mod", Args: [var of, _] } when Mentions(of, s, Time.Span, Time.Moment):
+                throw No("what is left of a number made from times is not told exactly by Excel, which holds a time as a fraction of a day");
             // (`個数 = 0x10` of a column of numbers, read as of hex(個数): the number it is.)
             case CallExpr { Name: "hex", Args: [var of] } when SideOf(of, s) is { Texts: false }:
                 return Expr(of, s);

@@ -141,7 +141,7 @@ public class ExportTests
     [Fact]
     public void How_long_until_an_end_that_is_not_there_is_empty_in_Excel_too()
     {
-        var (_, parts) = ExportBook("""
+        var (result, parts) = ExportBook("""
             table log
               key id
               col qty : int
@@ -161,7 +161,10 @@ public class ExportTests
               col plus = ended + 1h
               col hours = round((ended - began) / 1h, 2)
               col away = -(ended - began)
+              col over = mod((ended - began) / 1min, 7)
             """);
+        // (What is left of a number made from times: 1.0000000035 in Excel, of a fraction of a day. As values.)
+        Assert.Contains(result.Notes, n => n.Contains("'jobs.over'") && n.Contains("a fraction of a day"));
         var formulas = Formulas(Sheet(parts, "jobs")).Values.ToList();
         const string ended = "jobs[[#This Row],[ended]]", began = "jobs[[#This Row],[began]]";
         Assert.Contains($"IF({ended}=\"\",\"\",({ended}-{began}))", formulas);
