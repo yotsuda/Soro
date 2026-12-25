@@ -106,8 +106,18 @@ public sealed partial class Workbook
         if (start >= 0) Rows(start, end);
         void Work(int from, int to)
         {
+#if DEBUG
+            var noting = t_notToNote;
+            t_notToNote = c;
+            try
+            {
+#endif
             for (int r = from; r < to; r++)
                 if (!cells.Has(r)) GetCell(t, r, c);
+#if DEBUG
+            }
+            finally { t_notToNote = noting; }
+#endif
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         long first = 0, beside = -1;

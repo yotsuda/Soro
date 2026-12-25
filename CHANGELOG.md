@@ -144,6 +144,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   time it reads failed on every row. The book opened anew said both. So with the words of the row a check that does
   not hold names (`the first at app.log:3 (the card was declined)`): of a column that takes them from another table,
   they stayed when that table's changed (DESIGN §11.444; random edits, number 1702).
+- `[editor]` **A table of the rows `around` a moment, and a page that quotes them, follow the times** (DESIGN §11.449):
+  `table near from logs` with `where around 2026-01-01T10:00:10 within 15s` (and `{{ logs around … within 15s }}`,
+  `{{ logs marked within 15s }}` on a page) kept their rows in an open book when the column of times changed by
+  something it reads, `col when = at + late` and `value late` written anew: `count(near)` said 3 where the book opened
+  anew said 0. Found by counting, over all the tests, the cells read while something was being worked out that it
+  did not note as read.
 - `[books]` **A book with the line of a pair written twice opens** (DESIGN §11.444; random edits, number 1698): the
   first with nothing under it and the second ended by `next`, it fell over as it was read.
 - `[books]` **A book that asks by the place of a row under a table with a `where` opens** (DESIGN §11.425): `after this.at`

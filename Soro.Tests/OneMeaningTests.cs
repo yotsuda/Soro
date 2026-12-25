@@ -60,6 +60,18 @@ public class OneMeaningTests
             + "6,32,x,2026-01-04 10:00:09,A,再,5,2,Warn,false,5\n"
             + "7,64,x,2026-02-01 10:00:09,A,失,9,2,Debug,true,5\n"
             + "8,128,x,2026-02-02 10:00:09,B,再,2,3,Error,true,8\n");
+        // (What T is held against, where a book compares: row 3 of another 値, row 5 not there, a row 9 of its own.)
+        File.WriteAllText(Path.Combine(dir, "u.csv"), "番,桁,全,時刻,元,種,値,空,重さ,旗,a.b\n"
+            + "1,1,x,2026-01-01 10:00:00,A,失,1,,Info,true,5\n"
+            + "2,2,x,2026-01-01 10:00:01,B,失,5,7,Error,false,6\n"
+            + "3,4,x,2026-01-01 10:00:01,B,失,7,,Warn,true,5\n"
+            + "4,8,x,2026-01-01 23:59:59,B,成,3,1,Info,true,6\n"
+            + "6,32,x,2026-01-04 10:00:09,A,再,5,2,Warn,false,5\n"
+            + "7,64,x,2026-02-01 10:00:09,A,失,9,2,Debug,true,5\n"
+            + "8,128,x,2026-02-02 10:00:09,B,再,2,3,Error,true,8\n"
+            + "9,256,x,2026-02-03 10:00:09,A,成,1,,Info,true,5\n");
+        // (A book another uses: what it says is given where it is used, as a book open in an editor is.)
+        File.WriteAllText(Path.Combine(dir, "借.soro"), "// written by the test that uses it\n");
         return dir;
     }
 
@@ -995,7 +1007,10 @@ public class OneMeaningTests
         // pair (組), of the pair of runs (回), of a pivot of T (群), of a pivot of the pair (組群), of a table of some rows
         // of T (絞); a value (値); a question, written nowhere and asked of the book (問); and a condition, as a subset
         // of T (条), as the `where` of a table from T (表), as a check of each row of T (検) or of the book (験), as what
-        // marks rows of T (印), as what leaves cells of T out (除), and as what begins (始) or ends (終) a row of a pair.
+        // marks rows of T (印), as what leaves cells of T out (除), as what begins (始) or ends (終) a row of a pair, and as
+        // the rows a fit is of (線). Where the book compares: a column of the rows of T held against U's (照). Where it
+        // uses another book: a column of the table that book reads (借), a value of that book (借値), and a column of a
+        // pivot this book makes of that table (借群).
         static (string Line, Func<Workbook, string> Says) Written(string kind, string n, string f)
         {
             Func<Workbook, string> Asked(string question) => wb => Lf(wb.Query(question));
@@ -1003,8 +1018,9 @@ public class OneMeaningTests
                 ? $"{(c.Passed ? "holds" : "fails")}: of {c.Rows}, {c.Failed} fail ({string.Join(",", c.FailedRows)}), {c.NotEvaluated} untold" : "error SR: no such check";
             return kind switch
             {
-                "T" or "組" or "回" or "群" or "組群" or "絞" => ($"  col {n} = {f}\n", Asked($"{kind} show {n}")),
-                "値" => ($"value {n} = {f}\n", Asked(n)),
+                "T" or "組" or "回" or "群" or "組群" or "絞" or "照" or "借" or "借群" => ($"  col {n} = {f}\n", Asked($"{kind} show {n}")),
+                "値" or "借値" => ($"value {n} = {f}\n", Asked(n)),
+                "線" => ($"\nfit {n} from T\n  y 値\n  x 番\n  where {f}\n", Asked($"{n}.slope")),
                 "問" => ("", Asked(f)),
                 "条" => ($"  subset {n} where {f}\n", Asked($"sum(T.桁 where {n})")),
                 "表" => ($"\ntable {n} from T\n  where {f}\n", Asked($"sum({n}.桁)")),
@@ -1017,7 +1033,9 @@ public class OneMeaningTests
                 _ => throw new ArgumentException(kind),
             };
         }
-        void Beside(string place, string[] items)
+        // (`compares`: the book holds T against U, as 照. `uses`: the book uses another, which reads T's file as 借; the
+        // line that uses it stands first where what is written first is of that book, and last where it is not.)
+        void Beside(string place, string[] items, bool compares = false, bool uses = false)
         {
             var kinds = items.Select(item => item[..item.IndexOf(": ", StringComparison.Ordinal)]).ToArray();
             var formulas = items.Select(item => item[(item.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToArray();
@@ -1033,9 +1051,14 @@ public class OneMeaningTests
                 // (In the order given, where they are written: the columns of a table are worked out in the order of its lines.)
                 string Lines(params string[] of) => string.Concat(which.Where(i => of.Contains(kinds[i])).Select(i => Written(kinds[i], $"c{i}", formulas[i]).Line));
                 string Block(string kind, string head) => Lines(kind) is { Length: > 0 } cols ? head + cols : "";
-                return new Workbook(Lf(Book).Replace("  subset 失 where", Lines("T", "条", "検", "印", "除") + "  subset 失 where").Replace("  by 元\n\npair 回", "  by 元\n" + Lines("組") + "\npair 回")
+                string book = Lf(Book).Replace("  subset 失 where", Lines("T", "条", "検", "印", "除") + "  subset 失 where").Replace("  by 元\n\npair 回", "  by 元\n" + Lines("組") + "\npair 回")
                     .Replace("  by 元\n\npivot 元別", "  by 元\n" + Lines("回") + "\npivot 元別")
-                    + "\n" + Lines("値", "験") + Lines("表", "始", "終") + Block("群", "\npivot 群 from T\n  rows 元\n") + Block("絞", "\ntable 絞 from T\n  where 値 > 1\n") + Block("組群", "\npivot 組群 from 組\n  rows 元\n"), dir);
+                    + "\n" + Lines("値", "験") + Lines("表", "始", "終", "線") + Block("群", "\npivot 群 from T\n  rows 元\n") + Block("絞", "\ntable 絞 from T\n  where 値 > 1\n") + Block("組群", "\npivot 組群 from 組\n  rows 元\n")
+                    + (compares ? "\ntable U from \"u.csv\"\n  col 時刻 : datetime\n  col 重さ : text\n\ncompare 照 from T with U on 番\n" + Lines("照") : "") + Block("借群", "\npivot 借群 from 借\n  rows 元\n");
+                if (!uses) return new Workbook(book, dir);
+                string used = "table 借 from \"t.csv\"\n  col 時刻 : datetime\n  col 重さ : text\n" + Lines("借") + "\n" + Lines("借値");
+                bool first = which.Count > 0 && kinds[which[0]] is "借" or "借値";
+                return new Workbook(first ? "use \"借.soro\"\n" + book : book + "\nuse \"借.soro\"\n", dir, new BookSources { OpenBooks = p => Path.GetFileName(p) == "借.soro" ? used : null });
             }
             // (Each is a formula the book reads and can tell, alone: what is wrong of itself is not what is looked at here,
             // and a line that is not read would leave the others beside nothing.)
@@ -1044,7 +1067,9 @@ public class OneMeaningTests
             {
                 var wb = With([i]);
                 // (A check that does not hold is an answer, not a line that is wrong.)
-                var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && !(kinds[i] is "検" or "験" && d.Message.StartsWith("check ", StringComparison.Ordinal)));
+                var wrong = wb.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && !(kinds[i] is "検" or "験" && d.Message.StartsWith("check ", StringComparison.Ordinal))
+                    // (Nor is what a compare says of two tables that do not agree.)
+                    && !(compares && d.Code == "SR401"));
                 Assert.True(wrong == null, $"{place}: {items[i]}: {wrong?.Message}");
                 alone[i] = Said(wb, i);
                 Assert.False(alone[i].Contains("error SR", StringComparison.Ordinal) || alone[i].Contains("has no column", StringComparison.Ordinal), $"{place}: {items[i]}: {alone[i]}");
@@ -1083,6 +1108,9 @@ public class OneMeaningTests
         Beside("one condition, further", [.. FurtherBeside.SelectMany(c => (string[])[$"条: {c}", $"検: {c}", $"験: all(T, {c})", $"験: count(T where {c}) > 2", $"印: {c}", .. (c.StartsWith("changed", StringComparison.Ordinal) ? Array.Empty<string>() : [$"除: {c}"]), $"始: {c}", $"終: {c}", $"値: count(T where {c})", $"値: all(T, {c})"])]);
         Beside("a column of the runs", [.. RunsBeside.Select(f => "回: " + f)]);
         Beside("a question", [.. QuestionsBeside.Select(f => "問: " + f), "値: count(T where 旗)", "値: all(T, 旗)", "T: changed(旗)", "T: prev(値 where 旗)", "群: all(桁, 旗)", "群: sum(桁 where 旗)", "条: 旗"]);
+        Beside("a column of a compare", [.. ComparedBeside.Select(f => "照: " + f), "値: count(照 where 旗)", "値: all(照, 旗)", "値: count(U where 旗)", "値: all(U, 旗)", "値: sum(照.桁 where 旗)", "T: changed(旗)", "T: prev(値 where 旗)"], compares: true);
+        Beside("the rows a fit is of", [.. FitBeside.SelectMany(c => new[] { $"線: {c}", $"値: count(T where {c})", $"値: all(T, {c})", $"条: {c}", $"群: sum(桁 where {c})", $"群: all(桁, {c})" })]);
+        Beside("a book that is used", [.. UsedBeside], uses: true);
         if (Environment.GetEnvironmentVariable("SORO_MEANING_OUT") is { Length: > 0 } to) File.WriteAllLines(Path.Combine(to, "beside.txt"), differing);
         Assert.True(differing.Count == 0, $"{differing.Count} differ:\n" + string.Join("\n", differing.Take(12)));
     }
@@ -1109,6 +1137,19 @@ public class OneMeaningTests
         "T show n = count(where 旗) by 元", "T show n = all(where true, 旗) by 元", "T show s = sum(桁 where 旗) by 元", "T show a = all(桁, 旗) by 元", "count(T where 旗)", "all(T, 旗)", "sum(T.桁 where 旗)", "T show 番 where 旗", "T show 番 where not 旗",
         "T show 番 where changed(旗)", "T show p = prev(値 where 旗)", "T show c = changed(旗)", "T show c = changed(空 where 旗)", "T show p = prev(空 where 旗)", "sum(T by 元, count(where 旗))", "sum(T by 元, sum(桁 where 旗))", "T show n = count(where 旗) by 元 having all(where true, 旗)",
         "T show n = count() by 元 having count(where 旗) > 2", "T show 番, 値 where 旗 top 2", "T show 番 where 旗 marked",
+    ];
+
+    static readonly string[] ComparedBeside = [
+        "count(照 where 旗)", "all(照, 旗)", "sum(照.桁 where 旗)", "all(照.桁, 旗)", "count(照 where state = \"differs\")", "all(照, state = \"differs\")", "changed(旗)", "prev(値 where 旗)", "changed(値 where 旗)",
+        "count(T where 旗)", "all(T, 旗)", "count(U where 旗)", "all(U, 旗)", "count(where 旗)", "count(U where 番 = this.番 and 旗)", "all(U where 番 = this.番, 旗)", "count(照 where U.旗)", "all(照, U.旗)",
+    ];
+
+    static readonly string[] FitBeside = ["旗", "種 = \"失\"", "値 > 1", "空 is not empty", "not 旗"];
+
+    static readonly string[] UsedBeside = [
+        "借: changed(旗)", "借: prev(値 where 旗)", "借: changed(空 where 旗)", "借: count(借 where 旗)", "借: all(借, 旗)", "借: count(where 旗)", "借値: count(借 where 旗)", "借値: all(借, 旗)", "借値: sum(借.桁 where 旗)",
+        "値: count(借 where 旗)", "値: all(借, 旗)", "値: sum(借.桁 where 旗)", "値: all(借.桁, 旗)", "値: count(借 where changed(旗))", "借群: all(桁, 旗)", "借群: sum(桁 where 旗)", "借群: count(where 旗)", "借群: all(where true, 旗)",
+        "値: count(T where 旗)", "値: all(T, 旗)", "T: changed(旗)", "T: prev(値 where 旗)",
     ];
 
     static readonly string[] ConditionsBeside = ["旗", "種 = \"失\"", "値 > 1", "changed(空)", "空 is not empty", "値 > 境", "changed(旗)"];

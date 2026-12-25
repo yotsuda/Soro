@@ -119,6 +119,9 @@ public sealed partial class Workbook
     /// <summary>The value of a cell, calculated the first time it is asked for.</summary>
     public Value GetCell(TableData t, int row, Column c)
     {
+#if DEBUG
+        if (UnnotedOut != null) Unnoted(t, c);
+#endif
         // A cell of the file its table leaves out (`exclude`): empty, wherever it is read. DESIGN.md §11.201.
         if (c.Kind == ColumnKind.Data && t.Decl.Excludes.Count > 0 && LeftOut(t, row, c)) return EmptyValue.Instance;
         // A column of a large file that the book does not speak of: read when asked for, kept nowhere, checked by nobody.

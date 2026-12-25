@@ -15019,3 +15019,29 @@ mark at "Agent.log:120", "db.csv:3"              // 余白の印: 場所も引�
 
 **触るときの注意**: (1) パーサーで、書かれた節と同じ位置に別の意味の節を足すとき（特に集計・窓の `Where` になるもの）は `Unwritten` を付ける。(2) 条件の言葉を鍵にする所を足すときは `Slice` でなく `Words`。(3) 上のテストに、足した書き方の式を 1 行足す。
 
+
+### 11.449 記録なしで読まれるセルを数えて探す: `around` の行を取る表とページの引用（2026-12-25）
+
+§11.442・§11.444 と同じ形（計算の途中でセルを `GetCell` で読み、読んだと記録しない → 次の版がその単位を前のまま取る）が残っていないかを、119 か所の `GetCell(` を 1 つずつ読む代わりに、**数えて**探した。
+
+**見張り（DEBUG だけ）**: 環境変数 `SORO_UNNOTED_OUT` にファイルを言ってテストを回すと、`GetCell` が「単位を作っている最中（`_making`）に読まれ、その列の単位が、作っている単位の記録（`Reads`・`CellsRead`・`ChunksRead`。記録した単位の記録もたどる）に無い」読みを、呼び出し元（7 段）ごとに数える。プロセスの終わりに、**全部ができた後でもう一度確かめて**（輪の後で記録する所を除くため）、残ったものをファイルに書く（`Workbook.Units.cs` の `Unnoted`・`NotedBy`）。数えないもの: 先に列を丸ごと計算するだけの読み（`AllCells` の `Work`: 答えを使わない）、時刻の列を探す読み（`TimeColumnFound` の `Times`: 尋ねた側は「どの列か」を事実 `FactKey.Times` で記録する）、`Loose` の単位、列の単位が無い表。この 2 つは `t_notToNote` に列を言って外す。
+
+**全テスト（3,166 件）で残ったのは 4 つの呼び出し元、根は 1 つ**:
+
+| 呼び出し元 | 何を作っている | 読むもの |
+|---|---|---|
+| `Within` ← `About` ← `Choosing` | 表の行（`table X from T` の `where around 時刻 within 幅`） | T の時刻の列 |
+| `Within` ← `About` ← `RowsAbout`・`Grouped` ← `QuotedText` | ページの引用（`{{ T around … }}`、`{{ T show … by … where around … }}`） | 同じ |
+| `RowsAbout` の `Apart`、`marked within 幅` | ページの引用（`{{ T marked within 15s }}`） | 同じ |
+| `Grouped` の段で進む群（`stepped`） | ページの引用（群の問い） | 隠れたピボットの列 |
+
+**起きていたこと**: `col when = at + late`・`time when` の表と `value late = 0s` の本で、`late` を `1h` に書き換えると、`table near from logs` / `where around 2026-01-01T10:00:10 within 15s` の行が前のまま（`count(near)` が 3、開き直すと 0）。表の宣言も行も変わらず、時刻の列のセルだけが（読んでいる値で）変わるときに出る。列の式そのものを書き換えたとき（`at + 0s` → `at + 1h`）は、元の表の宣言が変わるので作り直されて出ない: 最初の再現テストはこの形で、通ってしまった。
+
+**直し**: 時刻の列を丸ごと計算した後（`AllCellsOf(t, time)`）に `Note(t, time)`（列全体を読んだ記録）。`About`（`around` の行）と、`marked within 幅` の 2 か所（問いと引用）。段で進む群は、読む列ごとに `Note(stepped, c)`。回帰テストは `EditsOfEachKindTests.The_rows_about_a_moment_as_the_times_they_are_told_by_change`（3 通り。直す前に 3 つとも落ちることを見た）。直した後の全テストで、見張りが挙げるものは 0。
+
+**見張りを使うとき**: `$env:SORO_UNNOTED_OUT = 'ファイル'` で `dotnet test Soro.Tests -c Debug`（8 分。スタックを取るので少し遅く、時間を見るテストが 1 度落ちた）。挙がったら、**表の宣言も行も変えずにその列のセルだけを変える編集**（その列が読む `value` を書き換える）で再現を書く。挙がるのは「テストが通った道」だけ: 通らない道の漏れは見えない（ランダム編集と合わせて使う）。`GetCell` を通らない読み（`c.Cells[row]` を直に読む所、`c.Raw`）も見えない。
+
+**合わせて（点検の場所）**: `OneMeaningTests.What_a_formula_comes_to_does_not_turn_on_what_is_written_beside_it`（§11.448）に 3 つの場所を足した: compare の行の列（`照:`。T と、行が 1 つ違い・1 つ無く・1 つ多い U を突き合わせる）、fit の `where`（`線:`）、`use` で取り込んだ本（`借:` 取り込んだ本の表の列、`借値:` その本の値、`借群:` この本がその表から作るピボットの列。`use` の行は、先に書くものが取り込んだ本のものなら頭、そうでなければ末尾）。合わせて 12 の場所、364 式。新しいぶつかりは無かった。鍵を `Slice` に戻すと、足した 3 つの場所で 70 個（取り込んだ本 41、fit 23、compare 6）が食い違うので、効いている。
+
+**時間を見るテスト**: `SeventyFourthTimeTests.A_pivot_of_many_empty_cells_…` は秒の上限（20 秒 → 40 秒）で 2 度落ちていた（2026-12-20、12-25。どちらも全テストの負荷の中）。同じ形のピボット（120 万セル）を数の列の上で先に作り、その時間の 6 倍 + 2 秒より短いことを見る形にした（直す前の不具合は 25 倍以上）。
+

@@ -1170,6 +1170,39 @@ public class EditsOfEachKindTests
             .File("codes.csv", "refused by the bank", "2027-03-01")
             .Book("  col meaning = code.meaning\n", "  col meaning = code.code\n");
 
+    // (The rows about a moment are told by the cells of the table's column of times: read, and noted. A table of the
+    // rows `around` a time, and a page that quotes them, or the marked rows with those about them, stayed as they were
+    // when the formula of the times changed. Found by counting the cells read with no note, DESIGN.md §11.449.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_rows_about_a_moment_as_the_times_they_are_told_by_change(string how) =>
+        new Edited(how, """
+            value late = 0s
+
+            table logs from "logs.csv"
+              col at : datetime
+              col when = at + late
+              time when
+              mark where id = "b"
+
+            table near from logs
+              where around 2026-01-01T10:00:10 within 15s
+
+            value n = count(near)
+
+            page About
+              {{ logs show id around 2026-01-01T10:00:10 within 15s }}
+
+              {{ logs show id marked within 15s }}
+
+              {{ logs show n = count() by id where around 2026-01-01T10:00:10 within 15s }}
+            """, ("logs.csv", "id,at\na,2026-01-01 10:00:00\nb,2026-01-01 10:00:10\nc,2026-01-01 10:00:20\nd,2026-01-01 11:00:10\n"))
+            // (By a value the times read: nothing of the table's own lines changes, and none of its rows.)
+            .Book("value late = 0s\n", "value late = 1h\n")
+            .Book("value late = 1h\n", "value late = -1h\n")
+            .Book("value late = -1h\n", "value late = nope\n")
+            .Book("value late = nope\n", "value late = 10s\n")
+            .Book("  col when = at + late\n", "  col when = at + late + 1h\n");
+
     // (A pair's line written twice, the first with nothing under it: the column of the second asks which row ends each
     // by the name they share, of a pair that says neither what begins nor what ends one. The book fell over as it was
     // opened. Random edits, number 1698.)

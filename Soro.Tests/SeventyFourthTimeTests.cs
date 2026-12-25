@@ -103,25 +103,33 @@ public class SeventyFourthTimeTests
         var csv = new System.Text.StringBuilder("product,date,qty,rep,id,region,price\n");
         for (int i = 0; i < 3000; i++) csv.Append($"{10001 + i},2025-{i % 12 + 1:00}-01,{regions[i % 4]},R,{items[i % 5]},{i * 7 % 400 + 1},{(i % 5 + 1) * 10}\n");
         File.WriteAllText(Path.Combine(dir, "sales.csv"), csv.ToString());
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook("table orders from \"sales.csv\"\n  col price : USD\n  col amount = qty * price\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\n", dir);
-        var p = wb.FindTable("byProduct")!;
-        Assert.Equal(3000, p.RowCount);
-        // (Every cell worked out: an empty one is 0 USD, the one of its row the mistake of its amount.)
-        int empty = 0, wrong = 0;
-        for (int r = 0; r < p.RowCount; r++)
-            foreach (var c in p.Columns.Skip(1))
-                switch (wb.GetCell(p, r, c))
-                {
-                    case NumberValue { N: 0 }: empty++; break;
-                    case ErrorValue: wrong++; break;
-                }
-        clock.Stop();
-        Assert.Equal(3000, wrong);
-        Assert.Equal(3000 * 399, empty);
-        // (Before: some 50 seconds, of a pivot of 1.2 million cells. Now: a second or two alone, and some 21 seconds among
-        // all the tests of a Release run beside it, over 20 twice on 2026-12-20: so 40, under what it was before.)
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(40), $"{clock.Elapsed}");
+        // (Every cell of the pivot worked out, and how long it took: an empty one is 0 USD.)
+        (TimeSpan Took, int Empty, int Wrong) Made(string amount)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var wb = new Workbook($"table orders from \"sales.csv\"\n  col price : USD\n  col amount = {amount}\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\n", dir);
+            var p = wb.FindTable("byProduct")!;
+            Assert.Equal(3000, p.RowCount);
+            int empty = 0, wrong = 0;
+            for (int r = 0; r < p.RowCount; r++)
+                foreach (var c in p.Columns.Skip(1))
+                    switch (wb.GetCell(p, r, c))
+                    {
+                        case NumberValue { N: 0 }: empty++; break;
+                        case ErrorValue: wrong++; break;
+                    }
+            return (clock.Elapsed, empty, wrong);
+        }
+        // (The same pivot over a column of numbers, made first: what the machine takes for 1.2 million cells just now.)
+        var numbers = Made("price * 2");
+        Assert.Equal((3000 * 399, 0), (numbers.Empty, numbers.Wrong));
+        // (And over the column of mistakes: the one of its row is the mistake of its amount.)
+        var mistakes = Made("qty * price");
+        Assert.Equal((3000 * 399, 3000), (mistakes.Empty, mistakes.Wrong));
+        // (Before: some 50 seconds where the pivot of numbers takes a second or two. It was held under a count of seconds,
+        // 20 and then 40, and went over among all the tests of a Release run on 2026-12-20 and 2026-12-25: what is looked
+        // at is how it stands to the same pivot beside it, which a busy machine slows as much.)
+        Assert.True(mistakes.Took < numbers.Took * 6 + TimeSpan.FromSeconds(2), $"{mistakes.Took} of mistakes, {numbers.Took} of numbers");
     }
 
     // r74 named its folder (`folder nv "…"`) to read a file beside the book too, and was told to write `folder "…"`.

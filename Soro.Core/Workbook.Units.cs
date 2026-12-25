@@ -379,6 +379,76 @@ public sealed partial class Workbook
         else making.Read(unit, own);
     }
 
+#if DEBUG
+    /// <summary>
+    /// For looking for reads nobody noted (DESIGN.md §11.442, §11.444, §11.449): with the environment's SORO_UNNOTED_OUT
+    /// naming a file, each cell read by <see cref="GetCell"/> while a unit is being made, whose column's unit is none
+    /// of what that unit has noted (itself, or by way of what it noted), is counted by who read it, and the counts are
+    /// written there when the process ends. Such a unit is taken by the next version though the column changed. A read
+    /// noted after the cell is read (the note following the loop) shows here too: each is to be looked at.
+    /// </summary>
+    internal static readonly string? UnnotedOut = Hooked(Environment.GetEnvironmentVariable("SORO_UNNOTED_OUT"));
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> s_unnoted = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Calc, HashSet<object>> s_unnotedSeen = [];
+
+    static string? Hooked(string? file)
+    {
+        if (file is not { Length: > 0 }) return null;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            // (Looked at again once all is made: a read noted after the cell was read, by the end of the loop, is noted.)
+            foreach (var (making, unit, site) in s_unnotedThen)
+                if (!NotedBy(making, unit)) s_unnoted.AddOrUpdate(site, 1, (_, n) => n + 1);
+            File.WriteAllLines(file, s_unnoted.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value}\t{kv.Key}"));
+        };
+        return file;
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentBag<(Calc Making, Calc Unit, string Site)> s_unnotedThen = [];
+
+    // Whether a unit noted another, itself or by way of what it noted: that one is made again when the other is, and so is this.
+    static bool NotedBy(Calc making, Calc unit)
+    {
+        var reached = new HashSet<Calc>(ReferenceEqualityComparer.Instance);
+        var next = new Stack<Calc>();
+        next.Push(making);
+        while (next.Count > 0)
+        {
+            var at = next.Pop();
+            if (!reached.Add(at)) continue;
+            if (ReferenceEquals(at, unit)) return true;
+            foreach (var read in at.Reads.Keys.ToArray()) next.Push(read);
+            if (at.CellsRead != null) foreach (var (key, read) in at.CellsRead.ToArray()) { if (Equals(key, unit.Key)) return true; next.Push(read); }
+            if (at.ChunksRead != null) foreach (var chunks in at.ChunksRead.Values.ToArray()) foreach (var (_, read) in chunks.ToArray()) next.Push(read);
+        }
+        return false;
+    }
+
+    // The column whose cells are read now for no answer of their own, on this thread: worked out whole before they are
+    // read (AllCells: what reads them after notes them then), or looked at to find which column holds the table's
+    // times (TimeColumnFound: what asked notes which column it is, NoteTimes).
+    [ThreadStatic] static Column? t_notToNote;
+
+    void Unnoted(TableData t, Column c)
+    {
+        // (Or the column of its source that one is linked to.)
+        for (var not = t_notToNote; not != null; not = not.LinkedTo) if (ReferenceEquals(c, not)) return;
+        if (_making is not { Loose: false } making) return;
+        for (; IsThrough(c) && t.Source != null && c.LinkedTo != null; (t, c) = (t.Source, c.LinkedTo)) ;
+        if (IsAside(t, c) || c.Calc is not { } unit || ReferenceEquals(unit, Settling) || Equals(unit.Key, making.Key)) return;
+        lock (s_unnotedSeen)
+        {
+            var seen = s_unnotedSeen.GetOrCreateValue(making);
+            if (seen.Contains(unit)) return;
+            if (NotedBy(making, unit)) return;
+            seen.Add(unit);
+        }
+        var frames = new System.Diagnostics.StackTrace(2, false).GetFrames().Select(f => f.GetMethod()).Where(m => m != null)
+            .Select(m => $"{m!.DeclaringType?.Name}.{m.Name}").Where(n => !n.Contains("System.") && !n.StartsWith("Enumerable", StringComparison.Ordinal) && !n.Contains("Iterator")).Take(7);
+        s_unnotedThen.Add((making, unit, $"{making.Key.GetType().Name} {(making.Key is LeafKey leaf ? leaf.Kind : making.Key is string s ? s : "")}\t{string.Join(" < ", frames)}"));
+    }
+#endif
+
     // Whether two rows of a file's table are of one chunk (one block of its cells).
     static bool SameChunk(TableData t, int a, int b)
     {

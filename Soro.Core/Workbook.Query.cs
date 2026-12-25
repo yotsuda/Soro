@@ -532,7 +532,17 @@ public sealed partial class Workbook
         // (Of its first rows: the column is worked out whole once it is the one.)
         bool Times(Column c)
         {
+#if DEBUG
+            var noting = t_notToNote;
+            t_notToNote = c;
+            try
+            {
+#endif
             return Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is DateTimeValue;
+#if DEBUG
+            }
+            finally { t_notToNote = noting; }
+#endif
         }
         // (Said: `time COLUMN` under the table; of a pair, the time its rows begin at.)
         if ((t.Decl.IsPair || t.Decl.PairStart != null ? t.Decl.PairStart?.Name : t.Decl.PairTime) is { } said && t.Find(said) is { } named) return named;
@@ -958,6 +968,10 @@ public sealed partial class Workbook
             moments.AddRange(ticks.Select(k => new DateTime(k)));
         }
         AllCellsOf(t, time);
+        // (The cells of the times are read below as they stand, GetCell: noted here, once, as read whole. Not noted,
+        // a table of the rows `around` a moment and a page that quoted them stayed when the times changed by what
+        // they read, a value of the book. DESIGN.md §11.449.)
+        Note(t, time);
         var window = (Before: back, After: within);
         var about = Within(t, time, moments, window);
         return (about, time, [.. moments.Distinct()], window);
@@ -1305,6 +1319,7 @@ public sealed partial class Workbook
                 window = windowSaid;
                 if ((time = TimeOf(marking)) == null) return No($"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked within 5 rows` shows so many rows before and after each");
                 AllCellsOf(marking, time);
+                Note(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 within = $"{windowAsked.Trim()} of each, by {time.Name}";
                 if (narrow != null) { if (Kept(marking, narrow, about, out var bad) is { } kept) about = kept; else return No(bad!); }
@@ -3434,6 +3449,7 @@ public sealed partial class Workbook
                 window = windowSaid2;
                 if ((time = TimeOf(marking)) == null) { said = $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked within 5 rows` shows so many rows before and after each"; return null; }
                 AllCellsOf(marking, time);
+                Note(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 if (narrow != null) { if (Kept(marking, narrow, about, out said) is { } kept) about = kept; else return null; }
             }
@@ -4232,6 +4248,7 @@ public sealed partial class Workbook
         if (stepped != null)
         {
             var from = names.Select(n => stepped.Find(n)!).ToList();
+            foreach (var c in from) Note(stepped, c);
             results = [.. Listed(stepped).Select(r => from.Select(c => GetCell(stepped, r, c)).ToArray()).Select(cells => (cells[..keyed.Count], cells[keyed.Count..]))];
             all = beforeHaving;
             inOrder = sort == null && top == null;
