@@ -81,9 +81,9 @@ public sealed partial class Workbook
     };
 
     // Whether the kinds of the keys a window sorts by can all be put in one order, as Order holds one against another:
-    // the same kind, a length of time with numbers of time, or numbers of one kind with a nought of no unit yet.
+    // the same kind, a length of time with numbers of time, and either with a nought of no unit yet ("number").
     static bool SortKindsMatch(HashSet<string> kinds) =>
-        kinds.All(k => k.EndsWith(" of time", StringComparison.Ordinal)) || KindsMatch(kinds);
+        kinds.All(k => k == "number" || k.EndsWith(" of time", StringComparison.Ordinal)) || KindsMatch(kinds);
 
     // What came to a chunk from outside it, for a window (the call is the same one in a version that keeps the column's
     // formula):

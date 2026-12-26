@@ -386,6 +386,12 @@ public sealed partial class Workbook
         catch (OverflowException) { return null; }
     }
 
+    // The seconds a value is held against a length of time by: its own (SecondsOf), and of a nought of no unit yet, what
+    // adding up no rows comes to, nought. (`sum(所要 where …) < 5min` of no rows was "cannot compare a plain number with
+    // a length of time", where the same sum of a column in ms was held against it, and `same` and a pivot had that
+    // nought one with a length of no time. DESIGN.md §11.486.)
+    static decimal? BesideTime(Value v) => SecondsOf(v) ?? (v is NumberValue { Unit.IsAny: true } nought ? nought.N : null);
+
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked; and how it is
     // shown: `col x : int = 100%` is 1, not 100% (code review of 2026-12-22, 4).
     static Value ApplyType(Value v, Column c)
@@ -1674,8 +1680,10 @@ public sealed partial class Workbook
         if (b.Op is "+" or "-" or "/")
         {
             bool days = b.Op is "+" or "-";
-            if ((l is SpanValue || days && l is DateValue or DateTimeValue) && r is NumberValue rn && AsSpan(rn) is { } rs) r = rs;
-            else if ((r is SpanValue || days && r is DateValue or DateTimeValue) && l is NumberValue ln && AsSpan(ln) is { } ls) l = ls;
+            // (A nought of no unit yet, the sum of no lengths of time: no time at all. `開始 + sum(待ち where …)`.)
+            static SpanValue? Length(NumberValue n) => n is { Unit.IsAny: true, N: 0 } ? new SpanValue(TimeSpan.Zero) : AsSpan(n);
+            if ((l is SpanValue || days && l is DateValue or DateTimeValue) && r is NumberValue rn && Length(rn) is { } rs) r = rs;
+            else if ((r is SpanValue || days && r is DateValue or DateTimeValue) && l is NumberValue ln && Length(ln) is { } ls) l = ls;
         }
         if (b.Op is "*" or "/" or "^" && (l is SpanValue || r is SpanValue))
         {
@@ -1917,7 +1925,7 @@ public sealed partial class Workbook
             // 100 ns here and not there: the same to `=`, and two groups. DESIGN.md §11.486.)
             case (NumberValue x, NumberValue y):
                 return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N : SecondsOf(x) is { } sx && SecondsOf(y) is { } sy ? sx == sy : null;
-            case (SpanValue, NumberValue) or (NumberValue, SpanValue): return SecondsOf(a) is { } sa && SecondsOf(b) is { } sb ? sa == sb : null;
+            case (SpanValue, NumberValue) or (NumberValue, SpanValue): return BesideTime(a) is { } sa && BesideTime(b) is { } sb ? sa == sb : null;
             case (TextValue x, TextValue y): return x.S == y.S;
             case (DateValue x, DateValue y): return x.D == y.D;
             case (DateTimeValue or DateValue, DateTimeValue or DateValue): return Moment(a) == Moment(b);
@@ -2004,7 +2012,7 @@ public sealed partial class Workbook
         // `min`, `rank` and `sort`, and for the rows found by the order of a column: `<` answered where `min` said
         // "cannot compare". DESIGN.md §11.486.)
         (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : SecondsOf(x) is { } sx && SecondsOf(y) is { } sy ? sx.CompareTo(sy) : null,
-        (SpanValue, NumberValue) or (NumberValue, SpanValue) => SecondsOf(a) is { } sa && SecondsOf(b) is { } sb ? sa.CompareTo(sb) : null,
+        (SpanValue, NumberValue) or (NumberValue, SpanValue) => BesideTime(a) is { } sa && BesideTime(b) is { } sb ? sa.CompareTo(sb) : null,
         // (Two levels of a log, as `level()` and `{重さ:level}` write them: by how grave they are, Trace to Fatal, not by
         // their letters, by which "Error" and "Fatal" come before "Warn". DESIGN.md §11.130.)
         (TextValue x, TextValue y) => LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly ? lx.CompareTo(ly)
@@ -3942,8 +3950,9 @@ public sealed partial class Workbook
     static bool OfOneKind(Value cell, ref Value? sample)
     {
         if (sample == null) sample = cell;
-        else if (Unsettled(cell)) return sample is NumberValue;
-        else if (Unsettled(sample)) { if (cell is not NumberValue) return false; sample = cell; }
+        // (Among numbers, and among lengths of time, where it is no time at all: Order.)
+        else if (Unsettled(cell)) return sample is NumberValue or SpanValue;
+        else if (Unsettled(sample)) { if (cell is not (NumberValue or SpanValue)) return false; sample = cell; }
         else return PlacedAs(cell) == PlacedAs(sample);
         return true;
     }

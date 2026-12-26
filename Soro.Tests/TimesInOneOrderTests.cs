@@ -64,6 +64,27 @@ public class TimesInOneOrderTests
         Assert.Equal(["1", "1"], Column(wb, "T", "同"));
     }
 
+    // The sum of no lengths of time is a nought of no unit yet: no time at all, beside a length of time. It was "cannot
+    // compare a plain number with a length of time", of a check that holds until the day there is nothing to add up;
+    // the same sum of a column in ms was held against `5min`, and `same` had that nought one with a length of no time.
+    [Fact]
+    public void The_sum_of_no_lengths_of_time_is_no_time_at_all()
+    {
+        var wb = new Workbook("table T\n  key id\n  col took : timespan\n  col 無 = sum(T.took where id > 99)\n  col 上 = count(T where took > this.無)\n  col 上行 = count(T where took > this.無 or this.id < 0)\n"
+            + "  col e = if(id = 1, 無, took)\n  col 順 = rank(sort e)\n  col 窓 = cumsum(id sort e)\n  col 下 = count(T where e < this.took)\n  col 同 = count(T same e)\n"
+            + "  - 1, 90s\n  - 2, 1min\n  - 3, 0s\n"
+            + "\nvalue 比 = sum(T.took where id > 99) < 5min\nvalue 等 = sum(T.took where id > 99) = 0s\nvalue 足 = sum(T.took where id > 99) + 1min = 1min\n"
+            + "value 引 = 1min - sum(T.took where id > 99) = 1min\nvalue 日 = 2027-01-01 + sum(T.took where id > 99) = 2027-01-01\nvalue 最小 = min(T.e) = 0s\n", TestDirs.New());
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join(" | ", wb.Diagnostics.Take(6).Select(d => d.ToString())));
+        Assert.Equal(["2", "2", "2"], Column(wb, "T", "上"));
+        Assert.Equal(Column(wb, "T", "上"), Column(wb, "T", "上行"));
+        Assert.Equal(["1", "3", "1"], Column(wb, "T", "順"));
+        Assert.Equal(["1", "6", "4"], Column(wb, "T", "窓"));
+        Assert.Equal(["3", "2", "0"], Column(wb, "T", "下"));
+        Assert.Equal(["2", "1", "2"], Column(wb, "T", "同"));
+        foreach (string name in new[] { "比", "等", "足", "引", "日", "最小" }) Assert.EndsWith("=> true", Asked(wb, name));
+    }
+
     // To Excel: what picks the least of a length of time and a number, or of numbers in two units, is written as
     // values (Excel holds days for the one and the number for the other).
     [Fact]

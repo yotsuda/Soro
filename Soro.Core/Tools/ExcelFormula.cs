@@ -123,6 +123,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     // is no formula (the column is written as values), not one that may be wrong.
 
     enum Time { Plain, Span, Moment, Counted, United, Unknown }
+    // (A nought of no unit yet, the sum of no lengths of time, is Plain here as a value; as a formula it is what it
+    // adds up, TimeOf, and Excel's sum of no days is 0 days: the same beside a length of time. DESIGN.md §11.486.)
 
     static (Time Kind, decimal Per) KindOf(Value v) => v switch
     {
