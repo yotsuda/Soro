@@ -73,10 +73,23 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         {
             case PathExpr p when Reach(p, s) is { Column: { } column, Of: { } of } cell: return ForLinked(cell.Text, of, column);
             case CallExpr { IsAggregate: false, Name: "if", Args: { Count: >= 3 } args } when args.Count % 2 == 1:
+                OneKindOfTime(Enumerable.Range(0, args.Count / 2).Select(i => args[2 * i + 1]).Append(args[^1]), s);
                 return Enumerable.Range(0, args.Count / 2).Reverse().Aggregate(Given(args[^1], s), (rest, i) => $"IF({Expr(args[2 * i], s)},{Given(args[2 * i + 1], s)},{rest})");
-            case BinaryExpr { Op: "??" } b when Expr(b.Left, s) is var left: return $"IF({left}=\"\",{Given(b.Right, s)},{left})";
+            case BinaryExpr { Op: "??" } b when Expr(b.Left, s) is var left:
+                OneKindOfTime([b.Left, b.Right], s);
+                return $"IF({left}=\"\",{Given(b.Right, s)},{left})";
             default: return Expr(e, s);
         }
+    }
+
+    // The ways of an `if`, the two sides of `??`: where they are a length of time and a number of time, or numbers in two
+    // units of time, the book holds each as the length of time it is, and Excel has days for the one and the number
+    // for the other, 60,000 for a minute written in ms: no formula. The cells are written as values, numbers in one
+    // unit (Holds), which what reads the column takes them for. Found by Excel itself, DESIGN.md §11.485.
+    void OneKindOfTime(IEnumerable<Expr> ways, Scope s)
+    {
+        if (ways.Select(way => TimeOf(way, s)).Where(k => k.Kind is Time.Span or Time.Counted).Distinct().Count() > 1)
+            throw No("it is a length of time one way and a number of seconds another, or numbers in two units of time, which Excel holds as days and as numbers");
     }
 
     // (Excel takes a formula of 8,192 characters at most, and does not open a workbook with a longer one: a list of
@@ -132,7 +145,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     /// <summary>A length of time as a number in a unit of time (s, ms, min, h, d); anything else as it is.</summary>
     public static Value InUnit(Value v, Unit unit) =>
-        v is SpanValue span && Workbook.SecondsPer(unit) is { } per ? new NumberValue(Workbook.OfDouble(span.S.Ticks / (double)TimeSpan.TicksPerSecond / (double)per), unit) : v;
+        v is SpanValue span && Workbook.SecondsPer(unit) is { } per ? new NumberValue(Workbook.OfDouble(span.S.Ticks / (double)TimeSpan.TicksPerSecond / (double)per), unit)
+        // (A number in another unit of time, of a column that holds several: in the one unit the column is written in.)
+        : v is NumberValue { Unit: var has } n && !has.Equals(unit) && Workbook.SecondsPer(has) is { } from && Workbook.SecondsPer(unit) is { } to ? new NumberValue(n.N * from / to, unit)
+        : v;
 
     /// <summary>
     /// A cell as the workbook holds it: one that names a row holds that row's key, a number or a date where the key is one
@@ -173,12 +189,18 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (s.First.Value.Kind is not (Time.Span or Time.Counted)) { open.RemoveAt(i); continue; }
                 if (k.Kind == Time.Span) s.Span = true;
                 else if (k.Kind == Time.Counted && (s.Counted == null || ((NumberValue)v).Unit.Equals(s.Counted))) s.Counted = ((NumberValue)v).Unit;
+                // (Numbers in two units of time, `if(…, ms, minutes)`, with lengths of time or without: the book holds each
+                // as the length of time it is, and tells 60,000 ms the same as 1 min. Written as numbers in s, all of
+                // them. They were "not known", and a formula that read the column was written all the same: `c = 1min`
+                // held 60,000 against a part of a day. DESIGN.md §11.485.)
+                else if (k.Kind == Time.Counted) s.Units = true;
                 else { s.Other = true; open.RemoveAt(i); }
             }
         }
         foreach (var s in looked)
             _holds[(t, s.Column)] = s.First == null ? (OfType(s.Column).Kind, OfType(s.Column).Per, (Unit?)null)
                 : s.Other ? (Time.Unknown, 0m, null)
+                : s.Units ? (Time.Counted, 1m, Unit.Of("s"))
                 : s.Span && s.Counted != null ? (Time.Counted, Workbook.SecondsPer(s.Counted)!.Value, s.Counted)
                 : (s.First.Value.Kind, s.First.Value.Per, null);
     }
@@ -188,7 +210,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         public Column Column => column;
         public (Time Kind, decimal Per)? First;
         public Unit? Counted;
-        public bool Span, Other;
+        public bool Span, Other, Units;
     }
 
     // (Of a column with no value: as its type says.)
@@ -431,6 +453,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             bool days = b.Op is "+" or "-";
             if ((kl.Kind == Time.Span || days && kl.Kind == Time.Moment) && kr.Kind == Time.Counted) return (l, Over(r, Day / kr.Per));
             if ((kr.Kind == Time.Span || days && kr.Kind == Time.Moment) && kl.Kind == Time.Counted) return (Over(l, Day / kl.Per), r);
+            // (Two numbers of time in two units, compared, `ms = minutes`: both in the smaller of the two, as the book
+            // holds each as the length of time it is. The one in the larger unit is multiplied, by a whole number.
+            // DESIGN.md §11.485.)
+            if (b.Op is not ("+" or "-" or "/") && kl.Kind == Time.Counted && kr.Kind == Time.Counted && kl.Per != kr.Per)
+                return kl.Per > kr.Per ? (Times(l, kl.Per / kr.Per), r) : (l, Times(r, kr.Per / kl.Per));
             if (b.Op != "/") return (l, r);
         }
         bool United(Time k) => k is Time.United or Time.Counted;
@@ -814,6 +841,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 else if (c is { Name: "left", Args: [var cell, var count] } && count is not NumberLit { Value: <= PatternRows.MostCarried }
                     || c is { Name: "mid", Args: [var from, var first, var many] } && !(first is NumberLit { Value: var a } && many is NumberLit { Value: var n } && a - 1 + n <= PatternRows.MostCarried))
                     WholeRead(c.Args[0], s, $"{c.Name}(…) may read further into a text than a row keeps of it");
+                if (c.Name == "if" && c.Args.Count >= 3 && c.Args.Count % 2 == 1) OneKindOfTime(Enumerable.Range(0, c.Args.Count / 2).Select(i => c.Args[2 * i + 1]).Append(c.Args[^1]), s);
                 var args = c.Args.Select(a => Expr(a, s)).ToList();
                 return (c.Name, args.Count) switch
                 {

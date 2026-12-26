@@ -318,12 +318,19 @@ public static class BookTools
         if ((text != null || draft || unseen) && BookWriter.Unread(path) is { } stands)
         {
             string full = Path.GetFullPath(path);
-            if (ReplaceSaid.TryGetValue(full, out var said) && said == stands) replace = true;
+            // (The yes is to the book as it stood when asked, told by what it holds: by its lines and the minute it was
+            // written, another text of as many lines put there within the minute went under the same yes. Code review
+            // of 2026-12-26.)
+            string? asIs = BookWriter.AsItStands(full);
+            if (asIs != null && ReplaceSaid.TryGetValue(full, out var said) && said == asIs) replace = true;
             else switch (await WriteGuard.Ask(server, unseen
-                ? $"Soro (soro_proposeBook) is about to change, by the name of a part and not by its text, a book this session has not read:\n  {full} ({stands})\nA copy of it as it is will be kept. Allow it?"
-                : $"Soro (soro_proposeBook) is about to put a new text in the place of a book this session has not read:\n  {full} ({stands})\nNothing of it is kept. Allow it?", cancel))
+                ? $"Soro (soro_proposeBook) is about to change, by the name of a part and not by its text, a book this session has not read:\n  {WriteGuard.Shown(full)} ({stands})\nA copy of it as it is will be kept. Allow it?"
+                : $"Soro (soro_proposeBook) is about to put a new text in the place of a book this session has not read:\n  {WriteGuard.Shown(full)} ({stands})\nA copy of it as it is will be kept. Allow it?", cancel))
             {
-                case true: (replace, ReplaceSaid[full]) = (true, stands); break;
+                case true:
+                    replace = true;
+                    if (asIs != null && asIs == BookWriter.AsItStands(full)) ReplaceSaid[full] = asIs;
+                    break;
                 case false: unasked = " The user was asked, and did not allow it."; break;
                 default: unasked = " This client gives Soro no way to ask them: to have it replaced, the user moves or deletes the file themselves."; break;
             }
@@ -444,7 +451,7 @@ public static class BookTools
         // 2026-12-24, 5.)
         string? unwritten = null, kept = null;
         if (write && File.Exists(path) && BookWriter.Unread(path) is { } stands)
-            switch (await WriteGuard.Ask(server, $"Soro (soro_solve) is about to write the values it finds into a book this session has not read:\n  {Path.GetFullPath(path)} ({stands})\nA copy of it as it is will be kept. Allow it?", cancel))
+            switch (await WriteGuard.Ask(server, $"Soro (soro_solve) is about to write the values it finds into a book this session has not read:\n  {WriteGuard.Shown(Path.GetFullPath(path))} ({stands})\nA copy of it as it is will be kept. Allow it?", cancel))
             {
                 case true:
                     try { kept = BookWriter.KeepUnread(path); }

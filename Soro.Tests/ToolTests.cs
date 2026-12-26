@@ -670,7 +670,7 @@ public class ToolTests
         Assert.Null(new WriteGuard(book, [elsewhere], false).Refuses(theirs));
         // The user asked, and saying yes: that folder is written to from then on, and no other.
         var asking = new WriteGuard(book, null, canAsk: true);
-        Assert.Contains("they did not", asking.Refuses(theirs));
+        Assert.Contains("they have not been asked about this file", asking.Refuses(theirs));
         Assert.Contains(theirs, asking.Question("soro_editRows"));
         asking.Grant();
         Assert.Null(asking.Refuses(theirs));

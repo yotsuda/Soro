@@ -60,6 +60,16 @@ public sealed class Unit : IEquatable<Unit>
     /// <summary>The one unit this is, to the first power (cm, s), or null: of none, of several, of a power.</summary>
     public string? Single => !IsAny && _dims.Count == 1 && _dims.First() is { Value: 1 } one ? one.Key : null;
 
+    /// <summary>
+    /// How many seconds one of it is, when it is one of the units a length of time is written with, alone (s, ms, min,
+    /// h, d): else null. Found once: it is asked of every number that is compared, grouped or matched (a unit is as it
+    /// was made). (Held as an object: set whole from whatever thread asks first.)
+    /// </summary>
+    public decimal? Seconds => (_seconds ??= Single is { } word && Workbook.SpanSeconds(word) is { } per ? per : NotOfTime) is decimal seconds ? seconds : null;
+
+    object? _seconds;
+    static readonly object NotOfTime = new();
+
     public Unit Multiply(Unit other) => Combine(other, 1);
     public Unit Divide(Unit other) => Combine(other, -1);
 

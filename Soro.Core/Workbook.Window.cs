@@ -75,7 +75,8 @@ public sealed partial class Workbook
         DateValue or DateTimeValue => "moment",
         SpanValue => "span",
         MonthValue => "month",
-        NumberValue n => MatchKind(n, n),
+        // (By its own unit: put in order, a number in ms is not held against one in s, nor against a length of time.)
+        NumberValue n => n.Unit.IsAny ? "number" : $"number in {n.Unit}",
         _ => null,
     };
 
@@ -178,7 +179,7 @@ public sealed partial class Workbook
     {
         EmptyValue or TextValue { S.Length: 0 } => ("e", null),
         TextValue text => ("t" + Escaped(text.S), "text"),
-        NumberValue n => ("n" + Amount(n.N), MatchKind(n, n)),
+        NumberValue n => ("n" + Amount(InSeconds(n).N), MatchKind(n, n)),
         DateValue or DateTimeValue => ("T" + Moment(v)!.Value.Ticks, "moment"),
         MonthValue m => ($"m{m.Year}-{m.Month}", "month"),
         SpanValue s => ("n" + Amount(Seconds(s).N), MatchKind(s, s)),

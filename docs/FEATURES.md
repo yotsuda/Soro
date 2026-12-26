@@ -276,7 +276,7 @@ check sum(items.amount) * (1 + taxRate) <= budget
   line where those lines come closer together than the minute, and a start may be meant (SR282), written in the
   check or as a column the check names. So is one condition written out twice anywhere in the book, a page, a
   mark, a check, a column of a pivot (SR283: by the name of the column that is that condition, where the table
-  has one), and a mark that stars most of the rows of its table (SR285). `count(A) = count(B)` that holds of as many
+  has one). `count(A) = count(B)` that holds of as many
   rows of one table and not of the same ones is said too (SR282); not so, it says which rows are of one alone.
 - **The sign of a claim that holds says how much it tells**: ✓; `✓?` where it may say less than its sentence
   (SR282), or leans in part on a log that is not there; `–` where it holds whatever the data are (SR275) or of logs
@@ -352,6 +352,31 @@ check sum(items.amount) * (1 + taxRate) <= budget
 - **A click in the preview leads to the book**: on a cell or a column's name, the text goes to the
   line that says the column; on the total row, to its `total` line. A double click goes to where
   the cell itself is written (its field of the CSV file, or its formula).
+- **What is selected in the text of a book is shown in its preview, and the other way**: letters selected in a
+  text of the book (under `page` or `about`) are colored in the preview, and the caret within `{{ … }}` colors
+  what that quote came to; letters selected in the preview are selected in the book, and a number a quote came to,
+  pressed, selects its `{{ … }}`. The line the caret is on marks what it says wherever the preview shows it: the
+  column (the line that declares it, and a line that names it: `key id`, `sort seconds desc`, `check seconds <= 60`),
+  the value, the check, the finding, the tab of the table, chart or page it is under; on a `subset` or a `mark where`
+  line, the rows it keeps are tinted, and the first of them is brought into view.
+- **From a number of a page to its rows**: a number a text quotes that is of rows (`{{ count(lost) }}`,
+  `{{ sum(orders.amount where paid = 0) }}`, a value that is such an aggregate, a claim `{{ check … }}`) is
+  underlined with dots; pressed, the rows it was worked out from open under its paragraph: how many they are, the
+  columns of their table, where each is in its file, the first 200 of them. Of a `max` or a `min` the rows that
+  hold that value come first; of `all(…)` the rows that fail it. A double click on a row goes to where it is
+  written. Pressed again, or ×, they are closed; they stay open, asked again, when the book is calculated again.
+- **A place leads to its file**: a place in a text, written as code (`` `db.csv:3` ``) or come from a quote
+  (`{{ first(lost).at }}`), in a table a text quotes, and in the rows opened under a number, is underlined; pressed
+  (in the cell of a table's tab: with Ctrl), the file opens beside at that line.
+- **What the numbers rest on is always in sight**: at the foot of a preview, whichever tab is shown, `✓ checks 8/8`
+  (or `✗ checks 6/8`, or that the book has none), how many findings, and of when the data are: when the file read
+  that was written last was written. Pressed, a list opens: every check, those that fail first, each with what its
+  sign tells (✓, `✓?`, `–`), every finding, and the files read with when each was written. A check, pressed, opens
+  the rows it is of, as a number of a page does.
+- **What the data changed is marked**: when a file the book reads changes and the book is calculated again, what
+  is not as it was is marked with one color, with what it was before: a number a text quotes, a value, a check, the
+  number of rows of a table's tab, a chart, a finding that is new, and in a table with a key the cells that changed
+  (a corner mark, as a note in a spreadsheet) and the rows that are new.
 - **Every other row is shaded** in a table and a CSV file's grid (not in a pivot, whose bands
   are its groups). The shade is chosen with the button at the top right of a grid (**Row Stripes…**: gray, blue,
   green, orange, violet, or none) for that grid alone: each CSV file's grid keeps a shade of its own. In a book the shade is the
@@ -377,6 +402,20 @@ check sum(items.amount) * (1 + taxRate) <= budget
   file, and a preview comes back with the window. Each book has a preview of its own.
 - **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
   value, a column.
+- **Rename** (F2) changes a name wherever the book says it: a column, and every name a book gives (a value, a mark,
+  a named check, a table, a pivot, a view, a chart, a fit), in formulas, in what a scenario gives, and in the
+  `{{ … }}` of the texts; not within quotes, nor the plain words of a text. **Find All References** (Shift+F12) lists
+  those same places, and the caret on a name marks them.
+- **A condition is made a subset from the light bulb**: on the condition of an aggregate,
+  `count(jobs where status = "failed")`, the light bulb writes `subset failed where status = "failed"` under the
+  table and says it by that name wherever the book writes the same condition of that table (`count(failed)`,
+  `sum(jobs.seconds where failed)`, in the texts too). A subset that says the condition already is used. SR283, one
+  condition written out twice, has the same fix.
+- **Over a page's line** (CodeLens): how many quotes it has and whether its claims hold
+  (`12 quotes · ✓ all 3 claims hold`; pressed, its tab in the preview), and **Export…** for that page.
+- **A book that is made is not written until it is saved**: `+ New book of this file` over a CSV file's grid, **Soro
+  Book…** of File > New File…, and the menu on a folder or a zip in the Explorer open the book unsaved, with its
+  preview, named and placed beside what it reads: Ctrl+S writes it there, and closed unsaved nothing is left.
 - A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel
   workbook of formulas** — tables, structured references, named cells — that calculates the same
   by itself.

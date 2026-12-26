@@ -133,6 +133,9 @@ public static class TabExport
                         foreach (var kind in new[] { ".png", ".svg" })
                         {
                             string picture = System.IO.Path.Combine(folder, FileName(chart.Name) + kind);
+                            // (Nor a picture over a file the book reads, whoever says it may be written over: as the page
+                            // itself. Code review of 2026-12-26.)
+                            if (Exported.OfTheBook(book, bookPath, picture) is { } read) return new Written(null, Error: read);
                             if (refused?.Invoke(picture) is { } elsewhere) return new Written(null, Error: elsewhere);
                             if (!overwrite && !Exported.MayWrite(picture)) return new Written(null, Exists: picture);
                         }

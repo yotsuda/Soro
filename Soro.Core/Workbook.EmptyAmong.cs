@@ -43,10 +43,20 @@ public sealed partial class Workbook
                     else if (c.Arg is PathExpr { Segs: [NameSeg only] }) read = rows?.Find(only.Name);
                     // (Or a formula of one column of those rows, `last(id ?? empty …)`, `max(id + 0)`: what it reads there is
                     // as empty, and two letters more left the nought unsaid again. Code review of 2026-12-24, 8.)
+                    // (Of several columns too, `max(id ?? other)`, when each is as empty; and of a subset named within the
+                    // formula, `last(注記.id ?? empty)`, which was said written `max(注記.id)` and unsaid with `?? empty` after
+                    // it. Code review of 2026-12-26.)
                     bool formed = false;
-                    if (read == null && !named && c.Arg is not (null or PathExpr) && rows != null && ColumnsRead(c.Arg).Distinct().ToList() is [var one] && rows.Find(one) is { } its) (read, formed) = (its, true);
+                    List<Column> reads = read != null ? [read] : [];
+                    if (read == null && !named && c.Arg is not (null or PathExpr) && ColumnsRead(c.Arg).Distinct().ToList() is { Count: > 0 } all && all.All(r => r.Name.Length > 0))
+                    {
+                        var of = all.Select(r => r.Table).Distinct().ToList() is [var one] ? one : "";
+                        var from = of == null ? rows : of.Length > 0 && !Valued(rows?.Find(of)) && _tables.TryGetValue(of, out var said) ? said : null;
+                        if (from != null && all.Select(r => from.Find(r.Name)).ToList() is var found && found.All(column => column != null))
+                            (over, named, reads, formed) = (from, of != null, found!, true);
+                    }
                     // (Not how many of a subset named have one, `count(注記.id) = 0`: none is a number, and may be the claim.)
-                    if (told.Count < 2 && read != null && Valued(read) && !(named && c.Name is "count" or "countDistinct") && over is { Decl.Subset: true, Built: true, RowCount: > 0 and <= 100_000 } && Said(c, over, read, named, formed) is { } said) told.Add(said);
+                    if (told.Count < 2 && reads.Count > 0 && reads.All(Valued) && !(named && c.Name is "count" or "countDistinct") && over is { Decl.Subset: true, Built: true, RowCount: > 0 and <= 100_000 } && Said(c, over, reads, named, formed) is { } it) told.Add(it);
                     foreach (var a in c.Args) Walk(a, over);
                     if (c.Arg is not PathExpr) Walk(c.Arg, over);
                     Walk(c.Where, over);
@@ -60,37 +70,46 @@ public sealed partial class Workbook
 
         // The columns a formula reads of the row it stands on, by their names alone: not those of an aggregate within it,
         // whose rows are its own.
-        static IEnumerable<string> ColumnsRead(Expr? e) => e switch
+        // (`Table`: the table a column is named with, `注記.id`; null: by its name alone. A name of no letters: something
+        // else is read, of which nothing is said.)
+        static IEnumerable<(string? Table, string Name)> ColumnsRead(Expr? e) => e switch
         {
-            PathExpr { Segs: [NameSeg { Name: var name }] } when name != This => [name],
-            PathExpr => [""],
+            PathExpr { Segs: [NameSeg { Name: var name }] } when name != This => [(null, name)],
+            PathExpr { Segs: [NameSeg { Name: var table }, NameSeg { Name: var name }] } when table != This => [(table, name)],
+            PathExpr => [(null, "")],
             UnaryExpr u => ColumnsRead(u.Operand),
             BinaryExpr b => ColumnsRead(b.Left).Concat(ColumnsRead(b.Right)),
             MemberExpr m => ColumnsRead(m.Of),
-            CallExpr { IsAggregate: true } => [""],
+            CallExpr { IsAggregate: true } => [(null, "")],
             CallExpr call => call.Args.SelectMany(ColumnsRead).Concat(ColumnsRead(call.Arg)),
             _ => [],
         };
 
-        string? Said(CallExpr c, TableData over, Column read, bool named, bool formed)
+        string? Said(CallExpr c, TableData over, List<Column> reads, bool named, bool formed)
         {
             Note(over.Rows);
-            for (int row = 0; row < over.RowCount; row++) if (Read(over, row, read) is not EmptyValue) return null;
+            foreach (var column in reads)
+                for (int row = 0; row < over.RowCount; row++) if (Read(over, row, column) is not EmptyValue) return null;
+            var read = reads[0];
             var whole = CountedAlong(over);
-            if (ReferenceEquals(whole, over) || !whole.Built || whole.Find(read.Name) is not { } theirs) return null;
+            if (ReferenceEquals(whole, over) || !whole.Built) return null;
+            var theirs = reads.Select(column => whole.Find(column.Name)).ToList();
+            if (theirs.Any(column => column == null)) return null;
             Note(whole.Rows);
             int have = 0;
-            for (int row = 0; row < whole.RowCount; row++) if (Read(whole, row, theirs) is not EmptyValue) have++;
+            for (int row = 0; row < whole.RowCount; row++) if (theirs.Any(column => Read(whole, row, column!) is not EmptyValue)) have++;
             // (Empty in the whole table too: a column nothing is in, which is said of the column.)
             if (have == 0) return null;
             string written = f.Slice(c), call = Regex.Replace(written, @"\s+", " ").Trim();
             int at = c.Arg!.Start - c.Start;
             string? all = formed ? null : !named ? AggregateOfAll(written, c, whole.Name)
                 : at >= 0 && at + over.Name.Length <= written.Length ? written[..at] + whole.Name + written[(at + over.Name.Length)..] : null;
-            return $"`{call}` goes over the rows of '{over.Name}'{(named ? "" : ", whose row is read where it stands")}, and '{read.Name}' is empty on "
+            string columns = reads.Count == 1 ? $"'{read.Name}' is" : string.Join(", ", reads.Take(reads.Count - 1).Select(column => $"'{column.Name}'")) + $" and '{reads[^1].Name}' are";
+            return $"`{call}` goes over the rows of '{over.Name}'{(named ? "" : ", whose row is read where it stands")}, and {columns} empty on "
                 + (over.RowCount == 1 ? "its one row" : over.RowCount == 2 ? "both of them" : $"each of the {over.RowCount:#,0}")
-                + $": {(formed ? "what it is made of there is empty" : "it comes to nothing")}, whatever row asks. '{whole.Name}', which '{over.Name}' is rows of, has one on {have:#,0} {(have == 1 ? "row" : "rows")}"
-                + (all != null ? $": over all of its rows, `{Regex.Replace(all, @"\s+", " ").Trim()}`" : formed ? $": over all of its rows, the column by the table's name, `{whole.Name}.{read.Name}`" : "");
+                + $": {(formed ? "what it is made of there is empty" : "it comes to nothing")}, whatever row asks. '{whole.Name}', which '{over.Name}' is rows of, has {(reads.Count == 1 ? "one" : "some")} on {have:#,0} {(have == 1 ? "row" : "rows")}"
+                + (all != null ? $": over all of its rows, `{Regex.Replace(all, @"\s+", " ").Trim()}`"
+                    : formed ? $": over all of its rows, the {(reads.Count == 1 ? "column" : "columns")} by the table's name, {string.Join(", ", reads.Select(column => $"`{whole.Name}.{column.Name}`"))}" : "");
         }
     }
 

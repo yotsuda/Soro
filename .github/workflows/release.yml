@@ -35,8 +35,55 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet test -c Release
 
+  # The extension's own tests, as ci.yml has them (kept the same as there): its types, its unit tests, and the
+  # extension in a real VS Code. A tag does not wait for CI, and the VSIX is built by esbuild, which checks no type:
+  # a tag on a commit whose extension did not pass went on to the Marketplace. Code review of 2026-12-26.
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5
+        with:
+          node-version: '22'
+      - working-directory: editors/vscode
+        run: |
+          npm ci
+          npm run typecheck
+          npm run unit
+          npm run build
+
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1   # v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5
+        with:
+          node-version: '22'
+      - run: dotnet build Soro.slnx
+      - working-directory: editors/vscode
+        run: |
+          npm ci
+          npm run build
+      - name: VS Code
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $zip
+          Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'vscode')
+      - name: e2e
+        shell: pwsh
+        run: ./tools/Test-Extension.ps1 -TimeoutSeconds 900 -Build -CodeExe (Join-Path $env:RUNNER_TEMP 'vscode/Code.exe')
+
   vsix:
-    needs: test
+    needs: [ test, extension, e2e ]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the GitHub Release and upload its files
@@ -120,7 +167,7 @@ jobs:
         run: npx --no vsce publish --packagePath *.vsix
 
   cli:
-    needs: test
+    needs: [ test, extension, e2e ]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # upload the archives to the GitHub Release
@@ -180,7 +227,7 @@ jobs:
     # hand was attested as made here, and the SBOM of a run before was summed and then written over. And of those that were
     # made when one job failed: the others are attached and published all the same. (Run again, the job that failed adds its
     # own, and this is done again.) Code review of 2026-12-22, 11.
-    needs: [ test, vsix, cli ]
+    needs: [ test, extension, e2e, vsix, cli ]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:

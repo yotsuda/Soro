@@ -2751,7 +2751,8 @@ public sealed partial class Workbook
     /// The one value that stands for every value `=` says is the same as this one: what rows are grouped by, matched by
     /// and told apart by, wherever that is done (a pivot's rows, `same`, the index of a column, what is distinct, the
     /// groups of a question, of a fit, of a chart). An empty cell of any kind and the text of no letters; a number
-    /// whatever it is shown as, with a unit not yet told as with none; a length of time as its seconds; a day as its
+    /// whatever it is shown as, with a unit not yet told as with none; a length of time as its seconds, and a number in
+    /// ms, min, h or d as its seconds too (1000 ms and 1s were the same to `=` and two here: code review of 2026-12-26, 2); a day as its
     /// midnight; a row as its key, a row of a table that only takes rows of another as that row. Each of these was
     /// told in some of those places and not in others, and the same rows were one group here and two there. Code
     /// review of 2026-12-24, 1, 2 and 4; DESIGN.md §11.430.
@@ -2759,7 +2760,7 @@ public sealed partial class Workbook
     internal Value One(Value v) => v switch
     {
         EmptyValue or TextValue { S.Length: 0 } => EmptyValue.Instance,
-        NumberValue n => n.Percent || n.Plain || n.Unit.IsAny ? new NumberValue(n.N, n.Unit.IsAny ? Unit.None : n.Unit) : n,
+        NumberValue n => InSeconds(n) is var s && (s.Percent || s.Plain || s.Unit.IsAny) ? new NumberValue(s.N, s.Unit.IsAny ? Unit.None : s.Unit) : s,
         SpanValue s => Seconds(s),
         DateValue d => new DateTimeValue(d.D.ToDateTime(TimeOnly.MinValue)),
         RowValue r => KeyOfRow(r) switch
@@ -2819,7 +2820,7 @@ public sealed partial class Workbook
         // (What is empty, and what failed, after them, as they first appeared: one of either left the numbers and the days
         // as they first appeared. Code review of 2026-12-21, low.)
         else if (values.Where(v => v is not (EmptyValue or ErrorValue)).ToList() is { Count: > 1 } told
-            && told[0] is NumberValue or DateValue or DateTimeValue or SpanValue or MonthValue && told.All(v => Order(v, told[0]) != null))
+            && told[0] is NumberValue or DateValue or DateTimeValue or SpanValue or MonthValue && InOneOrder(told))
         {
             values = [.. told.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0)),
                 .. values.Where(v => v is EmptyValue), .. values.Where(v => v is ErrorValue)];

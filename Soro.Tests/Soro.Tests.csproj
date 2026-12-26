@@ -12,6 +12,8 @@
     <ProjectReference Include="..\Soro.Charts\Soro.Charts.csproj" />
     <ProjectReference Include="..\Soro.Lsp\Soro.Lsp.csproj" />
     <ProjectReference Include="..\Soro.Mcp\Soro.Mcp.csproj" />
+    <!-- The command line itself, run as a program by CliTests: built with the tests, and beside them (soro.dll). -->
+    <ProjectReference Include="..\Soro.Cli\Soro.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

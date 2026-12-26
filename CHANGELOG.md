@@ -21,6 +21,27 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A number in ms, min, h or d is the length of time it is wherever values are told the same** (code
+  review of 2026-12-26, DESIGN §11.485): `1000 ms` of a column typed `: ms` was the same as `1s` to `=`, and another
+  value to `same`, to the rows of a pivot and to `countDistinct` (a number in s alone was one with the length). And
+  two numbers of time in two units are compared as what they both are (`ms = minutes`, `ms < s * 2`: it was "cannot
+  compare"); they are still not added (`in` says the unit). **Answers change** of a book that groups or matches by
+  a column holding both.
+- `[books]` **What cannot be compared is said whichever row comes first** (code review of 2026-12-26, DESIGN
+  §11.485): a nought of no unit yet (the sum of no rows) agrees with a number of any unit, and stood for its whole
+  column where it came first: `count(T where run > this.limit)` then counted a plain 5 as over `1 m`, and `rank`,
+  `smallest`, `min`, `max` and a window's `sort` put plain numbers and numbers in m in one order; with another row
+  first, each said they cannot be compared (SR303). They say so now in any order.
+- `[mcp]` **A file outside the book's folder is asked about before it is said the user did not allow it** (code
+  review of 2026-12-26): a call that writes in two folders asked about the first, and of the second answered "the
+  user did not" with no question put. It asks again for what it is kept from next. The question names the folders a
+  yes opens, and that what is under them goes with them, and a yes opens those of the files it names and no others.
+  A yes to replacing a book unread is to that book as it stood, told by its bytes (it was by its lines and the
+  minute), and the question says where a link leads; it said "Nothing of it is kept" of a book a copy is kept of.
+- `[export]` **The pictures of a page are written over no file the book reads** (code review of 2026-12-26), as the
+  page itself is not, whoever says `overwrite`.
+- `[release]` **A release waits for the extension's own tests** (code review of 2026-12-26): its types, its unit
+  tests and the run in a real VS Code, which a tag did not wait for.
 - `[editor]` **Over a page's line: what it quotes, whether its claims hold, and `Export…`** (DESIGN §11.481):
   `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
   book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
@@ -297,6 +318,20 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   or "no column of times"), and what goes along the groups, `… having cumsum(n) > 100`, `having prev(n) is empty`
   (they were "here no row asks"). And `having around M within 3d` is the groups' (the `around` was taken for the
   rows', and `having` left with nothing).
+- `[books]` **A `compare` of two pivots holds what they show against one another, and a pair with a `where` is
+  still told what a pair is told** (DESIGN §11.454): the column a pivot keeps of when each of its rows began
+  (§11.453) was compared and shown, so two pivots alike in every number differed by `time: began` and the check of
+  the compare failed. And of a pair with a `where` of its own nothing was said that is said of a pair: an end with no
+  start (SR262), an aggregate that counts by the time alone (SR318), how many runs `by K` are by the time alone; its
+  heading read `from jobs_whole`, a name the book makes. **Answers change** of a compare of two pivots.
+- `[books]` **A key named as a word of the grammar no longer keeps a book from being opened** (DESIGN §11.456): a
+  pivot, or the groups of an aggregate, by a key named `empty`, `word`, `last` or `line`, with a `where` that uses
+  that word (`rows word = …` and `where msg has word "x"`), could not be read at all ("did not get through").
+- `[books]` **A pair that ends at the next row, made from a file's table with a `sort`, a `where` or a `top`, has
+  its ends** (DESIGN §11.458): every row of such a pair was without an end (`end 終了 = next`: the column empty,
+  `after this within N rows` "has not ended"), and of a pair by `start` and `end` the row that ends one was looked
+  for in the sorted order, so `after ROW within 2 rows` and `ended.id` asked in a question went by a row before
+  the start. **Answers change** of such pairs.
 - `[books]` **A row of two tables is where the first of them has it** (DESIGN §11.457): a row of a `compare` of two
   files that both have, and of a `join` by columns of two names (`left join pay on id = invoice`), was told by where
   the second table is written (`at`, `file()`, `line()`, "[first 'pay.csv:7']" of a finding, and `c["inv.csv:8"]` was

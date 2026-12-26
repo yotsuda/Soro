@@ -967,7 +967,7 @@ public class RandomEditTests
                 // A file read from a zip, or as a sheet of a workbook, in place of itself: from then on that is edited too.
                 if (more is 30 or 31)
                 {
-                    var from = Enumerable.Range(0, lines.Count).Select(i => (Line: i, Read: Regex.Match(lines[i], @"^table \S+ from (\S+\.csv)$").Groups[1].Value))
+                    var from = Enumerable.Range(0, lines.Count).Select(i => (Line: i, Read: Regex.Match(lines[i], "^table \\S+ from \"([^\"]+\\.csv)\"$").Groups[1].Value))
                         .Where(l => l.Read.Length > 0 && Files.ContainsKey(At(l.Read)) && PackedIn(At(l.Read)) == null).ToList();
                     if (from.Count == 0) continue;
                     var (at, read) = from[rng.Next(from.Count)];
@@ -975,7 +975,9 @@ public class RandomEditTests
                     string file = At(into);
                     Files[file] = _atFirst[file] = Files[At(read)];
                     Write(file, Files[file]);
-                    lines[at] = lines[at][..^read.Length] + into;
+                    // (A file is said in quotes, DESIGN.md §11.441: by the line without them, this edit was made of no book
+                    // since, and no file read from a zip or a workbook was among what is edited. Code review of 2026-12-26.)
+                    lines[at] = lines[at][..^(read.Length + 1)] + into + "\"";
                     what = $"line {at + 1}: {read} read from {into}";
                     return Joined();
                 }

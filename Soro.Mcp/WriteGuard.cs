@@ -53,23 +53,53 @@ public sealed class WriteGuard(string book, IReadOnlyList<string>? roots, bool c
         if (!folder && !Asking.Contains(full, Workbook.PathComparer)) Asking.Add(full);
         string where = string.Equals(real, full, Workbook.PathComparison) ? full : $"{full} (which is {real}, through a link)";
         return $"Not written: {where} is there already, outside the folder of the book ({_home}), and is not a file Soro wrote: such a file is changed only when the user says so, "
-            + (canAsk ? "and they did not." : "and this client gives Soro no way to ask them.")
+            + (canAsk ? NotAsked : "and this client gives Soro no way to ask them.")
             + " What makes it writable: the file in the book's folder (moved or copied there, and named from there), or another path for what is written, where no file is. Or the user changes it themselves.";
     }
 
-    /// <summary>The question put to the user about the files a call was kept from.</summary>
-    public string Question(string tool) =>
-        $"Soro ({tool}) is about to change {(Asking.Count == 1 ? "a file" : $"{Asking.Count} files")} outside the folder of the book {Path.GetFileName(book)} ({_home}):\n"
-        // (Each with where it is on the disk when a link leads there: a yes is to the folder it is in, not the one written.
-        // Code review of 2026-12-24.)
-        + string.Join("\n", Asking.Take(8).Select(f => "  " + f + (WhereItIs(f) is var real && !string.Equals(real, f, Workbook.PathComparison) ? $" (which is {real}, through a link)" : ""))) + (Asking.Count > 8 ? $"\n  … and {Asking.Count - 8} more" : "")
-        + "\nAllow it? (The folder of each is then written to without asking, until Soro's server is started again.)";
+    // What a refusal says of a user who can be asked, before they are: the call is run before the question is put, and
+    // its answer stands when they say no. Run puts what came of the asking in its place. (It said "and they did not" of
+    // a file nobody had asked about: one in a second folder, found when the call was run again after a yes to the
+    // first. Code review of 2026-12-26.)
+    const string NotAsked = "and they have not been asked about this file.";
 
-    /// <summary>The user said yes: the folders of the files asked about are theirs to have written.</summary>
+    // The files of one question: so many that each is read, and a yes is to the folders of these and of no others
+    // (those after them are asked about next).
+    const int AtOnce = 8;
+
+    /// <summary>A path, with where it is on the disk when a link leads elsewhere: what is asked about, and said yes to, is that place.</summary>
+    public static string Shown(string full)
+    {
+        try { return WhereItIs(full) is var real && !string.Equals(real, full, Workbook.PathComparison) ? $"{full} (which is {real}, through a link)" : full; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return full; }
+    }
+
+    // The folders a yes to the question opens: those of the files it names, as they are on the disk.
+    List<string> Opened() =>
+        [.. Asking.Take(AtOnce).Select(f => Path.GetDirectoryName(WhereItIs(Path.GetFullPath(f)))).OfType<string>().Where(f => f.Length > 0).Distinct(Workbook.PathComparer)];
+
+    /// <summary>
+    /// The question put to the user about the files a call was kept from: each of them (the first eight: the rest are
+    /// asked about after), and what a yes opens, named: the folders of those files and what is under them. (It named
+    /// eight files and opened the folders of them all, and did not say that what is under a folder goes with it. Code
+    /// review of 2026-12-26.)
+    /// </summary>
+    public string Question(string tool)
+    {
+        var folders = Opened();
+        int more = Asking.Count - AtOnce;
+        return $"Soro ({tool}) is about to change {(Asking.Count == 1 ? "a file" : $"{Asking.Count} files")} outside the folder of the book {Path.GetFileName(book)} ({_home}):\n"
+            // (Each with where it is on the disk when a link leads there: a yes is to the folder it is in, not the one written.
+            // Code review of 2026-12-24.)
+            + string.Join("\n", Asking.Take(AtOnce).Select(f => "  " + Shown(f))) + (more > 0 ? $"\n  … and {more} more, asked about after these" : "")
+            + $"\nAllow it? Soro then writes in {(folders.Count == 1 ? "this folder, and in what is under it" : "these folders, and in what is under them")}, without asking, until its server is started again:\n"
+            + string.Join("\n", folders.Select(f => "  " + f));
+    }
+
+    /// <summary>The user said yes: the folders the question named are theirs to have written.</summary>
     public void Grant()
     {
-        foreach (var file in Asking)
-            if (Path.GetDirectoryName(WhereItIs(Path.GetFullPath(file))) is { Length: > 0 } folder) Granted[folder] = 0;
+        foreach (var folder in Opened()) Granted[folder] = 0;
         Asking.Clear();
     }
 
@@ -82,15 +112,27 @@ public sealed class WriteGuard(string book, IReadOnlyList<string>? roots, bool c
     {
         var guard = new WriteGuard(book, await Roots(server, cancel), server.ClientCapabilities?.Elicitation != null);
         string answer = act(guard, false);
-        if (guard.Asking.Count == 0 || await Ask(server, guard.Question(tool), cancel) != true) return answer;
-        guard.Grant();
-        forgetFailure();
-        return act(guard, true);
+        // (Asked again while the call, run again, is kept from files not asked about yet: those of another folder, which
+        // it comes to once the first are written, and those past the eight of one question. Each yes opens folders, so
+        // it ends; the number of questions is bounded all the same.)
+        for (int asked = 0; guard.Asking.Count > 0 && asked < 16; asked++)
+        {
+            switch (await Ask(server, guard.Question(tool), cancel))
+            {
+                case true: break;
+                case false: return answer.Replace(NotAsked, "and, asked, they did not allow it.");
+                default: return answer.Replace(NotAsked, "and they could not be asked (the client did not put the question to them).");
+            }
+            guard.Grant();
+            forgetFailure();
+            answer = act(guard, true);
+        }
+        return answer;
     }
 
     /// <summary>
     /// The user asked a question by the server itself, through the client: whether they said yes; null where the client
-    /// gives no way to ask (or the asking failed). The AI is no party to it.
+    /// gives no way to ask (or the asking failed). The AI is no party to it. (A question names a file by <see cref="Shown"/>.)
     /// </summary>
     public static async Task<bool?> Ask(McpServer server, string question, CancellationToken cancel)
     {

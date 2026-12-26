@@ -131,6 +131,21 @@ public static partial class BookWriter
         return $"a book of {lines:#,0} {(lines == 1 ? "line" : "lines")}, written {there.LastWriteTime:yyyy-MM-dd HH:mm}";
     }
 
+    /// <summary>
+    /// A book as it stands, told by what it holds: how long it is, when it was written, and a digest of its bytes. What
+    /// a yes of the user to a book unread is a yes to; null: it cannot be read.
+    /// </summary>
+    public static string? AsItStands(string path)
+    {
+        try
+        {
+            var info = new FileInfo(Path.GetFullPath(path));
+            using var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return $"{info.Length}:{info.LastWriteTimeUtc.Ticks}:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream))}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <param name="replace">The user said that the book standing there, unread by this process, may be replaced
     /// (asked by the server itself: no word of the AI's stands for theirs. DESIGN.md §11.422).</param>
     /// <param name="unseen">The edits name what they change and do not show it (a whole `block`, a `rename`): of a book

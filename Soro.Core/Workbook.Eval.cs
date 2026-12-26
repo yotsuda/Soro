@@ -347,7 +347,7 @@ public sealed partial class Workbook
     static readonly Unit Second = Unit.Of("s");
 
     /// <summary>How many seconds one of a unit is, when it is one of the words a length of time is written with, alone (s, ms, min, h, d): else null.</summary>
-    internal static decimal? SecondsPer(Unit unit) => unit.Single is { } word ? SpanSeconds(word) : null;
+    internal static decimal? SecondsPer(Unit unit) => unit.Seconds;
 
     /// <summary>A number in s, ms, min, h or d as the length of time it is, or null of a number in another unit or in none.</summary>
     internal static SpanValue? AsSpan(NumberValue n)
@@ -359,6 +359,18 @@ public sealed partial class Workbook
 
     /// <summary>A length of time as its seconds, a number in s: what it is where it is multiplied with or divided by numbers of other units (m / 2s is in m/s).</summary>
     static NumberValue Seconds(SpanValue span) => new((decimal)span.S.Ticks / TimeSpan.TicksPerSecond, Second);
+
+    /// <summary>
+    /// A number in ms, min, h or d as the number in s it is; any other number, itself. What such a number is told the
+    /// same by: a length of time is its seconds there (One), and `=` has 1000 ms the same as 1s. (Past what a number
+    /// holds: itself.)
+    /// </summary>
+    internal static NumberValue InSeconds(NumberValue n)
+    {
+        if (SecondsPer(n.Unit) is not { } per || per == 1) return n;
+        try { return new NumberValue(n.N * per, Second); }
+        catch (OverflowException) { return n; }
+    }
 
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked; and how it is
     // shown: `col x : int = 100%` is 1, not 100% (code review of 2026-12-22, 4).
@@ -1647,6 +1659,11 @@ public sealed partial class Workbook
             bool days = b.Op is "+" or "-";
             if ((l is SpanValue || days && l is DateValue or DateTimeValue) && r is NumberValue rn && AsSpan(rn) is { } rs) r = rs;
             else if ((r is SpanValue || days && r is DateValue or DateTimeValue) && l is NumberValue ln && AsSpan(ln) is { } ls) l = ls;
+            // (Two numbers of time in two units, a column in ms against one in s: each is the same as the length of time
+            // it is, so they are compared as what they both are, seconds. Not added: what unit the sum is in is said
+            // with `in`. Code review of 2026-12-26, 2; DESIGN.md §11.485.)
+            else if (!days && b.Op != "/" && l is NumberValue tl && r is NumberValue tr && SecondsPer(tl.Unit) is { } lper && SecondsPer(tr.Unit) is { } rper && lper != rper)
+                (l, r) = (InSeconds(tl), InSeconds(tr));
         }
         if (b.Op is "*" or "/" or "^" && (l is SpanValue || r is SpanValue))
         {
@@ -1883,13 +1900,20 @@ public sealed partial class Workbook
             case (EmptyValue, TextValue t): return t.S.Length == 0;
             case (TextValue t, EmptyValue): return t.S.Length == 0;
             case (EmptyValue, _) or (_, EmptyValue): return false;
-            case (NumberValue x, NumberValue y): return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N : null;
+            // (Two numbers of time in two units, and one beside a length of time: as `=` has them, Operate.)
+            case (NumberValue x, NumberValue y):
+                return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N
+                    : SecondsPer(x.Unit) != null && SecondsPer(y.Unit) != null && InSeconds(x) is var sx && InSeconds(y) is var sy && sx.Unit.Equals(sy.Unit) ? sx.N == sy.N : null;
+            case (SpanValue x, NumberValue y): return AsSpan(y) is { } ys ? x.S == ys.S : null;
+            case (NumberValue, SpanValue): return Equal(b, a);
             case (TextValue x, TextValue y): return x.S == y.S;
             case (DateValue x, DateValue y): return x.D == y.D;
             case (DateTimeValue or DateValue, DateTimeValue or DateValue): return Moment(a) == Moment(b);
             case (SpanValue x, SpanValue y): return x.S == y.S;
             case (MonthValue x, MonthValue y): return x.Year == y.Year && x.Month == y.Month;
             case (BoolValue x, BoolValue y): return x.B == y.B;
+            // (Two lines of a fit: the same line, as what tells values apart has them. It was "cannot compare".)
+            case (FitValue x, FitValue y): return x.Fit == y.Fit && x.Group == y.Group;
             case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : SameRow(x, y);
             // A row stands for its key: 明細.役割 (a row of 単価表) matches 単価表.役割 (the key itself).
             case (RowValue x, _): return KeyOfRow(x) is var key && key is not RowValue ? Equal(key, b) : null;
@@ -3509,7 +3533,6 @@ public sealed partial class Workbook
             MonthValue m => m.Year * 12 + m.Month,
             _ => null,
         };
-        static string Family(Value v) => v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", SpanValue => "span", MonthValue => "month", _ => "" };
 
         Calc? known;
         var chosen = Chosen(where, rest);
@@ -3531,8 +3554,7 @@ public sealed partial class Workbook
                     var cell = Read(t, r, column);
                     if (cell is EmptyValue) continue;
                     if (cell is ErrorValue) { failed = true; continue; }
-                    if (Placed(cell) is not { } at || sample != null && Family(cell) != Family(sample)) return null;
-                    sample ??= cell;
+                    if (Placed(cell) is not { } at || !OfOneKind(cell, ref sample)) return null;
                     if (holds) kept.Add((at, r));
                 }
                 if (failed) SomeFailed(where, t);
@@ -3900,6 +3922,44 @@ public sealed partial class Workbook
 
     static string PlacedAs(Value v) => v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", SpanValue => "span", MonthValue => "month", _ => "" };
 
+    // A nought of no unit yet, what adding up no rows comes to: it agrees with a number of any unit and with a plain one,
+    // so it tells the kind of none of them.
+    static bool Unsettled(Value v) => v is NumberValue { Unit.IsAny: true };
+
+    // Whether a cell is of the kind of the cells before it, which one of them stands for (`sample`: null before the
+    // first): the first that tells its kind, a nought of no unit yet only while there is no other. (That nought stood
+    // for the column when it came first: a plain 5 after it was then held against `1m` as a number in m, and counted,
+    // where each row says it cannot be compared; with the plain one first, each row said so. Code review of
+    // 2026-12-26, 1.)
+    static bool OfOneKind(Value cell, ref Value? sample)
+    {
+        if (sample == null) sample = cell;
+        else if (Unsettled(cell)) return sample is NumberValue;
+        else if (Unsettled(sample)) { if (cell is not NumberValue) return false; sample = cell; }
+        else return PlacedAs(cell) == PlacedAs(sample);
+        return true;
+    }
+
+    // Whether a value can be put in one order with those before it, held against the first of them that tells its kind
+    // (`told`: null before the first). (Held against the first of them all, or against the least so far, a nought of
+    // no unit yet let plain numbers and numbers in m after it through, and they were in one order or were not by
+    // which row came first. Code review of 2026-12-26, 3.)
+    // (All of them, those that are empty aside: they have no place among the others.)
+    static bool InOneOrder(IEnumerable<Value> values)
+    {
+        Value? told = null;
+        foreach (var v in values) if (v is not EmptyValue && !InOneOrder(v, ref told)) return false;
+        return true;
+    }
+
+    static bool InOneOrder(Value v, ref Value? told)
+    {
+        if (told == null) { told = v; return true; }
+        if (Order(told, v) == null) return false;
+        if (Unsettled(told)) told = v;
+        return true;
+    }
+
     // The cells of a column as numbers to hold a value against (null: an empty cell, or one that failed, `Failed` when
     // there is such a one: its row is asked the whole condition, FailedBefore), and one of them to tell what may be held
     // against them (null: none). Null: they are not all of one kind. Found once for the column.
@@ -3921,8 +3981,7 @@ public sealed partial class Workbook
                     var cell = Read(t, r, c);
                     if (cell is EmptyValue) continue;
                     if (cell is ErrorValue) { failed = true; continue; }
-                    if (Placed(cell) is not { } at || sample != null && PlacedAs(cell) != PlacedAs(sample)) return null;
-                    sample ??= cell;
+                    if (Placed(cell) is not { } at || !OfOneKind(cell, ref sample)) return null;
                     cells[r] = at;
                 }
                 return new Tuple<decimal?[], Value?, bool>(cells, sample, failed);
@@ -6314,7 +6373,7 @@ public sealed partial class Workbook
         {
             if (t.Find(c.Sort) is not { } by) return Err("SR213", $"'{t.Name}' has no column '{SortSaid(c.Sort)}' to sort by (columns: {ColumnNames(t)})");
             int best = -1;
-            Value? least = null;
+            Value? least = null, told = null;
             if (among == null && c.Where != null && WorthAsking(c.Where, ctx, t) is { } worthy) rows = worthy;
             for (int i = 0; i < rows.Count; i++)
             {
@@ -6329,7 +6388,7 @@ public sealed partial class Workbook
                 var v = InOrder(Read(t, r, by));
                 if (v is EmptyValue) continue;
                 if (v is ErrorValue) return v;
-                if (least != null && Order(v, least) is not { } o) return Err("SR303", $"cannot sort by '{SortSaid(c.Sort)}': its cells must all be numbers, dates, months, lengths of time or text");
+                if (!InOneOrder(v, ref told)) return Err("SR303", $"cannot sort by '{SortSaid(c.Sort)}': its cells must all be numbers, dates, months, lengths of time or text");
                 if (least == null || (c.Name == "first" ? Order(v, least) < 0 : Order(v, least) > 0)) (best, least) = (r, v);
             }
             return best < 0 ? EmptyValue.NoRow : new RowValue(t.Name, best);
@@ -7125,7 +7184,8 @@ public sealed partial class Workbook
     // count (`where`): one more than how many of them come before it, so rows of the same value stand at the same place
     // (1, 1, 3), as Excel's RANK.EQ has it; `desc`, the largest first. A row whose value is empty has none, and is not
     // counted. The values of the rows that count are put in order once a group, not once a row. DESIGN.md §11.244.
-    sealed record RankRows(Value[] Keys);
+    // (`Told`: the first of the keys that tells its kind, which a value is held against before it is looked for among them.)
+    sealed record RankRows(Value[] Keys, Value? Told);
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _ranks = new();
 
     Value Rank(CallExpr call, Ctx ctx, TableData source, Value[] here, string group, RowSet? among)
@@ -7145,6 +7205,7 @@ public sealed partial class Workbook
                     for (int b = 0; b < here.Length; b++)
                         if (MatchedOn(call.By[b], here[b], source, b == 0, ref rows) is { } unmatched) return unmatched;
                 var keys = new List<Value>(rows.Count);
+                Value? told = null;
                 bool someHollow = Solid(source) != null;   // a combination of a pivot no row stands behind has no place
                 for (int i = 0; i < rows.Count; i++)
                 {
@@ -7161,11 +7222,12 @@ public sealed partial class Workbook
                     if (key is ErrorValue) return key;
                     if (key is EmptyValue) continue;
                     // (Values that cannot all be put in one order: said, not sorted with a comparison that cannot say.)
-                    if (keys.Count > 0 && Order(keys[0], key) == null) return Unranked(call, keys[0], key);
+                    if (told is { } before && !InOneOrder(key, ref told)) return Unranked(call, before, key);
+                    told ??= key;
                     keys.Add(key);
                 }
                 keys.Sort((a, b) => Order(a, b) ?? 0);
-                return new RankRows([.. keys]);
+                return new RankRows([.. keys], told);
             });
             if (among != null) among.Keep(call, group, 'r', known);
             else lock (_ranks) _ranks[(call, source, group)] = known;
@@ -7175,7 +7237,7 @@ public sealed partial class Workbook
         var mine = InOrder(Read(source, ctx.Row, col));
         if (mine is ErrorValue or EmptyValue) return mine;
         var all = made.Keys;
-        if (all.Length > 0 && Order(all[0], mine) == null) return Unranked(call, all[0], mine);
+        if (made.Told is { } kind && Order(kind, mine) == null) return Unranked(call, kind, mine);
         // How many come before it: of the smallest first, those less than it; of the largest first, those more.
         int lo = 0, hi = all.Length;
         while (lo < hi)
@@ -7305,7 +7367,7 @@ public sealed partial class Workbook
                 }
                 if (col != null)
                 {
-                    bool bad = kept.FirstOrDefault(k => k.Key is not EmptyValue).Key is { } first && kept.Any(k => Placed(k.Key!, first, false) == null);
+                    bool bad = !InOneOrder(kept.Select(k => k.Key!));
                     if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
                     kept.Sort((p, q) => Placed(p.Key!, q.Key!, call.Desc) is int o && o != 0 ? o : p.Row.CompareTo(q.Row));
                 }
@@ -7422,8 +7484,8 @@ public sealed partial class Workbook
         {
             var col = source.Find(call.Sort);
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
-            bool bad = false;
             var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
+            bool bad = !InOneOrder(keys.Values);
             order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
             {
                 var o = Placed(keys[p.r], keys[q.r], call.Desc);
@@ -7658,7 +7720,7 @@ public sealed partial class Workbook
 
     static string MatchKind(Value key, Value original) => original switch
     {
-        NumberValue n => n.Unit.IsAny ? "number" : $"number in {n.Unit}",
+        NumberValue n => n.Unit.IsAny ? "number" : $"number in {(SecondsPer(n.Unit) != null ? Second : n.Unit)}",
         SpanValue => $"number in {Second}",
         RowValue r => $"row of {r.Table}",
         _ => key.GetType().Name,
@@ -7798,10 +7860,10 @@ public sealed partial class Workbook
         {
             var col = source.Find(call.Sort);
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
-            bool bad = false;
             var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
             // (A row with nothing there has no place in the order, as of `first(TABLE … sort …)` and `largest`.)
             if (keys.Values.FirstOrDefault(k => k is ErrorValue) is { } failed) return failed;
+            bool bad = !InOneOrder(keys.Values);
             order = [.. order.Where(r => keys[r] is not EmptyValue).Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
             {
                 var o = Order(keys[p.r], keys[q.r]);
@@ -8014,11 +8076,15 @@ public sealed partial class Workbook
         if (name is "min" or "max")
         {
             if (values.Count == 0) return EmptyValue.Instance;
-            var best = values[0];
+            // (Each against the first that tells its kind, as the numbers added up are: against the best so far alone, a
+            // nought of no unit yet that stayed the least let plain numbers and numbers in m through after it, and was
+            // the answer; in another order of the rows, they were said. Code review of 2026-12-26, 3.)
+            Value best = values[0], told = values[0];
             foreach (var v in values.Skip(1))
             {
+                var kind = told;
+                if (!InOneOrder(v, ref told!)) return Err("SR303", $"{name} cannot compare {Kind(v)} with {Kind(kind)} in '{text}'");
                 var order = Order(v, best);
-                if (order == null) return Err("SR303", $"{name} cannot compare {Kind(v)} with {Kind(best)} in '{text}'");
                 if (name == "min" ? order < 0 : order > 0) best = v;
             }
             return best;

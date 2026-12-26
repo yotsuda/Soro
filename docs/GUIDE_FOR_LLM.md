@@ -258,6 +258,10 @@ table section from "setupapi*.log"
   section that ends well with errors in it, as it finds the rows of any log. So too of a log of lines
   that says it inside the message: `level "!ERROR!" Error, "!WARNING!" Warn` under its `format`.
   (`find message "!{level:level}! ({code:hex})"` reads both at once, level empty on the other rows.)
+- **Lines written KEY=value** (`ts=… level=info event=job.accepted job=J1`): the keys every line begins with
+  are the `format` (`format "ts={time:datetime} level={level:level} event={event} {message}"`), and a key of
+  some lines is a column by `find message "reprint_of={original}"`. `soro_inspectFile` lists every key with how
+  many lines hold it, and drafts the `format`.
 - **The lines inside the sections, each a row**: `from` the table of sections, `lines` for which of
   its lines. It has every column of the section each line is in (its title, its time, who wrote
   it, how it ended), and its own by a `format` or `pattern` under it (without one, the line is `message`).
@@ -354,6 +358,8 @@ capitals then at most five digits: `NU1801`, `CS0246`; and the three digits of a
 | SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
 | SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
 | SR267 | a column of `match`, `matchAll`, `matchCount` that finds nothing on any row: the pattern is wrong more often than the data has nothing (a `\\w` in it is named: a text of Soro is as written, one `\`) |
+
+**A cell of a log** shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`message has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(message)`, `shape(message)`, `body(message)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
 
 ### 3.3 A table of several sources
 
@@ -641,6 +647,12 @@ pair jobs from sessions
   longest of a writer, named: `mark outage = largest(silences where writer = "…", length)` with `col length =
   until - since` under the pair; then `count(all where … during outage)` (its two lines are not in it),
   `after outage` (from the line that ended it on; since it fell silent: `after outage.since`).
+- **Empty for a row that is not there is no gap in the data, and stays empty through `-`, `/` and what is made
+  of them**: the end of a pair's row that has not ended, `next(…)` and `prev(…)` at the edge, `first(…).col` of
+  no row. `col took = ended - began` is empty on such a row, and so is `took / 1min` read from that column, as
+  `(ended - began) / 1min` is: write no `?? 0s` there (a false 0 goes into `avg` and `min`). Compared, it is
+  still an error (`took > 1min`; in a `where`, that row is not chosen), and `sum`/`avg` over it SR306; `max`,
+  `min` and `median` pass it by.
 
 ### 3.10 `compare`
 
@@ -717,7 +729,7 @@ any name), or the name of a table with one key column (the cell then names a row
 without a type takes the narrowest one all its cells fit (a number, a date, a time, a month, else
 text: cells written `10%` or `0:01:30` are a share and a length of time only when the column is typed, `: %`, `: timespan`).
 
-- **A column of a file that writes its times another way** says how after the type, in quotes, as a `format` says it after `datetime` and `datetime(t, "…")` takes it: `col moment : datetime "M/d/yyyy h:mm:ss tt"` (`12/17/2026 9:05:00 AM`; days, `col day : date "dd.MM.yyyy"`): the column itself is then a time, no second column made of it. Numbers counted from 1970-01-01 00:00 UTC (Unix time): `col timestamp : datetime unixms` (milliseconds; `datetime unix`: seconds), told by the clock of the book's `zone`, UTC's when none is said. `soro_inspectFile` writes these lines.
+- **A column of a file that writes its times another way** says how after the type, in quotes, as a `format` says it after `datetime` and `datetime(t, "…")` takes it: `col moment : datetime "M/d/yyyy h:mm:ss tt"` (`12/17/2026 9:05:00 AM`; days, `col day : date "dd.MM.yyyy"`): the column itself is then a time, no second column made of it (moved to the book's `zone` as any time is). Numbers counted from 1970-01-01 00:00 UTC (Unix time): `col timestamp : datetime unixms` (milliseconds; `datetime unix`: seconds), told by the clock of the book's `zone`, UTC's when none is said. `soro_inspectFile` writes these lines.
 
 - Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
   `80000円/人日`, `10%`. **No commas in numbers.**
@@ -745,7 +757,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   ```
 - Parts of a date, after a point: `day.year`, `day.month` (1 to 12), `day.day`; of a month, `month.year`, `month.month`. `day.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `day.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): `rows week = time.week every week`. `day.weekday` is the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun (`time.weekday >= "Sat"`, `by time.weekday`; a pivot's `rows dayOfWeek = time.weekday every day` has all seven, a day of no row 0); a text that is no day is refused. There is no `month(…)` or `year(…)`.
 - Working days: `workday(day, 3)` (as WORKDAY), `workdays(began, ended)` (both counted), `isWorkday(time)`; off are `weekend Sat, Sun` (so when not said) and the dates of `holidays daysOff` at the margin, none guessed.
-- Parts of a date and time (`datetime`): `time.date` (its day: group rows by it), `time.hour` (0 to 23), `time.minute`, `time.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`, `.weekday`). It is compared with another and with a date (`time < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `time.date = 2026-12-04`; several: `time.date in (2026-12-04, 2026-12-05)`; a span: `time >= 2026-12-04 and time < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
+- Parts of a date and time (`datetime`): `time.date` (its day: group rows by it), `time.hour` (0 to 23), `time.minute`, `time.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`, `.weekday`). It is compared with another and with a date (`time < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `time.date = 2026-12-04`; several: `time.date in (2026-12-04, 2026-12-05)`; a span: `time >= 2026-12-04 and time < 2026-12-11`. Its zone (`Z`, `+09:00`) is left out; where a `zone` is said, the time is moved to it (3.3).
 - A length of time (`timespan`): what a date or a time less another is (`ended - began` → `1:30:00`, `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `took > 10min`, `received + 3d` (a date), `began - 90min`, `took * 2`, `took / 2`, `a / b` of two lengths (a number), a number over a length is so many a second (`count(burst) / (last(burst).time - first(burst).time)` → `142 1/s`; `in 1/min`), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(ended - began).minutes`, `max(time).date`. A CSV column is read as lengths only when typed `: timespan`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (different values: on how many days, `countDistinct(day)`), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(version)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows, past empty cells, `first(logs.version)`; `last(version sort time)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION same COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(amount where month <= this.month)` (a running total), `count(sessions where time < this.began)`, `largest(priceList where minQty <= this.qty, minQty).price`; in the time too (`after this.began`), and the row itself, `during this`. Only `same` names a column of both (`same month`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
   - `avg(trial1, trial2, trial3)`: given two values or more, an aggregate (`sum`, `avg`, `min`, `max`, `median`,
@@ -1011,6 +1023,7 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
   cells some of which are empty (SR306). Say what you mean: `specialPrice ?? 0円`, `sum(amount ?? 0円)`, or
   `sum(amount where amount is not empty)`. A sum over no rows at all is 0; of
   the rows `before` a time that is empty it is SR306 (3.11).
+  (Not what is empty for a row that is not there, `next` at the edge, a pair's end not ended: empty through `-` and `/`, 3.9.)
 - **A lookup that finds nothing is an error** (SR310), naming the row. There is no blank and no #N/A.
 - **There is no formula for one cell.** An exception is data: a column that is usually empty, and a
   formula that prefers it: `col price = specialPrice ?? role.price`.
@@ -1024,9 +1037,8 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
 - `by` groups (`errors show count() by file top 5`); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. A key runs by steps as `rows` does (`by day = time.date every day`: a day of no row is 0). `sort NAME desc` after it, by what is shown or a formula, orders the groups; without a `sort`, the groups of the most rows first, but groups by a day, a time, a month or `runs(…)` in that order, unless `top` asks for the largest.
 - `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is of the rows too (`where count() > 1`: said, with the `having` to write).
 - A condition of the groups is `having`, after the keys and before `sort`, said of each group: of what is shown, by its name, or of the group's rows, as within an aggregate (`errors show n = count(), longest = max(ms) by file having n > 10 sort longest desc`, `… having count() > 10 and max(level) >= "Error"`).
-- A list of rows is sorted by a column, a name `show` gives, or a formula (`sort len(msg) desc`).
-
-**A cell of a log** shows 500 characters of the lines under its row, and says where it is cut; what searches the column itself or reads it to its end (`message has …`, `ends`, `match`, `exception`, `firstLine`, `len`, `right`) reads the row whole, from its file. Only a text made of such a cell (`lower(message)`, `shape(message)`, `body(message)`) is of what is kept, and a search of that one says `(Not looked through: …)`.
+- A list of rows is sorted by a column, a name `show` gives, or a formula (`sort len(msg) desc`); `show *` is every column.
+- Several in one call, a `;` between (`logs show n = count() by level; jobs where took > 10min top 5`). `check EXPRESSION` (or `check NAME`) asks a claim as `{{ check … }}` holds it: ✓ or ✗, and the rows it is not so of.
 
 The same mistake on every row is reported once for the column, with the first row and a count.
 A cell that only read a failed cell shows `#SR…` and is not reported again: fix the first.

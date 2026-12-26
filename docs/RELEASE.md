@@ -2,7 +2,7 @@
 
 タグ `v<版>` を push すると、`.github/workflows/release.yml` が次をする。
 
-1. テスト（Windows）。落ちたら何も出さない。
+1. テスト（Windows の `dotnet test`、拡張の型検査・単体テスト、実物の VS Code での e2e）。どれかが落ちたら何も出さない。
 2. VS Code 拡張を 8 つのプラットフォーム（win32-x64/arm64、linux-x64/arm64/armhf、alpine-x64、
    darwin-x64/arm64）ごとに作る。言語サーバーと MCP サーバーを .NET ごと `server/` に入れる
    （self-contained、ReadyToRun、単一ファイルにはしない）。使う人は何も入れなくてよい。
@@ -57,6 +57,9 @@ NuGet の依存は `packages.lock.json` に固定してあり、CI と Release �
 
 - **Marketplace は同じ版を二度受け付けない。** 途中で落ちたら、版を上げて出し直す。
 - 失敗したプラットフォームがあっても、ほかは止めない（fail-fast: false）。落ちた理由をログで見る。
-- macOS と Linux は手元に機械がないので、CI だけが確かめる。拡張そのもの（グリッドの画面）は、どの CI でも
-  動かしていない: 実物の VS Code での e2e（`tools/Test-Extension.ps1`）は手元の Windows だけ。
+- macOS と Linux は手元に機械がないので、CI だけが確かめる。拡張は、CI と Release の両方が型検査・単体テスト
+  （Ubuntu）と、実物の VS Code での e2e（`tools/Test-Extension.ps1`、Windows だけ）を回す。Release はこの 3 つ
+  （`test`・`extension`・`e2e`）が通ってから作り始める: タグは CI を待たないので、同じ検査を Release にも置いた
+  （`ci.yml` の `extension`・`e2e` を変えたら、`release.yml` の同じ名前のジョブも同じに直す）。macOS・Linux の
+  画面は、どこでも動かしていない。
 - 手元で入れて試すのは `tools/Package-And-Install.ps1`（このマシン向け、.NET が要る版）。

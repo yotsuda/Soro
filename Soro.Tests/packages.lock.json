@@ -595,6 +595,13 @@
           "xunit.extensibility.core": "[2.5.3]"
         }
       },
+      "soro": {
+        "type": "Project",
+        "dependencies": {
+          "Soro.Charts": "[1.0.0, )",
+          "Soro.Core": "[1.0.0, )"
+        }
+      },
       "soro-lsp": {
         "type": "Project",
         "dependencies": {
