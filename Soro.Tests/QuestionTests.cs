@@ -135,4 +135,33 @@ public class QuestionTests
         Assert.StartsWith("(1 of the 2 asked is not answered, as said under it; the rest are.)", answer);
         Assert.EndsWith("check count(app) > 0\n  => ✓", answer);
     }
+
+    public static readonly string[] RowsAsked =
+    [
+        "app show 内容 where 重さ = \"Error\"", "app show 内容 sort 時刻 desc top 3", "app show 内容 after 2026-12-01 10:05:00 before 2026-12-01 10:08:00",
+        "app show 内容 where 発信 = \"Svc\" sort len(内容) desc top 4",
+        "app show 内容 around 2026-12-01 10:05:00 within 30s", "app show 内容 around 2026-12-01 10:05:00 before 10s after 1min",
+        "app show 内容 where 発信 = \"Svc\" around 2026-12-01 10:05:00 within 1min", "app show 内容 around 2026-12-01 10:05:00 within 1min where 発信 = \"Svc\"",
+        "app show 内容 around \"app.log:10\" within 2 rows", "app show 内容 around (app where 重さ = \"Error\") within 1 rows",
+        "app show 内容 around 2026-12-01 10:05:00, 2026-12-01 10:15:00 within 30s", "app show 内容 around (app where 重さ = \"Error\").時刻 within 30s",
+        "app show 内容 where 発信 = \"Client\" around (app where 重さ = \"Error\") within 2 rows", "app show 内容 around (app where 重さ = \"Error\") within 2 rows where 発信 = \"Svc\"",
+        "app show 内容 marked", "app show 内容 marked within 1 rows", "app show 内容 marked within 30s", "app show 内容 where 発信 = \"Client\" marked",
+        "app show 内容 marked within 1 rows where 発信 = \"Svc\"", "app show 内容 where 発信 = \"Svc\" marked within 30s", "app show 内容 marked before 30s after 1min",
+    ];
+
+    // The rows of a question are found in two places, for an answer (Asked, Around) and for a table of a page
+    // (RowsOf, RowsAbout), each with the window, the condition before it or after it, the order and how many: the same
+    // rows, in the same order, whichever is asked. (Told by what each row says, which no heading holds.)
+    [Fact]
+    public void The_rows_of_a_question_are_the_same_asked_and_quoted_in_a_page()
+    {
+        var wb = Book();
+        static List<string> Rows(string said) => [.. System.Text.RegularExpressions.Regex.Matches(said, @"\b(?:beat|failed) \d+\b").Select(m => m.Value)];
+        foreach (var q in RowsAsked)
+        {
+            var asked = Rows(wb.Query(q, 1000));
+            Assert.True(asked.Count is > 0 and <= Workbook.MaxQuotedRows, $"{q}: {asked.Count} rows");
+            Assert.True(asked.SequenceEqual(Rows(wb.Embed("{{ " + q + " }}"))), $"{q}\n  asked:  {string.Join(", ", asked)}\n  quoted: {string.Join(", ", Rows(wb.Embed("{{ " + q + " }}")))}");
+        }
+    }
 }
