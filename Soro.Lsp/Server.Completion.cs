@@ -522,6 +522,18 @@ public sealed partial class Server
                 edit: new { range = new { start = new { line = at, character = from }, end = new { line = at, character = before.Length } }, newText = "" });
         }
 
+        // A folder to go into, offered within a path. The folder the path has just come out of, `"../changed/` typed in
+        // a book that is in `changed`, goes back into it by taking the `../` away (`"`): the path is as short as it can
+        // be said, and does not name the folder the files are found from. (`root`: the folder the path is from.)
+        object Below(string name, string detail, int order, string typed, string into, string root, Func<string, string> open)
+        {
+            if (into.EndsWith("../", StringComparison.Ordinal)
+                && string.Equals(Path.GetFileName(Path.GetFullPath(Path.Combine(root, into[..^3])).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), name, Workbook.PathComparison))
+                return Item(name + "/", 19, detail, "", again: true, order: order, filter: "../" + name + "/",
+                    edit: new { range = new { start = new { line = at, character = before.Length - (typed.Length - into.Length) - 3 }, end = new { line = at, character = before.Length } }, newText = "" });
+            return Item(name + "/", 19, detail, open(name + "/"), again: true, order: order);
+        }
+
         // After `use "`: the books beside this one (not itself), and the folders to go into (DESIGN.md §11.232).
         var using_ = System.Text.RegularExpressions.Regex.Match(before, "^use\\s+\"(?<typed>[^\"]*)$");
         if (using_.Success)
@@ -537,7 +549,7 @@ public sealed partial class Server
                 items.AddRange(Directory.EnumerateFiles(folder, "*.soro").Where(f => !string.Equals(f, doc.Path, Workbook.PathComparison)).Order()
                     .Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, "a book: its tables, values and checks are this one's too", Path.GetFileName(f) + shutting, order: i)));
                 items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
-                    .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the books in it", again: true, order: 300 + i)));
+                    .Select((d, i) => Below(d, "a folder: the books in it", 300 + i, typedPath, into, doc.Dir, name => name)));
                 if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Above(typedPath, into, name => name));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
@@ -587,7 +599,7 @@ public sealed partial class Server
                     items.AddRange(Directory.EnumerateFiles(folder, "*.zip").Order().Select((f, i) => Item(Path.GetFileName(f) + "/", 19 /* folder */, "a zip: read as a folder, `\"" + Path.GetFileName(f) + "/**/*.log\"`", Open(Path.GetFileName(f) + "/"), order: 200 + i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
-                        .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", Open(d + "/"), again: true, order: 300 + i)));
+                        .Select((d, i) => Below(d, "a folder: the files in it", 300 + i, typedPath, into, book?.FilesDir ?? doc.Dir, Open)));
                     if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Above(typedPath, into, Open));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }

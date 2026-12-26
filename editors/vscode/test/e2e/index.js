@@ -1302,6 +1302,11 @@ async function run(clipboardWorks) {
         assert.ok(taken, 'the folder above says what it takes the place of');
         assert.strictEqual(typedDoc.getText(taken), 'sub/');
         assert.strictEqual(typeof up.insertText === 'string' ? up.insertText : up.insertText.value, '');
+        // And the book's own folder, chosen after `"../`, takes the `../` away: the path is empty again, not `"../NAME/`.
+        await whole('table items from "../');
+        const back = await until('the folder of the book to be offered above it', async () => (await offered()).find(i => label(i) === path.basename(place) + '/'));
+        assert.strictEqual(typedDoc.getText(back.range && (back.range.replacing || back.range)), '../');
+        assert.strictEqual(typeof back.insertText === 'string' ? back.insertText : back.insertText.value, '');
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);

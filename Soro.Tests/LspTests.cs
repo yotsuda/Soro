@@ -1905,7 +1905,7 @@ public class LspTests
         // And a file chosen within a quote that nothing closed was left open, `from "items.csv`: the same day.)
         string[] lines = ["table items from \"items.csv\"", "pivot byNote from items", "  rows note",
             "table a from \"items.csv\",", "table b from \"items.csv\", ", "table c from \"items.csv\", \"", "table d from \"items.csv\", \"more.csv\", \"", "table e from \"items.csv\" as i, ",
-            "table f from items, ", "table g from items,", "table h from \"items.csv\", \"\"", "table i from \"\" // the first", "table j from \"sub/de", "table k from \"../", "use \"sub/"];
+            "table f from items, ", "table g from items,", "table h from \"items.csv\", \"\"", "table i from \"\" // the first", "table j from \"sub/de", "table k from \"../", "use \"sub/", "use \"../"];
         var (rpc, _, uri, csv) = await Open(string.Join("\n", lines));
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(csv)!, "more.csv"), "id\n1\n");
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(csv)!, "other.log"), "x\n");
@@ -1930,10 +1930,10 @@ public class LspTests
         // is `"`), where `../` put after it left `"sub/../`. It is found by the folder and `../`. After `../` it is
         // `../` more, as after nothing. (After `use "` alike.)
         Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(csv)!, "sub", "deep"));
-        async Task<string> Up(string text)
+        async Task<string> Up(string text, string label = "../")
         {
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
-            var up = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "../");
+            var up = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == label);
             if (!up.TryGetProperty("textEdit", out var edit) || edit.ValueKind != JsonValueKind.Object) return "puts in " + up.GetProperty("insertText").GetString();
             var range = edit.GetProperty("range");
             return $"takes away {text[range.GetProperty("start").GetProperty("character").GetInt32()..range.GetProperty("end").GetProperty("character").GetInt32()]} for '{edit.GetProperty("newText").GetString()}', found by {up.GetProperty("filterText").GetString()}";
@@ -1948,6 +1948,14 @@ public class LspTests
         Assert.Equal("puts in ../", await Up(lines[13]));
         Assert.Equal("takes away sub/ for '', found by sub/../", await Up(lines[14]));
         Assert.Equal("puts in ../", await Up(lines[5]));
+        // The folder the path has just come out of, the book's own after `"../`: chosen, the `../` is taken away, and
+        // the path is empty again, where it was `"../NAME/`. Another folder there is gone into.
+        string here = Path.GetFileName(Path.GetDirectoryName(csv)!);
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(csv)!, "..", here + "-beside"));
+        Assert.Equal($"takes away ../ for '', found by ../{here}/", await Up(lines[13], here + "/"));
+        Assert.Equal($"puts in {here}-beside/", await Up(lines[13], here + "-beside/"));
+        Assert.Equal("puts in deep/", await Up(lines[14], "deep/"));
+        Assert.Equal($"takes away ../ for '', found by ../{here}/", await Up(lines[15], here + "/"));
         // After a table: the other tables (no file), not the one the line makes.
         Assert.Equal(["byNote -> byNote"], await At(lines[8]));
         Assert.Equal(["byNote ->  byNote"], await At(lines[9]));
