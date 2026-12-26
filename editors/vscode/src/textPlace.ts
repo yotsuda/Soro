@@ -39,3 +39,13 @@ export function inText(at: TextPlace, from: Place, to: Place): { from: Place; to
 export function inBook(at: TextPlace, p: Place): Place {
     return { line: at.first + p.line, ch: p.ch + at.indent };
 }
+
+/**
+ * The names a line of a book says, outside what it quotes ("…"): each word that could name a column, and a name
+ * written between backticks whole. None of a row written in the book (`- a, b`): its fields are data. (The words of
+ * the language are among them, `key`, `where`: what reads the names holds them against the columns it has.)
+ */
+export function namesOn(line: string): string[] {
+    if (/^\s*-(\s|$)/.test(line)) return [];
+    return [...line.replace(/"(?:[^"]|"")*"/g, ' ').matchAll(/`((?:[^`]|``)+)`|[\p{L}_][\p{L}\p{N}_]*/gu)].map(m => m[1] ?? m[0]);
+}

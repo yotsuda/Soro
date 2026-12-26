@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inBook, inText, textPlace } from '../../src/textPlace';
+import { inBook, inText, namesOn, textPlace } from '../../src/textPlace';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const TextMap = require('../../media/textMap.js') as {
     mapOf(t: { text: string; shown?: string | null; shownLines?: number[] | null; spans?: number[][] | null }): { shown: string };
@@ -132,4 +132,13 @@ test('a text is found among the lines of its book, and a place of one is a place
     assert.deepEqual(inText(place, at(5, 6), at(7, 2)), { from: at(2, 2), to: at(2, Number.MAX_SAFE_INTEGER) });
     assert.equal(inText(place, at(6, 0), at(7, 2)), undefined);
     assert.equal(inText(place, at(0, 0), at(1, 3)), undefined);
+});
+
+test('the names a line of a book says are its words outside what it quotes, and none of a row', () => {
+    // (A line under a table that names a column of it marks that column's name in the preview: DESIGN.md §11.474.)
+    assert.deepEqual(namesOn('  key id'), ['key', 'id']);
+    assert.deepEqual(namesOn('  subset failed where status = "failed, or lost"'), ['subset', 'failed', 'where', 'status']);
+    assert.deepEqual(namesOn('  sort `job id` desc, 秒数'), ['sort', 'job id', 'desc', '秒数']);
+    assert.deepEqual(namesOn('  check seconds <= 60'), ['check', 'seconds']);
+    assert.deepEqual(namesOn('  - J001, invoices, done, 12'), []);
 });

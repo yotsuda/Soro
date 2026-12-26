@@ -14,7 +14,7 @@ import { serverPath } from './serverPath';
 import { cliOnPath } from './cliPath';
 import { bookNames, writeNew } from './newFile';
 import { restricted } from './restricted';
-import { inBook, inText, Place, textPlace, TextPlace } from './textPlace';
+import { inBook, inText, namesOn, Place, textPlace, TextPlace } from './textPlace';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -93,7 +93,10 @@ function tellSelected(editor: vscode.TextEditor): void {
     let head = editor.selection.active.line;
     while (head > 0 && !/^\S/.test(document.lineAt(head).text)) head--;
     const line = editor.selection.active.line + 1;
-    for (const one of mine) one.panel.post({ type: 'line', line, head: head + 1 });
+    // (`names`: the names the line says, outside what it quotes: a line under a table that names a column of it, `key
+    // id`, `sort seconds desc`, a `where`, marks that column's name. Not a row written in the book, `- a, b`.)
+    const names = namesOn(document.lineAt(editor.selection.active.line).text);
+    for (const one of mine) one.panel.post({ type: 'line', line, head: head + 1, names });
     // (A line whose condition keeps rows of the table in front, a `subset`, a `mark where`: the first such row, for the
     // preview to go to when none is in sight. Only the newest place counts.)
     const asked = ++keptAsked;

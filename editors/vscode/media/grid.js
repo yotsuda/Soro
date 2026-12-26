@@ -644,7 +644,7 @@
         // What is selected in the book's text, when it is in a text of the book: marked here on the same letters.
         if (m.type === 'selected') { selectedInText = m.line === undefined ? null : { line: m.line, from: m.from, to: m.to }; paintSelected(true); return; }
         // The line of the book the cursor is on: what that line says is marked here (paintLine).
-        if (m.type === 'line') { bookLine = m.line || 0; bookHead = m.head || 0; paintLine(true); return; }
+        if (m.type === 'line') { bookLine = m.line || 0; bookHead = m.head || 0; bookNames = Array.isArray(m.names) ? m.names : []; paintLine(true); return; }
         // The rows a number of a text is of, asked for when it was pressed (null: it is of none after all).
         if (m.type === 'quoteRows') {
             const entry = quoteRows.find(q => q.id === m.id);
@@ -1691,7 +1691,19 @@
     // is under; the tab says its own line, data-book-head): a `sort`, a `where`, a `subset` of a table that is not in front.
     // A row of the table in front says the lines whose condition keeps it (a `subset`, a `mark where`: `of`, from the
     // server), and is marked with the cursor on one of them.
-    let bookLine = 0, bookHead = 0;
+    let bookLine = 0, bookHead = 0, bookNames = [];
+
+    // Whether the cursor's line says the column `c` of the table in front: the line that declares it (`col seconds :
+    // int`); or, the cursor on no such line, a line under the table that names it (`key id`, `sort seconds desc`,
+    // `subset failed where status = "failed"`, `check seconds <= 60`: the names on the line, `bookNames`, as the
+    // editor tells them).
+    function lineSays(c) {
+        if (!bookLine || !lines[c] && !header[c]) return false;
+        if (lines[c] === bookLine) return true;
+        if (lines.includes(bookLine) || !bookNames.includes(header[c])) return false;
+        const on = document.querySelector('#tabs .tab.on');
+        return !!on && on.dataset.bookHead === String(bookHead);
+    }
     function paintLine(bring) {
         for (const one of document.querySelectorAll('.at-line')) one.classList.remove('at-line');
         if (!bookLine) return;
@@ -1701,6 +1713,13 @@
             one.classList.add('at-line');
             // (Sideways only: the row at the top stays where it is.)
             if (bring && one.parentNode === head && one.dataset.c !== undefined) bringIntoView(Math.ceil(topPlace()), +one.dataset.c);
+        }
+        // (And the columns of the table in front that the line names, `key id`: see lineSays. The first is brought into view.)
+        let brought = !bring;
+        for (const cell of head.querySelectorAll('.cell[data-c]')) {
+            if (cell.classList.contains('at-line') || !lineSays(+cell.dataset.c)) continue;
+            cell.classList.add('at-line');
+            if (!brought) { brought = true; bringIntoView(Math.ceil(topPlace()), +cell.dataset.c); }
         }
     }
 
@@ -3374,7 +3393,8 @@
             cell.style.width = widths[c] + 'px';
             cell.dataset.c = c;
             // (The line of the book that says it: the editor's cursor on that line marks the name. See paintLine.)
-            if (lines[c]) { cell.dataset.bookLines = lines[c]; cell.classList.toggle('at-line', lines[c] === bookLine); }
+            if (lines[c]) cell.dataset.bookLines = lines[c];
+            cell.classList.toggle('at-line', lineSays(c));
             cell.title = formulas[c] || header[c] || '';
             cell.addEventListener('mousedown', e => {
                 // A click on a column's name selects the column; with Shift, from the active column to it.
