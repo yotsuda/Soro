@@ -1938,6 +1938,12 @@ public class LspTests
             var range = edit.GetProperty("range");
             return $"takes away {text[range.GetProperty("start").GetProperty("character").GetInt32()..range.GetProperty("end").GetProperty("character").GetInt32()]} for '{edit.GetProperty("newText").GetString()}', found by {up.GetProperty("filterText").GetString()}";
         }
+        // (An item that takes the place of nothing more says no `textEdit` at all, not one written as null.)
+        foreach (var text in new[] { lines[3], lines[12] })
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
+            Assert.DoesNotContain(answer.EnumerateArray(), i => i.TryGetProperty("textEdit", out var edit) && edit.ValueKind == JsonValueKind.Null);
+        }
         Assert.Equal("takes away sub/de for '', found by sub/../", await Up(lines[12]));
         Assert.Equal("puts in ../", await Up(lines[13]));
         Assert.Equal("takes away sub/ for '', found by sub/../", await Up(lines[14]));

@@ -1277,6 +1277,31 @@ async function run(clipboardWorks) {
         assert.ok(text, 'a text is offered among the words of a table');
         // (Its text begun: a line that quotes the book. No heading under a table: its name stands over its text already.)
         assert.match(text.insertText.value, /^about\n  [^#\n]*\{\{ \$\{2:[^}]+\} \}\}\$0$/);
+        // After the comma of a `from`: the other file beside the book, put in with a blank and its quotes; the folder
+        // to go into, and the one above. (Through VS Code's own client: a list it cannot read is "No suggestions".)
+        const whole = text => editor.edit(e => e.replace(new vscode.Range(0, 0, typedDoc.lineCount, 0), text));
+        // (In the list VS Code itself shows, typed as a hand types it: the comma, and the one thing offered taken. With
+        // no other file beside the book, that is the folder above. The user saw "No suggestions" there, 2026-12-26,
+        // which this did not show again: it holds what is known to work.)
+        await whole('table items from "items.csv"');
+        await type(',');
+        await new Promise(r => setTimeout(r, 3000));
+        await vscode.commands.executeCommand('acceptSelectedSuggestion');
+        await new Promise(r => setTimeout(r, 500));
+        assert.strictEqual(typedDoc.getText(), 'table items from "items.csv", "../');
+        fs.writeFileSync(path.join(place, 'more.csv'), 'id\n1\n');
+        fs.mkdirSync(path.join(place, 'sub'));
+        await whole('table items from "items.csv",');
+        const files = await until('the files to be offered after the comma of a `from`', async () => { const f = await offered(); return f.length > 0 && f; });
+        assert.deepStrictEqual(files.map(label), ['../', 'more.csv', 'sub/']);
+        assert.strictEqual(files.find(f => label(f) === 'more.csv').insertText, ' "more.csv"');
+        // Within a folder gone into, the folder above takes the folder away: `"sub/` is `"` again, not `"sub/../`.
+        await whole('table items from "sub/');
+        const up = await until('the folder above to be offered within a folder', async () => (await offered()).find(i => label(i) === '../'));
+        const taken = up.range && (up.range.replacing || up.range);
+        assert.ok(taken, 'the folder above says what it takes the place of');
+        assert.strictEqual(typedDoc.getText(taken), 'sub/');
+        assert.strictEqual(typeof up.insertText === 'string' ? up.insertText : up.insertText.value, '');
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);

@@ -339,6 +339,9 @@ public sealed partial class Server
                     // Nothing shows by it; the tests read which groups are offered, and in what order they were thought of.)
                     one["data"] = one["sortText"]?.GetValue<string>() ?? "";
                     one["sortText"] = label.ToLowerInvariant();
+                    // (No `textEdit` where an item has none: the property is left out, not written as null. VS Code's
+                    // client took the null as none, seen in the e2e; another client may not.)
+                    if (one.ContainsKey("textEdit") && one["textEdit"] is null) one.Remove("textEdit");
                 }
         return items;
     }
