@@ -85,6 +85,12 @@ public class PairTests
         Assert.Equal(["0:00:05", ""], Column(log, "要求ごと", "took"));
         Assert.Equal(["b"], Column(log, "終わらない", "要求"));
         Assert.Matches(@"app\.log:3$", Asked(log, "終わらない show 要求, at"));
+        // The preview is told which of its tables is the pair (its tab has a mark of its own): not its source, nor a table made from it.
+        Assert.Equal(["要求ごと"], BookModel.Build(log).Tables.Where(t => t.Pair).Select(t => t.Name));
+        // (One with a `where` too, which is read as the rows kept of the pair with every row: TableDecl.SaidAsPair.)
+        var kept = new Workbook("table app from \"app.log\"\n  format \"{time:datetime} [{level}] {message}\"\n  col 要求 = match(message, \"req=(\\w+)\")\npair 要求ごと from app\n  by 要求\n  start began = message starts \"start\"\n  end ended = message starts \"end\"\n  where ended is not empty\n", dir);
+        Assert.DoesNotContain(kept.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["要求ごと"], BookModel.Build(kept).Tables.Where(t => t.Pair).Select(t => t.Name));
     }
 
     [Fact]

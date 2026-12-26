@@ -98,6 +98,8 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   (the draft of `soro_inspectFile`, `soro new`, a new book and a bookmark made in VS Code) writes it so; after `from`
   VS Code offers a file with its quotes, and inside a quote the files of the path typed so far. A place in quotes under
   a table, where a text is a key, is told to be the margin's (SR254).
+- `[preview]` **The tab of a pair has a mark of its own**: a beginning (a dot) joined to its end (a ring), where it had the
+  small grid of a table.
 - `[mcp]` **What the MCP server may write turns on whose a file is, and the user is asked for what is theirs** (DESIGN
   §11.421, [docs/SECURITY-REVIEW.md](https://github.com/yotsuda/soro/blob/main/docs/SECURITY-REVIEW.md)): a new file is
   made anywhere, a file Soro wrote is written over anywhere, a file in the book's folder as before; any other file that

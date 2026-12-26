@@ -483,8 +483,10 @@
         pie: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 8V2a6 6 0 0 1 5.2 9z" fill="currentColor"/></svg>',
     };
 
-    // The marks of the other tabs: a table (and a view, which is a table laid out) by a small grid, a page by lines of text.
+    // The marks of the other tabs: a table (and a view, which is a table laid out) by a small grid, a pair by a beginning
+    // (the dot) joined to its end (the ring), a page by lines of text.
     const TAB_MARKS = {
+        pair: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M5.5 8h3.2" stroke-width="1.4"/><circle cx="3.6" cy="8" r="2.4" fill="currentColor" stroke="none"/><circle cx="11.6" cy="8" r="2.4" stroke-width="1.3"/></svg>',
         table: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M1.5 6.5h13M1.5 10h13M6.5 2.5v11"/></svg>',
         page: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5h12M2 6.8h12M2 10.1h12M2 13.4h7"/></svg>',
     };
@@ -2032,12 +2034,12 @@
             if (one.table) {
                 const t = one.table;
                 const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
-                // (A pivot has its Σ; every other table a small grid, so that each tab says by its mark what it is.)
-                if (!t.pivot) tab.append(markOf(TAB_MARKS.table));
+                // (A pivot has its Σ, a pair its two ends; every other table a small grid, so that each tab says by its mark what it is.)
+                if (!t.pivot) tab.append(markOf(t.pair ? TAB_MARKS.pair : TAB_MARKS.table));
                 tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
                 // Its file has changes that are not saved (typed here, or in the file's own grid): marked as an editor's tab is.
                 if (t.changed) { const dot = el('span', 'unsaved', '●'); dot.title = say('unsaved'); tab.append(dot); }
-                tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
+                tab.title = [t.pivot ? 'pivot' : t.pair ? 'pair' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
                 tab.dataset.name = t.name;
                 // (Its own line, and the lines of its columns and its texts: the cursor on one marks the tab. See paintLine.)
                 tab.dataset.bookLines = [t.line, ...t.columns.map(c => c.line), ...(t.texts || []).map(x => x.line)].filter(Boolean).join();
