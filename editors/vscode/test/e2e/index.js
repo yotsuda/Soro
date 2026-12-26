@@ -917,7 +917,7 @@ async function run(clipboardWorks) {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-select-'));
         fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
         fs.writeFileSync(path.join(place, 'costs.soro'),
-            'table items from "data.csv"\n  key id\n\npage Report\n\n  # Costs\n\n  There are {{ count(items) }} purchases.\n');
+            'table items from "data.csv"\n  key id\n\npage Report\n\n  # Costs\n\n  There are {{ count(items) }} purchases.\n\ncheck count(items where amount > 1000) = 0\n');
         const doc = await vscode.workspace.openTextDocument(path.join(place, 'costs.soro'));
         const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
@@ -933,6 +933,14 @@ async function run(clipboardWorks) {
         assert.strictEqual(told.total, 2);
         assert.deepStrictEqual(told.rows.map(r => r.place), ['data.csv:2', 'data.csv:3']);
         assert.strictEqual(await preview.quoteRows('1 + 2'), null);
+        // What the numbers stand on, said at the foot: the file read with when it was written, and the check, whose
+        // rows (those its claim counted) are asked for when it is pressed in the list.
+        assert.strictEqual(sent.read.files, 1);
+        assert.strictEqual(sent.read.list[0].name, 'data.csv');
+        assert.strictEqual(new Date(sent.read.latest).getTime(), Math.floor(fs.statSync(path.join(place, 'data.csv')).mtimeMs / 1000) * 1000);
+        assert.deepStrictEqual(sent.checks.map(c => [c.failed, c.opens]), [[1, true]]);
+        assert.deepStrictEqual((await preview.checkRows(0)).rows.map(r => r.place), ['data.csv:3']);
+        assert.strictEqual(await preview.checkRows(1), null);
         // Letters selected in the editor, on the text's third line (the book's line 8): told as places of the text.
         editor.selection = new vscode.Selection(7, 2, 7, 11);
         await until('the preview to be told what is selected', () => api.selected(uri) === JSON.stringify({ type: 'selected', line: 4, from: { line: 2, ch: 0 }, to: { line: 2, ch: 9 } }));

@@ -51,6 +51,7 @@ export const SHAPES = {
     detail: { row: 'n', table: 'sz?' },
     detailValues: { id: 'n', row: 'n', column: 'n', filters: 'a', table: 'sz?' },
     quoteRows: { id: 'n', quote: 's' },
+    checkRows: { id: 'n', check: 'n' },
     openPlace: { place: 's' },
 } as const satisfies Record<string, Record<string, string>>;
 

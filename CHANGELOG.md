@@ -21,6 +21,13 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[preview]` **What the numbers stand on is said at the foot, whatever is in front** (DESIGN §11.476): how many of
+  the checks hold (`✓ checks 8/8`, `✗ checks 6/8`, `no checks`), the errors and warnings, and as of when the files
+  were read (when the last of them was written). Pressed, a list opens over it: every check (those that do not hold
+  first; one that holds with its sign, `✓`, `✓?` or `–`), every finding, the files with their times. A check opens
+  its rows under it when pressed, there and in the list at the head: those a check under a table does not hold
+  for, those a claim at the margin counted (`check count(orders where paid = 0) = 0`: the rows that should not be
+  there), each gone to by a double click. The count of checks that hold is no longer said beside the book's title.
 - `[preview]` **A number of a page opens the rows it is of** (DESIGN §11.475): a number a text quotes that is of the
   rows of a table (`{{ count(lost) }}`, `{{ sum(orders.amount where late) }}`, a value that is one, the row a
   `first(…)` picked, the side of a claim that counts) is underlined with dots, and pressed, its rows open under the

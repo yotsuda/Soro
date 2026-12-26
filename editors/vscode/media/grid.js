@@ -651,6 +651,14 @@
             placeQuoteRows();
             return;
         }
+        // The rows a check is of, asked for when it was pressed in a list (null: it is of none after all).
+        if (m.type === 'checkRows') {
+            const entry = checkRows.find(q => q.id === m.id);
+            if (!entry || !book) return;
+            if (m.rows) entry.data = m.rows; else checkRows.splice(checkRows.indexOf(entry), 1);
+            drawSummary();
+            return;
+        }
         // The first row of the table in front that the cursor's line keeps (a `subset`, a `mark where`): gone to when
         // no row it keeps is in sight, the rows in sight staying where they are otherwise.
         if (m.type === 'keptRow') {
@@ -676,6 +684,7 @@
             canOpen = false;
             opened.clear();
             summary.hidden = tabs.hidden = true;
+            drawTrust();
             ({ rows, columns, header, widths, numbers } = m.layout);
             kinds = [];
             whereFile = m.where || { books: [], readOnly: !m.layout.editable };
@@ -916,6 +925,7 @@
             table = '';
             summary.hidden = false;
             summary.replaceChildren(el('p', 'empty', say('open')));
+            drawTrust();
             tabs.hidden = true;
             rows = columns = 0;
             header = widths = numbers = kinds = types = lines = formulas = [];
@@ -1135,21 +1145,17 @@
     function drawSummary() {
         // (A `warn` is not counted as a check: "6 of 7 checks hold" for a warning read as a check that failed. Soro-Lab
         // F0038. The warnings raised are said beside it.)
-        const holds = c => c.failed === 0 && c.notEvaluated === 0;
-        const all = book.checks.filter(c => !c.warn).length;
-        const held = book.checks.filter(c => !c.warn && holds(c)).length;
-        const raised = book.checks.filter(c => c.warn && !holds(c)).length;
+        // (How many of the checks hold is said at the foot, where it is in sight whatever is in front: see drawTrust.)
         const title = el('div', 'title');
         title.append(el('span', 'name', book.title || ''));
-        // (A book of no checks says nothing of them: "No checks yet" at the head of every such book said nothing.)
-        if (all > 0) {
-            const count = el('span', 'checks ' + (held === all ? 'ok' : 'bad'), held === all ? say('allHold', all) : say('someHold', held, all));
-            // (The checks that hold are said here alone: the cursor on the line of one marks this. See paintLine.)
-            count.dataset.bookLines = book.checks.filter(c => !c.warn && holds(c)).map(c => c.line).join();
-            title.append(count);
+        // (The rows of a check that are open: asked for again of a book calculated again, those of before standing
+        // until they come; and no longer open when the check is gone, or has no rows to tell now.)
+        const keys = checkKeys();
+        for (const entry of [...checkRows]) {
+            const i = keys.indexOf(entry.key);
+            if (i < 0 || !book.checks[i].opens) { checkRows.splice(checkRows.indexOf(entry), 1); continue; }
+            if (entry.book !== book) askCheckRows(entry, i);
         }
-        if (raised > 0)
-            title.append(el('span', 'checks warn', raised === 1 ? say('oneWarning') : say('warnings', raised)));
         // The CSV files the book reads, opened beside it: in another pane than this one.
         // The button says what it opens: the file by its name when the book reads one, else how many (and names them
         // when the mouse is over it). "Open the Data" told neither what nor where.
@@ -1180,19 +1186,7 @@
 
         const list = el('div', 'list');
         // What does not hold comes first; a book whose checks all hold shows them folded into the line above.
-        for (const c of book.checks) {
-            const ok = c.failed === 0 && c.notEvaluated === 0;
-            if (ok) continue;
-            const item = el('div', 'item ' + (c.failed > 0 && !c.warn ? 'error' : 'warning'));
-            // (Said by its label when it has one, the formula over it: DESIGN.md §11.88.)
-            const said = c.label ? el('span', 'label', c.label) : el('code', '', c.text);
-            if (c.label) said.title = c.text;
-            item.append(el('span', 'mark', c.failed > 0 ? '✗' : '?'), said);
-            if (c.table) item.append(el('span', 'where', c.failed > 0 ? `${c.table} · ${c.failed}/${c.rows}` : c.table));
-            item.dataset.bookLines = c.line;
-            item.addEventListener('click', () => reveal(c.line));
-            list.append(item);
-        }
+        book.checks.forEach((c, i) => { if (!holds(c)) list.append(...checkItem(c, i, keys[i])); });
         for (const f of book.findings) {
             if (f.severity === 'info' || f.code === 'SR401' || f.code === 'SR402') continue;      // the checks are listed above
             const item = el('div', 'item ' + f.severity);
@@ -1239,10 +1233,138 @@
             shownTexts.before(...parts);
         } else summary.replaceChildren(...parts, ...(book.texts ? [textsOf(book.texts)] : []));
         placeQuoteRows();
+        drawTrust();
         paintSelected(false);
         paintLine(false);
         fitHead();
         slideHead(headGone);
+    }
+
+    // ---- what the numbers of the book stand on, at the foot (DESIGN.md §11.476) ----
+    //
+    // Whatever tab is in front, and with the head folded away: how many of the checks hold, how many findings there
+    // are, and as of when the files were read (when the last of them was written). Pressed, a list opens over it: every
+    // check (those that do not hold first; one that holds with its sign, ✓, ✓? or –), every finding, the files with
+    // their times. A check whose rows can be told (`opens`: those it does not hold for under a table, those a claim at
+    // the margin counted) opens them under it when pressed, here and in the list at the head, as a number of a page
+    // opens its rows. What is open is kept by the check's text (and which of the checks of that text): its line moves
+    // as the book is typed into.
+    const holds = c => c.failed === 0 && c.notEvaluated === 0;
+    const checkRows = [];
+    let checkAsked = 0;
+    const trust = el('button', 'trust');
+    trust.type = 'button';
+    trust.hidden = true;
+    document.getElementById('status').prepend(trust);
+    const trustPanel = el('div', 'trust-panel');
+    trustPanel.hidden = true;
+    document.body.append(trustPanel);
+    const showTrust = on => { trustPanel.hidden = !on; drawTrust(); };
+    trust.addEventListener('click', () => showTrust(trustPanel.hidden));
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && !trustPanel.hidden) { showTrust(false); e.stopPropagation(); } }, true);
+    document.addEventListener('mousedown', e => { if (!trustPanel.hidden && !trustPanel.contains(e.target) && !trust.contains(e.target)) showTrust(false); });
+
+    function checkKeys() {
+        const seen = new Map();
+        return book.checks.map(c => { const nth = seen.get(c.text) || 0; seen.set(c.text, nth + 1); return c.text + '\n' + nth; });
+    }
+
+    function askCheckRows(entry, index) {
+        entry.book = book;
+        entry.id = ++checkAsked;
+        vscode.postMessage({ type: 'checkRows', id: entry.id, check: index });
+    }
+
+    // A check as the lists show it, and under it its rows when they are open.
+    function checkItem(c, i, key) {
+        const ok = holds(c), entry = checkRows.find(q => q.key === key);
+        const item = el('div', 'item check ' + (ok ? 'ok' : c.failed > 0 && !c.warn ? 'error' : 'warning'));
+        // (Said by its label when it has one, the formula over it: DESIGN.md §11.88.)
+        const said = c.label ? el('span', 'label', c.label) : el('code', '', c.text);
+        if (c.label) said.title = c.text;
+        item.append(el('span', 'mark', c.failed > 0 ? '✗' : !ok ? '?' : c.tells === 'less' ? '✓?' : c.tells === 'nothing' ? '–' : '✓'), said);
+        if (c.table) item.append(el('span', 'where', c.failed > 0 ? `${c.table} · ${c.failed}/${c.rows}` : c.table));
+        if (c.opens) {
+            item.append(el('span', 'opens', entry ? '▾' : '▸'));
+            item.title = say(entry ? 'collapse' : 'checkRowsWhy');
+        }
+        item.dataset.bookLines = c.line;
+        item.addEventListener('click', () => {
+            if (!c.opens) { reveal(c.line); return; }
+            // (Its rows open here: the text follows where it is in sight, and nothing is brought in front of this.)
+            vscode.postMessage({ type: 'reveal', line: c.line, quiet: true });
+            if (entry) checkRows.splice(checkRows.indexOf(entry), 1);
+            else { const opened = { key, data: null }; checkRows.push(opened); askCheckRows(opened, i); }
+            drawSummary();
+        });
+        if (!entry || !entry.data) return [item];
+        return [item, rowsPanel(entry.data, () => { checkRows.splice(checkRows.indexOf(entry), 1); drawSummary(); })];
+    }
+
+    // A time as the server says it (ISO 8601), by this reader's clock: without its year when that is this year.
+    function whenOf(iso) {
+        const at = new Date(iso), two = n => String(n).padStart(2, '0');
+        if (isNaN(at)) return '';
+        const day = two(at.getMonth() + 1) + '-' + two(at.getDate()) + ' ' + two(at.getHours()) + ':' + two(at.getMinutes());
+        return at.getFullYear() === new Date().getFullYear() ? day : at.getFullYear() + '-' + day;
+    }
+
+    function drawTrust() {
+        trust.hidden = !book;
+        if (!book) { trustPanel.hidden = true; return; }
+        const checks = book.checks.filter(c => !c.warn), held = checks.filter(holds).length;
+        // (A check that does not hold is counted as a check, not again as a finding; a `warn` raised is a warning.)
+        const found = book.findings.filter(f => f.code !== 'SR401');
+        const errors = found.filter(f => f.severity === 'error').length, warnings = found.filter(f => f.severity === 'warning').length;
+        const count = el('span', 'checks ' + (checks.length === 0 ? 'none' : held === checks.length ? 'ok' : 'bad'),
+            checks.length === 0 ? say('trustNoChecks') : (held === checks.length ? '✓ ' : '✗ ') + say('trustChecks', held, checks.length));
+        // (The checks that hold are said here alone: the cursor on the line of one marks this. See paintLine.)
+        count.dataset.bookLines = book.checks.filter(c => !c.warn && holds(c)).map(c => c.line).join();
+        const parts = [count];
+        if (errors > 0) parts.push(el('span', 'findings bad', say('trustErrors', errors)));
+        if (warnings > 0) parts.push(el('span', 'findings warn', say('trustWarnings', warnings)));
+        if (errors + warnings === 0) parts.push(el('span', 'findings', say('trustNoFindings')));
+        if (book.read && book.read.latest) parts.push(el('span', 'read', say('trustRead', whenOf(book.read.latest))));
+        trust.replaceChildren(...parts);
+        trust.title = say('trustWhy');
+        trust.setAttribute('aria-expanded', String(!trustPanel.hidden));
+        if (trustPanel.hidden) return;
+
+        const keys = checkKeys(), scrolled = trustPanel.scrollTop;
+        const close = el('button', 'close', '×');
+        close.type = 'button';
+        close.addEventListener('click', () => showTrust(false));
+        const head = (text, more) => { const h = el('div', 'head', text); if (more) h.append(el('span', 'more', more)); return h; };
+        const all = [close, head(say('trustHeadChecks'), checks.length === 0 ? '' : held + '/' + checks.length)];
+        if (book.checks.length === 0) all.push(el('div', 'none', say('trustNoChecksWhy')));
+        // What does not hold first, then what could not be decided, then what holds: each in the order of the book.
+        const order = c => c.failed > 0 ? 0 : !holds(c) ? 1 : 2;
+        for (const { c, i } of book.checks.map((c, i) => ({ c, i })).sort((a, b) => order(a.c) - order(b.c) || a.i - b.i)) all.push(...checkItem(c, i, keys[i]));
+        const said = book.findings.filter(f => f.code !== 'SR401' && f.code !== 'SR402');
+        all.push(head(say('trustHeadFindings'), String(said.length)));
+        for (const f of said) {
+            const item = el('div', 'item ' + f.severity);
+            item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'where', say('line', f.line)));
+            item.dataset.bookLines = f.line;
+            item.addEventListener('click', () => reveal(f.line));
+            all.push(item);
+        }
+        if (book.read) {
+            all.push(head(say('trustHeadRead'), String(book.read.files)));
+            const files = el('table', 'files');
+            for (const f of book.read.list) {
+                const row = el('tr'), name = el('td', 'name' + (PLACE.test(f.name + ':1') ? ' go' : ''), f.name);
+                // (Pressed, the file is opened at its first line, as a place is.)
+                if (PLACE.test(f.name + ':1')) name.addEventListener('click', () => vscode.postMessage({ type: 'openPlace', place: f.name + ':1' }));
+                row.append(name, el('td', 'when', f.written ? whenOf(f.written) : ''));
+                files.append(row);
+            }
+            all.push(files);
+            if (book.read.files > book.read.list.length) all.push(el('div', 'none', say('trustMoreFiles', (book.read.files - book.read.list.length).toLocaleString())));
+        }
+        trustPanel.replaceChildren(...all);
+        trustPanel.style.bottom = window.innerHeight - trust.parentElement.getBoundingClientRect().top + 2 + 'px';
+        trustPanel.scrollTop = scrolled;
     }
 
     // ---- the texts of a book (about): Markdown, made into HTML by the extension ----
@@ -1535,16 +1657,21 @@
 
     // (Taken out before a text is drawn again: what is drawn is held against the text alone. See same.)
     function liftQuoteRows() {
-        for (const panel of document.querySelectorAll('.quote-rows')) panel.remove();
+        // (Those of the texts: the rows open under a check are drawn with its list.)
+        for (const panel of document.querySelectorAll('.texts .quote-rows')) panel.remove();
     }
 
-    function quotePanel(entry) {
-        const d = entry.data, panel = el('div', 'quote-rows');
+    const quotePanel = entry => rowsPanel(entry.data, () => { quoteRows.splice(quoteRows.indexOf(entry), 1); placeQuoteRows(); });
+
+    // Rows as the server tells them under what they are of (a number of a page, a check): what went over them as it
+    // is written, how many they are, and the first of them; `shut` closes them.
+    function rowsPanel(d, shut) {
+        const panel = el('div', 'quote-rows');
         const top = el('div', 'said');
         const close = el('button', 'close', '×');
         close.type = 'button';
         close.title = say('collapse');
-        close.addEventListener('click', () => { quoteRows.splice(quoteRows.indexOf(entry), 1); placeQuoteRows(); });
+        close.addEventListener('click', shut);
         top.append(el('code', '', d.said), el('span', 'count', say('rowsBehind', d.total.toLocaleString(), d.source)), close);
         panel.append(top);
         if (d.rows.length > 0) {

@@ -34,6 +34,8 @@ test('the grid of a CSV file sends no table, and the rows of a pivot level a tab
     assert.ok(shaped({ type: 'detail', row: 2, table: 't', filters: [], sort: null, descending: false }));
     assert.ok(shaped({ type: 'quoteRows', id: 3, quote: 'count(lost)' }));
     assert.equal(shaped({ type: 'quoteRows', id: 3 }), undefined);
+    assert.ok(shaped({ type: 'checkRows', id: 4, check: 0 }));
+    assert.equal(shaped({ type: 'checkRows', id: 4, check: 'amount > 0' }), undefined);
     assert.ok(shaped({ type: 'openPlace', place: 'db.csv:3' }));
 });
 

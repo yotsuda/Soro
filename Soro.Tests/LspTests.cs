@@ -1263,6 +1263,27 @@ public class LspTests
     }
 
     [Fact]
+    public async Task The_preview_is_told_as_of_when_the_files_are_read_and_the_rows_a_check_is_of()
+    {
+        // (What the numbers stand on, at the foot of the preview: DESIGN.md §11.476.)
+        var (rpc, client, uri, csv) = await Open(Book + "\ncheck count(items where price > 150円) = 0\ncheck count(items) = 2\n");
+        var book = Take(client.Previews).GetProperty("book");
+        var read = book.GetProperty("read");
+        Assert.Equal(1, read.GetProperty("files").GetInt32());
+        Assert.Equal("items.csv", read.GetProperty("list")[0].GetProperty("name").GetString());
+        Assert.Equal(new DateTimeOffset(File.GetLastWriteTime(csv)).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture), read.GetProperty("latest").GetString());
+        // The check under the table does not hold for b; the claims at the margin are of the rows they counted.
+        Assert.Equal([true, true, true], book.GetProperty("checks").EnumerateArray().Select(c => c.GetProperty("opens").GetBoolean()));
+        async Task<string> Rows(int check) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/check/rows", new { uri, check }) is { ValueKind: JsonValueKind.Object } told
+            ? $"{told.GetProperty("said").GetString()}: {told.GetProperty("source").GetString()} {string.Join(",", told.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("place").GetString()))}" : "none";
+        Assert.Equal("twice <= limit: items items.csv:3", await Rows(0));
+        Assert.Equal("count(items where price > 150円): items items.csv:3", await Rows(1));
+        Assert.Equal("count(items): items items.csv:2,items.csv:3", await Rows(2));
+        Assert.Equal("none", await Rows(3));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
     {
         // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)

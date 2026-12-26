@@ -14,6 +14,9 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
     /// <summary>The names of the files the book reads that have changes in their grids that are not saved (none: null).</summary>
     public List<string>? Unsaved { get; init; }
 
+    /// <summary>The files the book reads, as of when: told by the preview's server alone (`soro check --json` says what is calculated, which a file's time is not).</summary>
+    public ReadModel? Read { get; init; }
+
     /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
     /// <param name="outlined">A pivot laid out as an outline as a reader has filtered it: shown as itself, without the rows that are left out.</param>
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null,
@@ -93,7 +96,8 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                 EachFile: table.Decl.EachFile, Folder: FilesEach.Folder(table.FilesRead)?.Folder, Folders: FilesEach.Folder(table.FilesRead)?.Folders ?? 0));
         }
 
-        var checks = wb.Checks.Select(c => new CheckModel(wb.LineShown(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Shown)).ToList();
+        var checks = wb.Checks.Select(c => new CheckModel(wb.LineShown(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Shown,
+            wb.CheckTellsRows(c), c.Passed ? c.Tells switch { Telling.Less => "less", Telling.Nothing => "nothing", _ => null } : null)).ToList();
         // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
         // (The scenarios side by side are shown as one more: a tab of the preview.)
         foreach (var v in Variants.Views(wb))
@@ -200,6 +204,12 @@ public sealed record RowModel(string Id, List<CellModel> Cells, string? State, i
 
 public sealed record CellModel(string Text, string? Error);
 
-public sealed record CheckModel(int Line, string Text, string? Table, bool Warn, int Rows, int Failed, int NotEvaluated, string? Label = null);
+/// <param name="Opens">Its rows can be told (<see cref="Workbook.RowsOfCheck"/>): those it does not hold for, or those its claim counted.</param>
+/// <param name="Tells">Of one that holds, when its sign is no ✓: `less` (✓?: it may say less than it is meant to), `nothing` (–).</param>
+public sealed record CheckModel(int Line, string Text, string? Table, bool Warn, int Rows, int Failed, int NotEvaluated, string? Label = null, bool Opens = false, string? Tells = null);
+
+/// <summary>The files a book reads as they stand: how many, when the last was written (ISO 8601, with its offset), and the last of them written, each with its time.</summary>
+public sealed record ReadModel(int Files, string? Latest, List<FileReadModel> List);
+public sealed record FileReadModel(string Name, string? Written);
 /// <paramref name="Col"/> to <paramref name="EndCol"/> (from 1, the end not in it): the place on the line the finding names, none when it is of the whole line (DESIGN.md §11.223).
 public sealed record FindingModel(string Severity, string Code, string Message, int Line, string? Table, string? Column, int? Col = null, int? EndCol = null);

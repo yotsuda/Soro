@@ -33,6 +33,10 @@ public sealed partial class Server
         // And the book says, above its tables, which of its files have them: a change made here is in the file's grid
         // until it is saved there.
         var unsaved = book.DataFiles.Where(Changed).Select(Path.GetFileName).OfType<string>().ToList();
+        // And at its foot, as of when its files are read: the time the last of them was written (DESIGN.md §11.476).
+        static string? Iso(DateTime? at) => at is { } time ? new DateTimeOffset(time).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null;
+        var (files, latest) = book.FilesAsTheyStand();
+        if (files > 0) model = model with { Read = new ReadModel(files, Iso(latest[0].Written), [.. latest.Select(f => new FileReadModel(f.Name, Iso(f.Written)))]) };
         return unsaved.Count == 0 ? model : model with { Unsaved = unsaved };
     }
 
@@ -454,6 +458,21 @@ public sealed partial class Server
         int[] columns = [.. Enumerable.Range(0, source.Shown.Count)];
         var (rows, right) = RowsUnder(book, source, behind, columns, Workbook.MostRowsOfQuote);
         // (`held`: of a `max` or a `min`, how many of the first rows hold it.)
+        return new { said, source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, held, rows };
+    }
+
+    /// <summary>
+    /// The rows a check is of (`check`: its place among the checks of the book as the preview has them), as those of a
+    /// quote are told: the rows a check under a table does not hold for, the rows a claim at the margin counted. Null:
+    /// a check of no such rows. DESIGN.md §11.476.
+    /// </summary>
+    [JsonRpcMethod("soro/check/rows")]
+    public async Task<object?> CheckRows(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book } || !p.TryGetProperty("check", out var asked) || !asked.TryGetInt32(out int check)
+            || book.RowsOfCheck(check) is not var (source, behind, said, held)) return null;
+        int[] columns = [.. Enumerable.Range(0, source.Shown.Count)];
+        var (rows, right) = RowsUnder(book, source, behind, columns, Workbook.MostRowsOfQuote);
         return new { said, source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, held, rows };
     }
 

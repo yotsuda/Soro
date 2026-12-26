@@ -49,6 +49,35 @@ public class RowsOfQuoteTests
     }
 
     [Fact]
+    public void The_rows_a_check_is_of_are_those_it_does_not_hold_for_or_those_its_claim_counted()
+    {
+        // (The checks listed at the foot of the preview open their rows: DESIGN.md §11.476.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "data.csv"), Csv, new UTF8Encoding(false));
+        var wb = new Workbook("""
+            table m from "data.csv"
+              key id
+              subset big where amount > 500
+              check amount >= 100
+              check amount > 0
+
+            check count(big) = 0
+            check count(m) = 4
+            check sum(m.amount) / count(m) > 100
+            """, dir);
+        string? Of(int i) => wb.RowsOfCheck(i) is var (table, rows, said, _) ? $"{table.Name} [{string.Join(",", rows)}] {said}" : null;
+        // In the order of their lines: under the table, the rows it does not hold for (none of one that holds).
+        Assert.Equal(["m [3] amount >= 100", null, "m [1,2] count(big)", "m [0,1,2,3] count(m)", null, null], Enumerable.Range(0, 6).Select(Of));
+        Assert.Equal([true, false, true, true, false], wb.Checks.Select(wb.CheckTellsRows));
+        var model = BookModel.Build(wb);
+        Assert.Equal([true, false, true, true, false], model.Checks.Select(c => c.Opens));
+        // (When the files were written is told to the preview alone: not a thing calculated.)
+        Assert.Null(model.Read);
+        var (files, latest) = wb.FilesAsTheyStand();
+        Assert.Equal((1, "data.csv", File.GetLastWriteTime(Path.Combine(dir, "data.csv"))), (files, latest[0].Name, latest[0].Written));
+    }
+
+    [Fact]
     public void The_rows_that_hold_the_most_or_the_least_come_first()
     {
         var wb = Calc();

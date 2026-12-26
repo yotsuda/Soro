@@ -94,6 +94,8 @@ export interface GridHandlers {
     detailValues?(row: number, column: number, filters: ColumnFilter[], table?: string): Promise<{ values: { value: string; count: number; shown?: string | null }[]; complete: boolean } | undefined>;
     /** The rows the number a quote of a page came to is of (`quote`: what stands between `{{` and `}}`), to show under it; null: it is of none. */
     quoteRows?(quote: string): Promise<unknown>;
+    /** The rows a check is of (`check`: its place among the book's checks), to show under it in the list at the foot; null: it is of none. */
+    checkRows?(check: number): Promise<unknown>;
     /** A place a text or a row says (`db.csv:3`), pressed: the file of the book is opened at that line, beside the preview. */
     openPlace?(place: string): Promise<void>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
@@ -190,6 +192,7 @@ type FromPage =
     | ({ type: 'detail'; row: number; table?: string } & DetailLook)
     | { type: 'detailValues'; id: number; row: number; column: number; filters: ColumnFilter[]; table?: string }
     | { type: 'quoteRows'; id: number; quote: string }
+    | { type: 'checkRows'; id: number; check: number }
     | { type: 'openPlace'; place: string };
 
 // Every kind of message the page sends has its shape in SHAPES, and no other kind does (checked here, by the types).
@@ -457,6 +460,7 @@ export class GridPanel {
             case 'detailValues': this.post({ type: 'values', id: m.id, ...(await this.handlers.detailValues?.(m.row, m.column, m.filters, m.table) ?? { values: [], complete: true }) }); break;
             case 'openPlace': await this.handlers.openPlace?.(m.place); break;
             case 'quoteRows': this.post({ type: 'quoteRows', id: m.id, rows: await this.handlers.quoteRows?.(m.quote) ?? null }); break;
+            case 'checkRows': this.post({ type: 'checkRows', id: m.id, rows: await this.handlers.checkRows?.(m.check) ?? null }); break;
         }
     }
 }
@@ -674,10 +678,19 @@ export function words(): Record<string, string> {
         count: t('Count {0}'),
         column: t('Column {0}'),
         open: t('Open a book (.soro) to see its tables.'),
-        allHold: t('All {0} checks hold'),
-        someHold: t('{0} of {1} checks hold'),
-        oneWarning: t('1 warning'),
-        warnings: t('{0} warnings'),
+        trustChecks: t('checks {0}/{1}'),
+        trustNoChecks: t('no checks'),
+        trustNoChecksWhy: t('The book has no check: nothing in it says what its numbers must come to.'),
+        trustErrors: t('errors {0}'),
+        trustWarnings: t('warnings {0}'),
+        trustNoFindings: t('findings 0'),
+        trustRead: t('data as of {0}'),
+        trustWhy: t('What the numbers stand on: the checks, the findings, and when the files read were written last. Press for the list.'),
+        trustHeadChecks: t('Checks'),
+        trustHeadFindings: t('Findings'),
+        trustHeadRead: t('Files read'),
+        trustMoreFiles: t('… and {0} more files'),
+        checkRowsWhy: t('Press to show the rows this check is of'),
         total: t('total'),
         line: t('line {0}'),
     };

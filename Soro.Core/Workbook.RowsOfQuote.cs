@@ -63,11 +63,7 @@ public sealed partial class Workbook
         // (As rows of a table that has a tab, where a row can be gone to: a subset has none, nor has the table without
         // a name a `where` makes for a pivot.)
         var list = rows.ToArray();
-        while ((source.Decl.Subset || !ReferenceEquals(FindTable(source.Name), source)) && source.Source is { } under)
-        {
-            for (int i = 0; i < list.Length; i++) list[i] = source.SourceRow(list[i]);
-            source = under;
-        }
+        Tabbed(ref source, list);
         return (source, list, Regex.Replace(f.Slice(c), @"\s+", " ").Trim(), held);
     }
 
