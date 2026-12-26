@@ -639,12 +639,11 @@ body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in sr
 /* The bar to scroll the tabs sideways by stands over them, not under: under them it parted the tab shown from what it shows.
    A frame has that bar only at its foot, so the frame of the tabs is turned upside down, and each tab in it turned back: its
    foot is at the top. (So what is said here of top and bottom is said of it turned over: the room over the tabs is its
-   padding-bottom, the line under them a shadow at its top.) */
+   padding-bottom.) */
 #tabs { flex: none; display: flex; gap: 2px; padding: 0 8px 4px; overflow-x: auto; overflow-y: hidden; /* (sideways only: with `auto` alone, a bar to scroll down by stood at its right end) */ background: var(--head);
-    transform: scaleY(-1);
-    /* The line under the tabs, inside them: the tab shown stands over it, and runs on into what is under it, as one with it. (A border
-       under the tabs was outside what they show: the tab shown, a pixel lower to cover it, was cut there, and the line stood under it.) */
-    box-shadow: inset 0 1px 0 var(--line); }
+    transform: scaleY(-1); }
+/* (No line under the tabs: their ground is another than that of what they show, which parts them already, and a line
+   there, a shadow inside their foot, showed faintly under the tab in front too, between it and what it shows.) */
 #tabs > * { transform: scaleY(-1); }
 .tab { flex: none; display: flex; gap: 8px; align-items: baseline; padding: 3px 12px 4px; border: 1px solid transparent; border-bottom: none; border-radius: 5px 5px 0 0; color: var(--soft); background: none; font: inherit; cursor: pointer; }
 .tab:hover { color: var(--vscode-editor-foreground); }
