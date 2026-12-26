@@ -372,6 +372,20 @@ public sealed partial class Workbook
         catch (OverflowException) { return n; }
     }
 
+    /// <summary>
+    /// The seconds of a length of time and of a number in s, ms, min, h or d: what they are held against one another
+    /// by, compared, told the same and put in order, with nothing rounded. Null of anything else (and of a number
+    /// past what a number holds).
+    /// </summary>
+    internal static decimal? SecondsOf(Value v)
+    {
+        if (v is SpanValue span) return (decimal)span.S.Ticks / TimeSpan.TicksPerSecond;
+        if (v is not NumberValue n || SecondsPer(n.Unit) is not { } per) return null;
+        if (per == 1) return n.N;
+        try { return n.N * per; }
+        catch (OverflowException) { return null; }
+    }
+
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked; and how it is
     // shown: `col x : int = 100%` is 1, not 100% (code review of 2026-12-22, 4).
     static Value ApplyType(Value v, Column c)
@@ -1654,16 +1668,14 @@ public sealed partial class Workbook
         // divided (`所要 > 2s` of a column in ms; `開始 + 待ち` of one in s). And a length of time is its seconds, a number
         // in s, where it is multiplied with or divided by a number of a unit, or by another length, or raised: 距離 / 2s
         // is in m/s, T * T in s². DESIGN.md §11.187.
-        if (b.Op is "=" or "!=" or "<" or "<=" or ">" or ">=" or "+" or "-" or "/")
+        // (Compared, a length of time and numbers of time in whatever units are held against one another by their
+        // seconds: Order and Equal, as what puts values in order and what tells them apart have them. Two numbers of
+        // time in two units are not added: what unit the sum is in is said with `in`. DESIGN.md §11.485, §11.486.)
+        if (b.Op is "+" or "-" or "/")
         {
             bool days = b.Op is "+" or "-";
             if ((l is SpanValue || days && l is DateValue or DateTimeValue) && r is NumberValue rn && AsSpan(rn) is { } rs) r = rs;
             else if ((r is SpanValue || days && r is DateValue or DateTimeValue) && l is NumberValue ln && AsSpan(ln) is { } ls) l = ls;
-            // (Two numbers of time in two units, a column in ms against one in s: each is the same as the length of time
-            // it is, so they are compared as what they both are, seconds. Not added: what unit the sum is in is said
-            // with `in`. Code review of 2026-12-26, 2; DESIGN.md §11.485.)
-            else if (!days && b.Op != "/" && l is NumberValue tl && r is NumberValue tr && SecondsPer(tl.Unit) is { } lper && SecondsPer(tr.Unit) is { } rper && lper != rper)
-                (l, r) = (InSeconds(tl), InSeconds(tr));
         }
         if (b.Op is "*" or "/" or "^" && (l is SpanValue || r is SpanValue))
         {
@@ -1900,12 +1912,12 @@ public sealed partial class Workbook
             case (EmptyValue, TextValue t): return t.S.Length == 0;
             case (TextValue t, EmptyValue): return t.S.Length == 0;
             case (EmptyValue, _) or (_, EmptyValue): return false;
-            // (Two numbers of time in two units, and one beside a length of time: as `=` has them, Operate.)
+            // (Two numbers of time in two units, and one beside a length of time: by their seconds, as Order has them
+            // and as what tells values apart does, One. A number beside a length of time was rounded to a tick of
+            // 100 ns here and not there: the same to `=`, and two groups. DESIGN.md §11.486.)
             case (NumberValue x, NumberValue y):
-                return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N
-                    : SecondsPer(x.Unit) != null && SecondsPer(y.Unit) != null && InSeconds(x) is var sx && InSeconds(y) is var sy && sx.Unit.Equals(sy.Unit) ? sx.N == sy.N : null;
-            case (SpanValue x, NumberValue y): return AsSpan(y) is { } ys ? x.S == ys.S : null;
-            case (NumberValue, SpanValue): return Equal(b, a);
+                return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N : SecondsOf(x) is { } sx && SecondsOf(y) is { } sy ? sx == sy : null;
+            case (SpanValue, NumberValue) or (NumberValue, SpanValue): return SecondsOf(a) is { } sa && SecondsOf(b) is { } sb ? sa == sb : null;
             case (TextValue x, TextValue y): return x.S == y.S;
             case (DateValue x, DateValue y): return x.D == y.D;
             case (DateTimeValue or DateValue, DateTimeValue or DateValue): return Moment(a) == Moment(b);
@@ -1988,7 +2000,11 @@ public sealed partial class Workbook
 
     static int? Order(Value a, Value b) => (a, b) switch
     {
-        (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : null,
+        // (Numbers of time in two units, and one beside a length of time: by their seconds. One order for `<`, for
+        // `min`, `rank` and `sort`, and for the rows found by the order of a column: `<` answered where `min` said
+        // "cannot compare". DESIGN.md §11.486.)
+        (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : SecondsOf(x) is { } sx && SecondsOf(y) is { } sy ? sx.CompareTo(sy) : null,
+        (SpanValue, NumberValue) or (NumberValue, SpanValue) => SecondsOf(a) is { } sa && SecondsOf(b) is { } sb ? sa.CompareTo(sb) : null,
         // (Two levels of a log, as `level()` and `{重さ:level}` write them: by how grave they are, Trace to Fatal, not by
         // their letters, by which "Error" and "Fatal" come before "Warn". DESIGN.md §11.130.)
         (TextValue x, TextValue y) => LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly ? lx.CompareTo(ly)
@@ -3524,16 +3540,6 @@ public sealed partial class Workbook
         if (column == null || two) return null;
         if (rest != null) foreach (var e in rest) if (!OfItsRows(t, e, ctx)) return null;
 
-        // What is put in order: a number, a moment, a length of time, a month, each as a number.
-        static decimal? Placed(Value v) => v switch
-        {
-            NumberValue n => n.N,
-            DateValue or DateTimeValue => Moment(v)!.Value.Ticks,
-            SpanValue s => s.S.Ticks,
-            MonthValue m => m.Year * 12 + m.Month,
-            _ => null,
-        };
-
         Calc? known;
         var chosen = Chosen(where, rest);
         lock (_keptInTime) _keptByOrder.TryGetValue((where, t, chosen), out known);
@@ -3911,16 +3917,18 @@ public sealed partial class Workbook
     readonly Dictionary<(Expr Where, TableData Table), Calc> _together = new();
 
     // What is put in one order whatever is asked: a number, a moment, a length of time, a month, each as a number.
-    static decimal? Placed(Value v) => v switch
+    // (A length of time and a number in s, ms, min, h or d: their seconds, as Order holds one against another. They
+    // are of one kind, PlacedAs: as its ticks and as its own number, a column of both could not be held against
+    // what Order compares it with. DESIGN.md §11.486.)
+    static decimal? Placed(Value v) => SecondsOf(v) ?? v switch
     {
         NumberValue n => n.N,
         DateValue or DateTimeValue => Moment(v)!.Value.Ticks,
-        SpanValue s => s.S.Ticks,
         MonthValue m => m.Year * 12 + m.Month,
         _ => null,
     };
 
-    static string PlacedAs(Value v) => v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", SpanValue => "span", MonthValue => "month", _ => "" };
+    static string PlacedAs(Value v) => SecondsOf(v) != null ? "time" : v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", MonthValue => "month", _ => "" };
 
     // A nought of no unit yet, what adding up no rows comes to: it agrees with a number of any unit and with a plain one,
     // so it tells the kind of none of them.
@@ -6964,7 +6972,7 @@ public sealed partial class Workbook
                     first ??= cell;
                     if (keys != null)
                     {
-                        if (Placed(cell) is { } key && cell.GetType() == first.GetType() && PlacedAs(cell) == PlacedAs(first)) keys[i] = key;
+                        if (Placed(cell) is { } key && PlacedAs(cell) is var kind && kind == PlacedAs(first) && (kind == "time" || cell.GetType() == first.GetType())) keys[i] = key;
                         else keys = null;
                     }
                     if (sums != null)

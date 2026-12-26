@@ -198,12 +198,20 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             }
         }
         foreach (var s in looked)
+        {
+            if (s.Units && !s.Other) _twoUnits.Add((t, s.Column));
             _holds[(t, s.Column)] = s.First == null ? (OfType(s.Column).Kind, OfType(s.Column).Per, (Unit?)null)
                 : s.Other ? (Time.Unknown, 0m, null)
                 : s.Units ? (Time.Counted, 1m, Unit.Of("s"))
                 : s.Span && s.Counted != null ? (Time.Counted, Workbook.SecondsPer(s.Counted)!.Value, s.Counted)
                 : (s.First.Value.Kind, s.First.Value.Per, null);
+        }
     }
+
+    readonly HashSet<(TableData, Column)> _twoUnits = [];
+
+    /// <summary>Whether a column written in one unit of time (CountedUnit) holds numbers in two units of time or more.</summary>
+    public bool TwoUnits(TableData t, Column c) => Holds(t, c).Counted != null && _twoUnits.Contains((t, c));
 
     sealed class Seen(Column column)
     {
@@ -752,6 +760,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (row.Args.Any(a => a is not PathExpr { Segs: [NameSeg] })) throw No($"{row.Name}(A, B, …) of formulas: write each as a column, and {row.Name} of the columns");
                 var kinds = row.Args.Select(a => TimeOf(a, s).Kind).Distinct().ToList();
                 if (kinds.Count > 1 && kinds.Contains(Time.Span)) throw No("lengths of time beside numbers of seconds, which Excel holds as days and as numbers");
+                // (Numbers in two units of time, `min(ms, minutes)`: the book puts them in one order by their seconds,
+                // Excel by the numbers written. DESIGN.md §11.486.)
+                if (row.Args.Select(a => TimeOf(a, s)).Where(k => k.Kind == Time.Counted).Distinct().Count() > 1) throw No("numbers in two units of time, which the book holds against one another by their seconds, and Excel as the numbers written");
                 // (By the names they always had, STDEV not STDEV.S, as the aggregates are: the newer ones need a mark in the file.)
                 string fn = row.Name switch { "avg" => "AVERAGE", "countn" => "COUNT", _ => row.Name.ToUpperInvariant() };
                 string all = string.Join(",", row.Args.Select(a => Expr(a, s)));
@@ -1321,6 +1332,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             };
             if (column == null) throw No($"'{c.Name}' of a formula: give the formula a column of its own, then aggregate that column");
             range = Whole(source, column.Name);
+            // (The least and the most of a column of lengths of time beside numbers of time, or of numbers in two
+            // units: the book's is the cell itself, a length or a number in its own unit; Excel's the number the
+            // column is written as, which what reads this one would take for another. DESIGN.md §11.486.)
+            if (c.Name is "min" or "max" && Holds(source, column).Counted != null)
+                throw No($"'{source.Name}.{column.Name}' holds lengths of time beside numbers of time, or numbers in two units of time: the {(c.Name == "min" ? "least" : "most")} of them is one of the cells as it is, and Excel's a number in the unit the column is written in");
             empties = c.Name is "sum" or "avg" or "count" && Empties(source, column);
             if (c.Name == "countDistinct")
             {

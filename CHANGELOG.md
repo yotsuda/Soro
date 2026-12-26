@@ -21,6 +21,12 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A length of time and numbers in s, ms, min, h and d are put in one order** (DESIGN §11.486): `<`
+  held one against another, and `min`, `max`, `rank`, `smallest`, `largest`, `sort` and a window's `sort` said
+  "cannot compare" of a column holding both, or of numbers in two units of time (`min(ms, minutes)`). They are in
+  one order now, by their seconds. And a number beside a length of time is compared as it is, not rounded to 100 ns
+  first: `=` had a third of a second the same as `0.3333333s` where `same` and a pivot had two. To Excel, what picks
+  the least or the most of two kinds of time is written as values.
 - `[books]` **A number in ms, min, h or d is the length of time it is wherever values are told the same** (code
   review of 2026-12-26, DESIGN §11.485): `1000 ms` of a column typed `: ms` was the same as `1s` to `=`, and another
   value to `same`, to the rows of a pivot and to `countDistinct` (a number in s alone was one with the length). And

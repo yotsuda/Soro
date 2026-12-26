@@ -142,7 +142,10 @@ public static partial class XlsxExport
             var formats = t.Columns.Select((column, c) => styles.For(Format(wb, t, column, v => Written(c, v)))).ToList();
             for (int c = 0; c < t.Columns.Count; c++)
                 if (inUnit[c] is { } unit && columnFormulas[c] == null)
-                    notes.Add($"'{t.Name}.{t.Columns[c].Name}' holds lengths of time beside numbers in {unit}: the lengths are written as numbers in {unit} too, as Soro takes them where they meet. `: {unit}` or `: timespan` on the column makes them one.");
+                    notes.Add(formulas.TwoUnits(t, t.Columns[c])
+                        // (Numbers in ms beside numbers in min, with lengths of time or without: it said "lengths of time beside numbers in s" of a column with neither.)
+                        ? $"'{t.Name}.{t.Columns[c].Name}' holds numbers in two units of time or more: all of it is written as numbers in {unit}, as Soro holds each for the length of time it is. `: {unit}` or `: timespan` on the column makes them one."
+                        : $"'{t.Name}.{t.Columns[c].Name}' holds lengths of time beside numbers in {unit}: the lengths are written as numbers in {unit} too, as Soro takes them where they meet. `: {unit}` or `: timespan` on the column makes them one.");
 
             var widths = t.Columns.Select((column, c) => Math.Clamp(
                 Enumerable.Range(0, Math.Min(t.RowCount, 100)).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, column)))).Append(TextReport.Width(column.Name) + 2).Max() + 3, 8, 60)).ToList();

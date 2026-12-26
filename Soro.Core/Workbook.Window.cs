@@ -73,12 +73,17 @@ public sealed partial class Workbook
     {
         TextValue => "text",
         DateValue or DateTimeValue => "moment",
-        SpanValue => "span",
+        // (A length of time and a number in s, ms, min, h or d are put in one order, by their seconds: Order.)
+        SpanValue => "span of time",
         MonthValue => "month",
-        // (By its own unit: put in order, a number in ms is not held against one in s, nor against a length of time.)
-        NumberValue n => n.Unit.IsAny ? "number" : $"number in {n.Unit}",
+        NumberValue n => n.Unit.IsAny ? "number" : SecondsOf(n) != null ? "number of time" : $"number in {n.Unit}",
         _ => null,
     };
+
+    // Whether the kinds of the keys a window sorts by can all be put in one order, as Order holds one against another:
+    // the same kind, a length of time with numbers of time, or numbers of one kind with a nought of no unit yet.
+    static bool SortKindsMatch(HashSet<string> kinds) =>
+        kinds.All(k => k.EndsWith(" of time", StringComparison.Ordinal)) || KindsMatch(kinds);
 
     // What came to a chunk from outside it, for a window (the call is the same one in a version that keeps the column's
     // formula):
@@ -345,7 +350,7 @@ public sealed partial class Workbook
             if (keys != null)
             {
                 // (Keys that cannot all be compared here: Order cannot put them in order.)
-                if (!KindsMatch([.. kinds.Where(k => k.By < 0).Select(k => k.Kind)])) return UntoldChunk;
+                if (!SortKindsMatch([.. kinds.Where(k => k.By < 0).Select(k => k.Kind)])) return UntoldChunk;
                 int InOrder(int a, int b) => Before(keys[a], a, keys[b], b);
                 foreach (var list in counting.Values) list.Sort(InOrder);
                 var all = new Dictionary<string, List<int>>();
@@ -407,7 +412,7 @@ public sealed partial class Workbook
                 }
                 // (Keys of kinds that cannot all be compared: over the whole table, where what Order compares is said.)
                 if (told && call.Sort != null)
-                    told = KindsMatch([.. chunks.SelectMany(c => c.Kinds).Where(k => k.StartsWith("s:", StringComparison.Ordinal)).Select(k => k[2..])]);
+                    told = SortKindsMatch([.. chunks.SelectMany(c => c.Kinds).Where(k => k.StartsWith("s:", StringComparison.Ordinal)).Select(k => k[2..])]);
                 Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? ends = null;
                 if (told && call.Sort != null)
                 {

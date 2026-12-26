@@ -1,0 +1,79 @@
+namespace Soro.Tests;
+
+/// <summary>
+/// A length of time and numbers in s, ms, min, h and d are put in one order, as `&lt;` holds one against another
+/// (DESIGN.md §11.486): `min`, `max`, `rank`, `smallest`, `largest`, `sort`, and the conditions that find their rows by
+/// the order of a column, which said "cannot compare" of what `&lt;` answered.
+/// </summary>
+public class TimesInOneOrderTests
+{
+    static string Cell(Workbook wb, string table, int row, string column) => wb.Format(wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!)).Trim();
+    static string[] Column(Workbook wb, string table, string column) => [.. Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => Cell(wb, table, r, column))];
+    static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n").TrimEnd();
+
+    // c: 2 min as a length of time, 60,000 ms, 3 min as a number: 120 s, 60 s, 180 s.
+    const string Book = "table T\n  key id\n  col ms : ms\n  col 分 : min\n  col c = if(id = 1, 2min, if(id = 2, ms, 分))\n"
+        + "  col 順 = rank(sort c)\n  col 逆 = rank(sort c desc)\n  col 窓 = cumsum(id sort c)\n"
+        + "  col 行小 = min(ms, 分) = ms\n  col 行大 = max(ms, 分) = 分\n"
+        + "  col 下 = count(T where c < this.c)\n  col 数下 = count(T where ms < this.分)\n  col 二 = count(T where c >= this.c and ms <= this.分)\n"
+        + "  col 群 = min(c same ms) = 1min\n"
+        + "  - 1, 60000, 1\n  - 2, 60000, 1\n  - 3, 1000, 3\n"
+        + "\nvalue 最小 = min(T.c) = 1min\nvalue 最大 = max(T.c) = 180s\nvalue 先 = smallest(T, c).id\nvalue 後 = largest(T, c).id\nvalue 先の値 = first(T.id sort c)\n";
+
+    [Fact]
+    public void Lengths_of_time_and_numbers_of_time_are_put_in_one_order()
+    {
+        var wb = new Workbook(Book, TestDirs.New());
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join(" | ", wb.Diagnostics.Take(6).Select(d => d.ToString())));
+        Assert.Equal(["2", "1", "3"], Column(wb, "T", "順"));
+        Assert.Equal(["2", "3", "1"], Column(wb, "T", "逆"));
+        Assert.Equal(["3", "2", "6"], Column(wb, "T", "窓"));
+        Assert.Equal(["true", "true", "true"], Column(wb, "T", "行小"));
+        Assert.Equal(["true", "true", "true"], Column(wb, "T", "行大"));
+        Assert.Equal(["1", "0", "2"], Column(wb, "T", "下"));
+        Assert.Equal(["1", "1", "3"], Column(wb, "T", "数下"));
+        Assert.Equal(["2", "3", "1"], Column(wb, "T", "二"));
+        Assert.Equal(["true", "true", "false"], Column(wb, "T", "群"));
+        Assert.EndsWith("=> true", Asked(wb, "最小"));
+        Assert.EndsWith("=> true", Asked(wb, "最大"));
+        Assert.EndsWith("=> 2", Asked(wb, "先"));
+        Assert.EndsWith("=> 3", Asked(wb, "後"));
+        Assert.EndsWith("=> 2", Asked(wb, "先の値"));
+    }
+
+    // (The rows found by the order of the column are those each row finds with `<`: asked of every row by a condition
+    // that reads more of the row that asks than its formula says, `or false`, which takes the way row by row.)
+    [Fact]
+    public void The_rows_found_by_the_order_of_a_column_are_those_each_row_finds()
+    {
+        var wb = new Workbook(Book.Replace("col 下 = count(T where c < this.c)", "col 下 = count(T where c < this.c)\n  col 下行 = count(T where c < this.c or this.id < 0)")
+            .Replace("col 数下 = count(T where ms < this.分)", "col 数下 = count(T where ms < this.分)\n  col 数下行 = count(T where ms < this.分 or this.id < 0)"), TestDirs.New());
+        Assert.Equal(Column(wb, "T", "下"), Column(wb, "T", "下行"));
+        Assert.Equal(Column(wb, "T", "数下"), Column(wb, "T", "数下行"));
+    }
+
+    // A length of time and a number of time are the same to `=` as they are to what tells values apart: by their
+    // seconds, with nothing rounded (a third of a second was the same as 0.3333333 s to `=`, a tick of 100 ns, and
+    // another group to a pivot).
+    [Fact]
+    public void A_length_of_time_is_the_same_as_a_number_of_time_by_its_seconds()
+    {
+        var wb = new Workbook("table T\n  key id\n  col s : s\n  col 長 = 0.3333333s\n  col 等 = 長 = s\n  col 同 = count(T where s = this.長)\n  - 1, 0.3333333\n  - 2, 0.33333333333\n", TestDirs.New());
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join(" | ", wb.Diagnostics.Take(6).Select(d => d.ToString())));
+        Assert.Equal(["true", "false"], Column(wb, "T", "等"));
+        Assert.Equal(["1", "1"], Column(wb, "T", "同"));
+    }
+
+    // To Excel: what picks the least of a length of time and a number, or of numbers in two units, is written as
+    // values (Excel holds days for the one and the number for the other).
+    [Fact]
+    public void What_is_put_in_order_of_two_kinds_of_time_is_written_to_Excel_as_values()
+    {
+        var dir = TestDirs.New();
+        var wb = new Workbook(Book, dir);
+        var result = XlsxExport.Write(wb, Path.Combine(dir, "b.xlsx"));
+        string notes = string.Join("\n", result.Notes);
+        Assert.True(result.Notes.Any(n => n.Contains("'T.行小'") && n.Contains("numbers in two units of time")), notes);
+        Assert.True(result.Notes.Any(n => n.Contains("'T.群'") && n.Contains("the least of them")), notes);
+    }
+}
