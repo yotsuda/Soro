@@ -98,7 +98,7 @@ public class CompletionAuditTests
     [InlineData("compare c from items with kinds on kind\n  same ", "id kind price bought twice")] // a column of the first
     [InlineData("compare c from items with kinds on kind\n  sort ", "id kind price bought twice label differs state")]   // its own columns: both tables', and the two it makes
     // Too little before:
-    [InlineData("", "table pivot pair compare fit view chart value unit check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark about")]              // an empty line at the margin
+    [InlineData("", "table pivot pair compare fit view chart value unit check warn book page solve scenario test places sig use folder mark about")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
@@ -295,7 +295,7 @@ public class CompletionAuditTests
     [Fact]
     public async Task The_colors_and_the_style_of_charts_are_the_books_or_a_charts_own_and_are_written_where_they_are_said()
     {
-        string book = "book \"Looks\"\ncolors ocean\n\n" + Head + "chart first from byKind\n  kind bar\n  y all\nchart second from byKind\n  kind pie\n  y all\n  style soft\n";
+        string book = "book \"Looks\"\n  colors ocean\n\n" + Head + "chart first from byKind\n  kind bar\n  y all\nchart second from byKind\n  kind pie\n  y all\n  style soft\n";
         var dir = Dir();
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
@@ -327,14 +327,14 @@ public class CompletionAuditTests
         }
         int last = book.Split('\n').Length - 2;
         // A chart that says no colors: the book's line is written. One that says its style: its own line.
-        Assert.Equal("1-2: colors paper", await Look(new { uri, chart = "first", what = "colors", name = "paper" }));
+        Assert.Equal("1-2:   colors paper", await Look(new { uri, chart = "first", what = "colors", name = "paper" }));
         Assert.Equal($"{last}-{last + 1}:   style sharp", await Look(new { uri, chart = "second", what = "style", step = 1 }));
         // The book says no style: one is put at its head, under its colors (nothing is replaced).
-        Assert.Equal("2-2: style soft", await Look(new { uri, chart = "first", what = "style", step = 1 }));
+        Assert.Equal("2-2:   style soft", await Look(new { uri, chart = "first", what = "style", step = 1 }));
         // By the line itself (the editor's key): the set after; ocean is the seventh of thirteen. The ends stay.
-        Assert.Equal("1-2: colors slate", await Look(new { uri, line = 1, what = "colors", step = 1 }));
-        Assert.Equal("1-2: colors standard", await Look(new { uri, line = 1, what = "colors", step = -99 }));
-        Assert.Equal("1-2: colors ink", await Look(new { uri, line = 1, what = "colors", step = 99 }));
+        Assert.Equal("1-2:   colors slate", await Look(new { uri, line = 1, what = "colors", step = 1 }));
+        Assert.Equal("1-2:   colors standard", await Look(new { uri, line = 1, what = "colors", step = -99 }));
+        Assert.Equal("1-2:   colors ink", await Look(new { uri, line = 1, what = "colors", step = 99 }));
         Assert.Equal("nothing", await Look(new { uri, line = last, what = "style", name = "soft" }));
         Assert.Equal("refused", await Look(new { uri, line = 0, what = "colors", step = 1 }));
         Assert.Equal("refused", await Look(new { uri, chart = "first", what = "colors", name = "rainbow" }));
@@ -352,7 +352,7 @@ public class CompletionAuditTests
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = typed.Length - 1, character = typed[^1].Length } });
             return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()));
         }
-        Assert.Equal("standard soft sharp fine", await Offered(book + "style "));
+        Assert.Equal("standard soft sharp fine", await Offered("book \"Looks\"\n  style "));
         Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart c from byKind\n  kind bar\n  colors "));
         Assert.Equal("kind x y by line fit error title xlabel ylabel xmin ymin xlog ylog bins legend colors style note about", await Offered(book + "chart c from byKind\n  "));
         Assert.Equal("bar barh stack hist line area scatter pie", await Offered(book + "chart c from byKind\n  kind "));

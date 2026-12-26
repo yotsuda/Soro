@@ -617,7 +617,7 @@ public static partial class Inspector
         sb.AppendLine("  col TimeCreated : datetime");
         // (In UTC, as the log keeps them, and nothing said of it: the nights a machine slept were read as its afternoons.
         // The clock it was written by is not in the log. DESIGN.md §11.331.)
-        sb.AppendLine("  // TimeCreated is in UTC, as the log keeps it: `zone +09:00` at the margin of the book tells it by the clock of the machine that wrote it (`zone local`: of this one)");
+        sb.AppendLine("  // TimeCreated is in UTC, as the log keeps it: `zone +09:00` under `book` tells it by the clock of the machine that wrote it (`zone local`: of this one)");
         return sb.ToString().TrimEnd();
     }
 
@@ -1265,7 +1265,7 @@ public static partial class Inspector
                     string own = (clock < TimeSpan.Zero ? "-" : "+") + clock.Duration().ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
                     string tells = $"the last line of '{table}' is of the minute its file was last written by that clock ({file}, {written:yyyy-MM-dd HH:mm})";
                     if (clock == theirs) why = $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are of the same clock ({tells})";
-                    else (said, why) = (own, $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are of the clock {own} ({tells}), and the times of {who} are moved to it. Were a table of another clock: `zone …` under it");
+                    else (said, why) = (own, $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are of the clock {own} ({tells}), and the times of {who} are moved to it. Were a table of another clock: `written …` under it");
                 }
                 else why = $"{who} write{(writing.Count == 1 ? "s" : "")} the zone of its times ({zone}) and the others none: those are taken to be of the same clock, which nothing here tells. Were they written by another (a machine's own clock, where a log beside them writes UTC): that zone on this line, `zone +09:00`, and the times of {who} are moved to it";
                 draft = draft[..(under + 1)] + $"  zone {said}\n  // {why}\n" + draft[(under + 1)..];
@@ -1275,8 +1275,8 @@ public static partial class Inspector
             // that every time of the book is told by one clock, whichever tables are held against each other. (Within
             // the table of them all they are moved anyway; a row of one log held against the rows of another was not.
             // DESIGN.md §11.178.)
-            if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Message.Contains("at the margin: zone ", StringComparison.Ordinal)) is { } zonesApart
-                && Regex.Match(zonesApart.Message, @"at the margin: zone (\S+)") is { Success: true } margin)
+            if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Message.Contains("under `book`: zone ", StringComparison.Ordinal)) is { } zonesApart
+                && Regex.Match(zonesApart.Message, @"all in, under `book`: zone (\S+)") is { Success: true } margin)
             {
                 // (Which of them are moved, and from what: a reader is told "the times of this log were in UTC", which the
                 // one who wrote the book had to find out by looking at each file. Soro-Lab F0012.)
@@ -1285,7 +1285,7 @@ public static partial class Inspector
                     .Select(t => (t.Name, Zone: t.Columns.Select(c => c.Zones).FirstOrDefault(z => z is [{ Length: > 0 }])?[0]))
                     .Where(z => z.Zone != null && Workbook.OffsetWritten(z.Zone) is { } written && written != into).ToList();
                 string which = moved.Count == 0 ? "" : $": moved so, {string.Join(", ", moved.Select(z => $"{z.Name} (written in {z.Zone})"))}";
-                draft = $"zone {margin.Groups[1].Value}\n// these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it){which}\n\n" + draft;
+                draft = UnderBook(draft, $"  zone {margin.Groups[1].Value}\n  // these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it){which}\n");
                 wb = new Workbook(draft, root.FullName);
             }
             // A log that writes no zone, whose files tell a clock that is not the one it would be read by (UTC, on a
@@ -1298,7 +1298,7 @@ public static partial class Inspector
                 var head = Regex.Match(draft, $@"(?m)^table {Regex.Escape(name)} from "".*""\n");
                 if (!head.Success) continue;
                 string writtenBy = Workbook.ZoneWritten(clock);
-                draft = draft[..(head.Index + head.Length)] + $"  zone {writtenBy}\n  // its times say no zone: of {(clock == TimeSpan.Zero ? "UTC" : writtenBy)}, it seems ({tells}). {(wb.Decl.Zone != null ? "Moved to the clock of the book as they are read" : $"Told as written; by the clock of this machine ({Workbook.ZoneWritten(taken)}), `zone local` at the margin of the book: each time is then moved to it as it is read")}\n" + draft[(head.Index + head.Length)..];
+                draft = draft[..(head.Index + head.Length)] + $"  written {writtenBy}\n  // its times say no zone: of {(clock == TimeSpan.Zero ? "UTC" : writtenBy)}, it seems ({tells}). {(wb.Decl.Zone != null ? "Moved to the clock of the book as they are read" : $"Told as written; by the clock of this machine ({Workbook.ZoneWritten(taken)}), `zone local` under `book`: each time is then moved to it as it is read")}\n" + draft[(head.Index + head.Length)..];
                 wb = new Workbook(draft, root.FullName);
             }
             // What looks like a secret in the files looked at (a token in an address, a password written out): the book
@@ -1307,10 +1307,10 @@ public static partial class Inspector
             // by an AI through what the book shows: the one who starts from this book had to know to write the line.)
             if (!Regex.IsMatch(draft, @"(?m)^\s*mask secrets\s*$"))
             {
-                var masking = new Workbook("mask secrets\n" + draft, root.FullName);
+                var masking = new Workbook(UnderBook(draft, "  mask secrets\n"), root.FullName);
                 if (masking.Diagnostics.Any(d => d.Code == "SR227"))
                 {
-                    draft = "mask secrets\n// some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were\n\n" + draft;
+                    draft = UnderBook(draft, "  mask secrets\n  // some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were\n");
                     wb = new Workbook(draft, root.FullName);
                 }
             }
@@ -1422,6 +1422,15 @@ public static partial class Inspector
         return row[b.Length];
     }
 
+    // A draft with lines of how the whole book is (`  zone +09:00`, each ended) under its `book`: the line `book` is
+    // put first when it has none yet (its title is given it when the draft is done: Titled).
+    static string UnderBook(string draft, string lines) =>
+        draft.StartsWith("book\n", StringComparison.Ordinal) ? "book\n" + lines + draft[5..] : "book\n" + lines + "\n" + draft;
+
+    // The draft with the title of its book.
+    static string Titled(string title, string draft) =>
+        draft.StartsWith("book\n", StringComparison.Ordinal) ? $"book {Lexer.Literal(title)}\n{draft[5..]}" : $"book {Lexer.Literal(title)}\n\n{draft}";
+
     /// <summary>Whether a path is read as a folder: one, or a zip, or a folder in a zip.</summary>
     public static bool AsFolder(string path) => Directory.Exists(path)
         || path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed && Packed.IsZip(packed.Archive.Name)
@@ -1442,7 +1451,7 @@ public static partial class Inspector
             string said = Folder(full, null, true, out var draft);
             if (draft == null) return (null, said);
             draft = draft.Replace($"\"{Workbook.Portable(full)}\"", $"\"{Rel(full)}\"");
-            return ($"book {Lexer.Literal(title)}\n\n{draft}".ReplaceLineEndings("\n"), said);
+            return (Titled(title, draft).ReplaceLineEndings("\n"), said);
         }
         // (A zip, or a folder in one: a folder, as it is described. What a customer sends is one of these: `soro new
         // case.zip` said that nothing in it was read as a table, under the book `soro inspect` gives for it.)
@@ -1452,7 +1461,7 @@ public static partial class Inspector
             if (draft != null)
             {
                 string shown = Path.Combine([packed.Archive.FullName, .. packed.Inside]).Replace('\\', '/');
-                return ($"book {Lexer.Literal(title)}\n\n{draft.Replace($"\"{shown}\"", $"\"{Rel(shown)}\"")}".ReplaceLineEndings("\n"), said);
+                return (Titled(title, draft.Replace($"\"{shown}\"", $"\"{Rel(shown)}\"")).ReplaceLineEndings("\n"), said);
             }
             if (packed.Inside.Length == 0 || Packed.Files(packed.Archive, packed.Inside).Length != 1) return (null, said);
         }
@@ -1795,7 +1804,7 @@ public static partial class Inspector
         if (key != null) sb.AppendLine($"  key {key}");
         foreach (var line in skeleton) sb.AppendLine(line);
         foreach (var line in hides) sb.AppendLine(line);
-        if (counted != null) sb.AppendLine($"  // {counted} is counted from UTC: `zone local` at the margin of the book (or `zone +09:00`) tells its times by that clock; without one, by UTC's");
+        if (counted != null) sb.AppendLine($"  // {counted} is counted from UTC: `zone local` under `book` (or `zone +09:00`) tells its times by that clock; without one, by UTC's");
         if (timeColumn is { } time && Paired(header, data, partly, repeated) is var (begins, ends, joins, begun, ended))
         {
             // (After an empty line: no part of the start two files are compared by. One file of a day may end all it began.)

@@ -6,7 +6,8 @@ namespace Soro;
 // clock on the wall, "03:56" for what happened at 12:56, and the session found it by holding the last line against
 // the file's time in a shell. A count from 1970 is said to be UTC, SR269; of a text nothing was. The grammar had the
 // words already, `zone +00:00` under the table for the clock it is written by and `zone +09:00` at the margin for the
-// clock the book tells by: what was missing was that anything said so. Soro-Lab r123, DESIGN.md §11.425.)
+// clock the book tells by: what was missing was that anything said so. Soro-Lab r123, DESIGN.md §11.425. The two are
+// two words now, `written +00:00` under the table and `zone +09:00` under `book`: DESIGN.md §11.490.)
 public sealed partial class Workbook
 {
     /// <summary>How near the last line of a file is to when the file was last written, for the two to be one moment.</summary>
@@ -56,7 +57,7 @@ public sealed partial class Workbook
     // (`Read`: the table to say the zone under. `Taken`: the clock the book reads them by. `lasts` null: found here, row by row.)
     internal (TableData Read, TimeSpan Clock, TimeSpan Taken, string Tells)? ClockFound(TableData t, Column time, IEnumerable<(string File, long Last)>? lasts = null)
     {
-        if (ReadFrom(t) is not { } read || read.Decl.Zone != null || read.Find(time.Name) is not { } written) return null;
+        if (ReadFrom(t) is not { } read || read.Decl.WrittenBy != null || read.Find(time.Name) is not { } written) return null;
         while (written.Kind == ColumnKind.Linked && written.LinkedTo != null) written = written.LinkedTo;
         if (written.Raw == null || written.Type.Unix != null || written.Into != null || Decl.Zone == null && written.Zones is not (null or [""])) return null;
         if (lasts == null)
@@ -76,9 +77,9 @@ public sealed partial class Workbook
     {
         if (ClockFound(t, time, lasts) is not var (read, clock, taken, tells)) return null;
         string zone = ZoneWritten(clock);
-        string under = $"`zone {zone}` under `table {read.Name}`";
+        string under = $"`written {zone}` under `table {read.Name}`";
         return Decl.Zone != null
             ? $"Its times say no zone, and are of {(clock == TimeSpan.Zero ? "UTC" : zone)}, it seems ({tells}): the book's `zone {(Decl.ZoneLocal ? "local" : Decl.Zone)}` takes them to be of its own clock, {SpanSaid((taken - clock).Duration())} from when they were. {under} says what they are written by, and they are moved to the book's clock as they are read."
-            : $"Its times say no zone, and are of {(clock == TimeSpan.Zero ? "UTC" : zone)}, it seems ({tells}; this machine's clock is {ZoneWritten(taken)}). They are told as written: say so in the page; or {under} (the clock they are written by) and `zone local` at the margin of the book (the clock it tells by: `zone {ZoneWritten(taken)}`, of another place its own), and every time is moved to that as it is read, the times of the files' names too.";
+            : $"Its times say no zone, and are of {(clock == TimeSpan.Zero ? "UTC" : zone)}, it seems ({tells}; this machine's clock is {ZoneWritten(taken)}). They are told as written: say so in the page; or {under} (the clock they are written by) and `zone local` under `book` (the clock it tells by: `zone {ZoneWritten(taken)}`, of another place its own), and every time is moved to that as it is read, the times of the files' names too.";
     }
 }

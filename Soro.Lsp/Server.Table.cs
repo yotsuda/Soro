@@ -1015,14 +1015,15 @@ public sealed partial class Server
         int head = Array.FindIndex(lines, line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^chart\s+" + System.Text.RegularExpressions.Regex.Escape(chart) + @"(\s|$)"));
         for (int i = head + 1; head >= 0 && i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
             if (lines[i].Length > 0 && said.Match(lines[i]) is { Success: true } own) return Write(i, own.Groups[1].Value, own.Groups[3].Value, own.Groups[4].Value);
-        // The book's, at the margin; and none yet: written at the head of the book.
-        for (int i = 0; i < lines.Length; i++)
-            if (lines[i].Length > 0 && !char.IsWhiteSpace(lines[i][0]) && said.Match(lines[i]) is { Success: true } whole) return Write(i, "", whole.Groups[3].Value, whole.Groups[4].Value);
+        // The book's, under `book`; and none yet: written there (under a `book` line of its own, where the book has none).
         int title = Array.FindIndex(lines, line => line.StartsWith("book ", StringComparison.Ordinal) || line == "book");
+        if (title < 0) return Write(0, "book\n  ", ChartLooks.Standard, "", insert: true);
+        for (int i = title + 1; i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+            if (lines[i].Length > 0 && said.Match(lines[i]) is { Success: true } whole) return Write(i, whole.Groups[1].Value, whole.Groups[3].Value, whole.Groups[4].Value);
         // (After the title, and after what of the look is said there already, so that `colors` and `style` stand together.)
         int put = title + 1;
-        while (put > 0 && put < lines.Length && System.Text.RegularExpressions.Regex.IsMatch(lines[put], @"^(colors|style)\s")) put++;
-        return Write(put, "", ChartLooks.Standard, "", insert: true);
+        while (put < lines.Length && System.Text.RegularExpressions.Regex.IsMatch(lines[put], @"^\s+(colors|style)\s")) put++;
+        return Write(put, "  ", ChartLooks.Standard, "", insert: true);
     }
 
     /// <summary>

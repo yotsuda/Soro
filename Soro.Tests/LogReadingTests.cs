@@ -212,15 +212,15 @@ public class LogReadingTests
         var dir = RobotBelow();
         string union = "table u from r, s\n  col time\n";
         var warned = Assert.Single(new Workbook(RobotRest + Studio + union, dir).Diagnostics, d => d.Code == "SR228");
-        Assert.Contains("zone +09:00 under the table", warned.Message);
-        Assert.DoesNotContain(new Workbook(RobotRest + Studio + "  zone +09:00\n" + union, dir).Diagnostics, d => d.Code == "SR228");
-        Assert.DoesNotContain(new Workbook("zone +09:00\n" + RobotRest + Studio + union, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.Contains("written +09:00 under the table that reads their file", warned.Message);
+        Assert.DoesNotContain(new Workbook(RobotRest + Studio + "  written +09:00\n" + union, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.DoesNotContain(new Workbook("book\n  zone +09:00\n" + RobotRest + Studio + union, dir).Diagnostics, d => d.Code == "SR228");
         Assert.DoesNotContain(new Workbook(RobotRest + Studio + union + "  zone +09:00\n", dir).Diagnostics, d => d.Code == "SR228");
         // Of another zone than those written with one, each known: the times are put in one zone, and nothing is to say
         // (it was said yet, with the advice to say a zone. DESIGN.md §11.149).
         // (Of the table of both. The two tables by themselves are of two zones, and the book says none: that is said.)
-        Assert.Contains("at the margin: zone Z", Assert.Single(new Workbook(RobotRest + Studio + "  zone Z\n" + union, dir).Diagnostics, d => d.Code == "SR228").Message);
-        Assert.Contains(new Workbook("zone 9時\n" + RobotRest, dir).Diagnostics, d => d.Message.Contains("zone +09:00"));
+        Assert.Contains("under `book`: zone Z", Assert.Single(new Workbook(RobotRest + Studio + "  written Z\n" + union, dir).Diagnostics, d => d.Code == "SR228").Message);
+        Assert.Contains(new Workbook("book\n  zone 9時\n" + RobotRest, dir).Diagnostics, d => d.Message.Contains("zone +09:00"));
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public class LogReadingTests
         var wb = new Workbook("table t\n  key k\n  col s : text\n  - a, Status:404 in 12ms\n  col n = shape(s, \"Status:\\d+\")\n", TestDirs.New());
         Assert.Equal("Status:404 in <n>ms", wb.Format(wb.GetCell(wb.FindTable("t")!, 0, wb.FindTable("t")!.Find("n")!)));
         var dir = RobotBelow();
-        bool Warned(string zone) => new Workbook(RobotRest + Studio + $"  zone {zone}\ntable u from r, s\n  col time\n", dir).Diagnostics.Any(d => d.Code == "SR228");
+        bool Warned(string zone) => new Workbook(RobotRest + Studio + $"  written {zone}\ntable u from r, s\n  col time\n", dir).Diagnostics.Any(d => d.Code == "SR228");
         // (The robot writes +09:00. In `u` the two zones are both known, and the times are moved to stand in one: nothing
         // to warn of there, since DESIGN.md §11.149. But the book says no zone, and `r` and `s` are two tables whose
         // clocks are apart when the other's zone is another: a row of the one held against the rows of the other is
@@ -572,7 +572,7 @@ public class LogReadingTests
     public void A_sources_column_in_a_row_of_several_sources_is_its_value_or_empty()
     {
         var dir = Helm();
-        var wb = new Workbook("zone +09:00\n" + HelmAndStudio + "  col 差 = h.writer\n", dir);
+        var wb = new Workbook("book\n  zone +09:00\n" + HelmAndStudio + "  col 差 = h.writer\n", dir);
         Assert.Empty(wb.Diagnostics);
         var u = wb.FindTable("u")!;
         Assert.Equal(["", "", "", "UiPath.Studio.Helm", "UiPath.Studio.Helm", "UiPath.Studio.Helm"], Enumerable.Range(0, u.RowCount).Select(r => wb.Format(wb.GetCell(u, r, u.Find("差")!))).Order());
@@ -581,7 +581,7 @@ public class LogReadingTests
         // (The pivot it gives is one the book reads.)
         var pivot = grouped[(grouped.IndexOf("In the book, as a pivot:\n") + "In the book, as a pivot:\n".Length)..];
         Assert.Contains("rows thread = s.thread", pivot);
-        var kept = new Workbook("zone +09:00\n" + HelmAndStudio + "\n" + string.Join("\n", pivot.Split('\n').Select(l => l[2..])) + "\n", dir);
+        var kept = new Workbook("book\n  zone +09:00\n" + HelmAndStudio + "\n" + string.Join("\n", pivot.Split('\n').Select(l => l[2..])) + "\n", dir);
         Assert.Empty(kept.Diagnostics);
         Assert.Equal(3, kept.FindTable("u_by_thread")!.RowCount);
         // (Inside an aggregate over the source itself, the name is that table's rows, as before.)
@@ -646,7 +646,7 @@ public class LogReadingTests
         // the text of a page, change none (§11.126: a name changes the tables that say it).
         var (_, valued) = BookWriter.Propose(path, null, [new TextEdit("page findings\n", "value few = 2\n\npage findings\n")]);
         Assert.Contains("No table changed", valued);
-        var (_, zoned) = BookWriter.Propose(path, null, [new TextEdit("page findings\n", "zone +09:00\n\npage findings\n")]);
+        var (_, zoned) = BookWriter.Propose(path, null, [new TextEdit("page findings\n", "book\n  zone +09:00\n\npage findings\n")]);
         Assert.Contains("given with their rows (h, s, u)", zoned);
         var (_, paged) = BookWriter.Propose(path, null, [new TextEdit("  {{ count(u) }} lines", "  {{ count(u) }} rows")]);
         Assert.Contains("No table changed", paged);
@@ -738,7 +738,7 @@ public class LogReadingTests
     public void A_pivots_rows_may_be_named_as_the_column_they_are_made_of()
     {
         var dir = Helm();
-        var wb = new Workbook("zone +09:00\n" + HelmAndStudio + "pivot 文 from u\n  rows message = firstLine(message)\n  col n = count()\n", dir);
+        var wb = new Workbook("book\n  zone +09:00\n" + HelmAndStudio + "pivot 文 from u\n  rows message = firstLine(message)\n  col n = count()\n", dir);
         Assert.Empty(wb.Diagnostics);
         var p = wb.FindTable("文")!;
         Assert.Equal("message", p.Columns[0].Name);

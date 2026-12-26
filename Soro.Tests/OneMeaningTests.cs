@@ -10,7 +10,8 @@ namespace Soro.Tests;
 public class OneMeaningTests
 {
     const string Book = """
-        zone local
+        book
+          zone local
 
         value 境 = 3
         mark 札 = first(T where 種 = "再")

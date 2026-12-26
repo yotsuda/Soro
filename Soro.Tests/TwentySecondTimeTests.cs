@@ -170,7 +170,7 @@ public class TwentySecondTimeTests
     [Fact]
     public void A_table_a_text_quotes_says_times_and_lengths_as_its_sentences_do()
     {
-        var wb = Calc("times \"MM-dd HH:mm\"\ntable 始まり from robot\n  where 内容 = \"start\"\n  col 終了まで = last(robot).時刻 - 時刻\n");
+        var wb = Calc("book\n  times \"MM-dd HH:mm\"\ntable 始まり from robot\n  where 内容 = \"start\"\n  col 終了まで = last(robot).時刻 - 時刻\n");
         NoErrors(wb);
         // (A sentence said `19s` and `12-11 10:58:14`, the table under it `0:00:18.867` and `2026-12-11 10:58:14.211`.)
         Assert.Equal("| 時刻 | 終了まで |\n|---|---|\n| 12-01 10:00 | 2d 2h |\n| 12-02 12:00 | 1d |", wb.Embed("{{ 始まり show 時刻, 終了まで }}").Replace("\r\n", "\n"));

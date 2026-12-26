@@ -39,7 +39,7 @@ public class HundredThirdTimeTests
     [Fact]
     public void A_find_reads_a_time_written_its_own_way()
     {
-        var wb = Book("  find message \"start of {日:datetime MM/dd/yyyy}\"\n  find message \"at {いつ:datetime unix}\"\n", "zone +09:00\n");
+        var wb = Book("  find message \"start of {日:datetime MM/dd/yyyy}\"\n  find message \"at {いつ:datetime unix}\"\n", "book\n  zone +09:00\n");
         Assert.EndsWith("=> 23", wb.Query("(first(logs.日) - first(logs.time).date).days"));
         Assert.EndsWith("=> true", wb.Query("first(logs.いつ) = datetime(\"1764583200\", \"unix\")"));
     }

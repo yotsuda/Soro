@@ -12,7 +12,8 @@ public class HundredTwentySeventhTimeTests
     static string Lf(string text) => text.Replace("\r\n", "\n");
 
     const string Read = """
-        spans "d日h時間m分s秒"
+        book
+          spans "d日h時間m分s秒"
         value 窓 = 2min
 
         table logs from "*.log"
@@ -60,7 +61,7 @@ public class HundredTwentySeventhTimeTests
             Lf(wb.Embedded(wb.Decl.Pages[0].Texts[0].Text).Text).Trim());
         Assert.Empty(wb.QuoteFindings());
         // Said in other letters, the blank stays.
-        var plain = new Workbook(Lf(Read).Replace("spans \"d日h時間m分s秒\"\n", "") + "page 所見\n  どれも {{ 窓 }} 以内に続く。\n", Outages());
+        var plain = new Workbook(Lf(Read).Replace("book\n  spans \"d日h時間m分s秒\"\n", "") + "page 所見\n  どれも {{ 窓 }} 以内に続く。\n", Outages());
         Assert.Equal("どれも 2min 以内に続く。", plain.Embedded(plain.Decl.Pages[0].Texts[0].Text).Text.Trim());
     }
 

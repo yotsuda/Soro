@@ -75,7 +75,7 @@ public class HundredTwentySecondTimeTests
     public void A_quote_stands_against_the_letters_after_it()
     {
         // (As Japanese is written; the handbook's examples all had a blank, and whether one was needed was a guess.)
-        var wb = Book(before: "value 窓 = 5min\nspans \"d日h時間m分s秒\"\n\npage 所見\n  警告は{{ count(警告) }}行、{{ 窓 }}以内に終わる{{ check all(警告, any(終了 after this within 窓 same 元)) }}。\n\n");
+        var wb = Book(before: "value 窓 = 5min\nbook\n  spans \"d日h時間m分s秒\"\n\npage 所見\n  警告は{{ count(警告) }}行、{{ 窓 }}以内に終わる{{ check all(警告, any(終了 after this within 窓 same 元)) }}。\n\n");
         Assert.DoesNotContain(wb.Diagnostics.Concat(wb.QuoteFindings()), d => d.Severity != Severity.Info);
         Assert.Contains("警告は6行、5分以内に終わる✓。", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
     }

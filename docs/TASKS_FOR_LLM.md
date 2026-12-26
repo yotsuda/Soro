@@ -37,8 +37,8 @@ Then read what the work in hand needs, when it needs it:
    from, a table for each kind (with its `format`), one table of them all by time, and a `pair` where
    rows begin and end something; read on a few files, with what is wrong with it. `soro_proposeBook`
    with that text. (On a file or a pattern of files: that kind alone, with its first lines.)
-2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. `zone +00:00`
-   under a table: the clock its log is written by; `zone local` at the margin, the clock told by. Files
+2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read. `written +00:00`
+   under a table: the clock its log is written by; `zone local` under `book`, the clock told by. Files
    not read (a program's binary logs; ones left out) are said in the page, counted by a table of the files
    themselves: `table unread from "*.bin", "*.dat"` with `each file` under it, and `{{ count(unread) }}` (of those
    read, `{{ countDistinct(all.file) }}`).
@@ -59,7 +59,7 @@ Then read what the work in hand needs, when it needs it:
 6. Read about what you found: `all around TIME within 30s`, `all at "FILE:LINE"` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(all where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.time }}`, `{{ NAME.at }}`), none written by hand. How
-   they are said, once at the margin of the book: `times "yyyy-MM-dd HH:mm:ss"` for a time, `spans
+   they are said, once under `book`: `times "yyyy-MM-dd HH:mm:ss"` for a time, `spans
    "d日h時間m分s秒"` for a length of time (19秒, 6日14時間: in the language of the page, its two largest parts,
    the smaller rounded: 1:00:19 is 1時間; an answer says both). Where
    the finding is when, or where things gather, one chart of the pivot that shows it; where it is a
@@ -70,9 +70,10 @@ Then read what the work in hand needs, when it needs it:
 **The Warn and Error rows, sorted into kinds, and a page of them** (what most first books come to):
 
 ````
+book
+  mask secrets
+  times "yyyy-MM-dd HH:mm:ss"
 folder "C:/…/Logs"
-mask secrets
-times "yyyy-MM-dd HH:mm:ss"
 value window = 5min
 
 page findings
@@ -236,13 +237,13 @@ How a `format` reads a line is in `write:logs` 3.2 (`{NAME:TYPE}`, a tag some li
 | SR223: a text log named straight in `from` | it is no rows of JSON: give it a `format` |
 
 **Secrets**: `soro_inspectFile` says, by kind and line, what looks like a token or a password, never
-the value. Write `mask secrets` at the margin, once for the book, and tell the user. The rows that
+the value. Write `mask secrets` under `book`, and tell the user. The rows that
 hold one are found by `secret(TEXT)` (`write:logs` 3.7), not by the line a finding named, which
 moves as the file is written on.
 
 **Rows of JSON that are no log** (a history of prompts, an export of an app): a table as any other.
 - A time kept as a number (13 digits, or 10): `col timestamp : datetime unixms` (`unix` for seconds, `unixus` for microseconds, 16),
-  as `soro_inspectFile` says. It counts from UTC: `zone local` at the margin (or `zone +09:00`) tells
+  as `soro_inspectFile` says. It counts from UTC: `zone local` under `book` (or `zone +09:00`) tells
   the times by that clock. Never `1970-01-01 09:00:00 + timestamp * 1ms`: the hours of one machine.
 - Columns of one name but for a number (`pastedContents__1_id` … `__20_content`, the items of a
   list): the start hides them, `hide pastedContents__*`. A formula reads them all the same.
@@ -251,7 +252,7 @@ moves as the file is written on.
 `wevtutil epl System System.evtx`; the files of `C:\Windows\System32\winevt\Logs` are held by Windows):
 `table sys from "System.evtx"`, an event a row, named by its number (`System.evtx:26240`), on any machine;
 several logs, System and Application, one table of the columns of them all, `table ev from "*.evtx"`.
-`TimeCreated` is UTC, as the log keeps it: `zone +09:00` at the margin tells it by the clock of the machine
+`TimeCreated` is UTC, as the log keeps it: `zone +09:00` under `book` tells it by the clock of the machine
 that wrote it (the nights it slept are not its afternoons).
 Its columns are those Get-WinEvent names (`TimeCreated`, `Id`, `Level` as `level()` writes it,
 `ProviderName`, `MachineName`, `ProcessId`, …), then what each event holds by its name: `param1`, … of

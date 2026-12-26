@@ -18,7 +18,7 @@ public class WorkdayTests
     [Fact]
     public void Working_days_go_past_the_weekend_and_the_holidays()
     {
-        var wb = Book("holidays 祝日");
+        var wb = Book("book\n  holidays 祝日");
         NoErrors(wb);
         // Wednesday 30 December: Thursday, (1 January off), Monday 4, Tuesday 5. The date itself is not counted.
         Assert.Equal("=> 2027-01-05", Asked(wb, "workday(2026-12-30, 3)"));
@@ -40,20 +40,20 @@ public class WorkdayTests
         var plain = Book("");
         NoErrors(plain);
         Assert.Equal("=> 2027-01-01", Asked(plain, "workday(2026-12-30, 2)"));   // no holiday guessed
-        var gulf = Book("holidays 祝日\nweekend Fri, Sat");
+        var gulf = Book("book\n  holidays 祝日\n  weekend Fri, Sat");
         NoErrors(gulf);
         Assert.Equal("=> true", Asked(gulf, "isWorkday(2027-01-10)"));          // a Sunday works
         Assert.Equal("=> false", Asked(gulf, "isWorkday(2027-01-08)"));
         Assert.Equal("=> 2027-01-13", Asked(gulf, "workday(2027-01-07, 3)"));   // Thu → Sun 10, (Mon 11 off), Tue 12, Wed 13
-        Assert.Equal("=> 2027-01-02", Asked(Book("weekend none"), "workday(2027-01-01, 1)"));
+        Assert.Equal("=> 2027-01-02", Asked(Book("book\n  weekend none"), "workday(2027-01-01, 1)"));
     }
 
     [Fact]
     public void What_cannot_be_a_calendar_is_said()
     {
-        Assert.Contains("unknown table '休み' of `holidays`", Book("holidays 休み").Query("workday(2027-01-04, 1)"));
-        Assert.Contains("weekend Sat, Sun", Book("weekend saturday").Diagnostics.First().Message);
-        Assert.Contains("a week of no working days", Book("weekend Mon, Tue, Wed, Thu, Fri, Sat, Sun").Diagnostics.First().Message);
+        Assert.Contains("unknown table '休み' of `holidays`", Book("book\n  holidays 休み").Query("workday(2027-01-04, 1)"));
+        Assert.Contains("weekend Sat, Sun", Book("book\n  weekend saturday").Diagnostics.First().Message);
+        Assert.Contains("a week of no working days", Book("book\n  weekend Mon, Tue, Wed, Thu, Fri, Sat, Sun").Diagnostics.First().Message);
         Assert.Contains("workday counts whole working days", Book("").Query("workday(2027-01-04, 1.5)"));
         Assert.Contains("needs a date", Book("").Query("isWorkday(\"x\")"));
     }
@@ -68,9 +68,9 @@ public class WorkdayTests
             "table 作業\n  key 作業\n  col 開始 : date\n  col 日数 : int\n  col 終わる日 = workday(開始, 日数)\n  - 設計, 2026-12-30, 3\n  - 試験, 2027-01-08, 1\n\ntable 祝日\n  key 日付\n  col 日付 : date\n" + days + "\n" + margin + "\n";
         var steps = new[]
         {
-            Text("holidays 祝日", "  - 2027-01-01\n"),
-            Text("holidays 祝日\nweekend Fri, Sat", "  - 2027-01-01\n"),
-            Text("holidays 祝日\nweekend Fri, Sat", "  - 2027-01-01\n  - 2027-01-10\n"),
+            Text("book\n  holidays 祝日", "  - 2027-01-01\n"),
+            Text("book\n  holidays 祝日\n  weekend Fri, Sat", "  - 2027-01-01\n"),
+            Text("book\n  holidays 祝日\n  weekend Fri, Sat", "  - 2027-01-01\n  - 2027-01-10\n"),
             Text("", "  - 2027-01-01\n  - 2027-01-10\n"),
         };
         var before = new Workbook(steps[0], dir);

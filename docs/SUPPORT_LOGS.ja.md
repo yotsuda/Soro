@@ -49,9 +49,8 @@ Soro が書いた本は短く、自由に書き換えられます。
 
 ```
 book "case-12345"
-
-mask secrets
-// some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were
+  mask secrets
+  // some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were
 
 folder "case-12345.zip"
 
@@ -84,10 +83,11 @@ table all from application, agent, service
 ## 2. 本が知りえないことを言う
 
 概観は警告で終わっていました。サービスは時刻に `Z` を付けて書き、ほかはゾーンを書いていないので、そのままでは
-起きた順に並びません。お客様のマシンは日本にあります。本の左端にそう書きます。
+起きた順に並びません。お客様のマシンは日本にあります。`book` の下にそう書きます。
 
 ```
-zone +09:00
+book "case-12345"
+  zone +09:00
 ```
 
 これで、サービスが `05:02:05Z` に書いた行は 14:02:05 に、エージェントの同じ時の行の間に並びます。

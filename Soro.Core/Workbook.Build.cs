@@ -513,7 +513,7 @@ public sealed partial class Workbook
     // A zone as a finding says it: none, as it is written, or with where it is from when the book says `zone local`
     // (`local (+09:00)`: a zone that was written nowhere in the book was told as if it had been).
     string ZoneSaid(string zone, TableDecl? of) =>
-        zone.Length == 0 ? "none" : of is { ZoneLocal: true } && of.Zone == zone || Decl.ZoneLocal && Decl.Zone == zone ? $"local ({zone})" : zone;
+        zone.Length == 0 ? "none" : of is { ZoneLocal: true } && of.Zone == zone || of is { WrittenByLocal: true } && of.WrittenBy == zone || Decl.ZoneLocal && Decl.Zone == zone ? $"local ({zone})" : zone;
 
     // Whether a table that reads several files written over the same hours has its rows in the order of their times
     // (each file's own order kept), and what it calculates over them in that order. DESIGN.md §11.139; how it is read
@@ -1350,7 +1350,7 @@ public sealed partial class Workbook
             MaskSecrets = d.MaskSecrets, ReadOnly = d.ReadOnly,
             // (How its lines are read, all of it: without these a table with a `sort` under it read its times of a day
             // without their day, its levels as written, and the lines under a row not into the column `rest` names.)
-            Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Stamps = d.Stamps, Sections = d.Sections, Times = d.Times, Zone = d.Zone,
+            Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Stamps = d.Stamps, Sections = d.Sections, Times = d.Times, Zone = d.Zone, ZoneLocal = d.ZoneLocal, WrittenBy = d.WrittenBy, WrittenByLocal = d.WrittenByLocal,
             FileName = d.FileName, FileNameAt = d.FileNameAt,
         };
         decl.Except.AddRange(d.Except);
@@ -1518,7 +1518,7 @@ public sealed partial class Workbook
                 }
                 return null;
             }
-            // (A `zone` under this table: of the times of its sources written without one.)
+            // (The clock this table tells by, `zone` under it: of the times of its sources written without one too.)
             var each = c.Joined!.Select(j => (j.Table.PartAlias ?? j.Table.Name, Zones: ZonesOf(j.Table, j.Column) is [""] && t.Decl.Zone is { } own ? [own] : ZonesOf(j.Table, j.Column))).Where(z => z.Zones is { Length: 1 }).ToList();
             // Each source's times in a zone of its own, every one known (written with the time, or said under the source):
             // the times are moved to stand in one zone, the table's (`zone +09:00` under it, else the book's, else that of
@@ -1536,7 +1536,7 @@ public sealed partial class Workbook
                 continue;
             }
             if (each.Select(z => z.Zones![0]).Distinct().Count() > 1)
-                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {ZoneSaid(z.Zones![0], _tables.GetValueOrDefault(z.Item1)?.Decl ?? t.Decl)}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table that reads them (or at the margin, for the book)", 0, t.Name, c.Name),
+                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {ZoneSaid(z.Zones![0], _tables.GetValueOrDefault(z.Item1)?.Decl ?? t.Decl)}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a clock, say it: written +09:00 under the table that reads their file (and the clock to tell them all by, under `book`: zone +09:00)", 0, t.Name, c.Name),
                     t.Decl.Cols.FirstOrDefault(d => d.Name == c.Name)?.At ?? t.Decl.At);
         }
         Allocate(between);
@@ -3012,6 +3012,9 @@ public sealed partial class Workbook
                     Error("SR218", $"\"{how}\" {unfit}: after `{kind}`, how the column's {(kind == "date" ? "days" : "times")} are written, as text() and datetime() take it: col {d.Name} : {(kind == "date" ? "date \"dd/MM/yyyy\"" : "datetime \"dd/MM/yyyy HH:mm:ss\"")}", d.At, t?.Name, d.Name);
                     return ColType.Infer;
                 }
+                // (Written with its zone, beside times `written` speaks for, and no clock to tell by: as of a count from 1970.)
+                if (kind == "datetime" && how.Contains('z') && !ZoneSaidFor(t?.Decl) && t?.Decl.WrittenBy is { } others)
+                    Error("SR228", $"'{d.Name}' is written with its zone, and '{t.Name}' says `written {(t.Decl.WrittenByLocal ? "local" : others)}` for the times that write none: by which clock they are all told is not said. Say it under `book`: zone {others} (every time of the book is then told by that clock)", d.At, t.Name, d.Name);
                 return new ColType(kind == "date" ? TypeKind.Date : TypeKind.DateTime,
                     Written: new WrittenTime(how, kind == "datetime" && how.Contains('z') && ZoneSaidFor(t?.Decl) ? ZoneOffset(t?.Decl) : null, kind == "datetime" && how.Contains('z') && ZoneIsLocal(t?.Decl)));
             }
@@ -3026,8 +3029,12 @@ public sealed partial class Workbook
                     Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its numbers are read. What a formula makes is made a time in the formula: col {d.Name} = datetime(…, \"{how.Groups[2].Value}\")", d.At, t?.Name, d.Name);
                     return ColType.Infer;
                 }
-                if (!ZoneSaidFor(t?.Decl))
-                    Say(new Diagnostic("SR269", Severity.Info, $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and no zone is said: its times are told by the clock of UTC. By another clock: `zone +09:00` under the table or at the margin of the book (`zone local`: this machine's)", 0, t?.Name, d.Name), d.At);
+                // (With `written` said for the times beside it that write no zone, and no clock to tell by: those would be
+                // told by the one clock and these by UTC, side by side. DESIGN.md §11.490.)
+                if (!ZoneSaidFor(t?.Decl) && t?.Decl.WrittenBy is { } beside)
+                    Error("SR228", $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and '{t.Name}' says `written {(t.Decl.WrittenByLocal ? "local" : beside)}` for the times that write no zone: by which clock they are all told is not said. Say it under `book`: zone {beside} (every time of the book is then told by that clock)", d.At, t.Name, d.Name);
+                else if (!ZoneSaidFor(t?.Decl))
+                    Say(new Diagnostic("SR269", Severity.Info, $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and no zone is said: its times are told by the clock of UTC. By another clock: `zone +09:00` under `book` (`zone local`: this machine's)", 0, t?.Name, d.Name), d.At);
                 return new ColType(TypeKind.DateTime, Unix: new UnixTime(per, ZoneOffset(t?.Decl), ZoneIsLocal(t?.Decl)));
             case "unix" or "unixms" or "unixus" or "unixtime" or "epoch":
                 Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText is "unixms" or "unixus" ? d.TypeText : "unix")} ({UnixWays}, since 1970-01-01 00:00 UTC)", d.At, t?.Name, d.Name);

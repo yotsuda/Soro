@@ -51,9 +51,8 @@ The book it wrote is short, and is yours to change:
 
 ```
 book "case-12345"
-
-mask secrets
-// some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were
+  mask secrets
+  // some of these files hold what looks like a secret (a token, a password written out): hidden wherever the book is shown; the files are as they were
 
 folder "case-12345.zip"
 
@@ -86,10 +85,11 @@ table all from application, agent, service
 ## 2. Say what the book cannot know
 
 The overview ended with a warning: the service writes its times with `Z`, the others with no zone, so they do
-not sort as the moments they were. The customer's machine is in Japan; say so, at the margin of the book:
+not sort as the moments they were. The customer's machine is in Japan; say so, under `book`:
 
 ```
-zone +09:00
+book "case-12345"
+  zone +09:00
 ```
 
 Now a line the service wrote at `05:02:05Z` stands at 14:02:05, among the agent's lines of that moment.

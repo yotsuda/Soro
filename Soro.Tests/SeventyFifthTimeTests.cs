@@ -90,7 +90,7 @@ public class SeventyFifthTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "errors.csv"), "id,timeStamp,source\n1,1765679448000,Boot\n2,1765679446000,Display\n3,1765679450000,Boot\n");
-        var book = "zone UTC\n\ntable エラー from \"errors.csv\"\n  col timeStamp : datetime unixms\n  time timeStamp\n";
+        var book = "book\n  zone UTC\n\ntable エラー from \"errors.csv\"\n  col timeStamp : datetime unixms\n  time timeStamp\n";
         var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR261");
         Assert.Contains("1 row is earlier than the row before it", said.Message);
         Assert.DoesNotContain("files are read one after another", said.Message);

@@ -88,7 +88,7 @@ At the left edge:
 
 | line | meaning |
 |---|---|
-| `book "TITLE"` | the title, if any; `note "TEXT"` under it: what it is for |
+| `book "TITLE"` | the title, if any |
 | `value NAME = EXPRESSION` | a rate, a budget (`: TYPE` checks it); or a row, `first(TABLE where …)`: 3.6 |
 | `unit NAME`, `unit NAME = 20人日` | a unit of the book's own, said before it is written: section 4 |
 | `table NAME from "FILE.csv"` | reads a file: 3.1 |
@@ -106,17 +106,23 @@ At the left edge:
 | `about`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check NAME EXPRESSION`: by a name, which it is shown by and a page says, `{{ check NAME }}`. `"LABEL"` after the name (or alone) is shown in its place, for words a name cannot be (no day, count or length read off the data: SR290) |
 | `mark at "FILE:LINE"`, `mark NAME = ROW` | rows bookmarked: 3.6 |
-| `mask secrets` | what looks like a secret is not shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
 | `use "common/acme.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
-| `zone +09:00` | the zone the times are told in: those written without one are of it, those written with another are moved to it: 3.3 |
-| `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
-| `readonly` | no cell is changed from the preview (under a table: that table's) |
 | `places NAME N`, `sig NAME N` | a value shown with N places after the point, or N significant figures (`sig g 4`: 9.794 m/s²). Under a table or a pivot, of its columns (`places T 3`: 0.900 s; `sig conc 3`: 52.1, 5.21, 0.0350). Shown so, calculated as it is; to Excel as its number format |
 | `solve NAME` | values to be found, by soro_solve: section 7 |
 | `scenario NAME`, `test WORDS` | the book with other values; what it must come to: section 8 |
+
+Under `book`:
+
+| line | meaning |
+|---|---|
+| `note "TEXT"` | what the book is for |
+| `zone +09:00` | the clock every time is told by: 3.3 |
+| `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
 | `holidays TABLE`, `weekend Sat, Sun` | the days off that working days are counted by: section 4 |
 | `colors NAME`, `style NAME` | the look of the charts: section 6 |
+| `readonly` | no cell is changed from the preview (under a table: that table's) |
+| `mask secrets` | what looks like a secret is not shown: 3.7 |
 
 Under `table`:
 
@@ -137,7 +143,7 @@ Under `table`:
 | `where`, `sort`, `top`, `join` | which rows, in what order, beside which: 3.4 |
 | `names`, `widths`, `range`, `each` | how a file is read: 3.1 |
 | `format`, `pattern`, `lines`, `rest`, `day`, `level`, `start`, `find`, `end` | how a log written as text is read: 3.2 |
-| `zone +09:00`, `time COLUMN` | the zone of its times (3.3); the column it goes by time with, where not the first of times (3.6) |
+| `written +00:00`, `time COLUMN` | the clock its files' times are written by (3.3); the column it goes by time with, where not the first of times (3.6) |
 | `mask COLUMN`, `mask secrets` | kept out of whatever is shown: 3.7 |
 | `stripes blue` | the shade of every other row in the preview (gray, blue, green, orange, violet, off). Under a view too, not a pivot |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
@@ -388,19 +394,20 @@ table all from app, "db.csv" as db
 - A column all have by one name is there without a word (`hide` it when a column made from it says
   it better).
 - `file()` and `line()` are of the row each came from: no `col file = file()` in each source.
-- **Zones**: a time is told by one clock, and holds no zone. `zone +09:00` (at the margin for the
-  book, or under a table that reads files; `zone local`: this machine's) says which: a time
-  written without a zone is of it, and a time written with another (`…Z`, `…+01:00`) is moved to
-  it as it is read. Under a table it is the clock its files are written by, at the margin the clock the
-  book tells by: a log of UTC read where the clock is +09:00, `zone +00:00` under it and `zone local` at the
-  margin, and its times are moved, those a `filename` reads too. **Say it at the margin whenever the files of a book write more than one zone**
+- **Zones**: a time is told by one clock, and holds no zone. `zone +09:00` under `book` (`zone
+  local`: this machine's) says which: a time written without a zone is of it, and a time written
+  with another (`…Z`, `…+01:00`) is moved to it as it is read. A file written by another clock
+  says so under its table, `written +00:00`: a log of UTC read where the clock is +09:00, `written
+  +00:00` under it and `zone local` under `book`, and its times are moved, those a `filename` reads
+  too (`written` and no `zone`: told as written; beside times that write a zone or count from 1970
+  it is refused, SR228). **Say `zone` whenever the files of a book write more than one zone**
   (a log in `+09:00`, another in `Z`): without it each time is read as its own clock shows it, and
   a row of one table held against the rows of another (`after`, `before`, `around`, a comparison,
   a difference) is hours from the moment it is. That is told (SR228), not put right; so is a table
   that writes a zone beside one that writes none (whether they are of one clock is not known). In a table of
-  several sources, when the zone of each is known (written with the time, or said so), their times are moved to stand in one zone even so:
-  the table's (`zone +09:00` under it), else the book's, else its first source's. A source whose
-  zone is not known is not moved, and is told: say its zone under its table.
+  several sources, when the zone of each is known (written with the time, or `written` said), their times are moved to stand in one zone even so:
+  the book's, else the table's (`zone +09:00` under it), else its first source's. A source whose
+  zone is not known is not moved, and is told: say `written` under its table.
 - For logs of several applications looked at by time: `sort` under it.
 
 ### 3.4 Which rows: `where`, `sort`, `top`, `join`
@@ -482,9 +489,9 @@ number, a time or a length copied from a table.
   cell of many lines is its first line, with how many more. What only cuts a column
   (`left(firstLine(message), 150)`) is headed by the column's name.
 - **A length of time** is said by its two largest parts, the smaller rounded: `41ms`, `31s`,
-  `5min 24s`, `6d 14h`. `spans "d日h時間m分s秒"` at the margin gives the words (`5分24秒`; `"d 日 h 時間 m 分 s 秒"`: `5 分 24 秒`).
+  `5min 24s`, `6d 14h`. `spans "d日h時間m分s秒"` under `book` gives the words (`5分24秒`; `"d 日 h 時間 m 分 s 秒"`: `5 分 24 秒`).
   `text(x, "…")` says one another way, to the nearest of the smallest part written.
-- **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
+- **A time** is said as `times "MM-dd HH:mm:ss"` under `book` says (without it:
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time or a date typed
   in a page is a finding (SR260), and so is any number typed (SR268; not 0 and 1, a section's `2.`, the length of the list
   under the line, one a formula of its sentence is written with): quote it, `{{ count(…) }}`, `{{ g }}`,
@@ -554,7 +561,7 @@ Of a few marks or moments, the rows of each come under it.
 
 ### 3.7 `mask`
 
-- `mask secrets` (at the margin, for the whole book; or under a table): what looks like a secret (a
+- `mask secrets` (under `book`, for the whole book; or under a table): what looks like a secret (a
   JWT, `Bearer …`, `password=…`, an AWS key) becomes `‹secret›`. Which rows hold one: `secret(TEXT)`,
   the kind of secret a text seems to hold (`a JWT`), empty where none: `TABLE where secret(message) is
   not empty`, `count(…)`, `first(…)` for a mark of the row. Never the secret itself.
@@ -757,7 +764,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     - .shosa, Shosa
   ```
 - Parts of a date, after a point: `day.year`, `day.month` (1 to 12), `day.day`; of a month, `month.year`, `month.month`. `day.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `day.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): `rows week = time.week every week`. `day.weekday` is the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun (`time.weekday >= "Sat"`, `by time.weekday`; a pivot's `rows dayOfWeek = time.weekday every day` has all seven, a day of no row 0); a text that is no day is refused.
-- Working days: `workday(day, 3)` (as WORKDAY), `workdays(began, ended)` (both counted), `isWorkday(time)`; off are `weekend Sat, Sun` (so when not said) and the dates of `holidays daysOff` at the margin, none guessed.
+- Working days: `workday(day, 3)` (as WORKDAY), `workdays(began, ended)` (both counted), `isWorkday(time)`; off are `weekend Sat, Sun` (so when not said) and the dates of `holidays daysOff` (both under `book`), none guessed.
 - Parts of a date and time (`datetime`): `time.date` (its day: group rows by it), `time.hour` (0 to 23), `time.minute`, `time.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`, `.weekday`). It is compared with another and with a date (`time < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `time.date = 2026-12-04`; several: `time.date in (2026-12-04, 2026-12-05)`; a span: `time >= 2026-12-04 and time < 2026-12-11`. Its zone (`Z`, `+09:00`) is left out; where a `zone` is said, the time is moved to it (3.3).
 - A length of time (`timespan`): what a date or a time less another is (`ended - began` → `1:30:00`, `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `took > 10min`, `received + 3d` (a date), `began - 90min`, `took * 2`, `took / 2`, `a / b` of two lengths (a number), a number over a length is so many a second (`count(burst) / (last(burst).time - first(burst).time)` → `142 1/s`; `in 1/min`), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(ended - began).minutes`, `max(time).date`. A CSV column is read as lengths only when typed `: timespan`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countNumbers`, `countDistinct` (different values: on how many days, `countDistinct(day)`), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(version)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows, past empty cells, `first(logs.version)`; `last(version sort time)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION same COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(amount where month <= this.month)` (a running total), `count(sessions where time < this.began)`, `largest(priceList where minQty <= this.qty, minQty).price`; in the time too (`after this.began`), and the row itself, `during this`. Only `same` names a column of both (`same month`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
@@ -881,7 +888,7 @@ view byMonth from monthly    chart cumulativeTrend from monthly    chart amountB
     xlabel "concentration / mg/L"
     ylabel "absorbance"
   ```
-- `colors NAME` and `style NAME`, at the margin for every chart or under one: the colors (`standard`,
+- `colors NAME` and `style NAME`, under `book` for every chart or under one: the colors (`standard`,
   or a set of Kakiwari's, `paper`, `ocean`, …) and the shapes (`standard`, `soft`, `sharp`, `fine`).
   Leave both out unless the user asks for a look.
 - In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:

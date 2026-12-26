@@ -34,7 +34,8 @@ public sealed partial class Server
         ("end", "of such a table: how the line a section ends with begins (end \"<<<  [Exit status\"); what follows, to the next that begins, is of no section"),
         ("level", "of a table whose rows hold many lines (sections): how grave a row is by the lines it holds, the first written that finds one, else Info (level \"^!!!\" Error, \"^!\\s\" Warn): a column level, as other logs have"),
         ("time", "the column the table's rows are in time by (time timeStamp): what `around`, `after` and `.time` of a row go by"),
-        ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
+        ("written", "of a table that reads files: the clock their times are written by, where they say no zone (written +00:00: a log of UTC); they are moved to the clock the book tells by, `zone` under `book`"),
+        ("zone", "of a table of several sources: the clock it tells their times by, where the book says none (zone +09:00)"),
         ("day", "of a table from a text file read by a format: the day of its times of a day ({time:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
         ("filename", "of a table from files: what the name of each file says, a column each on every row of it, as a format reads a line (filename \"{kind}_{day:date}_{_}_{pid:int}.log\"; empty where a name is not written so)"),
         ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{time:datetime} => [{level}] {message}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
@@ -129,32 +130,37 @@ public sealed partial class Server
     };
     static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, hist, line, area, scatter or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
         ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit curve)"), ("error", "error COLUMN, …: how far each value of `y` may be off, a column for each in its order: a bar through each value"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (conc / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("xmin", "xmin 0: where the bottom begins at most (along a column of numbers, or of a histogram)"), ("ymin", "ymin 0: where the side begins at most"), ("xlog", "xlog: the bottom in powers of ten (1, 10, 100 as far apart; along a column of numbers)"), ("ylog", "ylog: the side in powers of ten (of a line or a scatter)"), ("bins", "bins 0.05s: how wide each bin of a `kind hist` is (left out: a width found from the values)"), ("legend", "legend \"…\", \"…\": what each thing drawn is called, in the order drawn"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
+    // Under `book`: how the whole book is.
+    static readonly (string Word, string For)[] BookWords =
+    [
+        ("zone", "zone +09:00: the clock every time of the book is told by (zone local: this machine's). Times that say no zone are of it; a file written by another clock says so under its table, written +00:00"),
+        ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ spot.time }}); text(time, \"…\") says another for one quote"),
+        ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
+        ("weekend", "weekend Sat, Sun: the days of the week that are no working days (Saturday and Sunday when not said)"),
+        ("holidays", "holidays daysOff: the table whose dates are no working days (workday, workdays, isWorkday)"),
+        ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
+        ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
+        ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
+        ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
+        ("note", "what the book is"),
+    ];
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from \"FILE.csv\", or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("compare", "compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other, each beside the one row of the other that holds the same in COLUMN; its columns state (same, differs, only in TABLE) and differs (which columns). A check of the book: that they all agree"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
-        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("unit", "unit NAME: a unit of the book's own, said before it is written after a number or as a type (unit 円); with how many of another one of it is, unit 人月 = 20人日, which `in` turns by. The SI's units, the litre and s, ms, min, h, d need no line"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
+        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("unit", "unit NAME: a unit of the book's own, said before it is written after a number or as a type (unit 円); with how many of another one of it is, unit 人月 = 20人日, which `in` turns by. The SI's units, the litre and s, ms, min, h, d need no line"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "book \"TITLE\": the title of the book, and under it how the whole book is (zone, times, spans, weekend, holidays, colors, style, readonly, mask secrets)"),
         ("page", "page NAME: a tab of text alone, written in Markdown on the lines under it, indented"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
         ("scenario", "scenario NAME: the book as it would be with other values (`given VALUE = NUMBER` under it, a line each); the scenarios are laid out side by side"),
         ("test", "test WORDS: what the book must come to with given values (`given VALUE = NUMBER` and `expect CONDITION` under it, a line each)"),
-        ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
-        ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
-        ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
         ("places", "how many places after the point a value is shown with: places g 3"), ("sig", "how many significant figures a value is shown with: sig g 3"),
         ("use", "use \"common/acme.soro\": the tables, values, checks… of another book, as if written here; its files from where it is"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
-        ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
-        ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
-        ("holidays", "holidays daysOff: the table whose dates are no working days (workday, workdays, isWorkday)"),
-        ("weekend", "weekend Sat, Sun: the days of the week that are no working days (Saturday and Sunday when not said)"),
-        ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ spot.time }}); text(time, \"…\") says another for one quote"),
-        ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(amount, 100円), round(time, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(time, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(qty, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("workday", "workday(date, days): the working day so many after the date, as Excel's WORKDAY (holidays and weekend at the margin)"), ("workdays", "workdays(start, end): how many working days, both counted, as NETWORKDAYS"), ("isWorkday", "isWorkday(date): whether it is a working day"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(amount, 100円), round(time, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(time, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(qty, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("workday", "workday(date, days): the working day so many after the date, as Excel's WORKDAY (holidays and weekend under `book`)"), ("workdays", "workdays(start, end): how many working days, both counted, as NETWORKDAYS"), ("isWorkday", "isWorkday(date): whether it is a working day"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
         ("sqrt", "sqrt(number): the square root, its unit halved (the root of m2 is m)"), ("pi", "pi(): 3.14159…"), ("exp", "exp(number): e raised to it"), ("ln", "ln(number): the natural logarithm"), ("log10", "log10(number): the logarithm to base 10"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(time, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"), ("int", "int(text): the whole number a text writes (\"42\" → 42; 3.5 is said, round() makes it whole)"),
         ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
@@ -944,18 +950,18 @@ public sealed partial class Server
             if (System.Text.RegularExpressions.Regex.Match(said, @"^mask\s+(.*)$") is { Success: true } masking && masking.Groups[1].Value.Split(',')[^1].Trim().All(Lexer.IsNameChar))
             {
                 var secrets = Item("secrets", 14, "what looks like a token or a password, in any cell", order: 0, place: ' ');
-                if (!under) return new List<object> { secrets };
-                if (kind is not ("table" or "pair" or "compare" or "pivot")) return null;
+                if (kind == "book") return under ? new List<object> { secrets } : null;
+                if (!under || kind is not ("table" or "pair" or "compare" or "pivot")) return null;
                 var taken = masking.Groups[1].Value.Split(',').SkipLast(1).Select(n => n.Trim()).ToHashSet();
                 var masked = taken.Contains("secrets") ? new List<object>() : new List<object> { secrets };
                 masked.AddRange(Columns(table, taken));
                 return masked;
             }
-            // `zone `: at the margin and under a table.
-            if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^zone\s+\S*$") && (!under || kind == "table"))
+            // `zone `: under `book` (and a table of several sources); `written `: under a table that reads files.
+            if (under && (System.Text.RegularExpressions.Regex.IsMatch(said, @"^zone\s+\S*$") && kind is "book" or "table" || System.Text.RegularExpressions.Regex.IsMatch(said, @"^written\s+\S*$") && kind == "table"))
                 return new List<object> { Item("+09:00", 20, "the zone as a time writes it", order: 0), Item("Z", 20, "UTC", order: 1), Item("local", 20, "this machine's zone", order: 2) };
             // `weekend `: the days of the week (those not said yet), or none.
-            if (!under && System.Text.RegularExpressions.Regex.Match(said, @"^weekend\s+(.*)$") is { Success: true } weekend && weekend.Groups[1].Value.Split(',')[^1].Trim().All(char.IsLetter))
+            if (under && kind == "book" && System.Text.RegularExpressions.Regex.Match(said, @"^weekend\s+(.*)$") is { Success: true } weekend && weekend.Groups[1].Value.Split(',')[^1].Trim().All(char.IsLetter))
             {
                 var days = weekend.Groups[1].Value.Split(',').SkipLast(1).Select(d => d.Trim()).ToHashSet();
                 var off = Workbook.Weekdays.Where(d => !days.Contains(d)).Select((d, i) => Item(d, 20, order: i)).ToList();
@@ -982,9 +988,9 @@ public sealed partial class Server
                 return Choose(("every", "its steps, each a row though no row is of it: every 5min, every 1000"));
         }
 
-        // After `colors ` and `style ` (at the margin for the book, under a chart for that chart): the sets there are.
+        // After `colors ` and `style ` (under `book` for the book, under a chart for that chart): the sets there are.
         var look = System.Text.RegularExpressions.Regex.Match(before, @"^\s*(colors|style)\s+\p{L}*$");
-        if (look.Success && (!char.IsWhiteSpace(before[0]) || kind == "chart"))
+        if (look.Success && char.IsWhiteSpace(before[0]) && kind is "book" or "chart")
             return ChartLooks.Of(look.Groups[1].Value).Select((n, i) => Item(n, 20 /* an enum member */, ChartLookSays.GetValueOrDefault(n, ""), order: i)).ToList();
         // After `kind ` under a chart: the kinds of chart.
         if (kind == "chart" && System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s+kind\s+\p{L}*$"))
@@ -1028,7 +1034,7 @@ public sealed partial class Server
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "compare" => Words(CompareWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "scenario" => Words(ScenarioWords), "test" => Words(TestWords), _ => (IEnumerable<object>)[] })
+            return (kind switch { "book" => Words(BookWords), "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "compare" => Words(CompareWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "scenario" => Words(ScenarioWords), "test" => Words(TestWords), _ => (IEnumerable<object>)[] })
                 .Concat(kind is "table" or "pivot" or "pair" or "compare" or "view" or "chart" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.

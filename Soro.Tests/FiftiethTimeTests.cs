@@ -73,7 +73,7 @@ public class FiftiethTimeTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "helm.log"), "2026-12-02 15:08:30.860 +09:00 [INF] up\n2026-12-02 06:08:31 UTC [INF] far\n2026-12-02 15:08:32 Zone [INF] opened\n", new UTF8Encoding(false));
-        var wb = new Workbook("zone +09:00\ntable h from \"helm.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
+        var wb = new Workbook("book\n  zone +09:00\ntable h from \"helm.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (Each told by the book's clock: the one written in UTC is moved to it. A word that begins with Z is no zone.)
         Assert.Equal("2026-12-02 15:08:30.860", Q(wb, "{{ first(h).time }}"));
@@ -88,7 +88,7 @@ public class FiftiethTimeTests
         // after the time, and `UTC` with a colon, are still the zone. DESIGN.md §11.365.)
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-02 15:08:30 Z: started\n2026-12-02 06:08:31Z far\n2026-12-02 06:08:32 UTC: farther\n", new UTF8Encoding(false));
-        var wb = new Workbook("zone +09:00\ntable h from \"app.log\"\n  format \"{time:datetime} {message}\"\n", dir);
+        var wb = new Workbook("book\n  zone +09:00\ntable h from \"app.log\"\n  format \"{time:datetime} {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("2026-12-02 15:08:30", Q(wb, "{{ first(h).time }}"));
         Assert.Equal("Z: started", Q(wb, "{{ first(h).message }}"));
@@ -132,7 +132,7 @@ public class FiftiethTimeTests
     [Fact]
     public void The_words_of_a_length_may_stand_apart_from_its_numbers()
     {
-        var wb = Calc("value 窓 = 1min\nvalue 長め = 5min + 24s\n", "spans \"d 日 h 時間 m 分 s 秒\"\n");
+        var wb = Calc("value 窓 = 1min\nvalue 長め = 5min + 24s\n", "book\n  spans \"d 日 h 時間 m 分 s 秒\"\n");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (The blank between the word that ends the length and the word after it is not written: DESIGN.md §11.432.)
         Assert.Equal("その 1 分以内", Q(wb, "その {{ 窓 }} 以内"));

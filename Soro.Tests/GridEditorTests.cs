@@ -188,14 +188,14 @@ public class GridEditorTests
         Assert.True(GridEditor.Set(held, heldPath, one, held.FindTable("rates")!, 0, "rate", "1").Ok);
         Assert.Equal([false, true], BookModel.Build(held).Tables.Where(t => t.Name is "items" or "rates").Select(t => t.Typed));
 
-        string all = "readonly\n" + Typed;
+        string all = "book\n  readonly\n" + Typed;
         var (book, _, bookPath) = OpenTyped(all);
         Assert.Empty(book.Diagnostics);
         Assert.Contains("The book is read only", GridEditor.Set(book, bookPath, all, book.FindTable("rates")!, 0, "rate", "1").Message);
         Assert.Contains("The book is read only", GridEditor.Set(book, bookPath, all, book.FindTable("items")!, 0, "qty", "1").Message);
         // (Said of a pivot, and with something after it, the word is refused by the line.)
         Assert.Contains(new Workbook(Typed.Replace("  col all = sum(amount)", "  col all = sum(amount)\n  readonly"), TestDirs.New()).Diagnostics, d => d.Message.Contains("a pivot is calculated"));
-        Assert.Contains(new Workbook("readonly yes\n" + Typed, TestDirs.New()).Diagnostics, d => d.Message.Contains("`readonly` stands alone"));
+        Assert.Contains(new Workbook("book\n  readonly yes\n" + Typed, TestDirs.New()).Diagnostics, d => d.Message.Contains("`readonly` stands alone"));
     }
 
     // ---- a table begun in the preview: its name, its columns, its rows ----
@@ -520,7 +520,7 @@ public class GridEditorTests
         var cut = Assert.Single(GridEditor.DeleteRows(wb, path, Typed, wb.FindTable("rates")!, 1, 1).Cuts);
         Assert.Equal((path, "  - b, 70000"), (cut.File, Typed.Replace("\r\n", "\n").Split('\n')[cut.First]));
         Assert.Contains("is a pivot", GridEditor.DeleteRows(wb, path, Typed, wb.FindTable("byId")!, 0, 0).Message);
-        string held = "readonly\n" + Typed;
+        string held = "book\n  readonly\n" + Typed;
         var (book, _, bookPath) = OpenTyped(held);
         Assert.Contains("read only", GridEditor.DeleteRows(book, bookPath, held, book.FindTable("items")!, 0, 0).Message);
     }

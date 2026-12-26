@@ -39,14 +39,14 @@ public class TwentySixthTimeTests
     public void Sources_written_in_zones_of_their_own_are_put_in_one_zone_when_each_is_known()
     {
         var dir = Dir(("overlay.txt", Overlay), ("game.txt", Game));
-        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {time:datetime MMM d HH:mm:ss yyyy} - {message}\"\ntable gp from \"game.txt\"\n  zone +09:00\n  format \"[{time:datetime}] {message}\"\n";
+        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {time:datetime MMM d HH:mm:ss yyyy} - {message}\"\ntable gp from \"game.txt\"\n  written +09:00\n  format \"[{time:datetime}] {message}\"\n";
         // (Two logs of one machine, one in UTC: put together by `+ 9h` written by hand, and told to say a zone they had said.)
         var wb = new Workbook(tables + "table all from ov, gp\n  zone +09:00\n  col 元 = source()\n  col time\n  col message\n  sort time\n", dir);
         NoErrors(wb);
         // (Of the table of both, nothing to say: its times are in one zone. Of the two tables by themselves, held against
         // each other they are nine hours apart, and the book says no zone: said once, with the zone a table of it says.)
-        Assert.Contains("at the margin: zone +09:00", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
-        Assert.DoesNotContain(new Workbook("zone +09:00\n" + tables, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.Contains("under `book`: zone +09:00", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
+        Assert.DoesNotContain(new Workbook("book\n  zone +09:00\n" + tables, dir).Diagnostics, d => d.Code == "SR228");
         Assert.Equal(["ov", "gp", "ov", "gp"], Column(wb, "all", "元"));
         Assert.Equal(["2026-12-13 15:50:37", "2026-12-13 15:50:38", "2026-12-13 15:50:39", "2026-12-13 15:50:40"], Column(wb, "all", "time"));
         // Where each is read, its time is as it is written.
@@ -55,7 +55,7 @@ public class TwentySixthTimeTests
         var first = new Workbook(tables + "table all from ov, gp\n  col 元 = source()\n  col time\n  sort time\n", dir);
         Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:38", "2026-12-13 06:50:39", "2026-12-13 06:50:40"], Column(first, "all", "time"));
         // A source whose zone is not known is not moved, and is told, as before.
-        var unknown = new Workbook(tables.Replace("  zone +09:00\n", "") + "table all from ov, gp\n  col time\n  sort time\n", dir);
+        var unknown = new Workbook(tables.Replace("  written +09:00\n", "") + "table all from ov, gp\n  col time\n  sort time\n", dir);
         Assert.Contains(unknown.Diagnostics, d => d.Code == "SR228");
         Assert.Equal("2026-12-13 06:50:37", Column(unknown, "all", "time")[0]);
     }
@@ -146,13 +146,19 @@ public class TwentySixthTimeTests
         // (One line with `Z` and one with no zone: with a zone said, the one is moved to it and the other is of it.
         // It was "more than one zone", and stayed so whatever was said. DESIGN.md §11.178.)
         var dir = Dir(("b.log", "2026-12-13T10:00:00Z [INFO] b\n2026-12-13 10:00:01 [INFO] c\n"));
-        var wb = new Workbook("zone local\ntable b from \"b.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        var wb = new Workbook("book\n  zone local\ntable b from \"b.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
         var here = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
         Assert.Equal([Workbook.DateTimeText(here), "2026-12-13 10:00:01"], Column(wb, "b", "time"));
-        var under = new Workbook("table b from \"b.log\"\n  zone +03:00\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        var under = new Workbook("book\n  zone +03:00\ntable b from \"b.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.DoesNotContain(under.Diagnostics, d => d.Code == "SR228");
         Assert.Equal(["2026-12-13 13:00:00", "2026-12-13 10:00:01"], Column(under, "b", "time"));
+        // (Written by another clock than the book tells by: those without a zone are moved too.)
+        var written = new Workbook("book\n  zone +03:00\ntable b from \"b.log\"\n  written +01:00\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        Assert.Equal(["2026-12-13 13:00:00", "2026-12-13 12:00:01"], Column(written, "b", "time"));
+        // (`written` alone, beside a time that writes its zone: by which clock they are told is not said.)
+        var alone = new Workbook("table b from \"b.log\"\n  written +03:00\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
+        Assert.Contains(alone.Diagnostics, d => d.Code == "SR228" && d.Severity == Severity.Error && d.Message.Contains("Say it under `book`: zone +03:00"));
         // (No zone said: as each clock shows it, and said.)
         var none = new Workbook("table b from \"b.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.Contains("those written with another are moved to it", Assert.Single(none.Diagnostics, d => d.Code == "SR228").Message);

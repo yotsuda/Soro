@@ -1113,7 +1113,7 @@ async function run(clipboardWorks) {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-mask-'));
         const csvText = 'id,note\na,password=hunter2hunter2\nb,plain\n';
         fs.writeFileSync(path.join(place, 'items.csv'), csvText);
-        fs.writeFileSync(path.join(place, 'items.soro'), 'mask secrets\ntable items from "items.csv"\n  key id\n');
+        fs.writeFileSync(path.join(place, 'items.soro'), 'book\n  mask secrets\ntable items from "items.csv"\n  key id\n');
         const maskDoc = await vscode.workspace.openTextDocument(path.join(place, 'items.soro'));
         await vscode.window.showTextDocument(maskDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');

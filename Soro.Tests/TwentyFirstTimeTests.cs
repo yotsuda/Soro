@@ -114,12 +114,12 @@ public class TwentyFirstTimeTests
         Assert.Equal("stopped 5min 24s later, at 2026-12-01 12:05:34.075", wb.Embed("stopped {{ 終わりまで }} later, at {{ last(robot).time }}"));
         Assert.Equal("exactly 0:05:24.075", wb.Embed("exactly {{ text(終わりまで, \"h\\:mm\\:ss\\.fff\") }}"));
         // How the book writes its times, said once at the margin; `text` says another for one quote. In a table, as ever.
-        var timed = Calc("times \"MM-dd HH:mm:ss\"\nmark 警告 = first(robot where level = \"Warn\")\n");
+        var timed = Calc("book\n  times \"MM-dd HH:mm:ss\"\nmark 警告 = first(robot where level = \"Warn\")\n");
         NoErrors(timed);
         Assert.Equal("at 12-01 12:00:10 (12:00)", timed.Embed("at {{ 警告.time }} ({{ text(警告.time, \"HH:mm\") }})"));
         Assert.Contains("| 12-01 12:00:10 |", timed.Embed("{{ robot show time where level = \"Warn\" }}"));
-        Assert.Contains(Calc("times \"MM-dd\"\ntimes \"HH\"\n").Diagnostics, d => d.Message.Contains("`times` is said once"));
-        Assert.Contains(Calc("times MM-dd\n").Diagnostics, d => d.Message.Contains("times \"MM-dd HH:mm:ss\""));
+        Assert.Contains(Calc("book\n  times \"MM-dd\"\n  times \"HH\"\n").Diagnostics, d => d.Message.Contains("`times` is said once"));
+        Assert.Contains(Calc("book\n  times MM-dd\n").Diagnostics, d => d.Message.Contains("times \"MM-dd HH:mm:ss\""));
     }
 
     [Fact]

@@ -960,16 +960,17 @@ public sealed partial class Workbook
         // writes the lines, by the same clock: where the table says its zone and the book another, they are moved as the
         // times of the lines are. (A log of UTC told by the clock of +09:00: each line stood nine hours after the start
         // its own file's name gave, and `時刻 - 開始` was nine hours long without a word. Soro-Lab r123, DESIGN.md §11.425.)
+        // (`written`, the clock the files are written by; `zone`, the one they are told by: DESIGN.md §11.490.)
+        Column.ZoneMove? Moved() => (t.Decl.WrittenBy, Decl.Zone ?? t.Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.WrittenByLocal != ZoneIsLocal(t.Decl)) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
+            ? new Column.ZoneMove(into, ZoneIsLocal(t.Decl), from, t.Decl.WrittenByLocal) : null;
         if (t.Decl.FileNameAt is { } nameSaid)
             foreach (var c in t.Columns.Where(c => c.Decl is { Formula: not null } of && ReferenceEquals(of.At, nameSaid)))
-                c.Into = (t.Decl.Zone, Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.ZoneLocal != Decl.ZoneLocal) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
-                    ? new Column.ZoneMove(into, Decl.ZoneLocal, from, t.Decl.ZoneLocal) : null;
+                c.Into = Moved();
         // (And a time a column's type says how it is written, `col 時刻 : datetime "yyyy/MM/dd HH:mm:ss"`, with no zone in
         // it: of the table's clock as the times a `format` reads are, and moved as they are. It stayed where it was
         // written, nine hours from the column beside it. Known since §11.425; code review of 2026-12-24, 7.)
         foreach (var c in t.Columns.Where(c => c.Raw is FieldColumn && c.Type is { Kind: TypeKind.DateTime, Written: { How: var how } } && !how.Contains('z')))
-            c.Into = (t.Decl.Zone, Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.ZoneLocal != Decl.ZoneLocal) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
-                ? new Column.ZoneMove(into, Decl.ZoneLocal, from, t.Decl.ZoneLocal) : null;
+            c.Into = Moved();
         void Zoned(Column c, int field)
         {
             {
@@ -981,14 +982,26 @@ public sealed partial class Workbook
                 // is then by the one clock, and stands rightly beside the times of every other table of the book. A log
                 // in `Z` beside one in `+09:00` was nine hours from it wherever the two tables were held against each
                 // other, `after`, `before`, a difference, without a word. DESIGN.md §11.178.)
-                // (The zone under a table says what its times written without one are of; the book's, by which clock
-                // every time of the book is told. A table that says another than the book: its times are moved too.)
+                // (`written` under a table says what its times written without one are of; the book's `zone`, by which
+                // clock every time of the book is told. A table written by another than the book tells by: its times
+                // are moved too. No `zone` said: they are told as written, and of the clock `written` says.)
                 c.Into = null;
-                string? written = t.Decl.Zone ?? Decl.Zone, told = Decl.Zone ?? t.Decl.Zone;
+                bool untold = false;
+                string? told = Decl.Zone ?? t.Decl.Zone, written = t.Decl.WrittenBy ?? told;
+                if (told == null && written != null)
+                {
+                    // (And times that write a zone among them, with no clock said to tell them by: which of the two
+                    // clocks the column is of is not to be guessed. DESIGN.md §11.490.)
+                    if (zones.Remove("")) zones.Add(written);
+                    if (zones.All(z => OffsetWritten(z) == OffsetOfZone(written))) { zones.Clear(); zones.Add(written); }
+                    else untold = true;
+                    if (untold)
+                        Say(new Diagnostic("SR228", Severity.Error, $"'{c.Name}' holds times that write their zone ({string.Join(", ", zones.Where(z => OffsetWritten(z) != OffsetOfZone(written)).Order())}), and '{t.Name}' says `written {(t.Decl.WrittenByLocal ? "local" : written)}` for those that write none: by which clock they are all told is not said. Say it under `book`: zone {written} (every time of the book is then told by that clock, each moved to it as it is read)", 0, t.Name, c.Name), t.Decl.At);
+                }
                 if (told != null)
                 {
                     bool none = zones.Remove("");
-                    bool toldLocal = Decl.Zone != null ? Decl.ZoneLocal : t.Decl.ZoneLocal, writtenLocal = t.Decl.Zone != null ? t.Decl.ZoneLocal : Decl.ZoneLocal;
+                    bool toldLocal = ZoneIsLocal(t.Decl), writtenLocal = t.Decl.WrittenBy != null ? t.Decl.WrittenByLocal : toldLocal;
                     if (OffsetOfZone(told) is { } into && zones.All(z => OffsetWritten(z) != null))
                     {
                         TimeSpan? unzoned = none && (written != told || writtenLocal != toldLocal) ? OffsetOfZone(written!) : null;
@@ -999,8 +1012,8 @@ public sealed partial class Workbook
                     else if (none) zones.Add(written!);
                 }
                 c.Zones = [.. zones];
-                if (zones.Count > 1)
-                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => ZoneSaid(z, t.Decl)))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. Say the zone to tell them in, zone +09:00 under the table (or at the margin, for the book): those written without one are of it, and those written with another are moved to it", 0, t.Name, c.Name), t.Decl.At);
+                if (zones.Count > 1 && !untold)
+                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => ZoneSaid(z, t.Decl)))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. Say the zone to tell them in, under `book`: zone +09:00 (those written without one are of it, and those written with another are moved to it; a file written by another clock says so under its table, written +00:00)", 0, t.Name, c.Name), t.Decl.At);
             }
         }
         // A log of Windows events of which records could not be read (one copied while it was written ends so): its events

@@ -141,7 +141,7 @@ public class ReviewOf1224Tests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "d.csv"), "a,b\n2027-01-01 10:00:00,2027/01/01 10:00:00\n");
-        var wb = new Workbook("zone +09:00\n\ntable d from \"d.csv\"\n  zone +00:00\n  col a : datetime\n  col b : datetime \"yyyy/MM/dd HH:mm:ss\"\n  col 差 = b - a\n", dir);
+        var wb = new Workbook("book\n  zone +09:00\n\ntable d from \"d.csv\"\n  written +00:00\n  col a : datetime\n  col b : datetime \"yyyy/MM/dd HH:mm:ss\"\n  col 差 = b - a\n", dir);
         Assert.Equal("2027-01-01 19:00:00", Cell(wb, "d", 0, "a"));
         Assert.Equal("2027-01-01 19:00:00", Cell(wb, "d", 0, "b"));
         Assert.Equal("0:00:00", Cell(wb, "d", 0, "差"));

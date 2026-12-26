@@ -118,16 +118,16 @@ public class UseTests
     public void What_a_book_used_says_of_the_whole_book_is_taken_where_this_one_says_none()
     {
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "a.soro"), "zone +09:00\ntimes \"MM-dd HH:mm\"\nvalue a = 1\n");
-        File.WriteAllText(Path.Combine(dir, "b.soro"), "zone +00:00\nvalue b = 2\n");
+        File.WriteAllText(Path.Combine(dir, "a.soro"), "book\n  zone +09:00\n  times \"MM-dd HH:mm\"\nvalue a = 1\n");
+        File.WriteAllText(Path.Combine(dir, "b.soro"), "book\n  zone +00:00\nvalue b = 2\n");
         Assert.Equal("+09:00", new Workbook("use \"a.soro\"\n", dir).Decl.Zone);
         Assert.Equal("MM-dd HH:mm", new Workbook("use \"a.soro\"\n", dir).Decl.Times);
         // (This book's own, whatever the book used says.)
-        Assert.Equal("-05:00", new Workbook("use \"a.soro\"\nzone -05:00\n", dir).Decl.Zone);
+        Assert.Equal("-05:00", new Workbook("use \"a.soro\"\nbook\n  zone -05:00\n", dir).Decl.Zone);
         // (Two that say two, and this one none: which is meant is not guessed.)
         var two = new Workbook("use \"a.soro\"\nuse \"b.soro\"\n", dir);
         Assert.Contains("a.soro says `zone +09:00` and b.soro `zone +00:00`", Errors(two));
-        Assert.Equal("", Errors(new Workbook("use \"a.soro\"\nuse \"b.soro\"\nzone +09:00\n", dir)));
+        Assert.Equal("", Errors(new Workbook("use \"a.soro\"\nuse \"b.soro\"\nbook\n  zone +09:00\n", dir)));
     }
 
     [Fact]

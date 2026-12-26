@@ -78,7 +78,7 @@ public class FiftyEighthTimeTests
     public void The_time_over_the_rows_about_a_moment_is_said_as_the_book_says_its_times()
     {
         var wb = Calc(Starts.Replace(":00 [App] version", ":00.531 [App] version"),
-            "times \"yyyy-MM-dd HH:mm:ss\"\ntable app from \"app.log\"\n  format \"{time:datetime} [{writer}] {message}\"\n"
+            "book\n  times \"yyyy-MM-dd HH:mm:ss\"\ntable app from \"app.log\"\n  format \"{time:datetime} [{writer}] {message}\"\n"
             + "page findings\n  {{ app show message around (app where message starts \"version\").time within 1s }}\n");
         string page = CsvExport.Page(wb, wb.Decl.Pages[0]);
         Assert.Contains("**2026-12-01 10:00:00**", page);

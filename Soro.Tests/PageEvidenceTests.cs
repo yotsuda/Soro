@@ -87,7 +87,8 @@ public class PageEvidenceTests
     public void What_a_book_masks_is_not_in_the_lines_it_shows()
     {
         var (wb, _) = Make("""
-            mask secrets
+            book
+              mask secrets
 
             table app from "app.log"
               format "{時刻:datetime} [{重さ}] {内容}"

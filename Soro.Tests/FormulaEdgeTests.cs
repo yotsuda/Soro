@@ -156,7 +156,7 @@ public class FormulaEdgeTests
             var wb = new Workbook("table a from \"a.csv\"\n" + typed + "table b from \"b.csv\"\ntable all from a as a, b as b\n  zone +09:00\n  sort ts\n", dir);
             Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
             // (The two tables by themselves are of two zones, and the book says none at its margin: that alone is said.)
-            Assert.Contains("at the margin: zone +09:00", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
+            Assert.Contains("under `book`: zone +09:00", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
             var said = wb.Query("all show ts, msg");
             Assert.Contains("18:44:21.551", said);
             Assert.DoesNotContain("09:44:21", said);
@@ -359,7 +359,7 @@ public class FormulaEdgeTests
         File.WriteAllText(Path.Combine(dir, "robot.csv"), "time,message\n2027-01-01T19:00:00.000+09:00,timeout\n2027-01-01T20:00:00.000+09:00,timeout\n");
         File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01T10:00:00.500Z,cancel\n2027-01-01T20:00:00.500Z,cancel\n2027-01-02T03:00:00+0100,cancel\n2027-01-02 12:00:00,cancel\n");
         const string tables = "table robot from \"robot.csv\"\n  col 近く = any(uw around this.time within 1s)\n  col 後 = (first(uw after this.time).time - time)\ntable uw from \"uw.csv\"\n";
-        var wb = new Workbook("zone +09:00\n\n" + tables, dir);
+        var wb = new Workbook("book\n  zone +09:00\n\n" + tables, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
         var (robot, uw) = (wb.FindTable("robot")!, wb.FindTable("uw")!);
         string Cell(Workbook of, TableData t, int r, string column) => of.Format(of.GetCell(t, r, t.Find(column)!)).Trim();
@@ -368,12 +368,14 @@ public class FormulaEdgeTests
         Assert.Equal(["true", "false"], Enumerable.Range(0, 2).Select(r => Cell(wb, robot, r, "近く")));
         Assert.Equal(new SpanValue(TimeSpan.FromMilliseconds(500)), wb.GetCell(robot, 0, robot.Find("後")!));
         // (A zone under one table is of that table: its times by that clock.)
-        var under = new Workbook(tables + "  zone Z\n", dir);
-        Assert.Equal("2027-01-01 10:00:00.500", Cell(under, under.FindTable("uw")!, 0, "time"));
-        Assert.Equal("2027-01-02 02:00:00", Cell(under, under.FindTable("uw")!, 2, "time"));
+        // (`written` alone, in a file that writes other zones too, and no clock said to tell them by: refused, with the
+        // line to write. A `zone` under the table was that clock too. DESIGN.md §11.490.)
+        var under = new Workbook(tables + "  written Z\n", dir);
+        Assert.Contains(under.Diagnostics, d => d.Code == "SR228" && d.Severity == Severity.Error && d.Message.Contains("Say it under `book`: zone Z"));
+        Assert.Contains(new Workbook(tables + "  zone Z\n", dir).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`written Z` here"));
         // (The book's zone is the clock of the book: a table that says another says what its times without one are of,
         // and they are moved as the others are.)
-        var both = new Workbook("zone +09:00\n\n" + tables + "  zone Z\n", dir);
+        var both = new Workbook("book\n  zone +09:00\n\n" + tables + "  written Z\n", dir);
         Assert.DoesNotContain(both.Diagnostics, d => d.Code == "SR228");
         Assert.Equal(["2027-01-01 19:00:00.500", "2027-01-02 05:00:00.500", "2027-01-02 11:00:00", "2027-01-02 21:00:00"], Enumerable.Range(0, 4).Select(r => Cell(both, both.FindTable("uw")!, r, "time")));
         // (No zone said: nothing is moved, and it is said once, with the line to write.)
@@ -383,7 +385,7 @@ public class FormulaEdgeTests
         var said = Assert.Single(none.Diagnostics, d => d.Code == "SR228");
         Assert.Contains("'robot' are written in +09:00 and those of 'uw' in Z", said.Message);
         Assert.Contains("is 9 hours from the moment it is", said.Message);
-        Assert.Contains("at the margin: zone +09:00", said.Message);
+        Assert.Contains("under `book`: zone +09:00", said.Message);
         // (Two tables of one zone: nothing to say.)
         File.WriteAllText(Path.Combine(dir, "uw.csv"), "time,message\n2027-01-01T19:00:00.500+09:00,cancel\n");
         Assert.DoesNotContain(new Workbook(tables, dir).Diagnostics, d => d.Code == "SR228");

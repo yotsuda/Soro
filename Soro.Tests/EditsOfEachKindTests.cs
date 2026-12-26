@@ -653,7 +653,7 @@ public class EditsOfEachKindTests
             .Book("  mask price\n", "  mask secrets\n")
             .File("items.csv", ",x\n", ",password=hunter2secret\n")
             .Book("  mask secrets\n", "")
-            .Book("book \"Items\"\n", "book \"Items\"\nmask secrets\n")
+            .Book("book \"Items\"\n", "book \"Items\"\n  mask secrets\n")
             .Back();
 
     [Theory, MemberData(nameof(Hows))]
@@ -864,7 +864,8 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void What_the_margin_says_of_times_lengths_zones_and_folders_and_a_pair(string how) =>
         new Edited(how, """
-            times "MM-dd HH:mm"
+            book
+              times "MM-dd HH:mm"
 
             about
               From {{ min(app.time) }}, for {{ max(app.time) - min(app.time) }}; the longest job took {{ max(jobs.took) }}.
@@ -891,7 +892,7 @@ public class EditsOfEachKindTests
             .Book("times \"HH:mm:ss\"\n", "spans \"d日h時間m分s秒\"\n")
             .Book("spans \"d日h時間m分s秒\"\n", "zone +09:00\n")
             .Book("zone +09:00\n", "zone -05:00\n")
-            .Book("zone -05:00\n", "folder \"sub\"\n")                             // the log is not there, and the data is another file
+            .Book("book\n  zone -05:00\n", "folder \"sub\"\n")                             // the log is not there, and the data is another file
             .Book("folder \"sub\"\n", "")
             .File("app.log", "", "2027-03-14 10:09:00 [INFO] j2 end\n")           // the pair that was open closes
             .File("app.log", "j1 end", "j1 done")                                  // and one that was closed is open
@@ -913,9 +914,9 @@ public class EditsOfEachKindTests
             value firstSaid = min(events.said)
             """,
             ("events.csv", "ts,said,what\n1797292800000,2026/12/15 09:00 +01:00,boot\n1797310800000,2026/12/15 14:00 +01:00,assert\n")).Clean()
-            .Book("table events", "zone +09:00\n\ntable events")
+            .Book("table events", "book\n  zone +09:00\n\ntable events")
             .Book("zone +09:00\n", "zone -05:00\n")
-            .Book("zone -05:00\n", "")
+            .Book("book\n  zone -05:00\n", "")
             .Back();
 
     // ---- as the tools change a book and its files ----
@@ -1318,7 +1319,8 @@ public class EditsOfEachKindTests
     [Theory, MemberData(nameof(Hows))]
     public void A_column_of_the_holidays_that_reads_the_calendar_in_turn(string how) =>
         new Edited(how, """
-            holidays 休み
+            book
+              holidays 休み
 
             table 休み
               key 日付

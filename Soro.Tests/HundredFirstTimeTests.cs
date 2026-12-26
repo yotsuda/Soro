@@ -7,7 +7,7 @@ namespace Soro.Tests;
 /// </summary>
 public class HundredFirstTimeTests
 {
-    const string Read = "spans \"d日h時間m分s秒\"\n\ntable logs from \"*.log\"\n  filename \"{種類}_{pid:int}.log\"\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss} {発信}: {内容}\"\n"
+    const string Read = "book\n  spans \"d日h時間m分s秒\"\n\ntable logs from \"*.log\"\n  filename \"{種類}_{pid:int}.log\"\n  format \"{時刻:datetime yyyy-MM-dd HH:mm:ss} {発信}: {内容}\"\n"
         + "\npivot 版別 from logs\n  rows 内容\n  col 最初 = min(時刻)\n";
 
     static string Dir()

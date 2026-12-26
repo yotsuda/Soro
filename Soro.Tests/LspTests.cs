@@ -291,7 +291,7 @@ public class LspTests
     [Fact]
     public async Task What_a_book_masks_is_not_shown_by_its_preview_or_its_editor()
     {
-        const string book = "mask secrets\nvalue head = first(items).note\ntable items from \"items.csv\"\n  key id\n  mask price\n  check note is empty\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
+        const string book = "book\n  mask secrets\nvalue head = first(items).note\ntable items from \"items.csv\"\n  key id\n  mask price\n  check note is empty\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "items.csv"), "id,price,note\na,secretprice,password=hunter2hunter2\nb,secretprice,plain\n");
         var uri = UriOf(Path.Combine(dir, "book.soro"));
@@ -311,10 +311,10 @@ public class LspTests
             ["pivot"] = await Ask("soro/table/rows", new { uri, table = "p", from = 0, count = 10 }),
             ["behind"] = await Ask("soro/table/detail", new { uri, table = "p", row = 0 }),
             ["lenses"] = await Lenses(rpc, uri),
-            ["hover value"] = await Ask("textDocument/hover", new { textDocument = document, position = new { line = 1, character = 8 } }),
+            ["hover value"] = await Ask("textDocument/hover", new { textDocument = document, position = new { line = 2, character = 8 } }),
             ["explain"] = await Ask("soro/explain", new { uri, table = "items", row = 0, column = 1 }),
-            ["offered"] = await Ask("textDocument/completion", new { textDocument = document, position = new { line = 6, character = 16 } }),
-            ["columns"] = await Ask("textDocument/completion", new { textDocument = document, position = new { line = 3, character = 6 } }),
+            ["offered"] = await Ask("textDocument/completion", new { textDocument = document, position = new { line = 7, character = 16 } }),
+            ["columns"] = await Ask("textDocument/completion", new { textDocument = document, position = new { line = 4, character = 6 } }),
         };
         Assert.Contains("‹secret›", said["rows"]);
         Assert.Contains("‹masked›", said["rows"]);
@@ -2042,7 +2042,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "hidden col", "subset", "marked subset", "others", "marked others", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "zone", "day", "filename", "format", "pattern", "widths", "each", "names", "range", "note", "about"], words);
+        Assert.Equal(["col", "hidden col", "subset", "marked subset", "others", "marked others", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "exclude", "places", "sig", "mark", "top", "mask", "lines", "rest", "start", "find", "end", "level", "time", "written", "zone", "day", "filename", "format", "pattern", "widths", "each", "names", "range", "note", "about"], words);
         // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
         static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
         AsTheFindingSays(BookParser.TableWords, words);
@@ -2070,7 +2070,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "unit", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "about"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "unit", "check", "warn", "book", "page", "solve", "scenario", "test", "places", "sig", "use", "folder", "mark", "about"], (await At("ta")).Labels);
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);

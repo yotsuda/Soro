@@ -50,12 +50,12 @@ public class TwentyThirdTimeTests
         Assert.Contains("=> \"0分19秒\"", Asked(wb, "text(18.867s, \"m分s秒\")"));
         Assert.Contains("=> \"18.867\"", Asked(wb, "text(18.867s, \"s\\.fff\")"));
         // `spans`: the words a quote says a length with, its two largest parts as ever; a time as `times` says.
-        var words = Calc(before: "spans \"d日h時間m分s秒\"\n", more: "value 長 = 6d + 13h + 56min\nvalue 中 = 5min + 24s\n");
+        var words = Calc(before: "book\n  spans \"d日h時間m分s秒\"\n", more: "value 長 = 6d + 13h + 56min\nvalue 中 = 5min + 24s\n");
         Assert.True(words.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", words.Diagnostics.Select(d => d.Message)));
         Assert.Equal("19秒, 6日14時間, 5分24秒, 5分", Q(words, "{{ first(ジョブ).所要 }}, {{ 長 }}, {{ 中 }}, {{ 中 - 24s }}"));
         Assert.Contains("| 6秒 |", Q(words, "{{ ジョブ show 所要 where 名 = \"c\" }}"));
         // What `spans` lacks is said with how it is written.
-        Assert.Contains(Calc(before: "spans \"h時間m分\"\n").Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("each after its letter: spans \"d日h時間m分s秒\""));
+        Assert.Contains(Calc(before: "book\n  spans \"h時間m分\"\n").Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("each after its letter: spans \"d日h時間m分s秒\""));
     }
 
     [Fact]

@@ -177,7 +177,7 @@ public class OneWayOfWritingTests
         Assert.Equal(new DateOnly(2026, 12, 18), Assert.IsType<DateValue>(wb.Evaluate("e[2].day")).D);
         // Written with its zone: as its own clock shows it; told by the clock of the book's zone when the book says one.
         Assert.Equal(new DateTime(2026, 12, 17, 13, 30, 0), Assert.IsType<DateTimeValue>(wb.Evaluate("e[2].zoned")).T);
-        var inZone = new Workbook("zone +09:00\n" + book, dir);
+        var inZone = new Workbook("book\n  zone +09:00\n" + book, dir);
         Assert.Equal(new DateTime(2026, 12, 17, 21, 30, 0), Assert.IsType<DateTimeValue>(inZone.Evaluate("e[2].zoned")).T);
         Assert.Equal(new DateTime(2026, 12, 17, 18, 5, 0), Assert.IsType<DateTimeValue>(inZone.Evaluate("e[1].zoned")).T);
 
@@ -217,10 +217,10 @@ public class OneWayOfWritingTests
         // (No zone said: by UTC's clock, as a column typed `datetime unixms` is.)
         Assert.Equal(new DateTime(2023, 11, 14, 22, 13, 20, 123), Assert.IsType<DateTimeValue>(wb.Evaluate("first(l).time")).T);
         Assert.Equal(new DateTime(2023, 11, 14, 22, 14, 20, 500), Assert.IsType<DateTimeValue>(wb.Evaluate("first(s).time")).T);
-        var inZone = new Workbook("zone +09:00\n" + book, dir);
+        var inZone = new Workbook("book\n  zone +09:00\n" + book, dir);
         Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(inZone.Evaluate("first(l).time")).T);
         // (And in a pattern's group.)
-        var byPattern = new Workbook("zone +09:00\ntable l from \"app.log\"\n  pattern \"^(?<time:datetime unixms>\\d+) (?<message>.*)$\"\n", dir);
+        var byPattern = new Workbook("book\n  zone +09:00\ntable l from \"app.log\"\n  pattern \"^(?<time:datetime unixms>\\d+) (?<message>.*)$\"\n", dir);
         Assert.Equal(new DateTime(2023, 11, 15, 7, 13, 20, 123), Assert.IsType<DateTimeValue>(byPattern.Evaluate("first(l).time")).T);
     }
 
@@ -266,9 +266,9 @@ public class OneWayOfWritingTests
     [Fact]
     public void A_day_of_the_week_is_written_as_weekday_gives_it()
     {
-        Assert.DoesNotContain(Calc("weekend Fri, Sat\n").Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Contains(Calc("weekend fri, sat\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("weekend Sat, Sun"));
-        var wb = Calc("weekend Fri, Sat\n");
+        Assert.DoesNotContain(Calc("book\n  weekend Fri, Sat\n").Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains(Calc("book\n  weekend fri, sat\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("weekend Sat, Sun"));
+        var wb = Calc("book\n  weekend Fri, Sat\n");
         Assert.EndsWith("=> false", wb.Query("isWorkday(2027-01-08)").Trim());      // a Friday
         Assert.Contains("Fri", wb.Query("(2027-01-08).weekday"));
     }

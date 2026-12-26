@@ -18,8 +18,8 @@ refused with the one to write in its place: the row that asks an aggregate is `t
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
 takes the zone written after it, a text with a quote in it stands between backquotes, a code in hex is compared without quotes, a column of one source of several
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
-a condition by a name is a `subset`, a file stands in quotes (a name alone is a table), and a unit is said before it is
-written (`unit 円`). Some answers change without a word: see
+a condition by a name is a `subset`, a file stands in quotes (a name alone is a table), a unit is said before it is
+written (`unit 円`), and how the whole book is stands under `book`. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
 - `[books]` **A unit is said before it is written: `unit 円`, `unit 人月 = 20人日`** (DESIGN §11.489, of a review
@@ -39,6 +39,17 @@ written (`unit 円`). Some answers change without a word: see
 - `[books]` **`level` is a type of a column** (DESIGN §11.489): `col severity : level` reads the cells of a file's
   column as `level()` writes one (INFO, Information and I are Info), as a format's `{level:level}` does, and they
   are compared by how grave they are. It was read as a unit called "level".
+- `[books]` **How the whole book is stands under `book`, and the clock a file is written by is `written`** (DESIGN
+  §11.490, of the same review). `zone`, `times`, `spans`, `weekend`, `holidays`, `colors`, `style`, `readonly` and
+  `mask secrets` were lines at the margin, among the heads of blocks, and three of the words stood under a table too:
+  which a line was of, the indent did not say. They stand under `book` now, beside its `note`; the margin keeps what
+  has a name (`folder`, `use`, `unit`, `value`…). And `zone` under a table that reads a file was two things, the
+  clock its times are written by and, in a book that said no `zone`, the clock that table told by. The first is
+  `written +00:00` under the table; the clock every time is told by is the book's `zone` alone (a table of several
+  sources keeps its own). **A book that says these at the margin, or `zone` under a file's table, is refused with
+  the line to write. A table that says `written` and holds times that write a zone, or count from 1970, in a book
+  that says no `zone`, is refused (SR228): its `zone` moved them without a word, and the book says the clock now.**
+  The start `soro_inspectFile` drafts writes them so, and the preview's colors and style of charts.
 
 - `[books]` **The `sort` of a table puts times in the order `largest` does** (code review of 2026-12-27, DESIGN
   §11.488): a column of numbers in ms beside numbers in min went by the numbers as written, 60,000 ms over 3 min,

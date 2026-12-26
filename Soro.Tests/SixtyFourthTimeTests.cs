@@ -101,7 +101,7 @@ public class SixtyFourthTimeTests
     public void Secrets_a_book_reads_are_told_as_an_information()
     {
         var dir = Dir(("app.log", "[2026-11-18 08:00:00] login password=hunter2abc\n[2026-11-18 08:00:01] ok\n"));
-        string book = "mask secrets\n" + Table;
+        string book = "book\n  mask secrets\n" + Table;
         var plain = new Workbook(book, dir);
         Assert.Equal(Severity.Warning, Assert.Single(plain.Diagnostics, d => d.Code == "SR227").Severity);
         var read = new Workbook(book + "pivot 秘密 from 全体\n  where secret(内容) is not empty\n  rows 種類 = secret(内容)\n  col n = count()\n", dir);

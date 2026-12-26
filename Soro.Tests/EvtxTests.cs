@@ -178,7 +178,7 @@ public class EvtxTests
     {
         var dir = TestDirs.New();
         Log(dir);
-        var wb = new Workbook("zone +09:00\n\ntable sys from \"System.evtx\"\n  col TimeCreated : datetime\n\nvalue 致命 = count(sys where Level >= \"Error\")\n", dir);
+        var wb = new Workbook("book\n  zone +09:00\n\ntable sys from \"System.evtx\"\n  col TimeCreated : datetime\n\nvalue 致命 = count(sys where Level >= \"Error\")\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var sys = wb.FindTable("sys")!;
         Assert.Equal(3, sys.RowCount);

@@ -319,7 +319,7 @@ public class EighteenthTimeTests
         Assert.True(through.Written, through.Message);
         Assert.Contains("are given with their rows (後)", through.Message);
         // A line every table may read is as it was: all of them.
-        Assert.Contains("(robot, 後, 数)", BookWriter.Propose(path, null, [new TextEdit("", "zone +09:00")]).Message);
+        Assert.Contains("(robot, 後, 数)", BookWriter.Propose(path, null, [new TextEdit("", "book\n  zone +09:00")]).Message);
     }
 
     [Fact]

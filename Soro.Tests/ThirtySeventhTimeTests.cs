@@ -28,7 +28,7 @@ public class ThirtySeventhTimeTests
     public void A_column_of_numbers_counted_from_1970_is_read_as_the_times_they_are()
     {
         // (`col 時刻 = 1970-01-01 09:00:00 + timestamp * 1ms`: the nine hours of one machine, written into the book.)
-        string book = "zone +09:00\ntable h from \"history.jsonl\"\n  col timestamp : datetime unixms\n  col seconds : datetime unix\n  col 日 = timestamp.date\n";
+        string book = "book\n  zone +09:00\ntable h from \"history.jsonl\"\n  col timestamp : datetime unixms\n  col seconds : datetime unix\n  col 日 = timestamp.date\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal(["2023-11-15 07:13:20", "2023-11-15 07:13:21", "2023-11-29 07:13:20"], Column(wb, "h", "timestamp"));
@@ -38,17 +38,19 @@ public class ThirtySeventhTimeTests
         Assert.Equal("14d 00:00:00", wb.Embed("{{ text(max(h.timestamp) - min(h.timestamp)) }}").Trim());
 
         // No zone said: by the clock of UTC, and said so.
-        var utc = new Workbook(book.Replace("zone +09:00\n", ""), Dir());
+        var utc = new Workbook(book.Replace("book\n  zone +09:00\n", ""), Dir());
         NoErrors(utc);
         Assert.Equal("2023-11-14 22:13:20", Column(utc, "h", "timestamp")[0]);
         Assert.Contains(utc.Diagnostics, d => d.Code == "SR269" && d.Severity == Severity.Info && d.Message.Contains("`zone +09:00`"));
 
         // The book's zone is the clock of the whole book, whatever a table says under it (it was the table's first: two
         // tables of one book were then told by two clocks. DESIGN.md §11.178). A table's own, when the book says none.
-        var own = new Workbook(book.Replace("  col timestamp", "  zone -05:00\n  col timestamp"), Dir());
+        // (`written` under the table is of its times that say no zone: a count from 1970 is told by the book's clock.
+        // With `written` and no clock of the book, which they are told by is not said: refused. DESIGN.md §11.490.)
+        var own = new Workbook(book.Replace("  col timestamp", "  written -05:00\n  col timestamp"), Dir());
         Assert.Equal("2023-11-15 07:13:20", Column(own, "h", "timestamp")[0]);
-        var alone = new Workbook(book.Replace("zone +09:00\n", "").Replace("  col timestamp", "  zone -05:00\n  col timestamp"), Dir());
-        Assert.Equal("2023-11-14 17:13:20", Column(alone, "h", "timestamp")[0]);
+        var alone = new Workbook(book.Replace("book\n  zone +09:00\n", "").Replace("  col timestamp", "  written -05:00\n  col timestamp"), Dir());
+        Assert.Contains(alone.Diagnostics, d => d.Code == "SR228" && d.Severity == Severity.Error && d.Message.Contains("Say it under `book`: zone -05:00"));
     }
 
     [Fact]
@@ -69,7 +71,7 @@ public class ThirtySeventhTimeTests
     [Fact]
     public void A_number_is_made_a_time_in_a_formula()
     {
-        string book = "zone +09:00\ntable h from \"history.jsonl\"\n  col at = datetime(timestamp, \"unixms\")\n  col s = datetime(seconds, \"unix\")\n  col d = date(timestamp, \"unixms\")\n  col t = datetime(text(seconds), \"unix\")\n";
+        string book = "book\n  zone +09:00\ntable h from \"history.jsonl\"\n  col at = datetime(timestamp, \"unixms\")\n  col s = datetime(seconds, \"unix\")\n  col d = date(timestamp, \"unixms\")\n  col t = datetime(text(seconds), \"unix\")\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal(["2023-11-15 07:13:20", "2023-11-15 07:13:21", "2023-11-29 07:13:20"], Column(wb, "h", "at"));
@@ -86,7 +88,7 @@ public class ThirtySeventhTimeTests
         Assert.Contains("they look like times counted from 1970-01-01 00:00 UTC, in milliseconds (Unix time): 2023-11-14 22:13:20 to 2023-11-28 22:13:20 UTC. `col timestamp : datetime unixms` reads them as times", said);
         Assert.Contains("\n  col timestamp : datetime unixms\n", said);
         Assert.Contains("\n  col seconds : datetime unix\n", said);
-        Assert.Contains("`zone local` at the margin of the book", said);
+        Assert.Contains("`zone local` under `book`", said);
         Assert.DoesNotContain("col timestamp : <unit", said);
     }
 
@@ -94,7 +96,7 @@ public class ThirtySeventhTimeTests
     public void The_week_of_a_day_is_its_Monday_and_weeks_run_without_a_gap()
     {
         // (`時刻.date - ((時刻.date - 2026-09-14).days - 7 * round(…)) * 1d`, with a Monday typed by hand.)
-        string book = "zone +09:00\ntable h from \"history.jsonl\"\n  col timestamp : datetime unixms\n  col 週 = timestamp.week\n\npivot 週別 from h\n  rows 週 every week\n  col 入力 = count()\n";
+        string book = "book\n  zone +09:00\ntable h from \"history.jsonl\"\n  col timestamp : datetime unixms\n  col 週 = timestamp.week\n\npivot 週別 from h\n  rows 週 every week\n  col 入力 = count()\n";
         var wb = new Workbook(book, Dir());
         NoErrors(wb);
         Assert.Equal(["2023-11-13", "2023-11-13", "2023-11-27"], Column(wb, "h", "週"));
@@ -127,7 +129,7 @@ public class ThirtySeventhTimeTests
         // (`mark 秘密の行 = 履歴["history.jsonl:2144"]`: the place a finding named, typed, which moves as the file is written on.)
         var dir = Dir();
         File.AppendAllText(Path.Combine(dir, "history.jsonl"), $"{{\"display\":\"use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk\",\"timestamp\":{Moment + Day},\"seconds\":1}}\n");
-        string book = "mask secrets\ntable h from \"history.jsonl\"\n  col 秘密 = secret(display)\nmark 秘密の行 = first(h where secret(display) is not empty)\n";
+        string book = "book\n  mask secrets\ntable h from \"history.jsonl\"\n  col 秘密 = secret(display)\nmark 秘密の行 = first(h where secret(display) is not empty)\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal(["", "", "", "a JWT"], Column(wb, "h", "秘密"));

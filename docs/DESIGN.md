@@ -16350,7 +16350,7 @@ Soro-Lab の `trials/r130_20261227`（`F:\tmp\Logs`、以前の本を見ない�
 | 14 行の継続 | 括弧の中だけ採る（まだ） | 続きは宣言より深い字下げ。行末の演算子で続ける形は、継続の書き方が 2 つになる |
 | 10 `page` の行に `sources`・`evidence` | 採る（まだ） | 設定だと書き出す人で添付が変わる。拡張の設定は消し、CLI・MCP の旗は 1 回ごとの上書き |
 | 18 1 つのファイルの表にも `col NAME?` | 採る（まだ） | `table tray?` と同じ明示の印。§11.122 の「書き間違いを黙らせる」には当たらない |
-| 1 `zone` の分離と `book` の下の設定 | 形を変えて採る（まだ） | ファイルの表の下は `written +00:00`。本と複数の元の表の「語る時計」は `zone` のまま（値がゾーンで、`zone local` もある: `clock` にする得が無い）。`zone`・`times`・`spans`・`colors`・`style`・`weekend`・`holidays`・`readonly`・`mask` は `book` の下へ。`folder`・`use`・`unit` は名前を言う宣言で左端 |
+| 1 `zone` の分離と `book` の下の設定 | 形を変えて採る（§11.490 で作った） | ファイルの表の下は `written +00:00`。本と複数の元の表の「語る時計」は `zone` のまま（値がゾーンで、`zone local` もある: `clock` にする得が無い）。`zone`・`times`・`spans`・`colors`・`style`・`weekend`・`holidays`・`readonly`・`mask` は `book` の下へ。`folder`・`use`・`unit` は名前を言う宣言で左端 |
 | 2 名前とラベル | 一部を採る（まだ） | `test NAME "TITLE"`・`page NAME "TITLE"`・`scenario NAME "LABEL"` は採る（題で引く test は、題を直すと参照が切れ F2 が効かない）。区切りの `:` は採らない（§11.89「`:` は型だけ」、§11.314・§11.441）。ラベルだけの `check "LABEL" 式` は残す |
 | 7 `note` の置き場 | 一部を採る（まだ） | `solve`・`scenario`・`test` の下にも `note "…"`。`about` の廃止は採らない（§11.362。`note` の 1 行と塊は長さで選ぶ 2 つの書き方） |
 | 19 小さな統一 | 一部を採る（この節で作った） | `value NAME = 式 : 型`（列と同じく式の後ろ）、`countn` → `countNumbers`。`withOutlier.g`・`as` の統一・`require` は採らない |
@@ -16399,4 +16399,50 @@ table 明細 from "items.csv"
 **気づき（直していない、前からのもの）**: プレビューの「列の型」は、`col 名前 from "見出し"` の行を列の行と見分けず、同じ列の行をもう 1 つ足す（`GridEditor.ColLine` が `from "…"` を読まない）。
 
 **触るときの注意**: 単位を書く新しい場所を足したら、`UnitsWritten`（式）か `ResolveType`（型）を通るかを見る。図の `bins 0.05s` と `every`・`gap` の刻みは時間か、列と同じ単位の数として読まれる所で、未宣言はその列の側で言われる。
+
+
+### 11.490 ファイルが書かれた時計は `written`、本全体のことは `book` の下（2026-12-27）
+
+§11.489 の表の 1。利用者と決めたこと: `written` に分けると消える役（表の下の `zone` が、本が `zone` を言わないときその表の「語る時計」でもあった）は、黙って答えを変えずに**断る**。
+
+```soro
+book "障害の調査"
+  note "12 月 1 日の停止"
+  zone +09:00               // 本のどの時刻も、この時計で語る
+  times "MM-dd HH:mm:ss"
+  mask secrets
+
+folder logs "C:/case/logs"
+
+table app from logs "app*.log"
+  written +00:00            // このファイルの時刻（ゾーンなし）は UTC で書かれた
+  format "{time:datetime} [{level}] {message}"
+```
+
+**`book` の下**: `note`・`zone`・`times`・`spans`・`weekend`・`holidays`・`colors`・`style`・`readonly`・`mask secrets`（`BookParser.BookWords`、`OfBook`）。左端に残るのは名前を言う宣言: `folder`・`use`・`unit`・`places`/`sig`（値の名前ごとの桁）・`value`・`mark`…。分けた理由は、左端の語が「ブロックの頭」と「設定」の 2 種類あり、表の下にも同じ語（`zone`・`readonly`・`mask`）があって、行がどの範囲のことかを字下げが言わなかったこと。
+
+- `book` は 1 度だけ（2 度は SR110）。題なしは `book` だけの行。
+- 左端に書くと断る: 「`zone` is of the whole book, and stands under `book`, two spaces in:」と、書く 2 行を見せる。**これは置き場所違いの案内で、古い形を受ける道ではない**（利用者に聞かれて確かめた: 古い文法が無くても同じ文を書く。`zone` は今も 2 か所にある語）。
+- 取り込んだ本（`use`）: その本の `book` の下の設定は、今までどおり「この本が言わなければ取る」（`Settings`）。題と `note` はその本のもの。2 冊が違うことを言えば SR110（文は「under its `book`」）。
+
+**時計は 2 語**:
+
+| 語 | 所 | 意味 |
+|---|---|---|
+| `zone +09:00` | `book` の下 | 本が語る時計。ゾーンなしの時刻はこの時計のもの（表が `written` を言わなければ）。ゾーンつき・1970 年からの数はここへ動く |
+| `written +00:00` | ファイルを読む表の下 | そのファイルのゾーンなしの時刻が書かれた時計。`zone` があればそこへ動く（`filename` の時刻、`: datetime "…"` の列も）。無ければ書かれたまま語り、その時計のものと知っている（`Column.Zones`） |
+| `zone +09:00` | 複数の元の表の下 | その表が語る時計（本が言わないとき。本が先: §11.178）。ゾーンなしの元は、この時計のものと読む（前から） |
+
+- `local` はどちらにも書ける（`written local`: この機械の時計で書かれた）。
+- **断り（SR228、誤り）**: `written` のある表に、(a) 1970 年からの数の列（`: datetime unixms`）、(b) ゾーンつきの書き方の列（`: datetime "… zzz"`）、(c) ゾーンを書いたセル、のどれかがあり、語る時計（本の `zone`。元の表なら複数の元の表の `zone` も）が無いとき。文は「Say it under `book`: zone +09:00」。前は表の `zone` がその表の語る時計を兼ねて、黙ってそこへ動かしていた。(c) は、書かれたゾーンが全部 `written` と同じ時計なら断らない（`Z` と `written +00:00`）。
+- **置き場所違い**: ファイルの表の下の `zone` は「`written +00:00` here; the clock the book tells every time by is `zone`, under `book`」。ファイルを読まない表の下の `written`、`book` の下の `written` も、それぞれ行き先を言う。
+- 作り: `TableDecl.WrittenBy`・`WrittenByLocal`（`Written` は別の意味で既にあった）。`Workbook.Csv.cs` の `Zoned` は `told = 本 ?? 表の zone`、`written = WrittenBy ?? told`。`Moved()` が `filename` と書き方つきの列の動かし。元の表の宣言を写す所（`Build.cs` の部品）は `WrittenBy` も写す。`ClockFound`（§11.425 の「このログは UTC らしい」）は `written` が言ってあれば黙る。
+
+**本を書く所**: 下書き（`Inspector`）は、ログの時計を `  written +00:00` と表の下に、`zone …`・`mask secrets` を `book` の下に書く（`UnderBook`・`Titled`: 下書きは題なしの `book` で始まり、本にするとき題が付く）。複数の元の表の下の `zone`（§11.170、§11.296）はそのまま。グラフの色と形を変える操作（`soro/chart/look`）は `book` の下の行を書き換え、無ければ `book` の下に足す（`book` の行も無ければそれも）。補完: `book` の下の語（`BookWords`）、`zone`/`written` の後ろの候補、`weekend`・`colors`・`style`・`mask` は `book` の下で。
+
+**読めなくなる本**: 左端に設定を書いた本すべて（`book` の下へ）。ファイルの表の下に `zone` を書いた本（`written` に）。**断られるようになる本**: 表の下の `zone` だけで unix・ゾーンつきの時刻を読んでいた本（上の SR228: `book` の下に `zone` を足す）。見本 2 冊・テスト約 45 ファイル・手引きを直した。
+
+**ランダム編集**: 設定の行の足し引き（`zone`、`holidays`/`weekend`、`mask secrets`）は `book` の下に書く（`OfBook`。`book` が無ければ足す）。表の下の行に `written` を足した。
+
+**触るときの注意**: 本全体の設定を足すときは `BookWords`・`OfBook`・補完の `BookWords`・手引きの「Under `book`」の表。時計を読む新しい所は、`t.Decl.Zone`（語る）と `t.Decl.WrittenBy`（書かれた）のどちらかを決めて読む: 1 つの語だった頃の `t.Decl.Zone ?? Decl.Zone` の形は両方の意味で使われていた。
 

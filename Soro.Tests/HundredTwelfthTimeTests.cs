@@ -153,9 +153,9 @@ public class HundredTwelfthTimeTests
     [Fact]
     public void A_length_of_time_is_answered_as_the_page_says_it_too()
     {
-        Assert.Equal("1d 23:00:10 (on a page: 1日23時間)", Ask(Book("\nspans \"d日h時間m分s秒\"\n"), "max(記録.時刻) - min(記録.時刻)"));
+        Assert.Equal("1d 23:00:10 (on a page: 1日23時間)", Ask(Book("\nbook\n  spans \"d日h時間m分s秒\"\n"), "max(記録.時刻) - min(記録.時刻)"));
         Assert.Equal("1d 23:00:10", Ask(Book(), "max(記録.時刻) - min(記録.時刻)"));
-        Assert.Contains("value 窓 = 0:05:00 (on a page: 5分)", TextReport.Render(Book("\nspans \"d日h時間m分s秒\"\n\nvalue 窓 = 5min\n")));
+        Assert.Contains("value 窓 = 0:05:00 (on a page: 5分)", TextReport.Render(Book("\nbook\n  spans \"d日h時間m分s秒\"\n\nvalue 窓 = 5min\n")));
     }
 
     static string Files(Func<int, string, string> begin, string first)

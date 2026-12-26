@@ -598,11 +598,18 @@ public sealed class TableDecl(string name, Statement at)
     public string? Format { get; set; }                 // the `format` the pattern was made of, as it is written
     public string[] Stamps { get; set; } = [];        // of those, the ones written their own way, `{時刻:datetime MM/dd/yyyy HH:mm:ss}`: `NAME<tab>FORMAT`
     /// <summary>
-    /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of
-    /// the machine). The clock its times are told by, when the book says none; else the book's is, and these are moved
-    /// to it, as those written with a zone of their own are. Null: the book's, else none. DESIGN.md §11.102, §11.178.
+    /// `zone +09:00` under a table of several sources: the clock its times are told by, when the book says none (the
+    /// book's first: DESIGN.md §11.178). Of a source of it, the table's. Null: the book's, else none.
     /// </summary>
     public string? Zone { get; set; }
+    /// <summary>
+    /// `written +00:00` under a table that reads files: the clock its times are written by, where they say no zone (a
+    /// log of UTC on a machine of +09:00). They are moved to the clock they are told by (`zone`, under `book`); none
+    /// said, told as written. Null: of the clock they are told by. DESIGN.md §11.490.
+    /// </summary>
+    public string? WrittenBy { get; set; }
+    /// <summary>It was said as `written local`: this machine's clock, whatever it comes to.</summary>
+    public bool WrittenByLocal { get; set; }
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
     /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>
     public bool ZoneLocal { get; set; }
@@ -892,15 +899,15 @@ public sealed class BookDecl
     /// them (a row of a file is the same row whichever table shows it). A mark by a condition stands under its table.
     /// </summary>
     public List<MarkDecl> Marks { get; } = [];
-    /// <summary>`times "MM-dd HH:mm:ss"` at the margin: how a time is written where a text quotes one alone. Null: as everywhere.</summary>
+    /// <summary>`times "MM-dd HH:mm:ss"` under `book`: how a time is written where a text quotes one alone. Null: as everywhere.</summary>
     public string? Times { get; set; }
-    /// <summary>`spans "d日h時間m分s秒"` at the margin: the words a length of time is said with where a text quotes one (days, hours, minutes, seconds), its two largest parts as ever. Null: d, h, min, s.</summary>
+    /// <summary>`spans "d日h時間m分s秒"` under `book`: the words a length of time is said with where a text quotes one (days, hours, minutes, seconds), its two largest parts as ever. Null: d, h, min, s.</summary>
     public string[]? Spans { get; set; }
-    /// <summary>`holidays 祝日` at the margin: the table whose dates are no working days, for workday, workdays and isWorkday. Null: none (only the weekend). DESIGN.md §11.247.</summary>
+    /// <summary>`holidays 祝日` under `book`: the table whose dates are no working days, for workday, workdays and isWorkday. Null: none (only the weekend). DESIGN.md §11.247.</summary>
     public string? Holidays { get; set; }
-    /// <summary>`weekend Sat, Sun` at the margin: the days of the week that are no working days, as written. Null: Saturday and Sunday. DESIGN.md §11.247.</summary>
+    /// <summary>`weekend Sat, Sun` under `book`: the days of the week that are no working days, as written. Null: Saturday and Sunday. DESIGN.md §11.247.</summary>
     public string? Weekend { get; set; }
-    /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
+    /// <summary>`readonly` under `book`: no table of the book is changed from its preview.</summary>
     public bool ReadOnly { get; set; }
     /// <summary>
     /// `folder "C:/…/Logs"` at the margin: the folder a file a table names (`from …`) is found in, when its path is not
@@ -917,15 +924,15 @@ public sealed class BookDecl
     public List<(string Written, Statement At)> Uses { get; } = [];
     /// <summary>What is written before a file's path of a named folder, until the folder is known: the name between two of these.</summary>
     public const char InFolder = '\u0002';
-    /// <summary>`zone +09:00` at the margin: the clock every time of the book is told by. Those written without a zone are of it (each table may say its own), those written with another are moved to it. DESIGN.md §11.102, §11.178.</summary>
+    /// <summary>`zone +09:00` under `book`: the clock every time of the book is told by. Those written without a zone are of it (a table says another by `written`), those written with another are moved to it. DESIGN.md §11.102, §11.178.</summary>
     public string? Zone { get; set; }
     /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>
     public bool ZoneLocal { get; set; }
-    /// <summary>`mask secrets` at the margin: what looks like a secret is hidden wherever the book is shown, its tables, values, texts and findings. DESIGN.md §11.121.</summary>
+    /// <summary>`mask secrets` under `book`: what looks like a secret is hidden wherever the book is shown, its tables, values, texts and findings. DESIGN.md §11.121.</summary>
     public bool MaskSecrets { get; set; }
     public string? Title { get; set; }
     public string? Note { get; set; }
-    /// <summary>`colors NAME` and `style NAME` at the margin: for every chart of the book that does not say its own.</summary>
+    /// <summary>`colors NAME` and `style NAME` under `book`: for every chart of the book that does not say its own.</summary>
     public string? Colors { get; set; }
     public string? Style { get; set; }
     public List<ValueDecl> Values { get; } = [];

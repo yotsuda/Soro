@@ -863,14 +863,8 @@ public class RandomEditTests
                 // 1970 kept UTC after `zone local` was added. DESIGN.md §11.329).
                 if (kind < 26)
                 {
-                    int said = lines.FindIndex(l => l.StartsWith("zone ", StringComparison.Ordinal));
                     string zone = new[] { "zone +09:00", "zone -05:00", "zone Z", "zone local" }[rng.Next(4)];
-                    if (said >= 0 && rng.Next(3) == 0) { what = $"line {said + 1} taken out: {lines[said]}"; lines.RemoveAt(said); return Joined(); }
-                    if (said >= 0) { what = $"line {said + 1}: {lines[said]} now {zone}"; lines[said] = zone; return Joined(); }
-                    int first = Math.Max(0, lines.FindIndex(l => Regex.IsMatch(l, @"^(table|pivot|pair|compare|value|check|about|page|mark|chart) ")));
-                    what = $"{zone} at line {first + 1}";
-                    lines.Insert(first, zone);
-                    lines.Insert(first + 1, "");
+                    what = OfBook(lines, "zone", rng.Next(3) == 0 ? null : zone) ?? OfBook(lines, "zone", zone)!;
                     return Joined();
                 }
                 if (kind < 30 && wb != null && wb.Text == Book)
@@ -904,7 +898,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 42) switch
+                    string line = rng.Next(pivot ? 6 : 43) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
@@ -954,6 +948,8 @@ public class RandomEditTests
                         38 => $"  show {c}, *",
                         39 => $"  warn {c} != {value}",
                         40 => $"  note \"of {c}\"",
+                        // (The clock a file's times are written by: moved to the book's, where it says one. DESIGN.md §11.490.)
+                        41 => $"  written {new[] { "+00:00", "+09:00", "local" }[rng.Next(3)]}",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
@@ -984,13 +980,9 @@ public class RandomEditTests
                 // The days off that working days are counted by, said at the margin, changed and taken out.
                 if (more == 17)
                 {
-                    int said = lines.FindIndex(l => Regex.IsMatch(l, "^(holidays|weekend) "));
-                    if (said >= 0 && rng.Next(3) == 0) { what = $"line {said + 1} taken out: {lines[said]}"; lines.RemoveAt(said); return Joined(); }
                     string off = rng.Next(2) == 0 ? $"holidays {t.Name}" : new[] { "weekend Fri, Sat", "weekend Sun", "weekend Sat, Sun" }[rng.Next(3)];
-                    said = lines.FindIndex(l => l.StartsWith(off.Split(' ')[0] + " ", StringComparison.Ordinal));
-                    if (said >= 0) { what = $"line {said + 1}: {lines[said]} now {off}"; lines[said] = off; return Joined(); }
-                    what = "at the end: " + off;
-                    return text.TrimEnd('\n') + "\n\n" + off + "\n";
+                    what = (rng.Next(3) == 0 ? OfBook(lines, rng.Next(2) == 0 ? "holidays" : "weekend", null) : null) ?? OfBook(lines, off.Split(' ')[0], off)!;
+                    return Joined();
                 }
                 // The units of the book's own, said at the margin, said as so many of another, and taken out: what was
                 // worked out by them (a number written with one, a column of one, `in`) is made again. DESIGN.md §11.489.
@@ -1129,7 +1121,7 @@ public class RandomEditTests
                         ? $"solve {Name("z")}\n  vary {vary}\n  {(rng.Next(2) == 0 ? "maximize" : "minimize")} {vary} * 2\n  subject to {vary} <= {bound}\n  subject to {vary} >= count({t.Name}.{c})"
                         : $"value {Name("v")} = {1 + rng.Next(9)}",
                     29 => $"table {Name("t")} from {t.Name}\n  full join {u.Name} on {c} = {d}",
-                    32 => $"mask secrets\n\npivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
+                    32 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  across 月 = {Day(t)}.yearMonth every month\n  cell count()",
                     // (And conditions the same whatever row asks, by a mark's column, another table's row and a part of a time. DESIGN.md §11.404.)
                     33 => Name("m") is var named
                         ? $"{(rng.Next(2) == 0 ? "mark" : "value")} {named} = {(rng.Next(2) == 0 ? "first" : "last")}({t.Name} where {c} = {Of(t, c)})\n\nvalue {Name("v")} = count({t.Name} where {c2} is not empty after {named})\nvalue {Name("v")} = count({t.Name} after {named} same {c2})\nvalue {Name("v")} = max({t.Name}.{c} where {c2} = last({t.Name} where {c2} is not empty).{c2} and {c} = last({t.Name} where {c2} is not empty).{c})\nvalue {Name("v")} = {named}.{c2}\n\ntable {Name("t")} from {t.Name}\n  col 同じ = first({t.Name} where {c} = {named}.{c} and {c2} != first({u.Name} where {d} is not empty).{d}).{c2}\n  col 数 = count(where {c2} != max({u.Name}.{d}) and {c} is not empty)\n  col 日 = count({t.Name} where {Day(t)}.date = max({t.Name}.{Day(t)}).date)"
@@ -1139,8 +1131,44 @@ public class RandomEditTests
                     _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at \"{place}\"" : $"check count({t.Name}.{c}) > 0",
                 };
                 what = "a block more: " + block.Replace("\n", " ⏎ ");
-                return rng.Next(4) == 0 ? block + "\n\n" + text : text.TrimEnd('\n') + "\n\n" + block + "\n";
+                // (What looks like a secret hidden in the whole book, with a pivot that shows the rows it is in.)
+                if (more == 32)
+                {
+                    what += "; and " + OfBook(lines, "mask", "mask secrets");
+                    text = Joined();
+                }
+                return rng.Next(4) == 0 && more != 32 ? block + "\n\n" + text : text.TrimEnd('\n') + "\n\n" + block + "\n";
             }
+        }
+
+        // A line of how the whole book is (`zone +09:00`), under `book`: written there (under a `book` line of its own
+        // where the book has none), in place of the one of that word, or that one taken out (`now` null; null: there
+        // was none). What was done.
+        static string? OfBook(List<string> lines, string word, string? now)
+        {
+            int book = lines.FindIndex(l => l == "book" || l.StartsWith("book ", StringComparison.Ordinal)), said = -1;
+            for (int i = book + 1; book >= 0 && said < 0 && i < lines.Count && (lines[i].Length == 0 || lines[i][0] == ' '); i++)
+                if (lines[i] == "  " + word || lines[i].StartsWith("  " + word + " ", StringComparison.Ordinal)) said = i;
+            if (now == null)
+            {
+                if (said < 0) return null;
+                string was = lines[said];
+                lines.RemoveAt(said);
+                return $"line {said + 1} taken out: {was}";
+            }
+            if (said >= 0)
+            {
+                string was = lines[said];
+                lines[said] = "  " + now;
+                return $"line {said + 1}: {was} now {now}";
+            }
+            if (book < 0)
+            {
+                lines.InsertRange(0, ["book", ""]);
+                book = 0;
+            }
+            lines.Insert(book + 1, "  " + now);
+            return $"{now} under `book`, at line {book + 2}";
         }
 
         // ---- the books this one uses ----

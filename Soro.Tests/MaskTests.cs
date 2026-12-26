@@ -99,7 +99,7 @@ public class MaskTests
 
     [Theory]
     [InlineData("table log from \"log.csv\"\n  key id\n  mask secrets\n  mask pin")]
-    [InlineData("mask secrets\n\ntable log from \"log.csv\"\n  key id\n  mask pin")]
+    [InlineData("book\n  mask secrets\n\ntable log from \"log.csv\"\n  key id\n  mask pin")]
     public void Nothing_that_shows_the_book_shows_what_it_masks(string head)
     {
         var wb = new Workbook(head + Rest, Dir());
@@ -147,7 +147,7 @@ public class MaskTests
         // (A book that masks nothing it reads keeps its formulas: `mask secrets` where no secret is found.)
         var clean = TestDirs.New();
         File.WriteAllText(Path.Combine(clean, "log.csv"), "id,at,text,pin\n1,x,a,b\n");
-        var plain = new Workbook("mask secrets\n\ntable log from \"log.csv\"\n  key id\n  col twice = id * 2", clean);
+        var plain = new Workbook("book\n  mask secrets\n\ntable log from \"log.csv\"\n  key id\n  col twice = id * 2", clean);
         Assert.True(XlsxExport.Write(plain, Path.Combine(dir, "plain.xlsx")).Formulas > 0);
     }
 
@@ -169,14 +169,14 @@ public class MaskTests
         var before = new Workbook("table log from \"log.csv\"\n  key id" + Rest, dir, sources);
         Assert.Contains(Pin, string.Join("\n", before.Diagnostics));
         _ = BookModel.Build(before);
-        var after = new Workbook("mask secrets\ntable log from \"log.csv\"\n  key id\n  mask pin" + Rest, dir, sources, previous: before);
+        var after = new Workbook("book\n  mask secrets\ntable log from \"log.csv\"\n  key id\n  mask pin" + Rest, dir, sources, previous: before);
         foreach (var (where, text) in Shown(after)) Assert.False(text.Contains(Secret) || text.Contains(Pin, StringComparison.OrdinalIgnoreCase), $"{where}:\n{text}");
     }
 
     [Fact]
-    public void At_the_margin_only_secrets_are_masked()
+    public void Under_book_only_secrets_are_masked()
     {
-        var said = Assert.Single(new Workbook("mask pin\n", Dir()).Diagnostics);
+        var said = Assert.Single(new Workbook("book\n  mask pin\n", Dir()).Diagnostics);
         Assert.Contains("a column is masked under its table", said.Message);
     }
 
@@ -185,7 +185,7 @@ public class MaskTests
     public void What_stands_for_a_secret_is_not_written_into_the_file()
     {
         var dir = Dir();
-        const string book = "mask secrets\ntable log from \"log.csv\"\n  key id\n";
+        const string book = "book\n  mask secrets\ntable log from \"log.csv\"\n  key id\n";
         var path = Path.Combine(dir, "log.csv");
         var was = File.ReadAllText(path);
         var (written, message) = RowEditor.Apply(book, dir, "log", [new RowOp("set", "1", "text", "login password= ‹secret› OK")]);

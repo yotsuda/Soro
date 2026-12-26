@@ -174,8 +174,10 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "unit", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "about"];
-    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "about"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "unit", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "places", "sig", "about"];
+    /// <summary>What stands under `book`: how the whole book is. DESIGN.md §11.490.</summary>
+    internal static readonly string[] BookWords = ["note", "zone", "times", "spans", "weekend", "holidays", "colors", "style", "readonly", "mask"];
+    internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "written", "zone", "time", "start", "find", "end", "level", "about"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "about"];
 
     internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "about"];
@@ -263,7 +265,7 @@ public static partial class BookParser
                     if (get(said) is not { } value) continue;
                     if (firstHome == null) { firstHome = home; set(said); }
                     else if (value != get(_defaults[firstHome]))
-                        Say(_usedBy[home], "SR110", $"{Named(firstHome)} says `{what} {get(_defaults[firstHome])}` and {Named(home)} `{what} {value}`: say this book's own at its margin, `{what} …`");
+                        Say(_usedBy[home], "SR110", $"{Named(firstHome)} says `{what} {get(_defaults[firstHome])}` and {Named(home)} `{what} {value}`: say this book's own under its `book`, `{what} …`");
                 }
             }
             Take("zone", d => d.ZoneLocal ? "local" : d.Zone, d => (Book.Zone, Book.ZoneLocal) = (d.Zone, d.ZoneLocal));
@@ -1121,11 +1123,7 @@ public static partial class BookParser
                 else if (_current == Unread)
                 {
                 }
-                else if (_current is BookDecl)
-                {
-                    if (keyword != "note") throw new SyntaxException($"unknown keyword '{keyword}' under book (only: note)");
-                    book.Note = Said(keyword, rest);
-                }
+                else if (_current is BookDecl ofBook) OfBook(ofBook, keyword, rest);
                 else if (_current is TableDecl table)
                 {
                     _lastCol = Child(table, s, keyword, rest, indent);
@@ -1391,21 +1389,108 @@ public static partial class BookParser
             return true;
         }
 
+        // The `book` line of this book: said once.
+        Statement? _bookAt;
+
+        // A line under `book`: how the whole book is. `book`: this book, or, of a book used, what it says for this one
+        // to take where it says none (its note is its own). DESIGN.md §11.490.
+        void OfBook(BookDecl book, string keyword, string rest)
+        {
+            switch (keyword)
+            {
+                case "note":
+                    if (_home == null) book.Note = Said(keyword, rest);
+                    return;
+                // What the charts of the book are drawn in, and how: each chart may say its own under it.
+                case "colors":
+                    if (book.Colors != null) throw new SyntaxException("`colors` is said once for a book (a chart may say its own under it)");
+                    book.Colors = ChartLooks.Named("colors", rest);
+                    return;
+                case "style":
+                    if (book.Style != null) throw new SyntaxException("`style` is said once for a book (a chart may say its own under it)");
+                    book.Style = ChartLooks.Named("style", rest);
+                    return;
+                case "zone":
+                    if (book.Zone != null) throw new SyntaxException("`zone` is said once for a book");
+                    book.Zone = Zone(rest);
+                    book.ZoneLocal = rest.Trim() == "local";
+                    return;
+                case "times":
+                {
+                    // `times "MM-dd HH:mm:ss"`: how a time is written where a text quotes one alone (DESIGN.md §11.131).
+                    if (book.Times != null) throw new SyntaxException("`times` is said once for a book");
+                    var format = TextOf(rest) ?? "";
+                    const string how = "write how a time is written where a text quotes one, as text() takes it: times \"MM-dd HH:mm:ss\"";
+                    if (format.Trim().Length == 0) throw new SyntaxException(how);
+                    try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(format, System.Globalization.CultureInfo.InvariantCulture); }
+                    catch (FormatException) { throw new SyntaxException($"'{format}' is no way to write a time: {how}"); }
+                    book.Times = format;
+                    return;
+                }
+                case "spans":
+                {
+                    // `spans "d日h時間m分s秒"`: the words a length of time is said with where a text quotes one (DESIGN.md §11.140).
+                    if (book.Spans != null) throw new SyntaxException("`spans` is said once for a book");
+                    const string how = "write the words for days, hours, minutes and seconds, each after its letter: spans \"d日h時間m分s秒\" (a length is said by its two largest parts, 5分24秒)";
+                    // (The words in quotes of their own, as a format of .NET writes them, `d'日'h'時間'…`: the same.)
+                    var said = TextOf(rest) is { } words ? System.Text.RegularExpressions.Regex.Match(words.Replace("'", "").Replace("%", ""), @"^d([^dhms]+)h([^dhms]+)m([^dhms]+)s([^dhms]+)$") : null;
+                    if (said is not { Success: true }) throw new SyntaxException(how);
+                    book.Spans = [said.Groups[1].Value, said.Groups[2].Value, said.Groups[3].Value, said.Groups[4].Value];
+                    return;
+                }
+                // `holidays 祝日`: the table whose dates are no working days; `weekend Sat, Sun`: the days of the week that are
+                // none (Saturday and Sunday when it is not said). One calendar a book, for workday, workdays and isWorkday.
+                // No holiday is guessed: without `holidays`, every day but the weekend works. DESIGN.md §11.247.
+                case "holidays":
+                    if (book.Holidays != null) throw new SyntaxException("`holidays` is said once for a book: one table of the days off (the company's too)");
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(rest, @"^[\p{L}_][\p{L}\p{Nd}_]*$")) throw new SyntaxException("write the table of the days off: holidays daysOff (a table with a column of dates)");
+                    book.Holidays = rest;
+                    return;
+                case "weekend":
+                    if (book.Weekend != null) throw new SyntaxException("`weekend` is said once for a book");
+                    book.Weekend = Weekend(rest);
+                    return;
+                case "readonly":
+                    if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: under `book` for every table of the book, under a table for that one");
+                    book.ReadOnly = true;
+                    return;
+                case "mask":
+                    // `mask secrets`, of the whole book. (A column is one of a table's: it is masked there. DESIGN.md §11.121.)
+                    if (rest != "secrets") throw new SyntaxException("under `book` only `mask secrets` is written (what looks like a secret is hidden in the whole book); a column is masked under its table: mask COLUMN");
+                    book.MaskSecrets = true;
+                    return;
+                // (The clock a file's times are written by is of the table that reads it.)
+                case "written":
+                    throw new SyntaxException("`written` stands under the table whose files are written by that clock; under `book`, the clock every time of the book is told by: zone +09:00 (times that say no zone are of it, where their table says no `written`)");
+                default:
+                    throw new SyntaxException($"unknown keyword '{keyword}' under book ({string.Join(", ", BookWords)}){(MarginWords.Contains(keyword) ? $"; `{keyword}` is written at the margin" : "")}");
+            }
+        }
+
         const string GivenHow = "given NAME = NUMBER (a value of the book as another), or given TABLE show COLUMN, COLUMN with the rows a line each under it, `- a, b` (the table with those rows and no others)";
 
         object? Top(Statement s, string keyword, string rest)
         {
             // (Of a book used, what is of that book alone: its title, its pages, its scenarios, tests and solves, read
             // with it, not with this one. Its lines are passed over. DESIGN.md §11.232.)
-            if (_home != null && keyword is "book" or "page" or "scenario" or "test" or "solve") return Unread;
+            if (_home != null && keyword is "page" or "scenario" or "test" or "solve") return Unread;
             // (What a book used says of how the whole book is, it says for this one to take where it says none.)
-            var book = keyword is "colors" or "folder" or "zone" or "times" or "spans" or "holidays" or "weekend" or "readonly" or "places" or "sig" or "mask" or "style" ? Settings : Book;
+            var book = keyword is "folder" or "places" or "sig" ? Settings : Book;
+            // (How the whole book is, is said under `book`: the margin is for what has a name. DESIGN.md §11.490.)
+            if (BookWords.Contains(keyword) && keyword != "note")
+                throw new SyntaxException($"`{keyword}` is of the whole book, and stands under `book`, two spaces in:\nbook\n  {s.Text.Trim()}");
             switch (keyword)
             {
                 case "book":
-                    // (`book` alone, its note under it: no title.)
-                    book.Title = rest.Trim().Length == 0 ? rest : Said(keyword, rest);
-                    return book;
+                    // (`book` alone, what is said of it under it: no title. Of a book used, its title is its own; what it
+                    // says under it of how a book is, this one takes where it says none.)
+                    if (_home == null)
+                    {
+                        if (_bookAt != null) throw new SyntaxException("`book` is said once: its title on the line, and under it how the whole book is (`zone`, `times`, `colors`…)");
+                        _bookAt = s;
+                        book.Title = rest.Trim().Length == 0 ? rest : Said(keyword, rest);
+                    }
+                    return Settings;
 
                 // `use "共通/uipath.soro"`: the tables, values, checks… of another book, as if written here (read where the
                 // line stands: BookParser.Read). DESIGN.md §11.232.
@@ -1414,10 +1499,6 @@ public static partial class BookParser
                     if (_home == null) book.Uses.Add((UseOf(s.Text)!, s));
                     return null;
 
-                // What the charts of the book are drawn in, and how: each chart may say its own under it.
-                case "colors":
-                    book.Colors = ChartLooks.Named("colors", rest);
-                    return null;
                 case "folder":
                 {
                     // (`folder steinberg "C:/…/Steinberg"`: a folder by a name, one of several. §11.166.)
@@ -1436,57 +1517,8 @@ public static partial class BookParser
                     book.Folder = folder;
                     return null;
                 }
-                case "zone":
-                    if (book.Zone != null) throw new SyntaxException("`zone` is said once for a book");
-                    book.Zone = Zone(rest);
-                    book.ZoneLocal = rest.Trim() == "local";
-                    return null;
-                case "times":
-                {
-                    // `times "MM-dd HH:mm:ss"`: how a time is written where a text quotes one alone (DESIGN.md §11.131).
-                    if (book.Times != null) throw new SyntaxException("`times` is said once for a book");
-                    var format = TextOf(rest) ?? "";
-                    const string how = "write how a time is written where a text quotes one, as text() takes it: times \"MM-dd HH:mm:ss\"";
-                    if (format.Trim().Length == 0) throw new SyntaxException(how);
-                    try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(format, System.Globalization.CultureInfo.InvariantCulture); }
-                    catch (FormatException) { throw new SyntaxException($"'{format}' is no way to write a time: {how}"); }
-                    book.Times = format;
-                    return null;
-                }
-                case "spans":
-                {
-                    // `spans "d日h時間m分s秒"`: the words a length of time is said with where a text quotes one (DESIGN.md §11.140).
-                    if (book.Spans != null) throw new SyntaxException("`spans` is said once for a book");
-                    const string how = "write the words for days, hours, minutes and seconds, each after its letter: spans \"d日h時間m分s秒\" (a length is said by its two largest parts, 5分24秒)";
-                    // (The words in quotes of their own, as a format of .NET writes them, `d'日'h'時間'…`: the same.)
-                    var said = TextOf(rest) is { } words ? System.Text.RegularExpressions.Regex.Match(words.Replace("'", "").Replace("%", ""), @"^d([^dhms]+)h([^dhms]+)m([^dhms]+)s([^dhms]+)$") : null;
-                    if (said is not { Success: true }) throw new SyntaxException(how);
-                    book.Spans = [said.Groups[1].Value, said.Groups[2].Value, said.Groups[3].Value, said.Groups[4].Value];
-                    return null;
-                }
-                // `holidays 祝日`: the table whose dates are no working days; `weekend Sat, Sun`: the days of the week that are
-                // none (Saturday and Sunday when it is not said). One calendar a book, for workday, workdays and isWorkday.
-                // No holiday is guessed: without `holidays`, every day but the weekend works. DESIGN.md §11.247.
-                case "holidays":
-                    if (book.Holidays != null) throw new SyntaxException("`holidays` is said once for a book: one table of the days off (the company's too)");
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(rest, @"^[\p{L}_][\p{L}\p{Nd}_]*$")) throw new SyntaxException("write the table of the days off: holidays daysOff (a table with a column of dates)");
-                    book.Holidays = rest;
-                    return null;
-                case "weekend":
-                    if (book.Weekend != null) throw new SyntaxException("`weekend` is said once for a book");
-                    book.Weekend = Weekend(rest);
-                    return null;
-                case "readonly":
-                    if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
-                    book.ReadOnly = true;
-                    return null;
                 case "places" or "sig":
                     Digits(keyword, rest, s, book.Digits);
-                    return null;
-                case "mask":
-                    // `mask secrets`, of the whole book. (A column is one of a table's: it is masked there. DESIGN.md §11.121.)
-                    if (rest != "secrets") throw new SyntaxException("at the margin only `mask secrets` is written (what looks like a secret is hidden in the whole book); a column is masked under its table: mask COLUMN");
-                    book.MaskSecrets = true;
                     return null;
                 case "mark":
                     // A row by a name (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 = first(全体 where
@@ -1522,9 +1554,6 @@ public static partial class BookParser
                         if (named.Count == 0 || named.Any(one => !LineOfFile().IsMatch(one))) throw new SyntaxException(how);
                         return new MarkDecl(null, named, s);
                     }));
-                    return null;
-                case "style":
-                    book.Style = ChartLooks.Named("style", rest);
                     return null;
 
                 case "value":
@@ -2269,7 +2298,24 @@ public static partial class BookParser
                     });
                     return null;
                 }
+                // `written +00:00`: the clock the files' times are written by, where they say no zone. Said where files
+                // are read; the clock they are told by is the book's (`zone`, under `book`). DESIGN.md §11.490.
+                case "written":
+                    if (table.SourceFile == null && !table.Parts.Any(p => p.IsFile))
+                        throw new SyntaxException(table.Parts.Count > 0
+                            ? "`written` says the clock a file's times are written by: under the table that reads the file (each source its own); the clock this table tells them by is `zone +09:00`"
+                            : "`written` says the clock a file's times are written by: it stands under the table that reads the file, `table NAME from \"FILE\"`");
+                    if (table.WrittenBy != null) throw new SyntaxException("`written` is said once for a table");
+                    try { table.WrittenBy = Zone(rest); }
+                    catch (SyntaxException) { throw new SyntaxException("write the clock the times are written by as a time writes it: written +00:00 (or written Z; written local for this machine's)"); }
+                    table.WrittenByLocal = rest.Trim() == "local";
+                    return null;
+                // `zone +09:00` under a table of several sources: the clock it tells their times by, where the book says none.
                 case "zone":
+                    if (table.Parts.Count == 0)
+                        throw new SyntaxException(table.SourceFile != null
+                            ? $"the clock a file's times are written by is `written {rest.Trim()}` here; the clock the book tells every time by is `zone`, under `book`"
+                            : "the clock the book tells every time by is said under `book`: zone +09:00 (under a table that reads a file, the clock its times are written by: written +00:00)");
                     if (table.Zone != null) throw new SyntaxException("`zone` is said once for a table");
                     table.Zone = Zone(rest);
                     table.ZoneLocal = rest.Trim() == "local";
@@ -2443,7 +2489,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "written" or "day" or "exclude" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

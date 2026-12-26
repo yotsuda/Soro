@@ -175,7 +175,7 @@ check sum(items.amount) * (1 + taxRate) <= budget
   is kept in (for a row written in the book: into that line of the book), as the column reads it
   (`1,200 円` as `1200`); the calculated columns beside it follow. Filtered or sorted, the cell is
   found by its row. A calculated cell is not typed: the same keys lead to its formula. `readonly`
-  under a table (at the margin: for the whole book) keeps its cells from being typed, pasted or
+  under a table (under `book`: for the whole book) keeps its cells from being typed, pasted or
   emptied there.
 - **A table is begun in the preview, as a sheet is in a spreadsheet**: the + after the tabs asks
   for a name, makes an empty CSV file of that name beside the book and writes the line that reads it;

@@ -38,14 +38,14 @@ public class HundredTwentyThirdTimeTests
     [Fact]
     public void An_overview_says_the_clock_the_files_tell_where_the_book_reads_by_another()
     {
-        var wb = new Workbook("zone +09:00\n" + Lf(Read), Two(TimeSpan.Zero));
+        var wb = new Workbook("book\n  zone +09:00\n" + Lf(Read), Two(TimeSpan.Zero));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string said = wb.Query("logs overview");
         Assert.Contains("Its times say no zone, and are of UTC, it seems (the last row of each of its 2 files is of the moment the file was last written, by that clock)", said);
-        Assert.Contains("`zone +00:00` under `table logs`", said);
+        Assert.Contains("`written +00:00` under `table logs`", said);
 
         // Said under the table: nothing more to say, and every time is told by the clock of the book, the names' too.
-        var told = new Workbook("zone +09:00\n" + Lf(Read) + "  zone +00:00\n", Two(TimeSpan.Zero));
+        var told = new Workbook("book\n  zone +09:00\n" + Lf(Read) + "  written +00:00\n", Two(TimeSpan.Zero));
         Assert.DoesNotContain(told.Diagnostics, d => d.Severity == Severity.Error);
         Assert.DoesNotContain("it seems", told.Query("logs overview"));
         Assert.Contains("2026-03-02 17:00:00", told.Query("max(logs.time)"));
@@ -60,7 +60,7 @@ public class HundredTwentyThirdTimeTests
         if (TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 3, 2, 2, 15, 0, DateTimeKind.Utc)) == clock) return;
         string said = new Workbook(Lf(Read), Two(clock)).Query("logs overview");
         Assert.Contains("are of +05:45, it seems", said);
-        Assert.Contains("`zone local` at the margin of the book", said);
+        Assert.Contains("`zone local` under `book`", said);
     }
 
     [Fact]

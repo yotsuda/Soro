@@ -143,7 +143,7 @@ public class TwentyFourthTimeTests
         Assert.Contains("=> \"INFO\"", Asked(plain, "多い.重さ"));
         Assert.False(plain.HasMarks(plain.FindTable("重さ別")!));
         // The words of `spans` in quotes of their own, as a format of .NET writes them.
-        var spans = Calc("spans \"d'日'h'時間'm'分's'秒'\"\nvalue 長 = 5min + 24s\n");
+        var spans = Calc("book\n  spans \"d'日'h'時間'm'分's'秒'\"\nvalue 長 = 5min + 24s\n");
         Assert.True(spans.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", spans.Diagnostics.Select(d => d.Message)));
         Assert.Equal("5分24秒", spans.Embed("{{ 長 }}").Trim());
     }
