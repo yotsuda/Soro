@@ -640,7 +640,9 @@ body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in sr
    A frame has that bar only at its foot, so the frame of the tabs is turned upside down, and each tab in it turned back: its
    foot is at the top. (So what is said here of top and bottom is said of it turned over: the room over the tabs is its
    padding-bottom.) */
-#tabs { flex: none; display: flex; gap: 2px; padding: 0 8px 4px; overflow-x: auto; overflow-y: hidden; /* (sideways only: with `auto` alone, a bar to scroll down by stood at its right end) */ background: var(--head);
+#tabs { flex: none; display: flex; gap: 2px; padding: 0 8px 4px; overflow-x: auto; overflow-y: hidden; /* (sideways only: with `auto` alone, a bar to scroll down by stood at its right end) */
+    /* (Its ground stops a pixel short of its foot, which is its top as it is laid out: see .tabs-bar.) */
+    background: linear-gradient(var(--head), var(--head)) 0 1px / 100% calc(100% - 1px) no-repeat;
     transform: scaleY(-1); }
 /* (No line under the tabs: their ground is another than that of what they show, which parts them already, and a line
    there, a shadow inside their foot, showed faintly under the tab in front too, between it and what it shows.) */
@@ -864,11 +866,13 @@ body.vscode-dark, body.vscode-high-contrast { --open-0: #5aa9f5; --open-1: #b48c
    round at every corner and clear of the grid under the tabs: it chooses none of what the grid shows, as a tab does
    (the ground around it, its shadow, is over what of a tab passes there). The tabs keep the room of a button free at each end, so that the
    first and the last are scrolled out from under it; what passes under a button on the way is behind its ground. */
-/* (It stands a pixel over what is under it: where its foot falls between two pixels of the screen (a display at 125%
-   or 150%, the preview made larger), the tab in front and what it shows each ended in half a pixel, and the ground
-   behind them showed between the two as a faint line: plain to see under the tab of a chart on a ground of its own.
-   Over one another, the half pixel of the tab lies on the same colour.) */
-.tabs-bar { flex: none; position: relative; min-width: 0; margin-bottom: -1px; }
+/* (It stands two pixels over what is under it, and the grey of the tabs stops a pixel short of their foot. Where the
+   foot falls between two pixels of the screen (a display at 125% or 150%), the last row of pixels is half the tabs
+   and half what is behind them; the grey ground and the tab in front are drawn apart, each halved, so a fifth of the
+   grey showed through the tab as a faint line between it and what it shows: plain to see under the tab of a chart
+   on a ground of its own (read off the pixels of a screenshot: F3F1EB in F5F2EA). With no grey in that row, and what
+   the tab shows behind it, the row is the tab's colour whole.) */
+.tabs-bar { flex: none; position: relative; min-width: 0; margin-bottom: -2px; }
 .tabs-bar:has(> #tabs[hidden]) { display: none; }
 .tabs-bar:has(> .tab-list:not([hidden])) > #tabs { padding-left: calc(4.4em + 14px); }
 /* (The room at the right end is a thing of its own after the last tab: given as padding, it was not scrolled to, and the last
