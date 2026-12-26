@@ -28,7 +28,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   rows have keys (a pivot too) the cells that changed, each with a corner and what it showed, and the rows that are
   new. The foot says how many (`● changed 7`); its list names each with what it was and is (`45 → 52`), goes to it
   when pressed, and `Seen` takes the marks away: from then on what changes is held against the book as it stood
-  then. What changes as the book itself is typed into is not marked.
+  then. What changes as the book itself is typed into is not marked. Of a table a page quotes, the cells that
+  changed are marked, not the whole of it.
+- `[preview]` **A number of a page is pressed with the word after it, and its rows are in its colour** (DESIGN
+  §11.478): `9 jobs`, `52 seconds`, `9 件` are underlined and pressed whole, where a number alone was a letter wide;
+  and each number whose rows are open has a colour of its own, the number in the text and the rows under it alike,
+  the rows in the order their numbers stand in the text.
 - `[preview]` **What the numbers stand on is said at the foot, whatever is in front** (DESIGN §11.476): how many of
   the checks hold (`✓ checks 8/8`, `✗ checks 6/8`, `no checks`), the errors and warnings, and as of when the files
   were read (when the last of them was written). Pressed, a list opens over it: every check (those that do not hold

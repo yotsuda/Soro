@@ -1734,6 +1734,8 @@
     // again at every key, and the rows are asked for again and put back under the number where it is then.
     const quoteRows = [];
     let quoteAsked = 0;
+    // (How many colours the open ones are told apart by: grid.css, --open-0 … and ::highlight(soro-open-0) ….)
+    const HUES = 6;
 
     // A place as a row's `at` and a page say it, a file and a line: `db.csv:3`, `internal/Robot.log:120`. Written as
     // code in a text, or the place of a row opened under a number: pressed, the file is opened at that line (the
@@ -1752,7 +1754,12 @@
         const question = all[at].question, nth = all.slice(0, at).filter(q => q.question === question).length;
         const open = quoteRows.findIndex(q => q.one === one && q.question === question && q.nth === nth);
         if (open >= 0) { quoteRows.splice(open, 1); placeQuoteRows(); return; }
-        const entry = { one, question, nth, data: null };
+        // (Each in a colour of its own while it is open, its number in the text and its rows alike: the first of the
+        // colours that no other open one has.)
+        const taken = new Set(quoteRows.map(q => q.hue));
+        let hue = 0;
+        while (taken.has(hue) && hue < HUES - 1) hue++;
+        const entry = { one, question, nth, hue, data: null };
         quoteRows.push(entry);
         askQuoteRows(entry);
     }
@@ -1811,6 +1818,9 @@
     function placeQuoteRows() {
         liftQuoteRows();
         if (!TextMap) return;
+        // (Under one block, in the order their numbers stand in it, whichever was opened first: each put after the
+        // one before it.)
+        const placed = [], under = new Map();
         for (const entry of [...quoteRows]) {
             const drop = () => quoteRows.splice(quoteRows.indexOf(entry), 1);
             if (!entry.one.isConnected) { drop(); continue; }
@@ -1819,17 +1829,23 @@
             const first = its && letters.find(l => l.at >= its.start && l.at < its.end);
             // (The quote is gone from the text, or the text is another's now: the tab was changed.)
             if (!first) { drop(); continue; }
+            placed.push({ entry, first, at: its.start });
+        }
+        for (const { entry, first } of placed.sort((a, b) => a.at - b.at)) {
             // (The book was calculated again: the rows are asked for again, those of before standing until they come.)
             if (entry.book !== book) askQuoteRows(entry);
             if (!entry.data) continue;
             const panel = quotePanel(entry);
+            panel.classList.add('hued');
+            panel.style.setProperty('--hue', `var(--open-${entry.hue})`);
             let block = first.node.parentElement;
             const item = block.closest('li');
             if (item && entry.one.contains(item)) item.append(panel);
             else if (block === entry.one) entry.one.append(panel);
             else {
                 while (block.parentElement !== entry.one) block = block.parentElement;
-                block.after(panel);
+                (under.get(block) || block).after(panel);
+                under.set(block, panel);
             }
         }
         paintQuotes();
@@ -1837,7 +1853,7 @@
 
     function paintQuotes() {
         if (!TextMap || !window.Highlight || !window.CSS || !CSS.highlights) return;
-        const ranges = [], changed = [];
+        const ranges = [], changed = [], hued = Array.from({ length: HUES }, () => []);
         // (And the numbers the data changed since the reader looked, each by the place of its quote among the text's
         // spans: marked with a ground of their own. See changedOf.)
         const moved = changedList().filter(c => c.kind === 'quote');
@@ -1852,15 +1868,29 @@
                 range.setEnd(inside[inside.length - 1].node, inside[inside.length - 1].i + 1);
                 into.push(range);
             };
-            for (const q of TextMap.rowQuotes(m)) over(q.start, q.end, ranges);
+            // (Underlined with the word after it, as far as it is pressed: `9 jobs`. One whose rows are open, in the
+            // colour of those rows: which number each table under the text is of.)
+            const asked = new Map();
+            for (const q of TextMap.rowQuotes(m)) {
+                const nth = asked.get(q.question) || 0;
+                asked.set(q.question, nth + 1);
+                const open = quoteRows.find(e => e.one === one && e.question === q.question && e.nth === nth);
+                over(q.start, q.reach, open ? hued[open.hue] : ranges);
+            }
             const its = moved.filter(c => String(c.line) === one.dataset.line);
             if (its.length === 0) continue;
             const spans = JSON.parse(one.dataset.map).spans || [];
             for (const c of its) {
                 const s = spans[c.span];
-                if (s && s[3] < m.starts.length && s[5] < m.starts.length) over(m.starts[s[3]] + s[4], m.starts[s[5]] + s[6], changed);
+                if (!s || !(s[3] < m.starts.length && s[5] < m.starts.length)) continue;
+                const start = m.starts[s[3]] + s[4];
+                // (Of a table quoted, the cells that are other than they were: not the whole of it, which read as
+                // a table selected that could not be let go.)
+                if (c.parts) for (const [from, to] of c.parts) over(start + from, start + to, changed);
+                else over(start, m.starts[s[5]] + s[6], changed);
             }
         }
+        hued.forEach((of, hue) => { if (of.length > 0) CSS.highlights.set('soro-open-' + hue, new Highlight(...of)); else CSS.highlights.delete('soro-open-' + hue); });
         if (ranges.length > 0) CSS.highlights.set('soro-opens', new Highlight(...ranges)); else CSS.highlights.delete('soro-opens');
         if (changed.length > 0) CSS.highlights.set('soro-changed', new Highlight(...changed)); else CSS.highlights.delete('soro-changed');
     }

@@ -32,8 +32,22 @@
             if (!spans.has(s[0])) spans.set(s[0], []);
             spans.get(s[0]).push({ line: s[0], from: s[1], to: s[2], start: starts[s[3]] + s[4], end: starts[s[5]] + s[6], quote: s[7] >= 1, rows: s[7] === 2 });
         }
+        // How far what a quote came to reaches when it is pointed at (`reach`): a short one on one line, a number,
+        // with the word after it (`9 jobs`, `52 seconds`, `9 件`), as far as the next quote at most. A number alone is
+        // a letter or two wide, and hard to press.
+        const all = [...spans.values()].flat().sort((a, b) => a.start - b.start);
+        all.forEach((s, i) => {
+            s.reach = s.end;
+            if (!s.quote || s.end - s.start > 16 || shown.slice(s.start, s.end).includes('\n')) return;
+            const word = WORD.exec(shown.slice(s.end, Math.min(s.end + 20, i + 1 < all.length ? all[i + 1].start : shown.length)));
+            if (word) s.reach = s.end + word[0].length;
+        });
         return { shown, starts, lines, first, spans, written: t.text.split('\n') };
     }
+
+    // The word after a number: letters of one word (at most 16), after a blank or none; where no blanks part the
+    // words (Japanese, Chinese), the ideographs and katakana that stand first, four at most (件, 行, 秒, ジョブ).
+    const WORD = /^ ?(?:[\p{Script=Han}\p{Script=Katakana}ー]{1,4}|(?![\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}])\p{L}[\p{L}\p{M}]{0,15})/u;
 
     /** The line shown a place of the text shown is on. */
     function lineOf(m, offset) {
@@ -103,20 +117,22 @@
      */
     function quoteAt(m, offset) {
         const k = lineOf(m, offset), line = m.lines ? m.lines[k] : k;
-        for (const s of m.spans.get(line) || []) if (s.quote && offset >= s.start && offset < s.end) return { line, from: s.from, to: s.to, rows: s.rows };
+        // (With the word after it: see `reach`.)
+        for (const s of m.spans.get(line) || []) if (s.quote && offset >= s.start && offset < s.reach) return { line, from: s.from, to: s.to, rows: s.rows };
         return null;
     }
 
     /**
      * The quotes of a text that came to a number whose rows can be told, in the order they are written: each with
-     * what it asks (what stands between `{{` and `}}`) and where what it came to is in the text shown (start, end).
+     * what it asks (what stands between `{{` and `}}`) and where what it came to is in the text shown (start, end;
+     * `reach`: with the word after it, as far as it is pressed and underlined).
      */
     function rowQuotes(m) {
         const found = [];
         for (const line of [...m.spans.keys()].sort((a, b) => a - b))
             for (const s of m.spans.get(line)) {
                 const inner = s.rows ? /\{\{([\s\S]*?)\}\}/.exec((m.written[line] || '').slice(s.from, s.to)) : null;
-                if (inner) found.push({ line, from: s.from, to: s.to, start: s.start, end: s.end, question: inner[1].trim() });
+                if (inner) found.push({ line, from: s.from, to: s.to, start: s.start, end: s.end, reach: s.reach, question: inner[1].trim() });
             }
         return found;
     }

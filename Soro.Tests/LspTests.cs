@@ -1284,6 +1284,16 @@ public class LspTests
     }
 
     [Fact]
+    public void Of_a_table_a_text_quotes_the_cells_that_are_other_than_they_were_are_marked_not_the_whole()
+    {
+        // (The whole of a table marked read as a table selected that could not be let go: DESIGN.md §11.478.)
+        const string was = "| queue | n | time |\n|---|---:|---:|\n| invoices | 3 | 38 |\n| orders | 3 | 48 |";
+        const string now = "| queue | n | time |\n|---|---:|---:|\n| invoices | 3 | 38 |\n| orders | 4 | 57 |\n| refunds | 1 | 12 |\n\nand a line";
+        Assert.Equal(["4", "57", "refunds | 1 | 12", "and a line"], Watched.Parts(was, now).Select(p => now[p[0]..p[1]]));
+        Assert.Empty(Watched.Parts(now, now));
+    }
+
+    [Fact]
     public async Task What_the_data_changed_since_the_reader_looked_is_marked_and_what_is_typed_is_not()
     {
         // (DESIGN.md §11.478: a file grows, and the numbers it changed are marked with what they were.)

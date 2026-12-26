@@ -59,7 +59,9 @@ test('letters selected in the text shown are the same letters of the text as wri
     assert.equal(back(shown.indexOf('| a |') + 2, shown.indexOf('| a |') + 3), '{{ items show id }}');
     assert.equal(back(shown.indexOf('end'), shown.indexOf('end') + 3), 'end');
     assert.deepEqual(TextMap.quoteAt(m, 10), { line: 0, from: 10, to: 31, rows: true });
-    assert.equal(TextMap.quoteAt(m, 11), null);
+    // (A number is pressed with the word after it, `2 of`: a letter alone is hard to hit. Not past it.)
+    assert.deepEqual(TextMap.quoteAt(m, 13), { line: 0, from: 10, to: 31, rows: true });
+    assert.equal(TextMap.quoteAt(m, 14), null);
     // (`{{` written of `\{{` is no quote.)
     assert.equal(TextMap.quoteAt(m, 29), null);
     assert.deepEqual(TextMap.quoteAt(m, shown.indexOf('| b |')), { line: 2, from: 0, to: 19, rows: false });
@@ -67,8 +69,22 @@ test('letters selected in the text shown are the same letters of the text as wri
 
 test('the quotes whose rows can be told are listed with what each asks and where its number is', () => {
     // (Not the one written as code, nor the rows quoted: the server says which, DESIGN.md §11.475.)
-    assert.deepEqual(TextMap.rowQuotes(m), [{ line: 0, from: 10, to: 31, start: 10, end: 11, question: 'count(items.id)' }]);
+    assert.deepEqual(TextMap.rowQuotes(m), [{ line: 0, from: 10, to: 31, start: 10, end: 11, reach: 14, question: 'count(items.id)' }]);
     assert.deepEqual(TextMap.rowQuotes(TextMap.mapOf({ text: 'no quote' })), []);
+    // The word after a number: one word where blanks part them, the ideographs and katakana first where none do; a
+    // mark of Markdown or a stop after the number, and it is the number alone.
+    const reach = (text: string, from: number, to: number): string => {
+        const one = TextMap.mapOf({ text: 'x', shown: text, shownLines: [0], spans: [[0, 0, 1, 0, from, 0, to, 2]] }) as unknown as { spans: Map<number, { start: number; reach: number }[]> };
+        const s = one.spans.get(0)![0];
+        return text.slice(s.start, s.reach);
+    };
+    assert.equal(reach('There are 9 jobs, of which', 10, 11), '9 jobs');
+    assert.equal(reach('took 52 seconds; all', 5, 7), '52 seconds');
+    assert.equal(reach('together 182.', 9, 12), '182');
+    assert.equal(reach('全部で 9 件のジョブ', 4, 5), '9 件');
+    assert.equal(reach('失敗は 3件あり', 4, 5), '3件');
+    assert.equal(reach('合わせて 9 あります', 5, 6), '9');
+    assert.equal(reach('are **9** jobs', 6, 7), '9');
 });
 
 test('a text that quotes nothing is shown as it is written', () => {

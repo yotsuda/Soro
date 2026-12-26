@@ -81,6 +81,8 @@ public sealed class Watched
                         // (A chart is said to have changed, not from what: what it was is its numbers, all of them.)
                         Was = thing.Where.Kind == "chart" ? null : OneLine(mark.Was),
                         Now = thing.Where.Kind is "quote" or "value" or "table" ? OneLine(thing.Value) : null,
+                        // (A quote that came to several lines, a table: which of its cells and lines are other than they were.)
+                        Parts = thing.Where.Kind == "quote" && mark.Was != null && thing.Value.Contains('\n') ? Parts(mark.Was, thing.Value) : null,
                     });
             return list.Count == 0 ? null : new ChangedModel(_since.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), list);
         }
@@ -88,6 +90,56 @@ public sealed class Watched
 
     // (What a quote came to over several lines, a table: said to have changed, not from what.)
     static string? OneLine(string? text) => text == null || text.Contains('\n') || text.Length > 200 ? null : text;
+
+    /// <summary>
+    /// Where a text of several lines differs from what it was, as places in it (from, to): of a line of a Markdown
+    /// table (`| a | b |`), the cells that differ from those of the line that began with the same cell before, or the
+    /// whole line when none did; of any other line, the line when it differs from the line that stood there.
+    /// </summary>
+    public static int[][] Parts(string was, string now)
+    {
+        static bool OfTable(string line) => line.TrimStart().StartsWith('|');
+        // The cells of a line of a table, each with where it is in the line (trimmed).
+        static List<(int From, int To, string Text)> Cells(string line)
+        {
+            var cells = new List<(int, int, string)>();
+            int bar = line.IndexOf('|');
+            while (bar >= 0 && bar < line.Length - 1)
+            {
+                int next = line.IndexOf('|', bar + 1);
+                if (next < 0) next = line.Length;
+                int from = bar + 1, to = next;
+                while (from < to && line[from] == ' ') from++;
+                while (to > from && line[to - 1] == ' ') to--;
+                cells.Add((from, to, line[from..to]));
+                bar = next;
+            }
+            return cells;
+        }
+        var before = was.Split('\n');
+        var rows = new Dictionary<string, List<(int From, int To, string Text)>>();
+        foreach (var line in before)
+            if (OfTable(line) && Cells(line) is { Count: > 0 } cells) rows.TryAdd(cells[0].Text, cells);
+        var parts = new List<int[]>();
+        int at = 0, n = 0;
+        foreach (var line in now.Split('\n'))
+        {
+            if (!OfTable(line))
+            {
+                if ((n >= before.Length || before[n] != line) && line.Trim().Length > 0) parts.Add([at + line.Length - line.TrimStart().Length, at + line.TrimEnd().Length]);
+            }
+            else if (Cells(line) is { Count: > 0 } cells)
+            {
+                if (!rows.TryGetValue(cells[0].Text, out var old)) parts.Add([at + cells[0].From, at + cells[^1].To]);
+                else
+                    for (int c = 1; c < cells.Count; c++)
+                        if ((c >= old.Count || old[c].Text != cells[c].Text) && cells[c].To > cells[c].From) parts.Add([at + cells[c].From, at + cells[c].To]);
+            }
+            at += line.Length + 1;
+            n++;
+        }
+        return [.. parts];
+    }
 
     void Mark(string key, string? was, string now)
     {
@@ -214,6 +266,8 @@ public sealed record ChangedModel(string Since, List<ChangeModel> List);
 /// `value` (by its name), `check` (by its place among the checks, <paramref name="Index"/>; <paramref name="Was"/>:
 /// `rows/failed/notEvaluated` as they were), `table` (by its name: how many rows it has), `chart` (by its name: a
 /// number it draws, or what is along its bottom), `finding` (by its place among the findings: it is new). <paramref name="Was"/> and <paramref name="Now"/>: what it showed when the reader
-/// looked and shows now (null of what is over several lines, or was not there).
+/// looked and shows now (null of what is over several lines, or was not there). <paramref name="Parts"/>, of a
+/// quote that came to several lines: the places in what it came to (from, to) that are other than they were
+/// (<see cref="Watched.Parts"/>).
 /// </summary>
-public sealed record ChangeModel(string Kind, string? Was = null, string? Now = null, string? Name = null, int Line = 0, int Span = -1, int Index = -1);
+public sealed record ChangeModel(string Kind, string? Was = null, string? Now = null, string? Name = null, int Line = 0, int Span = -1, int Index = -1, int[][]? Parts = null);

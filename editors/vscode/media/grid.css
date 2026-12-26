@@ -791,6 +791,19 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
    rows behind a row of a pivot do. DESIGN.md §11.475. */
 ::highlight(soro-opens) { text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .quote-rows { margin: 4px 0 8px; padding-left: 8px; border-left: 2px solid var(--accent); cursor: default; font-size: 0.95em; }
+/* Each number whose rows are open has a colour of its own, the number in the text and its rows alike (grid.js,
+   toggleQuoteRows: `hue`): with several open, which table under the text is of which number. Six, none of them the
+   red and green of the checks or the amber of what changed. */
+:root { --open-0: #1f77d0; --open-1: #8b4fd9; --open-2: #0a8f84; --open-3: #c93a8e; --open-4: #5c6f00; --open-5: #4a57c9; }
+body.vscode-dark, body.vscode-high-contrast { --open-0: #5aa9f5; --open-1: #b48cf2; --open-2: #3fc9bc; --open-3: #f07cc0; --open-4: #b5c94a; --open-5: #8e9af5; }
+::highlight(soro-open-0) { background-color: color-mix(in srgb, var(--open-0) 26%, transparent); text-decoration: underline solid var(--open-0); text-underline-offset: 3px; }
+::highlight(soro-open-1) { background-color: color-mix(in srgb, var(--open-1) 26%, transparent); text-decoration: underline solid var(--open-1); text-underline-offset: 3px; }
+::highlight(soro-open-2) { background-color: color-mix(in srgb, var(--open-2) 26%, transparent); text-decoration: underline solid var(--open-2); text-underline-offset: 3px; }
+::highlight(soro-open-3) { background-color: color-mix(in srgb, var(--open-3) 26%, transparent); text-decoration: underline solid var(--open-3); text-underline-offset: 3px; }
+::highlight(soro-open-4) { background-color: color-mix(in srgb, var(--open-4) 26%, transparent); text-decoration: underline solid var(--open-4); text-underline-offset: 3px; }
+::highlight(soro-open-5) { background-color: color-mix(in srgb, var(--open-5) 26%, transparent); text-decoration: underline solid var(--open-5); text-underline-offset: 3px; }
+.quote-rows.hued { border-left: 3px solid var(--hue); }
+.quote-rows.hued .said code { padding: 0 5px; border-radius: 3px; color: var(--vscode-foreground); background: color-mix(in srgb, var(--hue) 26%, transparent); }
 .quote-rows .said { display: flex; gap: 10px; align-items: baseline; color: var(--vscode-descriptionForeground); }
 .quote-rows .said .close { margin-left: auto; border: none; background: none; color: inherit; cursor: pointer; font-size: 1.1em; line-height: 1; padding: 0 4px; }
 .quote-rows .said .close:hover { color: var(--vscode-foreground); }
