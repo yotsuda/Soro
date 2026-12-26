@@ -864,7 +864,11 @@ body.vscode-dark, body.vscode-high-contrast { --open-0: #5aa9f5; --open-1: #b48c
    round at every corner and clear of the grid under the tabs: it chooses none of what the grid shows, as a tab does
    (the ground around it, its shadow, is over what of a tab passes there). The tabs keep the room of a button free at each end, so that the
    first and the last are scrolled out from under it; what passes under a button on the way is behind its ground. */
-.tabs-bar { flex: none; position: relative; min-width: 0; }
+/* (It stands a pixel over what is under it: where its foot falls between two pixels of the screen (a display at 125%
+   or 150%, the preview made larger), the tab in front and what it shows each ended in half a pixel, and the ground
+   behind them showed between the two as a faint line: plain to see under the tab of a chart on a ground of its own.
+   Over one another, the half pixel of the tab lies on the same colour.) */
+.tabs-bar { flex: none; position: relative; min-width: 0; margin-bottom: -1px; }
 .tabs-bar:has(> #tabs[hidden]) { display: none; }
 .tabs-bar:has(> .tab-list:not([hidden])) > #tabs { padding-left: calc(4.4em + 14px); }
 /* (The room at the right end is a thing of its own after the last tab: given as padding, it was not scrolled to, and the last
