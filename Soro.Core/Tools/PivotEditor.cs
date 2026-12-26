@@ -34,10 +34,10 @@ public sealed record BookEdit(bool Ok, string Message, int StartLine, int EndLin
 public static partial class PivotEditor
 {
     /// <summary>What a pivot can calculate of a column, in the order a spreadsheet offers them.</summary>
-    public static readonly IReadOnlyList<string> Functions = ["sum", "count", "avg", "max", "min", "product", "countn", "stdev", "stdevp", "var", "varp"];
+    public static readonly IReadOnlyList<string> Functions = ["sum", "count", "avg", "max", "min", "product", "countNumbers", "stdev", "stdevp", "var", "varp"];
 
     // One function of one column: sum(金額), with what an empty cell counts as (sum(金額 ?? 0円)) or without the empty ones (avg(金額 where 金額 is not empty)).
-    [GeneratedRegex(@"^(sum|count|avg|max|min|product|countn|stdevp|stdev|varp|var)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+|\s+where\s+\2\s+is\s+not\s+empty)?)?\s*\)$")]
+    [GeneratedRegex(@"^(sum|count|avg|max|min|product|countNumbers|stdevp|stdev|varp|var)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+|\s+where\s+\2\s+is\s+not\s+empty)?)?\s*\)$")]
     private static partial Regex Simple();
 
     [GeneratedRegex(@"^(\s*(?:hidden\s+)?col\s+[\p{L}_][\p{L}\p{N}_]*\s*=\s*)(.*?)(\s*(?::\s*\S+)?\s*)$")]
@@ -80,7 +80,7 @@ public static partial class PivotEditor
     {
         if (column == null) return "count()";
         // How many there are, or how many numbers: an empty cell is not counted, and is no mistake.
-        if (function is "count" or "countn") return $"{function}({column})";
+        if (function is "count" or "countNumbers") return $"{function}({column})";
         var c = source.Find(column)!;
         NumberValue? first = null;
         bool empty = false;
@@ -171,7 +171,7 @@ public static partial class PivotEditor
         // The `total` line adds a column up. Sums and counts add up to the sum and the count of all; the largest of
         // each row, an average, a deviation do not (and a cell that has no rows behind it is empty, which is not zero:
         // the total would be a mistake). So what is calculated is in the totals when it adds up, and out when it does not.
-        static bool AddsUp(string formula) => Simple().Match(formula) is { Success: true } m && m.Groups[1].Value is "sum" or "count" or "countn";
+        static bool AddsUp(string formula) => Simple().Match(formula) is { Success: true } m && m.Groups[1].Value is "sum" or "count" or "countNumbers";
         if (now != before)
         {
             var saying = block.Skip(1).Select(l => ColLine().Match(l)).Where(c => c.Success && c.Groups[2].Value.Trim() == now)

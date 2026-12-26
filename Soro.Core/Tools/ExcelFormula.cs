@@ -299,11 +299,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return ways.Count == 1 ? ways[0] : (Time.Unknown, 0);
             }
             case CallExpr { Name: "hex", Args: [var of] }: return TimeOf(of, s);   // (a number is itself; a text has no formula, below)
-            case CallExpr { Name: "count" or "countn" or "countDistinct" or "len" or "mod" or "pi" }: return (Time.Plain, 0);
+            case CallExpr { Name: "count" or "countNumbers" or "countDistinct" or "len" or "mod" or "pi" }: return (Time.Plain, 0);
             case CallExpr { Name: "in", Args: [_, TextLit to] }: return Unit.TryParse(to.Value, out var into) ? KindOf(new NumberValue(0, into)) : (Time.Unknown, 0);
             case CallExpr { IsAggregate: false, Args.Count: >= 2 } row when ExprParser.AcrossTheRow.Contains(row.Name):
             {
-                if (row.Name == "countn") return (Time.Plain, 0);
+                if (row.Name == "countNumbers") return (Time.Plain, 0);
                 var kinds = row.Args.Select(a => TimeOf(a, s)).Distinct().ToList();
                 return kinds.Count == 1 && row.Name is not ("var" or "varp") ? kinds[0] : (Time.Unknown, 0);
             }
@@ -766,10 +766,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // Excel by the numbers written. DESIGN.md §11.486.)
                 if (row.Args.Select(a => TimeOf(a, s)).Where(k => k.Kind == Time.Counted).Distinct().Count() > 1) throw No("numbers in two units of time, which the book holds against one another by their seconds, and Excel as the numbers written");
                 // (By the names they always had, STDEV not STDEV.S, as the aggregates are: the newer ones need a mark in the file.)
-                string fn = row.Name switch { "avg" => "AVERAGE", "countn" => "COUNT", _ => row.Name.ToUpperInvariant() };
+                string fn = row.Name switch { "avg" => "AVERAGE", "countNumbers" => "COUNT", _ => row.Name.ToUpperInvariant() };
                 string all = string.Join(",", row.Args.Select(a => Expr(a, s)));
                 // (Nothing there: the book's is empty, Excel's an error or 0.)
-                return row.Name == "countn" ? $"{fn}({all})" : row.Name is "stdev" or "var" ? $"IF(COUNT({all})<2,\"\",{fn}({all}))" : $"IF(COUNT({all})=0,\"\",{fn}({all}))";
+                return row.Name == "countNumbers" ? $"{fn}({all})" : row.Name is "stdev" or "var" ? $"IF(COUNT({all})<2,\"\",{fn}({all}))" : $"IF(COUNT({all})=0,\"\",{fn}({all}))";
             }
             // `長さ in m`: so many times the number, by what its unit is.
             case CallExpr { Name: "in", Args: [var of, TextLit to] }:
@@ -781,7 +781,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 string number = Expr(of, s);
                 Unit from = kind == Time.Span ? Unit.Of("s") : UnitOf(of, s) ?? throw No($"what is turned into {to.Value} is not known to be of a unit as it is written");
                 if (kind == Time.Span) number = $"({number}*86400)";
-                if (Workbook.Factor(from, target) is not { } factor) throw No($"it is not known to be of the kind of {to.Value}");
+                if (wb.Factor(from, target) is not { } factor) throw No($"it is not known to be of the kind of {to.Value}");
                 return factor == 1 ? number : $"({number}*{Number(factor)})";
             }
             // `floor(時刻, 5min)`: a time and a length are days in Excel; cut in seconds, rounded first so that 10:05:00, which
@@ -1365,7 +1365,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 "max" => $"MAX({range})",
                 "median" => $"MEDIAN({range})",
                 "product" => $"IF(COUNT({range})=0,\"\",PRODUCT({range}))",
-                "countn" => $"COUNT({range})",
+                "countNumbers" => $"COUNT({range})",
                 // (Each value counted once: one over how many times it is there, added up. As every Excel has it.)
                 "countDistinct" => $"SUMPRODUCT(({range}<>\"\")/COUNTIF({range},{range}&\"\"))",
                 "stdev" => $"IFERROR(STDEV({range}),\"\")",
@@ -1392,7 +1392,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             "min" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MIN(IF({when}*({range}<>\"\"),{range})))"),
             "max" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MAX(IF({when}*({range}<>\"\"),{range})))"),
             "median" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MEDIAN(IF({when}*({range}<>\"\"),{range})))"),
-            "countn" => $"SUMPRODUCT({when}*ISNUMBER({range}))",
+            "countNumbers" => $"SUMPRODUCT({when}*ISNUMBER({range}))",
             // (The first place of each value among the rows that match, counted once each.)
             // (Of fewer than two, how many there are: over a table of one row they are no array, and FREQUENCY an error.)
             "countDistinct" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))<2,SUMPRODUCT({when}*({range}<>\"\")),SUM(--(FREQUENCY(IF({when}*({range}<>\"\"),MATCH({range}&\"\",{range}&\"\",0)),ROW({range})-MIN(ROW({range}))+1)>0)))"),

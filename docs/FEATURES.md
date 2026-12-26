@@ -104,7 +104,9 @@ check sum(items.amount) * (1 + taxRate) <= budget
 
 - Formulas are written with the names of columns, not with cell addresses, and once for the
   whole column.
-- **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error.
+- **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error. A unit of the book's own is said at the
+  margin before it is written, `unit 円` (one nobody said is refused: `: 園`, `: integer`); with how many of
+  another one of it is, `unit 人月 = 20人日`, `in` turns it. The SI's units, the litre and s, ms, min, h, d need no line.
 - **Dates and times have parts**: a date has `.year`, `.month`, `.day`, `.yearMonth` (to group rows by month) and `.week` (the
   Monday of its week, to group them by week); a day
   and a time (`datetime`: `2027-01-31 10:24:19`, read as logs write it, `2027-01-31T10:24:19.09+09:00`) has those

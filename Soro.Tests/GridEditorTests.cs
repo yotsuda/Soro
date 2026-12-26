@@ -8,6 +8,7 @@ public class GridEditorTests
           col qty : int
           col price : 円
           col amount = qty * price
+        unit 円
         """;
 
     const string ItemsCsv = "id,qty,price,when\r\na,1,100,2027-01-05\r\nb,2,200,2027-01-06\r\n";
@@ -119,6 +120,7 @@ public class GridEditorTests
         pivot byId from items
           rows id
           col all = sum(amount)
+        unit 円
         """;
 
     static string AfterSet(Workbook wb, GridChange change, string csv) => After(wb, change, csv).Replace("\r\n", "\n");
@@ -192,7 +194,7 @@ public class GridEditorTests
         Assert.Contains("The book is read only", GridEditor.Set(book, bookPath, all, book.FindTable("rates")!, 0, "rate", "1").Message);
         Assert.Contains("The book is read only", GridEditor.Set(book, bookPath, all, book.FindTable("items")!, 0, "qty", "1").Message);
         // (Said of a pivot, and with something after it, the word is refused by the line.)
-        Assert.Contains(new Workbook(Typed + "\n  readonly\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("a pivot is calculated"));
+        Assert.Contains(new Workbook(Typed.Replace("  col all = sum(amount)", "  col all = sum(amount)\n  readonly"), TestDirs.New()).Diagnostics, d => d.Message.Contains("a pivot is calculated"));
         Assert.Contains(new Workbook("readonly yes\n" + Typed, TestDirs.New()).Diagnostics, d => d.Message.Contains("`readonly` stands alone"));
     }
 
@@ -325,6 +327,7 @@ public class GridEditorTests
 
         about
           qty is not renamed in a text.
+        unit 円
         """;
 
     [Fact]
@@ -549,7 +552,7 @@ public class GridEditorTests
         Assert.Empty(gone.Cuts);
 
         // With its `col` line, when it has one; a field in the middle; the first field of rows written in the book.
-        string book = "table items from \"items.csv\"\n  col price : 円\n\ntable rates\n  col grade\n  col rate : 円\n  col since\n  - a, 50000, 2027\n  - b, 70000\n";
+        string book = "table items from \"items.csv\"\n  col price : 円\n\ntable rates\n  col grade\n  col rate : 円\n  col since\n  - a, 50000, 2027\n  - b, 70000\nunit 円\n";
         var (other, otherCsv, otherPath) = OpenTyped(book);
         var price = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("items")!, "price");
         Assert.Equal("id,qty,when\na,1,2027-01-05\nb,2,2027-01-06\n", GridEditor.Apply(other, price.Edits)[otherCsv].Replace("\r\n", "\n"));

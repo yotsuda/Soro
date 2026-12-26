@@ -468,6 +468,8 @@ public class FormulaEdgeTests
               - , 1
               - 1,
             value 何通り = countDistinct(払い.額)
+            unit 円
+            unit ドル
             """);
         Assert.Equal(new NumberValue(2, Unit.None), wb.Evaluate("何通り"));
     }
@@ -486,6 +488,8 @@ public class FormulaEdgeTests
               - 1,
               - , 1
             value 合計 = sum(払い.額)
+            unit 円
+            unit ドル
             """);
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR302" && d.Message.Contains("cannot mix"));
     }

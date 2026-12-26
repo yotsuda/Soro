@@ -30,7 +30,7 @@ public class UnitsAndRowsTests
     [InlineData("2 * 30cm in m", 0.6, "m")]
     public void A_number_of_a_unit_as_another_of_its_kind(string formula, double n, string unit)
     {
-        var wb = Book($"value v = {formula}\n");
+        var wb = Book($"value v = {formula}\nunit 円\n");
         Assert.Empty(wb.Diagnostics);
         Is(Workbook.OfDouble(n), unit, V(wb, "v"));
     }
@@ -61,7 +61,8 @@ public class UnitsAndRowsTests
     [Theory]
     [InlineData("value v = 2 in m", "SR302", "a plain number, so it is in no unit")]
     [InlineData("value v = 20cm in s", "SR302", "which is not of the kind of s")]
-    [InlineData("value v = 300円 in ドル", "SR302", "Soro does not know how many ドル that is")]
+    [InlineData("value v = 300円 in ドル\nunit 円\nunit ドル", "SR302", "the book does not say how many ドル that is: '円' is a unit of its own kind")]
+    [InlineData("value v = 300円 in ドル\nunit 円", "SR201", "unknown unit 'ドル' in 'ドル'")]
     [InlineData("value v = \"a\" in m", "SR303", "turns a number of a unit into another")]
     [InlineData("value v = 20cm in m >= 0.2m", "", "")]
     public void What_cannot_be_turned_is_said(string line, string code, string says)
@@ -88,7 +89,7 @@ public class UnitsAndRowsTests
           col 二 : s
           col 三 : s
           col 平均 = avg(一, 二, 三)
-          col 回数 = countn(一, 二, 三)
+          col 回数 = countNumbers(一, 二, 三)
           col 中 = median(一, 二, 三)
           col 大 = max(一, 二, 三)
           col 小 = min(一, 二, 三)

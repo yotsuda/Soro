@@ -2,6 +2,8 @@
 book "注文の明細"
   note "注文に、顧客と商品を結ぶ"
 
+unit 円
+
 table 注文 from "orders.csv"
   key 番号
   col 数量 : int

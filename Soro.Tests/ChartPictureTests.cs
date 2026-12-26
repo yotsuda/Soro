@@ -22,6 +22,7 @@ public class ChartPictureTests
         chart 月別 from 売上
           kind {kind}
         {more}
+        unit 円
         """, TestDirs.New());
 
     static (int Width, int Height) SizeOf(byte[] png) =>

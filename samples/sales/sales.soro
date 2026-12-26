@@ -1,3 +1,5 @@
+unit USD
+
 table orders from "orders.csv"
   key id
   col qty : int

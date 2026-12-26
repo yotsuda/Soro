@@ -867,7 +867,7 @@ result with its error, and what does not fit said.
    column (a tolerance), `value tolerance = 0.5s in s`: a number of seconds, shown `0.5 s` as the column's are
    (`0.5s` alone is a length of time, shown `0:00:00.500` and `500ms`; it compares the same).
 2. What is measured several times on one row: `avg(trial1, trial2, trial3)`, which leaves out what is
-   empty (a measurement not made); `countn(trial1, trial2, trial3)` says how many there were. Say in the
+   empty (a measurement not made); `countNumbers(trial1, trial2, trial3)` says how many there were. Say in the
    report what was missing.
 3. A measurement that is wrong (counted 9 for 10; `soro_inspectFile` says a value far from the others
    of its row, and the lines of empty cells): ask the user, then leave it out with why, under its
@@ -906,7 +906,7 @@ The sample `samples/measure` is such a book.
 ## Budget against actuals, or any data with totals to check
 
 1. `soro_inspectFile` each file. A table for each, with its key (an id that never repeats) and its
-   types (`col amount : 円`: a unit makes sums safe; `soro_inspectFile` says which columns are numbers).
+   types (`col amount : 円`, with `unit 円` at the margin: a unit makes sums safe; `soro_inspectFile` says which columns are numbers).
 2. Calculated columns (`col diff = actual - budget`), `total` for the columns to add up, and a `check`
    for what must hold (`check sum(actual.amount) = totals.amount`). A check that fails names its rows.
 3. A pivot to compare by month or by item (`rows`, `across`, `cell sum(amount)`).

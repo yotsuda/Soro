@@ -3,6 +3,9 @@
 // 見つかった数が `value` の行に書き込まれる。
 book "工数の配分"
 
+unit 人日
+unit 円
+
 value 設計工数 = 10人日
 value 実装工数 = 20人日
 value 試験工数 = 5人日

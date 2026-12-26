@@ -39,6 +39,8 @@ public class GroupsOfAPointingColumnTests
         chart 役割別の金額 from 役割別
           kind bar
           y 金額
+        unit 円
+        unit 人日
         """;
 
     [Fact]

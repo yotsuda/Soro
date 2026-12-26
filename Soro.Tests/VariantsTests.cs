@@ -8,6 +8,7 @@ public class VariantsTests
         value 原価率 = 60%
         value 固定費 = 200万円
         value 利益 = 売上 * (1 - 原価率) - 固定費
+        unit 円
 
         """;
 
@@ -15,7 +16,7 @@ public class VariantsTests
     public void Scenarios_are_the_book_with_other_values_laid_out_side_by_side()
     {
         var dir = TestDirs.New();
-        var wb = new Workbook(Model + "scenario 楽観\n  given 売上 = 1200万円\n  given 原価率 = 55%\n\nscenario 悲観\n  given 売上 = 800万円\n  given 原価率 = 70%\n", dir);
+        var wb = new Workbook(Model + "scenario 楽観\n  given 売上 = 1200万円\n  given 原価率 = 55%\n\nscenario 悲観\n  given 売上 = 800万円\n  given 原価率 = 70%\nunit 円\n", dir);
         Assert.Empty(Variants.All(wb));
         var compared = Variants.Compared(wb)!;
         Assert.Equal(["value", "as written", "楽観", "悲観"], compared.Columns);
@@ -41,22 +42,22 @@ public class VariantsTests
         Assert.Equal("固定費|2,000,000 円|1,000,000 円", string.Join("|", Variants.Compared(formula)!.Rows[0]));
         // A name that is no value; a value given twice; no value at all; and one with which the book does not calculate.
         Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n  given 人数 = 3\n", dir)), d => d.Code == "SR251" && d.Message.Contains("'人数' is not a value of the book"));
-        Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n  given 売上 = 1円\n  given 売上 = 2円\n", dir)), d => d.Code == "SR251" && d.Message.Contains("given twice"));
+        Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n  given 売上 = 1円\n  given 売上 = 2円\nunit 円\n", dir)), d => d.Code == "SR251" && d.Message.Contains("given twice"));
         Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n", dir)), d => d.Code == "SR251" && d.Message.Contains("it gives no value"));
-        var units = new Workbook(Model + "scenario x\n  given 売上 = 3個\n", dir);
+        var units = new Workbook(Model + "scenario x\n  given 売上 = 3個\nunit 個\n", dir);
         Assert.Contains(Variants.All(units), d => d.Code == "SR252" && d.Severity == Severity.Warning && d.Message.Contains("does not calculate"));
         Assert.Contains("#SR", Variants.Compared(units)!.Rows.Single(r => r[0] == "利益")[2]);
         // The name of the table is the scenarios' own.
-        Assert.Contains(Variants.All(new Workbook(Model + "table scenarios\n  col a\n  - 1\n\nscenario x\n  given 売上 = 1円\n", dir)), d => d.Code == "SR203");
+        Assert.Contains(Variants.All(new Workbook(Model + "table scenarios\n  col a\n  - 1\n\nscenario x\n  given 売上 = 1円\nunit 円\n", dir)), d => d.Code == "SR203");
         // What is not written so is said by the line.
-        Assert.Contains(new Workbook(Model + "scenario x\n  given 売上 1200万円\n", dir).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("NAME = NUMBER"));
+        Assert.Contains(new Workbook(Model + "scenario x\n  given 売上 1200万円\nunit 円\n", dir).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("NAME = NUMBER"));
     }
 
     [Fact]
     public void A_test_says_what_the_book_must_come_to_with_given_values_whatever_its_own_are()
     {
         var dir = TestDirs.New();
-        string tests = "test 通常の利益計算\n  given 売上 = 1000万円\n  given 原価率 = 60%\n  expect 利益 = 200万円\n\ntest 売上が無ければ固定費だけ損をする\n  given 売上 = 0円\n  expect 利益 = -200万円\n";
+        string tests = "test 通常の利益計算\n  given 売上 = 1000万円\n  given 原価率 = 60%\n  expect 利益 = 200万円\n\ntest 売上が無ければ固定費だけ損をする\n  given 売上 = 0円\n  expect 利益 = -200万円\nunit 円\n";
         var wb = new Workbook(Model + tests, dir);
         Assert.Equal([true, true], Variants.Tests(wb).Select(t => t.Passed));
         Assert.Empty(Variants.All(wb));
@@ -74,9 +75,9 @@ public class VariantsTests
     }
 
     [Theory]
-    [InlineData("test 何も期待しない\n  given 売上 = 1円\n", "SR253", "it expects nothing")]
-    [InlineData("test 無い値\n  given 人数 = 1\n  expect 利益 = 0円\n", "SR253", "'人数' is not a value of the book")]
-    [InlineData("test 単位が違う\n  expect 利益 = 3個\n", "SR253", "`expect 利益 = 3個` cannot be told")]
+    [InlineData("test 何も期待しない\n  given 売上 = 1円\nunit 円\n", "SR253", "it expects nothing")]
+    [InlineData("test 無い値\n  given 人数 = 1\n  expect 利益 = 0円\nunit 円\n", "SR253", "'人数' is not a value of the book")]
+    [InlineData("test 単位が違う\n  expect 利益 = 3個\nunit 個\n", "SR253", "`expect 利益 = 3個` cannot be told")]
     [InlineData("test 真偽でない\n  expect 利益\n", "SR253", "what is expected comes to true or false")]
     public void A_test_that_cannot_be_made_is_said(string test, string code, string says) =>
         Assert.Contains(Variants.All(new Workbook(Model + test, TestDirs.New())), d => d.Code == code && d.Severity == Severity.Error && d.Message.Contains(says));
@@ -85,11 +86,11 @@ public class VariantsTests
     // a scenario's values had no word at all: DESIGN.md §11.286). Each line written the old way is told how it is written.
     [Theory]
     [InlineData("test\n", "a test says what it tests")]
-    [InlineData("test t\n  売上 = 1円\n", "under a test, a line each: `given …`")]
-    [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\n", "`given` says what is given on its own line")]
-    [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\n", "`expect` says what must hold on its own line")]
-    [InlineData("scenario s\n  売上 = 1円\n", "under a scenario, each thing it gives is a line `given …`")]
-    [InlineData("scenario s\n  expect 利益 = 0円\n", "under a scenario, each thing it gives is a line `given …`")]
+    [InlineData("test t\n  売上 = 1円\nunit 円\n", "under a test, a line each: `given …`")]
+    [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\nunit 円\n", "`given` says what is given on its own line")]
+    [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\nunit 円\n", "`expect` says what must hold on its own line")]
+    [InlineData("scenario s\n  売上 = 1円\nunit 円\n", "under a scenario, each thing it gives is a line `given …`")]
+    [InlineData("scenario s\n  expect 利益 = 0円\nunit 円\n", "under a scenario, each thing it gives is a line `given …`")]
     [InlineData("scenario s\n  work show task, days\n    - a, 1\n", "under a scenario, each thing it gives is a line `given …`")]
     public void A_test_that_is_not_written_so_is_said(string test, string says) =>
         Assert.Contains(new Workbook(Model + test, TestDirs.New()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
@@ -119,7 +120,7 @@ public class VariantsTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
-        string book = "value 単価 = 5万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  given 単価 = 6万円\n\ntest 単価が 10 万円なら 430 万円\n  given 単価 = 10万円\n  expect 総額 = 430万円\n";
+        string book = "value 単価 = 5万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  given 単価 = 6万円\n\ntest 単価が 10 万円なら 430 万円\n  given 単価 = 10万円\n  expect 総額 = 430万円\nunit 円\n";
         var wb = new Workbook(book, dir);
         Assert.Equal("総額|2,150,000 円|2,580,000 円", string.Join("|", Variants.Compared(wb)!.Rows.Single(r => r[0] == "総額")));
         Assert.True(Variants.Tests(wb).Single().Passed);
@@ -141,6 +142,8 @@ public class VariantsTests
 
         value 総額 = sum(work.cost)
         value 最高 = max(rates.rate)
+        unit 人日
+        unit 円
 
         """;
 
@@ -157,7 +160,7 @@ public class VariantsTests
         var dir = RowsDir();
         string more = "scenario 小さな仕事\n  given work show task, days\n    - design, 2\n    - build, 3\n\n"
             + "test 20 人日で 100 万円\n  given work show days, task\n      - 5, design\n      - 10, build\n      - 5, test\n  expect 総額 = 100万円\n\n"
-            + "test 本に書いた表にも\n  given rates show grade, rate\n      - x, 90000\n  expect 最高 = 90000円\n";
+            + "test 本に書いた表にも\n  given rates show grade, rate\n      - x, 90000\n  expect 最高 = 90000円\nunit 円\n";
         var wb = new Workbook(Rows + more, dir);
         Assert.Empty(Variants.All(wb));
         // The table has the rows given and no others (in whatever order its columns were named; the one not named, empty).
@@ -178,7 +181,7 @@ public class VariantsTests
     [Fact]
     public void A_test_that_fails_says_how_what_it_expected_came_out()
     {
-        var wb = new Workbook(Rows + "test 150 万円のはず\n  given work show task, days\n      - design, 10\n      - build, 10\n  expect 総額 = 150万円\n", RowsDir());
+        var wb = new Workbook(Rows + "test 150 万円のはず\n  given work show task, days\n      - design, 10\n      - build, 10\n  expect 総額 = 150万円\nunit 円\n", RowsDir());
         var report = TextReport.Render(wb, 5);
         Assert.Contains("expected 総額 = 150万円, but it is 1,000,000 円 = 1,500,000 円", report);
         // (With the test's rows: the sum of two rows, not of the file's three.)
@@ -197,8 +200,8 @@ public class VariantsTests
     [Fact]
     public void Rows_are_given_to_the_table_another_is_made_from_and_a_row_stands_under_its_table()
     {
-        var made = new Workbook(Rows + "pivot byTask from work\n  rows task\n  col all = sum(cost)\n\ntest t\n  given byTask show task\n      - a\n  expect 総額 = 0円\n", RowsDir());
+        var made = new Workbook(Rows + "pivot byTask from work\n  rows task\n  col all = sum(cost)\n\ntest t\n  given byTask show task\n      - a\n  expect 総額 = 0円\nunit 円\n", RowsDir());
         Assert.Contains(Variants.All(made), d => d.Code == "SR253" && d.Message.Contains("give the rows to the table it is made from"));
-        Assert.Contains(new Workbook(Rows + "test t\n  - a, 1\n  expect 総額 = 0円\n", RowsDir()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("stands under the table it is of"));
+        Assert.Contains(new Workbook(Rows + "test t\n  - a, 1\n  expect 総額 = 0円\nunit 円\n", RowsDir()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("stands under the table it is of"));
     }
 }

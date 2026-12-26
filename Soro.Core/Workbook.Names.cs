@@ -43,7 +43,8 @@ public sealed partial class Workbook
         if (making != null) { if (making.Named(root, table, group, pivot, out var known)) return known; }
         else if (_namesOf.TryGetValue((root, table, group, pivot), out var found)) return found as ErrorValue;
         bool untold = false;
-        var wrong = NameWrong(root, ctx, ref untold);
+        // (A unit nobody has said, first: `450万園` is so whatever its names are. DESIGN.md §11.489.)
+        var wrong = UnitWrong(root, ctx) ?? NameWrong(root, ctx, ref untold);
         // (A table not made yet: what reads it says so, or reads it when it is made. Nothing is kept of this.)
         if (untold) return null;
         if (making != null) making.Name(root, table, group, pivot, wrong);

@@ -167,12 +167,13 @@ static void Book(string text, int rows)
           col 計 = sum(金額)
 
         check sum(月別.計) = sum(経費.金額)
+        unit 円
         """;
     // Where the time goes: the same file under books that ask for more and more.
     int runs = rows > 50_000 ? 3 : 7;
-    Report("book: only the table (read the file, type the columns)", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n", dir)));
-    Report("book: and two calculated columns", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n", dir)));
-    Report("book: and a check over every row", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n  check 税込 > 0円\n", dir)));
+    Report("book: only the table (read the file, type the columns)", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\nunit 円\n", dir)));
+    Report("book: and two calculated columns", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\nunit 円\n", dir)));
+    Report("book: and a check over every row", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n  check 税込 > 0円\nunit 円\n", dir)));
 
     Workbook? wb = null;
     Report("book: read the file and calculate everything", Time(runs, () => wb = new Workbook(book, dir)));
@@ -200,8 +201,8 @@ static void Book(string text, int rows)
         }));
     }
     Again("book: calculated again after a keystroke", book);
-    Again("  of which: only the table", "table 経費 from \"data.csv\"\n  col 金額 : 円\n");
-    Again("  of which: and two calculated columns", "table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n");
+    Again("  of which: only the table", "table 経費 from \"data.csv\"\n  col 金額 : 円\nunit 円\n");
+    Again("  of which: and two calculated columns", "table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\nunit 円\n");
     Again("  of which: and the pivot, without the check", book[..book.IndexOf("check", StringComparison.Ordinal)]);
     if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
     Report("book: the model for its preview (500 rows of each table)", Time(5, () => BookModel.Build(wb, 500).ToJson()));
@@ -233,6 +234,7 @@ static void Names(string text, int rows)
 
         table 経費 from "data.csv"
           col 金額 : 円
+        unit 円
 
         """;
     const string own = "  col 税込 = 金額 * 110%\n  col 倍 = 金額 * 2\n",

@@ -54,9 +54,16 @@ public class LspTests
           col price : 円
           col twice = price * 2
           check twice <= limit
+        unit 円
         """;
 
     const string ItemsCsv = "id,price,note\na,100,\"x, y\"\nb,200,plain\n";
+
+    /// <summary>The book with lines under its table, before the line that says its unit.</summary>
+    static string Under(string lines) => Book.Replace("\r\n", "\n").Replace("\nunit 円", "\n" + lines + "\nunit 円");
+
+    /// <summary>The book being typed in under its table: without the line of its unit, so that the last line is the table's.</summary>
+    static string Typing => Book.Replace("\r\n", "\n").Replace("\nunit 円", "");
 
     [Fact]
     public async Task A_book_used_is_read_as_its_editor_has_it_and_its_names_lead_into_it()
@@ -186,6 +193,7 @@ public class LspTests
               The total is {{ total }}, twice {{ total * 2 }}, as code `{{ total }}`; the word total stays.
 
               The cheapest costs {{ cheapest.price }}.
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         var lines = book.Replace("\r\n", "\n").Split('\n');
@@ -389,7 +397,7 @@ public class LspTests
         Assert.Contains(page.GetProperty("findings").EnumerateArray(), f => f.GetProperty("code").GetString() == "SR257");
         var again = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().ToList();
         Assert.Equal(["SR401", "SR257"], again.Select(d => d.GetProperty("code").GetString()));
-        Assert.Equal(7, again[1].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(8, again[1].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
         Assert.Equal(2, again[1].GetProperty("severity").GetInt32());
         Assert.Contains("{{ sum(items.nothing) }}: error SR201", again[1].GetProperty("message").GetString());
         // A text that is answered: the findings are told once.
@@ -516,6 +524,7 @@ public class LspTests
               show price
 
             check sum(items.twice) <= limit * 4
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         var lines = book.Replace("\r\n", "\n").Split('\n');
@@ -706,6 +715,7 @@ public class LspTests
               vary 上限
               maximize 上限
               subject to 上限 <= 5
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         var lines = book.Replace("\r\n", "\n").Split('\n');
@@ -846,6 +856,7 @@ public class LspTests
               col price : 円
               col twice = prise * 2
               check twice <= limit or price > 0 and twice > 0
+            unit 円
             """;
         var (rpc, client, uri, _) = await Open(book);
         string bookPath = new Uri(uri.Replace("%3A", ":")).LocalPath;
@@ -914,6 +925,7 @@ public class LspTests
               col sum = sum(price)
 
             check sum(items.price) <= limit * 4   // price, as a note: left
+            unit 円
             """;
         var (rpc, _, uri, csv) = await Open(book);
         string bookPath = new Uri(uri.Replace("%3A", ":")).LocalPath;
@@ -1001,6 +1013,7 @@ public class LspTests
               kind line
               y amount
               by kind
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         async Task<string> Copy(string table, int r0, int c0, int r1, int c1) =>
@@ -1029,6 +1042,7 @@ public class LspTests
             pivot byKind from m
               rows kind
               col sum = sum(amount)
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         async Task<JsonElement> Detail(string table, int row) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/detail", new { uri, table, row });
@@ -1076,6 +1090,7 @@ public class LspTests
             pivot byKind from m
               rows kind
               col sum = sum(amount)
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         async Task<JsonElement> Detail(object filters, int? sort = null, bool descending = false) =>
@@ -1126,6 +1141,7 @@ public class LspTests
               cell sum(amount)
               col total = sum(amount)
               col rate = sum(cost) / sum(amount) : %
+            unit 円
             """;
         var (rpc, client, uri, _) = await Open(book);
         // The book says how many values each of the pivot's `rows` columns has: its rows are every combination.
@@ -1161,6 +1177,7 @@ public class LspTests
 
             table wrong from "items.csv"
               show id, nothing
+            unit 円
             """;
         var (rpc, client, uri, csv) = await Open(book);
         var preview = Take(client.Previews).GetProperty("book");
@@ -1399,7 +1416,7 @@ public class LspTests
     public async Task The_rows_a_number_of_a_page_is_of_are_told_as_the_rows_under_a_row_of_a_pivot_are()
     {
         // (A number of a page pressed in the preview opens the rows it is of under it: DESIGN.md §11.475.)
-        var (rpc, _, uri, _) = await Open(Book + "\n  subset dear where price > 150円\n");
+        var (rpc, _, uri, _) = await Open(Under("  subset dear where price > 150円") + "\n");
         var told = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/quote/rows", new { uri, quote = "count(dear)" });
         Assert.Equal("items", told.GetProperty("source").GetString());
         Assert.Equal("count(dear)", told.GetProperty("said").GetString());
@@ -1423,7 +1440,7 @@ public class LspTests
     public async Task The_preview_is_told_as_of_when_the_files_are_read_and_the_rows_a_check_is_of()
     {
         // (What the numbers stand on, at the foot of the preview: DESIGN.md §11.476.)
-        var (rpc, client, uri, csv) = await Open(Book + "\ncheck count(items where price > 150円) = 0\ncheck count(items) = 2\n");
+        var (rpc, client, uri, csv) = await Open(Book + "\ncheck count(items where price > 150円) = 0\ncheck count(items) = 2\nunit 円\n");
         var book = Take(client.Previews).GetProperty("book");
         var read = book.GetProperty("read");
         Assert.Equal(1, read.GetProperty("files").GetInt32());
@@ -1454,7 +1471,7 @@ public class LspTests
     public async Task What_the_data_changed_since_the_reader_looked_is_marked_and_what_is_typed_is_not()
     {
         // (DESIGN.md §11.478: a file grows, and the numbers it changed are marked with what they were.)
-        string text = Book + "\nvalue dear = count(items where price > 150円)\n\npivot byNote from items\n  rows note\n  col n = count()\n\nchart notes from byNote\n  kind bar\n  y n\n\ncheck count(items) = 2\n\npage p\n  Dear: {{ dear }} of {{ count(items) }}, under {{ limit }}.\n";
+        string text = Book + "\nvalue dear = count(items where price > 150円)\n\npivot byNote from items\n  rows note\n  col n = count()\n\nchart notes from byNote\n  kind bar\n  y n\n\ncheck count(items) = 2\n\npage p\n  Dear: {{ dear }} of {{ count(items) }}, under {{ limit }}.\nunit 円\n";
         var (rpc, client, uri, csv) = await Open(text);
         static string Said(JsonElement preview) => !preview.GetProperty("book").TryGetProperty("changed", out var changed) || changed.ValueKind != JsonValueKind.Object ? "none"
             : string.Join("; ", changed.GetProperty("list").EnumerateArray().Select(c => string.Join(" ", new[] { "kind", "name", "index", "was", "now" }
@@ -1504,7 +1521,7 @@ public class LspTests
     public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
     {
         // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)
-        var (rpc, _, uri, _) = await Open(Book + "\n  mark where price > 150円\nmark 高い = first(items where price > 150円)\n");
+        var (rpc, _, uri, _) = await Open(Under("  mark where price > 150円") + "\nmark 高い = first(items where price > 150円)\n");
         var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "items", from = 0, count = 2 })).GetProperty("rows");
         Assert.True(rows[1].TryGetProperty("markBy", out var markBy) && markBy.ValueKind == JsonValueKind.Object, rows.ToString());
         Assert.Equal(["高い"], markBy.GetProperty("names").EnumerateArray().Select(n => n.GetString()));
@@ -1689,6 +1706,7 @@ public class LspTests
             pivot byKind from m
               rows kind
               col sum = sum(amount)
+            unit 円
             """;
         var (rpc, client, uri, _) = await Open(book);
         Take(client.Previews);
@@ -1763,6 +1781,7 @@ public class LspTests
 
             table m from all
               sort amount
+            unit 円
             """;
         var (rpc, client, uri, _) = await Open(book);
         Take(client.Previews);
@@ -1827,6 +1846,7 @@ public class LspTests
 
             table m from all
               sort kind, amount  // by kind
+            unit 円
             """;
         var (rpc, client, uri, _) = await Open(book);
         Take(client.Previews);
@@ -1906,6 +1926,7 @@ public class LspTests
               - b, server, 300
               - c, tool, 1500
               - d, travel, 50
+            unit 円
             """;
         var (rpc, client, uri, _) = await Open(book);
         Take(client.Previews);
@@ -2005,6 +2026,7 @@ public class LspTests
             ta
             table other from 
             pivot p from 
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         var lines = book.Replace("\r\n", "\n").Split('\n');
@@ -2048,7 +2070,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "about"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "pair", "compare", "fit", "view", "chart", "value", "unit", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "holidays", "weekend", "times", "mask", "mark", "about"], (await At("ta")).Labels);
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);
@@ -2329,6 +2351,7 @@ public class LspTests
             check 
             warn 
             value x = 
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         var lines = book.Replace("\r\n", "\n").Split('\n');
@@ -2370,13 +2393,13 @@ public class LspTests
 
         // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
         var pivot = await At("  col total = ");
-        Assert.StartsWith("sum count avg max min median only product countn countDistinct stdev stdevp var varp cumsum prev next changed runs runStart runEnd rank percentile note id price twice more if round", Labels(pivot));
+        Assert.StartsWith("sum count avg max min median only product countNumbers countDistinct stdev stdevp var varp cumsum prev next changed runs runStart runEnd rank percentile note id price twice more if round", Labels(pivot));
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.
-        // (Last, a few units as examples of what can be written: a unit is any name.)
-        Assert.Equal("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool USD EUR 個 人 時間 kg", Labels(await At("  col note : ")));
-        Assert.StartsWith("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool", Labels(await At("  col more = price : ")));
+        // (Last, a few of the units Soro knows without a line: another is said at the margin first, and is then the first here.)
+        Assert.Equal("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool level kg m s ms L", Labels(await At("  col note : ")));
+        Assert.StartsWith("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool level", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
         Assert.StartsWith("if round floor ceil abs workday workdays isWorkday mod sqrt pi exp ln log10 text number int timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception exceptionType secret firstLine body sum", Labels(await At("check ")));
@@ -2438,6 +2461,7 @@ public class LspTests
               total 
 
             table more 
+            unit 円
             """;
         var (rpc, _, uri, _) = await Open(book);
         var lines = book.Replace("\r\n", "\n").Split('\n');
@@ -2987,14 +3011,14 @@ public class LspTests
             // As the editor shows them: by what each says it is sorted by.
             return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)];
         }
-        foreach (string place in (string[])[Book + "\n", Book + "\n  ", Book + "\n  col x = ", Book + "\nvalue v = ", Book + "\nchart c from "])
+        foreach (string place in (string[])[Book + "\n", Typing + "\n  ", Typing + "\n  col x = ", Book + "\nvalue v = ", Book + "\nchart c from "])
         {
             var shown = await Shown(place);
             Assert.NotEmpty(shown);
             Assert.Equal(shown.OrderBy(l => l.ToLowerInvariant(), StringComparer.Ordinal), shown);
         }
         // (Columns, what is called and the values of the book come mixed: `abs` before a column `id`, `sum` after `price`.)
-        var formula = await Shown(Book + "\n  col x = ");
+        var formula = await Shown(Typing + "\n  col x = ");
         Assert.True(formula.IndexOf("abs") < formula.IndexOf("id") && formula.IndexOf("price") < formula.IndexOf("sum"));
         // What a row is read from is offered among them.
         Assert.Contains("file", formula);

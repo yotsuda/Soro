@@ -1541,6 +1541,7 @@ public static partial class Inspector
         // The name each column is spoken of by: its own, or one made of it (`長さ(cm)`: 長さ, and cm its unit).
         var spoken = new string[header.Length];
         var unitOf = new string?[header.Length];
+        var ownUnits = new List<string>();
         for (int i = 0; i < header.Length; i++)
         {
             if (header[i].Length == 0 || Lexer.IsName(header[i])) { spoken[i] = header[i]; continue; }
@@ -1765,6 +1766,10 @@ public static partial class Inspector
             {
                 // (A column whose name a formula cannot write: named, with the unit its name says where it is one.)
                 string from = $"  col {spoken[c]} from {Lexer.Literal(header[c])}";
+                // (A unit Soro does not know by itself is said at the margin, over the table: `unit 円`.)
+                if (unix == null && typed == null && main == "number" && unitOf[c] is { } says && Soro.Unit.TryParse(says, out var said))
+                    foreach (var (part, _) in said.Parts)
+                        if (!Workbook.UnitKnown(part) && !ownUnits.Contains(part)) ownUnits.Add(part);
                 skeleton.Add(unix != null ? $"{from} : datetime {unix}"
                     : typed != null ? $"{from} : {typed}"
                     : main == "number" ? $"{from} : {unitOf[c] ?? "<unit, or int / number>"}"
@@ -1780,6 +1785,7 @@ public static partial class Inspector
         }
         sb.AppendLine();
         sb.AppendLine("A start for the book (a column without a line keeps the type found above):");
+        foreach (var unit in ownUnits) sb.AppendLine($"unit {unit}");
         sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
         if (widths != null) sb.AppendLine($"  widths {string.Join(", ", widths)}");
         // (Not of a log: rows of JSON, or rows each at a moment, are events, and any value of them may come again. A

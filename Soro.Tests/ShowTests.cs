@@ -18,6 +18,7 @@ public class ShowTests
           rows 科目
           col 実績計 = sum(実績 ?? 0円)
           col 予算計 = sum(予算)
+        unit 円
 
         """;
 

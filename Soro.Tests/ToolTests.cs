@@ -6,6 +6,7 @@ namespace Soro.Tests;
 public class ToolTests
 {
     const string ItemsBook = """
+        unit 円
         table items from "items.csv"
           key id
           col price : 円
@@ -187,6 +188,7 @@ public class ToolTests
               col paid : 円
               col left = plan[month, account].budget - paid
               - 2027-02, rent, 90
+            unit 円
             """, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("spent")!;
@@ -448,7 +450,7 @@ public class ToolTests
     public void A_calculated_column_and_an_unknown_row_are_refused_with_the_reason()
     {
         var (book, csv) = Items();
-        Assert.Contains("is calculated (line 4", RowEditor.Apply(book, "items", [new RowOp("set", "a", "twice", "1")]).Message);
+        Assert.Contains("is calculated (line 5", RowEditor.Apply(book, "items", [new RowOp("set", "a", "twice", "1")]).Message);
         Assert.Contains("no row 'z'", RowEditor.Apply(book, "items", [new RowOp("set", "z", "price", "1")]).Message);
         Assert.Equal(ItemsCsv, File.ReadAllText(csv));
     }
@@ -496,7 +498,7 @@ public class ToolTests
     {
         var (book, _) = Items();
         BookWriter.Saw(book);
-        var (written, message) = BookWriter.Propose(book, ItemsBook + "\ncheck sum(items.price) <= 250円\n", null);
+        var (written, message) = BookWriter.Propose(book, ItemsBook + "\ncheck sum(items.price) <= 250円\nunit 円\n", null);
         Assert.True(written, message);
         Assert.Contains("SR401", message);
         Assert.Contains("sum(items.price) = 300 円", message);

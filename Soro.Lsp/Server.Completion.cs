@@ -132,7 +132,7 @@ public sealed partial class Server
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from \"FILE.csv\", or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("compare", "compare NAME from TABLE with TABLE on COLUMN: the rows of two tables held against each other, each beside the one row of the other that holds the same in COLUMN; its columns state (same, differs, only in TABLE) and differs (which columns). A check of the book: that they all agree"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
-        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
+        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("unit", "unit NAME: a unit of the book's own, said before it is written after a number or as a type (unit 円); with how many of another one of it is, unit 人月 = 20人日, which `in` turns by. The SI's units, the litre and s, ms, min, h, d need no line"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written in Markdown on the lines under it, indented"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
         ("scenario", "scenario NAME: the book as it would be with other values (`given VALUE = NUMBER` under it, a line each); the scenarios are laid out side by side"),
@@ -214,7 +214,7 @@ public sealed partial class Server
         ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average; avg(a, b, c): of those values of the row, what is empty left out"),
         ("max", "max(column): the largest (of texts: by their letters, so \"25.9.0\" is larger than \"25.10.0\")"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
         ("only", "only(column): the one value the rows hold (the version of a run: only(version)); a mistake that names the rows when they hold more than one"),
-        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers; countn(a, b, c): how many of those values of the row are there"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(day))"),
+        ("product", "product(column): multiplied together"), ("countNumbers", "countNumbers(column): how many are numbers; countNumbers(a, b, c): how many of those values of the row are there"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(day))"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(time by thread): of the same thread)"),
@@ -260,7 +260,7 @@ public sealed partial class Server
             if (before[i] == ')') depth++;
             else if (before[i] == '(' && depth-- == 0)
                 return System.Text.RegularExpressions.Regex.Match(before[..i], @"([\p{L}_][\p{L}\p{N}_]*)\s*$") is { Success: true } m
-                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "none" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countn" or "list";
+                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "none" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countNumbers" or "list";
         }
         return false;
     }
@@ -880,25 +880,26 @@ public sealed partial class Server
 
         List<object> Types()
         {
-            // The types there are, the units the book already uses, and the tables a column can name a row of.
-            var units = (book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
-                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "%") && !u.StartsWith("datetime ", StringComparison.Ordinal) && book?.FindTable(u) == null).Distinct().ToList();
-            // (A unit is any name: 円 is offered in a book that has none yet, to show that one can be written.)
-            var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses: amounts of it add up, and do not mix with another", order: i))
-                .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, USD, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
+            // The types there are, the units the book says (`unit 円` at the margin) and those of them its columns are
+            // made of already (円/人日), and the tables a column can name a row of.
+            var units = (book?.Decl.Units.Keys ?? Enumerable.Empty<string>()).Concat((book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
+                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "level" or "%") && !u.StartsWith("datetime ", StringComparison.Ordinal) && !u.StartsWith("date ", StringComparison.Ordinal)
+                    && book?.FindTable(u) == null && Unit.TryParse(u, out var written) && book?.Unsaid(written) == null)).Distinct().ToList();
+            var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit of this book: amounts of it add up, and do not mix with another", order: i))
                 .Concat(new (string Type, string For)[]
                 {
                     ("int", "a whole number: 12"), ("number", "a number, with decimals or not: 12.5"), ("%", "a ratio, shown in percent: 0.25 is 25%"),
                     ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"),
                     ("datetime unixms", "of a column of numbers that count the milliseconds since 1970-01-01 00:00 UTC (1700000000000): read as the times they are, by the clock of the book's `zone`"),
                     ("datetime unix", "the same of seconds (1700000000)"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("yearMonth", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
+                    ("level", "a log's level, read as level() writes one: INFO, Information and I are Info"),
                 }.Select((type, i) => Item(type.Type, 25 /* type */, type.For, order: 100 + i)))
                 .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
-            // A unit is any name, so there is no list of them: a few are shown last, as examples of what can be written (money of
-            // several countries, things counted), without those the book uses already.
-            var examples = new[] { "円", "USD", "EUR", "個", "人", "時間", "kg" }.Where(u => !units.Contains(u) && !(units.Count == 0 && u == "円") && book?.FindTable(u) == null)
-                .Select((u, i) => Item(u, 11, "a unit, for example: any name can be one", order: 300 + i));
-            return types.Concat(examples).ToList();
+            // The units Soro knows without a line, a few of them last: the SI's with their prefixes, the litre, the words
+            // of time. (Any other is said at the margin first, `unit 円`, and is then offered above.)
+            var known = new[] { "kg", "m", "s", "ms", "L" }.Where(u => !units.Contains(u) && book?.FindTable(u) == null)
+                .Select((u, i) => Item(u, 11, "a unit Soro knows (the SI's with their prefixes, the litre, s, ms, min, h, d). Another is said at the margin first: unit 円", order: 300 + i));
+            return types.Concat(known).ToList();
         }
 
         // A text in Markdown: `about`, and under it, two spaces further in, the place for the text.

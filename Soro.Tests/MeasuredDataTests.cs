@@ -6,7 +6,7 @@ namespace Soro.Tests;
 /// </summary>
 public class MeasuredDataTests
 {
-    static string Of(string formula, string before = "") => new Workbook(before + $"value x = {formula}\n", TestDirs.New()) is var wb && wb.Values.First(v => v.Name == "x").Value is var v
+    static string Of(string formula, string before = "") => new Workbook(before + $"value x = {formula}\nunit 円\nunit 個\nunit 回\n", TestDirs.New()) is var wb && wb.Values.First(v => v.Name == "x").Value is var v
         ? v is ErrorValue e ? e.Code + ": " + e.Message : wb.Format(v) : "";
 
     [Theory]

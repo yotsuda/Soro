@@ -394,11 +394,14 @@ public sealed partial class Workbook
 
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked; and how it is
     // shown: `col x : int = 100%` is 1, not 100% (code review of 2026-12-22, 4).
-    static Value ApplyType(Value v, Column c)
+    Value ApplyType(Value v, Column c) => Typed(v, c.Type, c.Decl?.Beside ?? c.Name, c.Decl is { Codes: true }, c.Decl?.Formula?.Text);
+
+    // What a formula comes to, held to the type said after it: of a column, and of a value (`value g = … : m/s²`).
+    Value Typed(Value v, ColType type, string name, bool codes, string? formula)
     {
         // (A length of time under `: s` is its seconds, under `: ms` its milliseconds; a number in s under `: timespan` the length it is.)
-        if (v is SpanValue span && c.Type is { Kind: TypeKind.Unit, Unit: { } declared } && SecondsPer(declared) is { } per) return new NumberValue(Seconds(span).N / per, declared);
-        if (v is NumberValue counted && c.Type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
+        if (v is SpanValue span && type is { Kind: TypeKind.Unit, Unit: { } declared } && SecondsPer(declared) is { } per) return new NumberValue(Seconds(span).N / per, declared);
+        if (v is NumberValue counted && type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
         // (A cell that is empty for a row that is not there, `col took = ended - began` of what nothing ended, `col 前 =
         // prev(時刻)` of the first row, is that in its cell too: what another column calculates of it, `took / 1min`, is
         // empty as it is written in one formula, where it was a mistake, "an empty cell is not zero", of every such row.
@@ -407,38 +410,38 @@ public sealed partial class Workbook
         // (And a text of no letters is an empty cell, wherever it is counted, grouped or matched: `= ""` and `is empty` said so, and what tells
         // values apart did not, each in its way. Code review of 2026-12-24, 2; DESIGN.md §11.430.)
         if (v is TextValue { S.Length: 0 }) return EmptyValue.Instance;
-        if (c.Decl is { Codes: true } && v is NumberValue code) v = code with { Plain = true };
-        string name = c.Decl?.Beside ?? c.Name;
-        if (v is ErrorValue || c.Type.Kind == TypeKind.Infer) return v;
+        if (codes && v is NumberValue code) v = code with { Plain = true };
+        if (v is ErrorValue || type.Kind == TypeKind.Infer) return v;
         // (What is not a number is checked too: `col 日 = 時刻 : date` held a time and was read as a day, `col x = "foo" : m`
         // a text where a length was looked for, with nothing said. A day under `: datetime` is that day at its start, as
         // a file's cell is read. Code review of 2026-12-21, 3.)
         if (v is not NumberValue n)
-            return (c.Type.Kind, v) switch
+            return (type.Kind, v) switch
             {
+                (TypeKind.Text, TextValue said) when type.Level => Level(said.S) is var level && level == said.S ? v : new TextValue(level),
                 (TypeKind.Text, TextValue) or (TypeKind.Date, DateValue) or (TypeKind.DateTime, DateTimeValue) or (TypeKind.TimeSpan, SpanValue)
                     or (TypeKind.Month, MonthValue) or (TypeKind.Bool, BoolValue) => v,
                 (TypeKind.DateTime, DateValue day) => new DateTimeValue(day.D.ToDateTime(TimeOnly.MinValue)),
-                (TypeKind.Ref, RowValue r) when c.Type.Table is { } of && r.Table == of.Name => v,
+                (TypeKind.Ref, RowValue r) when type.Table is { } of && r.Table == of.Name => v,
                 (TypeKind.Date, DateTimeValue) => Err("SR302", $"'{name}' is declared date, but its formula gives a date and time: its day is (…).date"),
-                _ => Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(v)}"),
+                _ => Err("SR302", $"'{name}' is declared {type}, but its formula gives {Kind(v)}"),
             };
-        switch (c.Type.Kind)
+        switch (type.Kind)
         {
             case TypeKind.Percent:
                 return n.Unit.IsNone || n.Unit.IsAny ? n with { Percent = true }
                     : Err("SR302", $"'{name}' is declared %, but its formula gives {Kind(n)}");
             case TypeKind.Unit:
-                return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit!, Percent = false }
-                    : Err("SR302", $"'{name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}{Converted(n.Unit, c.Type.Unit!, c.Decl?.Formula?.Text)}");
+                return Unit.Compatible(n.Unit, type.Unit!) ? n with { Unit = type.Unit!, Percent = false }
+                    : Err("SR302", $"'{name}' is declared {type.Unit}, but its formula gives {Kind(n)}{Converted(n.Unit, type.Unit!, formula)}");
             case TypeKind.Int or TypeKind.Number:
-                if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
+                if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{name}' is declared {type}, but its formula gives {Kind(n)}");
                 // (`: int` says a whole number, of a formula as of a column a file holds: 合計 / 3 is no count of people.)
-                if (c.Type.Kind == TypeKind.Int && n.N != decimal.Truncate(n.N))
+                if (type.Kind == TypeKind.Int && n.N != decimal.Truncate(n.N))
                     return Err("SR320", $"'{name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceil(…), or declare it a number");
                 return n with { Unit = Unit.None, Percent = false };
             default:
-                return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
+                return Err("SR302", $"'{name}' is declared {type}, but its formula gives {Kind(n)}");
         }
     }
 
@@ -450,34 +453,59 @@ public sealed partial class Workbook
     static readonly (string Prefix, decimal Times)[] Prefixes =
         [("G", 1_000_000_000m), ("M", 1_000_000m), ("k", 1000m), ("d", 0.1m), ("c", 0.01m), ("m", 0.001m), ("µ", 0.000001m), ("μ", 0.000001m), ("u", 0.000001m), ("n", 0.000000001m), ("p", 0.000000000001m)];
 
-    // A unit as one of the base units, and how many of it one is: cm is 0.01 m, min 60 s, mg/L 0.001 g/L. Null: one of
-    // its parts is none of them.
-    internal static (Unit Base, decimal Times)? Based(Unit unit)
+    // One of the units Soro knows by itself, as one of the base units and how many of it one is: cm is 0.01 m, min 60 s.
+    // Null: none of them (a unit of the book's own, or nobody's).
+    static (string Base, decimal Times)? KnownAs(string name)
     {
+        if (SpanSeconds(name) is { } seconds) return ("s", seconds);
+        if (name == "l") return ("L", 1);
+        if (BaseUnits.Contains(name)) return (name, 1);
+        foreach (var (prefix, by) in Prefixes)
+            if (name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.Ordinal) && name[prefix.Length..] is var rest && (BaseUnits.Contains(rest) || rest == "l"))
+                return (rest == "l" ? "L" : rest, by);
+        return null;
+    }
+
+    /// <summary>Whether a unit's name is one Soro knows by itself, written without a `unit` line: the SI's with their prefixes, the litre, the words of time.</summary>
+    public static bool UnitKnown(string name) => KnownAs(name) != null;
+
+    // A unit as the units nothing is said of (the base units Soro knows, and those of the book's own that are no
+    // number of another), and how many of them one is: cm is 0.01 m, mg/L 0.001 g/L, 人月 20 人日 where the book says
+    // `unit 人月 = 20人日`. Null: said round in a ring (`unit a = 2b`, `unit b = 3a`), which is said at its line.
+    internal (Unit Base, decimal Times)? Based(Unit unit, int deep = 0)
+    {
+        if (deep > 32) return null;
         var made = Unit.None;
         decimal times = 1;
         foreach (var (name, power) in unit.Parts)
         {
-            (string Base, decimal Times)? one = SpanSeconds(name) is { } seconds ? ("s", seconds)
-                : name == "l" ? ("L", 1) : BaseUnits.Contains(name) ? (name, 1) : null;
-            if (one == null)
-                foreach (var (prefix, by) in Prefixes)
-                    if (name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.Ordinal) && name[prefix.Length..] is var rest && (BaseUnits.Contains(rest) || rest == "l"))
-                    { one = (rest == "l" ? "L" : rest, by); break; }
-            if (one is not var (of, each)) return null;
-            made = made.Multiply(Unit.Of(of).Power(power)!);
-            for (int i = 0; i < Math.Abs(power); i++) times = power > 0 ? times * each : times / each;
+            (Unit Base, decimal Times) one;
+            if (KnownAs(name) is var (of, each)) one = (Unit.Of(of), each);
+            else
+            {
+                // (What the book says of a unit of its own: a line written or changed makes what was turned by it again.)
+                NoteUnits();
+                if (Decl.Units.GetValueOrDefault(name) is { Of: { } another, Times: { } many })
+                {
+                    if (Based(another, deep + 1) is not var (below, by)) return null;
+                    one = (below, by * many);
+                }
+                else one = (Unit.Of(name), 1);
+            }
+            if (one.Base.Power(power) is not { } raised) return null;
+            made = made.Multiply(raised);
+            for (int i = 0; i < Math.Abs(power); i++) times = power > 0 ? times * one.Times : times / one.Times;
         }
         return (made, times);
     }
 
     /// <summary>How many of one unit one of another is (cm in m: 0.01), or null where the two are not of one kind.</summary>
-    internal static decimal? Factor(Unit from, Unit to) => from.Equals(to) ? 1 :
+    internal decimal? Factor(Unit from, Unit to) => from.Equals(to) ? 1 :
         Based(from) is var (a, x) && Based(to) is var (b, y) && a.Equals(b) ? x / y : null;
 
     // Of a number in one unit declared another of its kind (cm declared m): how to write it. A type checks a unit and
     // does not change it (what is written stays what it says); `in` does. Soro-Lab F0040.
-    static string Converted(Unit given, Unit declared, string? formula)
+    string Converted(Unit given, Unit declared, string? formula)
     {
         if (given.IsNone || given.IsAny || Factor(given, declared) is null) return "";
         string written = formula == null ? "it" : ExprParser.Parse(formula).Root is PathExpr ? formula : $"({formula})";
@@ -505,9 +533,7 @@ public sealed partial class Workbook
         if (Factor(n.Unit, unit) is null)
             return Err("SR302", n.Unit.IsNone
                 ? $"'{said}' is a plain number, so it is in no unit to turn into {to}: say its unit where it comes from (col NAME : UNIT), or multiply, {said} * 1{to}"
-                : Based(n.Unit) == null || Based(unit) == null
-                    ? $"'{said}' is in {n.Unit}, and Soro does not know how many {to} that is (it turns the SI's units and their prefixes, the litre and the words of time into one another): write the factor, {said} / 1{n.Unit} * <how many {to}>{to}"
-                    : $"'{said}' is in {n.Unit}, which is not of the kind of {to}");
+                : NotOfAKind(said, n.Unit, unit, to));
         // (Of how many of the base each is, multiplied first and divided after: 1.5h in min is 90, not 90.00…018.)
         try { return new NumberValue(n.Unit.Equals(unit) ? n.N : n.N * Based(n.Unit)!.Value.Times / Based(unit)!.Value.Times, unit); }
         catch (OverflowException) { return Err("SR304", $"'{ctx.Formula.Slice(c)}' is too large a number"); }
@@ -2277,11 +2303,11 @@ public sealed partial class Workbook
     [
         "if", "round", "floor", "ceil", "abs", "workday", "workdays", "isWorkday", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "int", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
-        "fileDate", "line", "lineCount", "source", "formula", "asof", "any", "all", "none", "first", "last", "largest", "smallest", "sum", "count", "avg", "min", "max", "median", "product", "countn",
+        "fileDate", "line", "lineCount", "source", "formula", "asof", "any", "all", "none", "first", "last", "largest", "smallest", "sum", "count", "avg", "min", "max", "median", "product", "countNumbers",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "changed", "rank",
     ];
 
-    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, int, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, exceptionType, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, any, all, none (none(TABLE where …)), first and last (a row: first(TABLE where …).COLUMN, .at), largest, smallest (a row: largest(TABLE where …, COLUMN)), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, changed, rank";
+    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, int, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, exceptionType, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, any, all, none (none(TABLE where …)), first and last (a row: first(TABLE where …).COLUMN, .at), largest, smallest (a row: largest(TABLE where …, COLUMN)), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countNumbers, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, changed, rank";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -4507,7 +4533,7 @@ public sealed partial class Workbook
     }
 
     // The aggregates that come to a number over no rows at all, where the others are empty (`any` and `all` are counts).
-    static bool Counted(CallExpr call) => call.Name is "count" or "countDistinct" or "countn" or "sum";
+    static bool Counted(CallExpr call) => call.Name is "count" or "countDistinct" or "countNumbers" or "sum";
 
     ErrorValue NoBound(CallExpr said, Ctx ctx)
     {
@@ -5762,7 +5788,7 @@ public sealed partial class Workbook
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
         if (c.Name == "in" && c.Args is [_, TextLit]) return InUnit(c, ctx);
         // `avg(一回目, 二回目, 三回目)`: the values written, of the row. One that is empty is left out, as a measurement
-        // not made; countn says how many there were. None at all: empty (countn: 0). DESIGN.md §11.190.
+        // not made; countNumbers says how many there were. None at all: empty (countNumbers: 0). DESIGN.md §11.190.
         if (c.Args.Count >= 2 && ExprParser.AcrossTheRow.Contains(c.Name))
         {
             var there = new List<Value>();
@@ -5772,7 +5798,7 @@ public sealed partial class Workbook
                 if (v is ErrorValue) return v;
                 if (v is not EmptyValue) there.Add(v);
             }
-            if (c.Name == "countn") return new NumberValue(there.Count, Unit.None);
+            if (c.Name == "countNumbers") return new NumberValue(there.Count, Unit.None);
             if (there.Count == 0) return EmptyValue.Instance;
             // (Numbers of seconds beside lengths of time: as seconds, as everywhere a length meets numbers. §11.187.)
             // (The least and the most are one of the values as it is, a length of time a length of time, as of the cells
@@ -7932,7 +7958,7 @@ public sealed partial class Workbook
         }
         if (call.Name == "count") return new NumberValue(values.Count, Unit.None);
         // How many of them are numbers: a cell that is empty or holds a text is not one, and is no mistake here.
-        if (call.Name == "countn") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
+        if (call.Name == "countNumbers") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
         // How many different values there are (on how many days, in how many jobs): an empty cell is none of them, as for
         // count; 1 and 1.0 are one, as `=` says (DESIGN.md §11.101). What `=` does not call the same are two, as `only`
         // has them: the text "1" and the number 1, 1 円 and 1 ドル.

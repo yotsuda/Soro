@@ -232,7 +232,7 @@ internal sealed record KindKey(string Table, object What)
 internal sealed class FactKey
 {
     public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
-        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", Times = "times", Pair = "pair", MadeOf = "made of", Made = "made";
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values", Calendar = "calendar", UnitsSaid = "units", Times = "times", Pair = "pair", MadeOf = "made of", Made = "made";
 
     public FactKey(string kind, string of, string said)
     {
@@ -565,6 +565,7 @@ public sealed partial class Workbook
         FactKey.Tables => string.Join('\u001f', NamedTables) == fact.Said,
         FactKey.Values => string.Join('\u001f', _values.Keys) == fact.Said,
         FactKey.Calendar => CalendarSaid() == fact.Said,
+        FactKey.UnitsSaid => UnitsSaid() == fact.Said,
         FactKey.Times => _keyed.TryGetValue(fact.Of, out var t) && TimesSaid(t) == fact.Said,
         FactKey.Pair => _keyed.TryGetValue(fact.Of, out var t) && PairSaid(t.Decl) == fact.Said,
         FactKey.MadeOf => MadeOfSaid(fact.Of) == fact.Said,
@@ -1657,6 +1658,8 @@ public sealed partial class Workbook
                 // find another by was starred as if the reader were to look at it. Soro-Lab r104, DESIGN.md §11.396.)
                 if (slot.Decl.OfMark && v is not (RowValue or EmptyValue or ErrorValue))
                     v = Err("SR281", $"is {Kind(v)}, not a row: a mark names a row, mark {slot.Decl.Name} = first(TABLE where …), TABLE[key] or TABLE[\"FILE:LINE\"]; what is no row is `value {slot.Decl.Name} = …`, and the rows a condition holds for are named under their table, `subset {slot.Decl.Name} where CONDITION`");
+                // (`value g = … : m/s²`: what it comes to is held to the type after its formula, as a column's cell is.)
+                if (slot.Type is { Kind: not TypeKind.Infer } type && v is not ErrorValue) v = Typed(v, type, slot.Decl.Name, false, slot.Decl.Formula.Text);
                 if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"{(slot.Decl.OfMark ? "mark" : "value")} '{slot.Decl.Name}'{(e.Code == "SR281" ? " " : ": ")}{e.Message}", slot.Decl.At);
                 return v;
             });

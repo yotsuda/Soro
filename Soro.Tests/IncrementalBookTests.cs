@@ -21,6 +21,7 @@ public class IncrementalBookTests
         pivot byMonth from items
           rows month
           col total = sum(price)
+        unit 円
         """;
 
     static string Csv(int rows)
@@ -188,7 +189,7 @@ public class IncrementalBookTests
         // What is worked out chunk by chunk (DESIGN.md §11.5, §11.8): the keys of a pivot, its subtotals, a column added
         // up, the keys of the rows, a check, the rows a `where` keeps.
         string book = Book.Replace("table items from \"items.csv\"\n", "table items from \"items.csv\"\n  key id\n")
-            + "\n\ntable dear from items\n  where taxed > 3000円\n";
+            + "\n\ntable dear from items\n  where taxed > 3000円\nunit 円\n";
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(book);
         Assert.Empty(before.Diagnostics);
@@ -782,6 +783,7 @@ public class IncrementalBookTests
               col dear = count(where taxed > floor)
               col many = sum(price where qty >= 3)
               col first = min(stamp where qty >= 3)
+            unit 円
             """;
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(book);
@@ -921,6 +923,7 @@ public class IncrementalBookTests
               time day
               start started = qty = low
               end ended = qty = 5
+            unit 円
             """;
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(Of(0));
@@ -953,6 +956,7 @@ public class IncrementalBookTests
               time day
               start started = qty = low
               end ended = qty = 5
+            unit 円
             """;
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(Of(0));
@@ -1113,7 +1117,7 @@ public class IncrementalBookTests
         // changed back: both are the columns of the version before it, whole. Their statements were let go by the version
         // given up and given back to the next: read anew from that one's tree, they were other columns.)
         var desk = new Desk(Csv(100_000));
-        const string book = "table items from \"items.csv\"\n  col price : 円\n  col a = price * 2\n  col b = price * 3\n";
+        const string book = "table items from \"items.csv\"\n  col price : 円\n  col a = price * 2\n  col b = price * 3\nunit 円\n";
         var first = new Workbook(book, desk.Dir, desk.Sources);
         string changed = book.Replace("price * 2", "price * 4").Replace("price * 3", "price * 5");
         Calc? UnitOf(Workbook w, string column) => w.Units.GetValueOrDefault(new CellsKey("items", column));
@@ -1298,7 +1302,7 @@ public class IncrementalBookTests
     {
         // (DESIGN.md §11.29: a table chosen from a file's table and sorted was put in order again, every row it keeps, when
         // the file changed.)
-        string book = Book + "\n\ntable dear from items\n  where price > 3000円\n  sort qty, month desc\n";
+        string book = Book + "\n\ntable dear from items\n  where price > 3000円\n  sort qty, month desc\nunit 円\n";
         var desk = new Desk(Csv(5000));
         // As the rows say: qty (i % 7) up, then month (1 + i % 9) down, rows alike in the order of the file.
         List<string> Expected(IEnumerable<int> kept) => [.. kept.OrderBy(i => i % 7).ThenByDescending(i => 1 + i % 9).ThenBy(i => i).Select(i => "r" + i)];
@@ -1363,7 +1367,7 @@ public class IncrementalBookTests
         // pivots over them and its marks are still worked out in the chunks of the file under it; after an edit, only the
         // chunk the edit touched is gone through again.)
         string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  sort month desc\n  mark where price > 5000円") +
-            "\n\ntable dear from items\n  where price > 3000円\n\npivot byQty from dear\n  rows qty\n  col n = count()\n  col most = max(price)\n";
+            "\n\ntable dear from items\n  where price > 3000円\n\npivot byQty from dear\n  rows qty\n  col n = count()\n  col most = max(price)\nunit 円\n";
         var desk = new Desk(Csv(5000));
         string Of(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is string kind ? kind : "";
         List<string> Ids(Workbook wb, string name)
@@ -1615,6 +1619,7 @@ public class IncrementalBookTests
           col total = sum(price)
           col total2 = sum(price where true)
           check total = total2
+        unit 円
         """;
 
     static string KindsCsv(int rows)

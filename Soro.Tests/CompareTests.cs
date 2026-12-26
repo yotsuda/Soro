@@ -7,7 +7,7 @@ namespace Soro.Tests;
 /// </summary>
 public class CompareTests
 {
-    const string Invoices = "table 請求\n  col 番号 : text\n  col 顧客 : text\n  col 金額 : 円\n  col 日付 : date\n  col 備考 : text\n"
+    const string Invoices = "unit 円\ntable 請求\n  col 番号 : text\n  col 顧客 : text\n  col 金額 : 円\n  col 日付 : date\n  col 備考 : text\n"
         + "  - A-1, 山田, 1000, 2026-11-01, 初回\n  - A-2, 鈴木, 2500, 2026-11-02,\n  - A-3, 佐藤, 300, 2026-11-03,\n  - A-4, 山田, 1200, 2026-11-05,\n"
         + "  - A-5, 高橋, 800, 2026-11-06,\n  - A-5, 高橋, 800, 2026-11-06, 二重\n  - , 名無し, 50, 2026-11-07,\n\n";
     const string Payments = "table 入金\n  col 請求番号 : text\n  col 顧客 : text\n  col 入金額 : 円\n  col 日付 : date\n  col 備考 : text\n"
@@ -48,7 +48,7 @@ public class CompareTests
     [Fact]
     public void Tables_that_agree_are_a_check_that_holds()
     {
-        const string a = "table 昨日\n  key id\n  col 数量 : 個\n  - a, 3\n  - b, 5\n\n";
+        const string a = "table 昨日\n  key id\n  col 数量 : 個\n  - a, 3\n  - b, 5\n\nunit 個\n";
         var wb = Book(a + a.Replace("昨日", "今日") + "compare 差分 from 昨日 with 今日 on id\n");
         Assert.Empty(wb.Diagnostics);
         Assert.Equal(["same", "same"], Cells(wb, "差分", "state"));
@@ -59,8 +59,8 @@ public class CompareTests
     [Fact]
     public void Where_says_which_rows_are_listed_and_every_row_is_still_held_against_its_other()
     {
-        const string yesterday = "table 昨日\n  key id\n  col 名前 : text\n  col 数量 : 個\n  - a, りんご, 3\n  - b, みかん, 5\n  - c, ぶどう, 1\n\n";
-        const string today = "table 今日\n  key id\n  col 名前 : text\n  col 数量 : 個\n  col 産地 : text\n  - a, りんご, 3, 青森\n  - b, みかん, 6, 愛媛\n  - d, もも, 2, 山梨\n\n";
+        const string yesterday = "table 昨日\n  key id\n  col 名前 : text\n  col 数量 : 個\n  - a, りんご, 3\n  - b, みかん, 5\n  - c, ぶどう, 1\n\nunit 個\n";
+        const string today = "table 今日\n  key id\n  col 名前 : text\n  col 数量 : 個\n  col 産地 : text\n  - a, りんご, 3, 青森\n  - b, みかん, 6, 愛媛\n  - d, もも, 2, 山梨\n\nunit 個\n";
         // (A `where` that hides every row that differs: the check is of the rows as they are paired, and does not hold.)
         var hidden = Book(yesterday + today + "compare 差分 from 昨日 with 今日 on id\n  where state = \"same\"\n");
         Assert.Equal(["same"], Cells(hidden, "差分", "state"));
@@ -113,8 +113,8 @@ public class CompareTests
     public void Rows_that_hold_the_same_are_paired_in_their_order_one_with_one()
     {
         // Two payments of one sum on one day and three entries: two pairs, and one entry alone.
-        const string bank = "table 銀行\n  col 日 : date\n  col 額 : 円\n  col 摘要 : text\n  - 2026-12-01, 1000, a\n  - 2026-12-01, 1000, b\n  - 2026-12-02, 500, c\n\n";
-        const string ledger = "table 帳簿\n  col 日 : date\n  col 額 : 円\n  col 科目 : text\n  - 2026-12-01, 1000, 売上\n  - 2026-12-02, 500, 売上\n  - 2026-12-01, 1000, 売上\n  - 2026-12-01, 1000, 雑収入\n\n";
+        const string bank = "table 銀行\n  col 日 : date\n  col 額 : 円\n  col 摘要 : text\n  - 2026-12-01, 1000, a\n  - 2026-12-01, 1000, b\n  - 2026-12-02, 500, c\n\nunit 円\n";
+        const string ledger = "table 帳簿\n  col 日 : date\n  col 額 : 円\n  col 科目 : text\n  - 2026-12-01, 1000, 売上\n  - 2026-12-02, 500, 売上\n  - 2026-12-01, 1000, 売上\n  - 2026-12-01, 1000, 雑収入\n\nunit 円\n";
         var wb = Book(bank + ledger + "compare 突合 from 銀行 with 帳簿 on 日, 額\n");
         Assert.Equal(["same", "same", "same", "only in 帳簿"], Cells(wb, "突合", "state"));
         Assert.Equal(["a", "b", "c", ""], Cells(wb, "突合", "摘要"));
@@ -133,7 +133,7 @@ public class CompareTests
         Assert.Contains("unknown table '入出金' to join", With("compare 照合 from 請求 with 入出金 on 番号\n"));
         Assert.Contains("'入金' has no column '番号' to join on", With("compare 照合 from 請求 with 入金 on 番号\n"));
         Assert.Contains("'担当' is not a column of both '請求' and '入金'", With(Compare + "  except 担当\n"));
-        Assert.Contains("'入金' has no column '金額' to hold '金額' against", With("compare 照合 from 請求 with 入金 on 番号 = 請求番号\n  same 金額 within 1円\n"));
+        Assert.Contains("'入金' has no column '金額' to hold '金額' against", With("compare 照合 from 請求 with 入金 on 番号 = 請求番号\n  same 金額 within 1円\nunit 円\n"));
         Assert.Contains("the rows are paired by '番号'", With("compare 照合 from 請求 with 入金 on 番号 = 請求番号\n  same 番号 = 顧客\n"));
         Assert.Contains("says nothing more", With("compare 照合 from 請求 with 入金 on 番号 = 請求番号\n  same 顧客\n"));
         Assert.Contains("does not stand under compare", With(Compare + "  key 番号\n"));

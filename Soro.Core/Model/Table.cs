@@ -21,12 +21,14 @@ public sealed record UnixTime(long Unit, TimeSpan Offset, bool Local);
 public sealed record WrittenTime(string How, TimeSpan? Offset, bool Local);
 
 /// <summary>The declared type of a column: a basic type, a unit, or a table whose rows it names.</summary>
-public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null, UnixTime? Unix = null, WrittenTime? Written = null)
+/// <param name="Level">Of a text: a log's level, read as level() writes one (`: level`).</param>
+public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null, UnixTime? Unix = null, WrittenTime? Written = null, bool Level = false)
 {
     public static readonly ColType Infer = new(TypeKind.Infer);
 
     public override string ToString() => Kind switch
     {
+        TypeKind.Text when Level => "level",
         TypeKind.Unit => Unit!.ToString(),
         TypeKind.Ref => Table!.Name,
         TypeKind.Percent => "%",

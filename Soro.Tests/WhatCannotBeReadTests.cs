@@ -51,7 +51,7 @@ public class WhatCannotBeReadTests
 
     [Theory]
     [InlineData("table t\n  key 長さ(cm)\n", "長さ(cm)")]
-    [InlineData("table t\n  key a\n  col b : int\n  show b, 2y\n  - x, 1\n", "2y")]
+    [InlineData("table t\n  key a\n  col b : int\n  show b, 2y\n  - x, 1\nunit y\n", "2y")]
     [InlineData("table t\n  key a\n  sort a sideways\n  - x\n", "a sideways")]
     [InlineData("table t\n  key a\n  size 3\n  - x\n", "size")]
     [InlineData("tabel t\n", "tabel")]

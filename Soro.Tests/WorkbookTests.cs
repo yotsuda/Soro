@@ -138,6 +138,7 @@ public class WorkbookTests
               col b = a *
               col c = a * 2
               - 100
+            unit 円
             """);
         Assert.Equal(["SR111"], Codes(wb));
         Assert.Equal(200, Number(wb, "t", 0, "c"));
@@ -152,6 +153,7 @@ public class WorkbookTests
               - 100
             tabel u
               col b = a * 2
+            unit 円
             """);
         Assert.Equal(["SR110"], Codes(wb));
         Assert.Null(wb.FindTable("t")!.Find("b"));
@@ -169,6 +171,8 @@ public class WorkbookTests
               col c = a + b
               - 100, 2
               - 200, 3
+            unit 円
+            unit 人日
             """);
         var d = Assert.Single(wb.Diagnostics);
         Assert.Equal("SR302", d.Code);
@@ -186,6 +190,7 @@ public class WorkbookTests
               col lenient = (a ?? 0円) * 2
               - x, 100
               - y,
+            unit 円
             """);
         Assert.Equal(["SR301"], Codes(wb));
         Assert.Contains("'y'", wb.Diagnostics[0].Message);
@@ -202,6 +207,7 @@ public class WorkbookTests
               - ""
             value all = sum(t.a)
             value some = sum(t.a where a is not empty)
+            unit 円
             """);
         Assert.Equal(["SR306"], Codes(wb));
         Assert.Equal(100, ((NumberValue)wb.Values.First(v => v.Name == "some").Value).N);
@@ -220,6 +226,7 @@ public class WorkbookTests
               col cost = role.rate * 2
               - dev
               - ops
+            unit 円
             """);
         Assert.Equal(["SR310"], Codes(wb));
         Assert.Equal(200, Number(wb, "work", 0, "cost"));
@@ -323,6 +330,7 @@ public class WorkbookTests
               col price : 円
               col total = prise * 2
               - 100
+            unit 円
             """);
         var d = Assert.Single(wb.Diagnostics);
         Assert.Equal("SR201", d.Code);
@@ -343,6 +351,7 @@ public class WorkbookTests
               rows shop
               col total = sum(amount)
               col wrong = amount
+            unit 円
             """);
         Assert.Equal(["SR208"], Codes(wb));
         Assert.Equal(150, Number(wb, "byShop", 0, "total"));
@@ -366,6 +375,7 @@ public class WorkbookTests
           - 2027-01, north, food, 100
           - 2027-01, north, drink, 30
           - 2027-01, south, food, 70
+        unit 円
 
         """;
 
@@ -452,6 +462,8 @@ public class WorkbookTests
               col cost = hours * rate : 円
               col wrong = hours * rate : hr
               - 2, 1000
+            unit hr
+            unit 円
             """);
         Assert.Equal(["SR302"], Codes(wb));
         Assert.Equal(new NumberValue(2000, Unit.Of("円")), Cell(wb, "t", 0, "cost"));
@@ -486,6 +498,8 @@ public class WorkbookTests
               col done = sum(work.hours same role, month)
               - dev, 2027-02, 4
               - ops, 2027-02, 1
+            unit 円
+            unit hr
             """);
         // What is said of the rows stands in either order, each one condition more.
         Assert.Empty(wb.Diagnostics);
@@ -525,6 +539,7 @@ public class WorkbookTests
             table orders from "orders.csv"
               key id
               col amount = sum(lines.amount same id)
+            unit 円
             """, dir);
         Assert.Empty(Codes(wb));
         Assert.Equal(7 + 10_007, Number(wb, "orders", 7, "amount"));
@@ -543,6 +558,7 @@ public class WorkbookTests
               - 100
               - -30
               - 5
+            unit 円
             """);
         Assert.Empty(Codes(wb));
         Assert.Equal([100m, 70m, 75m], Enumerable.Range(0, 3).Select(r => Number(wb, "ledger", r, "balance")));
@@ -554,7 +570,7 @@ public class WorkbookTests
         var wb = Sample("estimate/estimate.soro");
         var text = wb.Explain("明細[\"移行\"].金額");
         // (The line of the formula, not its text: a declaration holds its statement, and its line is asked of the book.)
-        Assert.Contains("明細[\"移行\"].金額 = 工数 * 単価   (line 21)", text);
+        Assert.Contains("明細[\"移行\"].金額 = 工数 * 単価   (line 24)", text);
         Assert.Contains("単価 = 90,000 円/人日", text);
         Assert.EndsWith("=> 450,000 円", text);
     }

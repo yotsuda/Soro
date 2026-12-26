@@ -26,7 +26,7 @@ public class QuickFixTests
     public void A_name_that_is_not_there_is_offered_the_near_names_it_lists()
     {
         var dir = Dir();
-        const string book = "table items from \"items.csv\"\n  col price : 円\n  col total = prise * amount\n";
+        const string book = "table items from \"items.csv\"\n  col price : 円\n  col total = prise * amount\nunit 円\n";
         var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR201");
         var fix = Assert.Single(said.Fixes);
         Assert.Equal("Change 'prise' to 'price'", fix.Title);

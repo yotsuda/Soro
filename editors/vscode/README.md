@@ -142,7 +142,7 @@ by the lines the text editor has them on.
 
 - **Names, not cell addresses.** A formula is written once for a column, with the names of
   columns: `amount = qty * price`.
-- **Units are part of the numbers.** `人日 × 円/人日` is `円`; `USD + JPY` is an error, not a sum.
+- **Units are part of the numbers.** A unit is said once (`unit 円`, `unit 人月 = 20人日`), and `人日 × 円/人日` is `円`; `USD + JPY` is an error, not a sum.
 - **Nothing is guessed.** An empty cell is not zero; a lookup that finds nothing is an error with
   its row; a name means one thing.
 - **Checks stay in the file.** `check` lines say what must hold, and are held to every time the

@@ -95,7 +95,7 @@ public class ReviewOf031Tests
     public void Cumsum_holds_each_number_against_the_first_that_says_a_unit()
     {
         // (The first, the sum of no rows, is 0 of any unit: 1円 and 1ドル after it were added to 2円.)
-        var wb = new Workbook("table 空表\n  key k\n  col x = 1\ntable t\n  key k\n  col v = if(k = 1, sum(空表.x), if(k = 2, 1円, 1ドル))\n  col c = cumsum(v)\n  - 1\n  - 2\n  - 3\n", TestDirs.New());
+        var wb = new Workbook("table 空表\n  key k\n  col x = 1\ntable t\n  key k\n  col v = if(k = 1, sum(空表.x), if(k = 2, 1円, 1ドル))\n  col c = cumsum(v)\n  - 1\n  - 2\n  - 3\nunit 円\nunit ドル\n", TestDirs.New());
         Assert.Equal(["0 円", "1 円", "#SR302"], Column(wb, "t", "c"));
     }
 

@@ -27,6 +27,7 @@ public class CompletionAuditTests
         pivot byKind from items
           rows kind
           col all = sum(price)
+        unit 円
 
         """;
 
@@ -97,7 +98,7 @@ public class CompletionAuditTests
     [InlineData("compare c from items with kinds on kind\n  same ", "id kind price bought twice")] // a column of the first
     [InlineData("compare c from items with kinds on kind\n  sort ", "id kind price bought twice label differs state")]   // its own columns: both tables', and the two it makes
     // Too little before:
-    [InlineData("", "table pivot pair compare fit view chart value check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark about")]              // an empty line at the margin
+    [InlineData("", "table pivot pair compare fit view chart value unit check warn book page solve scenario test colors style readonly places sig use folder zone spans holidays weekend times mask mark about")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]

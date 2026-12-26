@@ -12,6 +12,7 @@ public class WhereSortTests
           key id
           col amount : 円
           col month = day.yearMonth
+        unit 円
 
         """;
 
@@ -68,6 +69,7 @@ public class WhereSortTests
 
             value total = sum(tools.amount ?? 0円)
             check sum(byKind.sum) = total
+            unit 円
             """;
         var (wb, dir) = Calc(more);
         NoErrors(wb);
@@ -129,17 +131,17 @@ public class WhereSortTests
     public void A_column_calculated_over_the_rows_cannot_say_which_rows_they_are()
     {
         // What is calculated down the rows goes down the rows as they are sorted: sorted by itself, it would have no order to go down.
-        var (wb, _) = Calc("table some from all\n  col twice = (amount ?? 0円) * 2\n  col run = cumsum(twice)\n  sort twice desc\n");
+        var (wb, _) = Calc("table some from all\n  col twice = (amount ?? 0円) * 2\n  col run = cumsum(twice)\n  sort twice desc\nunit 円\n");
         NoErrors(wb);
         var some = wb.FindTable("some")!;
         Assert.Equal(["2,400 円", "3,800 円", "4,400 円", "4,500 円", "4,500 円"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(some, r, some.Find("run")!))));
 
-        var (sorted, _) = Calc("table some from all\n  col run = cumsum(amount ?? 0円)\n  sort run desc\n");
+        var (sorted, _) = Calc("table some from all\n  col run = cumsum(amount ?? 0円)\n  sort run desc\nunit 円\n");
         Assert.Contains(sorted.Diagnostics, d => d.Code == "SR234" && d.Message.Contains("'run' is calculated over the rows of 'some' (cumsum(…))") && d.Message.Contains("`sort`"));
         // The rows are all there, in the order they had: the `sort` that could not be is left out.
         Assert.Equal("a, b, c, d, e", string.Join(", ", Ids(sorted, "some")));
 
-        var (chosen, _) = Calc("table some from all\n  col share = (amount ?? 0円) / sum(amount ?? 0円)\n  col small = share < 0.1\n  where small\n");
+        var (chosen, _) = Calc("table some from all\n  col share = (amount ?? 0円) / sum(amount ?? 0円)\n  col small = share < 0.1\n  where small\nunit 円\n");
         Assert.Contains(chosen.Diagnostics, d => d.Code == "SR234" && d.Message.Contains("'share' is calculated over the rows of 'some' (sum(…))") && d.Message.Contains("`where`"));
         Assert.Equal(5, chosen.FindTable("some")!.RowCount);
     }
@@ -147,7 +149,7 @@ public class WhereSortTests
     [Fact]
     public void A_pivot_is_sorted_by_a_table_made_from_it()
     {
-        var (wb, _) = Calc("pivot byKind from all\n  rows kind\n  col sum = sum(amount ?? 0円)\n\ntable ranked from byKind\n  sort sum desc\n");
+        var (wb, _) = Calc("pivot byKind from all\n  rows kind\n  col sum = sum(amount ?? 0円)\n\ntable ranked from byKind\n  sort sum desc\nunit 円\n");
         NoErrors(wb);
         var ranked = wb.FindTable("ranked")!;
         Assert.Equal(["server|1,900 円", "tool|300 円", "travel|50 円"], Enumerable.Range(0, 3).Select(r => string.Join("|", ranked.Sayable.Select(c => wb.Format(wb.GetCell(ranked, r, c))))));

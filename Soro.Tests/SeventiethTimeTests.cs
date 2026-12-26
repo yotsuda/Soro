@@ -21,7 +21,7 @@ public class SeventiethTimeTests
     [Fact]
     public void A_check_name_that_begins_with_a_digit_is_said_of_the_name()
     {
-        var (wb, _) = Written("value x = 1\ncheck 429の後 \"ラベル\" x = 1\n");
+        var (wb, _) = Written("value x = 1\ncheck 429の後 \"ラベル\" x = 1\nunit の後\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal("SR110", said.Code);
         Assert.Contains("'429の後' is not a name", said.Message);

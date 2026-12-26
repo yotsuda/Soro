@@ -156,6 +156,8 @@ public sealed partial class Workbook
         public Value? Value;
         public bool Busy;
         public Calc? Calc;
+        /// <summary>The type said after its formula (`value g = … : m/s²`), when it says one that is a type.</summary>
+        public ColType? Type;
     }
 
     /// <summary>
@@ -760,6 +762,22 @@ public sealed partial class Workbook
             _everyTable.Add(t);
             if (!d.Asked) Tables.Add(t);
         }
+
+        CheckUnits();
+
+        // `value g = 4 * pi() ^ 2 / slope : m/s²`: the type after a value's formula, as after a column's. What it comes to
+        // is held to it (Settle). Not a table: a value that is a row says so by its formula.
+        foreach (var v in Decl.Values)
+            if (v.TypeText is { } said && _values.GetValueOrDefault(v.Name) is { } slot && ReferenceEquals(slot.Decl, v))
+            {
+                var type = ResolveType(new ColDecl(v.Name, v.At) { TypeText = said, Formula = v.Formula }, null);
+                if (type.Kind == TypeKind.Ref)
+                {
+                    Error("SR218", $"'{said}' is a table: after a value's formula stands a type or a unit (value {v.Name} = … : 円); a value that is a row of '{said}' is one by its formula, first({said} where …)", v.At);
+                    type = ColType.Infer;
+                }
+                slot.Type = type;
+            }
 
         // A fit is read by its name, as a value and a table are: its name is its own.
         foreach (var d in Decl.Fits)
@@ -2959,7 +2977,7 @@ public sealed partial class Workbook
             .Select(n => (n, string.Join(", ", parts.Where(p => p.Of!.Find(n) != null).Select(p => p.Alias))))];
     }
 
-    ColType ResolveType(ColDecl d, TableData t)
+    ColType ResolveType(ColDecl d, TableData? t)
     {
         switch (d.TypeText)
         {
@@ -2981,7 +2999,7 @@ public sealed partial class Workbook
                 string kind = said.Groups[1].Value, how = said.Groups[2].Value.Replace("\"\"", "\"");
                 if (d.Formula != null)
                 {
-                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its {(kind == "date" ? "days" : "times")} are written. What a formula makes is made one in the formula: col {d.Name} = {kind}(…, \"{how}\")", d.At, t.Name, d.Name);
+                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its {(kind == "date" ? "days" : "times")} are written. What a formula makes is made one in the formula: col {d.Name} = {kind}(…, \"{how}\")", d.At, t?.Name, d.Name);
                     return ColType.Infer;
                 }
                 string? unfit = how.Trim().Length == 0 ? "says nothing" : null;
@@ -2991,28 +3009,28 @@ public sealed partial class Workbook
                 unfit ??= !how.Contains('y') ? "says no year (yyyy)" : !how.Contains('d') || !how.Contains('M') ? "says no day (dd) and month (MM)" : kind == "datetime" && !how.Contains('H') && !how.Contains('h') ? "says no hour (HH): a column of days is `date \"…\"`" : null;
                 if (unfit != null)
                 {
-                    Error("SR218", $"\"{how}\" {unfit}: after `{kind}`, how the column's {(kind == "date" ? "days" : "times")} are written, as text() and datetime() take it: col {d.Name} : {(kind == "date" ? "date \"dd/MM/yyyy\"" : "datetime \"dd/MM/yyyy HH:mm:ss\"")}", d.At, t.Name, d.Name);
+                    Error("SR218", $"\"{how}\" {unfit}: after `{kind}`, how the column's {(kind == "date" ? "days" : "times")} are written, as text() and datetime() take it: col {d.Name} : {(kind == "date" ? "date \"dd/MM/yyyy\"" : "datetime \"dd/MM/yyyy HH:mm:ss\"")}", d.At, t?.Name, d.Name);
                     return ColType.Infer;
                 }
                 return new ColType(kind == "date" ? TypeKind.Date : TypeKind.DateTime,
-                    Written: new WrittenTime(how, kind == "datetime" && how.Contains('z') && ZoneSaidFor(t.Decl) ? ZoneOffset(t.Decl) : null, kind == "datetime" && how.Contains('z') && ZoneIsLocal(t.Decl)));
+                    Written: new WrittenTime(how, kind == "datetime" && how.Contains('z') && ZoneSaidFor(t?.Decl) ? ZoneOffset(t?.Decl) : null, kind == "datetime" && how.Contains('z') && ZoneIsLocal(t?.Decl)));
             }
             case var counted when Regex.Match(counted!, @"^(datetime|date)\s+(.+)$") is { Success: true } how:
                 if (how.Groups[1].Value == "date" || UnixUnit(how.Groups[2].Value) is not { } per)
                 {
-                    Error("SR218", $"'{d.TypeText}' is not a type: after `{how.Groups[1].Value}`, how the column is written stands in quotes, col {d.Name} : {how.Groups[1].Value} \"{how.Groups[2].Value.Trim('"')}\" (as text() and datetime() take it: \"dd/MM/yyyy HH:mm\"); a column of numbers counted from 1970-01-01 00:00 UTC is {UnixWays}", d.At, t.Name, d.Name);
+                    Error("SR218", $"'{d.TypeText}' is not a type: after `{how.Groups[1].Value}`, how the column is written stands in quotes, col {d.Name} : {how.Groups[1].Value} \"{how.Groups[2].Value.Trim('"')}\" (as text() and datetime() take it: \"dd/MM/yyyy HH:mm\"); a column of numbers counted from 1970-01-01 00:00 UTC is {UnixWays}", d.At, t?.Name, d.Name);
                     return ColType.Infer;
                 }
                 if (d.Formula != null)
                 {
-                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its numbers are read. What a formula makes is made a time in the formula: col {d.Name} = datetime(…, \"{how.Groups[2].Value}\")", d.At, t.Name, d.Name);
+                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its numbers are read. What a formula makes is made a time in the formula: col {d.Name} = datetime(…, \"{how.Groups[2].Value}\")", d.At, t?.Name, d.Name);
                     return ColType.Infer;
                 }
-                if (!ZoneSaidFor(t.Decl))
-                    Say(new Diagnostic("SR269", Severity.Info, $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and no zone is said: its times are told by the clock of UTC. By another clock: `zone +09:00` under the table or at the margin of the book (`zone local`: this machine's)", 0, t.Name, d.Name), d.At);
-                return new ColType(TypeKind.DateTime, Unix: new UnixTime(per, ZoneOffset(t.Decl), ZoneIsLocal(t.Decl)));
+                if (!ZoneSaidFor(t?.Decl))
+                    Say(new Diagnostic("SR269", Severity.Info, $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and no zone is said: its times are told by the clock of UTC. By another clock: `zone +09:00` under the table or at the margin of the book (`zone local`: this machine's)", 0, t?.Name, d.Name), d.At);
+                return new ColType(TypeKind.DateTime, Unix: new UnixTime(per, ZoneOffset(t?.Decl), ZoneIsLocal(t?.Decl)));
             case "unix" or "unixms" or "unixus" or "unixtime" or "epoch":
-                Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText is "unixms" or "unixus" ? d.TypeText : "unix")} ({UnixWays}, since 1970-01-01 00:00 UTC)", d.At, t.Name, d.Name);
+                Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText is "unixms" or "unixus" ? d.TypeText : "unix")} ({UnixWays}, since 1970-01-01 00:00 UTC)", d.At, t?.Name, d.Name);
                 return ColType.Infer;
             case "timespan": return new ColType(TypeKind.TimeSpan);
             // (`: s`, `: ms`, `: min`, `: h`, `: d` are units as any other: a number of seconds, shown as 16.74 s, squared
@@ -3022,25 +3040,58 @@ public sealed partial class Workbook
             case "yearMonth": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);
             case "%": return new ColType(TypeKind.Percent);
+            // A log's level, as a format reads one (`{level:level}`) and level() writes it: the cells of a file's
+            // column read so (INFO, Information and I are Info), a formula's text held to it. It was a unit called
+            // "level", its column numbers of it. DESIGN.md §11.489.
+            case "level": return new ColType(TypeKind.Text, Level: true);
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
-        if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
         // (`col コード : hex = match(…)`: what a format reads a cell as, taken for a type. A code in hex stays the text it
         // is written as; its number is hex(…). Soro-Lab r85, DESIGN.md §11.339.)
-        if (Regex.Match(d.TypeText, @"^(hex|word|level)\b") is { Success: true } read)
+        if (Regex.Match(d.TypeText, @"^(hex|word)\b") is { Success: true } read)
         {
             string what = read.Value switch
             {
                 "hex" => $"a code in hex is the text it is written as, and is compared with a number written so (`{d.Name} = 0x8020006F`); hex({d.Name}) is its number",
-                "level" => $"level({d.Name}) reads a level",
                 _ => "a word is a text",
             };
-            Error("SR218", $"'{read.Value}' is how a format reads a part of a line ({{{d.Name}:{read.Value}}}), not a type: {what}; the types are int, number, text, date, datetime, timespan, yearMonth, bool, %, a unit or a table", d.At, t.Name, d.Name);
+            Error("SR218", $"'{read.Value}' is how a format reads a part of a line ({{{d.Name}:{read.Value}}}), not a type: {what}; {TheTypes}", d.At, t?.Name, d.Name);
             return ColType.Infer;
         }
-        Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, yearMonth, bool, %, a unit like 円 or 円/人日, or the name of a table", d.At, t.Name, d.Name);
+        if (Unit.TryParse(d.TypeText, out var unit) && !unit.IsNone)
+        {
+            // (A unit nobody has said: `: 園` beside `: 円`, and what is written for a type that is none, `: integer`,
+            // `: string`. The column is read as numbers of it all the same, so that what is said of it is this alone.)
+            if (Unsaid(unit) is { } unsaid)
+                Error("SR218", unit.Single == unsaid && TypeMeant(unsaid) is { } meant
+                    ? $"'{unsaid}' is not a type: {meant}; {TheTypes}"
+                    : $"'{unsaid}' is not a unit the book says{(unit.Single == unsaid ? ", nor a type" : $" (in '{d.TypeText}')")}{UnitHow(unsaid)}; {TheTypes}", d.At, t?.Name, d.Name);
+            return new ColType(TypeKind.Unit, Unit: unit);
+        }
+        Error("SR218", $"'{d.TypeText}' is not a type: {TheTypes}", d.At, t?.Name, d.Name);
         return ColType.Infer;
     }
+
+    const string TheTypes = "the types are int, number, text, date, datetime, timespan, yearMonth, bool, level, %, a unit (円, 円/人日) and the name of a table";
+
+    /// <summary>Whether what stands after `:` is one of the types Soro has by a word (int, datetime "…", level): no unit, no table.</summary>
+    public static bool IsTypeWord(string type) => type is "int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "level" or "%"
+        || type.StartsWith("datetime ", StringComparison.Ordinal) || type.StartsWith("date ", StringComparison.Ordinal);
+
+    /// <summary>What another language calls a type, where a unit is written: the type of Soro it is. Null: none of them.</summary>
+    public static string? TypeMeant(string written) => written.ToLowerInvariant() switch
+    {
+        "integer" or "long" or "int32" or "int64" or "bigint" => "a whole number is `int`",
+        "float" or "double" or "decimal" or "real" or "numeric" => "a number is `number`",
+        "string" or "str" or "varchar" or "char" => "words are `text`",
+        "boolean" => "true or false is `bool`",
+        "time" => "a time of day alone is no type (a day and a time is `datetime`, a length of time `timespan`); a format reads one with the day of its file, {NAME:time}",
+        "timestamp" => "a day and a time is `datetime`",
+        "duration" or "interval" => "a length of time is `timespan`",
+        "percent" or "percentage" => "a share is `%`",
+        "month" => "a month of a year is `yearMonth`",
+        _ => null,
+    };
 
     // ---- reading a data cell ----
 
@@ -3214,7 +3265,7 @@ public sealed partial class Workbook
         switch (type.Kind)
         {
             case TypeKind.Text:
-                return new TextValue(raw);
+                return new TextValue(type.Level ? Level(raw) : raw);
             case TypeKind.Int:
                 return TryNumber(raw, out var i) && i == decimal.Truncate(i) ? new NumberValue(i, Unit.None, Plain: c.Codes) : Bad("a whole number");
             case TypeKind.Number:

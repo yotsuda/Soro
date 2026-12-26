@@ -208,6 +208,12 @@ public sealed record ValueDecl(string Name, Formula Formula, Statement At)
 {
     /// <summary>`mark NAME = ROW` at the margin: the value is the row the mark names. A `value` holds what is no row.</summary>
     public bool OfMark { get; init; }
+
+    /// <summary>
+    /// `value g = 4 * pi() ^ 2 / slope : m/s²`: what the value must be, after its formula as after a column's. It is
+    /// checked, not changed (a number of another unit is said, with `in`). DESIGN.md §11.489.
+    /// </summary>
+    public string? TypeText { get; init; }
 }
 
 /// <summary>
@@ -858,8 +864,19 @@ public static class ChartLooks
     }
 }
 
+/// <summary>
+/// `unit 円`, `unit 人月 = 20人日` at the margin: a unit of the book's own, and how many of another one of it is. A unit
+/// is a name of the book, said before it is written after a number or as a type: `: 園` beside `: 円`, `: integer` and
+/// `: level` were units nobody had said, and their columns numbers of them. DESIGN.md §11.489.
+/// </summary>
+/// <param name="Times">How many of <paramref name="Of"/> one of it is; null: a unit of its own kind.</param>
+public sealed record UnitDecl(string Name, Statement At, decimal? Times = null, Unit? Of = null);
+
 public sealed class BookDecl
 {
+    /// <summary>`unit NAME` at the margin, by name: the units of the book beside those Soro knows (the SI's, the litre, the words of time).</summary>
+    public Dictionary<string, UnitDecl> Units { get; } = new(StringComparer.Ordinal);
+
     /// <summary>`places g 2`, `sig g 3` at the margin: how many digits its values are shown with, by name. DESIGN.md §11.202.</summary>
     public Dictionary<string, DigitsDecl> Digits { get; } = [];
 

@@ -117,7 +117,7 @@ public class FloorTests
     [Fact]
     public void Ceil_goes_up_to_a_step_and_round_to_the_nearest_of_one()
     {
-        var wb = Log("table m\n  key k\n  col 金額 : 円\n  col 数量 : 個\n  col 長さ : cm\n  - a, 1250, 25, 37\n  - b, -1250, 24, 35\n");
+        var wb = Log("table m\n  key k\n  col 金額 : 円\n  col 数量 : 個\n  col 長さ : cm\n  - a, 1250, 25, 37\n  - b, -1250, 24, 35\nunit 円\nunit 個\n");
         NoErrors(wb);
         Assert.Equal("=> 1,300 円", Asked(wb, "round(m[\"a\"].金額, 100円)"));      // halves away from zero
         Assert.Equal("=> -1,300 円", Asked(wb, "round(m[\"b\"].金額, 100円)"));

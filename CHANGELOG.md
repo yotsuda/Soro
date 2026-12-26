@@ -18,8 +18,27 @@ refused with the one to write in its place: the row that asks an aggregate is `t
 by a condition is `mark where …`, a list after `has` says `any` or `all`, the row of the largest is `largest(…)`, a time
 takes the zone written after it, a text with a quote in it stands between backquotes, a code in hex is compared without quotes, a column of one source of several
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
-a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
+a condition by a name is a `subset`, a file stands in quotes (a name alone is a table), and a unit is said before it is
+written (`unit 円`). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
+
+- `[books]` **A unit is said before it is written: `unit 円`, `unit 人月 = 20人日`** (DESIGN §11.489, of a review
+  of the grammar). A unit was any name: `col fee : 園` beside `: 円` was a second unit and said nothing until the two
+  met in a sum, and what was written for a type that is none, `: integer`, `: string`, `: level`, was a unit of that
+  name, its column numbers of it. A unit of the book's own is now a line at the margin, `unit 円`, and one written
+  without it, after a number, after `in` or as a type, is refused with the line to write (what another language
+  calls a type, with the type of Soro it is). Soro knows the SI's units with their prefixes, the litre and the
+  words of time as before: they need no line. With how many of another one of it is, `unit 人月 = 20人日`,
+  `unit knot = 1852m/h`, `in` turns it (`effort in 人日`, `rate in 円/人日`): there was no place to say that. A book
+  used brings its units. The start `soro_inspectFile` drafts and a type given in the preview write the line.
+  **Every book that writes 円, 人日, 件 or any unit of its own needs its `unit` lines.**
+- `[books]` **A value says its type after its formula, as a column does** (DESIGN §11.489): `value g = 4 * pi() ^ 2 /
+  slope : m/s²`, `value people = 3 : int`. What the formula comes to is held to it and not changed; a solve and a
+  scenario that write another number into the line keep it. And `countn` is `countNumbers`, named as
+  `countDistinct` is: **a book that writes `countn` is refused.**
+- `[books]` **`level` is a type of a column** (DESIGN §11.489): `col severity : level` reads the cells of a file's
+  column as `level()` writes one (INFO, Information and I are Info), as a format's `{level:level}` does, and they
+  are compared by how grave they are. It was read as a unit called "level".
 
 - `[books]` **The `sort` of a table puts times in the order `largest` does** (code review of 2026-12-27, DESIGN
   §11.488): a column of numbers in ms beside numbers in min went by the numbers as written, 60,000 ms over 3 min,

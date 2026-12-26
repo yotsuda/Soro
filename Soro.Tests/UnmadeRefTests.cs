@@ -29,6 +29,8 @@ public class UnmadeRefTests
           rows 役割
           col 工数 = sum(工数)
           col 金額 = sum(金額)
+        unit 人日
+        unit 円
 
         """;
 

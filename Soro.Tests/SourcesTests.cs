@@ -136,7 +136,7 @@ public class SourcesTests
         File.WriteAllText(Path.Combine(dir, "c.csv"), "when,版,額\n3,y,20\n");
         string[] Of(string under, string from = "\"b.csv\" as b, \"a.csv\" as a, \"c.csv\" as c")
         {
-            var wb = new Workbook($"table 全 from {from}\n  col when\n{under}", dir);
+            var wb = new Workbook($"unit 円\ntable 全 from {from}\n  col when\n{under}", dir);
             Assert.Empty(wb.Diagnostics);
             return [.. Rows(wb, "全")];
         }
@@ -150,7 +150,7 @@ public class SourcesTests
         Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版)\n"));
         Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版) : text\n"));
         // It is a column of the table: added up, asked for, passed on to a table made from it.
-        var made = new Workbook("table 全 from \"b.csv\" as b, \"a.csv\" as a, \"c.csv\" as c\n  col 額? : 円\n  sort when\ntable 大 from 全\n  where 額 > 15円\nvalue 計 = sum(全.額 where 全.額 is not empty)\n", dir);
+        var made = new Workbook("table 全 from \"b.csv\" as b, \"a.csv\" as a, \"c.csv\" as c\n  col 額? : 円\n  sort when\ntable 大 from 全\n  where 額 > 15円\nvalue 計 = sum(全.額 where 全.額 is not empty)\nunit 円\n", dir);
         Assert.Empty(made.Diagnostics);
         Assert.Contains("30 円", made.Query("計"));
         Assert.Equal(["20 円|3"], Rows(made, "大"));
@@ -183,18 +183,18 @@ public class SourcesTests
         const string named = "table a from \"a.csv\"\n  col id : text\n  col 額 : 円\ntable b from \"b.csv\"\n  col id : text\n";
         foreach (var (tables, from) in new[] { ("", "\"a.csv\" as a, \"b.csv\" as b"), (named, "a, b") })
         {
-            var wb = new Workbook($"{tables}table 全 from {from}\n  col id : text\n  col 額 : 円\n    of b = 料 * 1円\n  total 額\n", dir);
+            var wb = new Workbook($"unit 円\n{tables}table 全 from {from}\n  col id : text\n  col 額 : 円\n    of b = 料 * 1円\n  total 額\n", dir);
             Assert.Empty(wb.Diagnostics);
             Assert.Equal(["001|10 円", "002|20 円"], Rows(wb, "全"));
         }
-        Assert.Contains(new Workbook("table a from \"a.csv\"\ntable b from \"a.csv\"\n  col 額 : 円\ntable 全 from a, b\n  col 額 : 円\n", dir).Diagnostics, d => d.Code == "SR302" && d.Message.Contains("'額' is declared 円"));
+        Assert.Contains(new Workbook("table a from \"a.csv\"\ntable b from \"a.csv\"\n  col 額 : 円\ntable 全 from a, b\n  col 額 : 円\nunit 円\n", dir).Diagnostics, d => d.Code == "SR302" && d.Message.Contains("'額' is declared 円"));
         // What is not of the type is said, where it is.
         File.WriteAllText(Path.Combine(dir, "c.csv"), "id,額\n003,two\n");
-        Assert.Contains(new Workbook("table 全 from \"a.csv\" as a, \"c.csv\" as c\n  col id\n  col 額 : 円\n", dir).Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains(new Workbook("table 全 from \"a.csv\" as a, \"c.csv\" as c\n  col id\n  col 額 : 円\nunit 円\n", dir).Diagnostics, d => d.Severity == Severity.Error);
         // None of them, some of them: said once, not for each source.
         var none = Assert.Single(new Workbook("table 全 from \"a.csv\" as a, \"b.csv\" as b\n  col 新 : text\n", dir).Diagnostics);
         Assert.Equal("none of the sources of '全' has a column '新' (a: id, 額; b: id, 料)", none.Message);
-        var some = Assert.Single(new Workbook("table 全 from \"a.csv\" as a, \"b.csv\" as b, \"b.csv\" as c\n  col 額 : 円\n", dir).Diagnostics);
+        var some = Assert.Single(new Workbook("table 全 from \"a.csv\" as a, \"b.csv\" as b, \"b.csv\" as c\n  col 額 : 円\nunit 円\n", dir).Diagnostics);
         Assert.Equal("'b', 'c' have no column '額': write `col 額?` to have it empty there, or say what '額' is there, on a line under `col 額`: b, c = FORMULA", some.Message);
     }
 
@@ -483,7 +483,7 @@ public class SourcesTests
     [Fact]
     public void A_row_of_a_table_with_a_key_and_no_file_is_marked_by_its_key()
     {
-        string book = "table rates\n  key grade\n  col rate : 円\n  - a, 50000\n  - b, 70000\n  mark at \"b\"\n";
+        string book = "table rates\n  key grade\n  col rate : 円\n  - a, 50000\n  - b, 70000\n  mark at \"b\"\nunit 円\n";
         var wb = new Workbook(book, TestDirs.New());
         Assert.Empty(wb.Diagnostics);
         Assert.Equal([1], wb.MarkedRows(wb.FindTable("rates")!));

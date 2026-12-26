@@ -17,6 +17,7 @@ public class OutlineFilterTests
           col all = sum(amount)
           col share = sum(amount) / sum(sales.amount)
           total cell, all
+        unit USD
         """;
 
     static (Workbook Book, TableData Pivot) Calc()

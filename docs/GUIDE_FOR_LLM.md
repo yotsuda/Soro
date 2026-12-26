@@ -33,8 +33,7 @@ does not add up, naming the row and the reason.
    and check is a formula over the columns by name, so whoever gets it can change a number and see
    it calculate. It names any column it had to write as values (`cumsum`, `prev`, an aggregate of a
    formula: give that formula a column of its own first). With `tab`, one tab alone for someone
-   without Soro: a page as Markdown, what it quotes put in (the answer gives it as written, to
-   send on as it is), or as a PDF or a Word document to hand in (`output` ending in `.pdf`, `.docx`) or HTML (`.html`);
+   without Soro: a page as Markdown, what it quotes put in, or as a PDF or a Word document to hand in (`output` ending in `.pdf`, `.docx`) or HTML (`.html`);
    a table or a view as CSV.
 
 ## 2. A book
@@ -43,6 +42,9 @@ does not add up, naming the row and the reason.
 // items.csv: item, role, effort, specialPrice
 book "Maintenance estimate"
   note "Maintenance contract, fiscal 2027"
+
+unit 円
+unit 人日
 
 value taxRate = 10%
 value budget = 450万円
@@ -87,7 +89,8 @@ At the left edge:
 | line | meaning |
 |---|---|
 | `book "TITLE"` | the title, if any; `note "TEXT"` under it: what it is for |
-| `value NAME = EXPRESSION` | one value: a rate, a budget; or a row, `first(TABLE where …)`: 3.6 |
+| `value NAME = EXPRESSION` | a rate, a budget (`: TYPE` checks it); or a row, `first(TABLE where …)`: 3.6 |
+| `unit NAME`, `unit NAME = 20人日` | a unit of the book's own, said before it is written: section 4 |
 | `table NAME from "FILE.csv"` | reads a file: 3.1 |
 | `table NAME from "FILE.log"` with `format "…"` | reads a log written as text: 3.2 |
 | `table NAME` | a small table in the book, rows `- a, b` under it |
@@ -207,7 +210,6 @@ Under `table`:
 - **The day a file is of**: `fileDate()` is the day its name says (`2025-11-30_Server1.log`,
   or a folder's name); `datetime(fileDate(), time)` a time of day on that day.
   `asof()`: when the files the book reads were last written (`{{ asof() }}` on a page).
-- Read only: `soro_editRows` does not write to such a file.
 
 ### 3.2 A log written as text
 
@@ -724,8 +726,7 @@ Conditions of the rows by the table's time, in the brackets of an aggregate and 
 
 ## 4. Types and expressions
 
-Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, or as a log writes it, `2027-01-31T10:24:19.09+09:00`), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `day.yearMonth` makes, while `day.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
-any name), or the name of a table with one key column (the cell then names a row of it). A column
+Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, or as a log writes it, `2027-01-31T10:24:19.09+09:00`), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `day.yearMonth` makes, while `day.month` is 1 to 12), `bool`, `level` (a log's, as `level()`), `%`, a unit (`cm`, `円/人日`: below), or the name of a table with one key column (the cell then names a row of it). A column
 without a type takes the narrowest one all its cells fit (a number, a date, a time, a month, else
 text: cells written `10%` or `0:01:30` are a share and a length of time only when the column is typed, `: %`, `: timespan`).
 
@@ -733,7 +734,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
 
 - Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
   `80000円/人日`, `10%`. **No commas in numbers.**
-- `2027-01-31` is a date and `2027-01` a month, so **put spaces around `-`** when you subtract.
+- `2027-01-31` is a date and `2027-01` a month: numbers are subtracted with spaces, `2027 - 1`.
 - Text is `"…"`; a text with a quote in it stands between backquotes instead, as written, `` `Started "C:\x.dll"` `` (a backquote in it twice). Also `true`, `false`, `empty` (the value of no cell: `if(A > 0, A, empty)`). Whether a cell holds nothing is asked with `is`: `ended is empty`, `ended is not empty` (never `= empty` or `= ""`).
 - Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=` with `is empty`, `has`, `in (…)`, then `in UNIT`, `+ -`, `* /`, `^`.
 - Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
@@ -742,7 +743,7 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   (from a column typed as a table to a column of the row it names). How a time and a length of time are said in a text: 3.5.
 - Functions: `if(c, a, b)`, and with more ways a condition and its value each, the last what is left: `if(level has "err", "Error", level has "warn", "Warn", level)`; `round(n, digits)`, `floor(n, step)` (the multiple of the step at or below it: `floor(length, 10cm)`, `floor(took, 100ms)`; of a time, the start of its slot from midnight: `floor(time, 5min)`, a step a day is a whole number of; a day or more: `.date`, `.week`, `.yearMonth`), `ceil(n, step)` up (`ceil(qty, 12個)`), `round(n, step)` the nearest (`round(amount, 100円)`: a step has a unit or is a length; a plain number is digits), `abs(n)`, `mod(n, by)` (what is left of n divided: `mod(17, 5)` is 2; of the sign of `by`, as Excel's MOD). A calculator's: `sqrt(x)` (the root of m2 is m), `x ^ 2`, `x ^ 0.5` (before `*` and `/`; `-x ^ 2` is -(x ^ 2)), `pi()`, `exp(x)`, `ln(x)`, `log10(x)`: `value g = 4 * pi() ^ 2 / slope`, `value correlation = covariance / sqrt(var(t.x) * var(t.y))`. (A number is shown rounded: in a book four digits after the point, more of a small one; asked alone, ten significant digits. `text(x, "0.000")` says how many.) A number counted from 1970 made a time in a formula: `datetime(n, "unixms")`, `datetime(n, "unix")` (a column of a file is typed instead, `: datetime unixms`).
 - Texts within a text, large and small letters alike: `message has "timeout"`, `message starts "Started "`, `message ends ".dll"`, each with `not` (`message not has "Heartbeat"`). `has` finds a part of a word too (unlike KQL's `has`), but a number as one of its own, no digit or letter a–z beside it: `has "429"` is not in `14290ms` nor in an id `c429c9`, `has "exit code 1"` not in `exit code 1073807364`. `starts`, `ends` go letter for letter (`exitCode starts "-1073"`, `state starts "5"`). A short word as a word of its own, no letter beside it: `message has word "id"`. Of several, in parentheses, saying which: `message has any ("timed out", "refused")`, `has all ("a", "b")`, `message not has any ("Heartbeat", "Connect timed out")` (none of them); a list alone, `has ("a", "b")`, is refused. The message of a log holds the lines under its row too (a stack trace): `firstLine(message) has "429"` asks the row's own line alone.
-- One of several: `level in ("Error", "Warn")`, `level not in ("Info")` (as SQL). Levels are texts:
+- One of several: `level in ("Error", "Warn")`, `level not in ("Info")`. Levels are texts:
   Warn and above is `level >= "Warn"`: two levels are compared by how grave they are (Trace, Debug, Info, Warn, Error, Fatal), not by their letters, and are listed so (`across level`, `sort level desc`, `max(level)`: the gravest). The level as `level()` writes it: `"Warn"`, not `"WARNING"` nor a bare `Warn`.
 - One row of a table: `first(TABLE where …)`, `last(…)` in its order, `largest(TABLE where …, COLUMN)`, `smallest(…)` by a column (3.8); by the table's time, the rows after or before a row or a time, `first(all where level >= "Error" after spot within 2min)` (3.11). A column holds such a row, found once: `col following = first(all where level >= "Error" after this.time within 2min)`, then `following.time - time`, `following.message`, `following.at` (where it is written); a `mark` gives one a name (3.6). A finding quotes a row so, not by hand. Empty when no row holds it. The row that holds what this row holds, `same`: `col app = first(edge where func = "Installing" same appId).displayName` (the name an id goes by, from the line that says it; of this table or another). Within the `where`, a name alone is a column of the row looked at, and the row asking is `this.` (below) (`appId = appId` is refused).
 - A condition said once, used again: a subset, `subset agentTimeouts where source = "agent" and exc = "System.TimeoutException"` under all, then `count(agentTimeouts)`, `pivot … where agentTimeouts`, `{{ agentTimeouts }}`.
@@ -755,14 +756,14 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
     - LilySharp, Lily#
     - .shosa, Shosa
   ```
-- Parts of a date, after a point: `day.year`, `day.month` (1 to 12), `day.day`; of a month, `month.year`, `month.month`. `day.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `day.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): `rows week = time.week every week`. `day.weekday` is the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun (`time.weekday >= "Sat"`, `by time.weekday`; a pivot's `rows dayOfWeek = time.weekday every day` has all seven, a day of no row 0); a text that is no day is refused. There is no `month(…)` or `year(…)`.
+- Parts of a date, after a point: `day.year`, `day.month` (1 to 12), `day.day`; of a month, `month.year`, `month.month`. `day.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `day.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): `rows week = time.week every week`. `day.weekday` is the day of the week by its name, `"Mon"` to `"Sun"` in every language, ordered Mon to Sun (`time.weekday >= "Sat"`, `by time.weekday`; a pivot's `rows dayOfWeek = time.weekday every day` has all seven, a day of no row 0); a text that is no day is refused.
 - Working days: `workday(day, 3)` (as WORKDAY), `workdays(began, ended)` (both counted), `isWorkday(time)`; off are `weekend Sat, Sun` (so when not said) and the dates of `holidays daysOff` at the margin, none guessed.
 - Parts of a date and time (`datetime`): `time.date` (its day: group rows by it), `time.hour` (0 to 23), `time.minute`, `time.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`, `.weekday`). It is compared with another and with a date (`time < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `time.date = 2026-12-04`; several: `time.date in (2026-12-04, 2026-12-05)`; a span: `time >= 2026-12-04 and time < 2026-12-11`. Its zone (`Z`, `+09:00`) is left out; where a `zone` is said, the time is moved to it (3.3).
 - A length of time (`timespan`): what a date or a time less another is (`ended - began` → `1:30:00`, `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `took > 10min`, `received + 3d` (a date), `began - 90min`, `took * 2`, `took / 2`, `a / b` of two lengths (a number), a number over a length is so many a second (`count(burst) / (last(burst).time - first(burst).time)` → `142 1/s`; `in 1/min`), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(ended - began).minutes`, `max(time).date`. A CSV column is read as lengths only when typed `: timespan`.
-- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (different values: on how many days, `countDistinct(day)`), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(version)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows, past empty cells, `first(logs.version)`; `last(version sort time)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION same COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(amount where month <= this.month)` (a running total), `count(sessions where time < this.began)`, `largest(priceList where minQty <= this.qty, minQty).price`; in the time too (`after this.began`), and the row itself, `during this`. Only `same` names a column of both (`same month`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
+- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countNumbers`, `countDistinct` (different values: on how many days, `countDistinct(day)`), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(version)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows, past empty cells, `first(logs.version)`; `last(version sort time)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION same COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, and a table of that name cannot be said there: SR209). **Between the brackets of an aggregate, a name alone is a column of the rows it goes over or a name of the book (a value, a mark); the row the formula stands on is `this`, and its column `this.COLUMN`**: `sum(amount where month <= this.month)` (a running total), `count(sessions where time < this.began)`, `largest(priceList where minQty <= this.qty, minQty).price`; in the time too (`after this.began`), and the row itself, `during this`. Only `same` names a column of both (`same month`). Outside an aggregate there is no `this`; the row asking that one is `this.this`, never `TABLE.COLUMN`:
   - `avg(trial1, trial2, trial3)`: given two values or more, an aggregate (`sum`, `avg`, `min`, `max`, `median`,
-    `stdev`, `stdevp`, `var`, `varp`, `product`, `countn`) is of those values of the row, as a calculator takes them:
-    what is empty is left out (a measurement not made), and `countn(…)` says how many were there; none at all is
+    `stdev`, `stdevp`, `var`, `varp`, `product`, `countNumbers`) is of those values of the row, as a calculator takes them:
+    what is empty is left out (a measurement not made), and `countNumbers(…)` says how many were there; none at all is
     empty. A measurement to leave out is made empty first: `if(miscounted, empty, trial2)`;
   - `sum(entries.amount)`: a column with its table's name runs over every row of that table, wherever it is written;
   - `sum(amount)`: in a pivot, the rows behind this row (within another aggregate there too:
@@ -801,7 +802,7 @@ digit. `x ^ 2` of a number in m is in m², `sqrt` of it in m again. **Seconds ar
 a number is the length of time it is wherever it meets one or a day (`duration > 12s`, `began + duration`,
 `timespan(duration)`), and a length of time is its seconds among numbers of units: `distance / (ended - began)` is
 in m/s, `(ended - began) ^ 2` in s². As a number of seconds: `col T = ended -
-began : s`. Lengths of time and numbers in these units are compared and ordered by their seconds (`ms < min`, `max`, `rank`, `sort`), a sum of no rows being no time (`sum(took where …) < 5min`); two units are not added, `s + ms`: `timespan(a) + b`. A unit is changed into another of its kind with `in`: `length in m` (cm to m), `duration in s`, `(ended - began) in min`, `conc in g/L`, `surface in m²`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`length in m > 0.5m`). Soro knows the SI's units with their prefixes, the litre and the words of time; of others (円, 件) only the same unit. A type checks a unit and does not change it: `col L = length : m` of a column in cm is SR302. Numbers are decimal:
+began : s`. Lengths of time and numbers in these units are compared and ordered by their seconds (`ms < min`, `max`, `rank`, `sort`), a sum of no rows being no time (`sum(took where …) < 5min`); two units are not added, `s + ms`: `timespan(a) + b`. A unit is changed into another of its kind with `in`: `length in m` (cm to m), `duration in s`, `(ended - began) in min`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`length in m > 0.5m`). **A unit is said before it is written**: Soro knows the SI's units with their prefixes, the litre and the words of time; any other is a line at the margin, `unit 円` (unsaid, it is refused: `: 園`), with how many of another it is where `in` is to turn it, `unit 人月 = 20人日`. A type checks a unit and does not change it: `col L = length : m` of a column in cm is SR302. Numbers are decimal:
 0.1 + 0.2 is 0.3.
 
 ## 5. Pivot
@@ -882,7 +883,7 @@ view byMonth from monthly    chart cumulativeTrend from monthly    chart amountB
   ```
 - `colors NAME` and `style NAME`, at the margin for every chart or under one: the colors (`standard`,
   or a set of Kakiwari's, `paper`, `ocean`, …) and the shapes (`standard`, `soft`, `sharp`, `fine`).
-  A name it does not know is answered with them all. Leave both out unless the user asks for a look.
+  Leave both out unless the user asks for a look.
 - In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:
   check them as you check any other. Of a chart of more places than are shown, those of the
   largest numbers, in the chart's order, with what the rest are ("the other 480 are 0").
@@ -933,8 +934,8 @@ check trend.r > 0.999
 - Residuals: `col residual = periodSq - trend.at(L)` under the table.
 - Drawn: a `kind scatter` with `x` and `y` of the fit's columns and `fit NAME` under it (6); along a column of numbers the marks are numbers and the unit is in the axis's words (`L / m`, or `xlabel`). Of a fit
   `by` a column, the chart is split `by` the same column.
-- To Excel: SLOPE, INTERCEPT, CORREL, RSQ and LINEST over the table's columns, when the fit is of two
-  columns of its table and every row (no `where`, `weight`, `by`, empty cell); else its numbers.
+- To Excel: SLOPE, INTERCEPT, CORREL, RSQ and LINEST, when the fit is of two columns of its table and
+  every row (no `where`, `weight`, `by`, empty cell); else its numbers.
 ## 7. Solve
 
 When values are to be found rather than given (what price breaks even, how to share out a budget),

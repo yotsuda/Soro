@@ -29,6 +29,7 @@ public class BookTreeTests
           total amount
 
         mark at "data.csv:2"
+        unit 円
         """;
 
     static string Dir()

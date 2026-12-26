@@ -175,7 +175,10 @@ public static class Solver
     {
         int eq = line.IndexOf('=');
         int note = line.IndexOf("//", eq + 1, StringComparison.Ordinal);
-        return line[..(eq + 1)] + " " + number + (note < 0 ? "" : " " + line[note..]);
+        // (And its type, `value 人数 = 3人 : 人`: what the number found must still be.)
+        string said = line[(eq + 1)..(note < 0 ? line.Length : note)];
+        int colon = Syntax.BookParser.TypeColon(said);
+        return line[..(eq + 1)] + " " + number + (colon < 0 ? "" : " : " + said[(colon + 1)..].Trim()) + (note < 0 ? "" : " " + line[note..]);
     }
 
     /// <summary>A solve as the book stands, in words: what it asks for, and how each condition stands.</summary>

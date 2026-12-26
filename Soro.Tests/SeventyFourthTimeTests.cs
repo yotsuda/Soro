@@ -107,7 +107,7 @@ public class SeventyFourthTimeTests
         (TimeSpan Took, int Empty, int Wrong) Made(string amount)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var wb = new Workbook($"table orders from \"sales.csv\"\n  col price : USD\n  col amount = {amount}\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\n", dir);
+            var wb = new Workbook($"table orders from \"sales.csv\"\n  col price : USD\n  col amount = {amount}\n\npivot byProduct from orders\n  rows product\n  across region\n  cell sum(amount)\nunit USD\n", dir);
             var p = wb.FindTable("byProduct")!;
             Assert.Equal(3000, p.RowCount);
             int empty = 0, wrong = 0;

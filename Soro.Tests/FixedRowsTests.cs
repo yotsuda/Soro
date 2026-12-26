@@ -59,7 +59,7 @@ public class FixedRowsTests
     public void A_CSV_file_without_a_line_of_names_is_named_by_the_book_too()
     {
         var path = Write("sales.csv", "1,apple,300\n2,pear,1200\n3,fig,150\n");
-        var wb = new Workbook("table sales from \"sales.csv\"\n  names id, item, amount\n  key id\n  col amount : 円\n  total amount\n", Path.GetDirectoryName(path)!);
+        var wb = new Workbook("table sales from \"sales.csv\"\n  names id, item, amount\n  key id\n  col amount : 円\n  total amount\nunit 円\n", Path.GetDirectoryName(path)!);
         NoErrors(wb);
         // The first line is a row as any other.
         Assert.Equal(["1|apple|300 円", "2|pear|1,200 円", "3|fig|150 円"], Rows(wb, "sales"));
@@ -100,7 +100,7 @@ public class FixedRowsTests
     public void A_table_is_written_as_a_CSV_file_of_its_values()
     {
         var path = Write("stock.txt", Stock);
-        var wb = new Workbook("table stock from \"stock.txt\"\n  widths 8, 22, 6, 8, 10, 12\n  col 数量 : 個\n  col 単価 : 円/個\n  col 金額 = 数量 * 単価\n  col 割合 = 0.25 : %\n  show 品番, 品名, 数量, 金額, 割合, 入庫日\n", Path.GetDirectoryName(path)!);
+        var wb = new Workbook("table stock from \"stock.txt\"\n  widths 8, 22, 6, 8, 10, 12\n  col 数量 : 個\n  col 単価 : 円/個\n  col 金額 = 数量 * 単価\n  col 割合 = 0.25 : %\n  show 品番, 品名, 数量, 金額, 割合, 入庫日\nunit 個\nunit 円\n", Path.GetDirectoryName(path)!);
         NoErrors(wb);
         var target = Path.Combine(Path.GetDirectoryName(path)!, "out.csv");
         Assert.Equal(3, CsvExport.Write(wb, wb.FindTable("stock")!, target));

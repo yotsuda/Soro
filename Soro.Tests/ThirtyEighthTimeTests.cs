@@ -190,12 +190,12 @@ public class ThirtyEighthTimeTests
     public void A_name_that_starts_with_a_digit_is_said_to_be_that()
     {
         // (`mark 7D67始動失敗 = first(…)` was told how a mark is written; `7D67始動失敗.時刻`, "expected ')' but found '.'".)
-        var marked = new Workbook(Table + "mark 7D67始動失敗 = first(c where 内容 has \"Cubase16\")\n", Dir());
+        var marked = new Workbook(Table + "mark 7D67始動失敗 = first(c where 内容 has \"Cubase16\")\nunit D67始動失敗\n", Dir());
         Assert.Contains(marked.Diagnostics, d => d.Message.Contains("'7D67始動失敗' is not a name") && d.Message.Contains("not starting with a digit"));
-        var read = new Workbook(Table + "check count(c where 時刻 > 7D67始動失敗.時刻) = 0\n", Dir());
+        var read = new Workbook(Table + "check count(c where 時刻 > 7D67始動失敗.時刻) = 0\nunit D67始動失敗\n", Dir());
         Assert.Contains(read.Diagnostics, d => d.Message.Contains("'7D67始動失敗' is not a name: a name does not start with a digit"));
         // A number and its unit are read as they were.
-        NoErrors(new Workbook("value a = 3d\nvalue b = 1200万円 * 2\n", Dir()));
+        NoErrors(new Workbook("value a = 3d\nvalue b = 1200万円 * 2\nunit 円\n", Dir()));
     }
 
     [Fact]

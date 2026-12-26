@@ -12,6 +12,7 @@ public class CallRecordTests
         table items from "items.csv"
           key id
           col price : 円
+        unit 円
         """;
 
     const string ItemsCsv = "id,price,note\r\na,100,田中\r\nb,200,plain\r\n";

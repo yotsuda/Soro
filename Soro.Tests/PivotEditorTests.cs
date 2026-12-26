@@ -150,7 +150,7 @@ public class PivotEditorTests
     [Fact]
     public void What_a_pivot_calculates_is_one_of_those_a_spreadsheet_offers_in_its_order()
     {
-        Assert.Equal(["sum", "count", "avg", "max", "min", "product", "countn", "stdev", "stdevp", "var", "varp"], PivotEditor.Functions);
+        Assert.Equal(["sum", "count", "avg", "max", "min", "product", "countNumbers", "stdev", "stdevp", "var", "varp"], PivotEditor.Functions);
         // amount: 300, 1200, 500, 700 (east: 300, 500; west: 1200, 700). cost: 100, (empty), 200, 300.
         string Cells(string function, string column)
         {
@@ -164,7 +164,7 @@ public class PivotEditorTests
         Assert.Equal("max(amount) -> 500 | 1,200", Cells("max", "amount"));
         Assert.Equal("min(amount) -> 300 | 700", Cells("min", "amount"));
         Assert.Equal("product(amount) -> 150,000 | 840,000", Cells("product", "amount"));
-        Assert.Equal("countn(cost) -> 2 | 1", Cells("countn", "cost"));                  // the empty cell is not a number, and is no mistake
+        Assert.Equal("countNumbers(cost) -> 2 | 1", Cells("countNumbers", "cost"));                  // the empty cell is not a number, and is no mistake
         Assert.Equal("count(cost) -> 2 | 1", Cells("count", "cost"));
         // Of a sample (divided by one less) and of all there is: east 300, 500 → 20,000 and 10,000; their roots.
         Assert.Equal("var(amount) -> 20,000 | 125,000", Cells("var", "amount"));

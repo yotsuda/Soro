@@ -9,15 +9,18 @@ namespace Soro.Syntax;
 /// </summary>
 public sealed class ExprParser
 {
-    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next", "rank"];
+    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countNumbers", "countDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next", "rank"];
     /// <summary>The aggregates that may be of the last rows up to this one: `avg(売上 sort 月 last 3)` (DESIGN.md §11.244).</summary>
-    public static readonly string[] OfTheLast = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp"];
+    public static readonly string[] OfTheLast = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countNumbers", "countDistinct", "stdev", "stdevp", "var", "varp"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
+
+    /// <summary>Whether a word is one a formula keeps for itself: no name of a unit.</summary>
+    internal static bool IsReserved(string word) => Reserved.Contains(word);
 
     /// <summary>An order is said one way: as it goes, or `desc`. (`sort A asc` was read as `sort A`, where an aggregate's `sort` refused it.)</summary>
     public const string NoAsc = "`asc` is not written: `sort A` goes from the smallest up as it is (`sort A desc`: the largest first)";
     /// <summary>The aggregates that, given two values or more, are of those values of the row: avg(a, b, c).</summary>
-    public static readonly string[] AcrossTheRow = ["sum", "avg", "min", "max", "median", "stdev", "stdevp", "var", "varp", "product", "countn"];
+    public static readonly string[] AcrossTheRow = ["sum", "avg", "min", "max", "median", "stdev", "stdevp", "var", "varp", "product", "countNumbers"];
     /// <summary>The words a formula goes on with after what it has read (`a and b`, `明細 where …`): not `not`, which only begins one.</summary>
     public static readonly string[] GoesOn = ["where", "same", "by", "sort", "and", "or", "has"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
@@ -883,7 +886,7 @@ public sealed class ExprParser
                 if (GoesOnInAggregate()) throw new SyntaxException($"in percentile(…) what is said of the rows comes before the comma, and which percentile after it: percentile(COLUMN {Cur.Text} …, 95%)");
             }
             // `avg(一回目, 二回目, 三回目)`: two values or more, of the row, as a calculator takes them; what is empty is left
-            // out (countn says how many were there). Not over rows: an aggregate of one column is. DESIGN.md §11.190.
+            // out (countNumbers says how many were there). Not over rows: an aggregate of one column is. DESIGN.md §11.190.
             else if (arg != null && IsSym(",") && AcrossTheRow.Contains(name.Text))
             {
                 var across = new List<Expr> { arg };

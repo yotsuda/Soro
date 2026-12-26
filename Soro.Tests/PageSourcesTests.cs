@@ -32,6 +32,7 @@ public class PageSourcesTests
           {{ 無い名前 }}
 
           `{{ 合計 }}` は書き方の例。
+        unit 円
         """;
 
     static (Workbook Book, string Dir) Make()

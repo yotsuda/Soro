@@ -1,6 +1,8 @@
 // 月次の予算と実績。数字は架空。
 book "2027 予算と実績"
 
+unit 円
+
 table 取引 from "actual.csv"
   col 金額 : 円
   col 月 = 日付.yearMonth

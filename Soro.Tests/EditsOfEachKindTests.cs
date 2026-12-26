@@ -1381,7 +1381,7 @@ public class EditsOfEachKindTests
               col v : int
               exclude v where n > 上限 "too many"
               col 倍 = (v ?? 0) * 2
-              col 計 = countn(v)
+              col 計 = countNumbers(v)
 
             table 写し from 点
               where v is not empty

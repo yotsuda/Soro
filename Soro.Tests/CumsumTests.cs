@@ -29,6 +29,7 @@ public class CumsumTests
           col times = cumsum(timespan(ms))
           col mixed = cumsum(if(n = 50, timespan(ms), amount ?? 0円))
           col zeroes = cumsum(amount where n > 1000)
+        unit 円
         """;
 
     static Workbook Calc(string book, string file, string data)

@@ -548,7 +548,7 @@ export function words(): Record<string, string> {
         fn_max: t('Max'),
         fn_min: t('Min'),
         fn_product: t('Product'),
-        fn_countn: t('Count Numbers'),
+        fn_countNumbers: t('Count Numbers'),
         fn_stdev: t('StdDev'),
         fn_stdevp: t('StdDevp'),
         fn_var: t('Var'),

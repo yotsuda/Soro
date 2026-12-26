@@ -19,6 +19,7 @@ public class JoinTests
           col name
           - pen, 100, Pen
           - ink, 300, Ink
+        unit 円
 
         """;
 

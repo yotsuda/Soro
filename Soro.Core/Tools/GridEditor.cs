@@ -440,14 +440,26 @@ public static partial class GridEditor
         if (!Lexer.IsName(column.Name)) return GridChange.Refuse($"'{column.Name}' cannot be given a type: the book names a column by letters and digits, no blanks.");
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        // A unit the book does not say yet is said with the type, on a line of its own over the table (`unit 円`): the
+        // one who gives a column a unit in the preview says that unit. What another language calls a type is not made
+        // a unit of that name: it is refused, with the type of Soro it is. DESIGN.md §11.489.
+        var units = new List<LineEdit>();
+        if (type.Length > 0 && !Workbook.IsTypeWord(type) && wb.FindTable(type) == null && Unit.TryParse(type, out var written))
+        {
+            if (written.Single is { } alone && wb.Unsaid(written) == alone && Workbook.TypeMeant(alone) is { } meant)
+                return GridChange.Refuse($"'{alone}' is not a type: {meant}.");
+            int over = wb.LineOf(t.Decl.At) - 1;
+            foreach (var name in written.Parts.Select(p => p.Name).Where(n => !Workbook.UnitKnown(n) && !wb.Decl.Units.ContainsKey(n)).Distinct())
+                if (over >= 0 && over < lines.Length) units.Add(new LineEdit(bookPath, over, 0, 0, $"unit {name}\n"));
+        }
         if (column.Decl is { } decl && wb.LineOf(decl.At) > wb.LineOf(t.Decl.At) && wb.LineOf(decl.At) - 1 < lines.Length && ColLine.Match(lines[wb.LineOf(decl.At) - 1]) is { Success: true } m)
         {
             string says = m.Groups["head"].Value + (type.Length > 0 ? " : " + type : "") + (m.Groups["note"].Success ? "   " + m.Groups["note"].Value : "");
-            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(decl.At) - 1, 0, lines[wb.LineOf(decl.At) - 1].Length, says)]);
+            return new GridChange(true, "", [.. units, new LineEdit(bookPath, wb.LineOf(decl.At) - 1, 0, lines[wb.LineOf(decl.At) - 1].Length, says)]);
         }
         if (type.Length == 0) return GridChange.Refuse("");
         int after = ColumnsEnd(wb, lines, t);
-        return new GridChange(true, "", [new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, $"\n  col {column.Name} : {type}")]);
+        return new GridChange(true, "", [.. units, new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, $"\n  col {column.Name} : {type}")]);
     }
 
     /// <summary>A column not shown any more, from the preview: named in the table's `hide` line (taken out of its `show` line, when it has one).</summary>

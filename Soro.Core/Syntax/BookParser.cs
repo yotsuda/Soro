@@ -174,7 +174,7 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "about"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "compare", "fit", "view", "chart", "page", "value", "unit", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "holidays", "weekend", "readonly", "places", "sig", "mask", "colors", "style", "about"];
     internal static readonly string[] TableWords = ["key", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "filename", "zone", "time", "start", "find", "end", "level", "about"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "hidden col", "subset", "others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note", "about"];
 
@@ -1533,9 +1533,24 @@ public static partial class BookParser
                         int eq = rest.IndexOf('=');
                         if (eq < 0) throw new SyntaxException("write: value NAME = EXPRESSION");
                         var name = RequireName(rest[..eq].Trim());
-                        return new ValueDecl(name, ExprParser.Parse(rest[(eq + 1)..].Trim()), s);
+                        // (`value g = … : m/s²`: its type after its formula, as a calculated column's.)
+                        string said = rest[(eq + 1)..];
+                        int colon = TypeColon(said);
+                        if (colon >= 0 && said[(colon + 1)..].Trim().Length == 0) throw new SyntaxException($"after `:`, what the value must be: value {name} = … : 円 (a type, or a unit)");
+                        return new ValueDecl(name, ExprParser.Parse((colon < 0 ? said : said[..colon]).Trim()), s) { TypeText = colon < 0 ? null : said[(colon + 1)..].Trim() };
                     }));
                     return null;
+
+                // `unit 円`, `unit 人月 = 20人日`: a unit of the book's own, said before it is written (DESIGN.md §11.489).
+                // Of a book used too: the units its columns are of are this book's, as its tables are.
+                case "unit":
+                {
+                    var unit = s.Read("unit", () => UnitOf(rest, s));
+                    if (!Book.Units.TryGetValue(unit.Name, out var said)) Book.Units[unit.Name] = unit;
+                    else if (said.Times != unit.Times || !Equals(said.Of, unit.Of))
+                        throw new SyntaxException($"the unit '{unit.Name}' is said twice, as two things (`{said.At.Text.Trim()}`): a unit is one thing in a book, and in the books it uses");
+                    return null;
+                }
 
                 case "table":
                 {
@@ -2957,7 +2972,7 @@ public static partial class BookParser
     // Where the type of a calculated column begins (`= 単価 * 数量 : 円`): a colon outside quotes and brackets that is not
     // in a time (`if(時刻 < 2026-12-02 15:08:38, …)`: the colon of 15:08 was taken for it, and the formula cut there, so
     // a time was refused under a table and taken in a question. DESIGN.md §11.111). -1: none.
-    static int TypeColon(string expr)
+    internal static int TypeColon(string expr)
     {
         char quoted = '\0';
         int depth = 0;
@@ -3338,6 +3353,32 @@ public static partial class BookParser
         var parts = name.Split('.');
         if (parts.Length == 2 && parts.All(Lexer.IsName)) return name;
         return RequireName(name);
+    }
+
+    // `unit 円`, `unit 人月 = 20人日`, `unit ノット = 1852m/h`: the name, and how many of another unit one of it is.
+    static UnitDecl UnitOf(string rest, Statement s)
+    {
+        const string how = "write: unit NAME (a unit of the book's own: unit 円, unit 人日), or with how many of another one of it is: unit 人月 = 20人日";
+        int eq = rest.IndexOf('=');
+        string name = (eq < 0 ? rest : rest[..eq]).Trim();
+        if (name.Length == 0) throw new SyntaxException(how);
+        if (name.Contains('/') || name.Contains('·'))
+            throw new SyntaxException($"'{name}' is made of units, and is said by saying each: {string.Join(", ", name.Split('/', '·').Select(p => $"unit {p.Trim()}"))} (円/人日 is then written as it is)") { Written = name };
+        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not a unit's name: letters (of any language), digits and _, not starting with a digit. {how}") { Written = name };
+        if (char.IsAsciiDigit(name[^1])) throw new SyntaxException($"'{name}' ends in a digit, which after a unit is its power (m2 is m²): a unit's name ends in a letter") { Written = name };
+        if (ExprParser.IsReserved(name)) throw new SyntaxException($"'{name}' is a word of a formula, not a unit") { Written = name };
+        if (Workbook.UnitKnown(name)) throw new SyntaxException($"'{name}' is a unit Soro knows (the SI's units with their prefixes, the litre, the words of time s, ms, min, h, d): it is written without a line") { Written = name };
+        if (eq < 0) return new UnitDecl(name, s);
+        string said = rest[(eq + 1)..].Trim();
+        var tokens = Lexer.Tokenize(said);
+        if (tokens is not [{ } one, { Kind: Tok.End }] || one.Kind is not (Tok.Number or Tok.Span) || one.Percent
+            || one.Kind == Tok.Number && one.Unit is null or { IsNone: true })
+            throw new SyntaxException($"after `=`, how many of another unit one {name} is, a number with its unit: unit {name} = 20人日, unit {name} = 0.5h");
+        // (A length of time, 0.5h: so many seconds.)
+        var (times, of) = one.Kind == Tok.Span ? (one.Number, Unit.Of("s")) : (one.Number, one.Unit!);
+        if (times <= 0) throw new SyntaxException($"one {name} is more than nothing of another unit: unit {name} = 20人日");
+        if (of.Parts.Any(p => p.Name == name)) throw new SyntaxException($"'{name}' is said by itself: after `=`, another unit, unit {name} = 20人日");
+        return new UnitDecl(name, s, times, of);
     }
 
     static string RequireName(string name)

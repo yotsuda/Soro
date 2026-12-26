@@ -50,6 +50,7 @@ public class TextTests
 
         about
           Written last, the book's all the same.
+        unit 円
         """;
 
     [Fact]
@@ -131,6 +132,7 @@ public class TextTests
         pivot byKind from items
           rows kind
           col total = sum(amount)
+        unit 円
         """;
 
     [Fact]
@@ -174,7 +176,7 @@ public class TextTests
     [Fact]
     public void A_pivot_that_is_filtered_in_its_preview_is_still_a_pivot_there()
     {
-        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\npivot byKind from items\n  rows kind\n  col total = sum(amount)\nunit 円\n");
         var pivot = wb.FindTable("byKind")!;
         var filter = new TableFilter(pivot.RowCount, [new ColumnFilter(0, "tool", null)], null, false);
         var model = BookModel.Build(wb, viewed: t => t == pivot ? (wb.Viewed(pivot, filter.Filters), filter) : null).Tables.Single(t => t.Name == "byKind");
@@ -187,7 +189,7 @@ public class TextTests
     [Fact]
     public void The_totals_of_a_table_that_is_filtered_are_of_the_rows_that_are_shown()
     {
-        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n  total amount\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n  total total\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n  total amount\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n  total total\nunit 円\n");
         var items = wb.FindTable("items")!;
         Assert.Equal("1,500 円", wb.Format(items.Totals["amount"]));
         Assert.Equal("1,200 円", wb.Format(wb.Viewed(items, [new ColumnFilter(1, "server", null)]).Totals["amount"]));
@@ -204,7 +206,7 @@ public class TextTests
     [Fact]
     public void A_text_quotes_the_columns_it_names_of_a_table_in_that_order()
     {
-        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n  col double = amount * 2\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n  col double = amount * 2\nunit 円\n");
         Assert.Equal("| amount | id |\n|---:|---|\n| 300 円 | a |\n| 1,200 円 | b |", wb.Embed("{{ items show amount, id }}"));
         Assert.Equal("| double | kind |\n|---:|---|\n| 2,400 円 | server |", wb.Embed("{{ items show double,kind where amount > 1000円 }}"));
         // (The names there are to choose from are the finding's, SR257: in a sentence they made it a paragraph. Soro-Lab r77.)
@@ -226,7 +228,7 @@ public class TextTests
     {
         // (So that a click on a block of a text in the preview goes to its line: a table quoted is several lines of one,
         // and the empty lines around it are made one.)
-        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\nunit 円\n");
         var written = "\n# Items\n\nThere are {{ count(items.id) }}.\n\n{{ items show id }}\n\nThe end.\n";
         var (text, lines) = wb.Embedded(written);
         Assert.Equal(wb.Embed(written), text);
@@ -246,7 +248,7 @@ public class TextTests
     {
         // (So that what is selected in the text is found in the preview, letter for letter, and the other way.
         // DESIGN.md §11.474.)
-        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n");
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\nunit 円\n");
         // Every span, put back, gives the text written: the letters between them are the same in both.
         void Same(string written)
         {

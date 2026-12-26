@@ -11,7 +11,7 @@ namespace Soro.Tests;
 public class ChartTimeTests
 {
     static Workbook BookOf(string rows, string type, string lines) =>
-        new($"table 日々\n  key 日\n  col 日 : {type}\n  col 件数 : number\n{rows}\nchart 図 from 日々\n{lines}", TestDirs.New());
+        new($"table 日々\n  key 日\n  col 日 : {type}\n  col 件数 : number\n{rows}\nchart 図 from 日々\n{lines}\nunit hole", TestDirs.New());
 
     static Chart ChartOf(string rows, string type, string lines)
     {

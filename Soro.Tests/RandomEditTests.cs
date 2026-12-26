@@ -992,6 +992,28 @@ public class RandomEditTests
                     what = "at the end: " + off;
                     return text.TrimEnd('\n') + "\n\n" + off + "\n";
                 }
+                // The units of the book's own, said at the margin, said as so many of another, and taken out: what was
+                // worked out by them (a number written with one, a column of one, `in`) is made again. DESIGN.md §11.489.
+                if (more == 34)
+                {
+                    var units = Enumerable.Range(0, lines.Count).Where(i => lines[i].StartsWith("unit ", StringComparison.Ordinal)).ToList();
+                    if (units.Count > 0 && rng.Next(3) > 0)
+                    {
+                        int at = units[rng.Next(units.Count)];
+                        if (rng.Next(2) == 0) { what = $"line {at + 1} taken out: {lines[at]}"; lines.RemoveAt(at); return Joined(); }
+                        string name = lines[at].Split(' ')[1];
+                        string now = name == "箱" ? "unit 箱" : rng.Next(3) == 0 ? $"unit {name}" : $"unit {name} = {2 + rng.Next(30)}箱";
+                        what = $"line {at + 1}: {lines[at]} now {now}";
+                        lines[at] = now;
+                        return Joined();
+                    }
+                    // (A unit's name ends in a letter: the digits after one are its power.)
+                    string pack = Name("個口") + "口";
+                    string said = $"unit 箱\nunit {pack} = {2 + rng.Next(30)}箱\n\nvalue {Name("v")} = 3{pack} in 箱\nvalue {Name("v")} = count({t.Name}) * 1{pack}\n\n"
+                        + $"table {Name("t")} from {t.Name}\n  col 箱数 = count({t.Name} same {c}) * 1{pack} in 箱\n  col 口数 = 箱数 in {pack}\n  col 口 = count({u.Name}) * 2箱 : {pack}\n  total 箱数";
+                    what = "units and what is written with them: " + said.Replace("\n", " ⏎ ");
+                    return rng.Next(4) == 0 ? said + "\n\n" + text : text.TrimEnd('\n') + "\n\n" + said + "\n";
+                }
                 // A book this one uses, edited on the disk; where it uses none, a table of this one moved to a book beside
                 // it, and used from there.
                 if (more is 18 or 19)

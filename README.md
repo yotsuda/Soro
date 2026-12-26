@@ -157,7 +157,7 @@ support: [docs/SUPPORT_LOGS.md](docs/SUPPORT_LOGS.md).
 
 - **Names, not cell addresses.** A formula is written once for a whole column, with column names:
   `amount = qty * price`.
-- **Units are part of the numbers.** `人日 × 円/人日` is `円`. `USD + JPY` is an error, not a sum.
+- **Units are part of the numbers.** A unit is said once (`unit 円`, `unit 人月 = 20人日`), and `人日 × 円/人日` is `円`. `USD + JPY` is an error, not a sum.
 - **Nothing is guessed.** An empty cell is not zero. A lookup that finds nothing is an error, with
   its row.
 - **Checks stay in the file.** `check` lines say what must hold, and are checked again whenever the

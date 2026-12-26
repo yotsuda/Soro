@@ -95,7 +95,7 @@ public class HundredEighthTimeTests
         Assert.EndsWith(Rows, said);
         Assert.StartsWith("失敗: 3 of 3 rows", wb.Query(Rows));
         // (Within an aggregate it is of the group's rows, as ever.)
-        Assert.Contains("2 groups", wb.Query("logs show n = countn(prev(内容 by 元)) by 元"));
+        Assert.Contains("2 groups", wb.Query("logs show n = countNumbers(prev(内容 by 元)) by 元"));
     }
 
     [Fact]
