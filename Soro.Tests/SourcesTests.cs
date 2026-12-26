@@ -883,7 +883,7 @@ public class SourcesTests
         Assert.Equal(["1", "3", "5"], Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(wb.FindTable("log")!, r, wb.FindTable("log")!.Find("行")!))));
         // A question that cannot be read is said, and nothing is counted; `<>` is told how to write.
         var wrong = wb.Query("log show count() where 種別 <> \"RES\" by 種別");
-        Assert.StartsWith("cannot group so", wrong);
+        Assert.StartsWith("cannot read the condition", wrong);
         Assert.Contains("write `!=`", wrong);
         Assert.Contains("log show count() where message has \"400\" by 種別 — 1 groups", wb.Query("log show count() where message has \"400\" by 種別"));
     }

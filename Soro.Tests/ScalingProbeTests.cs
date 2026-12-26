@@ -237,6 +237,11 @@ public class ScalingProbeTests
             if (once.Ms >= 0 && once.Ms < Slow) continue;
             var (few, many) = (Timed(book, small), Timed(book, large));
             if (many.Ms >= 0 && (many.Ms < Slow || few.Ms > 0 && many.Ms / few.Ms < 9)) continue;
+            // (And once more, before it is said: the other tests run beside this one, and took the machine for the
+            // 4,000 rows and not for the 1,000, twice in some ten runs of all the tests in a Debug build, where this
+            // test alone passes in 12 s. What is worked out for every row over every row is so both times.)
+            (few, many) = (Timed(book, small), Timed(book, large));
+            if (many.Ms >= 0 && (many.Ms < Slow || few.Ms > 0 && many.Ms / few.Ms < 9)) continue;
             slow.Add($"{name}: {(few.Ms < 0 ? few.Wrong : $"{few.Ms:F0} ms")} over 1,000 rows, {(many.Ms < 0 ? many.Wrong : $"{many.Ms:F0} ms")} over 4,000");
         }
         Assert.True(slow.Count == 0, "Worked out for every row over every row, by how long four times the rows take:\n" + string.Join("\n", slow));

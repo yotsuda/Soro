@@ -390,6 +390,14 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   the book is read answered "unexpected 'top'" where `soro query` said what to write. One place says it now, from what
   was written: the rows about one moment are `logs around first(logs where …) within 12 rows`. `TABLE marked top 3` is
   told the same (it was "unexpected 'marked'").
+- `[mcp]` `[cli]` **How a question is written is judged in one place, and the server's check before the files says what
+  the book says** (DESIGN §11.470): `logs top 2 where …` was "unexpected 'top'" through the server, where `soro query`
+  said `top` goes last and wrote the question so; `… around X within 1s show A, B` and `… marked within 2 rows show A`
+  were "unexpected 'show'", not "what to show comes first"; a condition that met `top` or `by` was not told the order
+  of a question's parts. `logs sort A asc`, `logs show A, where …`, `… lines 3..5` and `count(logs) by K` were let
+  through, the files read, and then refused: they are refused before. `logs marked 5` is told with the table's name.
+  A question that groups whose condition cannot be read says "cannot read the condition: …" to `soro query` too (it
+  began "cannot group so:").
 - `[mcp]` `[cli]` **An overview says of how many rows the id it lends them is sure** (DESIGN §11.433): of the rows that
   name no id and stand among those of one, how many stand between two rows of one id, and how many where one ended and
   another begins; of those `last(id before this)` is a guess, and it gives the one named next, `first(id after this

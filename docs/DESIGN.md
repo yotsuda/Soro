@@ -15743,3 +15743,34 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 - **問いが名前で読んだ値の行（`M = …`）を、ファイルの塊で数える道でも出す**（`Aggregate` の `KeptByChunks` の枝で、条件が名指す本の値を、記録つきで 1 度読む。問いのときだけ）。`count(logs where after M)` と `count(jobs where after M)`（`where` の無い対）に出なかった。答えは変わらない。
 - **速さ（2026-12-26、利用者がくれた静かな窓。CPU 3〜5%、24 論理コア、.NET 10.0.16、Release）**: このセッションの前の版（`ae1c9b2`）と、上の表の 3 つの直しと `GroupOf` の後の版（`803568c`）の `Soro.Bench` の全部を、交互に 3 回ずつ（項目ごとの中央値）。両方にある 111 項目のうち 5 ms 以上の 69 項目の比（今 ÷ 前）の幾何平均は **0.97**。100 万行: 本を読んで全部計算 1,432 → 1,444 ms、キーの後 18.7 → 18.9 ms、ログの本 2,665 → 2,645 ms、`names: all of them` 3,615 → 3,616 ms、`names: a table added up` 2,323 → 2,254 ms（§11.468 で 1.08 だった項目: 今回は 0.97、やはり揺れ）、条件つきの集計 2,313 → 2,102 ms。1 万行の `names: three values`・`a table by its key` が 1.7 倍に見えた（今の版の 3 回のうち 2 回が倍）ので、1 万行だけを交互に 5 回ずつ測り直すと、前の版も今の版も同じ 2 つの山（38〜50 ms と 60〜85 ms）に振れた: 揺れ。10 万行・100 万行の同じ項目は ±2%。**遅くなった項目は無い**。この後の 2 つ（SR283、`M = …`）は測っていない: 本ごとに 1 度の所見と、問いのときだけ通る枝。
 
+### 11.470 問いを 1 度だけ読む（`Question`）。書き方の判定は 1 つ（`WrongWritten`）: (A)（2026-12-26）
+
+§11.467 の「保守性」の (A)。HANDOFF は「(A) をするかを利用者と決める」としていた。利用者は「HANDOFF を読んで着手して」とだけ言い、これを着手の指示と読んで始めた（違う向きを望むなら、ここから）。文法は変えない。
+
+**読んで数えたこと**: 問い（`soro_query`・`{{ }}`）を語で切る関数は 8 つ（`RowParts`・`AroundParts`・`MarkedParts`・`GroupParts`・`ColParts`・`WithQuestion`・`SortTop`・`WholeRowAsked`、その前に語の順を揃える `ShowFirst`）。それを呼んで同じ順にたどる所は、§11.467 が数えた 3 つより多かった: 答える（`Asked`）、ページが引用する（`QuotedText`）、ファイルを読む前に読めるかを言う（`Unreadable`: MCP サーバーだけが先に呼ぶ）、名前があるかを言う（`UnknownNames`）、答えの前に付ける注 7 つ（`OfConditions` と `EmptyKeysBy`・`HeldNowhereBy`・`OfEveryKeyBy`・`SameOfOneEndBy`・`EmptyAmongAsked`・`RowsAskedFor`）。
+
+**第 1 段（`f60655d`。答えも断りの文も変えない）**: `Workbook.Question`（`Workbook.Question.cs`）。問いの字から、部分を最初に尋ねられたときに 1 度切って覚える: `With(表か)`（式の並びと後ろの表の問い）、`Columns`（`col`）、`Text`（語の順を揃えた字）、`Place`・`Dotted`・`Overview`、`Groups`、`About`、`Marked`、`Ordered`（`sort`・`top`）、`Rows`。本なしで読む: 「その名前は表か」だけを、答える側が本に尋ねる。上の全部がこれを尋ねる形にし、切る関数を呼ぶのは `Question` だけにした（部分の中の部分を切る 3 か所を除く）。全テストと、Lab の本 158 冊の全部のレポートが前後で同じ。
+
+**第 2 段: 書き方の判定を 1 つに（`WrongWritten`）**。第 1 段の後、形ごとの良い書き方と悪い書き方の問い 92 個（`QuestionTests`）で、`Unreadable` と本の答えを並べた。「判定が断ったのに本は答える」は 0。ただし:
+
+| 食い違い | 例 | MCP が聞いていた言葉 | 本（`soro query`）の言葉 |
+|---|---|---|---|
+| 判定が通し、ファイルを読んだ後に本が書き方を断る（10） | `app sort 時刻 asc`、`app show 時刻, where …`、`app show`、`app at "app.log:3" lines 1..2`、`count(app) by 発信` | （ファイルを読む） | 「`asc` is not written…」ほか |
+| 判定と本が別の言葉で断る（6） | `app top 2 where 重さ = "Error"` | cannot read '…': unexpected 'top' | 「`top 2` is said last, after the condition and the order…」（§11.460） |
+| | `app around … within 30s show 時刻, 内容`、`app marked within 2 rows show 内容` | unexpected 'show' | 「what to show comes first in a question…」（§11.410、r114） |
+| | `app where … top 1 by 発信` | cannot read the condition: unexpected 'top' | 同じ + 「the parts of a question go in this order…」（§11.329） |
+| | `app marked 5` | 「…: TABLE marked within 5 rows」 | 「…: app marked within 5 rows」 |
+
+2 つ目の束は、**本の側に入れた親切な断りが、MCP では先に答える判定に先を越されて届いていなかった**もの。§11.433（`OrderAfter`）で 1 度直したのと同じ形の不具合が、ほかに 4 つ残っていた。入れたときのテストは本を直に呼ぶ（`wb.Query`）ので、判定を通らず、見えなかった。
+
+**直し**: 「書き方のどこが誤りか」を `WrongWritten(問い, 表か)` の 1 か所で決める。`Unreadable`（どの名前も表でありうるとして）と `Asked`（本の表で）の両方が、最初にこれを尋ねる。本の側で言っていた言葉をここへ寄せた: `top` が早い（`TopEarly`）、`lines 3..5`、`show` の項目が欠けている（`ShowMissing`）、`sort … asc`、`around`・`marked` の後ろの `show`（`ShowFirst`）、条件が順の語に当たったときの順（`OutOfOrder`）、`marked 5` の表の名前、`col` の読めない式（`ColumnsWrong`: 本は「cannot add … SR111」と言っていた）。表でない名前の後ろの `by`（`count(app) by 発信`）は、群の問いでなく式として読んで断る。並べた中の `check …` は、読めない理由に数えない（`Asked` と同じ）。
+
+- **これで、`wb.Query` を呼ぶテストの全部が判定を通る**（前は MCP のテストだけ）。判定が誤って断れば、どのテストでも落ちる。この直しで落ちたのは 4 件: 3 件が上の `show` の不具合（`HundredFourteenthTimeTests`: 直す前から MCP では成り立っていなかった主張）、1 件は言葉の頭（下）。
+- **変わる言葉**: 群の問いの読めない条件は、本でも「cannot read the condition: …」（前は「cannot group so: cannot read the condition: …」。MCP は前からこの言葉）。
+- **判定に入れなかったもの（本だけが断る。`QuestionTests.OnlyTheBookKnows`）**: `show`・`sort` の読めない項目（`show unit price`・`show created by` のように、表がその字の列を持つかもしれない: ファイルを読むまで分からない）と、2 つ目の表の問い（最初の語が表と分かってから）。
+- ページの引用（`QuotedText`）には `WrongWritten` を入れていない: 引用の読めない式は「⚠ {{ … }}: 理由」と言い、「cannot read '…':」を重ねない。形ごとの言葉は同じ関数（`TopEarly`・`ShowFirst`・`OrderAfter`・`MarkedHow`・`ShowMissing`）から出る。
+
+**しなかったこと（(A) の残り。するかは使って決める）**: 問いを和の型（`Rows`・`Groups`・…の 1 つ）にし、条件と項目を 1 度だけ式に読んで持たせること。答える側は、形ごとに「部分が合い、かつ表がある」を順に試して次へ落ちる作りで、どの形かは本なしでは決まらない（`WrongWritten` の `表か`）。条件の式は、今も判定で 1 度、答えで 1 度読む（読む速さは問いの長さだけで、行の数に依らない）。判定と答えの食い違いは、`QuestionTests` の表に問いを足して見張る: 文法を足したら、良い書き方と悪い書き方を 1 つずつここに足す。
+
+**確かめたこと**: `QuestionTests` 12 件（食い違いの表、MCP に届く言葉 10 個、並べた中の check）。全テスト・Lab の本との比べは HANDOFF。
+

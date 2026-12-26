@@ -105,7 +105,7 @@ public sealed partial class Workbook
         // (`order by` and `limit` of SQL, wherever in a question they stand: said with how Soro writes them. After a
         // condition or a `sort` they were "unexpected 'desc'", "write the columns to sort by". DESIGN.md §11.293.)
         if (AsSqlOrders(text) is { } sql) return No(sql);
-        if (q.Columns is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
+        if (q.Columns is var (onTable, added, rest, badCols)) return (badCols ?? ColumnsWrong(added)) is { } badColumns ? No(badColumns) : WithColumns(onTable, added, rest, maxRows, places);
         if (GroupsOfPart(text) is { } ofPart) return No(ofPart);
         // (What is said of the groups made for the question, by the words it wrote: OfGroupsWritten.)
         if (SortedAsked(text) is { } sorting) return sorting.OfGroupsWritten(sorting.WrongAsked() is { } wrongAsked ? No(wrongAsked) : sorting.Query(text, maxRows, places));
@@ -1331,6 +1331,8 @@ public sealed partial class Workbook
         string text = q.Text;
         // (Several with commas between them are each asked, below.)
         if (ClaimAsked.IsMatch(text) && FindTable("check") == null && BookParser.SplitOutside(text, ',') is not { Count: > 1 }) return Claimed(text.Trim());
+        // (What is wrong with how it is written, as the check before the files are read says it: WrongWritten.)
+        if (WrongWritten(q, name => FindTable(name) != null) is { } written) return No(written);
         // (Before the rows about moments: `… by 元 around …` counts those rows by a column.)
         // (Whether it was answered, known here too: a `where` after `by` refused, as of the groups, was said to be read as
         // one of the rows before the refusal. §11.235.)
@@ -1564,10 +1566,9 @@ public sealed partial class Workbook
         // (`logs top 2 where qty > 2`, `logs show job, qty top 3 sort qty desc`: so many rows are kept last, of those the
         // condition keeps in the order said, and `top` is written last. "cannot read 'qty top 3': unexpected 'top'" did
         // not say where it goes. DESIGN.md §11.460.)
-        if (top == null && TopLevel(whole, " top ") is >= 0 and var early && Regex.Match(whole[(early + 5)..], @"^\s*([0-9]+)\s+(?=(?:where|sort|show)\b)") is { Success: true } soon
-            && _tables.ContainsKey(Regex.Match(whole.TrimStart(), @"^\S*").Value))
+        if (TopEarly(q, _tables.ContainsKey) is { } early)
         {
-            said = $"`top {soon.Groups[1].Value}` is said last, after the condition and the order, as it keeps the first rows of those: {whole[..early].Trim()} {whole[(early + 5 + soon.Length)..].Trim()} top {soon.Groups[1].Value}";
+            said = early;
             return null;
         }
         if (q.Rows is not var (name, show, condition)) return null;
@@ -1641,6 +1642,30 @@ public sealed partial class Workbook
         shadowed = NamedAsColumn(t, made.Select(m => (m.Column.Name, m.Formula)), condition != null);
         return (t, rows, only, null);
     }
+
+    // `TABLE top 2 where …`, `TABLE show A top 3 sort A desc`: `top` before what it is said after, and where it goes. Null: it is not.
+    static string? TopEarly(Question q, Func<string, bool> isTable)
+    {
+        string whole = q.Text;
+        return q.Ordered.Top == null && TopLevel(whole, " top ") is >= 0 and var early && Regex.Match(whole[(early + 5)..], @"^\s*([0-9]+)\s+(?=(?:where|sort|show)\b)") is { Success: true } soon
+            && isTable(Regex.Match(whole.TrimStart(), @"^\S*").Value)
+            ? $"`top {soon.Groups[1].Value}` is said last, after the condition and the order, as it keeps the first rows of those: {whole[..early].Trim()} {whole[(early + 5 + soon.Length)..].Trim()} top {soon.Groups[1].Value}"
+            : null;
+    }
+
+    // A column of a question's own whose formula cannot be read, `T col n = len(内容 show n`: which, and why. Null: each reads.
+    static string? ColumnsWrong(List<(string Name, string Formula)> columns)
+    {
+        foreach (var (name, formula) in columns)
+        {
+            try { ExprParser.Parse(formula); }
+            catch (SyntaxException e) { return $"cannot read `col {name} = {formula}`: {e.Message}"; }
+        }
+        return null;
+    }
+
+    // A comma after `show` with no column after it, or `show` with none.
+    static string ShowMissing(string table) => $"a column is missing after `{table} show`: write `{table} show A, B`";
 
     // (A name a question gives a formula that a column of the table has too, `by 種類 = match(内容, "…")` of a table whose
     // `filename` made 種類: the answer is of the formula, and a `where 種類 = "Install"` beside it reads the column. One
@@ -1886,7 +1911,7 @@ public sealed partial class Workbook
         var parts = TopLevelParts(list).Select(n => n.Trim()).ToList();
         foreach (var name in parts)
         {
-            if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return false; }
+            if (name.Length == 0) { said = ShowMissing(t.Name); return false; }
             // (`show *`, `show job, *`, `show logs.*`: the columns a pattern names, as the `show` under a table says them:
             // `*` alone, all the others, those the table does not show too (of a pair, the columns of the row that
             // begins). A column named by its own name keeps the place its name has. `jobs show *` was "cannot read '*'",
@@ -4453,24 +4478,34 @@ public sealed partial class Workbook
         // (The columns of a question, each a formula; then the question that is left.)
         if (q.Columns is var (onTable, added, rest, badCols))
         {
-            if (badCols != null) return badCols;
-            foreach (var (name, formula) in added)
-            {
-                try { ExprParser.Parse(formula); }
-                catch (SyntaxException e) { return $"cannot read `col {name} = {formula}`: {e.Message}"; }
-            }
-            return Unreadable(onTable + rest);
+            return badCols ?? ColumnsWrong(added) ?? Unreadable(onTable + rest);
         }
-        text = q.Text;
+        // (Any name may be a table's, here: the book says which are.)
+        return WrongWritten(q, Lexer.IsName);
+    }
+
+    /// <summary>
+    /// What is wrong with how a question is written, told by its parts with no file read; null when it reads. The one
+    /// verdict on its writing: the check before the files are read (<see cref="Unreadable"/>), what answers it (Asked)
+    /// and what quotes it in a page (QuotedText) all ask it, so none of them says of the same words what another
+    /// does not. (Each had its own: a way of writing it one of them was taught, the check before the files refused or
+    /// let through, and what the book says of `top` before a condition, of a `sort … asc`, of `lines 3..5`, was never
+    /// heard through the MCP server, where the check answered first with "unexpected 'top'". DESIGN.md §11.470.)
+    /// <paramref name="isTable"/>: whether a name is a table's. A part whose table is none is not that part, and the
+    /// question is read as what comes next, at last as a formula.
+    /// </summary>
+    static string? WrongWritten(Question q, Func<string, bool> isTable)
+    {
+        string text = q.Text;
         static string? Try(string what, string formula)
         {
             try { ExprParser.Parse(formula); return null; }
-            catch (SyntaxException e) { return $"cannot read {what}: {e.Message}"; }
+            catch (SyntaxException e) { return $"cannot read {what}: {e.Message}{(what == "the condition" ? OutOfOrder(e) : "")}"; }
         }
         // (The window as `Window` reads it: `within 30s`, `before 10s after 3min`, each length a formula.)
-        static string? TryWindow(string said, string word) =>
+        static string? TryWindow(string said, string word, string table = "TABLE") =>
             WhereAfter(said) != null ? $"`where` comes before `{word}`, as it narrows the table looked in: TABLE where CONDITION {word} …"
-            : word == "marked" && said.All(char.IsAsciiDigit) ? MarkedHow("TABLE", said)
+            : word == "marked" && said.All(char.IsAsciiDigit) ? MarkedHow(table, said)
             : Regex.IsMatch(said, @"\srows?\b") ? InRowsAsked("this", said)
             : WindowSaid.Match(said.Trim()) is not { Success: true } m ? $"cannot read the window: {WindowHow}"
             : new[] { "both", "before", "after" }.Select(g => m.Groups[g]).Where(g => g.Success).Select(g => Try("the length", g.Value)).FirstOrDefault(bad => bad != null);
@@ -4489,9 +4524,10 @@ public sealed partial class Workbook
             try { ExprParser.Around($"around {moments.Trim()} {window.Trim()}"); return null; }
             catch (SyntaxException e) { return e.Message; }
         }
-        if (q.Place != null || q.Dotted != null || q.Overview != null) return null;
+        if (q.Dotted is { } dotted) return $"from one line to another is written with `to`: … lines {dotted.Groups[1].Value} to {dotted.Groups[2].Value}";
+        if (q.Place is { } place && isTable(place.Groups[1].Value) || q.Overview is { } overview && isTable(overview.Groups[1].Value)) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
-        if (q.Groups is var (_, shown, condition, keys, _, wrong, _, about, having, _))
+        if (q.Groups is var (grouped, shown, condition, keys, _, wrong, _, about, having, _) && isTable(grouped))
         {
             if (wrong != null) return wrong;
             if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
@@ -4503,18 +4539,31 @@ public sealed partial class Workbook
             }
             return about is var (moments, window) ? TryAround(moments, window) : null;
         }
-        if (q.About is var (aroundOf, aroundShow, aroundWhere, aroundMoments, aroundWindow))
-            return TryWhere(aroundWhere) ?? OrderAfter("around", aroundOf, aroundMoments, aroundWindow, Rows(aroundOf, aroundShow, aroundWhere)) ?? TryAround(aroundMoments, aroundWindow);
-        if (q.Marked is var (markedOf, _, markedWhere, markedWindow))
-            return TryWhere(markedWhere) ?? (markedWindow != null ? OrderAfter("marked", markedOf, null, markedWindow) ?? TryWindow(markedWindow, "marked") : null);
-        if (q.Rows is var (_, _, where)) return TryWhere(where);
+        if (q.About is var (aroundOf, aroundShow, aroundWhere, aroundMoments, aroundWindow) && isTable(aroundOf))
+            return TryWhere(aroundWhere) ?? OrderAfter("around", aroundOf, aroundMoments, aroundWindow, Rows(aroundOf, aroundShow, aroundWhere))
+                // (`… around X within 1s show 時刻, 内容`: what to show comes first, said with the question as it is written so.)
+                ?? ShowFirst(aroundOf, $"around {aroundMoments.Trim()} {aroundWindow.Trim()}") ?? TryAround(aroundMoments, aroundWindow);
+        if (q.Marked is var (markedOf, _, markedWhere, markedWindow) && isTable(markedOf))
+            return TryWhere(markedWhere) ?? (markedWindow != null ? ShowFirst(markedOf, "marked " + markedWindow) ?? OrderAfter("marked", markedOf, null, markedWindow) ?? TryWindow(markedWindow, "marked", markedOf) : null);
+        if (TopEarly(q, isTable) is { } early) return early;
+        if (q.Rows is var (listed, show, where))
+        {
+            // (Of no table: what the book says of the name, or of the words as a formula.)
+            if (!isTable(listed)) return null;
+            // (What the table has for columns, the book knows: `show unit price` may name one. That one is missing, and
+            // that the order is said upward, are told of the words alone.)
+            if (show != null && TopLevelParts(show).Any(part => part.Trim().Length == 0)) return ShowMissing(listed);
+            if (TryWhere(where) is { } badRows) return badRows;
+            return q.Ordered.Sort is { } sort && TopLevelParts(sort).Any(part => Regex.IsMatch(part, @"\s+asc$")) ? ExprParser.NoAsc : null;
+        }
         // (Several with commas between them, as Asked answers them: each read. One of them that cannot be read is said
         // by what is wrong with it: of the whole it was "unexpected ','", the comma after the first, and what the one
         // was told, how it is written, was lost. Soro-Lab r60, DESIGN.md §11.294.)
         if (Try($"'{text}'", text) is { } unread)
         {
             if (BookParser.SplitOutside(text, ',') is not { Count: > 1 } several || several.Any(p => p.Trim().Length == 0) || Regex.IsMatch(text, @"\d,\d")) return unread;
-            var each = several.Select(p => Try($"'{p.Trim()}'", p.Trim())).ToList();
+            // (A claim among them is read as a page reads it, by Asked.)
+            var each = several.Select(p => ClaimAsked.IsMatch(p) ? null : Try($"'{p.Trim()}'", p.Trim())).ToList();
             // (Some of them read: those are answered, and each of the others is told under itself what is wrong with it,
             // by Asked. Refused whole for the first of them, three of nine badly written were three more calls.)
             return each.All(bad => bad != null) ? unread : null;
