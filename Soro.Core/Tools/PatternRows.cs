@@ -200,7 +200,11 @@ public static partial class PatternRows
             // what a column's type and `datetime()` say so, said in a format too. DESIGN.md §11.286.)
             _ when type.StartsWith("datetime ", StringComparison.Ordinal) && type["datetime ".Length..].Trim() is var how =>
                 Workbook.UnixUnit(how) != null ? @"\d+(?:\.\d+)?" : "(?>" + StampShape(how) + (how.Contains('z') ? "" : ZoneAfter) + ")",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: {string.Join(", ", Types)} (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
+            // (A day written another way, `{晩:date yyyyMMdd}` of a file's name: as a column's type says it, `: date
+            // "dd.MM.yyyy"`, and date(TEXT, "FORMAT") takes it. It was refused in a format alone, twice of two readers
+            // of the same files. Soro-Lab kits/cases, 2026-12-23 and 2026-12-26.)
+            _ when type.StartsWith("date ", StringComparison.Ordinal) => "(?>" + StampShape(type["date ".Length..].Trim()) + ")",
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: {string.Join(", ", Types)} (a time or a day written its own way: datetime MM/dd/yyyy HH:mm:ss, date yyyyMMdd; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
@@ -478,8 +482,20 @@ public static partial class PatternRows
     public static string[] Times(string format) => Typed(format, @"datetime(?:\s[^{}]*)?");
 
     /// <summary>The columns a format reads as times written their own way, `{時刻:datetime MM/dd/yyyy HH:mm:ss}`: each as `NAME&lt;tab&gt;FORMAT`.</summary>
+    /// <summary>And the days written their own way, `{日:date yyyyMMdd}`: each as `NAME&lt;tab&gt;date&lt;tab&gt;FORMAT` (<see cref="DayWay"/>).</summary>
     public static string[] Stamps(string format) =>
-        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*datetime\s+([^{}]+?)\s*\}").Select(m => m.Groups[1].Value + "\t" + m.Groups[2].Value)];
+        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*(datetime|date)\s+([^{}]+?)\s*\}")
+            .Select(m => m.Groups[1].Value + "\t" + (m.Groups[2].Value == "date" ? DayWay : "") + m.Groups[3].Value)];
+
+    /// <summary>What stands before the way a day is written, where the ways times are written are kept: a day, not a time.</summary>
+    public const string DayWay = "date\t";
+
+    /// <summary>The way itself, as .NET takes it, of one kept so (`NAME&lt;tab&gt;FORMAT`, `NAME&lt;tab&gt;date&lt;tab&gt;FORMAT`).</summary>
+    public static string WayOf(string stamp)
+    {
+        string how = stamp[(stamp.IndexOf('\t') + 1)..];
+        return how.StartsWith(DayWay, StringComparison.Ordinal) ? how[DayWay.Length..] : how;
+    }
 
     // What a time written by a format of .NET looks like on a line: digits for its numbers, letters for the name of a
     // month or a day, the rest as written (a blank: any blanks).
@@ -513,6 +529,18 @@ public static partial class PatternRows
     {
         var said = Regex.Replace(text.Trim(), @"\s+", " ");
         var culture = System.Globalization.CultureInfo.InvariantCulture;
+        // (A day: read the same, without its year too, and written as Soro reads a day.)
+        if (how.StartsWith(DayWay, StringComparison.Ordinal))
+        {
+            how = how[DayWay.Length..];
+            if (!DateTime.TryParseExact(said, how, culture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var day)) return text;
+            if (!how.Contains('y') && asOf != default)
+            {
+                day = new DateTime(asOf.Year, day.Month, Math.Min(day.Day, DateTime.DaysInMonth(asOf.Year, day.Month)));
+                if (day > asOf.AddDays(1)) day = day.AddYears(-1);
+            }
+            return day.ToString("yyyy-MM-dd", culture);
+        }
         // (A count from 1970-01-01 00:00 UTC: the moment, written with UTC's zone after it, so that it is told by the
         // clock of the book's zone as any time written with its zone is.)
         if (Workbook.UnixUnit(how) is { } unit)

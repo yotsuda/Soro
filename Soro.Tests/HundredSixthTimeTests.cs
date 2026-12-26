@@ -144,9 +144,9 @@ public class HundredSixthTimeTests
         Assert.Contains("  find message \" hr={hr:hex}\"", said);
         Assert.Contains("{hr:hex}", Draft(i => i % 5 == 0 ? "parsed hr=0" : $"parsed hr=0x{i % 3:x8}"));   // (one digit is the same number in hex)
         // (An address: another each time. A number not in hex: `code=12` beside `code=0x5`. A few lines: no column.)
-        Assert.DoesNotContain("find message", Draft(i => $"made obj=0x7ffe{i:x4}00 of {i}"));
-        Assert.DoesNotContain("find message", Draft(i => i % 2 == 0 ? "ended code=0x5" : "ended code=12"));
-        Assert.DoesNotContain("find message", Draft(i => i < 5 ? "ended code=0x5" : $"step {i}"));
+        Assert.DoesNotContain("  find message", Draft(i => $"made obj=0x7ffe{i:x4}00 of {i}"));
+        Assert.DoesNotContain("  find message", Draft(i => i % 2 == 0 ? "ended code=0x5" : "ended code=12"));
+        Assert.DoesNotContain("  find message", Draft(i => i < 5 ? "ended code=0x5" : $"step {i}"));
     }
 
     [Fact]

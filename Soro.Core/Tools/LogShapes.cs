@@ -36,9 +36,11 @@ public static class LogShapes
     /// The kinds of lines in the first <paramref name="most"/> lines, the most first; and how many lines were read, how
     /// many there were with a secret in them, and how many of those with a time end in an opening bracket alone.
     /// </summary>
-    public static (List<Shape> Shapes, int Read, bool Whole, List<(string Kind, int Count, int FirstLine)> Secrets, List<(char Space, int Count, int FirstLine, string Example)> Spaces, (int Count, int Timed, int FirstLine, char Bracket) Opened) Of(string path, int most = 200_000)
+    public static (List<Shape> Shapes, int Read, bool Whole, List<(string Kind, int Count, int FirstLine)> Secrets, List<(char Space, int Count, int FirstLine, string Example)> Spaces, (int Count, int Timed, int FirstLine, char Bracket) Opened, (List<Shape> Keys, int Lines, int Of) Keyed) Of(string path, int most = 200_000)
     {
         var counts = new Dictionary<string, (int Count, int First, string Example)>();
+        var keys = new Dictionary<string, (int Count, int First, string Example, int Last)>();
+        int keyed = 0, filled = 0;
         var secrets = new Dictionary<string, (int Count, int First)>();
         var spaces = new Dictionary<char, (int Count, int First, string Example)>();
         int n = 0, timed = 0, opened = 0, openedFirst = 0;
@@ -49,6 +51,24 @@ public static class LogShapes
             if (n == most) { whole = false; break; }
             n++;
             if (line.Trim().Length == 0) continue;
+            filled++;
+            if (line.Contains('='))
+            {
+                bool any = false;
+                foreach (Match m in KeyValue.Matches(line))
+                {
+                    string k = m.Groups[1].Value;
+                    if (!keys.TryGetValue(k, out var held))
+                    {
+                        if (keys.Count >= MostKeys) continue;
+                        keys[k] = (1, n, ValueAt(line, m.Index), n);
+                    }
+                    // (Once a line: a key written twice on it is one line that holds it.)
+                    else if (held.Last != n) keys[k] = (held.Count + 1, held.First, held.Example, n);
+                    any = true;
+                }
+                if (any) keyed++;
+            }
             var key = KeyOf(line);
             counts[key] = counts.TryGetValue(key, out var c) ? (c.Count + 1, c.First, c.Example) : (1, n, line.Length > 120 ? line[..120] + "…" : line);
             if (Workbook.SecretIn(line) is { } kind) secrets[kind] = secrets.TryGetValue(kind, out var s) ? (s.Count + 1, s.First) : (1, n);
@@ -60,7 +80,24 @@ public static class LogShapes
             }
         }
         var shapes = counts.OrderByDescending(kv => kv.Value.Count).Select(kv => new Shape(kv.Key, kv.Value.Count, kv.Value.First, Workbook.WithoutSecrets(kv.Value.Example))).ToList();
-        return (shapes, n, whole, [.. secrets.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First))], [.. spaces.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First, kv.Value.Example))], (opened, timed, openedFirst, bracket));
+        var named = keys.OrderByDescending(kv => kv.Value.Count).ThenBy(kv => kv.Value.First).Select(kv => new Shape(kv.Key, kv.Value.Count, kv.Value.First, Workbook.WithoutSecrets(kv.Value.Example))).ToList();
+        return (shapes, n, whole, [.. secrets.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First))], [.. spaces.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First, kv.Value.Example))], (opened, timed, openedFirst, bracket), (named, keyed, filled));
+    }
+
+    // What a line says as KEY=value: the key, a name with nothing of a path, an address or another key before it.
+    // (Lines of one kind by their start, `ts=… level=info event=job.accepted`, 14,602 of them, of which 228 said
+    // `reprint_of=J…` at their end: no first line showed the key, the kinds of lines were one, and the reader wrote
+    // that the log names no job a reprint is of. Soro-Lab kits/cases, 2026-12-26.)
+    static readonly Regex KeyValue = new(@"(?<![\w.=&?/:\-])([A-Za-z_][\w.\-]{0,39})=(?=[^\s=])", RegexOptions.CultureInvariant);
+    const int MostKeys = 400;
+
+    // The key and what it holds, as the line writes it: to the next blank, or to the quote that closes it; 48 letters.
+    static string ValueAt(string line, int at)
+    {
+        int eq = line.IndexOf('=', at), to = eq + 1;
+        if (line[to] == '"') { to = line.IndexOf('"', to + 1); to = to < 0 ? line.Length : to + 1; }
+        else while (to < line.Length && !char.IsWhiteSpace(line[to])) to++;
+        return to - at > 48 ? line[at..(at + 48)] + "…" : line[at..to];
     }
 
     /// <summary>
@@ -92,8 +129,19 @@ public static class LogShapes
     /// <summary>The kinds of lines, set out for the reader: the most first, each with how many and an example.</summary>
     public static void Describe(StringBuilder sb, string path)
     {
-        var (shapes, read, whole, secrets, spaces, opened) = Of(path);
+        var (shapes, read, whole, secrets, spaces, opened, keyed) = Of(path);
         if (shapes.Count == 0) return;
+        // (Before the kinds of lines: of lines written KEY=value the kinds tell their first three words, and the keys
+        // what a line may say. Where one line in five or more holds one; a key of few lines is the one worth seeing.)
+        if (keyed.Keys.Count > 0 && keyed.Lines * 5 >= keyed.Of)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Keys written KEY=value ({keyed.Lines:#,0} of {(whole ? "all" : "the first")} {read:#,0} lines hold one; how many lines hold each, the fewest last). A column of one: `find message \"KEY={{NAME}}\"` under the table, empty on a line without it:");
+            int wide = Math.Min(24, keyed.Keys.Take(30).Max(k => k.Key.Length));
+            foreach (var k in keyed.Keys.Take(30)) sb.AppendLine($"  {k.Count,9:#,0}  {k.Key.PadRight(wide)}  line {k.FirstLine}: {k.Example}");
+            if (keyed.Keys.Count > 30)
+                sb.AppendLine($"  … {keyed.Keys.Count - 30} more keys: {string.Join(", ", keyed.Keys.Skip(30).Take(40).Select(k => $"{k.Key} ×{k.Count:#,0}"))}{(keyed.Keys.Count > 70 ? ", …" : "")}");
+        }
         sb.AppendLine();
         sb.AppendLine($"Kinds of lines ({(whole ? "all" : "the first")} {read:#,0} lines, by how they start; digits shown as 9):");
         foreach (var s in shapes.Take(12)) sb.AppendLine($"  {s.Count,9:#,0}  {s.Key,-28}  line {s.FirstLine}: {s.Example}");

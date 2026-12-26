@@ -301,6 +301,7 @@ table section from "setupapi*.log"
   `{time:datetime MMM d HH:mm:ss}` (a syslog's: of the year its file was written in),
   `[{time:datetime dd/MMM/yyyy:HH:mm:ss zzz}]`. `soro_inspectFile` gives it for the ways it knows.
   A number counted from 1970, as a column's type says it: `{time:datetime unixms}`, `{time:datetime unix}`.
+  A day written its own way, after `date`: `{day:date yyyyMMdd}`, `{day:date dd.MM.yyyy}`.
 - `{NAME:TYPE}`: `datetime`, `date`, `time`, `int`, `number`, `word`, `hex` (a code, kept as written), `text` (to what follows it),
   `level` (a log's level as `level()` writes it: INFO, Information and I are Info, VERBOSE1 is Trace, so logs of
   several writers compare alike).

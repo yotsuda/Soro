@@ -15776,3 +15776,24 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 
 **確かめたこと**: `QuestionTests` 13 件（食い違いの表、MCP に届く言葉 10 個、並べた中の check、問いと引用の行）。全テスト・Lab の本との比べは HANDOFF。
 
+### 11.471 正解を仕込んだ案件の 2 回目: KEY=value の行のキーを言う、`{名前:date 形}`、`hour(時刻)` の断り（2026-12-26）
+
+新しい試用も未対応の指摘も無かったので、Lab の `kits/cases`（正解を仕込んだ架空のサポート案件 3 つ。1 回目は 2026-12-23、§11.407 の前）を、今の開発ビルドで読ませた。読み手は 1 案件に 1 つの新しいサブエージェント、呼び出しは `SORO_MCP_RECORD` で全部記録した。結果と採点は Lab の `kits/cases/results/20261226/README.md`。
+
+**結果**: 24 問のうち 23 問が正、誤って言い切ったものは 0、「確かめられない」と書いた 1 問が正でない。本を書いた 14 回のうち断られたのは 4 回、質問 33 回のうち誤り 4 回で、どれも次の 1 回で直った。§11.407 からの文法（`same`・`subset`・`before this same K`）は断られずに書かれた。
+
+**正でなかった 1 問は、文法でなく見せ方**: `server.log`（`ts=… level=info event=job.accepted job=… terminal=… template=…`）の 14,602 行のうち 228 行だけが、終わりに `reprint_of=J…` を書く。`soro_inspectFile` が見せるのは最初の 12 行と「行の種類」（始まりの 3 語）で、種類は 1 つ。記録した 27 回の答えのどこにも `reprint` の字は無く、読み手は「元の job を指す項目が無い」と書いた。最初の行と行の種類に出てこないものは、読み手にとって無い。
+
+| 直したもの | 前 | 今 |
+|---|---|---|
+| KEY=value のキー（`LogShapes.Of` の `Keyed`、`Describe`） | 言わない | 5 行に 1 行以上がキーを持つ文字のファイルで、**キーを全部、何行にあるか・最初の行・その値つきで**（多い順。30 を越えた分は名前と数だけ）。行の種類の前に置く |
+| KEY=value の行の下書き（`Inspector.KeyValueFormat`） | 「no time Soro knows at the start of its lines」と、手で書く `pattern` | `format "ts={time:datetime} level={level:level} event={event} {message}"`: **どの行も**同じ順で書き始めるキーだけ（最初の 200 行でなく全部の行で決める: 最初の行がみな `job=` を持っていても、持たない行が 1 つあれば入れない。入れるとその行が上の行に付く）。その中に時刻があるときだけ。下に「一部の行だけのキー」を注で並べる。フォルダの下書きにも表として入る（前は読み方の無いファイルの側） |
+| `{名前:date 形}`（`format`・`filename`・`find`・`find()`・`pattern` の群） | SR110「'date yyyyMMdd' is no type of a format」。2 回の読み手が 2 回とも書いた | 読む。列の型 `: date "dd.MM.yyyy"` と `date(文, "形")` には前からあり、format だけが断っていた。行の列は、時刻の形（`Stamps`）と同じ道で「Soro が読む日」に書き直す（`PatternRows.DayWay` の印つきで覚える）。年の無い形は時刻と同じ決まり |
+| `hour(time)`・`minute`・`second`・`weekday`・`week`・`yearMonth` を関数で | SR216「unknown function 'hour'」と関数の全部の一覧。3 人のうち 2 人が、時間ごとに分けようとして書いた | 「a time's hour is written after a point: time.hour (0 to 23); the hour it falls in, with its day, is floor(time, 1h)」（`month(…)`・`year(…)`・`day(…)` と同じ形） |
+
+- **関数にしなかった訳**: `time.hour` があり、`hour(time)` も読むと書き方が 2 通りになる。断りが書き方を言えば 1 往復で済む（今回は一覧だけで、読み手は一覧から `text(time, …)` などへ回った）。
+- **キーを列にする文法は足していない**: `find message "KEY={NAME}"` で足りる（読み手もそう書いた）。足りなかったのは「どのキーがあるか」を知る手だて。
+- 手引き: `tasks:logs` の表に 2 行（日の形、KEY=value）、`write` に 1 行（日の形）。
+- **しなかったこと**: 値に空白のある `key="a b"` を列にする下書き（どの行も書くキーの値が引用符で始まれば、そこで下書きのキーを止める）。JSON の行・時刻で始まる行のログの中の KEY=value も、5 行に 1 行以上あればキーの一覧は出る（下書きは今までどおり）。断られた残り 6 つ（引用符のある `pattern`、ほかの表の列、同じ名前の `col`、`if` の引数、並べた問いの順、群の問いの `last`）は、断りが書き方を言い 1 回で直っているので、そのまま。
+- **確かめたこと**: `CasesKitTests` 4 件（キーの一覧と下書き・フォルダの下書き、キーがまばらなログには言わない、日の形の 5 か所、`hour` の断りと 2 つの書き方）。実物の `server.log` で `228  reprint_of  line 4535: reprint_of=J3104788` が出る。直した後の版で案件を読ませ直してはいない。
+

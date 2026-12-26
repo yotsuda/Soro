@@ -308,16 +308,80 @@ public static partial class Inspector
             return written.ToString().TrimEnd();
         }
         var sb = new StringBuilder();
-        sb.AppendLine($"{name} is a text: no rows of JSON, and no time Soro knows at the start of its lines. A table reads each line by a regular expression whose named groups are the columns (`pattern`); a line it does not find goes on the row above.{Written(path)}");
+        string? keyed = KeyValueFormat(path);
+        sb.AppendLine(keyed != null
+            ? $"{name} is a text whose lines are written KEY=value, their time under the first key that holds one. A table reads each line as it is written (`format`): the keys every line begins with are columns, the rest of the line is message; a line it does not find goes on the row above.{Written(path)}"
+            : $"{name} is a text: no rows of JSON, and no time Soro knows at the start of its lines. A table reads each line by a regular expression whose named groups are the columns (`pattern`); a line it does not find goes on the row above.{Written(path)}");
         sb.AppendLine();
         sb.AppendLine("Its first lines:");
         foreach (var line in PatternRows.AllLines(path).Take(12).Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
         sb.AppendLine();
-        sb.AppendLine("A start for the book (write the pattern from the lines above):");
-        sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
-        sb.AppendLine("  pattern \"^(?<time>…) (?<message>.*)$\"");
+        if (keyed != null)
+        {
+            sb.AppendLine("A start for the book (the keys of some lines alone are in message, a column of one by a `find`: see the keys below; check it against the lines above):");
+            sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
+            sb.AppendLine($"  format {Lexer.Literal(keyed)}");
+            // (In the start itself, which is all a folder's book shows of the file: the keys no first line may show.)
+            var some = LogShapes.Of(path).Keyed.Keys.Where(k => !keyed.Contains($"{k.Key}={{", StringComparison.Ordinal)).ToList();
+            if (some.Count > 0)
+                sb.AppendLine($"  // keys some lines alone hold, each a column by `find message \"KEY={{NAME}}\"`: {string.Join(", ", some.Take(16).Select(k => $"{k.Key} ×{k.Count:#,0}"))}{(some.Count > 16 ? $", … {some.Count - 16} more" : "")}");
+            if (ReadAs(path, null, PatternRows.FromFormat(keyed), PatternRows.Stamps(keyed)) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}");
+        }
+        else
+        {
+            sb.AppendLine("A start for the book (write the pattern from the lines above):");
+            sb.AppendLine($"table <name> from {Syntax.Lexer.Literal(name)}");
+            sb.AppendLine("  pattern \"^(?<time>…) (?<message>.*)$\"");
+        }
         LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();
+    }
+
+    // The format of lines written KEY=value, `ts=2027-01-31T10:00:00Z level=info event=job.accepted job=J1 …`: the keys
+    // every line begins with, in their order, each a column (the time `time`, a level read as one), and the rest of the
+    // line `message`. Null where the lines are not so, where none of those keys holds a time, or where the format
+    // would not read each of the lines looked at. (Such a file was "no time Soro knows at the start of its lines", with
+    // a pattern to write by hand. Soro-Lab kits/cases, 2026-12-26.)
+    static string? KeyValueFormat(string path)
+    {
+        // (Every line, as the kinds of lines are counted: the first 200 of a log may all be of one kind, `job=` on each,
+        // and a format made of them would not find the line of another kind, which then goes on the row above it.)
+        var lines = new List<string>();
+        var pair = new Regex(@"\G([A-Za-z_][\w.\-]*)=([^\s""]\S*)(?: |$)");
+        List<(string Key, string Value)>? alike = null;
+        foreach (var line in PatternRows.AllLines(path).Take(200_000).Where(l => l.Trim().Length > 0))
+        {
+            if (lines.Count < 200) lines.Add(line);
+            var here = new List<(string Key, string Value)>();
+            for (var m = pair.Match(line); m.Success; m = pair.Match(line, m.Index + m.Length)) here.Add((m.Groups[1].Value, m.Groups[2].Value));
+            if (alike == null) alike = here;
+            else
+            {
+                int n = 0;
+                while (n < Math.Min(alike.Count, here.Count) && alike[n].Key == here[n].Key) n++;
+                alike = alike[..n];
+            }
+            if (alike.Count == 0) return null;
+        }
+        if (lines.Count < 3) return null;
+        var format = new StringBuilder();
+        bool timed = false;
+        foreach (var (key, value) in alike!)
+        {
+            bool time = !timed && Regex.IsMatch(value, @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}");
+            string? column = time ? "time:datetime" : Regex.IsMatch(key, "^(?i:level|lvl|severity)$") ? "level:level" : Lexer.IsName(key) && key is not ("time" or "message" or "level") ? key : null;
+            if (column == null) break;
+            timed |= time;
+            format.Append(PatternRows.Written(key)).Append("={").Append(column).Append("} ");
+        }
+        if (!timed) return null;
+        string whole = format + "{message}";
+        try
+        {
+            var rx = new Regex(PatternRows.FromFormat(whole), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            return lines.All(l => rx.IsMatch(l)) ? whole : null;
+        }
+        catch (Exception e) when (e is SyntaxException or ArgumentException or RegexMatchTimeoutException) { return null; }
     }
 
     // What each column of a table that reads a file by a pattern is read as (the kinds Soro makes of the groups: a
@@ -338,7 +402,8 @@ public static partial class Inspector
             foreach (var c in t.Columns.Where(c => groups.Contains(c.Name)))
             {
                 // (A time written its own way, read by its format: a time, as the table will have it.)
-                if (stamps?.Any(s => s.StartsWith(c.Name + "\t", StringComparison.Ordinal)) == true) { said.Add($"{c.Name}: datetime (read by its format)"); continue; }
+                if (stamps?.FirstOrDefault(s => s.StartsWith(c.Name + "\t", StringComparison.Ordinal)) is { } stamp)
+                { said.Add($"{c.Name}: {(stamp[(c.Name.Length + 1)..].StartsWith(PatternRows.DayWay, StringComparison.Ordinal) ? "date" : "datetime")} (read by its format)"); continue; }
                 var values = Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).ToList();
                 var kind = values.GroupBy(KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty";
                 var example = values.FirstOrDefault() is { } v && kind is not ("text" or "empty") ? $" ({wb.Format(v)})" : "";

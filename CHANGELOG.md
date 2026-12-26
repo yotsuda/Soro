@@ -21,6 +21,18 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[AI]` `[CLI]` **The keys of lines written KEY=value are told, each with how many lines hold it** (DESIGN §11.471):
+  `soro_inspectFile` and `soro inspect` list every key of such a text, the first line that holds it and what it holds
+  there (`228  reprint_of  line 4535: reprint_of=J3104788`). Of 14,602 lines that began alike, 228 named at their end
+  the job they reprinted; the first lines and the kinds of lines showed no such key, and a reader wrote that the log
+  does not say it. The start for such a file is a `format` of the keys every line begins with
+  (`format "ts={time:datetime} level={level:level} event={event} {message}"`), the keys of some lines under it; it
+  was "no time Soro knows at the start of its lines", and no table of a folder's book.
+  `[books]` **A day written its own way in a format**, `{night:date yyyyMMdd}`, `{day:date dd.MM.yyyy}`: on a line, in
+  a file's name (`filename`), in a `find` and in a group of a `pattern`, as a column's type (`: date "dd.MM.yyyy"`) and
+  `date(TEXT, "FORMAT")` read one. It was refused there alone.
+  **`hour(time)` is told how it is written**, `time.hour` (0 to 23), or `floor(time, 1h)` for the hour with its day;
+  `minute`, `second`, `weekday`, `week` and `yearMonth` alike. It was "unknown function", with every function listed.
 - `[books]` **A table with a `join` shows what the tables it is made of show** (DESIGN §11.460): what its own table
   does not show (the columns of the row that begins, of a pair; a `hidden col`; what a `hide` names) and what each
   table joined does not, is not shown beside them either. A pair joined to a table of names laid out every column of

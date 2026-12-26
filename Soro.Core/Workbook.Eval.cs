@@ -5929,6 +5929,18 @@ public sealed partial class Workbook
                 string of = c.Args.Count == 1 ? Text(0) : "DATE";
                 return Err("SR216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
             }
+            // (The same of a time: `hour(time)` was "unknown function 'hour'" with every function listed, to two readers
+            // of three in one sitting, each grouping by the hour. Soro-Lab kits/cases, 2026-12-26.)
+            case "hour" or "minute" or "second" or "weekday" or "week" or "yearMonth":
+            {
+                string of = c.Args.Count == 1 ? Text(0) : "TIME";
+                return Err("SR216", $"a time's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name switch
+                {
+                    "hour" => $" (0 to 23); the hour it falls in, with its day, is floor({of}, 1h)",
+                    "minute" => $" (0 to 59); the minute it falls in, with its day and hour, is floor({of}, 1min)",
+                    _ => "",
+                }));
+            }
             default:
                 return NoFunction(c, ctx);
         }

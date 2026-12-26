@@ -691,6 +691,8 @@ public sealed partial class Workbook
                                 : FromUnix(since, new UnixTime(unit, ZoneOffset(ctx.Table?.Decl), ZoneIsLocal(ctx.Table?.Decl)), out var moment) is { } why ? Err("SR303", why) : new DateTimeValue(moment);
                         if (TryDateTime(PatternRows.Stamped(held, how, default), out var stamped)) return new DateTimeValue(stamped);
                     }
+                    if (reads.Type.StartsWith("date ", StringComparison.Ordinal)
+                        && TryDate(PatternRows.Stamped(held, PatternRows.DayWay + reads.Type["date ".Length..].Trim(), default), out var written)) return new DateValue(written);
                     return new TextValue(held);
                 }
                 catch (RegexMatchTimeoutException) { return Err("SR303", $"the format \"{format}\" took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }

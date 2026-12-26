@@ -490,7 +490,7 @@ public sealed partial class Workbook
     static HashSet<string> Scalars => _scalars ??=
     [
         .. PlaceFunctions, .. TextFunctions, "formula", "lineHas", "rowOf", "above", "if", "agree", "compared", "differing", ExprParser.RowsBegan, "ended", "abs", "round", "floor", "ceil", "mod",
-        "workday", "workdays", "isWorkday", "sqrt", "pi", "exp", "ln", "log10", "asof", "month", "year", "day", ".at", ".xAt", ".xAtError", ".inRange",
+        "workday", "workdays", "isWorkday", "sqrt", "pi", "exp", "ln", "log10", "asof", "month", "year", "day", "hour", "minute", "second", "weekday", "week", "yearMonth", ".at", ".xAt", ".xAtError", ".inRange",
     ];
 
     // A function that is no aggregate, as Scalar takes it. Of one whose arguments are not known to be read where it

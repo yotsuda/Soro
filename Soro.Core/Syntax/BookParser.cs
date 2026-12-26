@@ -618,6 +618,7 @@ public static partial class BookParser
                             "date" => $"date({found})",
                             "datetime" => $"datetime({found})",
                             _ when type.StartsWith("datetime ", StringComparison.Ordinal) => $"datetime({found}, {Lexer.Literal(type["datetime ".Length..].Trim())})",
+                            _ when type.StartsWith("date ", StringComparison.Ordinal) => $"date({found}, {Lexer.Literal(type["date ".Length..].Trim())})",
                             _ => found,
                         };
                         t.Cols.Insert(at++, said.Read($"find {name} = {formula}", () => new ColDecl(name, said) { Formula = ExprParser.Parse(formula) }));
@@ -2169,7 +2170,8 @@ public static partial class BookParser
                         else if (type == "time") clocks.Add(name);
                         else if (type == "datetime") times.Add(name);
                         else if (type.StartsWith("datetime ", StringComparison.Ordinal)) { times.Add(name); stamps.Add(name + "\t" + type["datetime ".Length..].Trim()); }
-                        else throw new SyntaxException($"'{type}' is not said of a group of a pattern: level, time, datetime, or a time written its own way (datetime MM/dd/yyyy HH:mm:ss). A number or a day is read as one from what the column holds: (?<{name}>…)");
+                        else if (type.StartsWith("date ", StringComparison.Ordinal)) stamps.Add(name + "\t" + PatternRows.DayWay + type["date ".Length..].Trim());
+                        else throw new SyntaxException($"'{type}' is not said of a group of a pattern: level, time, datetime, or a time or a day written its own way (datetime MM/dd/yyyy HH:mm:ss, date yyyyMMdd). A number or a day is read as one from what the column holds: (?<{name}>…)");
                         return $"(?<{name}>";
                     });
                     table.Pattern = PatternRows.Check(plain);
@@ -2179,8 +2181,8 @@ public static partial class BookParser
                     if (stamps.Count > 0) table.Stamps = [.. stamps];
                     foreach (var stamp in stamps)
                     {
-                        try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
-                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, (?<time:datetime MM/dd/yyyy HH:mm:ss>…)"); }
+                        try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(PatternRows.WayOf(stamp), System.Globalization.CultureInfo.InvariantCulture); }
+                        catch (FormatException) { throw new SyntaxException($"'{PatternRows.WayOf(stamp)}' is no way to write a time: as text() and datetime() take it, (?<time:datetime MM/dd/yyyy HH:mm:ss>…)"); }
                     }
                     return null;
                 }
@@ -2201,8 +2203,8 @@ public static partial class BookParser
                     foreach (var stamp in table.Stamps)
                     {
                         // (A way to write a time that .NET does not read is said where it is written.)
-                        try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
-                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, {{time:datetime MM/dd/yyyy HH:mm:ss}}"); }
+                        try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(PatternRows.WayOf(stamp), System.Globalization.CultureInfo.InvariantCulture); }
+                        catch (FormatException) { throw new SyntaxException($"'{PatternRows.WayOf(stamp)}' is no way to write a time: as text() and datetime() take it, {{time:datetime MM/dd/yyyy HH:mm:ss}}"); }
                     }
                     return null;
                 }
@@ -2227,6 +2229,7 @@ public static partial class BookParser
                             "date" => $"date({of})",
                             "datetime" => $"datetime({of})",
                             _ when type.StartsWith("datetime ", StringComparison.Ordinal) => $"datetime({of}, {Lexer.Literal(type["datetime ".Length..].Trim())})",
+                            _ when type.StartsWith("date ", StringComparison.Ordinal) => $"date({of}, {Lexer.Literal(type["date ".Length..].Trim())})",
                             _ => of,
                         };
                         if (table.Cols.Any(c => c.Name == name)) throw new SyntaxException($"'{name}' is a column of '{table.Name}' already: a `filename` names columns of its own");
