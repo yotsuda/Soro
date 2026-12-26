@@ -1701,7 +1701,7 @@
     4. **場所を押して元のログへ**: ページや表の `ingest-20261220.log:634` を押すと、そのファイルのその行が隣に開く。
     5. **変わった数に印**: ログが増えて読み直したとき、前と変わった数・check に印。
     6. **書き出しを画面と同じに**: 上の (ア)・(イ)。
-    次のセッションで 1 から作る（拡張の作りと e2e が要る。文脈は新しいほうがよい）。
+    **利用者が承認した（2026-12-26:「1 から作る、でよいですか」に「良い」）。次のセッションの仕事はこれ: 1（選択の同期）から作る**。始めに読む所: `editors/vscode/src/extension.ts` の `onDidChangeTextEditorSelection`（784 行あたり、`cursor` を送る所）と `revealRange`、`media/grid.js` の `m.type === 'cursor'`・`data-line`・`type: 'reveal'`（1314 行あたりがページの文の塊と行の対応）、`src/grid.ts` の知らせの型。形は自分で決める（[[soro-ai-decides-tool-ux]]）: まずページの文の範囲の双方向、次に `{{ }}` と数、`col`・`check`・`subset` の行。確かめるのは単体（`src/pageMessages.ts` の形）と試験台（`book-harness.html`、`window.__sent`）と e2e（`tools/Test-Extension.ps1 -TimeoutSeconds 300 -Build`、先に `npm run build`）。`grid.js` には別のセッションの未コミットの変更がある: 自分の塊だけをコミットする。
   - **未 push**: `git log origin/main..HEAD`（前の項までの 19 に、この文書と DESIGN）。Lab は commit していない。
 
 
