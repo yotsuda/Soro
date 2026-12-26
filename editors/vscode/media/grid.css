@@ -828,8 +828,10 @@ body.vscode-dark, body.vscode-high-contrast { --open-0: #5aa9f5; --open-1: #b48c
    column, a value, a check, a finding, a solve, the tab it is of. A line under it in the accent, as the row the cursor
    is on has (.row.at): nothing moves, and the colors of what is marked stay. */
 .at-line { box-shadow: inset 0 -2px 0 var(--accent); }
-/* (A tab has its line over it: under it, the line parted the tab in front from the grid it is the tab of.) */
-.tab.at-line { box-shadow: inset 0 2px 0 var(--accent); }
+/* (A tab has its line over it: under it, the line parted the tab in front from the grid it is the tab of.
+   (From its very top: its border there in the accent, and a pixel under it. A shadow inside alone began under the
+   border, and a thin strip of the tab was left over the line.) */
+.tab.at-line { border-top-color: var(--accent); box-shadow: inset 0 1px 0 var(--accent); }
 #head .cell.at-line { background: linear-gradient(var(--head-on), var(--head-on)), var(--vscode-editor-background); }
 .texts h1, .texts h2, .texts h3, .texts h4, .texts h5, .texts h6 { margin: 6px 0 4px; font-weight: 600; line-height: 1.25; }
 .texts h1 { font-size: 1.35em; }
