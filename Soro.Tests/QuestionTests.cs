@@ -64,6 +64,9 @@ public class QuestionTests
         // several
         "count(app), count(app where 重さ = \"Error\")", "count(app, count(app)", "count(app), app show 内容", "count((app), max(", "count(app), app show 内容, app show 時刻",
         "count(app), app show 内容 where (", "count(app where, app show 内容",
+        // several questions, a `;` between them
+        "app show 時刻 top 2; app show count() by 発信", "count(app); app marked; app where 内容 has \"a;b\"", "app show 時刻 top 2; app top 2 where 重さ = \"Error\"",
+        "app sort 時刻 asc; app marked 5",
         // a formula
         "count(app where 重さ = \"Error\")", "count(app where", "1 +", "max(app.時刻) - min(app.時刻)", "count(app where 内容 = 内容)",
         // parts out of their order

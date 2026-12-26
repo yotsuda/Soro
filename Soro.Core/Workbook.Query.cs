@@ -86,8 +86,24 @@ public sealed partial class Workbook
         // (What the book made for itself of a pair or a compare with a `where` is said by the name written: ByItsName.)
         ByItsName(Answered(text, maxRows, places));
 
+    /// <summary>
+    /// The questions of one asking, a `;` between them: `logs show n = count() by level; jobs where took > 10min top 5`.
+    /// Null when it is one. (A comma after a question of rows is the question's own, its columns and keys, so two of
+    /// them with a comma between were refused, "one is asked at a time": four readers of seven wrote them so, each a
+    /// call more. Soro-Lab kits/cases, 2026-12-26, DESIGN.md §11.472.)
+    /// </summary>
+    internal static List<string>? Several(string text)
+    {
+        if (!text.Contains(';')) return null;
+        var parts = BookParser.SplitOutside(text, ';').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+        return parts.Count > 1 ? parts : null;
+    }
+
     string Answered(string text, int maxRows, bool? places)
     {
+        // (Each under what was asked, where its answer does not begin with that: which rows are whose is read off.)
+        if (Several(text) is { } several)
+            return EachAsked(several, one => Query(one, maxRows, places) is var its && (NotAnswered.Value is { Value: true } || its.StartsWith(one, StringComparison.Ordinal)) ? its : $"{one}\n{its}");
         // (A table the book does not have, asked of: said so before the question is read any further. §11.234.)
         if (NoSuchTable(text) is { } none) return No(none);
         // (`g in 外れ値も入れた場合`: asked of a scenario, as a page quotes it. A quote is a question, and the same
@@ -210,13 +226,13 @@ public sealed partial class Workbook
             string asked = string.Join(",", parts.Skip(first).Take(i - first + 1)).Trim(), next = parts[i + 1].Trim();
             if (!Ended(asked) || asked.Length > 0 && char.IsDigit(asked[^1]) && next.Length > 0 && char.IsDigit(next[0])) continue;
             if (QuestionHead().Match(next) is { Success: true } other && isTable(other.Groups[1].Value))
-                return ([], "", $"'{string.Join(",", parts.Skip(i + 1)).Trim()}' is a second question of rows, after '{asked}': one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`). Ask the two apart");
+                return ([], "", $"'{string.Join(",", parts.Skip(i + 1)).Trim()}' is a second question of rows, after '{asked}': one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`). Ask the two apart, or with a `;` between them (`TABLE show A where …; OTHER show B`)");
             if (Regex.IsMatch(next, @"^[\p{L}_][\p{L}\p{Nd}_]*\("))
                 return ([], "", $"'{next}' stands after a question of rows, '{asked}': the question goes last, after the formulas (`{next}, {asked}`)");
         }
         // (Of the words that begin no column of the first: `logs show A, 失敗 show B`.)
         if (parts.Skip(first + 1).FirstOrDefault(p => QuestionHead().Match(p) is { Success: true } next && next.Groups[2].Value is "show" or "col" or "overview" or "marked" && isTable(QuestionHead().Match(p).Groups[1].Value)) is { } second)
-            return ([], "", $"'{second.Trim()}' is a second question of rows: the commas after the first ('{parts[first].Trim()}') are its own, so one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`)");
+            return ([], "", $"'{second.Trim()}' is a second question of rows: the commas after the first ('{parts[first].Trim()}') are its own, so one is asked at a time, last, after any formulas (`count(…), max(…), TABLE show A, B where …`); two with a `;` between them (`TABLE show A, B; OTHER show C`)");
         return first == 0 ? null : ([.. parts.Take(first).Select(p => p.Trim())], string.Join(",", parts.Skip(first)).Trim(), null);
     }
 
@@ -4462,6 +4478,8 @@ public sealed partial class Workbook
     /// </summary>
     public static string? Unreadable(string text)
     {
+        // (Several with a `;` between: refused here when none of them reads; else each is answered or told, by Query.)
+        if (Several(text) is { } several) return several.Select(Unreadable).ToList() is var apart && apart.All(bad => bad != null) ? apart[0] : null;
         if (AsSqlOrders(text) is { } sql) return sql;
         // (A claim, `check NAME` or `check EXPRESSION`: read as a page reads it, which says what is wrong with it. Claimed.)
         if (ClaimAsked.IsMatch(text)) return null;
@@ -4579,6 +4597,7 @@ public sealed partial class Workbook
     /// </summary>
     public static string? UnknownNames(string bookText, string query)
     {
+        if (Several(query) is { } several) return several.Select(one => UnknownNames(bookText, one)).ToList() is var apart && apart.All(bad => bad != null) ? apart[0] : null;
         var asking = Question.AsRead(query);
         if (asking.With(_ => true) is var (before, question, _) && before.Count > 0) return UnknownNames(bookText, question);
         // (A question with columns of its own: its names are known once the book has those columns.)

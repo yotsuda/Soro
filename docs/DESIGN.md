@@ -15798,3 +15798,20 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 - **確かめたこと**: `CasesKitTests` 4 件（キーの一覧と下書き・フォルダの下書き、キーがまばらなログには言わない、日の形の 5 か所、`hour` の断りと 2 つの書き方）。実物の `server.log` で `228  reprint_of  line 4535: reprint_of=J3104788` が出る。
 - **直した版で 2-labels を読ませ直した（同じ日、新しい読み手 2 人）**: 2 人とも 8 問が正で、問い 5 は 173 件（`reprint_of` の 228 件を追った）。本は 9 回のうち 1 度も断られず、1 人の本の `server` は下書きの `format` のままで、下に `find message "reprint_of={original}"`。2 人だけなので、偶然でないとは言い切れない（1 回目の読み手は、直す前の版でも正しく答えている）。
 
+### 11.472 難しい案件 4-stock: 問いを `;` で並べる、列と同じ名前の subset の断り（2026-12-26）
+
+§11.471 の教え（最初の行と行の種類に出ないものは、読み手にとって無い）で、4 つ目の案件を作った（Lab の `kits/cases/tools/New-StockCase.ps1`、`data/4-stock`、17 万行）。仕込んだもの: 本部のログが更新を境に文字の行から KEY=value に変わる、原因の言葉（`reason=sku_format`）は debug の 1 時間の 45 行だけ、運用が取った写しが同じ行を持って同じフォルダにある、店は accepted・本部は applied と食い違う、客が疑う店が違う、店と本部を突き合わせないと出ない数。正解は生成とは別の数え方でも一致。
+
+**結果（§11.471 の版、新しい読み手 2 人）**: 2 人とも 8 問が正。数は全部ぴったりで、2 人が同じ本の形に行き着いた（書式ごとの表を `lines "^\d{4}-"`・`lines "^ts="` で分けて `table hq from hqOld, hqNew`、写しは `except "*before-upgrade*"`）。この難しさでも答えは外れない: 差が見えるのは断り。2 人とも、同じ 2 つで断られた。
+
+| 直したもの | 前 | 今 |
+|---|---|---|
+| 行の問いをいくつか 1 度に（`Workbook.Several`） | コンマで並べた 2 つ目は「one is asked at a time」。今日の読み手 7 人のうち 4 人が書き、1 回ずつ余分に呼んだ | **`;` で区切る**: `logs show n = count() by level; jobs where took > 10min top 5`。それぞれ、尋ねた字の下に答え。読めない 1 つは自分の下で理由を言い、残りは答える（コンマの式の並びと同じ `EachAsked`）。全部読めないときだけ、ファイルを読む前に断る。コンマの 2 つを断る文も `;` を言う |
+| `find` などが作った列と同じ名前の `subset`（`subset items where kind = "item"`） | SR204「a **formula** needs a new name」と、subset の `where items` がその列（数）を読んだ SR233「a plain number for 14,313 rows」 | SR204 が 1 つ:「'items' is a column of 'st' already (`find message "…"`): a subset is named as a column is, and needs a name of its own (`subset itemsRows where …`)」。SR233 は言わない |
+
+- **コンマのまま 2 つ目の問いを読むことはしない**: 問いの後ろのコンマは、その問いの列・鍵のもの（`show A, B`、`by K, L`）。`A show x, B show y` の `B show y` が列の式か次の問いかは表の名前でしか決まらず、列と表が同じ名前のとき黙って違う意味になる。`;` は式にも問いにも出てこない字で、引用符と括弧の中は切らない。
+- ページの `{{ }}` は今までどおり 1 つ（`;` で並べない: 1 つの引用は 1 つの表か値）。
+- 手引き: `tasks:logs2` の「Several at once」に 1 文、`soro_query` の `query` の説明に 1 文。`QuestionTests.Questions` に `;` の良い書き方 2 つと、1 つ・全部が読めない書き方を足した。
+- **確かめたこと**: `CasesKitTests` に 2 件（`;` の答えの並び・引用符の中の `;`・読めない 1 つ・事前の判定、subset の断りが 1 つだけで式の列の断りは前のまま）。全テストは HANDOFF。
+- **見ていないもの**: 直した版で読み手が `;` を使うか（手引きと説明から）。答えが長くなること（問いごとに `rows` の上限まで）。
+

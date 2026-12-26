@@ -2055,7 +2055,9 @@ public sealed partial class Workbook
             }
             // (A subset's rows are those its column says it holds for: what is wrong with its condition is said at that
             // column, once. DESIGN.md §11.349.)
-            if (untold is var (at, failed) && !(t.Decl.Subset && failed.Error != null))
+            // (Nor of a subset by a name the table has a column of, which is said there, SR204: its `where NAME` read the
+            // column, "a plain number for 14,313 rows", a second thing said of the one mistake.)
+            if (untold is var (at, failed) && !(t.Decl.Subset && (failed.Error != null || source.Find(t.Name) is { Decl: not { Subset: true } })))
             {
                 string which = untellable > 1
                     ? $"{untellable:#,0} of the {source.RowCount:#,0} rows of '{source.Name}' (the first: {Quote(RowLabel(source, at + failed.Untold))}); they are left out"
@@ -2871,7 +2873,12 @@ public sealed partial class Workbook
             }
             if (d.Formula != null)
             {
-                if (existing != null) Error("SR204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.At, t.Name, d.Name);
+                // (`subset items where kind = "item"` under a table whose `find message "… items={items:int}"` made a
+                // column `items`: two readers of two wrote it, and were told of "a formula". Soro-Lab kits/cases, 4-stock.)
+                if (existing != null)
+                    Error("SR204", d.Subset
+                        ? $"'{d.Name}' is a column of '{t.Name}' already{(existing.Decl?.At is { } made ? $" (`{(made.Text.Trim() is { Length: > 60 } far ? far[..60] + "…" : made.Text.Trim())}`)" : ", one its file gives")}: a subset is named as a column is, and needs a name of its own (`subset {d.Name}Rows where …`)"
+                        : $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.At, t.Name, d.Name);
                 else t.Columns.Add(new Column(d.Name, ColumnKind.Computed) { Type = type, Decl = d });
             }
             else if (existing == null)

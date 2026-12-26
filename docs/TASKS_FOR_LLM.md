@@ -187,7 +187,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | a time without its day, the day in the file's name | `day fileDate()` and `{time:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{time:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{time:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a day written its own way, on a line or in a file's name (`20261205`, `05.12.2026`) | `{day:date yyyyMMdd}`, `{day:date dd.MM.yyyy}`: how it is written, after `date`; in a `filename` too |
-| written KEY=value (`ts=… level=info event=job.accepted job=J1`) | `format "ts={time:datetime} level={level:level} event={event} {message}"`: the keys every line begins with (the draft writes it). A key of some lines is a column by `find message "reprint_of={original}"`: `soro_inspectFile` lists every key with how many lines hold it, and the first lines may show none of the rare ones |
+| written KEY=value (`ts=… level=info event=job.accepted job=J1`) | `format "ts={time:datetime} level={level:level} event={event} {message}"`: the keys every line begins with (the draft writes it). A key of some lines is a column by `find message "reprint_of={original}"`: `soro_inspectFile` lists every key with how many lines hold it |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{time:datetime}, {level:level} {message}"` |
 | written in columns, one of them blank on some lines (Windows' setup and servicing logs: `…, Info                  CBS    text`, `…, Info                         text`) | `format "{time:datetime}, {level:level 21} {writer:6} {message}"`: a column of a width, empty where it is blanks |
 | parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{time:datetime MMdd/HHmmss.fff}:{level}:{writer}] {message}"`: a column runs to what is written after it |
@@ -348,7 +348,8 @@ table all from designer, agent, auth, sessions
 | of every row but the first, with the row before it | `all(updates after first(updates), fromVersion = prev(toVersion))` (not `where prev(toVersion) is not empty`, which reads as rows that left toVersion empty) |
 
 - **Several at once, with commas**: formulas, and last one question of a table, `count(failed),
-  max(failed.time), all show time, version where changed(version)`.
+  max(failed.time), all show time, version where changed(version)`. Questions of tables, a `;` between:
+  `all show n = count() by level; jobs top 5`.
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
   `where`, `by`, `having`, `sort`, `top`. `after ROW`, `before ROW`, `during ROW` and `at MOMENT` are conditions
   of the rows as `where` is, written as an aggregate writes them (`count(agent where … after restart

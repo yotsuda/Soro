@@ -21,6 +21,13 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[AI]` `[CLI]` **Several questions in one asking, a `;` between them** (DESIGN §11.472):
+  `logs show n = count() by level; jobs where took > 10min top 5`, each answered under itself; one that cannot be read
+  is told so there, and the others are answered. Two questions of rows with a comma between were refused, "one is
+  asked at a time" (the commas after a question are its own), and are still, with the `;` to write.
+  `[books]` **A subset by the name of a column of its table is told so, once** (SR204): `subset items where …` under
+  a table whose `find` made a column `items` was "a formula needs a new name", and its rows "`where items` must come
+  to true or false … a plain number for 14,313 rows".
 - `[AI]` `[CLI]` **The keys of lines written KEY=value are told, each with how many lines hold it** (DESIGN §11.471):
   `soro_inspectFile` and `soro inspect` list every key of such a text, the first line that holds it and what it holds
   there (`228  reprint_of  line 4535: reprint_of=J3104788`). Of 14,602 lines that began alike, 228 named at their end

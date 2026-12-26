@@ -102,6 +102,53 @@ public class CasesKitTests
     }
 
     [Fact]
+    public void A_subset_by_the_name_of_a_column_is_told_so_once()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-14 10:00:01 item sku=A qty=1\n2026-12-14 10:00:02 sent items=1\n2026-12-14 10:00:03 item sku=B qty=2\n");
+        var wb = new Workbook(Lf("""
+            table st from "app.log"
+              format "{time:datetime} {kind} {message}"
+              find message "items={items:int}"
+              subset items where kind = "item"
+
+            """), dir);
+        var said = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+        Assert.Contains(said, d => d.Code == "SR204" && d.Message.Contains("'items' is a column of 'st' already (`find message \"items={items:int}\"`): a subset is named as a column is, and needs a name of its own (`subset itemsRows where …`)"));
+        // (It was "a formula needs a new name", and of the subset's rows "`where items` must come to true or false".)
+        Assert.DoesNotContain(said, d => d.Message.Contains("a formula"));
+        Assert.DoesNotContain(said, d => d.Code == "SR233");
+        // A formula by the name of a column is told as it was.
+        var col = new Workbook(Lf("table st from \"app.log\"\n  format \"{time:datetime} {kind} {message}\"\n  col kind = upper(message)\n"), dir);
+        Assert.Contains(col.Diagnostics, d => d.Code == "SR204" && d.Message.Contains("a formula needs a new name"));
+    }
+
+    [Fact]
+    public void Several_questions_are_asked_at_once_with_a_semicolon_between_them()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-14 10:00:01 INFO one; two\n2026-12-14 11:30:00 WARN three\n2026-12-14 11:31:00 INFO four\n");
+        var wb = new Workbook("table logs from \"app.log\"\n  format \"{time:datetime} {level:level} {message}\"\n", dir);
+        string said = Lf(wb.Query("logs show n = count() by level; logs show time, message where level = \"Warn\"; count(logs where message has \"one; two\")"));
+        // Each under what was asked, in the order asked; a `;` in quotes is of its text.
+        int first = said.IndexOf("logs show n = count() by level — 2 groups", StringComparison.Ordinal), second = said.IndexOf("logs show time, message where level = \"Warn\"\n", StringComparison.Ordinal);
+        Assert.True(first >= 0 && second > first, said);
+        Assert.Contains("three", said[second..]);
+        Assert.DoesNotContain("three", said[first..second]);
+        Assert.Contains("count(logs where message has \"one; two\")\n  => 1", said);
+        // One that cannot be read is said under itself, and the others are answered.
+        string mixed = Lf(wb.Query("count(logs); logs sort time asc"));
+        Assert.Contains("count(logs)\n  => 3", mixed);
+        Assert.Contains("1 of the 2 asked is not answered", mixed);
+        Assert.Contains("logs sort time asc\n  not answered: ", mixed);
+        // Two with a comma between are told of the `;`.
+        Assert.Contains("with a `;` between them", wb.Query("logs show time where level = \"Warn\", logs show message top 1"));
+        // Before the files are read: refused when none of them reads, let through when one does.
+        Assert.NotNull(Workbook.Unreadable("logs sort time asc; logs marked 5"));
+        Assert.Null(Workbook.Unreadable("count(logs); logs sort time asc"));
+    }
+
+    [Fact]
     public void The_hour_of_a_time_written_as_a_function_is_told_how_it_is_written()
     {
         var dir = TestDirs.New();
