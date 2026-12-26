@@ -14,6 +14,7 @@ import { serverPath } from './serverPath';
 import { cliOnPath } from './cliPath';
 import { bookNames, writeNew } from './newFile';
 import { restricted } from './restricted';
+import { inBook, inText, Place, textPlace, TextPlace } from './textPlace';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -25,7 +26,7 @@ interface SheetChanged { uri: string; version: number; rows: number; columns: nu
 interface BookMessage { uri: string; version: number; book: unknown }
 
 /** A text of a book as the server sends it, and as the page is given it: with the HTML made of its Markdown. */
-interface BookText { text: string; line: number; shown?: string | null; html?: string; /** For each line of `shown`, the line of `text` it comes from (-1: of none). */ shownLines?: number[] | null }
+interface BookText { text: string; line: number; shown?: string | null; html?: string; /** For each line of `shown`, the line of `text` it comes from (-1: of none). */ shownLines?: number[] | null; /** Where `shown` differs from `text`, by place (media/textMap.js). */ spans?: number[][] | null }
 
 // The HTML of each text that was made, by the text: a book is sent again at every key, and its texts are mostly the same.
 // Only what the books shown now have is kept (forgetTexts): a text typed on leaves one behind at every key.
@@ -64,6 +65,42 @@ function forgetTexts(): void {
 }
 
 let client: LanguageClient | undefined;
+
+/** The text of a book, among the texts the server last sent of it, whose `about` or `page` line is `head` (from 1), where it is in the document now. */
+function placeOf(document: vscode.TextDocument, head: number): TextPlace | undefined {
+    for (const text of textsOf(latest.get(document.uri.toString())?.book))
+        if (text.line === head) return textPlace(line => line >= 0 && line < document.lineCount ? document.lineAt(line).text : undefined, head, text.text.split('\n').length);
+    return undefined;
+}
+
+// What the preview selected in an editor, and what each book's previews were last told is selected: the editor's
+// telling of a selection the preview itself made is not told back to it (the preview shows what is selected there
+// already), and the same thing is not told twice (a cursor moving outside every text).
+let selectedByPage: { uri: string; selection: vscode.Selection } | undefined;
+const selectedTold = new Map<string, string>();
+
+/**
+ * Tells the previews of a book what is selected in its text, when that is in a text of it (Markdown under `about` or
+ * `page`): the same letters are marked there, a quote the cursor is in by the number it came to (DESIGN.md §11.474).
+ */
+function tellSelected(editor: vscode.TextEditor): void {
+    const document = editor.document, uri = document.uri.toString();
+    const mine = [...previews].filter(one => one.uri === uri);
+    if (mine.length === 0) return;
+    if (selectedByPage?.uri === uri && selectedByPage.selection.isEqual(editor.selection)) return;
+    selectedByPage = undefined;
+    const { start, end } = editor.selection;
+    let told: { type: 'selected'; line?: number; from?: Place; to?: Place } = { type: 'selected' };
+    for (const head of new Set([...textsOf(latest.get(uri)?.book)].map(text => text.line))) {
+        const at = placeOf(document, head);
+        const within = at && inText(at, { line: start.line, ch: start.character }, { line: end.line, ch: end.character });
+        if (within) { told = { type: 'selected', line: head, ...within }; break; }
+    }
+    const said = JSON.stringify(told);
+    if (selectedTold.get(uri) === said) return;
+    selectedTold.set(uri, said);
+    for (const one of mine) one.panel.post(told);
+}
 
 /** The grid of a CSV file on its own, and the file it shows. */
 let sheet: { panel: GridPanel; uri: string } | undefined;
@@ -105,6 +142,8 @@ export interface Api {
     shown(uri: string): unknown;
     /** The preview of a book that is open, by the book's URI. */
     preview(uri: string): GridHandlers | undefined;
+    /** What the previews of a book were last told is selected in its text (the message, as JSON), by the book's URI. */
+    selected(uri: string): string | undefined;
 }
 
 /** The part of a clipboard the grids use. */
@@ -783,6 +822,8 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
         // the grid made moved it, which would take away the block that was just pasted or cut.
         vscode.window.onDidChangeTextEditorSelection(async event => {
             const document = event.textEditor.document;
+            // What is selected in a text of a book is marked in its previews, letter for letter (tellSelected).
+            if (document.languageId === 'soro') { tellSelected(event.textEditor); return; }
             if (!isCsv(document)) return;
             const { line, character } = event.selections[0].active;
             const follow = event.kind === vscode.TextEditorSelectionChangeKind.Keyboard || event.kind === vscode.TextEditorSelectionChangeKind.Mouse;
@@ -851,6 +892,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
         editor: uri => sheetEditor?.handlersOf(uri),
         shown: uri => latest.get(uri)?.book,
         preview: uri => [...previews].find(one => one.uri === uri)?.handlers,
+        selected: uri => selectedTold.get(uri),
     };
 }
 
@@ -1309,6 +1351,19 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(of()));
             const at = document.lineAt(Math.min(Math.max(line - 1, 0), document.lineCount - 1)).range.start;
             await show(of(), new vscode.Range(at, at));
+        },
+        select: (text, from, to) => {
+            // (As a click in the preview: the text follows where it is in sight, and nothing is opened or brought to the front.)
+            for (const editor of vscode.window.visibleTextEditors.filter(e => e.document.uri.toString() === of())) {
+                const at = placeOf(editor.document, text);
+                if (!at) continue;
+                const place = (p: Place): vscode.Position => { const b = inBook(at, p); return editor.document.validatePosition(new vscode.Position(b.line, b.ch)); };
+                const selection = new vscode.Selection(place(from), place(to));
+                selectedByPage = { uri: of(), selection };
+                selectedTold.delete(of());
+                editor.selection = selection;
+                editor.revealRange(selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+            }
         },
         tab: table => { self.table = table; },
         // The files of each table that reads files, for the preview to choose one from (DESIGN.md §11.80): named from the

@@ -57,6 +57,12 @@ export interface GridHandlers {
     explain(row: number, column: number, table: string): Promise<string>;
     /** Shows a line of the book (from 1). */
     reveal(line: number, quiet?: boolean): Promise<void>;
+    /**
+     * Letters of a text of the book were selected in the preview (or a number a quote came to was pressed): the same
+     * letters are selected in the book's text, where it is in sight. `text`: the line of the text's `about` or `page`
+     * (from 1); the places are of the text as written (textPlace.ts).
+     */
+    select?(text: number, from: { line: number; ch: number }, to: { line: number; ch: number }): void;
     /** What a pivot of the book is made of (the columns down, the one across, what is calculated), and the columns to choose from. */
     fields?(table: string): Promise<unknown>;
     /** Writes into the book's lines what a pivot is made of now. */
@@ -154,6 +160,7 @@ type FromPage =
     | { type: 'jump'; row: number; column: number; table?: string }
     | { type: 'explain'; id: number; row: number; column: number; table: string }
     | { type: 'reveal'; line: number; quiet?: boolean }
+    | { type: 'select'; line: number; fromLine: number; fromCh: number; toLine: number; toCh: number }
     | { type: 'tab'; table: string }
     | { type: 'zoomed'; zoom: number }
     | { type: 'openData'; file?: string }
@@ -239,6 +246,7 @@ export class GridPanel {
 <div id="stage"><div id="view" tabindex="0"><div id="head"></div><div id="room"><div id="pane"><div id="body"></div></div></div><div id="foot" hidden></div></div></div>
 <div id="tip" hidden></div>
 <div id="status"><span id="size"></span><span id="selection"></span><span id="message"></span></div>
+<script src="${view.asWebviewUri(vscode.Uri.joinPath(media, 'textMap.js'))}"></script>
 <script src="${js}"></script>
 </body>
 </html>`;
@@ -405,6 +413,7 @@ export class GridPanel {
             case 'jump': await this.handlers.jump(m.row, m.column, m.table); break;
             case 'explain': this.post({ type: 'explained', id: m.id, text: await this.handlers.explain(m.row, m.column, m.table) }); break;
             case 'reveal': await this.handlers.reveal(m.line, m.quiet); break;
+            case 'select': this.handlers.select?.(m.line, { line: m.fromLine, ch: m.fromCh }, { line: m.toLine, ch: m.toCh }); break;
             case 'tab': this.handlers.tab(m.table); break;
             // Made larger or smaller (Ctrl and the wheel): while it is, Ctrl+0 is the grid's (see resetZoom).
             case 'zoomed': this.zoomed = m.zoom !== 1; GridPanel.tellZoomed(); break;

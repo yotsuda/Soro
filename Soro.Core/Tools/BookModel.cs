@@ -123,7 +123,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
     // (Shown: the text with what it quotes of the book put in, when it quotes something.)
     static List<TextModel>? TextsOf(Workbook wb, List<Syntax.TextDecl>? texts) =>
         texts is { Count: > 0 } ? [.. texts.Select(t => wb.Embedded(t.Text) is var (shown, lines) && shown != t.Text
-            ? new TextModel(t.Text, wb.LineShown(t.At), shown, ShownLines: lines)
+            ? new TextModel(t.Text, wb.LineShown(t.At), shown, ShownLines: lines, Spans: wb.SpansOf(t.Text))
             : new TextModel(t.Text, wb.LineShown(t.At)))] : null;
 
     static readonly JsonSerializerOptions Json = new()
@@ -183,7 +183,8 @@ public sealed record ChartModel(string Name, int Line, string Source, string? No
 /// <summary>A text of the book or of a table, as it is written (Markdown), with the line of the fence that opens it. <see cref="Html"/>: as a screen draws it, when someone has made that of it.</summary>
 /// <param name="Shown">The text with what it quotes of the book (`{{ … }}`) put in; null when it quotes nothing.</param>
 /// <param name="ShownLines">For each line of <see cref="Shown"/>, the line of <see cref="Text"/> it comes from (from 0; -1: of none). With Shown, and null with it.</param>
-public sealed record TextModel(string Text, int Line, string? Shown = null, string? Html = null, int[]? ShownLines = null);
+/// <param name="Spans">Where <see cref="Shown"/> differs from <see cref="Text"/>, by place: see <see cref="Workbook.SpansOf"/>. With Shown, and null with it.</param>
+public sealed record TextModel(string Text, int Line, string? Shown = null, string? Html = null, int[]? ShownLines = null, int[][]? Spans = null);
 
 /// <summary>A page: a tab of the preview that is text alone.</summary>
 public sealed record PageModel(string Name, int Line, List<TextModel> Texts);

@@ -25,6 +25,7 @@ export const SHAPES = {
     jump: { row: 'n', column: 'n', table: 'sz?' },
     explain: { id: 'n', row: 'n', column: 'n', table: 'sz?' },
     reveal: { line: 'n', quiet: 'b?' },
+    select: { line: 'n', fromLine: 'n', fromCh: 'n', toLine: 'n', toCh: 'n' },
     tab: { table: 's' },
     zoomed: { zoom: 'n' },
     openData: { file: 's?' },

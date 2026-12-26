@@ -70,18 +70,21 @@
         let list = false, para = [];
         let rowsOf = [];
         const cells = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim());
+        // (Each block says the line it begins on, from 0, as VS Code's Markdown does: data-line.)
+        let paraAt = 0, rowsAt = 0, n = -1;
         const flush = () => {
-            if (para.length) { out.push('<p>' + para.map(inline).join('\n') + '</p>'); para = []; }
+            if (para.length) { out.push(`<p class="code-line" data-line="${paraAt}">` + para.map(inline).join('\n') + '</p>'); para = []; }
             if (list) { out.push('</ul>'); list = false; }
             if (rowsOf.length >= 2) {
                 const align = cells(rowsOf[1]).map(c => c.endsWith(':') ? ' style="text-align:right"' : '');
-                out.push('<table><thead><tr>' + cells(rowsOf[0]).map((c, i) => `<th${align[i] || ''}>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'
-                    + rowsOf.slice(2).map(r => '<tr>' + cells(r).map((c, i) => `<td${align[i] || ''}>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
+                out.push(`<table class="code-line" data-line="${rowsAt}"><thead><tr class="code-line" data-line="${rowsAt}">` + cells(rowsOf[0]).map((c, i) => `<th${align[i] || ''}>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'
+                    + rowsOf.slice(2).map((r, k) => `<tr class="code-line" data-line="${rowsAt + 2 + k}">` + cells(r).map((c, i) => `<td${align[i] || ''}>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
             }
             rowsOf = [];
         };
         let score = null;
         for (const line of text.split('\n')) {
+            n++;
             // A ```lily# fence: what Lily# would put there (a picture in SVG), with things in it that must not get through.
             if (score !== null) {
                 if (line.trim().startsWith('```')) {
@@ -98,12 +101,12 @@
             }
             if (/^\s*```lily#/.test(line)) { flush(); score = []; continue; }
             const heading = /^(#{1,6})\s+(.*)$/.exec(line), item = /^\s*[-*]\s+(.*)$/.exec(line);
-            if (line.trim().startsWith('|')) { if (para.length || list) flush(); rowsOf.push(line); continue; }
+            if (line.trim().startsWith('|')) { if (para.length || list) flush(); if (!rowsOf.length) rowsAt = n; rowsOf.push(line); continue; }
             if (rowsOf.length) flush();
-            if (heading) { flush(); out.push(`<h${heading[1].length} class="code-line" data-line="0">${inline(heading[2])}</h${heading[1].length}>`); }
-            else if (item) { if (para.length) flush(); if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(item[1]) + '</li>'); }
+            if (heading) { flush(); out.push(`<h${heading[1].length} class="code-line" data-line="${n}">${inline(heading[2])}</h${heading[1].length}>`); }
+            else if (item) { if (para.length) flush(); if (!list) { out.push('<ul>'); list = true; } out.push(`<li class="code-line" data-line="${n}">` + inline(item[1]) + '</li>'); }
             else if (line.trim() === '') flush();
-            else { if (list) flush(); para.push(line); }
+            else { if (list) flush(); if (!para.length) paraAt = n; para.push(line); }
         }
         flush();
         return '<span id="markdown-mermaid" aria-hidden="true" data-config="{}"></span>\n<script>window.__ran = true<\/script>' + out.join('\n');
@@ -131,10 +134,15 @@
         book.tables.forEach(withHtml);
         (book.charts || []).forEach(withHtml);
         (book.pages || []).forEach(withHtml);
-        const script = document.createElement('script');
-        script.src = '../media/grid.js';
-        script.onload = () => window.postMessage({ type: 'book', book });
-        document.body.append(script);
+        const map = document.createElement('script');
+        map.src = '../media/textMap.js';
+        map.onload = () => {
+            const script = document.createElement('script');
+            script.src = '../media/grid.js';
+            script.onload = () => window.postMessage({ type: 'book', book });
+            document.body.append(script);
+        };
+        document.body.append(map);
     });
 </script>
 </body>

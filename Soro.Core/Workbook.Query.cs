@@ -2147,6 +2147,19 @@ public sealed partial class Workbook
 
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string, int[]?)> _embedded = new(StringComparer.Ordinal);
 
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, int[][]> _spans = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Where what <see cref="Embedded"/> makes of a text differs from the text as written, in the order written: each
+    /// `[line, from, to, shownLine, shownFrom, shownEndLine, shownTo, quote]`, the letters `from` to `to` (not `to`
+    /// itself) of a line of the text (from 0), and what stands for them in the text shown, from a place on a line of
+    /// it to a place on the same line or a later one (rows quoted are several lines). `quote` is 1 of `{{ … }}` (with
+    /// the blank beside it that is not written, when one is not), 0 of `\{{`. Everything else of a line shown is the
+    /// line written, letter for letter. Null of a text that quotes nothing. (So that what is selected in the text is
+    /// found in the preview, and what is selected there in the text. DESIGN.md §11.474.)
+    /// </summary>
+    public int[][]? SpansOf(string markdown) => Embedded(markdown).Lines == null ? null : _spans.GetValueOrDefault(markdown);
+
     (string, int[]?) EmbedNow(string markdown) => EmbedNow(markdown, marks: true);
 
     (string, int[]?) EmbedNow(string markdown, bool marks, Func<string, string?>? note = null)
@@ -2188,9 +2201,25 @@ public sealed partial class Workbook
                 said = Noted(said, mark);
             return said;
         }
+        // Where the line made differs from the line written (`put`, by places in `result`): what a quote came to, and
+        // `{{` written of `\{{`. Taken with the line, as places in the lines made (`spans`: see SpansOf).
+        var put = new List<(int From, int To, int At, int End, int Quote)>();
+        var spans = new List<int[]>();
         void Take()
         {
-            if (of >= 0) foreach (var part in result.ToString().Split('\n')) shown.Add((part, of));
+            if (of >= 0)
+            {
+                var made = result.ToString();
+                foreach (var (from, to, at, end, quote) in put)
+                {
+                    int start = Math.Min(at, made.Length), stop = Math.Min(Math.Max(end, start), made.Length);
+                    int line = made.AsSpan(0, start).Count('\n'), last = line + made.AsSpan(start, stop - start).Count('\n');
+                    int Column(int place) => place == 0 ? 0 : place - (made.LastIndexOf('\n', place - 1) + 1);
+                    spans.Add([of, from, to, shown.Count + line, Column(start), shown.Count + last, Column(stop), quote]);
+                }
+                foreach (var part in made.Split('\n')) shown.Add((part, of));
+            }
+            put.Clear();
             result.Clear();
         }
         bool block = false, quoted = false;
@@ -2203,7 +2232,7 @@ public sealed partial class Workbook
             if (block) { result.Append(line); continue; }
             for (int i = 0; i < line.Length;)
             {
-                if (line[i] == '\\' && string.CompareOrdinal(line, i + 1, "{{", 0, 2) == 0) { result.Append("{{"); i += 3; }
+                if (line[i] == '\\' && string.CompareOrdinal(line, i + 1, "{{", 0, 2) == 0) { put.Add((i, i + 3, result.Length, result.Length + 2, 0)); result.Append("{{"); i += 3; }
                 else if (line[i] == '`')
                 {
                     // A span of code: to the same number of backticks again. What it quotes is put in as code, as it is, not
@@ -2217,10 +2246,12 @@ public sealed partial class Workbook
                     result.Append(line, i, ticks - i);
                     for (int j = ticks; j < close;)
                     {
-                        if (line[j] == '\\' && string.CompareOrdinal(line, j + 1, "{{", 0, 2) == 0 && j + 3 <= close) { result.Append("{{"); j += 3; }
+                        if (line[j] == '\\' && string.CompareOrdinal(line, j + 1, "{{", 0, 2) == 0 && j + 3 <= close) { put.Add((j, j + 3, result.Length, result.Length + 2, 0)); result.Append("{{"); j += 3; }
                         else if (line[j] == '{' && j + 1 < close && line[j + 1] == '{' && line.IndexOf("}}", j + 2, close - j - 2, StringComparison.Ordinal) is >= 0 and var shut)
                         {
+                            int before = result.Length;
                             result.Append(Put(line[(j + 2)..shut].Trim(), code: true));
+                            put.Add((j, shut + 2, before, result.Length, 1));
                             quoted = true;
                             j = shut + 2;
                         }
@@ -2248,23 +2279,30 @@ public sealed partial class Workbook
                     // letters, and was written of a length said in kanji in 36 places of 156 books, "5分 以内に", whatever
                     // the guide said: what the page reads as turns on what the quote came to, which who writes it does
                     // not see. By the letters alone, whatever the words. Soro-Lab r105, r122, r127, DESIGN.md §11.432.)
+                    // (`from`: where what the quote takes the place of begins: with the blank before it, when that is not written.)
                     bool joined = false;
+                    int from = i;
                     if (said.Length > 0 && !said.Contains('\n'))
                     {
-                        if (Sampled.Count == 0 && Unspaced(said[0]) && i >= 2 && line[i - 1] == ' ' && Unspaced(line[i - 2]) && result.Length > 0 && result[^1] == ' ') result.Length--;
+                        if (Sampled.Count == 0 && Unspaced(said[0]) && i >= 2 && line[i - 1] == ' ' && Unspaced(line[i - 2]) && result.Length > 0 && result[^1] == ' ') { result.Length--; from = i - 1; }
                         joined = Unspaced(said[^1]) && after.Length >= 2 && after[0] == ' ' && Unspaced(after[1]);
                     }
                     // (A claim written out as nothing, for a reader: one blank of the two around it.)
                     if ((said.Length == 0 || note != null && Regex.IsMatch(said, @"^\[\^\d+\]$")) && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
+                    {
                         result.Length--;
+                        if (i > 0 && line[i - 1] == ' ') from = i - 1;
+                    }
                     // (Rows on a line of their own that is set in, under an item of a list: the table stands at the margin, and
                     // what the line was set in by is no line before it. It came out as a line of blanks, which a preview
                     // drew as an empty row of a table. Soro-Lab r123.)
-                    if (said.Contains('\n') && line[..i].Trim().Length == 0) result.Clear();
+                    if (said.Contains('\n') && line[..i].Trim().Length == 0) { result.Clear(); put.Clear(); from = 0; }
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
+                    int here = result.Length;
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
                     i = closing + (joined ? 3 : 2);
+                    put.Add((from, i, here, result.Length, 1));
                 }
                 else result.Append(line[i++]);
             }
@@ -2272,12 +2310,37 @@ public sealed partial class Workbook
         Take();
         // (A table stands apart from what is around it: no more empty lines than that takes. None before the text, none after it.)
         var kept = new List<(string Line, int Of)>();
-        foreach (var s in shown)
-            if (s.Line.Length > 0 || kept.Count > 0 && kept[^1].Line.Length > 0) kept.Add(s);
-        if (kept.Count > 0 && kept[^1].Line.Length == 0) kept.RemoveAt(kept.Count - 1);
+        // (`where`: of each line made, where it is among those kept; -1 of one that is not.)
+        var where = new int[shown.Count];
+        for (int n = 0; n < shown.Count; n++)
+        {
+            bool keep = shown[n].Line.Length > 0 || kept.Count > 0 && kept[^1].Line.Length > 0;
+            where[n] = keep ? kept.Count : -1;
+            if (keep) kept.Add(shown[n]);
+        }
+        if (kept.Count > 0 && kept[^1].Line.Length == 0)
+        {
+            kept.RemoveAt(kept.Count - 1);
+            where[Array.LastIndexOf(where, kept.Count)] = -1;
+        }
         // A book calculated on part of its files (to check it first, Sampled): what the text quotes is of those files
         // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
-        if (quoted && Sampled.Count > 0) kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]);
+        int above = 0;
+        if (quoted && Sampled.Count > 0) { kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]); above = 2; }
+        if (marks && note == null)
+        {
+            // The places, among the lines kept: one that begins or ends on a line not kept (an empty one) is of the
+            // lines kept between; one wholly on such lines is of nothing shown, and is not told.
+            var told = new List<int[]>();
+            foreach (var s in spans)
+            {
+                int first = s[3], last = s[5], start = s[4], stop = s[6];
+                while (first <= last && where[first] < 0) { first++; start = 0; }
+                while (last >= first && where[last] < 0) { last--; stop = last >= 0 ? shown[last].Line.Length : 0; }
+                if (first <= last) told.Add([s[0], s[1], s[2], where[first] + above, start, where[last] + above, stop, s[7]]);
+            }
+            _spans[markdown] = [.. told];
+        }
         if (marks && failed.Count > 0) _unanswered[markdown] = failed;
         if (marks && claims > 0) _claims[markdown] = (held, claims, less, nothing);
         return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);

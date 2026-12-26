@@ -241,6 +241,53 @@ public class TextTests
         Assert.Null(model.Texts[1].ShownLines);
     }
 
+    [Fact]
+    public void Where_a_text_shown_differs_from_the_text_written_is_told_by_place()
+    {
+        // (So that what is selected in the text is found in the preview, letter for letter, and the other way.
+        // DESIGN.md §11.474.)
+        var wb = Calc("table items from \"data.csv\"\n  col amount : 円\n");
+        // Every span, put back, gives the text written: the letters between them are the same in both.
+        void Same(string written)
+        {
+            var (text, _) = wb.Embedded(written);
+            string[] shown = text.Split('\n'), lines = written.Split('\n');
+            var spans = wb.SpansOf(written)!;
+            var of = wb.Embedded(written).Lines!;
+            for (int k = 0; k < shown.Length; k++)
+            {
+                if (of[k] < 0 || k > 0 && of[k - 1] == of[k]) continue;
+                // The lines shown of one line written, with each span of that line put back from the last to the first.
+                int last = k;
+                while (last + 1 < shown.Length && of[last + 1] == of[k]) last++;
+                var made = string.Join("\n", shown[k..(last + 1)]);
+                int Place(int line, int column) => shown[k..line].Sum(l => l.Length + 1) + column;
+                foreach (var s in spans.Where(s => s[0] == of[k]).Reverse())
+                    made = made[..Place(s[3], s[4])] + lines[of[k]][s[1]..s[2]] + made[Place(s[5], s[6])..];
+                Assert.Equal(lines[of[k]].TrimEnd(), made.TrimEnd());
+            }
+        }
+        var one = "There are {{ count(items.id) }} of them, `{{ count(items.id) }}` and \\{{ so }}.";
+        Assert.Equal("There are 2 of them, `2` and {{ so }}.", wb.Embed(one));
+        Assert.Equal([[0, 10, 31, 0, 10, 0, 11, 1], [0, 42, 63, 0, 22, 0, 23, 1], [0, 69, 72, 0, 29, 0, 31, 0]], wb.SpansOf(one));
+        Same(one);
+        // Rows quoted are several lines of one; the empty lines taken away move what is under them.
+        var rows = "\n# Items\n\n{{ items show id }}\n\nThe end, {{ count(items.id) }}.\n";
+        Assert.Equal("# Items\n\n| id |\n|---|\n| a |\n| b |\n\nThe end, 2.", wb.Embed(rows));
+        // (The rows end with their line: the place after them is the start of the line under them.)
+        Assert.Equal([[3, 0, 19, 2, 0, 6, 0, 1], [5, 9, 30, 7, 9, 7, 10, 1]], wb.SpansOf(rows));
+        Same(rows);
+        // The blank beside a quote that is not written is of the quote.
+        var joined = "窓は {{ count(items.id) }} 件。";
+        Assert.Equal("窓は 2 件。", wb.Embed(joined));
+        Same(joined);
+        // Quoting nothing, nothing differs; and the preview is given the places with the text shown.
+        Assert.Null(wb.SpansOf("# Plain\ntext"));
+        var model = BookModel.Build(Calc("table items from \"data.csv\"\nabout\n  There are {{ count(items.id) }}.\nabout\n  Plain.\n"));
+        Assert.Equal([[0, 10, 31, 0, 10, 0, 11, 1]], model.Texts![0].Spans);
+        Assert.Null(model.Texts[1].Spans);
+    }
+
     [Theory]
     [InlineData("table t from \"data.csv\"\n  page report\n    text\n", "SR110", "unknown keyword 'page'")]
     [InlineData("page two words\n  text\n", "SR110", "is not a name")]

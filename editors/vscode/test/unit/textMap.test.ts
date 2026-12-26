@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { inBook, inText, textPlace } from '../../src/textPlace';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const TextMap = require('../../media/textMap.js') as {
+    mapOf(t: { text: string; shown?: string | null; shownLines?: number[] | null; spans?: number[][] | null }): { shown: string };
+    shownRange(m: unknown, from: { line: number; ch: number }, to: { line: number; ch: number }): [number, number] | null;
+    writtenAt(m: unknown, offset: number, end: boolean): { line: number; ch: number } | null;
+    quoteAt(m: unknown, offset: number): { line: number; from: number; to: number } | null;
+    align(rendered: string, source: string): Int32Array;
+};
+
+// A text as the server sends it (Workbook.SpansOf, TextTests): two quotes and `\{{` on one line, rows on another.
+const written = 'There are {{ count(items.id) }} of them, `{{ count(items.id) }}` and \\{{ so }}.\n\n{{ items show id }}\n\nThe end.';
+const shown = 'There are 2 of them, `2` and {{ so }}.\n\n| id |\n|---|\n| a |\n| b |\n\nThe end.';
+const text = {
+    text: written, shown, shownLines: [0, 1, 2, 2, 2, 2, 2, 4],
+    spans: [[0, 10, 31, 0, 10, 0, 11, 1], [0, 42, 63, 0, 22, 0, 23, 1], [0, 69, 72, 0, 29, 0, 31, 0], [2, 0, 19, 2, 0, 6, 0, 1]],
+};
+const m = TextMap.mapOf(text);
+const cut = (range: [number, number] | null): string | null => range && shown.slice(range[0], range[1]);
+const at = (line: number, ch: number) => ({ line, ch });
+
+test('letters selected in the text as written are the same letters of the text shown', () => {
+    assert.equal(cut(TextMap.shownRange(m, at(0, 0), at(0, 9))), 'There are');
+    // After a quote the letters are further left by what the quote lost; between two quotes too.
+    assert.equal(cut(TextMap.shownRange(m, at(0, 32), at(0, 39))), 'of them');
+    assert.equal(cut(TextMap.shownRange(m, at(0, 65), at(0, 68))), 'and');
+    assert.equal(cut(TextMap.shownRange(m, at(0, 73), at(0, 75))), 'so');
+    // A line under rows that took several lines; a selection over lines, an empty line at its end.
+    assert.equal(cut(TextMap.shownRange(m, at(4, 4), at(4, 7))), 'end');
+    assert.equal(cut(TextMap.shownRange(m, at(0, 65), at(1, 0))), 'and {{ so }}.\n');
+    assert.equal(cut(TextMap.shownRange(m, at(3, 0), at(4, 3))), 'The');
+});
+
+test('a quote, selected in part or with the cursor in it, is the whole of what it came to', () => {
+    assert.equal(cut(TextMap.shownRange(m, at(0, 13), at(0, 13))), '2');
+    assert.equal(cut(TextMap.shownRange(m, at(0, 6), at(0, 20))), 'are 2');
+    assert.equal(cut(TextMap.shownRange(m, at(0, 20), at(0, 39))), '2 of them');
+    assert.equal(cut(TextMap.shownRange(m, at(2, 5), at(2, 5))), '| id |\n|---|\n| a |\n| b |\n');
+    // A cursor among letters selects nothing.
+    assert.deepEqual(TextMap.shownRange(m, at(0, 3), at(0, 3)), [3, 3]);
+});
+
+test('letters selected in the text shown are the same letters of the text as written, a number its quote', () => {
+    const back = (from: number, to: number): string => {
+        const a = TextMap.writtenAt(m, from, false)!, b = TextMap.writtenAt(m, to, true)!;
+        assert.equal(a.line, b.line);
+        return written.split('\n')[a.line].slice(a.ch, b.ch);
+    };
+    assert.equal(back(0, 9), 'There are');
+    assert.equal(back(12, 19), 'of them');
+    assert.equal(back(10, 11), '{{ count(items.id) }}');
+    assert.equal(back(6, 11), 'are {{ count(items.id) }}');
+    assert.equal(back(25, 28), 'and');
+    assert.equal(back(32, 34), 'so');
+    assert.equal(back(shown.indexOf('| a |') + 2, shown.indexOf('| a |') + 3), '{{ items show id }}');
+    assert.equal(back(shown.indexOf('end'), shown.indexOf('end') + 3), 'end');
+    assert.deepEqual(TextMap.quoteAt(m, 10), { line: 0, from: 10, to: 31 });
+    assert.equal(TextMap.quoteAt(m, 11), null);
+    // (`{{` written of `\{{` is no quote.)
+    assert.equal(TextMap.quoteAt(m, 29), null);
+    assert.deepEqual(TextMap.quoteAt(m, shown.indexOf('| b |')), { line: 2, from: 0, to: 19 });
+});
+
+test('a text that quotes nothing is shown as it is written', () => {
+    const plain = TextMap.mapOf({ text: '# Title\n\nwords here' });
+    assert.deepEqual(TextMap.shownRange(plain, at(2, 6), at(2, 10)), [15, 19]);
+    assert.deepEqual(TextMap.writtenAt(plain, 15, false), at(2, 6));
+});
+
+test('the letters drawn are found among the letters written, the marks of Markdown passed over', () => {
+    const where = (rendered: string, source: string): string => [...TextMap.align(rendered, source)].map(i => i < 0 ? '·' : source[i]).join('');
+    assert.equal(where('Title here', '## Title *here*'), 'Title here');
+    assert.deepEqual([...TextMap.align('bold', '**bold**')], [2, 3, 4, 5]);
+    // A link's address is none of what is drawn: the letter after it is not looked for in it.
+    assert.deepEqual([...TextMap.align('b c', '[b](http://abc) c')], [1, -1, 16]);
+    assert.deepEqual([...TextMap.align('a < b', 'a &lt; b')], [0, 1, 2, 6, 7]);
+    // The cells of a table, in their order; a letter that is not written is not found, and the next ones are.
+    assert.equal(where('idab', '| id |\n|---|\n| a |\n| b |'), 'idab');
+    assert.deepEqual([...TextMap.align('a—b', 'a b')], [0, -1, 2]);
+});
+
+test('a text is found among the lines of its book, and a place of one is a place of the other', () => {
+    const book = ['table t from "a.csv"', '  about', '', '    Words of {{ count(t) }}.', '', '    More.', 'page report', '  # Title'];
+    const line = (i: number): string | undefined => book[i];
+    assert.deepEqual(textPlace(line, 2, 3), { first: 3, indent: 4, lines: 3 });
+    assert.deepEqual(textPlace(line, 7, 1), { first: 7, indent: 2, lines: 1 });
+    // A line that opens no text (the book was typed on since).
+    assert.equal(textPlace(line, 1, 1), undefined);
+    assert.equal(textPlace(line, 9, 1), undefined);
+    const place = textPlace(line, 2, 3)!;
+    assert.deepEqual(inText(place, at(3, 4), at(3, 9)), { from: at(0, 0), to: at(0, 5) });
+    assert.deepEqual(inBook(place, at(2, 1)), at(5, 5));
+    // What is selected beyond the text is cut to it; none of it in the text, nothing.
+    assert.deepEqual(inText(place, at(0, 0), at(3, 9)), { from: at(0, 0), to: at(0, 5) });
+    assert.deepEqual(inText(place, at(5, 6), at(7, 2)), { from: at(2, 2), to: at(2, Number.MAX_SAFE_INTEGER) });
+    assert.equal(inText(place, at(6, 0), at(7, 2)), undefined);
+    assert.equal(inText(place, at(0, 0), at(1, 3)), undefined);
+});

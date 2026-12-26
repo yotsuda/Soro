@@ -913,6 +913,33 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
+    await step('what is selected in a text of a book is told to its preview, and what the preview selects is selected in the text', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-select-'));
+        fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
+        fs.writeFileSync(path.join(place, 'costs.soro'),
+            'table items from "data.csv"\n  key id\n\npage Report\n\n  # Costs\n\n  There are {{ count(items) }} purchases.\n');
+        const doc = await vscode.workspace.openTextDocument(path.join(place, 'costs.soro'));
+        const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        const uri = doc.uri.toString();
+        const preview = await until('the preview of the book', () => api.preview(uri));
+        const sent = await until('the page with its text as shown', () => { const b = api.shown(uri); return b && b.pages && b.pages[0].texts[0].html && b; });
+        // (The text as the page is given it: without its indent and the empty line over it; where it differs as shown.)
+        assert.strictEqual(sent.pages[0].texts[0].text, '# Costs\n\nThere are {{ count(items) }} purchases.');
+        assert.deepStrictEqual(sent.pages[0].texts[0].spans, [[2, 10, 28, 2, 10, 2, 11, 1]]);
+        // Letters selected in the editor, on the text's third line (the book's line 8): told as places of the text.
+        editor.selection = new vscode.Selection(7, 2, 7, 11);
+        await until('the preview to be told what is selected', () => api.selected(uri) === JSON.stringify({ type: 'selected', line: 4, from: { line: 2, ch: 0 }, to: { line: 2, ch: 9 } }));
+        // Outside every text, nothing is.
+        editor.selection = new vscode.Selection(0, 3, 0, 3);
+        await until('the preview to be told nothing is selected', () => api.selected(uri) === JSON.stringify({ type: 'selected' }));
+        // The number pressed in the preview: its quote is selected in the text, where it is in sight.
+        preview.select(4, { line: 2, ch: 10 }, { line: 2, ch: 28 });
+        await until('the quote to be selected in the text', () => doc.getText(editor.selection) === '{{ count(items) }}');
+        assert.strictEqual(editor.selection.start.line, 7);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
 
     await step('a table of a book is filtered and sorted in its preview, and the book is not changed', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-look-'));

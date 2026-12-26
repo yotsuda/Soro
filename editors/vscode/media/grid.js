@@ -639,6 +639,8 @@
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
         if (m.type === 'dataFiles') { showFiles(m.groups || []); return; }
         if (m.type === 'zoom') { zoomTo(m.zoom, -1, -1); return; }
+        // What is selected in the book's text, when it is in a text of the book: marked here on the same letters.
+        if (m.type === 'selected') { selectedInText = m.line === undefined ? null : { line: m.line, from: m.from, to: m.to }; paintSelected(true); return; }
         // Asked for from the book's text (the line over a table there): its tab.
         if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
         if (m.type === 'chartImage') { chartPicture(m.as).then(data => vscode.postMessage({ type: 'chartImage', id: m.id, data }), () => vscode.postMessage({ type: 'chartImage', id: m.id })); return; }
@@ -1209,6 +1211,7 @@
             for (const n of [...summary.childNodes]) if (n !== shownTexts) n.remove();
             shownTexts.before(...parts);
         } else summary.replaceChildren(...parts, ...(book.texts ? [textsOf(book.texts)] : []));
+        paintSelected(false);
         fitHead();
         slideHead(headGone);
     }
@@ -1321,14 +1324,26 @@
             // is on now, a line typed above it moving it. See same.)
             one.dataset.line = text.line ?? '';
             one.dataset.lines = text.html && text.shownLines ? text.shownLines.join(',') : '';
+            // (As it is written and as it is shown, for what is selected to be found on either side: see drawnLetters.)
+            one.dataset.map = JSON.stringify(text.html ? { text: text.text, shown: text.shown ?? null, shownLines: text.shownLines ?? null, spans: text.spans ?? null } : { text: text.text });
             one.addEventListener('click', e => {
                 const link = e.target.closest ? e.target.closest('a[href]') : null;
                 e.preventDefault();
                 if (link) { vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') }); return; }
                 if (String(window.getSelection()) || one.dataset.line === '') return;
+                // What a quote came to (a number, the rows of a table), pressed: the quote is selected in the book's
+                // text, `{{ … }}` whole, and what it came to is marked here.
+                const quote = quoteUnder(one, e.clientX, e.clientY);
+                if (quote) {
+                    selectedInText = { line: +one.dataset.line, from: { line: quote.line, ch: quote.from }, to: { line: quote.line, ch: quote.to } };
+                    paintSelected(false);
+                    vscode.postMessage({ type: 'select', line: +one.dataset.line, fromLine: quote.line, fromCh: quote.from, toLine: quote.line, toCh: quote.to });
+                    return;
+                }
                 let line = +one.dataset.line;
                 const block = e.target.closest ? e.target.closest('[data-line]') : null;
-                if (block && one.contains(block)) {
+                // (A block that says no line is of the text's first: the text's own data-line is the line of the book.)
+                if (block && block !== one && one.contains(block)) {
                     const at = +block.dataset.line, of = one.dataset.lines ? +one.dataset.lines.split(',')[at] : at;
                     if (Number.isInteger(of)) line += 1 + of;
                 }
@@ -1338,6 +1353,121 @@
         }
         return box;
     }
+
+    // ---- what is selected in a text: in the book's text and here, the same letters (DESIGN.md §11.474) ----
+    //
+    // The editor says what is selected in a text of the book (`selected`: the text by the line of its `about` or
+    // `page`, and two places of it as written), and the same letters are marked here; a cursor within a quote marks
+    // what the quote came to. Letters selected here are told to the editor (`select`), which selects them in the text.
+    // Which letter drawn is which letter written is worked out by textMap.js, block by block: VS Code's Markdown says
+    // the line each block begins on (data-line), and within a block the letters stand in the order they are written.
+    const TextMap = window.SoroTextMap;
+    let selectedInText = null;
+
+    // The letters of a text as they are drawn, in their order, each with where it is in the text shown; and the map
+    // between the text shown and the text written. (A score and a chart in a text are pictures: none of their letters.)
+    function drawnLetters(one) {
+        const m = TextMap.mapOf(JSON.parse(one.dataset.map));
+        const groups = new Map();
+        const walker = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+        let key = 0, order = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const parent = node.parentElement;
+            if (!parent || parent.closest('svg, .lys-fence, .page-chart')) continue;
+            // (A letter in no block that says its line is of the block before it.)
+            const block = parent.closest('[data-line]');
+            if (block && block !== one && one.contains(block)) key = +block.dataset.line;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push({ node, order: order++ });
+        }
+        // A block is written from its line to the line the next block begins on.
+        const begins = [...new Set([0, ...groups.keys(), ...[...one.querySelectorAll('[data-line]')].map(b => +b.dataset.line)])].sort((a, b) => a - b);
+        const letters = [];
+        for (const [line, nodes] of groups) {
+            if (line >= m.starts.length) continue;
+            const next = begins[begins.indexOf(line) + 1];
+            const from = m.starts[line], to = next !== undefined && next < m.starts.length ? m.starts[next] : m.shown.length;
+            const at = TextMap.align(nodes.map(n => n.node.nodeValue).join(''), m.shown.slice(from, to));
+            let i = 0;
+            for (const { node, order } of nodes)
+                for (let k = 0; k < node.nodeValue.length; k++, i++) if (at[i] >= 0) letters.push({ node, i: k, at: from + at[i], order });
+        }
+        letters.sort((a, b) => a.order - b.order || a.i - b.i);
+        return { m, letters };
+    }
+
+    // What is selected in the book's text is marked in each text shown that it is of (a highlight: the page is not
+    // changed, and what the reader selects here stays). `bring`: the editor moved, and what is marked is brought into view.
+    function paintSelected(bring) {
+        if (!TextMap || !window.Highlight || !window.CSS || !CSS.highlights) return;
+        const ranges = [], s = selectedInText;
+        if (s) for (const one of document.querySelectorAll('.texts .text')) {
+            if (one.dataset.line !== String(s.line) || !one.dataset.map || one.offsetParent === null) continue;
+            const { m, letters } = drawnLetters(one);
+            const span = TextMap.shownRange(m, s.from, s.to);
+            const inside = span ? letters.filter(l => l.at >= span[0] && l.at < span[1]) : [];
+            if (inside.length === 0) continue;
+            const range = document.createRange();
+            range.setStart(inside[0].node, inside[0].i);
+            range.setEnd(inside[inside.length - 1].node, inside[inside.length - 1].i + 1);
+            ranges.push(range);
+        }
+        if (ranges.length > 0) CSS.highlights.set('soro-selected', new Highlight(...ranges)); else CSS.highlights.delete('soro-selected');
+        const first = bring && ranges.length > 0 ? ranges[0].startContainer.parentElement : null;
+        if (first) first.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    // The quote whose answer is under a point of a text (as written: { line, from, to }), or null. The letter there is
+    // the one before the caret the point gives or the one after it, whichever the point is in.
+    function quoteUnder(one, x, y) {
+        if (!TextMap || !one.dataset.map || !document.caretRangeFromPoint) return null;
+        const caret = document.caretRangeFromPoint(x, y), node = caret && caret.startContainer;
+        if (!node || node.nodeType !== Node.TEXT_NODE || !one.contains(node)) return null;
+        const { m, letters } = drawnLetters(one);
+        const quoteOf = i => {
+            const letter = letters.find(l => l.node === node && l.i === i);
+            return letter ? TextMap.quoteAt(m, letter.at) : null;
+        };
+        const beside = [caret.startOffset - 1, caret.startOffset].filter(i => i >= 0 && i < node.nodeValue.length);
+        for (const i of beside) {
+            const letter = document.createRange();
+            letter.setStart(node, i);
+            letter.setEnd(node, i + 1);
+            if ([...letter.getClientRects()].some(b => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)) return quoteOf(i);
+        }
+        // (The point in neither, as the page is made larger or smaller: the quote both are of, when they are of one.)
+        const both = beside.map(quoteOf);
+        return both.length > 0 && both.every(q => q && q.from === both[0].from && q.line === both[0].line) ? both[0] : null;
+    }
+
+    // Letters selected here, in one text: told to the editor a moment after the selection stops changing.
+    let selecting = 0, selectTold = '';
+    document.addEventListener('selectionchange', () => {
+        clearTimeout(selecting);
+        selecting = setTimeout(() => {
+            const selection = window.getSelection();
+            if (!TextMap || !selection || selection.rangeCount === 0 || selection.isCollapsed) { selectTold = ''; return; }
+            const range = selection.getRangeAt(0), common = range.commonAncestorContainer;
+            const one = (common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement)?.closest('.texts .text');
+            if (!one || !one.dataset.map || one.dataset.line === '') return;
+            const { m, letters } = drawnLetters(one);
+            let low = Infinity, high = -1;
+            for (const l of letters) {
+                if (range.comparePoint(l.node, l.i) < 0 || range.comparePoint(l.node, l.i + 1) > 0 || m.shown[l.at] === '\n') continue;
+                low = Math.min(low, l.at);
+                high = Math.max(high, l.at);
+            }
+            const from = high < 0 ? null : TextMap.writtenAt(m, low, false), to = high < 0 ? null : TextMap.writtenAt(m, high + 1, true);
+            if (!from || !to) return;
+            const told = [one.dataset.line, from.line, from.ch, to.line, to.ch].join();
+            if (told === selectTold) return;
+            selectTold = told;
+            // (What the editor had selected is no longer what is selected there: its mark here goes.)
+            selectedInText = null;
+            paintSelected(false);
+            vscode.postMessage({ type: 'select', line: +one.dataset.line, fromLine: from.line, fromCh: from.ch, toLine: to.line, toCh: to.ch });
+        }, 120);
+    });
 
     // What is shown (`into`) is given the children of what was made anew (`from`), changing only what differs: the book is
     // calculated again at every key, and texts put in afresh each time flickered all over (a score, a table, the lines
@@ -1482,6 +1612,8 @@
         same(tableTexts, made);
         drawChartsOfTexts();
         tableTexts.scrollTop = scrolled;
+        // (The letters are other letters now: what is selected in the book's text is marked on them anew.)
+        paintSelected(false);
         slideHead(headGone);
     }
 

@@ -21,6 +21,11 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[preview]` **What is selected in a text of a book is marked in its preview, letter for letter, and the other way**
+  (DESIGN §11.474): letters selected in the Markdown under `about` or `page` are marked on the same letters of the
+  preview, which comes to them; with the cursor in a `{{ … }}`, the number or the rows it came to are marked. Letters
+  selected in the preview are selected in the text, where it is in sight; a number of the page pressed selects the
+  `{{ … }}` it came from. (A press went to the line of the block, and nothing said which quote a number was.)
 - `[AI]` `[CLI]` **Several questions in one asking, a `;` between them** (DESIGN §11.472):
   `logs show n = count() by level; jobs where took > 10min top 5`, each answered under itself; one that cannot be read
   is told so there, and the others are answered. Two questions of rows with a comma between were refused, "one is
