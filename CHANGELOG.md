@@ -21,6 +21,10 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[preview]` **A place opens its file wherever it is shown** (DESIGN §11.479): a place a quote came to within a
+  sentence (`{{ first(lost).at }}`), a cell of a table a text quotes that says one (`{{ lost show at, message }}`),
+  both pressed as a place written as code is; and a cell of a table of the book that says one, pressed with Ctrl (⌘):
+  a press alone selects the cell, as before. Each is underlined with dots.
 - `[preview]` **What the data changed since you last looked is marked, with what it was** (DESIGN §11.478): a file
   the book reads grows, or a cell of one is typed, and the numbers that came to something else stand out: a number a
   page quotes on a ground of its own (pressed, the foot says `was 45 (12-26 14:02)`), a value in a frame, a check
@@ -47,6 +51,11 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   where the PDF cut it at the right (the lines of the files under `evidence`). And `evidence` says as of when the
   files were read: `Written last: 2026-12-26 16:20 +09:00 (jobs.csv).` In a Word document such a cell asks not to
   be broken too, which Word follows where the table has the room.
+- `[export]` **A table too wide for the page of a Word document keeps its dates whole** (DESIGN §11.480): Word
+  narrowed every column of such a table and broke `2026-12-` over `19`, whatever the cell asked. The widths are now
+  set for it: a column is as wide as its widest cell of one thing and its longest word, and the sentences have the
+  rest. A table that has no such widths in the letters of the page is set in smaller ones (9.5, 8.5 or 7.5 pt, the
+  largest it fits in). A table that fits is laid out by Word, as before.
 - `[preview]` **A number of a page opens the rows it is of** (DESIGN §11.475): a number a text quotes that is of the
   rows of a table (`{{ count(lost) }}`, `{{ sum(orders.amount where late) }}`, a value that is one, the row a
   `first(…)` picked, the side of a claim that counts) is underlined with dots, and pressed, its rows open under the
