@@ -21,7 +21,7 @@ scenario 小さな仕事
     - build, 3
 
 // 列の式（cost = days * 単価）と合計を、手で計算できる行で確かめる。
-test 20 人日なら 100 万円
+test 二十人日 "20 人日なら 100 万円"
   given 単価 = 5万円/人日
   given work show task, days
     - design, 5

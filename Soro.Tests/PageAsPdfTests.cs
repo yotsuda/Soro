@@ -15,6 +15,8 @@ public class PageAsPdfTests
           - 2月, 5
 
         chart 推移 from t
+          kind bar
+          y *
 
         page 報告
           # 報告

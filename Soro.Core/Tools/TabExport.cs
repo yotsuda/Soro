@@ -73,6 +73,10 @@ public static class TabExport
         var page = table == null && view == null ? book.Decl.Pages.FirstOrDefault(g => g.Name == tab) : null;
         if (table == null && view == null && page == null) return new Written(null, Error: $"The book has no table, view or page '{tab}'.");
         var path = Path.GetFullPath(output is { Length: > 0 } ? output : PathOf(book, bookPath, tab));
+        // (What the page says is written out with it, `page NAME attach sources, evidence`, whoever writes it out; what
+        // is asked for here, for this once, beside it. DESIGN.md §11.491.)
+        sources |= page?.Sources == true;
+        evidence |= page?.Evidence == true;
         if ((sources || evidence) && page == null) return new Written(null, Error: $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: {(sources ? "footnotes of sources are" : "the evidence is")} of a page.");
         if (attachCharts && (page == null || AsHtml(path) != null))
             return new Written(null, Error: page == null ? $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: it has no charts to attach." : "Charts are attached to a page written as Markdown (.md): HTML, PDF and Word draw them in the page.");
@@ -102,11 +106,11 @@ public static class TabExport
                 // (Or as a Word document, made here: its charts pictures in it. DESIGN.md §11.251.)
                 if (made == ".docx")
                 {
-                    byte[] docx = PageDocx.Of(book, page.Name, markdown, painter, ChartLine);
+                    byte[] docx = PageDocx.Of(book, page.Shown, markdown, painter, ChartLine);
                     Exported.Write(path, stream => stream.Write(docx));
                     return new Written(path, Page: true, Markdown: markdown, Findings: Findings());
                 }
-                string html = PageHtml.Of(book, page.Name, markdown, painter, ChartLine);
+                string html = PageHtml.Of(book, page.Shown, markdown, painter, ChartLine);
                 if (made == ".pdf")
                 {
                     var (pdf, error) = PageHtml.Print(html);

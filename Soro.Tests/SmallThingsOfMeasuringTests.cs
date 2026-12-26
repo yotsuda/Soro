@@ -28,7 +28,11 @@ public class SmallThingsOfMeasuringTests
           - 2月, 5
 
         chart 一つ目 from t
+          kind bar
+          y *
         chart 二つ目 from t
+          kind bar
+          y *
 
         page 報告
           {{ 一つ目 }}

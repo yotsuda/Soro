@@ -942,7 +942,7 @@ The sample `samples/measure` is such a book.
   the table `scenarios`. Do not copy the model to change an input.
 - **Guard the formulas**: a `test` with numbers worked out by hand (`given price = 5万円`, `expect grandTotal = 100万円`,
   a line each); with rows (`given items show item, qty` and `- a, 3` under it) it tests the formulas of columns. A failing test
-  is reported with how its value came out; `soro_explain` with `in` (the test's title) goes deeper.
+  is reported with how its value came out; `soro_explain` with `in` (the test's name) goes deeper.
 - **Find values**: a `solve` block, then `soro_solve` (`write: false` to look first). Do not try
   values by hand. `infeasible` and `unbounded` mean a condition is wrong or missing.
 
@@ -1016,6 +1016,7 @@ are and where to look.
    it rests on, each as its file has it with 2 lines around it, under its place (`app.log:10`):
    every row a `mark` marks, every row a check does not hold for, a row of a pair from where it
    began to where it ended. So `mark` the rows that matter before exporting (40 at most are shown).
+   A page that is always to go out so says it on its line, `page findings attach sources, evidence`.
 5. **To post it to a chat** (Slack, or any chat that takes Markdown and attached files): `soro_export`
    with `tab` and `attachCharts: true`. The page then links no picture (a chat would show the path
    of this machine); it keeps the line that names each chart, `**chart: NAME** (bar)`, over its

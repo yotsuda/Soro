@@ -96,15 +96,17 @@ public class GrammarReviewTests
     {
         var dir = TestDirs.New();
         const string table = "table t\n  key k\n  col n : int\n  - a, 1\n  - b, 2\n\n";
-        var wb = new Workbook(table + "chart c from t\n  kind line\n  y n\n\nchart d from t\n  y n\n", dir);
+        var wb = new Workbook(table + "chart c from t\n  kind line\n  y n\n\nchart d from t\n  kind bar\n  y n\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
-        // (Bars when it says none.)
         Assert.Equal(["line", "bar"], wb.Charts.Select(c => c.Kind));
+        // (One that says none is refused: it was bars. DESIGN.md §11.491.)
+        Assert.Contains(new Workbook(table + "chart d from t\n  y n\n", dir).Diagnostics, d => d.Code == "SR233" && d.Message.Contains("the chart 'd' says what it draws"));
         // A kind there is not, or a second one, is said; the chart is drawn as it would be without that line.
         var odd = new Workbook(table + "chart c from t\n  kind donut\n  y n\n\nchart d from t\n  kind line\n  kind pie\n  y n\n", dir);
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.StartsWith("'donut' is not a kind of chart"));
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.StartsWith("a chart is of one kind"));
         Assert.Equal(["bar", "line"], odd.Charts.Select(c => c.Kind));
+        Assert.DoesNotContain(odd.Diagnostics, d => d.Code == "SR233");
     }
 
     [Fact]

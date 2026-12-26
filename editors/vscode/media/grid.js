@@ -2246,7 +2246,7 @@
             } else {
                 const p = one.page;
                 const tab = el('button', 'tab page' + (p.name === table ? ' on' : ''));
-                tab.append(markOf(TAB_MARKS.page), el('span', 'name', p.name));
+                tab.append(markOf(TAB_MARKS.page), el('span', 'name', p.title || p.name));
                 tab.title = 'page';
                 tab.dataset.name = p.name;
                 tab.dataset.bookLines = p.line;
@@ -2327,7 +2327,8 @@
             list.append(head);
             for (const one of those) {
                 const name = (one.table || one.chart || one.page).name;
-                const item = el('div', 'item' + (name === table ? ' here' : ''), name);
+                // (A page by its title, where it says one: `page NAME "TITLE"`.)
+                const item = el('div', 'item' + (name === table ? ' here' : ''), one.page && one.page.title || name);
                 if (one.table) item.append(el('span', 'rows', one.table.rowCount.toLocaleString()));
                 item.title = name;
                 item.addEventListener('click', () => open(one));

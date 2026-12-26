@@ -315,7 +315,7 @@ check sum(items.amount) * (1 + taxRate) <= budget
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers (`given NAME = NUMBER`, a line
   each), and the scenarios are laid out side by side with the book as written (the table `scenarios`: the values
-  that come out otherwise); `test WORDS` says with `given …` and `expect CONDITION` lines what the book must come to
+  that come out otherwise); `test NAME "WORDS"` says with `given …` and `expect CONDITION` lines what the book must come to
   with given values (any condition, as a `check` says one), and a test that fails is an error (and `soro check` ends with 1, for CI: it takes several books or
   a pattern, `--brief` for their checks and findings alone, and `--strict` for a warning to end with 1 too). Both can give a
   table its rows (`given TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
@@ -330,7 +330,7 @@ check sum(items.amount) * (1 + taxRate) <= budget
   quotes it in words (`{{ trend }}`), and Excel gets SLOPE, INTERCEPT, CORREL and LINEST.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
   as bars (standing, lying or stacked), a line, an area or a pie, the kind said on a line under the
-  chart (`kind bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.
+  chart (`kind bar`; the columns it draws on another, `y COLUMN, …` or `y *` for every one of numbers) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.
   `colors NAME` and `style NAME` say what the charts are drawn in and with what shapes (for the book,
   or for one chart): the colors are Kakiwari's presets by their names, drawn on their own ground.
   A chart is exported as a picture, PNG or SVG, with the Export button (its name, its legend and what
@@ -393,10 +393,10 @@ check sum(items.amount) * (1 + taxRate) <= budget
   read from a log, from rows of JSON or from a text of columns at fixed places becomes a plain CSV file this way, a
   calculated column what it came to. A page shown in the preview is written as Markdown, as a PDF to hand in
   (printed by Edge or Chrome of the machine, its charts drawn in it), as one HTML file or as a Word document (.docx:
-  headings, tables and lists as Word has them, charts as pictures; made without Word); with the setting
-  `soro.export.pageSources`, each number it quotes has a footnote of what it was worked out from, down to the files;
-  with `soro.export.pageEvidence`, the rows it rests on follow it, marked or failing a check, as their files have
-  them with the lines around them.
+  headings, tables and lists as Word has them, charts as pictures; made without Word). A page that says `attach
+  sources` on its line (`page findings attach sources, evidence`) has a footnote to each number it quotes, of what
+  it was worked out from, down to the files; one that says `attach evidence`, the rows it rests on after it, marked
+  or failing a check, as their files have them with the lines around them: whoever writes it out.
   The grid of a log or other rows of JSON has the same button: Excel or CSV.
 - **Export to Excel** from a CSV file's grid too: the file as one sheet beside it, numbers and dates
   as such. After an export, the notice offers to open the workbook or to show it in its folder.

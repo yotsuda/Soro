@@ -32,7 +32,8 @@ const string usage = """
                                         to attach to a message, as in Slack; --sources: each number the page
                                         quotes has a footnote of what it was worked out from, to the files;
                                         --evidence: after the page, the rows it rests on, marked or failing a
-                                        check, as their files have them, with the lines around them)
+                                        check, as their files have them, with the lines around them; a page
+                                        that says `attach sources, evidence` on its line is written so always)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
     soro --version
 

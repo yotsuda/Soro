@@ -39,14 +39,14 @@ public static class Variants
 
     // The book with these values. The lines of the values are written anew; nothing else of the text is touched.
     /// <summary>
-    /// The book as a scenario (by its name) or a test (by its title) has it: to ask it what the book as written is
+    /// The book as a scenario or a test has it, by its name: to ask it what the book as written is
     /// asked (how a cell got its value, a question). Null, and why, when there is none of that name or it cannot be made.
     /// </summary>
     public static (Workbook? Book, string? Wrong) BookOf(Workbook wb, string name)
     {
         if (Scenarios(wb).FirstOrDefault(s => s.Decl.Name == name) is { } scenario) return (scenario.Book, scenario.Wrong);
-        if (Tests(wb).FirstOrDefault(t => t.Decl.Title == name) is { } test) return (test.Book, test.Wrong);
-        var known = wb.Decl.Scenarios.Select(s => s.Name).Concat(wb.Decl.Tests.Select(t => t.Title)).ToList();
+        if (Tests(wb).FirstOrDefault(t => t.Decl.Name == name) is { } test) return (test.Book, test.Wrong);
+        var known = wb.Decl.Scenarios.Select(s => s.Name).Concat(wb.Decl.Tests.Select(t => t.Name)).ToList();
         return (null, known.Count == 0 ? "the book has no scenario and no test" : $"the book has no scenario or test '{name}' (it has: {string.Join(", ", known)})");
     }
 
@@ -176,7 +176,7 @@ public static class Variants
         var scenarios = Scenarios(wb);
         if (scenarios.Count == 0) return null;
         var names = new List<string> { "value", "as written" };
-        names.AddRange(scenarios.Select(s => s.Decl.Name));
+        names.AddRange(scenarios.Select(s => s.Decl.Shown));
         var written = wb.Values.ToDictionary(v => v.Name, v => Shown(wb, v.Name, v.Value));
         var others = scenarios.Select(s => s.Book?.Values.ToDictionary(v => v.Name, v => Shown(s.Book, v.Name, v.Value))).ToList();
         var rows = new List<string[]>();
@@ -233,10 +233,10 @@ public static class Variants
         }
         foreach (var t in Tests(wb))
         {
-            if (t.Wrong != null) found.Add(new Diagnostic("SR253", Severity.Error, $"test '{t.Decl.Title}': {t.Wrong}", wb.LineOf(t.Decl.At)));
+            if (t.Wrong != null) found.Add(new Diagnostic("SR253", Severity.Error, $"test '{t.Decl.Name}': {t.Wrong}", wb.LineOf(t.Decl.At)));
             else
                 foreach (var c in t.Expect.Where(c => !c.Holds))
-                    found.Add(new Diagnostic("SR420", Severity.Error, $"test '{t.Decl.Title}' fails: expected `{c.Condition.Text}`, but it is {c.Says}", wb.LineOf(c.Condition.At)));
+                    found.Add(new Diagnostic("SR420", Severity.Error, $"test '{t.Decl.Name}' fails: expected `{c.Condition.Text}`, but it is {c.Says}", wb.LineOf(c.Condition.At)));
         }
         return of.Findings = found;
     }

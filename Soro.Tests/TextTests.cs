@@ -293,7 +293,7 @@ public class TextTests
 
     [Theory]
     [InlineData("table t from \"data.csv\"\n  page report\n    text\n", "SR110", "unknown keyword 'page'")]
-    [InlineData("page two words\n  text\n", "SR110", "is not a name")]
+    [InlineData("page two words\n  text\n", "SR112", "after a page's name stands its title in quotes: page two \"words\"")]
     [InlineData("table report from \"data.csv\"\npage report\n  text\n", "SR202", "'report' is defined twice")]
     [InlineData("page a\n  text\npage a\n  more\n", "SR202", "'a' is defined twice")]
     public void A_page_that_is_not_written_so_is_said(string book, string code, string says)

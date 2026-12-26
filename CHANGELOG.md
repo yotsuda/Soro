@@ -19,7 +19,8 @@ by a condition is `mark where …`, a list after `has` says `any` or `all`, the 
 takes the zone written after it, a text with a quote in it stands between backquotes, a code in hex is compared without quotes, a column of one source of several
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
 a condition by a name is a `subset`, a file stands in quotes (a name alone is a table), a unit is said before it is
-written (`unit 円`), and how the whole book is stands under `book`. Some answers change without a word: see
+written (`unit 円`), how the whole book is stands under `book`, a test has a name before its words, and a chart
+says its kind and its columns. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
 - `[books]` **A unit is said before it is written: `unit 円`, `unit 人月 = 20人日`** (DESIGN §11.489, of a review
@@ -50,6 +51,22 @@ written (`unit 円`), and how the whole book is stands under `book`. Some answer
   the line to write. A table that says `written` and holds times that write a zone, or count from 1970, in a book
   that says no `zone`, is refused (SR228): its `zone` moved them without a word, and the book says the clock now.**
   The start `soro_inspectFile` drafts writes them so, and the preview's colors and style of charts.
+- `[books]` **A test, a scenario and a page are asked for by a name and shown by words** (DESIGN §11.491, of the same
+  review): `test plan "the profit as planned"`, `scenario good "sales up 20%"`, `page findings "What we found"`. A
+  test was its words alone, and asked for by them (`in`): put right, they were another test. The words are what the
+  report says of a test, what a scenario's column is headed, what a page's tab and its HTML or Word document are
+  called. **A test of several words is refused with how it is written now** (`test NAME "the words"`); one word is
+  its name as before.
+- `[books]` `[editor]` **A page says on its line what is written out with it: `page findings attach sources,
+  evidence`** (DESIGN §11.491). The footnotes of what each number was worked out from, and the rows the page rests
+  on, were two settings of the editor and two flags: who wrote the page out changed what was in it. **The settings
+  `soro.export.pageSources` and `soro.export.pageEvidence` are gone**; the flags of `soro export` and of
+  `soro_export` add them for one writing.
+- `[books]` **A chart says its kind and its columns** (DESIGN §11.491): `kind bar` and `y COLUMN, …` under it, each
+  said. Without `kind` it was bars, and without `y` every column of numbers the table had, so a column added to
+  the table was a series more without a word. `y *` says every column of numbers, for a pivot spread `across`
+  whose columns are what the data has. **A chart without `kind` or without `y` is refused, with the columns there
+  are to name.** A pie says what is below 0 and has no slice (SR233).
 
 - `[books]` **The `sort` of a table puts times in the order `largest` does** (code review of 2026-12-27, DESIGN
   §11.488): a column of numbers in ms beside numbers in min went by the numbers as written, 60,000 ms over 3 min,

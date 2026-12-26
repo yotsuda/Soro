@@ -94,7 +94,7 @@ public sealed partial class Workbook
                 }
                 else if (Decl.Charts.FirstOrDefault(c => c.Name == head) is { } chart)
                     Add($"chart {head}", $"chart {Code(head)}", $"chart {Code(head)} of {chart.Source}",
-                        (chart.Source, null), (string.Join(" ", chart.Fits), null), (string.Join(" ", chart.Values.Concat(chart.Lines).Append(chart.X ?? "")), FindTable(chart.Source)));
+                        (chart.Source, null), (string.Join(" ", chart.Fits), null), (string.Join(" ", (chart.Every ? [] : chart.Values).Concat(chart.Lines).Append(chart.X ?? "")), FindTable(chart.Source)));
                 else if (AllChecks().FirstOrDefault(c => c.Check.Name == head) is { Check: { } check } named)
                     Add($"check {head}", $"check {Code(head)}", $"check {Code(head)}: {Code(check.Formula.Text)}", (check.Formula.Text, named.Table == null ? null : FindTable(named.Table)));
                 else if (member == null)

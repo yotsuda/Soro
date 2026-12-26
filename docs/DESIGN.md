@@ -16346,12 +16346,12 @@ Soro-Lab の `trials/r130_20261227`（`F:\tmp\Logs`、以前の本を見ない�
 |---|---|---|
 | 3 単位の宣言と換算 | **採る**（この節で作った） | 型の位置の知らない語がすべて単位になる。`: integer`・`: string`・`: level` の数の列は黙って単位つきの数。近似の警告は応急 |
 | 13 `level` を列の型に | **採る**（この節で作った） | 上の実物。読み方は `{x:level}` と同じ。「知らない文字は誤り」は採らない（`format` と列で厳しさが割れる） |
-| 11 chart の `kind`・`y` を必須に、pie の 0 以下は所見 | 採る（まだ） | `y` を省くと、列を足したとき系列が黙って増える。§11.114 の 4 を取り下げる。`overlay` は採らない |
+| 11 chart の `kind`・`y` を必須に、pie の 0 以下は所見 | 採る（§11.491 で作った。全部の列は `y *`、所見は 0 未満） | `y` を省くと、列を足したとき系列が黙って増える。§11.114 の 4 を取り下げる。`overlay` は採らない |
 | 14 行の継続 | 括弧の中だけ採る（まだ） | 続きは宣言より深い字下げ。行末の演算子で続ける形は、継続の書き方が 2 つになる |
-| 10 `page` の行に `sources`・`evidence` | 採る（まだ） | 設定だと書き出す人で添付が変わる。拡張の設定は消し、CLI・MCP の旗は 1 回ごとの上書き |
+| 10 `page` の行に `sources`・`evidence` | 採る（§11.491 で作った: `attach sources, evidence`） | 設定だと書き出す人で添付が変わる。拡張の設定は消し、CLI・MCP の旗は 1 回ごとの上書き |
 | 18 1 つのファイルの表にも `col NAME?` | 採る（まだ） | `table tray?` と同じ明示の印。§11.122 の「書き間違いを黙らせる」には当たらない |
 | 1 `zone` の分離と `book` の下の設定 | 形を変えて採る（§11.490 で作った） | ファイルの表の下は `written +00:00`。本と複数の元の表の「語る時計」は `zone` のまま（値がゾーンで、`zone local` もある: `clock` にする得が無い）。`zone`・`times`・`spans`・`colors`・`style`・`weekend`・`holidays`・`readonly`・`mask` は `book` の下へ。`folder`・`use`・`unit` は名前を言う宣言で左端 |
-| 2 名前とラベル | 一部を採る（まだ） | `test NAME "TITLE"`・`page NAME "TITLE"`・`scenario NAME "LABEL"` は採る（題で引く test は、題を直すと参照が切れ F2 が効かない）。区切りの `:` は採らない（§11.89「`:` は型だけ」、§11.314・§11.441）。ラベルだけの `check "LABEL" 式` は残す |
+| 2 名前とラベル | 一部を採る（§11.491 で作った） | `test NAME "TITLE"`・`page NAME "TITLE"`・`scenario NAME "LABEL"` は採る（題で引く test は、題を直すと参照が切れ F2 が効かない）。区切りの `:` は採らない（§11.89「`:` は型だけ」、§11.314・§11.441）。ラベルだけの `check "LABEL" 式` は残す |
 | 7 `note` の置き場 | 一部を採る（まだ） | `solve`・`scenario`・`test` の下にも `note "…"`。`about` の廃止は採らない（§11.362。`note` の 1 行と塊は長さで選ぶ 2 つの書き方） |
 | 19 小さな統一 | 一部を採る（この節で作った） | `value NAME = 式 : 型`（列と同じく式の後ろ）、`countn` → `countNumbers`。`withOutlier.g`・`as` の統一・`require` は採らない |
 | 4 `round` を刻みだけに | 採らない | `round(x, 2)` が「2 の倍数」に黙って変わる。裸の数では ROUND・FLOOR・CEILING と今の 3 つがちょうど同じ意味で、非対称は Excel のもの。直すのは穴だけ: どの行も変えない `round` に、刻みの書き方を言う所見（まだ） |
@@ -16445,4 +16445,53 @@ table app from logs "app*.log"
 **ランダム編集**: 設定の行の足し引き（`zone`、`holidays`/`weekend`、`mask secrets`）は `book` の下に書く（`OfBook`。`book` が無ければ足す）。表の下の行に `written` を足した。
 
 **触るときの注意**: 本全体の設定を足すときは `BookWords`・`OfBook`・補完の `BookWords`・手引きの「Under `book`」の表。時計を読む新しい所は、`t.Decl.Zone`（語る）と `t.Decl.WrittenBy`（書かれた）のどちらかを決めて読む: 1 つの語だった頃の `t.Decl.Zone ?? Decl.Zone` の形は両方の意味で使われていた。
+
+
+### 11.491 名前で引き、題で見せる（`test`・`scenario`・`page`）。ページは書き出しに付けるものを自分で言う。chart は `kind` と `y` を言う（2026-12-27）
+
+§11.489 の表の 2・10・11。
+
+```soro
+test plan "計画どおりの利益"            // 名前で引く（`in: plan`）。報告は題で言う
+  given sales = 1000万円
+  expect profit = 200万円
+
+scenario good "売上 +20%"              // 表 scenarios の列の見出しは題
+  given sales = 1200万円
+
+page findings "障害の所見" attach sources, evidence
+  # 所見
+  …
+
+chart years from byYear
+  kind barh                            // 必ず言う
+  y *                                  // 必ず言う: 列の名前か、`*`（数の列すべて）
+```
+
+**名前と題**
+
+- **`test NAME`、`test NAME "WORDS"`**。前は `test WORDS`（言葉だけ）で、道具から引くときも言葉（`in: "20 人日で 100 万円"`）だった: 題を直すと別の test になる。今は名前で引き（`Variants.BookOf`）、所見は名前（`test 'plan' fails`）、報告とレンズは題（無ければ名前。`TestDecl.Shown`）。
+- **`scenario NAME "LABEL"`**: 表 `scenarios` の列の見出しが題になる（`Variants.Compared`）。引くのは名前。
+- **`page NAME "TITLE"`**: プレビューのタブと一覧、HTML・Word の題が題になる（`PageDecl.Shown`、`PageModel.Title`、`grid.js` のタブ）。引くのは名前（`tab: findings`、`block: "page findings ## 1."`、`{{ }}`、書き出すファイルの名前）。
+- 読む所は 1 つ（`BookParser.Named`）: 名前、その後ろに引用符の言葉、その後ろの残り。**scenario と test は同じ名前を持てない**（`in` が名前 1 つで引く: SR110）。
+- 言葉だけの古い形 `test the profit as planned` は、今の形を見せて断る（`test NAME "the profit as planned"`）。1 語の題（`test 通常の利益計算`）はそのまま名前。
+- 採らなかったもの: 区切りの `:`、`check` の名前の必須（§11.489 の表）。F2 での改名は足していない: 本の中に test・scenario・page の名前を引く所が無い（引くのは道具の引数）。
+
+**ページが書き出しに付けるもの: `attach sources, evidence`**（ページの行の終わり）
+
+- `sources`（§11.230: 数ごとの脚注）と `evidence`（§11.231: 拠りどころの行）。片方でも両方でも。`attach charts` は無い（絵をファイルで添えるかは Markdown の出し方で、ページの中身ではない: 旗 `--attach-charts` のまま）。
+- 前は VS Code の設定（`soro.export.pageSources`・`pageEvidence`）と、CLI・MCP の旗だった: **誰が書き出すかで中身が変わった**。設定は消した（`package.json`・`package.nls*.json`・`exports.ts`）。言語サーバーの `soro/exportTab` は `sources`・`evidence` を受けない。CLI の `--sources`・`--evidence` と MCP の引数は「この 1 回だけ足す」（`TabExport.Write` が `page.Sources` と OR を取る。消す旗は無い）。
+- 語を `attach` にした理由: 名前と題の後ろに裸の語が並ぶと何の語か分からない。`attach` は「書き出すときに付ける」と読める（CLI の `--attach-charts` と同じ語）。ページの下は Markdown なので、行は頭の行に置くしかない。
+
+**chart は `kind` と `y` を言う**（§11.114 の 4「`y` を省くと数の列すべて」と、§11.96「`kind` を省くと棒」を取り下げる）
+
+- 省くと SR233 の誤りで、描かない。`y` の文は、その表の数の列を並べて見せる。
+- **`y *`**: 数の列すべて（キーと `x` の列を除く。前の「省いたとき」と同じ）。必須にすると `across` で広げたピボット（列の名前がデータ次第で、`2025` のように名前として書けない）が描けなくなるため。`show *` と同じ字。`*` は単独（`y *, 実績` は断る）。レビューの懸念（列を足すと系列が黙って増える）には、「増えてよい」と書いた人が言った形で答える。
+- 1 つの誤りに所見 1 つ: `kind donut`（知らない種類）や `y 無い列` を書いた chart に、「`kind` を言え」「`y` を言え」を重ねない（`ChartDecl.KindAt` は読めなくても置く、`YSaid`）。
+- レンズ: `kind` の無い chart は「Kind: not said · choose…」（選ぶと `kind` の行が入る。前からの `soro/chart/set`）。
+- **pie**: 0 未満の値は切れを持たない（前から描かない）。それを SR233 の警告で言う（何行、最初の 1 つ）。0 より大きい値が 1 つも無いときも言う。**0 は言わない**: 「何も無い」部分は正しいデータで、凡例に 0% と出る（レビューと §11.489 の表は「0 以下」だったが、0 を警告にすると、件数 0 の区分を持つ普通の円グラフが毎回警告になる）。
+
+**手引きの上限**: `write` の上限（`TwentyFirstTimeTests`）を 67,000 → 68,000 字にした。§11.489〜§11.491 で文法が増えた分（単位の宣言、`book` の下、`written`、題と `attach`、`y *`）。**応急**: 次に足すときは節を外へ出す（6.1 `fit` を別の部に: `BookTools.OfLogs` と同じ作りをもう 1 つ）。
+
+**読めなくなる本**: 言葉だけの test（空白を含む題）、`kind` か `y` の無い chart。VS Code の設定 2 つは消えた（ページの行に `attach` を書く）。
 

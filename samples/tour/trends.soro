@@ -52,6 +52,7 @@ pivot byYear from orders
 
 chart years from byYear
   kind barh
+  y *
 
 check sum(monthly.total) = sum(orders.amount)
 check sum(byProduct.total) = sum(orders.amount)

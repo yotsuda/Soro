@@ -242,7 +242,7 @@ public class CompletionAuditTests
         rpc.StartListening();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
         var uri = UriOf(Path.Combine(Dir(), "book.soro"));
-        // (The first says no kind: bars. DESIGN.md §11.96.)
+        // (The first says no kind: it is refused, and the kind chosen is written under its first line. DESIGN.md §11.491.)
         string text = Head + "chart first from byKind\n  note \"what it is\"\n  y all\nchart second from byKind\n  kind line\n  y all\n  x kind\n";
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
         int at = Head.Split('\n').Length - 1;
@@ -260,7 +260,7 @@ public class CompletionAuditTests
             .Where(lens => lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == at)
             .Select(lens => (lens.GetProperty("command").GetProperty("title").GetString(), lens.GetProperty("command").GetProperty("command").GetString())).ToList();
         // (Its kind, the keys that turn it, and a list to choose from: not every kind over the line.)
-        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("Kind: bar · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind")], lenses);
+        Assert.Equal([("Kind: not said · choose…", "soro.chooseChartKind")], lenses);
         // By its line, a step on: the kind after; at the last, and before the first, nothing to write.
         async Task<string?> Step(int line, int step)
         {
@@ -405,7 +405,7 @@ public class CompletionAuditTests
     [Fact]
     public async Task Scenarios_and_tests_are_shown_over_their_lines_and_completed_as_they_are_written()
     {
-        string book = "value sales = 1000\nvalue rate = 0.6\nvalue profit = sales * (1 - rate) - 200\n\nscenario good\n  given sales = 1200\n\ntest the profit\n  given sales = 1000\n  expect profit = 300\n";
+        string book = "value sales = 1000\nvalue rate = 0.6\nvalue profit = sales * (1 - rate) - 200\n\nscenario good\n  given sales = 1200\n\ntest plan \"the profit\"\n  given sales = 1000\n  expect profit = 300\n";
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
         Server.Listen(a, a);

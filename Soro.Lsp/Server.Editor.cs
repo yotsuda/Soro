@@ -124,7 +124,7 @@ public sealed partial class Server
         {
             if (book.Charts.FirstOrDefault(c => c.Name == d.Name) is { } drawn)
                 Lens(book.LineOf(d.At), $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
-            Lens(book.LineOf(d.At), $"Kind: {d.Kind} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind", uri, book.LineOf(d.At) - 1,
+            Lens(book.LineOf(d.At), d.KindAt == null ? "Kind: not said · choose…" : $"Kind: {d.Kind} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind", uri, book.LineOf(d.At) - 1,
                 KindsOf(d).Select(k => new { name = k, says = ChartKindSays.GetValueOrDefault(k, "") }).ToArray());
         }
         // Over a `colors` and a `style` line (the book's, or a chart's own): the set it says, and how to change it.

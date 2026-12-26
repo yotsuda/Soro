@@ -70,6 +70,7 @@ public class ToolTests
         var dir = Folder(("book.soro", ItemsBook + """
 
             chart 値段 from items
+              kind bar
               y price
 
             page findings
@@ -689,7 +690,7 @@ public class ToolTests
     public void The_pictures_of_a_page_through_a_link_are_files_where_the_link_leads()
     {
         WriteGuard.Forget();
-        const string text = "table items from \"items.csv\"\n  key id\n\nchart 値段 from items\n  y price\n\npage findings\n  {{ 値段 }}\n";
+        const string text = "table items from \"items.csv\"\n  key id\n\nchart 値段 from items\n  kind bar\n  y price\n\npage findings\n  {{ 値段 }}\n";
         var dir = Folder(("book.soro", text), ("items.csv", ItemsCsv));
         string book = Path.Combine(dir, "book.soro"), elsewhere = TestDirs.New();
         Func<string, string?> refused = new WriteGuard(book, null, false).Refuses;

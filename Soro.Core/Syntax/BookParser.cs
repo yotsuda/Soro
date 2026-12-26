@@ -1047,9 +1047,10 @@ public static partial class BookParser
                 try
                 {
                     var written = s.Read("text", () => Text(s));
-                    if (TextName(s.Text) is { } name)
+                    if (TextName(s.Text) != null)
                     {
-                        var page = new PageDecl(name, s);
+                        var (name, title, sources, evidence) = s.Read("page", () => PageHead(s.Text));
+                        var page = new PageDecl(name, s) { Title = title, Sources = sources, Evidence = evidence };
                         page.Texts.Add(written);
                         book.Pages.Add(page);
                         _current = null; _lastCol = null;
@@ -1151,7 +1152,13 @@ public static partial class BookParser
                     switch (keyword)
                     {
                         // (The same lines under every kind of chart: what it is drawn of, along what, split by what.)
-                        case "y": chart.Values.AddRange(Names(rest)); break;
+                        case "y":
+                            // (`y *`: every column of numbers, said. It stands alone: with names beside it, which are drawn twice is not told.)
+                            chart.YSaid = true;
+                            if (rest.Trim() == "*" && chart.Values.Count == 0) chart.Values.Add("*");
+                            else if (chart.Every || rest.Split(',').Any(n => n.Trim() == "*")) throw new SyntaxException("`y *` stands alone: every column of numbers the table shows (but its keys and what goes along the bottom); or the columns by their names, y COLUMN, …");
+                            else chart.Values.AddRange(Names(rest));
+                            break;
                         case "by":
                             if (chart.By != null) throw new SyntaxException("a chart is split by one column: write `by` once, with one name");
                             chart.By = RequireColumn(rest);
@@ -1162,9 +1169,10 @@ public static partial class BookParser
                             break;
                         case "kind":
                             if (chart.KindAt != null) throw new SyntaxException("a chart is of one kind: write `kind` once");
+                            // (Said, if not rightly: one finding, of the word that is no kind.)
+                            chart.KindAt = s;
                             if (!ChartDecl.Kinds.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a kind of chart: write one of {string.Join(", ", ChartDecl.Kinds)}");
                             chart.Kind = rest.Trim();
-                            chart.KindAt = s;
                             break;
                         case "note": chart.Note = Said(keyword, rest); break;
                         // (Under a scatter: columns drawn as a line through the points. They are drawn, so they are of `y` too.)
@@ -1391,6 +1399,13 @@ public static partial class BookParser
 
         // The `book` line of this book: said once.
         Statement? _bookAt;
+
+        // A scenario or a test by a name another of them has: each is asked for by its name (the book as it has it).
+        void Once(string name)
+        {
+            if (Book.Scenarios.Any(x => x.Name == name) || Book.Tests.Any(x => x.Name == name))
+                throw new SyntaxException($"'{name}' is the name of a {(Book.Scenarios.Any(x => x.Name == name) ? "scenario" : "test")} already: a scenario and a test are asked for by their names, each its own") { Written = name };
+        }
 
         // A line under `book`: how the whole book is. `book`: this book, or, of a book used, what it says for this one
         // to take where it says none (its note is its own). DESIGN.md §11.490.
@@ -1634,17 +1649,24 @@ public static partial class BookParser
 
                 case "scenario":
                 {
-                    // scenario NAME: the book with other values, see ScenarioDecl.
-                    var scenario = new ScenarioDecl(RequireName(rest), s);
+                    // scenario NAME, scenario NAME "LABEL": the book with other values, see ScenarioDecl.
+                    var (name, label, after) = s.Read("scenario", () => Named(rest, "scenario", "LABEL", "what its column is headed", "`given` under it"));
+                    if (after.Length > 0) throw new SyntaxException($"after a scenario's name stands its label in quotes, and nothing more: scenario {name} {Lexer.Literal(label == null ? after : label + " " + after)}");
+                    Once(name);
+                    var scenario = new ScenarioDecl(name, s) { Label = label };
                     book.Scenarios.Add(scenario);
                     return scenario;
                 }
 
                 case "test":
                 {
-                    // test TITLE: what the book must come to with given values, see TestDecl. (Its title is words: it is not named elsewhere.)
-                    if (rest.Length == 0) throw new SyntaxException("a test says what it tests: write `test WORDS`, and `given` and `expect` under it");
-                    var test = new TestDecl(rest, s);
+                    // test NAME, test NAME "WORDS": what the book must come to with given values, see TestDecl. (By its
+                    // name it is asked for, the book as the test has it; its words say what it tests. It was words alone,
+                    // and asked for by them: put right, the words were another test. DESIGN.md §11.491.)
+                    var (name, words, after) = s.Read("test", () => Named(rest, "test", "WORDS", "what it tests", "`given` and `expect` under it"));
+                    if (after.Length > 0) throw new SyntaxException($"a test has a name, and what it tests in quotes after it: test {(words == null ? "NAME" : name)} {Lexer.Literal(words == null ? rest.Trim() : words + " " + after)}");
+                    Once(name);
+                    var test = new TestDecl(name, s) { Title = words };
                     book.Tests.Add(test);
                     return test;
                 }
@@ -3145,11 +3167,61 @@ public static partial class BookParser
         return inText;
     }
 
-    /// <summary>The name a line `page NAME` gives its page; null of `about`.</summary>
+    /// <summary>What `NAME "WORDS"` after the word of a block says: see <see cref="Named"/>.</summary>
+    internal sealed record NamedHead(string Name, string? Words, string After);
+    /// <summary>What the head of a page says: see <see cref="PageHead"/>.</summary>
+    internal sealed record PageSaid(string Name, string? Title, bool Sources, bool Evidence);
+
+    /// <summary>The name a line `page NAME …` gives its page; null of `about`.</summary>
     public static string? TextName(string line)
     {
         var head = StripComment(line.Split('\n')[0]).Trim();
-        return head.StartsWith("page ", StringComparison.Ordinal) ? head[5..].Trim() : null;
+        if (!head.StartsWith("page ", StringComparison.Ordinal)) return null;
+        var rest = head[5..].Trim();
+        int end = 0;
+        while (end < rest.Length && !char.IsWhiteSpace(rest[end]) && rest[end] is not ('"' or '`')) end++;
+        return rest[..end];
+    }
+
+    /// <summary>
+    /// `NAME` or `NAME "WORDS"` after the word of a block that is asked for by a name and shown by words (`test`,
+    /// `scenario`, `page`): the name, the words (null: none said), and what follows them. DESIGN.md §11.491.
+    /// </summary>
+    internal static NamedHead Named(string rest, string word, string words, string whatTheyAre, string under)
+    {
+        rest = rest.Trim();
+        int end = 0;
+        while (end < rest.Length && !char.IsWhiteSpace(rest[end]) && rest[end] is not ('"' or '`')) end++;
+        string name = rest[..end], after = rest[end..].TrimStart();
+        string how = $"a {word} has a name: {word} NAME, or {word} NAME \"{words}\" ({whatTheyAre}), and {under}";
+        if (name.Length == 0) throw new SyntaxException(how);
+        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not a name (letters of any language, digits and _, not starting with a digit): {how}") { Written = name };
+        if (after.Length == 0 || after[0] is not ('"' or '`')) return new(name, null, after);
+        char quoted = '\0';
+        int close = 0;
+        for (; close < after.Length; close++)
+            if (!Lexer.Step(ref quoted, after[close]) && close > 0) break;
+        if (quoted != '\0') throw new SyntaxException($"the quotes of {words.ToLowerInvariant() switch { "label" => "the label", "title" => "the title", _ => "the words" }} are not closed: {word} {name} \"{words}\"");
+        string said = TextOf(after[..close]) ?? "";
+        if (said.Trim().Length == 0) throw new SyntaxException($"the quotes after the name hold {whatTheyAre}: {word} {name} \"{words}\" (or the name alone)");
+        return new(name, said, after[close..].Trim());
+    }
+
+    /// <summary>
+    /// The head of a page, `page NAME`, `page NAME "TITLE"`, each with `attach sources, evidence` after it: what is
+    /// written out with the page, said where the page is (not by who writes it out). DESIGN.md §11.491.
+    /// </summary>
+    internal static PageSaid PageHead(string line)
+    {
+        var head = StripComment(line.Split('\n')[0]).Trim();
+        var (name, title, after) = Named(head[4..], "page", "TITLE", "what its tab is called", "under it, indented, the page in Markdown");
+        const string how = "what is written out with a page stands after `attach`: page NAME attach sources (a footnote of what each number was worked out from), page NAME attach evidence (the rows it rests on, after it), or both, page NAME attach sources, evidence";
+        if (after.Length == 0) return new(name, title, false, false);
+        if (after != "attach" && !after.StartsWith("attach ", StringComparison.Ordinal))
+            throw new SyntaxException($"after a page's name stands its title in quotes: page {name} {Lexer.Literal(title == null ? after : title + " " + after)}; {how}");
+        var said = after[6..].Split(',').Select(a => a.Trim()).ToList();
+        if (said.Any(a => a is not ("sources" or "evidence")) || said.Distinct().Count() != said.Count) throw new SyntaxException(how);
+        return new(name, title, said.Contains("sources"), said.Contains("evidence"));
     }
 
     // The text under a line `about` or `page NAME`: its lines, indented two spaces further than it, without those two spaces
@@ -3158,7 +3230,7 @@ public static partial class BookParser
     {
         var lines = s.Text.Split('\n');
         int indent = IndentOf(lines[0]) + 2;
-        string word = TextName(lines[0]) is { } name ? $"page {RequireName(name)}" : "about";
+        string word = TextName(lines[0]) is { } name ? $"page {name}" : "about";
         if (lines.Length == 1) throw new SyntaxException($"`{word}` says nothing: write {(word == "about" ? "the text" : "the page")} in Markdown on the lines under it, indented two spaces further");
         var text = new List<string>();
         for (int i = 1; i < lines.Length; i++)

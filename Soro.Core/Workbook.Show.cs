@@ -299,7 +299,7 @@ public sealed partial class Workbook
         // (Without `y`: every column of numbers the table shows, but its keys and what goes along the bottom, as a pivot of
         // counts is drawn whole. DESIGN.md §11.114.)
         // (A column a scatter draws as a line is drawn: one of `y`, said there or not.)
-        var named = d.Values.Count > 0 ? d.Values.Concat(d.Lines.Where(l => !d.Values.Contains(l))).ToList() : [];
+        var named = d.Values.Count > 0 && !d.Every ? d.Values.Concat(d.Lines.Where(l => !d.Values.Contains(l))).ToList() : [];
         if (d.Lines.Count > 0 && d.Kind != "scatter")
             // (`line タイムアウト` for a chart of lines: a kind and what it draws on one line. Said as two: DESIGN.md §11.110.)
             Error("SR233", d.KindAt == null
@@ -307,11 +307,22 @@ public sealed partial class Workbook
                 : $"`line {string.Join(", ", d.Lines)}` is of a `kind scatter` (the columns it draws as a line through its points): a chart of lines is `kind line`, its columns under `y`", d.At, t.Name);
         if (d.Lines.Count > 0 && d.Values.Count == 0)
             Error("SR233", $"a scatter with `line {string.Join(", ", d.Lines)}` names its points too: `y COLUMN, …`", d.At, t.Name);
-        var values = named.Count > 0 ? named.Select(v => ColumnOf(t, v, d.At)).ToList()
+        // What a chart draws is said, its kind and its columns. (Without `kind` it was bars, and without `y` every column
+        // of numbers the table shows: a column added to the table was one more series, without a word, and which chart
+        // a reader was given was told by what was left out. DESIGN.md §11.491; §11.114 said the other.)
+        if (d.KindAt == null)
+            Error("SR233", $"the chart '{d.Name}' says what it draws, on a line under it: `kind bar` (or {string.Join(", ", ChartDecl.Kinds.Where(k => k != "bar"))})", d.At, t.Name);
+        if (d.Values.Count == 0 && d.Lines.Count == 0 && !d.YSaid)
+        {
+            var found = t.Columns.Where(c => c != by && c != x && !t.Keys.Contains(c) && Lexer.IsName(c.Name) && Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).Select(c => c.Name).ToList();
+            Error("SR233", $"the chart '{d.Name}' names the columns it draws, on a line under it: `y {(found.Count > 0 ? string.Join(", ", found.Take(6)) + (found.Count > 6 ? ", …" : "") : "COLUMN, …")}`{(found.Count > 0 ? $" (the columns of numbers '{t.Name}' has)" : $" ('{t.Name}' has no column of numbers a name can say)")}; or `y *`, every column of numbers it shows (of a pivot spread `across`: whatever columns the data makes)", d.At, t.Name);
+        }
+        if (d.KindAt == null || d.Values.Count == 0) return null;
+        var values = !d.Every ? named.Select(v => ColumnOf(t, v, d.At)).ToList()
             : t.Columns.Where(c => c != by && c != x && !t.Keys.Contains(c) && Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).Cast<Column?>().ToList();
         if (values.Count == 0)
         {
-            Error("SR110", $"'{t.Name}' has no column of numbers to draw: name them, `y COLUMN, …`", d.At, t.Name);
+            Error("SR233", $"'{t.Name}' has no column of numbers for `y *` to draw", d.At, t.Name);
             return null;
         }
         if (values.Contains(null) || (d.By != null && by == null) || (d.X != null && x == null)) return null;
@@ -338,7 +349,7 @@ public sealed partial class Workbook
             if (d.Kind is not ("bar" or "line" or "scatter"))
                 Error("SR233", $"`error` is of a `kind bar`, `line` or `scatter` (a bar through each value, as far as it may be off): the chart '{d.Name}' is `kind {d.Kind}`", d.At, t.Name);
             else if (d.Errors.Count != wanted)
-                Error("SR233", $"`error` names {d.Errors.Count} and the chart '{d.Name}' draws {(d.Values.Count == 0 ? "the columns it finds (name them, `y COLUMN, …`)" : $"{wanted} of `y` ({(by != null ? d.Values[0] : string.Join(", ", d.Values))})")}: a column of how far each may be off, for each of `y`, in its order", d.At, t.Name);
+                Error("SR233", $"`error` names {d.Errors.Count} and the chart '{d.Name}' draws {(d.Every ? "the columns it finds (name them, `y COLUMN, …`)" : $"{wanted} of `y` ({(by != null ? d.Values[0] : string.Join(", ", d.Values))})")}: a column of how far each may be off, for each of `y`, in its order", d.At, t.Name);
             else
             {
                 erring = true;
@@ -537,6 +548,17 @@ public sealed partial class Workbook
         int below = yLog ? series.Where(s => !straight.Contains(s.Name)).Sum(s => s.Values.Count(v => v <= 0)) : 0, left = xLog ? places!.Count(p => p <= 0) : 0;
         if (below + left > 0)
             Say(new Diagnostic("SR233", Severity.Warning, $"the chart '{d.Name}' is in powers of ten ({(yLog && below > 0 ? "ylog" : "xlog")}), where 0 and less are not: {(below > 0 ? $"{below} value{(below == 1 ? "" : "s")} of {string.Join(", ", values.Select(c => c!.Name))}" : "")}{(below > 0 && left > 0 ? " and " : "")}{(left > 0 ? $"{left} row{(left == 1 ? "" : "s")} along '{along[0].Name}'" : "")} not drawn", 0, t.Name), d.At);
+        // (A pie is the parts of one whole: what is below 0 is a part of none, and has no slice. Said, with how many and
+        // the first. A part of 0 is a part of nothing, and is as it is. DESIGN.md §11.491.)
+        if (d.Kind == "pie" && series.Count == 1)
+        {
+            var parts = series[0].Values;
+            var under = Enumerable.Range(0, parts.Length).Where(i => parts[i] < 0).ToList();
+            if (under.Count > 0)
+                Say(new Diagnostic("SR233", Severity.Warning, $"the pie '{d.Name}' has no slice for what is below 0: {under.Count} of '{values[0]!.Name}' ({categories[under[0]]}: {parts[under[0]]:0.####}{(under.Count > 1 ? ", …" : "")}). The parts of a whole are 0 or more: `kind bar` shows what is below 0", 0, t.Name), d.At);
+            else if (parts.Length > 0 && !parts.Any(p => p > 0))
+                Say(new Diagnostic("SR233", Severity.Warning, $"the pie '{d.Name}' has nothing to draw: no '{values[0]!.Name}' is more than 0", 0, t.Name), d.At);
+        }
         if (d.XMin != null && numbers == null)
             Error("SR233", $"`xmin` is of a chart along a column of numbers (a line, an area or a scatter, `x` a column of numbers): along '{string.Join(" / ", along.Select(c => c.Name))}' {(time != null ? "each is drawn where it is in time, from the first to the last" : "each is drawn beside the next")}", d.At, t.Name);
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)

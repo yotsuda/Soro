@@ -102,7 +102,7 @@ At the left edge:
 | `fit NAME from TABLE` | the straight line nearest the rows, `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
-| `page NAME` | a tab of text alone, a report of the book: 3.5 |
+| `page NAME`, `page NAME "TITLE"` | a tab of text alone, a report of the book: 3.5 |
 | `about`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check NAME EXPRESSION`: by a name, which it is shown by and a page says, `{{ check NAME }}`. `"LABEL"` after the name (or alone) is shown in its place, for words a name cannot be (no day, count or length read off the data: SR290) |
 | `mark at "FILE:LINE"`, `mark NAME = ROW` | rows bookmarked: 3.6 |
@@ -110,7 +110,7 @@ At the left edge:
 | `use "common/acme.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
 | `places NAME N`, `sig NAME N` | a value shown with N places after the point, or N significant figures (`sig g 4`: 9.794 m/s²). Under a table or a pivot, of its columns (`places T 3`: 0.900 s; `sig conc 3`: 52.1, 5.21, 0.0350). Shown so, calculated as it is; to Excel as its number format |
 | `solve NAME` | values to be found, by soro_solve: section 7 |
-| `scenario NAME`, `test WORDS` | the book with other values; what it must come to: section 8 |
+| `scenario NAME`, `test NAME` | the book with other values; what it must come to (`"WORDS"` after the name: shown in its place): section 8 |
 
 Under `book`:
 
@@ -460,6 +460,9 @@ indented no further ends it, as any block ends.
 
 **`page NAME`**: a tab of the preview that is text alone, written as a text is: the Markdown under
 it, two spaces in. The tabs stand in the order they are written, the first written first shown.
+`page findings "What we found"`: the tab and what is written out of it are called so. `attach
+sources, evidence` after them (one, or both): written out, each number has a footnote of what it
+was worked out from, and the rows the page rests on stand after it, whoever writes it out.
 
 **`{{ … }}` in a text quotes the book.** The numbers of a text then follow the data: never a
 number, a time or a length copied from a table.
@@ -861,13 +864,12 @@ view byMonth from monthly    chart cumulativeTrend from monthly    chart amountB
 - `view NAME from TABLE`: `across COLUMN` is one of the table's key columns (the table needs two
   or more); each of its values becomes a group of columns, one for each column under `show`. The
   rows are what is left of the key. A pivot spreads one value; a view shows several side by side.
-- `chart NAME from TABLE`, and under it `kind KIND`, one of `bar` (bars side by side; the kind when
-  none is said), `barh` (bars lying, the names down the left: for long names, or many), `stack` (bars
+- `chart NAME from TABLE`, and under it `kind KIND` and `y COLUMN, …`, both said. `kind` is one of `bar` (bars side by side), `barh` (bars lying, the names down the left: for long names, or many), `stack` (bars
   one on another: parts of each whole), `hist` (how many rows have a value of `y` in each bin, `bins 0.05s`
   wide; left out, a width is found), `line`, `area` (a line with what is under it filled) and `pie`
-  (the parts of one whole: one `y` column, a slice for each row, no `by`; what is zero or less is left
-  out). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
-  row of the table, in the order it lists them: a pivot's `sort` and `top` too; left out, every column of numbers but the keys), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
+  (the parts of one whole: one `y` column, a slice for each row, no `by`; what is below 0 has no
+  slice, and is said). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
+  row of the table, in the order it lists them: a pivot's `sort` and `top` too), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.
 - Over a column of numbers (`x conc`), a `line`, an `area` and a `scatter` are drawn with each place
@@ -985,7 +987,7 @@ solve allocation
 ## 8. Scenarios and tests
 
 ```
-scenario optimistic              test profit as planned
+scenario optimistic              test plan "profit as planned"
   given sales = 1200万円           given sales = 1000万円
   given costRate = 55%             given costRate = 60%
                                    expect profit = 200万円
@@ -993,7 +995,7 @@ scenario optimistic              test profit as planned
 
 A line each, a word first, as every line of a book: no `given` or `expect` alone with lines under it.
 
-- `scenario NAME`: "what if these values were other ones". Under it `given VALUE = NUMBER` (or a
+- `scenario NAME` (`"LABEL"` after it: what its column is headed): "what if these values were other ones". Under it `given VALUE = NUMBER` (or a
   formula), a line for each, for values of the book. The book is not changed: every scenario is
   calculated beside it, and `soro_readBook` shows the table `scenarios`: a row for each value that
   comes out otherwise in one of them, a column for the book as written and one for each scenario.
@@ -1005,7 +1007,7 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
   file (the file is not touched) or is written in the book; give rows to the table another is made from.
 
   ```
-  test 2 rows come to 100万円
+  test twoRows "2 rows come to 100万円"
     given price = 5万円/人日
     given work show task, days
       - design, 10
@@ -1013,11 +1015,11 @@ A line each, a word first, as every line of a book: no `given` or `expect` alone
     expect grandTotal = 100万円
   ```
 - **Ask inside a scenario or a test**: `soro_explain` and `soro_query` take `in` (the scenario's name
-  or the test's title) and answer for the book as it is there; a page quotes a scenario's so,
+  or the test's) and answer for the book as it is there; a page quotes a scenario's so,
   `{{ g in withOutlier }}`. A check of the book that does not hold in a scenario is said as that
   (SR252, information): do not weaken a check to quiet it. A failing test is reported with how
   the left side of what it expected came out, so read that first.
-- `test WORDS`: "with these values the book must come to this". `given …` lines as a scenario's, and
+- `test NAME`, `test NAME "WORDS"`: "with these values the book must come to this". `given …` lines as a scenario's, and
   `expect CONDITION`, a line for each thing that must hold: any condition, as a `check` says one
   (`expect profit = 200万円`, `expect all(items, amount > 0円)`; two numbers are held equal to seven digits). A
   test that fails is an error (SR420). A `check` is about the data; a test is about the formulas,

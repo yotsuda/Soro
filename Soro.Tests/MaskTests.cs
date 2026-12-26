@@ -82,9 +82,11 @@ public class MaskTests
           show n
 
         chart bars from kinds
+          kind bar
           y n
 
         chart split from log
+          kind bar
           y id
           x at
           by text

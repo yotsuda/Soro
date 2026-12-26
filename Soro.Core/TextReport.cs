@@ -333,7 +333,7 @@ public static partial class TextReport
             sb.AppendLine($"tests: {tests.Count(t => t.Passed)} of {tests.Count} pass");
             foreach (var t in tests)
             {
-                sb.AppendLine($"  {(t.Passed ? "✓" : "✗")} {t.Decl.Title}{(t.Wrong == null ? "" : ": " + t.Wrong)}");
+                sb.AppendLine($"  {(t.Passed ? "✓" : "✗")} {t.Decl.Shown}{(t.Wrong == null ? "" : ": " + t.Wrong)}");
                 foreach (var c in t.Expect.Where(c => !c.Holds))
                 {
                     sb.AppendLine($"      expected {c.Condition.Text}, but it is {c.Says}");

@@ -113,13 +113,20 @@ public class ShowTests
     }
 
     [Fact]
-    public void A_chart_without_y_draws_every_column_of_numbers_and_a_kind_alone_is_said_as_two_lines()
+    public void A_chart_says_its_columns_or_every_one_of_numbers_and_a_kind_alone_is_said_as_two_lines()
     {
-        // (DESIGN.md §11.114: as a pivot of counts is drawn whole; its keys go along the bottom.)
-        var wb = Calc("chart 図 from 月次\n  kind bar\n");
+        // (`y *`: as a pivot of counts is drawn whole; its keys go along the bottom. Said, not what is left when
+        // nothing is: DESIGN.md §11.491, and §11.114 before it.)
+        var wb = Calc("chart 図 from 月次\n  kind bar\n  y *\n");
         var chart = Assert.Single(wb.Charts);
         Assert.Contains("実績", chart.Series.Select(s => s.Name));
         Assert.DoesNotContain(chart.Series, s => s.Name is "月" or "科目");
+        // (Neither said: refused, with the columns there are to name.)
+        var bare = Calc("chart 図 from 月次\n");
+        Assert.Empty(bare.Charts);
+        Assert.Contains(bare.Diagnostics, d => d.Code == "SR233" && d.Severity == Severity.Error && d.Message.Contains("the chart '図' says what it draws, on a line under it: `kind bar` (or barh, stack, hist, line, area, scatter, pie)"));
+        Assert.Contains(bare.Diagnostics, d => d.Code == "SR233" && d.Message.Contains("the chart '図' names the columns it draws, on a line under it: `y ") && d.Message.Contains("実績") && d.Message.Contains("or `y *`, every column of numbers it shows"));
+        Assert.Contains(Calc("chart 図 from 月次\n  kind bar\n  y *, 実績\n").Diagnostics, d => d.Message.Contains("`y *` stands alone"));
         Assert.Contains(Calc("chart 図 from 月次\n  kind bar\n  bar 実績\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("the kind and the columns are two lines under a chart: `kind bar`, then `y 実績`"));
     }
 

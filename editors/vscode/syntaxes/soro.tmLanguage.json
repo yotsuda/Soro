@@ -5,9 +5,9 @@
   "patterns": [
     {
       "comment": "about, page NAME: a text in Markdown, the lines indented under it (and the blank ones among them). Nothing in it is the book (it comes before the comment: // is two slashes there). `while` takes the indent of the head and two spaces more from each line, so that Markdown reads the text as written (four spaces under a table are not a block of code), and the first line indented no further ends it, as every block of the book ends",
-      "begin": "^(\\s*)(?:(about)|(page)\\s+([\\p{L}_][\\p{L}\\p{N}_]*))\\s*(?://.*)?$",
+      "begin": "^(\\s*)(?:(about)|(page)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(\"[^\"]*\"|`[^`]*`))?(?:\\s+(attach)\\s+([a-z, ]+?))?)\\s*(?://.*)?$",
       "while": "^(?:\\1  |(?=\\s*$))",
-      "beginCaptures": { "2": { "name": "keyword.control.soro" }, "3": { "name": "keyword.control.soro" }, "4": { "name": "entity.name.type.soro" } },
+      "beginCaptures": { "2": { "name": "keyword.control.soro" }, "3": { "name": "keyword.control.soro" }, "4": { "name": "entity.name.type.soro" }, "5": { "name": "string.quoted.double.soro" }, "6": { "name": "keyword.control.soro" }, "7": { "name": "constant.language.soro" } },
       "contentName": "meta.embedded.block.markdown",
       "patterns": [ { "include": "text.html.markdown" } ]
     },
@@ -18,6 +18,11 @@
       "captures": {
         "1": { "name": "keyword.control.soro" }
       }
+    },
+    {
+      "comment": "scenario NAME \"LABEL\", test NAME \"WORDS\": the name; its words are a text in quotes, as anywhere",
+      "match": "^(scenario|test)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?=\\s+[\"`])",
+      "captures": { "1": { "name": "keyword.control.soro" }, "2": { "name": "entity.name.type.soro" } }
     },
     {
       "comment": "table NAME from \"FILE.csv\" | table NAME from TABLE | pivot NAME from TABLE",

@@ -692,6 +692,14 @@ public sealed class PageDecl(string name, Statement at)
 {
     public string Name => name;
     public Statement At => at;
+    /// <summary>`page NAME "TITLE"`: what its tab and what is written of it are called, where the name is not what to call it. Null: its name. DESIGN.md §11.491.</summary>
+    public string? Title { get; init; }
+    /// <summary>`… attach sources`: written out, each number it quotes has a footnote of what it was worked out from (DESIGN.md §11.230).</summary>
+    public bool Sources { get; init; }
+    /// <summary>`… attach evidence`: written out, the rows it rests on stand after it, as their files have them (DESIGN.md §11.231).</summary>
+    public bool Evidence { get; init; }
+    /// <summary>What it is called where it is shown: its title, else its name.</summary>
+    public string Shown => Title ?? name;
     public List<TextDecl> Texts { get; } = [];
 }
 
@@ -750,6 +758,10 @@ public sealed class ScenarioDecl(string name, Statement at)
 {
     public string Name => name;
     public Statement At => at;
+    /// <summary>`scenario NAME "LABEL"`: what its column is headed, where the name is not what to call it. Null: its name. DESIGN.md §11.491.</summary>
+    public string? Label { get; init; }
+    /// <summary>What it is called where it is shown: its label, else its name.</summary>
+    public string Shown => Label ?? name;
     public List<ValueSet> Sets { get; } = [];
     public List<RowsSet> Rows { get; } = [];
     /// <summary>`exclude none`: every cell the tables leave out (`exclude`) used again.</summary>
@@ -767,21 +779,26 @@ public sealed record DigitsDecl(int N, bool Sig, Statement At);
 public sealed record ExcludeDecl(List<string> Columns, Formula Condition, string Reason, Statement At);
 
 /// <summary>
-/// `test WORDS`: what the book must come to when its values are these. Where a `check` is about the data (it holds
+/// `test NAME`, `test NAME "WORDS"`: what the book must come to when its values are these. Where a `check` is about the data (it holds
 /// or not as the files are), a test is about the formulas: it holds whatever the book's own values are, and tells
 /// when a formula was changed into one that calculates something else.
 /// <code>
-/// test 通常の利益計算
+/// test 通常 "通常の利益計算"
 ///   given 売上 = 1000万円
 ///   given 原価率 = 60%
 ///   expect 利益 = 200万円
 /// </code>
 /// A line each, as every line of a book is: what a scenario gives and what a test gives are written alike, `given …`.
 /// </summary>
-public sealed class TestDecl(string title, Statement at)
+public sealed class TestDecl(string name, Statement at)
 {
-    public string Title => title;
+    /// <summary>The name it is asked for by (the book as the test has it), and said by in a finding.</summary>
+    public string Name => name;
     public Statement At => at;
+    /// <summary>`test NAME "WORDS"`: what it tests, in words. Null: its name says it. DESIGN.md §11.491.</summary>
+    public string? Title { get; init; }
+    /// <summary>What it is called where it is shown: its words, else its name.</summary>
+    public string Shown => Title ?? name;
     public List<ValueSet> Given { get; } = [];
     public List<RowsSet> Rows { get; } = [];
     public List<Expectation> Expect { get; } = [];
@@ -1014,7 +1031,7 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public string Name => name;
     public string Source => source;
     public Statement At => at;
-    /// <summary>The kinds of chart there are, in the order a reader turns through them: said under the chart, `kind bar` (bars when none is).</summary>
+    /// <summary>The kinds of chart there are, in the order a reader turns through them: said under the chart, `kind bar` (a chart says one).</summary>
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
     public static readonly string[] Kinds = ["bar", "barh", "stack", "hist", "line", "area", "scatter", "pie"];
     public string Kind { get; set; } = "bar";
@@ -1023,7 +1040,12 @@ public sealed class ChartDecl(string name, string source, Statement at)
     /// <summary>`colors NAME` and `style NAME` under the chart: its own, over the book's (see <see cref="ChartLooks"/>).</summary>
     public string? Colors { get; set; }
     public string? Style { get; set; }
+    /// <summary>`y COLUMN, …`: the columns drawn. `y *`: every column of numbers the table shows but its keys and what goes along the bottom (a pivot spread `across`: its columns are what the data has). A chart says one of the two. DESIGN.md §11.491.</summary>
     public List<string> Values { get; } = [];
+    /// <summary>A `y` line was written, read or not: what is wrong with it is said of it, once.</summary>
+    public bool YSaid { get; set; }
+    /// <summary>`y *` was said: every column of numbers.</summary>
+    public bool Every => Values is ["*"];
     public string? By { get; set; }
     public string? X { get; set; }
     public string? Note { get; set; }

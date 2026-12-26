@@ -85,7 +85,7 @@ public class VariantsTests
     // A line each, as every line of a book: `given` and `expect` are no heads with their lines further in (they were, and
     // a scenario's values had no word at all: DESIGN.md §11.286). Each line written the old way is told how it is written.
     [Theory]
-    [InlineData("test\n", "a test says what it tests")]
+    [InlineData("test\n", "a test has a name: test NAME, or test NAME \"WORDS\"")]
     [InlineData("test t\n  売上 = 1円\nunit 円\n", "under a test, a line each: `given …`")]
     [InlineData("test t\n  given\n    売上 = 1円\n  expect 利益 = 0円\nunit 円\n", "`given` says what is given on its own line")]
     [InlineData("test t\n  given 売上 = 1円\n  expect\n    利益 = 0円\nunit 円\n", "`expect` says what must hold on its own line")]
@@ -120,7 +120,7 @@ public class VariantsTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
-        string book = "value 単価 = 5万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  given 単価 = 6万円\n\ntest 単価が 10 万円なら 430 万円\n  given 単価 = 10万円\n  expect 総額 = 430万円\nunit 円\n";
+        string book = "value 単価 = 5万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  given 単価 = 6万円\n\ntest 十万円 \"単価が 10 万円なら 430 万円\"\n  given 単価 = 10万円\n  expect 総額 = 430万円\nunit 円\n";
         var wb = new Workbook(book, dir);
         Assert.Equal("総額|2,150,000 円|2,580,000 円", string.Join("|", Variants.Compared(wb)!.Rows.Single(r => r[0] == "総額")));
         Assert.True(Variants.Tests(wb).Single().Passed);
@@ -159,7 +159,7 @@ public class VariantsTests
     {
         var dir = RowsDir();
         string more = "scenario 小さな仕事\n  given work show task, days\n    - design, 2\n    - build, 3\n\n"
-            + "test 20 人日で 100 万円\n  given work show days, task\n      - 5, design\n      - 10, build\n      - 5, test\n  expect 総額 = 100万円\n\n"
+            + "test 二十人日 \"20 人日で 100 万円\"\n  given work show days, task\n      - 5, design\n      - 10, build\n      - 5, test\n  expect 総額 = 100万円\n\n"
             + "test 本に書いた表にも\n  given rates show grade, rate\n      - x, 90000\n  expect 最高 = 90000円\nunit 円\n";
         var wb = new Workbook(Rows + more, dir);
         Assert.Empty(Variants.All(wb));
@@ -173,15 +173,15 @@ public class VariantsTests
         var (inScenario, _) = Variants.BookOf(wb, "小さな仕事");
         Assert.Contains("work: 2 of 2 rows", inScenario!.Query("work"));
         Assert.Contains("=> 250,000 円", inScenario.Explain("総額"));
-        var (inTest, _) = Variants.BookOf(wb, "20 人日で 100 万円");
+        var (inTest, _) = Variants.BookOf(wb, "二十人日");
         Assert.Contains("=> 1,000,000 円", inTest!.Explain("総額"));
-        Assert.Contains("the book has no scenario or test 'x' (it has: 小さな仕事, 20 人日で 100 万円, 本に書いた表にも)", Variants.BookOf(wb, "x").Wrong);
+        Assert.Contains("the book has no scenario or test 'x' (it has: 小さな仕事, 二十人日, 本に書いた表にも)", Variants.BookOf(wb, "x").Wrong);
     }
 
     [Fact]
     public void A_test_that_fails_says_how_what_it_expected_came_out()
     {
-        var wb = new Workbook(Rows + "test 150 万円のはず\n  given work show task, days\n      - design, 10\n      - build, 10\n  expect 総額 = 150万円\nunit 円\n", RowsDir());
+        var wb = new Workbook(Rows + "test 見込み \"150 万円のはず\"\n  given work show task, days\n      - design, 10\n      - build, 10\n  expect 総額 = 150万円\nunit 円\n", RowsDir());
         var report = TextReport.Render(wb, 5);
         Assert.Contains("expected 総額 = 150万円, but it is 1,000,000 円 = 1,500,000 円", report);
         // (With the test's rows: the sum of two rows, not of the file's three.)

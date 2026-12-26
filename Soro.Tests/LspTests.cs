@@ -2261,7 +2261,7 @@ public class LspTests
     [Fact]
     public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
     {
-        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  上限は {{ limit }}。\n\nchart 値段 from items\n  y price\n\npage 絵\n  {{ 値段 }}\n");
+        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  上限は {{ limit }}。\n\nchart 値段 from items\n  kind bar\n  y price\n\npage 絵\n  {{ 値段 }}\n");
         async Task<JsonElement> Export(string? tab) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab });
         // The tabs to choose from: the tables, then the pages.
         Assert.Equal(["items", "報告", "絵"], (await Export(null)).GetProperty("tabs").EnumerateArray().Select(t => t.GetString()));

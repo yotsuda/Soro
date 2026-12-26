@@ -232,7 +232,9 @@ public class TwentyFirstTimeTests
         var write = BookTools.ReadGuide().Replace("\r\n", "\n");
         var ofLogs = BookTools.ReadGuide("write:logs").Replace("\r\n", "\n");
         // (64,000 while the names of its examples were Japanese: see the bounds of the tasks above.)
-        Assert.True(write.Length < 67_000, $"write is {write.Length} characters");
+        // (68,000: by what the grammar took on since, a unit said first, the lines under `book`, a page's title and what
+        // is written out with it. DESIGN.md §11.489 to §11.491. The next that is added moves a section out: 6.1.)
+        Assert.True(write.Length < 68_000, $"write is {write.Length} characters");
         foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 ", "### 3.11 " })
         {
             Assert.Contains(heading, write);

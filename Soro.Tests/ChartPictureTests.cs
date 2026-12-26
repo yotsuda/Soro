@@ -21,6 +21,7 @@ public class ChartPictureTests
 
         chart 月別 from 売上
           kind {kind}
+        {(more.Contains("  y ") ? "" : "  y *")}
         {more}
         unit 円
         """, TestDirs.New());
@@ -152,13 +153,13 @@ public class ChartPictureTests
         var rows = string.Concat(Enumerable.Range(0, 120).Select(i => $"  - r{i}, {i * 123456}\n"));
         foreach (var kind in new[] { "bar", "barh", "line" })
         {
-            var wb = new Workbook($"table t\n  key id\n  col id : text\n  col n : int\n{rows}\nchart c from t\n  kind {kind}\n", TestDirs.New());
+            var wb = new Workbook($"table t\n  key id\n  col id : text\n  col n : int\n{rows}\nchart c from t\n  kind {kind}\n  y n\n", TestDirs.New());
             var made = ChartPicture.Draw(Assert.Single(wb.Charts));
             // (Bars lying: all of them, as high as they need. Numbers of millions in few letters up the side.)
             if (kind == "barh") Assert.True(made.Height > 120 * 20, $"{made.Height}");
             Assert.Contains("M</text>", made.Svg);
         }
-        var none = new Workbook("table t\n  key id\n  col id : text\n  col n : int\nchart c from t\n", TestDirs.New());
+        var none = new Workbook("table t\n  key id\n  col id : text\n  col n : int\nchart c from t\n  kind bar\n  y n\n", TestDirs.New());
         if (none.Charts.Count == 1) Assert.True(ChartPicture.Draw(none.Charts[0]).Png.Length > 100);
     }
 }

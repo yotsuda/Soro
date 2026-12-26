@@ -26,7 +26,7 @@ public class FormulaEdgeTests
         var wb = Book("""
             value 売上 = 100
             value 原価 = 60
-            test "粗利率"
+            test 粗利率
               expect (売上 - 原価) / 売上 = 40%
             """);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
