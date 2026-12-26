@@ -10,6 +10,26 @@ public sealed partial class Workbook
     // and as of when the files were read. Pressed, the checks are listed, each with the rows it is of: those a check
     // under a table does not hold for, those a claim at the margin counted.
 
+    /// <summary>
+    /// What a page says of the book, counted: how many things it quotes (`{{ … }}`), how many of them the book could
+    /// not answer, and of what it claims (`{{ check … }}`) how many there are and how many hold (`Less`, `Nothing`:
+    /// of those that hold, the ones whose sign is `✓?` and `–`). Said over the page's line in the editor: a page is
+    /// what is handed on, and whether its numbers stand is asked of it first.
+    /// </summary>
+    public (int Quotes, int Unanswered, int Claims, int Held, int Less, int Nothing) PageSays(Syntax.PageDecl page)
+    {
+        int quotes = 0, unanswered = 0, claims = 0, held = 0, less = 0, nothing = 0;
+        foreach (var text in page.Texts.Select(t => t.Text))
+        {
+            // (Put together, if nothing has asked for it yet: the counts are kept with what was made.)
+            Embedded(text);
+            quotes += _spans.GetValueOrDefault(text)?.Count(s => s[7] >= 1) ?? 0;
+            unanswered += _unanswered.GetValueOrDefault(text)?.Count(f => f.Code == "SR257") ?? 0;
+            if (_claims.TryGetValue(text, out var of)) { claims += of.All; held += of.Held; less += of.Less; nothing += of.Nothing; }
+        }
+        return (quotes, unanswered, claims, held, less, nothing);
+    }
+
     /// <summary>Whether <see cref="RowsOfCheck"/> has rows to tell of a check: nothing is calculated.</summary>
     public bool CheckTellsRows(CheckResult c) => c.Table != null ? c.Failed > 0 : TellsRows(c.Decl.Formula.Text);
 

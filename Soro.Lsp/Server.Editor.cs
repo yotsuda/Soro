@@ -87,6 +87,20 @@ public sealed partial class Server
                     if (lines[i].TrimStart().StartsWith("widths ", StringComparison.Ordinal)) { Lens(i + 1, "Choose the columns…", "soro.chooseWidths", uri, i); break; }
             }
         }
+        // A page: what it quotes of the book and whether what it claims holds (pressed, its tab is shown), and what
+        // writes it out to hand on: a page is the part of a book that leaves it, and whether its numbers stand is asked
+        // of it before it does. (One that quotes nothing says so: its numbers are typed, and nothing holds them.)
+        foreach (var page in book.Decl.Pages)
+        {
+            var (quotes, unanswered, claims, held, less, nothing) = book.PageSays(page);
+            var says = new List<string> { quotes == 0 ? "quotes nothing of the book" : Count(quotes, "quote") };
+            if (unanswered > 0) says.Add($"⚠ {unanswered:N0} not answered");
+            if (claims > 0)
+                says.Add(held == claims ? $"✓ {(claims == 1 ? "its claim holds" : $"all {claims:N0} claims hold")}{(less + nothing > 0 ? $" ({less + nothing:N0} may say less: ✓? –)" : "")}"
+                    : $"✗ {claims - held:N0} of {Count(claims, "claim")} {(claims - held == 1 ? "does" : "do")} not hold");
+            Lens(book.LineOf(page.At), string.Join(" · ", says), "soro.showTable", uri, page.Name);
+            Lens(book.LineOf(page.At), "Export…", "soro.export", null!, null!, page.Name);
+        }
         // A chart: what it draws (pressed, its tab is shown), and its kind with how to change it: the keys that turn it
         // to the one before and the one after, and, pressed, a list of the kinds to choose from. (The kinds are not all
         // written over the line: there will be more of them than a line holds. As Kakiwari says its theme.)

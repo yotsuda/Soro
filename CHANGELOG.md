@@ -21,6 +21,10 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[editor]` **Over a page's line: what it quotes, whether its claims hold, and `Export…`** (DESIGN §11.481):
+  `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
+  book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
+  without going to the preview first.
 - `[editor]` **After the comma of a `from`, the next file is offered**: `table logs from "a.log", ` offered nothing
   (only the first file was). Now the other files beside the book (after a table, the other tables), without those the
   line names already. And a file chosen within a quote that nothing closes is closed by it: chosen after a folder

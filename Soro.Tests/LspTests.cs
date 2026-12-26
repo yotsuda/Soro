@@ -93,6 +93,40 @@ public class LspTests
         Assert.Equal(new Uri(usedPath).AbsoluteUri, (await From(1, "common")).GetProperty("uri").GetString());
     }
 
+    [Fact]
+    public async Task Over_a_page_what_it_quotes_and_whether_its_claims_hold_and_what_writes_it_out()
+    {
+        // (A page is what leaves the book: whether its numbers stand is said over its line, and pressed, it is shown;
+        // `Export…` writes it out. The user asked what a line over a page could say, 2026-12-26.)
+        var (rpc, _, uri, _) = await Open("""
+            table items from "items.csv"
+              key id
+
+            page report
+              # Report
+
+              There are {{ count(items) }} items {{ check count(items) > 0 }}, and {{ nothingSuch }}.
+
+            page plain
+              Two items, typed by hand.
+
+            page wrong
+              {{ check count(items) = 0 }} and {{ check count(items) > 1 }}
+            """);
+        var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
+            .Select(l => (Line: l.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(), Command: l.GetProperty("command"))).ToList();
+        string Over(int line) => string.Join(" | ", lenses.Where(l => l.Line == line).Select(l => l.Command.GetProperty("title").GetString()));
+        Assert.Equal("3 quotes · ⚠ 1 not answered · ✓ its claim holds | Export…", Over(3));
+        Assert.Equal("quotes nothing of the book | Export…", Over(8));
+        Assert.Equal("2 quotes · ✗ 1 of 2 claims does not hold | Export…", Over(11));
+        // Pressed: the page's tab; and the export of that page, asked of the command the preview's button runs.
+        var shown = lenses.First(l => l.Line == 3).Command;
+        Assert.Equal(("soro.showTable", "report"), (shown.GetProperty("command").GetString(), shown.GetProperty("arguments")[1].GetString()));
+        var export = lenses.Last(l => l.Line == 3).Command;
+        Assert.Equal(("soro.export", JsonValueKind.Null, JsonValueKind.Null, "report"), (export.GetProperty("command").GetString(), export.GetProperty("arguments")[0].ValueKind, export.GetProperty("arguments")[1].ValueKind, export.GetProperty("arguments")[2].GetString()));
+        rpc.Dispose();
+    }
+
     // A book in a folder of its own with its CSV file, opened in the server.
     static async Task<(JsonRpc Rpc, Client Client, string Uri, string Csv)> Open(string book = Book)
     {
