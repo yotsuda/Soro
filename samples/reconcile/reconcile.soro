@@ -8,7 +8,7 @@ page 所見
 
   {{ 合わない }}
 
-  - 入金のない請求: {{ count(照合 where state = "only in 請求") }} 件、{{ sum(照合.金額 where state = "only in 請求") }}
+  - 入金のない請求: {{ count(入金なし) }} 件、{{ sum(照合.金額 where 入金なし) }}
   - 金額の合わない請求の差の合計: {{ sum(照合.差 where state = "differs" and differs has "金額") }}
 
 table 請求 from "invoices.csv"
@@ -35,6 +35,7 @@ compare 照合 from 請求 with 請求別入金 on 請求番号
   same 金額 = 入金計
   same 顧客 = 名義
   col 差 = 入金計 - 金額
+  subset 入金なし where state = "only in 請求"
 
 table 合わない from 照合
   where state != "same"

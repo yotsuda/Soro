@@ -2720,8 +2720,10 @@ public sealed partial class Workbook
     // The rows a formula quoted in a page asks a table for by a condition written out: `count(T where C)`, `first(T
     // where C after 印)`, `min(T.時刻 where C)`, each as (T, C), C without the times it is asked about and as it is
     // written (its spaces apart). Not what asks by a name alone (`where 接続失敗`: named already), nor what reads the
-    // row that asks, nor of a pivot or a compare (no column of a condition is written under those: the name would be
-    // a table more, with its tab). Of a question of rows a page quotes, `T where C`, `T show A, B where C`, the rows it
+    // row that asks. Of the rows of a pivot or a compare as of any table's: a `subset` is written under those too.
+    // (They were left out, "no column of a condition is written under those", from before there were subsets: `count(日別
+    // where 件数 > 1)` twice was not told, and of a table made from the pivot's rows it was. DESIGN.md §11.469.)
+    // Of a question of rows a page quotes, `T where C`, `T show A, B where C`, the rows it
     // lists (a page counted the rows of a mark's condition and listed them by the condition written out again, and
     // nothing was said: Soro-Lab r60, DESIGN.md §11.294). None of what cannot be read.
     // (`under`: the table whose rows an aggregate that names none is of, `count(where C)` in a column of a table or
@@ -2730,7 +2732,7 @@ public sealed partial class Workbook
     {
         var found = new List<(string, string)>();
         string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+(""[^""]*""|`(?:[^`]|``)*`))?\s*$", "");
-        if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.TryGetValue(listed, out var rows) && RowsOf(rows).Kind == RowKind.Plain)
+        if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
         {
             if (ConditionWritten(keeps) is { } condition) found.Add((listed, condition));
             return found;
@@ -2756,7 +2758,7 @@ public sealed partial class Workbook
                     if (c is not { IsAggregate: true, Where: { } where }
                         || Each(where).Any(part => !ExprParser.OfTime(part) && SaysThis(part, 0))) break;
                     string? of = c.Arg is PathExpr { Segs: [NameSeg named, ..] } && _tables.ContainsKey(named.Name) ? named.Name : c.Arg is null or PathExpr { Segs: [NameSeg] } ? under : null;
-                    if (of == null || !_tables.TryGetValue(of, out var asked) || RowsOf(asked).Kind != RowKind.Plain) break;
+                    if (of == null || !_tables.ContainsKey(of)) break;
                     // (As it is written, from where it begins to the bracket that closes it or the comma after it (`all(T
                     // where C, CONDITION)`), and no further than a time, `by` or `sort`: what is read of a condition is
                     // not always where it was written, `has all (…)` being two conditions of one place.)
@@ -2820,17 +2822,17 @@ public sealed partial class Workbook
         {
             // (What an aggregate that names no table is of: the table's own rows; in a pivot, its source's, where the
             // pivot keeps all of them.)
-            string? own = d.IsPivot ? d.Where == null && d.Around == null ? d.SourceTable : null : d.IsCompare ? null : d.Name;
+            string? own = d.IsPivot ? d.Where == null && d.Around == null ? d.SourceTable : null : d.Name;
             foreach (var c in d.Cols.Where(c => c.For == null && c.ByPart == null && c.Formula != null))
             {
                 Look(c.Formula, c.At, own, d);
-                if (!d.IsPivot && !d.IsCompare) columns.TryAdd((d.Name, Regex.Replace(c.Formula!.Text, @"\s+", " ").Trim()), c);
+                columns.TryAdd((d.Name, Regex.Replace(c.Formula!.Text, @"\s+", " ").Trim()), c);
             }
             Look(d.Cell?.Formula, d.At, own, d);
             foreach (var c in d.Checks) Look(c.Formula, c.At, d.IsPivot ? null : own, d);
             foreach (var m in d.Marks) if (m.Condition is { } starred && !d.IsPivot && ConditionWritten(starred.Text) is { } condition) Add((d.Name, condition), m.At, 0, d);
             // (The rows of another table a condition keeps, as a table or a mark of them: `mark 切断 = robot where …`.)
-            if (d is { Where: { } keeps, Around: null, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.TryGetValue(from, out var source) && RowsOf(source).Kind == RowKind.Plain
+            if (d is { Where: { } keeps, Around: null, SourceTable: { } from, IsPivot: false, IsPair: false, IsCompare: false, Joins.Count: 0 } && _tables.ContainsKey(from)
                 && ConditionWritten(keeps.Text) is { } rows)
             {
                 Add((from, rows), d.WhereAt ?? d.At, 0, null);
@@ -2838,7 +2840,7 @@ public sealed partial class Workbook
             }
             // (The rows a pivot is of: `pivot 稼働 from 全体` `where 元 = "robot" and 発信 = "…"` beside the same condition in
             // a mark and a check, and nothing was said of the pivot's line. Soro-Lab r68, DESIGN.md §11.312.)
-            if (d is { IsPivot: true, Where: { } groups, Around: null, SourceTable: { } of } && _tables.TryGetValue(of, out var grouped) && RowsOf(grouped).Kind == RowKind.Plain
+            if (d is { IsPivot: true, Where: { } groups, Around: null, SourceTable: { } of } && _tables.ContainsKey(of)
                 && ConditionWritten(groups.Text) is { } grouping)
                 Add((of, grouping), d.WhereAt ?? d.At, 0, d);
         }

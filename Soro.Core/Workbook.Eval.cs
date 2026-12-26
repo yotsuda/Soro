@@ -7018,6 +7018,11 @@ public sealed partial class Workbook
         if (rows is AllRows && RowsBeside(call.Where, ctx, source) is { } beside) rows = beside;
         if (rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
         {
+            // (A value the condition names is listed with the answer, `M = …`, as where the rows are asked one by one:
+            // told by the pieces of a file, `count(logs where after M)` showed none, and the same of a table made
+            // from `logs` showed it. DESIGN.md §11.469.)
+            if (ctx.Trace != null)
+                call.Where?.Any(e => { if (e is PathExpr { Segs: [NameSeg { Name: var name }, ..] } named && Decl.Values.Any(v => v.Name == name)) Eval(named, ctx); return false; }, Expr.OutsideAggregates);
             if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
             var kept = new List<int>();
             foreach (var (first, of) in chunks) foreach (int r in of.Rows) kept.Add(first + r);

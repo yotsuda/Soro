@@ -353,6 +353,11 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   as of any table's: SR294** (DESIGN §11.469): `count(logs where during this)` in two checks of a pivot's rows, with
   the column to name it by under the pivot, `col NAME = …`, or by the name of the column there that is that very
   formula. It was told of a table made from the pivot's rows ("of a row of 'per'") and not of the pivot itself.
+- `[books]` **A condition written out again of the rows of a pivot or a compare is told as of any table's: SR283**
+  (DESIGN §11.469): `count(perDay where n > 1)` beside `sum(perDay.n where n > 1)`, with the `subset NAME where n > 1`
+  to write under the pivot, or by the name of the subset there that is that very condition. They were left out, from
+  before a subset could be written under those. `[mcp]` `[cli]` And a value a question's condition names is listed
+  with its answer (`M = …`) where the rows are told by the pieces of a file too, `count(logs where after M)`.
 - `[books]` **A row of a pair of runs is the rows of its run** (DESIGN §11.435): under `pair episodes from failed` with
   `run began to ended gap 10min`, an aggregate that names no table goes over the rows of the run, as under a pivot it
   goes over the rows behind the pivot's row: `col n = count()`, `col files = countDistinct(file)`, `col worst =

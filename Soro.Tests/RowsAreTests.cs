@@ -169,15 +169,16 @@ public class RowsAreTests
         string pair = "\npair jobs from logs\n  by hour\n" + ends + "  col took = ended - began\n";
         const string keeps = "  where took >= 0s\n";
         const string made = "  subset jobsS where took > -1s\n\ntable jobsM from jobs\n  where took > -2s\n\nvalue M = first(logs where message has \"load\").time\n";
-        // (What a question read by name, `M = …`, is listed where the rows are not found by the pieces of a file: left out here.)
+        // (With the value a question read by name, `M = …`: listed of the pair, whose rows are told by the pieces of a
+        // file, as of the tables made from it. It was not.)
         static string Told(Workbook wb, string t, bool whole) => string.Join("\n", new[] { $"count({t} where after M)", $"count({t} where before M)", $"first({t} after M).began", $"last({t} before M).began", $"count({t} after first({t}) within 2 rows)" }
-            .Select(q => string.Join("\n", wb.Query(q).Split('\n').Where(line => !line.StartsWith("  M = ", StringComparison.Ordinal))))
+            .Select(q => wb.Query(q))
             .Append(whole ? wb.Query($"{t} overview") : wb.Query($"{t} overview").Split('\n')[0])).Replace("\r", "").Replace(t, "jobs");
         var plain = new Workbook(read + pair + made, dir);
         var kept = new Workbook(read + pair + keeps + made, dir);
         Assert.Equal("", Found(plain));
         Assert.Equal("", Found(kept));
-        Assert.Contains("count(jobs where after M)\n  " + after, Told(plain, "jobs", true));
+        Assert.Contains("count(jobs where after M)\n  M = 2026-12-01 10:00:05\n  " + after, Told(plain, "jobs", true));
         Assert.Contains(", by began.", Told(plain, "jobs", true));
         Assert.Equal(Told(plain, "jobs", true), Told(kept, "jobs", true));
         // (And the row of it written on a line of the file is the same row.)
@@ -219,5 +220,35 @@ public class RowsAreTests
         Assert.Contains("each time of a row of 'c'", ofCompare);
         Assert.Equal(ofCompare, Told(new Workbook(compare + some + Below("x"), dir)));
         Assert.Contains("'c' has a column that is that very formula, 'below'", Told(new Workbook(compare + "  col below = count(inv where amount < this.amount)\n" + Below("c"), dir)));
+    }
+
+    // A condition written out again of the rows of a pivot or of a compare is told as of any table's (SR283): a
+    // `subset` is written under those as under a table, and one there that is that very condition is its name. They
+    // were left out, and the same of a table made from the pivot's rows was told. DESIGN.md §11.469.
+    [Fact]
+    public void A_condition_of_the_rows_of_a_pivot_or_a_compare_written_again_is_told()
+    {
+        static string Told(Workbook wb) => System.Text.RegularExpressions.Regex.Replace(string.Join("\n", wb.Diagnostics.Where(d => d.Code == "SR283").Select(d => d.Message)), @"lines? [\d, ]+\d", "line N");
+        const string pivot = "\npivot per from logs\n  rows writer\n  col n = count()\n";
+        const string busy = "\ntable busy from per\n  where n >= 1\n";
+        static string Asks(string a, string b) => $"\nvalue a = count({a} where n > 1)\n\nvalue b = sum({b}.n where n > 1)\n\ncheck a >= 0 and b >= 0\n";
+        var twice = Book(pivot + Asks("per", "per"));
+        Assert.Contains("`per where n > 1` is written out 2 times (line N): a copy changed alone asks for other rows. Name the rows under 'per', `subset NAME where n > 1`", Told(twice));
+        var named = Book(pivot + "  subset big where n > 1\n" + Asks("per", "per"));
+        Assert.Contains("'per' has a column that is that very condition, 'big'", Told(named));
+        // (As it says: by the name, the same answers and nothing more to tell.)
+        var byName = Book(pivot + "  subset big where n > 1\n\nvalue a = count(big)\n\nvalue b = sum(per.n where big)\n\ncheck a >= 0 and b >= 0\n");
+        Assert.Equal("", Found(byName));
+        Assert.Equal(twice.Query("a, b"), byName.Query("a, b"));
+        // (Of a table made from the pivot's rows beside the pivot: one condition, of the pivot's rows.)
+        Assert.Contains("`busy where NAME` (its rows are of 'per')", Told(Book(pivot + busy + Asks("per", "busy"))));
+
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "inv.csv"), "id,amount\n1,100\n2,200\n3,300\n");
+        File.WriteAllText(Path.Combine(dir, "pay.csv"), "id,amount\n1,100\n2,250\n4,400\n");
+        const string compare = "table inv from \"inv.csv\"\n\ntable pay from \"pay.csv\"\n\ncompare c from inv with pay on id\n";
+        const string off = "\nvalue a = count(c where state != \"same\")\n\nvalue b = max(c.id where state != \"same\")\n";
+        Assert.Contains("`c where state != \"same\"` is written out 2 times", Told(new Workbook(compare + off, dir)));
+        Assert.Contains("'c' has a column that is that very condition, 'off'", Told(new Workbook(compare + "  subset off where state != \"same\"\n" + off, dir)));
     }
 }

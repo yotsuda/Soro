@@ -138,10 +138,11 @@ public class FiftyFifthTimeTests
         Assert.Equal(Severity.Info, said.Severity);
         Assert.Contains("`app where 内容 has all (\"no\", \"license\")` is written out 3 times (lines 9, 11)", said.Message);
         Assert.Contains("`subset NAME where 内容 has all (\"no\", \"license\")`, and say `app where NAME`", said.Message);
-        // Named, it is written once; a pivot's rows are asked for as they are.
+        // Named, it is written once. And a condition of a pivot's rows written twice is told as a table's (DESIGN.md §11.469).
         var named = Calc(Beats(), "table app from \"app.log\"\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n  col 無免許 = 内容 has all (\"no\", \"license\")\n"
             + "pivot 起動 from app\n  where 発信 = \"Studio\"\n  rows runs(時刻 gap 10min where 発信 = \"Studio\")\n  col 開始 = min(時刻)\n"
             + "page 所見\n  {{ count(app where 無免許) }} 行、{{ countDistinct(app.時刻.date where 無免許) }} 日。{{ count(起動 where 開始 > 2026-12-01) }} と {{ count(起動 where 開始 > 2026-12-01) }}。\n");
-        Assert.DoesNotContain(named.Diagnostics, d => d.Code == "SR283");
+        Assert.Contains("`起動 where 開始 > 2026-12-01` is written out 2 times (line 10): a copy changed alone asks for other rows. Name the rows under '起動', `subset NAME where 開始 > 2026-12-01`",
+            Assert.Single(named.Diagnostics, d => d.Code == "SR283").Message);
     }
 }
