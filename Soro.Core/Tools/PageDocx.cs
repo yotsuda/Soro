@@ -80,6 +80,12 @@ public static class PageDocx
 
     // (As wide as the text is between the margins, in twips; and a twip in the units of a picture.)
     const int TextWidth = 11906 - 2 * 1134, PerTwip = 635, PerPixel = 9525;
+    // (The room between the side of a cell of a table and its letters.)
+    const int CellSide = 110;
+    // (The size of the page's letters, in half points: 10.5 pt. And the smaller sizes a table too wide for the page is
+    // set in, the largest that fits: see Widths.)
+    const int Letters = 21;
+    static readonly int[] Smaller = [19, 17, 15];
 
     // The page's look in Word: the fonts and sizes of the page as HTML (PageHtml), in styles of Word's own names, so that
     // a template's Heading 1 or Word's table of contents takes them.
@@ -130,6 +136,9 @@ public static class PageDocx
         // the level its items stand at: a list in an item is at a deeper one, and begins there. 2026-12-18 code review, D.)
         readonly List<(int From, int Level)> _starts = [];
         char _last = ' ';
+        // (The size of the letters of the table being written, in half points, where it is smaller than the page's:
+        // see Widths. 0: the page's.)
+        int _size;
 
         public string Body => _body.ToString();
 
@@ -283,12 +292,17 @@ public static class PageDocx
         {
             int columns = Math.Max(1, table.OfType<TableRow>().Select(r => r.OfType<TableCell>().Sum(c => Math.Max(1, c.ColumnSpan))).DefaultIfEmpty(1).Max());
             int left = at.Quote * Step + at.Depth * Step;
-            _body.Append("<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/>");
+            // (The widths, where the table is too wide for Word to be left to them: see Widths. Null: Word's own.)
+            var fit = Widths(table, columns, TextWidth - left);
+            var widths = fit?.Widths;
+            // (In smaller letters, where the table fits the page in no other way: every run of its cells says the size.)
+            _size = fit is { Size: < Letters } small ? small.Size : 0;
+            _body.Append(widths != null ? $"<w:tbl><w:tblPr><w:tblW w:w=\"{widths.Sum()}\" w:type=\"dxa\"/>" : "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/>");
             if (left > 0) _body.Append($"<w:tblInd w:w=\"{left}\" w:type=\"dxa\"/>");
             _body.Append("<w:tblBorders>");
             foreach (string side in new[] { "top", "left", "bottom", "right", "insideH", "insideV" }) _body.Append($"<w:{side} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BBBBBB\"/>");
-            _body.Append("</w:tblBorders><w:tblLayout w:type=\"autofit\"/><w:tblCellMar><w:left w:w=\"110\" w:type=\"dxa\"/><w:right w:w=\"110\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid>");
-            for (int i = 0; i < columns; i++) _body.Append($"<w:gridCol w:w=\"{(TextWidth - left) / columns}\"/>");
+            _body.Append($"</w:tblBorders><w:tblLayout w:type=\"{(widths != null ? "fixed" : "autofit")}\"/><w:tblCellMar><w:left w:w=\"{CellSide}\" w:type=\"dxa\"/><w:right w:w=\"{CellSide}\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid>");
+            for (int i = 0; i < columns; i++) _body.Append($"<w:gridCol w:w=\"{widths?[i] ?? (TextWidth - left) / columns}\"/>");
             _body.Append("</w:tblGrid>");
             foreach (var row in table.OfType<TableRow>())
             {
@@ -297,11 +311,11 @@ public static class PageDocx
                 void Cell(TableCell? cell)
                 {
                     int span = Math.Max(1, cell?.ColumnSpan ?? 1);
-                    _body.Append("<w:tc><w:tcPr><w:tcW w:w=\"0\" w:type=\"auto\"/>").Append(span > 1 ? $"<w:gridSpan w:val=\"{span}\"/>" : "")
+                    _body.Append(widths != null ? $"<w:tc><w:tcPr><w:tcW w:w=\"{widths.Skip(column).Take(span).Sum()}\" w:type=\"dxa\"/>" : "<w:tc><w:tcPr><w:tcW w:w=\"0\" w:type=\"auto\"/>").Append(span > 1 ? $"<w:gridSpan w:val=\"{span}\"/>" : "")
                          .Append(row.IsHeader ? "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/>" : "")
                          // (A cell of one thing, a date, a place, is not broken over two lines: Word breaks after a hyphen as a
                          // browser does. As the HTML of the page: PageHtml.OneThing, DESIGN.md §11.477.)
-                         .Append(cell != null && PageHtml.OneThingSaid(string.Concat(cell.Descendants().Select(d => d switch { LiteralInline said => said.Content.ToString(), CodeInline code => code.Content, _ => "" }))) ? "<w:noWrap/>" : "")
+                         .Append(cell != null && PageHtml.OneThingSaid(Said(cell)) ? "<w:noWrap/>" : "")
                          .Append("</w:tcPr>");
                     string? side = column < table.ColumnDefinitions.Count ? table.ColumnDefinitions[column].Alignment switch { TableColumnAlign.Right => "right", TableColumnAlign.Center => "center", _ => null } : null;
                     var inCell = new Place(Cell: true, Side: side, Head: row.IsHeader);
@@ -317,8 +331,110 @@ public static class PageDocx
                 _body.Append("</w:tr>");
             }
             _body.Append("</w:tbl>");
+            _size = 0;
             // (A little room under it, as the page has; and two tables with nothing between them are one to Word.)
             Paragraph("", at with { Marked = false, Cell = false, Side = null }, null, "<w:spacing w:after=\"0\" w:line=\"140\" w:lineRule=\"exact\"/>");
+        }
+
+        // ---- how wide the columns of a table are ----
+        //
+        // Word lays a table out itself (autofit), and where the table fits the page that is right: a cell of one thing
+        // (`noWrap`) stays on one line. Where it does not fit, Word narrows every column, and breaks a date in two,
+        // `2026-12-` over `19`, whatever `noWrap` says (seen in Word 16, of a table of seven columns). There the
+        // widths are set here (a fixed layout): a column is as wide as its widest cell of one thing and its longest
+        // word, and what is left of the page goes to the columns of sentences, by how much each wants. How wide a
+        // letter is, is said by its kind (WideOf): no font is read. A table that has no such widths in the page's
+        // letters (its dates and its longest words are wider together than the page) is set in smaller ones, the
+        // largest of 9.5, 8.5 and 7.5 pt that it fits in: small letters are read, a date in two halves is read wrong.
+        // Null: Word's own layout, of a table that fits, and of one that fits in none of those sizes.
+        // DESIGN.md §11.480.
+
+        /// <summary>The letters of a cell as they are read, the code in it with them.</summary>
+        static string Said(TableCell cell) => string.Concat(cell.Descendants().Select(d => d switch { LiteralInline said => said.Content.ToString(), CodeInline code => code.Content, _ => "" }));
+
+        static (int[] Widths, int Size)? Widths(Table table, int columns, int room)
+        {
+            // Of each column: its widest cell of one thing, its longest word in a cell of words, and its widest cell
+            // written on one line.
+            int[] one = new int[columns], word = new int[columns], want = new int[columns];
+            foreach (var row in table.OfType<TableRow>())
+            {
+                int column = 0;
+                foreach (var cell in row.OfType<TableCell>())
+                {
+                    int span = Math.Max(1, cell.ColumnSpan);
+                    // (A cell over several columns asks nothing of any one of them.)
+                    if (span == 1 && column < columns)
+                    {
+                        var letters = new List<(char Ch, bool Code)>();
+                        foreach (var d in cell.Descendants())
+                            if (d is LiteralInline said) letters.AddRange(said.Content.ToString().Select(ch => (ch, false)));
+                            else if (d is CodeInline code) letters.AddRange(code.Content.Select(ch => (ch, true)));
+                        int whole = 0, longest = 0, run = 0;
+                        for (int i = 0; i < letters.Count; i++)
+                        {
+                            var (ch, isCode) = letters[i];
+                            int w = WideOf(ch, isCode, row.IsHeader);
+                            whole += w;
+                            // (A line is broken at a blank, after a hyphen, and before and after a letter of a script
+                            // written without blanks.)
+                            bool apart = ch >= '⺀' && !(ch >= '｡' && ch <= 'ﾟ');
+                            if (char.IsWhiteSpace(ch)) run = 0;
+                            else
+                            {
+                                run = apart ? w : run + w;
+                                longest = Math.Max(longest, run);
+                                if (apart || ch == '-') run = 0;
+                            }
+                        }
+                        want[column] = Math.Max(want[column], whole);
+                        if (PageHtml.OneThingSaid(string.Concat(letters.Select(l => l.Ch)))) one[column] = Math.Max(one[column], whole);
+                        else word[column] = Math.Max(word[column], longest);
+                    }
+                    column += span;
+                }
+            }
+            // A cell as wide as its letters at a size, with the room at its sides and its borders, and a little over
+            // (the letters are not measured).
+            static int Around(int twips, int size) => (int)((long)twips * size / Letters * 26 / 25) + 2 * CellSide + 30;
+            if (want.Sum(w => Around(w, Letters)) <= room) return null;
+            // (First with room for a sentence in its column, eight letters of kanji or some sixteen of an alphabet to a
+            // line where it has as many: a size at which a sentence stands a word to a line, seven lines beside one, is
+            // no better read than a smaller one. Then, where no size has that room, without it.)
+            foreach (int room1 in (int[])[8 * Letters * 10, 0])
+            foreach (int size in (int[])[Letters, .. Smaller])
+            {
+                var least = one.Zip(word, Math.Max).Select((w, c) => Math.Max(Around(Math.Max(w, Math.Min(want[c], room1)), size), 2 * CellSide + 240)).ToArray();
+                int rest = room - least.Sum();
+                if (rest < 0) continue;
+                // What is left, to the columns that want more than their least, by how much more each wants: none
+                // wider than it wants.
+                var wanted = want.Select(w => Around(w, size)).ToArray();
+                long more = wanted.Zip(least, (w, l) => (long)Math.Max(0, w - l)).Sum();
+                return ([.. least.Select((l, c) => l + (more > 0 ? (int)Math.Min(Math.Max(0, wanted[c] - l), Math.Max(0, wanted[c] - l) * (long)rest / more) : 0))], size);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// How wide a letter is set, in twips: in the letters of the page (Segoe UI and Yu Gothic at 10.5 pt; bold in a
+        /// heading row), or as code (Consolas, at the same size). By the kind of the letter, a little on the wide side: a
+        /// column a little too wide costs a sentence a few letters of its line, one too narrow breaks a date.
+        /// </summary>
+        static int WideOf(char ch, bool code, bool bold)
+        {
+            int em = code ? (ch >= '⺀' ? 1000 : 550)
+                : ch >= '｡' && ch <= 'ﾟ' ? 500
+                : ch >= '⺀' ? 1000
+                : char.IsDigit(ch) ? 540
+                : ch == ' ' ? 275
+                : ch is '.' or ',' or ':' or ';' or '\'' or '!' or '|' or 'i' or 'j' or 'l' or 'I' ? 260
+                : ch is 'f' or 't' or 'r' or '-' or '(' or ')' or '[' or ']' or '/' or '\\' or '"' or '*' or '_' ? 400
+                : ch is 'm' or 'w' or 'M' or 'W' or '@' or '%' ? 900
+                : char.IsUpper(ch) ? 700
+                : char.IsLower(ch) ? 580
+                : 700;
+            return em * (Letters * 10) / 1000 * (bold ? 108 : 100) / 100;
         }
 
         // ---- what a line holds ----
@@ -419,6 +535,7 @@ public static class PageDocx
             if (look.Italic) how.Append("<w:i/><w:iCs/>");
             if (look.Strike) how.Append("<w:strike/>");
             if (look.Link) how.Append("<w:color w:val=\"0563C1\"/>");
+            if (_size > 0) how.Append($"<w:sz w:val=\"{_size}\"/><w:szCs w:val=\"{_size}\"/>");
             if (look.Marked) how.Append("<w:highlight w:val=\"yellow\"/>");
             if (look.Link || look.Under) how.Append("<w:u w:val=\"single\"/>");
             if (look.Code) how.Append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F4F4F4\"/>");

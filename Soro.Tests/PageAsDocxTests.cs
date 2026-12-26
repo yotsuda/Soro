@@ -195,6 +195,65 @@ public class PageAsDocxTests
         Assert.Equal("the job ended before it began", TextOf(cells[^1]));
         // (After the shade of a cell of the first row, where Word reads it.)
         Assert.Equal(["tcW", "shd", "noWrap"], cells[0].Element(W + "tcPr")!.Elements().Select(e => e.Name.LocalName));
+        // (A table that fits the page is laid out by Word.)
+        Assert.Equal("autofit", doc.Descendants(W + "tblLayout").Single().Attribute(W + "type")!.Value);
+    }
+
+    [Fact]
+    public void The_columns_of_a_table_too_wide_for_the_page_are_as_wide_as_what_is_not_broken_and_the_sentences_take_the_rest()
+    {
+        // (Word narrows every column of a table that does not fit, and breaks a date whatever `noWrap` says: seen in
+        // Word 16, of seven columns. The widths are set here then. DESIGN.md §11.480.)
+        var dir = TestDirs.New();
+        const string book = """
+            page p
+              | day | at | file | queue | took | note | what was done |
+              |---|---|---|---|---:|---|---|
+              | 2026-12-19 | 2026-12-19 14:02:11 | `ingest-20261220.log:634` | operations-east | 1,200 ms | the job ended before it began, and the next one waited for it | restarted by hand after the queue was drained |
+              | 2026-12-20 | 2026-12-20 09:15:40 | `ingest-20261220.log:1201` | operations-west | 85 ms | nothing to say | nothing |
+            """;
+        var written = TabExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.soro"), "p", Path.Combine(dir, "p.docx"));
+        Assert.Null(written.Error);
+        var (_, doc) = Open(written.Path!);
+        Assert.Equal("fixed", doc.Descendants(W + "tblLayout").Single().Attribute(W + "type")!.Value);
+        var grid = doc.Descendants(W + "gridCol").Select(g => int.Parse(g.Attribute(W + "w")!.Value)).ToList();
+        // As wide as the page between its margins at most, and each cell as wide as its column.
+        Assert.Equal(7, grid.Count);
+        Assert.InRange(grid.Sum(), 9000, 11906 - 2 * 1134);
+        Assert.Equal(grid.Sum().ToString(), doc.Descendants(W + "tblW").Single().Attribute(W + "w")!.Value);
+        Assert.Equal(grid, doc.Descendants(W + "tr").Last().Elements(W + "tc").Select(c => int.Parse(c.Element(W + "tcPr")!.Element(W + "tcW")!.Attribute(W + "w")!.Value)));
+        // In the page's letters the dates, the place and the longest words are wider together than the page: the table
+        // is set in smaller ones, every run of it saying the size (in half points).
+        int size = doc.Descendants(W + "tbl").Single().Descendants(W + "r").Select(r => r.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val")?.Value).Distinct().Single() is { } said ? int.Parse(said) : 21;
+        Assert.InRange(size, 15, 19);
+        // A date of ten letters is 1,073 twips wide at 10.5 pt (eight digits and two hyphens of Segoe UI), a date and
+        // a time 1,915, the place as code 2,772: each column holds its own at that size, with the room at its sides.
+        string widths = $"{string.Join(" ", grid)} at {size / 2.0} pt";
+        Assert.True(grid[0] >= 1073 * size / 21 + 220 && grid[1] >= 1915 * size / 21 + 220 && grid[2] >= 2772 * size / 21 + 220, widths);
+        // (The queue, words joined by a hyphen, is broken after it: no wider than its longer part asks, less than a date.)
+        Assert.True(grid[3] < grid[0] + 200 && grid[5] > 600 && grid[6] > 600, widths);
+        // (Nothing in a paragraph of the document outside the table says a size.)
+        Assert.Empty(doc.Root!.Element(W + "body")!.Elements(W + "p").SelectMany(p => p.Descendants(W + "sz")));
+    }
+
+    [Fact]
+    public void A_table_a_little_too_wide_keeps_the_letters_of_the_page_and_its_sentences_have_what_its_dates_leave()
+    {
+        var dir = TestDirs.New();
+        const string book = """
+            page p
+              | day | at | note |
+              |---|---|---|
+              | 2026-12-19 | 2026-12-19 14:02:11 | the job ended before it began, and the next one waited for it until the queue was drained by hand, which took the whole of the morning |
+            """;
+        var written = TabExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.soro"), "p", Path.Combine(dir, "p.docx"));
+        var (_, doc) = Open(written.Path!);
+        Assert.Equal("fixed", doc.Descendants(W + "tblLayout").Single().Attribute(W + "type")!.Value);
+        Assert.Empty(doc.Descendants(W + "sz"));
+        var grid = doc.Descendants(W + "gridCol").Select(g => int.Parse(g.Attribute(W + "w")!.Value)).ToList();
+        // The whole of the page between its margins, and the sentence has all that the two dates leave.
+        Assert.InRange(grid.Sum(), 11906 - 2 * 1134 - 3, 11906 - 2 * 1134);
+        Assert.True(grid[0] is >= 1293 and < 1500 && grid[1] is >= 2135 and < 2400 && grid[2] > 5500, string.Join(" ", grid));
     }
 
     [Fact]
