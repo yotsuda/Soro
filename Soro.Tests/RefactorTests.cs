@@ -118,6 +118,49 @@ public class RefactorTests
     }
 
     [Fact]
+    public void A_condition_written_out_that_a_subset_says_has_a_fix_that_says_it_by_the_subset()
+    {
+        // (SR283 on `col bad = count(where status = "failed")` of a pivot, beside `subset failed where status =
+        // "failed"`: the user asked for its quick fix, 2026-12-26.)
+        const string book = """
+            table jobs from "jobs.csv"
+              key id
+              col seconds : int
+              subset failed where status = "failed"
+
+            value lost = count(jobs where status = "failed")
+
+            pivot byStatus from jobs
+              rows status
+              col bad = count(where status = "failed")
+              col time = sum(seconds)
+
+            page p
+              Lost: {{ count(jobs where status = "failed") }}.
+            """;
+        var (wb, dir) = Calc(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        var found = Assert.Single(wb.Diagnostics, d => d.Code == "SR283");
+        Assert.Equal(6, found.Line);
+        Assert.Equal(["Say it by its name: where failed", "Say it by its name on all 3 lines: where failed"], found.Fixes.Select(f => f.Title));
+        string Fixed(Fix fix)
+        {
+            var made = (string[])lines.Clone();
+            foreach (var p in QuickFixes.Locate(lines, found.Line, fix)!.OrderByDescending(p => p.Start)) made[p.Line] = made[p.Line][..p.Start] + p.Text + made[p.Line][p.End..];
+            return string.Join("\n", made);
+        }
+        // On its line alone; and on every line that writes it out: the value, the pivot's column, the page's quote.
+        Assert.Equal(string.Join("\n", lines).Replace("value lost = count(jobs where status = \"failed\")", "value lost = count(jobs where failed)"), Fixed(found.Fixes[0]));
+        string all = Fixed(found.Fixes[1]);
+        Assert.Equal(string.Join("\n", lines).Replace("jobs where status = \"failed\"", "jobs where failed").Replace("count(where status = \"failed\")", "count(where failed)"), all);
+        // The book fixed says the same, and nothing more of it.
+        var now = new Workbook(all, dir);
+        Assert.DoesNotContain(now.Diagnostics, d => d.Code == "SR283" || d.Severity == Severity.Error);
+        Assert.Equal(ValuesOf(wb), ValuesOf(now));
+        Assert.Equal(wb.Query("byStatus"), now.Query("byStatus"));
+    }
+
+    [Fact]
     public void Where_a_name_is_said_is_every_place_F2_would_change()
     {
         var (wb, _) = Calc();

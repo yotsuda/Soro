@@ -3033,6 +3033,16 @@ public sealed partial class Workbook
                     // (A subset's rows by its name: all of them, and listed. §11.349.)
                     + (column.Subset && whose == table ? $", or the rows themselves, `count({column.Name})`, `first({column.Name})`, in a page `{{{{ {column.Name} show A, B }}}}`" : "")
                     + $"; in a pivot of '{table}', `count(where {column.Name})`", 0);
+                // (Its fix: the condition, where it is written out, said by the name: `where status = "failed"` is
+                // `where failed`, right of a table's rows and of a pivot's alike. On this line; and, written out on
+                // more lines than one, on all of them. A line that writes it otherwise, by other blanks, is not found,
+                // and then the fix of them all is not offered: QuickFixes.Locate.)
+                int at = LineOf(first.At) + first.Inner;
+                var lines = again.Select(p => LineOf(p.At) + p.Inner).Where(l => l > 0).Distinct().Order().ToList();
+                var named = new Edit($"where {where}", $"where {column.Name}");
+                var fixes = new List<Fix> { new($"Say it by its name: where {column.Name}", [named]) };
+                if (lines.Count > 1) fixes.Add(new($"Say it by its name on all {lines.Count} lines: where {column.Name}", [.. lines.Select(l => named with { Below = l - at })]));
+                said = said with { Fixes = fixes };
             }
             else
             {

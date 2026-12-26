@@ -1719,6 +1719,19 @@ async function run(clipboardWorks) {
         assert.strictEqual(subsetDoc.getText(), 'table r from "r.csv"\n  subset a where kind = "a"\n\nvalue n = count(a)\nvalue m = count(a) + 1\n');
         await until('the book calculated with the subset, nothing wrong', () => vscode.languages.getDiagnostics(subsetDoc.uri).length === 0);
         await vscode.commands.executeCommand('workbench.action.files.revert');
+        // A condition written out that a subset says already (SR283): its fix says it by the subset's name.
+        fs.writeFileSync(path.join(place, 'named.soro'), 'table r from "r.csv"\n  subset a where kind = "a"\n\npivot p from r\n  rows kind\n  col n = count(where kind = "a")\n');
+        const namedDoc = await vscode.workspace.openTextDocument(path.join(place, 'named.soro'));
+        await vscode.window.showTextDocument(namedDoc, vscode.ViewColumn.One);
+        const writtenOut = await until('SR283 on the pivot\'s column', () => vscode.languages.getDiagnostics(namedDoc.uri).find(d => String(d.code && d.code.value || d.code) === 'SR283'));
+        assert.strictEqual(writtenOut.range.start.line, 5);
+        const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', namedDoc.uri, writtenOut.range);
+        const byName = fixes.find(one => one.title === 'Say it by its name: where a');
+        assert.ok(byName && byName.kind.value === 'quickfix', JSON.stringify(fixes.map(one => one.title)));
+        assert.ok(await vscode.workspace.applyEdit(byName.edit));
+        assert.strictEqual(namedDoc.getText(), 'table r from "r.csv"\n  subset a where kind = "a"\n\npivot p from r\n  rows kind\n  col n = count(where a)\n');
+        await until('SR283 said no more', () => !vscode.languages.getDiagnostics(namedDoc.uri).some(d => String(d.code && d.code.value || d.code) === 'SR283'));
+        await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
         // Not a column: refused, and why.
         let said = '';

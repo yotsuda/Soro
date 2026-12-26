@@ -25,6 +25,9 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
   book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
   without going to the preview first.
+- `[editor]` **SR283 has a fix** (DESIGN §11.484): a condition written out where a subset of the table says it
+  already (`count(where status = "failed")` beside `subset failed where status = "failed"`) is said by the subset
+  from the light bulb, `where failed`: on that line, or on every line that writes it out.
 - `[editor]` **Where a name is said, and a condition made a subset** (DESIGN §11.484): with the cursor on a name (a
   column, a value, a table, …) the places the book says it are marked, and Shift+F12 lists them: what F2 would
   change. And the light bulb on the condition of an aggregate, `count(jobs where status = "failed")`, makes it a
