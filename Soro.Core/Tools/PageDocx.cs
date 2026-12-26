@@ -298,7 +298,11 @@ public static class PageDocx
                 {
                     int span = Math.Max(1, cell?.ColumnSpan ?? 1);
                     _body.Append("<w:tc><w:tcPr><w:tcW w:w=\"0\" w:type=\"auto\"/>").Append(span > 1 ? $"<w:gridSpan w:val=\"{span}\"/>" : "")
-                         .Append(row.IsHeader ? "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/>" : "").Append("</w:tcPr>");
+                         .Append(row.IsHeader ? "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/>" : "")
+                         // (A cell of one thing, a date, a place, is not broken over two lines: Word breaks after a hyphen as a
+                         // browser does. As the HTML of the page: PageHtml.OneThing, DESIGN.md §11.477.)
+                         .Append(cell != null && PageHtml.OneThingSaid(string.Concat(cell.Descendants().Select(d => d switch { LiteralInline said => said.Content.ToString(), CodeInline code => code.Content, _ => "" }))) ? "<w:noWrap/>" : "")
+                         .Append("</w:tcPr>");
                     string? side = column < table.ColumnDefinitions.Count ? table.ColumnDefinitions[column].Alignment switch { TableColumnAlign.Right => "right", TableColumnAlign.Center => "center", _ => null } : null;
                     var inCell = new Place(Cell: true, Side: side, Head: row.IsHeader);
                     int before = _body.Length;

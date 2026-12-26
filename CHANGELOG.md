@@ -32,7 +32,8 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   cell of a table that holds one thing (a date, a time, a place, a name of a file, a number with its unit) stays on
   one line, where a narrow column showed `2026-12-` over `19`; a line of code too long for the paper goes on below,
   where the PDF cut it at the right (the lines of the files under `evidence`). And `evidence` says as of when the
-  files were read: `Written last: 2026-12-26 16:20 +09:00 (jobs.csv).`
+  files were read: `Written last: 2026-12-26 16:20 +09:00 (jobs.csv).` In a Word document such a cell asks not to
+  be broken too, which Word follows where the table has the room.
 - `[preview]` **A number of a page opens the rows it is of** (DESIGN §11.475): a number a text quotes that is of the
   rows of a table (`{{ count(lost) }}`, `{{ sum(orders.amount where late) }}`, a value that is one, the row a
   `first(…)` picked, the side of a claim that counts) is underlined with dots, and pressed, its rows open under the

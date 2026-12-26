@@ -78,9 +78,12 @@ public static class PageHtml
     // of a file, a number with its unit. A browser breaks a line after a hyphen, and a narrow column showed
     // `2026-12-` over `19` and `ingest-` over `20261220.log:634`, which the preview never does (it breaks no cell).
     // A cell of words is broken as it was: a table of sentences keeps to the width of the page. DESIGN.md §11.477.
-    internal static bool OneThing(string cell)
+    internal static bool OneThing(string cell) => OneThingSaid(System.Net.WebUtility.HtmlDecode(Regex.Replace(cell, "<[^>]*>", "")));
+
+    /// <summary><see cref="OneThing"/>, of the letters of a cell as they are read (no HTML).</summary>
+    internal static bool OneThingSaid(string text)
     {
-        string text = System.Net.WebUtility.HtmlDecode(Regex.Replace(cell, "<[^>]*>", "")).Trim();
+        text = text.Trim();
         if (text.Length == 0 || text.Length > 40) return false;
         // (A name of words joined by hyphens, `operations-east`, is broken as words are: what is left of the width is
         // for the cells of sentences. A token with a digit in it is a date, a place, a code.)

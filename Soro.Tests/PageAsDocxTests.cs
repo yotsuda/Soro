@@ -177,6 +177,27 @@ public class PageAsDocxTests
     }
 
     [Fact]
+    public void A_cell_of_one_thing_is_not_broken_over_two_lines_in_Word_either()
+    {
+        // (Word breaks after a hyphen as a browser does: `2026-12-` over `19`. DESIGN.md §11.477.)
+        var dir = TestDirs.New();
+        const string book = """
+            page p
+              | day | file | note |
+              |---|---|---|
+              | 2026-12-19 | `ingest-20261220.log:634` | the job ended before it began |
+            """;
+        var written = TabExport.Write(new Workbook(book, dir), Path.Combine(dir, "b.soro"), "p", Path.Combine(dir, "p.docx"));
+        Assert.Null(written.Error);
+        var (_, doc) = Open(written.Path!);
+        var cells = doc.Descendants(W + "tc").ToList();
+        Assert.Equal(["day", "file", "note", "2026-12-19", "ingest-20261220.log:634"], cells.Where(c => c.Element(W + "tcPr")!.Element(W + "noWrap") != null).Select(TextOf));
+        Assert.Equal("the job ended before it began", TextOf(cells[^1]));
+        // (After the shade of a cell of the first row, where Word reads it.)
+        Assert.Equal(["tcW", "shd", "noWrap"], cells[0].Element(W + "tcPr")!.Elements().Select(e => e.Name.LocalName));
+    }
+
+    [Fact]
     public void Every_element_of_a_paragraph_and_a_run_is_in_the_order_Word_reads()
     {
         // (Word opens a paragraph whose properties are out of the order of its schema, mostly; a stricter reader does not.)
