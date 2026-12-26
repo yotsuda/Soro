@@ -91,8 +91,9 @@ public sealed partial class Workbook
     }
 
     // Of a question: of the rows of a pair it lists (what it shows, what it keeps them by), or of a formula.
-    IEnumerable<string> SameOfOneEndBy(string question)
+    IEnumerable<string> SameOfOneEndBy(Question asked)
     {
+        string question = asked.Text;
         if (!MaySaySame(question)) return [];
         var told = new List<string>();
         void Of(string? part, TableDecl? asker)
@@ -101,7 +102,7 @@ public sealed partial class Workbook
             try { told.AddRange(SameOfOneEnd(ExprParser.Parse(part.Trim()), asker)); }
             catch (SyntaxException) { }
         }
-        if (RowParts(SortTop(question).Asked) is var (listed, show, condition) && _tables.ContainsKey(listed))
+        if (asked.Rows is var (listed, show, condition) && _tables.ContainsKey(listed))
         {
             if (PairBehind(listed) is not { } pair) return [];
             Of(condition, pair);
@@ -131,6 +132,6 @@ public sealed partial class Workbook
         }
         foreach (var page in Decl.Pages)
             foreach (var (quoted, at, line) in QuotedIn(page, MaySaySame))
-                Tell(SameOfOneEndBy(quoted), at, line);
+                Tell(SameOfOneEndBy(Question.AsRead(quoted)), at, line);
     }
 }

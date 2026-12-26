@@ -99,21 +99,22 @@ public sealed partial class Workbook
             return there == null ? No(wrong!) : there.Query(asked, maxRows, places);
         }
         // (`all(…), count(…), logs show … where …`: each answered in turn, the question of rows with the commas after it.)
-        if (WithQuestion(text, name => _tables.ContainsKey(name)) is var (formulas, question, apart))
+        var q = Question.Read(text);
+        if (q.With(name => _tables.ContainsKey(name)) is var (formulas, question, apart))
             return apart != null ? No(apart) : EachAsked([.. formulas, question], one => Query(one, maxRows, places));
         // (`order by` and `limit` of SQL, wherever in a question they stand: said with how Soro writes them. After a
         // condition or a `sort` they were "unexpected 'desc'", "write the columns to sort by". DESIGN.md §11.293.)
         if (AsSqlOrders(text) is { } sql) return No(sql);
-        if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
+        if (q.Columns is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
         if (GroupsOfPart(text) is { } ofPart) return No(ofPart);
         // (What is said of the groups made for the question, by the words it wrote: OfGroupsWritten.)
         if (SortedAsked(text) is { } sorting) return sorting.OfGroupsWritten(sorting.WrongAsked() is { } wrongAsked ? No(wrongAsked) : sorting.Query(text, maxRows, places));
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
-        text = ShowFirst(text);
+        text = q.Text;
         var (before, counted) = (_notWhole.Value, new long[1]);
         _notWhole.Value = counted;
         string answer;
-        try { answer = Asked(text, maxRows, places); }
+        try { answer = Asked(q, maxRows, places); }
         finally { _notWhole.Value = before; }
         // (`\\w` in a pattern of a question: said before an answer of none, which it is for it. §11.155, §11.157.)
         if (TwoBackslashes(text) is { } twice && Regex.IsMatch(answer, @"=> 0\s*$|=> empty\s*$|: 0 of |\b0 rows\b", RegexOptions.Multiline)) answer = $"({twice})\n{answer}";
@@ -143,19 +144,19 @@ public sealed partial class Workbook
             answer = $"(`{range.Value}`: the rows beside one row are said from its place, `TABLE around \"FILE:LINE\" within 3 rows`)\n{answer}";
         if (AcrossFiles(text) is { } across) answer = $"({across})\n{answer}";
         // (Rows with nothing to compare, taken by a `!=`: before the answer they make up. SR313, DESIGN.md §11.396.)
-        foreach (var taken in EmptiesTakenBy(text)) answer = $"({taken})\n{answer}";
+        foreach (var taken in EmptiesTakenBy(q)) answer = $"({taken})\n{answer}";
         // (A number a column is, held as a text that not every row writes it as. SR324, DESIGN.md §11.429.)
-        foreach (var asText in NumbersAsTextBy(text)) answer = $"({asText})\n{answer}";
+        foreach (var asText in NumbersAsTextBy(q)) answer = $"({asText})\n{answer}";
         // (A value a column is held against that is in none of its cells: an answer of none is of it. DESIGN.md §11.416.)
-        foreach (var nowhere in HeldNowhereBy(text)) answer = $"({nowhere})\n{answer}";
+        foreach (var nowhere in HeldNowhereBy(q)) answer = $"({nowhere})\n{answer}";
         // (A `by` asked with an empty key: SR314, DESIGN.md §11.397.)
-        foreach (var empty in EmptyKeysBy(text)) answer = $"({empty})\n{answer}";
+        foreach (var empty in EmptyKeysBy(q)) answer = $"({empty})\n{answer}";
         // (`gap usual` of rows too few to have a usual time: SR316, DESIGN.md §11.408.)
         foreach (var few in FewToBeUsualBy(text)) answer = $"({few})\n{answer}";
         // (A pair `by K` whose rows count its source by the time alone: SR318, DESIGN.md §11.415.)
-        foreach (var every in OfEveryKeyBy(text)) answer = $"({every})\n{answer}";
+        foreach (var every in OfEveryKeyBy(q)) answer = $"({every})\n{answer}";
         // (`same K` asked by a row of a pair that is of more than one K: SR326, DESIGN.md §11.434.)
-        foreach (var oneEnd in SameOfOneEndBy(text)) answer = $"(SR326: {oneEnd})\n{answer}";
+        foreach (var oneEnd in SameOfOneEndBy(q)) answer = $"(SR326: {oneEnd})\n{answer}";
         // (An average of counts that are all one number: how "each has so many" is said. SR319, DESIGN.md §11.419.)
         foreach (var each in AsManyEachBy(text)) answer = $"({each})\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
@@ -789,9 +790,9 @@ public sealed partial class Workbook
     // `TABLE around 2026-11-12 14:53:22, 終わらないジョブ.最初 within 30s`: the rows of so long about those moments, without
     // a mark: times as a formula writes them, or a column of times of another table, each of its rows a moment
     // (DESIGN.md §11.106).
-    string? Around(string text, int maxRows)
+    string? Around(Question q, int maxRows)
     {
-        if (AroundParts(text) is not var (name, show, condition, momentsSaid, windowSaid) || FindTable(name) is not { } t) return null;
+        if (q.About is not var (name, show, condition, momentsSaid, windowSaid) || FindTable(name) is not { } t) return null;
         if (OrderAfter("around", name, momentsSaid, windowSaid, Rows(name, show, condition)) is { } ordered) return No(ordered);
         if (InRowsAbout(momentsSaid, windowSaid) is { } inRows) return AroundRows(t, show, condition, inRows, windowSaid, maxRows);
         if (About(t, momentsSaid, windowSaid, out var wrong) is not var (about, time, moments, window)) return No(wrong!);
@@ -1136,13 +1137,13 @@ public sealed partial class Workbook
 
     // `全体 at "Robot.log:69864"`: the row written at that line, whole, as the file has it: its line and the lines under it
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
-    string? WholeRow(string text)
+    string? WholeRow(Question q)
     {
         // (`lines 120..160`, a range as other languages write it: in Soro one line to another is `to`, as `during A to B`
         // says it. DESIGN.md §11.320.)
-        if (DottedLines.Match(text.Trim()) is { Success: true } dotted)
+        if (q.Dotted is { } dotted)
             return No($"from one line to another is written with `to`: … lines {dotted.Groups[1].Value} to {dotted.Groups[2].Value}");
-        if (WholeRowAsked(text) is not { } asked || FindTable(asked.Groups[1].Value) is null) return null;
+        if (q.Place is not { } asked || FindTable(asked.Groups[1].Value) is null) return null;
         string said = asked.Groups[2].Value.Trim().Trim('"');
         if (!int.TryParse(asked.Groups[3].Value, out int line)) return No($"no file has a line {asked.Groups[3].Value}");
         var files = DataFiles.Where(f => Names(said, f)).ToList();
@@ -1323,8 +1324,11 @@ public sealed partial class Workbook
         return said.ToString();
     }
 
-    string Asked(string text, int maxRows, bool? places)
+    string Asked(string text, int maxRows, bool? places) => Asked(Question.AsRead(text), maxRows, places);
+
+    string Asked(Question q, int maxRows, bool? places)
     {
+        string text = q.Text;
         // (Several with commas between them are each asked, below.)
         if (ClaimAsked.IsMatch(text) && FindTable("check") == null && BookParser.SplitOutside(text, ',') is not { Count: > 1 }) return Claimed(text.Trim());
         // (Before the rows about moments: `… by 元 around …` counts those rows by a column.)
@@ -1334,25 +1338,28 @@ public sealed partial class Workbook
         var refused = new System.Runtime.CompilerServices.StrongBox<bool>();
         NotAnswered.Value = refused;
         string? grouped;
-        try { grouped = Grouped(text, maxRows); }
+        try { grouped = Grouped(q, maxRows); }
         finally { NotAnswered.Value = outer; }
         if (refused.Value && outer != null) outer.Value = true;
         if (grouped != null)
             return WhereAfterBy(text) && !refused.Value ? "(`where` after `by` is read as a condition of the rows, as before it; a condition of the groups is `having`.)\n" + grouped : grouped;
-        if (Around(text, maxRows) is { } nearby) return nearby;
+        if (Around(q, maxRows) is { } nearby) return nearby;
         // (`稼働 at "Agent.log:120"`, of a pivot or a pair: the row of it that line was written in, as `稼働 at` of any
         // moment. A row of it is written on no line, and the line was shown, whatever table was asked. DESIGN.md §11.394.)
-        if (WholeRowAsked(text) is { } placeOf && !placeOf.Groups["only"].Success && !placeOf.Groups["from"].Success && !placeOf.Groups["about"].Success
+        if (q.Place is { } placeOf && !placeOf.Groups["only"].Success && !placeOf.Groups["from"].Success && !placeOf.Groups["about"].Success
             && FindTable(placeOf.Groups[1].Value) is { } lasting && (GroupsOf(lasting) != null || PairOf(lasting) != null))
+        {
             text = $"{lasting.Name} where at \"{placeOf.Groups[2].Value}:{placeOf.Groups[3].Value}\"";
-        else if (WholeRow(text) is { } whole) return whole;
-        if (Overview(text, maxRows) is { } overview) return overview;
+            q = Question.AsRead(text);
+        }
+        else if (WholeRow(q) is { } whole) return whole;
+        if (Overview(q, maxRows) is { } overview) return overview;
 
         // `TABLE marked`, `TABLE marked within 5 rows`: the rows the table marks (`mark` under it), alone or each with so
         // many rows before and after it, in the table's order (a `where` chooses among them: DESIGN.md §11.409).
         // `TABLE marked within 30s`: with the rows of so long before and after each, by the table's time (a log of many
         // lines a second beside one of a few a day: so many rows says nothing there. DESIGN.md §11.105).
-        if (MarkedParts(text) is var (markedOf, show, narrow, windowAsked) && FindTable(markedOf) is { } marking)
+        if (q.Marked is var (markedOf, show, narrow, windowAsked) && FindTable(markedOf) is { } marking)
         {
             if (!HasMarks(marking)) return No(NoMarks(marking, show, narrow, windowAsked));
             string? within = null;
@@ -1428,7 +1435,7 @@ public sealed partial class Workbook
             else Listing([.. about.Take(maxRows)], about.Count);
             return told.ToString().TrimEnd();
         }
-        if (RowsOf(text, maxRows, out var said, out var shadowed, out var beforeTop) is var (t, rows, only, once))
+        if (RowsOf(q, maxRows, out var said, out var shadowed, out var beforeTop) is var (t, rows, only, once))
         {
             var sb = new StringBuilder();
             // (What adds up the rows, alone: said once, of the rows the condition keeps. DESIGN.md §11.124.)
@@ -1436,7 +1443,7 @@ public sealed partial class Workbook
             {
                 sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows; of them together:");
                 Together(sb, t, once.Value.Made, once.Value.Values);
-                foreach (var note in EmptyAmongAsked(t, text)) sb.AppendLine($"  (SR323: {note})");
+                foreach (var note in EmptyAmongAsked(t, q)) sb.AppendLine($"  (SR323: {note})");
                 return sb.ToString().TrimEnd();
             }
             // (Of `top N`, how many the question kept before it: "8 of 16,058 rows" said nothing of the 58 the condition
@@ -1477,7 +1484,7 @@ public sealed partial class Workbook
                 sb.AppendLine($"  (the first {maxRows} of {rows.Count:#,0}, in the table's order. To see what they are before reading them: `{t.Name} show count() by COLUMN where …` counts them by a column, `… by shape(COLUMN)` by what a text says; `… sort COLUMN desc top 20` takes the largest)");
             Mistakes(sb, t, rows.Take(maxRows), only);
             if (shadowed != null) sb.AppendLine($"  ({shadowed})");
-            foreach (var note in EmptyAmongAsked(t, text)) sb.AppendLine($"  (SR323: {note})");
+            foreach (var note in EmptyAmongAsked(t, q)) sb.AppendLine($"  (SR323: {note})");
             return sb.ToString().TrimEnd();
         }
         if (said != null) return No(said);
@@ -1547,13 +1554,13 @@ public sealed partial class Workbook
     // `showing`: how many of the rows will be shown, the first: a formula `show` says is calculated for those.
     // `Once`: what the question shows is of its rows together (`T show count(), max(ms) where …`): each thing asked and
     // what it came to, said once; Rows are then those it is of.
-    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? shadowed, out List<int>? beforeTop)
+    (TableData Table, List<int> Rows, List<Column>? Columns, (List<(Column Column, Formula Formula)> Made, Value[] Values)? Once)? RowsOf(Question q, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said, out string? shadowed, out List<int>? beforeTop)
     {
         said = null;
         shadowed = null;
         beforeTop = null;
-        string whole = text;
-        (text, var sort, var top) = SortTop(text);
+        string whole = q.Text;
+        var (_, sort, top) = q.Ordered;
         // (`logs top 2 where qty > 2`, `logs show job, qty top 3 sort qty desc`: so many rows are kept last, of those the
         // condition keeps in the order said, and `top` is written last. "cannot read 'qty top 3': unexpected 'top'" did
         // not say where it goes. DESIGN.md §11.460.)
@@ -1563,7 +1570,7 @@ public sealed partial class Workbook
             said = $"`top {soon.Groups[1].Value}` is said last, after the condition and the order, as it keeps the first rows of those: {whole[..early].Trim()} {whole[(early + 5 + soon.Length)..].Trim()} top {soon.Groups[1].Value}";
             return null;
         }
-        if (RowParts(text) is not var (name, show, condition)) return null;
+        if (q.Rows is not var (name, show, condition)) return null;
         if (!_tables.TryGetValue(name, out var t))
         {
             // (With columns after it, it can only be a table that was meant.)
@@ -2732,7 +2739,7 @@ public sealed partial class Workbook
     {
         var found = new List<(string, string)>();
         string text = Regex.Replace(Regex.Replace(quoted.Trim(), @"^check\s+", ""), @"\s+show(\s+(""[^""]*""|`(?:[^`]|``)*`))?\s*$", "");
-        if (under == null && RowParts(SortTop(text).Asked) is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
+        if (under == null && Question.AsRead(text).Rows is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
         {
             if (ConditionWritten(keeps) is { } condition) found.Add((listed, condition));
             return found;
@@ -3171,7 +3178,8 @@ public sealed partial class Workbook
     string QuotedText(string question, bool code, string?[] unanswered)
     {
         string written = question.Trim();
-        question = ShowFirst(question);
+        var q = Question.Read(question);
+        question = q.Text;
         string Plain(string text) => code ? text.Replace('\n', ' ').Replace("\r", "").Replace('`', '\'')
             : AsWritten(text.Replace('\n', ' ').Replace("\r", ""));
         // (What cannot be answered may be answered once the book names what it asks for: it is not taken again.)
@@ -3365,7 +3373,7 @@ public sealed partial class Workbook
         // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the
         // names first. (It was read as a list of rows, and its `by` as part of what `show` names. DESIGN.md §11.128.)
         var groups = new GroupsShown();
-        if (Grouped(question, MaxQuotedRows, groups) is { } grouped)
+        if (Grouped(q, MaxQuotedRows, groups) is { } grouped)
         {
             if (groups.Rows is not { } grid) return Failed(grouped);
             if (code) return Failed($"groups are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
@@ -3404,7 +3412,7 @@ public sealed partial class Workbook
         // The rows about some moments, or about the marked rows: `{{ 全体 show 時刻, 内容 around 終わらないジョブ.開始 within
         // 30s }}`, `{{ robot marked within 3 rows }}`. Of a few moments, the rows of each under its time. (They were asked by
         // `soro_query` and typed into the page, or left out of it. DESIGN.md §11.137.)
-        if (RowsAbout(question, out var aboutSaid) is { } about)
+        if (RowsAbout(q, out var aboutSaid) is { } about)
         {
             if (code && about.Once is not { Values.Length: 1 }) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (about.Once is var (askedOnce, valuesOnce)) return Once(about.Table, askedOnce, valuesOnce);
@@ -3424,7 +3432,7 @@ public sealed partial class Workbook
             return table.ToString();
         }
         if (aboutSaid != null) return Failed(aboutSaid);
-        if (RowsOf(question, MaxQuotedRows, out var said, out _, out _) is var (t, rows, only, once))
+        if (RowsOf(q, MaxQuotedRows, out var said, out _, out _) is var (t, rows, only, once))
         {
             if (code && once is not (_, { Length: 1 })) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (once is var (asked, values)) return Once(t, asked, values);
@@ -3456,7 +3464,7 @@ public sealed partial class Workbook
 
     // `ROWS around MOMENTS WINDOW`, `ROWS marked`, `ROWS marked WINDOW`, as `Around` and `Asked` read
     // them for an answer: the rows, for a table of a page. Null: no such question, or (`said`) what is wrong with it.
-    RowsAsked? RowsAbout(string text, out string? said)
+    RowsAsked? RowsAbout(Question q, out string? said)
     {
         said = null;
         List<(string? Head, List<int> Rows)> Apart(TableData t, List<int> rows, Column? time, List<DateTime> moments, (TimeSpan Before, TimeSpan After) window) =>
@@ -3467,7 +3475,7 @@ public sealed partial class Workbook
                 ? [.. met.Select(m => ((string?)(Said(m.First) + (m.Count > 1 ? $" to {Said(m.Last)} ({m.Count} moments)" : "")), rows.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m.First - window.Before && at <= m.Last + window.After).ToList()))]
                 : [(null, rows)];
         string Said(DateTime m) => Saying(new DateTimeValue(m)) ?? Format(new DateTimeValue(m));
-        if (AroundParts(text) is var (name, show, condition, momentsSaid, windowSaid) && FindTable(name) is { } t)
+        if (q.About is var (name, show, condition, momentsSaid, windowSaid) && FindTable(name) is { } t)
         {
             Note(t.Rows);
             RowsFound? found = null;
@@ -3495,7 +3503,7 @@ public sealed partial class Workbook
             return new RowsAsked(t, only, Apart(t, about, by.Time, [.. by.Moments.Order()], by.Window), found?.From, null,
                 $"{windowSaid.Trim()} of {(found != null ? found.Of == 1 ? "1 row" : $"{found.Of} rows" : by.Moments.Count == 1 ? Format(new DateTimeValue(by.Moments[0])) : $"{by.Moments.Count} moments")}");
         }
-        if (MarkedParts(text) is var (markedOf, shown, narrow, windowAsked) && FindTable(markedOf) is { } marking)
+        if (q.Marked is var (markedOf, shown, narrow, windowAsked) && FindTable(markedOf) is { } marking)
         {
             Note(marking.Rows);
             if (!HasMarks(marking)) { said = NoMarks(marking, shown, narrow, windowAsked); return null; }
@@ -3881,7 +3889,7 @@ public sealed partial class Workbook
     internal static GroupsAsked GroupsWithin(string call, string question, string? written = null)
     {
         string table = Regex.Match(question, @"^\S+").Value;
-        if (GroupParts(ShowFirst(question)) is not var (of, shown, condition, keys, top, wrong, sort, around, having, named))
+        if (Question.Read(question).Groups is not var (of, shown, condition, keys, top, wrong, sort, around, having, named))
             throw new SyntaxException($"within {call}(…), the groups of '{table}' are said with `by`: {call}({table} by COLUMN{(call is "count" or "any" or "none" ? "" : ", …")})");
         if (wrong != null) throw new SyntaxException(wrong);
         if (named != null) throw new SyntaxException($"within {call}(…) the groups have no name: `as {named}` is for a pivot to copy into the book");
@@ -3968,7 +3976,7 @@ public sealed partial class Workbook
     /// </summary>
     internal static string? StepsAsked(string question)
     {
-        if (GroupParts(ShowFirst(question)) is not var (of, shown, condition, keys, top, wrong, sort, around, having, _)) return null;
+        if (Question.Read(question).Groups is not var (of, shown, condition, keys, top, wrong, sort, around, having, _)) return null;
         if (wrong != null || !(keys.Any(k => BookParser.EveryOf(k).Every != null) || HavingOfRows(having))) return null;
         return $"{of} show {(shown.Count > 0 ? string.Join(", ", shown) : "count()")}{(condition.Length > 0 ? $" where {condition}" : "")}"
             + (around is var (moments, window) ? $" around {moments.Trim()} {window.Trim()}" : "")
@@ -3991,9 +3999,10 @@ public sealed partial class Workbook
     // Whether a formula of a row says `this` of its own row: not within an aggregate, where it is the row that asks it.
     static bool AsksOutside(Expr? e) => e?.Any(static x => x is PathExpr { Segs: [NameSeg { Name: This }, ..] }, Expr.OutsideAggregates) == true;
 
-    string? Grouped(string text, int maxRows, GroupsShown? into = null)
+    string? Grouped(Question q, int maxRows, GroupsShown? into = null)
     {
-        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having, named)) return null;
+        string text = q.Text;
+        if (q.Groups is not var (tableName, what, condition, keys, top, wrong, sort, around, having, named)) return null;
         if (FindTable(tableName) is not { } table) return null;
         // (Which rows the table has is read, of a table of no rows too: a quote that grouped none was taken as it was once
         // the table had rows.)
@@ -4433,7 +4442,8 @@ public sealed partial class Workbook
         if (ClaimAsked.IsMatch(text)) return null;
         // (Formulas, and a question of rows after them: each. Which names are tables is not known here.)
         // (A second question is refused once the tables are known: Query. What it says of the first alone would be wrong.)
-        if (WithQuestion(text, _ => true) is var (formulas, question, second))
+        var q = Question.Read(text);
+        if (q.With(_ => true) is var (formulas, question, second))
         {
             if (second != null) return null;
             // (Refused here when none of them reads; else each is answered or told what is wrong with it, by Query.)
@@ -4441,7 +4451,7 @@ public sealed partial class Workbook
             return each.All(bad => bad != null) ? each[0] : null;
         }
         // (The columns of a question, each a formula; then the question that is left.)
-        if (ColParts(text) is var (onTable, added, rest, badCols))
+        if (q.Columns is var (onTable, added, rest, badCols))
         {
             if (badCols != null) return badCols;
             foreach (var (name, formula) in added)
@@ -4451,7 +4461,7 @@ public sealed partial class Workbook
             }
             return Unreadable(onTable + rest);
         }
-        text = ShowFirst(text);
+        text = q.Text;
         static string? Try(string what, string formula)
         {
             try { ExprParser.Parse(formula); return null; }
@@ -4479,9 +4489,9 @@ public sealed partial class Workbook
             try { ExprParser.Around($"around {moments.Trim()} {window.Trim()}"); return null; }
             catch (SyntaxException e) { return e.Message; }
         }
-        if (WholeRowAsked(text) != null || DottedLines.IsMatch(text.Trim()) || OverviewQuery.IsMatch(text.Trim())) return null;
+        if (q.Place != null || q.Dotted != null || q.Overview != null) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
-        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having, _))
+        if (q.Groups is var (_, shown, condition, keys, _, wrong, _, about, having, _))
         {
             if (wrong != null) return wrong;
             if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
@@ -4493,11 +4503,11 @@ public sealed partial class Workbook
             }
             return about is var (moments, window) ? TryAround(moments, window) : null;
         }
-        if (AroundParts(text) is var (aroundOf, aroundShow, aroundWhere, aroundMoments, aroundWindow))
+        if (q.About is var (aroundOf, aroundShow, aroundWhere, aroundMoments, aroundWindow))
             return TryWhere(aroundWhere) ?? OrderAfter("around", aroundOf, aroundMoments, aroundWindow, Rows(aroundOf, aroundShow, aroundWhere)) ?? TryAround(aroundMoments, aroundWindow);
-        if (MarkedParts(text) is var (markedOf, _, markedWhere, markedWindow))
+        if (q.Marked is var (markedOf, _, markedWhere, markedWindow))
             return TryWhere(markedWhere) ?? (markedWindow != null ? OrderAfter("marked", markedOf, null, markedWindow) ?? TryWindow(markedWindow, "marked") : null);
-        if (RowParts(SortTop(text).Asked) is var (_, _, where)) return TryWhere(where);
+        if (q.Rows is var (_, _, where)) return TryWhere(where);
         // (Several with commas between them, as Asked answers them: each read. One of them that cannot be read is said
         // by what is wrong with it: of the whole it was "unexpected ','", the comma after the first, and what the one
         // was told, how it is written, was lost. Soro-Lab r60, DESIGN.md §11.294.)
@@ -4520,9 +4530,10 @@ public sealed partial class Workbook
     /// </summary>
     public static string? UnknownNames(string bookText, string query)
     {
-        if (WithQuestion(query, _ => true) is var (before, question, _) && before.Count > 0) return UnknownNames(bookText, question);
+        var asking = Question.AsRead(query);
+        if (asking.With(_ => true) is var (before, question, _) && before.Count > 0) return UnknownNames(bookText, question);
         // (A question with columns of its own: its names are known once the book has those columns.)
-        if (ColParts(query) != null) return null;
+        if (asking.Columns != null) return null;
         BookDecl decl;
         try { decl = BookParser.Parse(bookText, []); } catch (Exception) { return null; }
         query = query.Trim();
@@ -4600,15 +4611,15 @@ public sealed partial class Workbook
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
         // (`OfRow`: read of a row of the table, which an aggregate in it is asked by; what is shown of a group is not.)
         var formulas = new List<(string Text, bool OfRow)>();
-        if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _, _, _))
+        if (asking.Groups is var (_, what, condition, keys, _, _, _, _, _, _))
         {
             NamedInShow(what, keys, columns.Contains);
             if (condition.Length > 0) formulas.Add((condition, true));
             foreach (var item in keys.Select(k => BookParser.EveryOf(k).Key).Concat(what))
                 formulas.Add((Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item, false));
         }
-        else if (TopLevel(" " + SortTop(query).Asked[first.Length..].Trim(), " where ") is >= 0 and var w)
-            formulas.Add(((" " + SortTop(query).Asked[first.Length..].Trim())[(w + 7)..], true));
+        else if (TopLevel(" " + asking.Ordered.Asked[first.Length..].Trim(), " where ") is >= 0 and var w)
+            formulas.Add(((" " + asking.Ordered.Asked[first.Length..].Trim())[(w + 7)..], true));
         foreach (var (f, ofRow) in formulas)
         {
             Formula parsed;

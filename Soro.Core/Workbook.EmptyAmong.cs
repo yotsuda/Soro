@@ -96,9 +96,9 @@ public sealed partial class Workbook
 
     // Of a question of the rows of a subset, `SUBSET where …`, `SUBSET show NAME = …`: its condition and what it shows,
     // read on the rows of the subset.
-    IEnumerable<string> EmptyAmongAsked(TableData t, string text)
+    IEnumerable<string> EmptyAmongAsked(TableData t, Question asked)
     {
-        if (!t.Decl.Subset || RowParts(SortTop(text).Asked) is not var (_, show, condition)) return [];
+        if (!t.Decl.Subset || asked.Rows is not var (_, show, condition)) return [];
         var told = new List<string>();
         void Of(string? part)
         {

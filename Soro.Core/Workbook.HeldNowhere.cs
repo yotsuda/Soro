@@ -12,10 +12,11 @@ public sealed partial class Workbook
 {
     const int FewValues = 8, MostValuesLooked = 5_000;
 
-    IEnumerable<string> HeldNowhereBy(string question)
+    IEnumerable<string> HeldNowhereBy(Question asked)
     {
+        string question = asked.Text;
         if (!question.Contains('=') || !(question.Contains('"') || question.Contains('`'))) return [];
-        if (AroundParts(question) is { } near && _tables.ContainsKey(near.Table))
+        if (asked.About is { } near && _tables.ContainsKey(near.Table))
         {
             var said = new List<string>();
             if (near.Where is { } about && HeldNowhere(near.Table, about) is { } first) said.Add(first);
@@ -24,8 +25,8 @@ public sealed partial class Workbook
                 && HeldNowhere(of, kept) is { } other) said.Add(other);
             if (near.Where != null || said.Count > 0) return said;
         }
-        if (MarkedParts(question) is { Where: { } starred } marked && _tables.ContainsKey(marked.Table)) return HeldNowhere(marked.Table, starred) is { } one ? [one] : [];
-        return OfConditions(question, HeldNowhere);
+        if (asked.Marked is { Where: { } starred } marked && _tables.ContainsKey(marked.Table)) return HeldNowhere(marked.Table, starred) is { } one ? [one] : [];
+        return OfConditions(asked, HeldNowhere);
     }
 
     // A claim of every one of some rows, `all(logs where 元 = "…", 内容 has "hr=0")`, where there is none of them: it holds

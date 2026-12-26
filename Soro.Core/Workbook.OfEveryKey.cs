@@ -29,17 +29,17 @@ public sealed partial class Workbook
         }
         foreach (var page in Decl.Pages)
             foreach (var (quoted, at, line) in QuotedIn(page, MayGoByTime))
-                foreach (var said in OfEveryKeyBy(quoted))
+                foreach (var said in OfEveryKeyBy(Question.AsRead(quoted)))
                     if (told++ < 6) lock (_said) _said.Add((at, line, new Diagnostic("SR318", Severity.Info, said, 0)));
     }
 
     static bool MayGoByTime(string text) => text.Contains(" show ", StringComparison.Ordinal) && Regex.IsMatch(text, @"\b(?:during|after|before|around)\s+this\b");
 
     // Of a question of a pair's rows, the columns made in it: `回 show wc, n = count(失敗 during this)`.
-    List<string> OfEveryKeyBy(string question)
+    List<string> OfEveryKeyBy(Question asked)
     {
         var found = new List<string>();
-        if (!MayGoByTime(question) || RowParts(SortTop(question).Asked) is not (var listed, { } show, _)
+        if (!MayGoByTime(asked.Text) || asked.Rows is not (var listed, { } show, _)
             || Decl.Tables.FirstOrDefault(d => d.Name == listed) is not { } written || PairWritten(written) is not { PairBy.Count: > 0, SourceTable: { } from } pair || !_tables.ContainsKey(listed) || !_tables.ContainsKey(from)) return found;
         foreach (var column in BookParser.SplitOutside(show, ','))
         {

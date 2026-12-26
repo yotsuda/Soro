@@ -47,7 +47,7 @@ public sealed partial class Workbook
         }
         foreach (var page in Decl.Pages)
             foreach (var (quoted, at, line) in QuotedIn(page, MayTakeEmpties))
-                foreach (var said in EmptiesTakenBy(quoted)) Tell(said, at, line);
+                foreach (var said in EmptiesTakenBy(Question.AsRead(quoted))) Tell(said, at, line);
     }
 
     // What a page quotes, outside its blocks of code, a claim without its `check`; with the text it stands in, and the line of it.
@@ -71,14 +71,15 @@ public sealed partial class Workbook
     static bool MayTakeEmpties(string text) => text.Contains("!=", StringComparison.Ordinal) || text.Contains(" not ", StringComparison.Ordinal);
 
     // What is said of a question: of the rows it lists or groups, or of the aggregates of a formula.
-    IEnumerable<string> EmptiesTakenBy(string question) => MayTakeEmpties(question) ? OfConditions(question, EmptiesTaken) : [];
+    IEnumerable<string> EmptiesTakenBy(Question asked) => MayTakeEmpties(asked.Text) ? OfConditions(asked, EmptiesTaken) : [];
 
     // The same of any finding on a condition: what `tell` says of a table and a condition its rows are chosen by.
-    IEnumerable<string> OfConditions(string question, Func<string, string, string?> tell)
+    IEnumerable<string> OfConditions(Question asked, Func<string, string, string?> tell)
     {
-        if (GroupParts(question) is var (grouped, _, keeping, _, _, wrong, _, _, _, _) && wrong == null && _tables.ContainsKey(grouped))
+        string question = asked.Text;
+        if (asked.Groups is var (grouped, _, keeping, _, _, wrong, _, _, _, _) && wrong == null && _tables.ContainsKey(grouped))
             return tell(grouped, keeping) is { } one ? [one] : [];
-        if (RowParts(SortTop(question).Asked) is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
+        if (asked.Rows is (var listed, _, { } keeps) && _tables.ContainsKey(listed))
             return tell(listed, keeps) is { } one ? [one] : [];
         try { return OfConditionsIn(ExprParser.Parse(Regex.Replace(question, "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "")), null, tell); }
         catch (SyntaxException)
@@ -86,7 +87,7 @@ public sealed partial class Workbook
             // (Several formulas asked at once, `count(…), count(…)`: of each, as of it asked alone. What is told of a
             // condition was told of one question and of none of five. Soro-Lab r126, DESIGN.md §11.429.)
             if (!question.Contains(',') || BookParser.SplitOutside(question, ',') is not { Count: > 1 } several) return [];
-            return [.. several.SelectMany(one => OfConditions(one.Trim(), tell)).Distinct()];
+            return [.. several.SelectMany(one => OfConditions(Question.AsRead(one.Trim()), tell)).Distinct()];
         }
     }
 

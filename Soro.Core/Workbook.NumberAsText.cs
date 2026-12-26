@@ -44,13 +44,13 @@ public sealed partial class Workbook
         }
         foreach (var page in Decl.Pages)
             foreach (var (quoted, at, line) in QuotedIn(page, MayHoldNumberAsText))
-                foreach (var said in NumbersAsTextBy(quoted)) Tell(said, at, line);
+                foreach (var said in NumbersAsTextBy(Question.AsRead(quoted))) Tell(said, at, line);
     }
 
     static bool MayHoldNumberAsText(string text) => text.Contains(" has ", StringComparison.Ordinal) && text.Contains('"');
 
     // What is said of a question: of the rows it lists or groups, or of the aggregates of a formula.
-    IEnumerable<string> NumbersAsTextBy(string question) => MayHoldNumberAsText(question) ? OfConditions(question, NumberAsText) : [];
+    IEnumerable<string> NumbersAsTextBy(Question asked) => MayHoldNumberAsText(asked.Text) ? OfConditions(asked, NumberAsText) : [];
 
     // Of one condition over the rows of a table: the first `COLUMN has "…"` of it whose text writes out a number that a
     // column `find` reads from that column is, where the rows differ. Null: none.

@@ -31,19 +31,20 @@ public sealed partial class Workbook
         }
         foreach (var page in Decl.Pages)
             foreach (var (quoted, at, line) in QuotedIn(page, MayAskEmpty))
-                foreach (var said in EmptyKeysBy(quoted))
+                foreach (var said in EmptyKeysBy(Question.AsRead(quoted)))
                     if (told++ < 6) lock (_said) _said.Add((at, line, new Diagnostic("SR314", Severity.Warning, said, 0)));
     }
 
     static bool MayAskEmpty(string text) => text.Contains("same ", StringComparison.Ordinal);
 
     // What is said of a question: of the rows it lists, or of a formula.
-    IEnumerable<string> EmptyKeysBy(string question)
+    IEnumerable<string> EmptyKeysBy(Question asked)
     {
+        string question = asked.Text;
         if (!MayAskEmpty(question)) return [];
         try
         {
-            if (RowParts(SortTop(question).Asked) is (var listed, _, { } keeps) && _tables.ContainsKey(listed)) return EmptyKeysIn(ExprParser.Parse(keeps), listed);
+            if (asked.Rows is (var listed, _, { } keeps) && _tables.ContainsKey(listed)) return EmptyKeysIn(ExprParser.Parse(keeps), listed);
             return EmptyKeysIn(ExprParser.Parse(System.Text.RegularExpressions.Regex.Replace(question, "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "")), null);
         }
         catch (SyntaxException) { return []; }
