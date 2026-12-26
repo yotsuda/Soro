@@ -1700,6 +1700,25 @@ async function run(clipboardWorks) {
         assert.ok(valueEdit && await vscode.workspace.applyEdit(valueEdit), 'the value was not renamed');
         assert.strictEqual(valuesDoc.getText(), 'value howMany = 3\nvalue twice = howMany * 2\n\npage p\n  The total is {{ howMany }}.\n');
         await vscode.commands.executeCommand('workbench.action.files.revert');
+        // Where a name is said (Shift+F12), and the same places marked under the cursor: what F2 would change.
+        await until('the book as it was', () => valuesDoc.getText().startsWith('value total = 3'));
+        const places = await until('the places the value is said', async () => { const p = await vscode.commands.executeCommand('vscode.executeReferenceProvider', valuesDoc.uri, onValue); return p && p.length === 3 && p; });
+        assert.deepStrictEqual(places.map(p => [p.range.start.line, p.range.start.character]).sort((a, b) => a[0] - b[0]), [[0, 6], [1, 14], [4, 18]]);
+        const marked = await vscode.commands.executeCommand('vscode.executeDocumentHighlights', valuesDoc.uri, onValue);
+        assert.strictEqual(marked.length, 3);
+        // The light bulb on the condition of an aggregate: made a subset of its table, and said by its name wherever
+        // the book writes the same condition (DESIGN.md §11.484).
+        fs.writeFileSync(path.join(place, 'r.csv'), 'id,kind\n1,a\n2,b\n3,a\n');
+        fs.writeFileSync(path.join(place, 'subset.soro'), 'table r from "r.csv"\n\nvalue n = count(r where kind = "a")\nvalue m = count(r where kind = "a") + 1\n');
+        const subsetDoc = await vscode.workspace.openTextDocument(path.join(place, 'subset.soro'));
+        await vscode.window.showTextDocument(subsetDoc, vscode.ViewColumn.One);
+        const onCondition = new vscode.Range(2, 26, 2, 26);
+        const bulb = await until('the subset to be offered', async () => { const a = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', subsetDoc.uri, onCondition); return a && a.find(one => /subset a where/.test(one.title)); });
+        assert.strictEqual(bulb.kind.value, 'refactor.extract');
+        assert.ok(await vscode.workspace.applyEdit(bulb.edit), 'the subset was not made');
+        assert.strictEqual(subsetDoc.getText(), 'table r from "r.csv"\n  subset a where kind = "a"\n\nvalue n = count(a)\nvalue m = count(a) + 1\n');
+        await until('the book calculated with the subset, nothing wrong', () => vscode.languages.getDiagnostics(subsetDoc.uri).length === 0);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
         // Not a column: refused, and why.
         let said = '';

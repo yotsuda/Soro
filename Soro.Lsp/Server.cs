@@ -479,9 +479,13 @@ public sealed partial class Server(JsonRpc rpc)
             documentSymbolProvider = true,
             codeLensProvider = new { resolveProvider = false },
             // The light bulb on a finding: its fixes (DESIGN.md §3.44).
-            codeActionProvider = new { codeActionKinds = new[] { "quickfix" } },
+            // And on the condition of an aggregate: made a subset of its table (Refactor.SubsetOf).
+            codeActionProvider = new { codeActionKinds = new[] { "quickfix", "refactor.extract" } },
             hoverProvider = true,
             definitionProvider = true,
+            // Where a name is said (Shift+F12), and the same places marked while the cursor is on it.
+            referencesProvider = true,
+            documentHighlightProvider = true,
             // F2 on a column's name: the book (and the first line of its CSV file) changed wherever the column is named.
             // On a name the book gives (a value, a mark, a named check, a table, a chart, a fit): wherever the book says it.
             renameProvider = new { prepareProvider = true },

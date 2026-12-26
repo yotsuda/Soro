@@ -534,7 +534,7 @@ public static partial class GridEditor
 
     // Where the book names a column of a table: each word of it that is this column (Names.At), in the quotes of its texts
     // too, `{{ sum(明細.金額) }}`. Each a line (from 0) and where the name stands on it. DESIGN.md §11.402.
-    static List<(int Line, int Start, int End, bool Both)> Mentions(Workbook wb, string bookText, TableData t, Column column)
+    internal static List<(int Line, int Start, int End, bool Both)> Mentions(Workbook wb, string bookText, TableData t, Column column)
     {
         var found = new List<(int Line, int Start, int End, bool Both)>();
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
@@ -994,7 +994,7 @@ public static partial class GridEditor
 
     // Every place a book's text says a name of the book: in a formula (not in a comment, nor in a text in quotes, nor after
     // a dot, where a name is a column's), and in the `{{ … }}` of a text. Each becomes the new name.
-    static List<LineEdit> NameSaid(string bookPath, string bookText, string old, string name)
+    internal static List<LineEdit> NameSaid(string bookPath, string bookText, string old, string name)
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var edits = new List<LineEdit>();

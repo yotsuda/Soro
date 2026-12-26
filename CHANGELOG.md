@@ -25,6 +25,11 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
   book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
   without going to the preview first.
+- `[editor]` **Where a name is said, and a condition made a subset** (DESIGN §11.484): with the cursor on a name (a
+  column, a value, a table, …) the places the book says it are marked, and Shift+F12 lists them: what F2 would
+  change. And the light bulb on the condition of an aggregate, `count(jobs where status = "failed")`, makes it a
+  subset of its table (`subset failed where status = "failed"`) and says it by that name wherever the book writes
+  the same condition: `count(failed)`, `sum(jobs.seconds where failed)`, in the quotes of a page too.
 - `[editor]` **F2 renames the names a book gives** (DESIGN §11.483): a value (`value total = count(jobs)`), a mark,
   a named check, a table, a pivot, a view, a chart, a fit; on its own line or wherever it is said: the line, the
   formulas that read it, what a scenario gives it, and what the texts quote (`{{ total }}`). What stands in quotes

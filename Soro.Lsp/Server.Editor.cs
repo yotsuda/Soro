@@ -13,18 +13,34 @@ public sealed partial class Server
 
     /// <summary>
     /// The quick fixes of the findings the editor asks about (the light bulb on a line of the book): each fix of each, as
-    /// the book's text now stands. A fix whose text the line no longer says is not offered (DESIGN.md §3.44).
+    /// the book's text now stands. A fix whose text the line no longer says is not offered (DESIGN.md §3.44). And what
+    /// the place the cursor is at can be made into, whether or not anything is found wrong there (DESIGN.md §11.484).
     /// </summary>
     [JsonRpcMethod("textDocument/codeAction")]
     public async Task<object> CodeAction(JsonElement p)
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "";
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
-        if (!p.TryGetProperty("context", out var context) || !context.TryGetProperty("diagnostics", out var asked)) return Array.Empty<object>();
         string text;
         lock (doc) text = doc.Text;
         var lines = text.Split('\n');
         var actions = new List<object>();
+        // What the place can be made into (the light bulb on a line with no finding too): the condition of an aggregate
+        // the cursor is in, a subset of its table, said by its name wherever the book writes the same (Refactor.SubsetOf).
+        // A name made up for it is asked for at once (`soro.renameAt`: the editor's own rename, on the new line).
+        if (p.TryGetProperty("range", out var range) && Refactor.SubsetOf(book, Path.GetFullPath(doc.Path), text,
+                range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32()) is { } subset)
+        {
+            // (No `command` where there is none: left out, not null. See Completion.)
+            var action = new Dictionary<string, object>
+            {
+                ["title"] = subset.Title, ["kind"] = "refactor.extract",
+                ["edit"] = new { changes = new Dictionary<string, object> { [doc.Uri] = subset.Edits.Select(e => new { range = new { start = new { line = e.Line, character = e.Start }, end = new { line = e.Line, character = e.End } }, newText = e.Text }).ToArray() } },
+            };
+            if (subset.MadeUp) action["command"] = new { title = "Rename", command = "soro.renameAt", arguments = new object[] { doc.Uri, subset.NameLine, subset.NameStart } };
+            actions.Add(action);
+        }
+        if (!p.TryGetProperty("context", out var context) || !context.TryGetProperty("diagnostics", out var asked)) return actions;
         foreach (var said in asked.EnumerateArray())
         {
             if (!said.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String) continue;
@@ -197,6 +213,31 @@ public sealed partial class Server
             range = place.From < 0 ? LineRange(there, place.Line)
                 : new { start = new { line = place.Line - 1, character = place.From }, end = new { line = place.Line - 1, character = place.To } },
         };
+    }
+
+    /// <summary>
+    /// Where the book says the name at a place: a column's, or one the book gives (a value, a mark, a named check, a
+    /// table, a chart, a fit), the line that declares it among them. What F2 would change (DESIGN.md §11.484).
+    /// </summary>
+    [JsonRpcMethod("textDocument/references")]
+    public async Task<object> References(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (await Settled(uri) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
+        var at = p.GetProperty("position");
+        return Refactor.Said(book, doc.Text, at.GetProperty("line").GetInt32(), at.GetProperty("character").GetInt32())
+            .Select(m => new { uri = doc.Uri, range = new { start = new { line = m.Line, character = m.Start }, end = new { line = m.Line, character = m.End } } }).ToArray();
+    }
+
+    /// <summary>The same places, marked in the text while the cursor is on the name.</summary>
+    [JsonRpcMethod("textDocument/documentHighlight")]
+    public async Task<object> DocumentHighlight(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (await Settled(uri) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
+        var at = p.GetProperty("position");
+        return Refactor.Said(book, doc.Text, at.GetProperty("line").GetInt32(), at.GetProperty("character").GetInt32())
+            .Select(m => new { range = new { start = new { line = m.Line, character = m.Start }, end = new { line = m.Line, character = m.End } }, kind = 1 }).ToArray();
     }
 
     static Names.Named? NameAt(Workbook book, string[] lines, JsonElement position) => Names.At(book, lines, position.GetProperty("line").GetInt32(), position.GetProperty("character").GetInt32());

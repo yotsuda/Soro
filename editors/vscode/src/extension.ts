@@ -722,6 +722,20 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
+        // After a condition was made a subset under a name made up (the light bulb: DESIGN.md §11.484): the editor's own
+        // rename is opened on that name, on its new line, for a better one to be typed.
+        vscode.commands.registerCommand('soro.renameAt', async (uri: string, line: number, character: number) => {
+            const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === vscode.Uri.parse(uri).toString());
+            if (!editor) return;
+            await vscode.window.showTextDocument(editor.document, editor.viewColumn);
+            editor.selection = new vscode.Selection(line, character, line, character);
+            // (A moment: the book with the new line is calculated before a name of it can be renamed.)
+            for (let i = 0; i < 20; i++) {
+                await new Promise(r => setTimeout(r, 150));
+                try { await vscode.commands.executeCommand('vscode.prepareRename', editor.document.uri, editor.selection.active); break; } catch { /* not yet */ }
+            }
+            await vscode.commands.executeCommand('editor.action.rename');
+        }),
         // File > New File…: the file the book is to read is chosen, and a book is made beside it (it names the file by
         // where it lies, so it has to lie somewhere): a pivot chosen from the file's columns, or, where none can be
         // chosen, the table alone. It opens with its preview. A book that is there is never written over.
