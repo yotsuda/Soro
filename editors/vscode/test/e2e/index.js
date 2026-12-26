@@ -1689,10 +1689,22 @@ async function run(clipboardWorks) {
             return said.includes('"売上額"') && vscode.languages.getDiagnostics(renameDoc.uri).every(d => d.severity !== vscode.DiagnosticSeverity.Error);
         });
         assert.strictEqual(fs.readFileSync(salesUri.fsPath, 'utf8'), csvText, 'the CSV file was saved');
+        // A value: F2 on its name renames it on its line and wherever the book names it.
+        fs.writeFileSync(path.join(place, 'values.soro'), 'value total = 3\nvalue twice = total * 2\n\npage p\n  The total is {{ total }}.\n');
+        const valuesDoc = await vscode.workspace.openTextDocument(path.join(place, 'values.soro'));
+        await vscode.window.showTextDocument(valuesDoc, vscode.ViewColumn.One);
+        const onValue = new vscode.Position(0, 8);
+        const offered = await until('the value can be renamed', async () => { try { return await vscode.commands.executeCommand('vscode.prepareRename', valuesDoc.uri, onValue); } catch { return null; } });
+        assert.strictEqual(offered.placeholder, 'total');
+        const valueEdit = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', valuesDoc.uri, onValue, 'howMany');
+        assert.ok(valueEdit && await vscode.workspace.applyEdit(valueEdit), 'the value was not renamed');
+        assert.strictEqual(valuesDoc.getText(), 'value howMany = 3\nvalue twice = howMany * 2\n\npage p\n  The total is {{ howMany }}.\n');
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
         // Not a column: refused, and why.
         let said = '';
         try { await vscode.commands.executeCommand('vscode.prepareRename', renameDoc.uri, new vscode.Position(text.split(/\r?\n/).findIndex(l => l.startsWith('table 売上')), 7)); } catch (e) { said = String(e && e.message || e); }
-        assert.match(said, /not a column/);
+        assert.match(said, /not a column or a value/);
         await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('vscode.openWith', salesUri, 'soro.sheet', { viewColumn: salesTab().group.viewColumn });

@@ -651,6 +651,52 @@ public static partial class GridEditor
         return new GridChange(true, "", edits) { Ops = renamed == null ? [] : [renamed] };
     }
 
+    /// <summary>
+    /// A value renamed from the book (F2 on its name, `value total = count(jobs)`; a row by a name, `mark 最初 = …`, is
+    /// one too): on its own line and wherever the book names it, in formulas, in what scenarios, tests and solves give
+    /// and vary, and in what its texts quote (`{{ total }}`). The words of a text, notes and what stands in quotes are
+    /// left. Each word that is this value is found as a column's is (Names.At): a column of the same name is another.
+    /// </summary>
+    public static GridChange RenameValue(Workbook wb, string bookPath, string bookText, Syntax.ValueDecl value, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name == value.Name) return GridChange.Refuse("");
+        int declared = wb.LineOf(value.At);
+        // (Of a book this one uses: its line is not here.)
+        if (declared <= 0) return GridChange.Refuse($"'{value.Name}' is a value of a book this one uses: rename it there.");
+        if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a value: letters and digits, no blanks.");
+        var d = wb.Decl;
+        string? taken = d.Values.Any(v => v.Name == name) ? "a value" : d.Tables.Any(t => t.Name == name) ? "a table" : d.Views.Any(v => v.Name == name) ? "a view"
+            : d.Charts.Any(c => c.Name == name) ? "a chart" : d.Fits.Any(f => f.Name == name) ? "a fit" : null;
+        if (taken != null) return GridChange.Refuse($"The book has {taken} '{name}' already.");
+
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        var inText = Syntax.BookParser.InText(lines);
+        var edits = new List<LineEdit>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i], trimmed = line.TrimStart();
+            if (!line.Contains(value.Name, StringComparison.Ordinal)) continue;
+            bool text = inText[i];
+            if (!text && (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal))) continue;
+            // (The word a line begins with is the grammar's, whatever a value is called.)
+            for (int at = text ? 0 : line.Length - trimmed.Length + trimmed.TakeWhile(Lexer.IsNameChar).Count(); at < line.Length;)
+            {
+                char ch = line[at];
+                if (!text && Lexer.IsTextMark(ch)) { at = Lexer.ReadText(line, at).End; continue; }
+                if (!text && ch == '/' && at + 1 < line.Length && line[at + 1] == '/') break;
+                if (!Lexer.IsNameChar(ch)) { at++; continue; }
+                int start = at;
+                while (at < line.Length && Lexer.IsNameChar(line[at])) at++;
+                if (line[start..at] != value.Name || Names.At(wb, lines, i, start) is not { Of: null, Guessed: false } named) continue;
+                if (named.Place.File == null && named.Place.Line == declared) edits.Add(new LineEdit(bookPath, i, start, at, name));
+            }
+        }
+        // (Its own line at least: found by none of them, the name is one this cannot follow.)
+        if (!edits.Any(e => e.Line == declared - 1)) return GridChange.Refuse($"'{value.Name}' is named on line {declared} in a way this cannot find: rename it in the book.");
+        return new GridChange(true, "", edits);
+    }
+
     /// <summary>The most lines of a file a column is deleted from here: past it, the file is changed as a file (its own grid).</summary>
     public const int DeleteColumnLines = 200_000;
 

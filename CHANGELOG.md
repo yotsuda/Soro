@@ -25,6 +25,9 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
   book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
   without going to the preview first.
+- `[editor]` **F2 renames a value** (DESIGN §11.483): on the name of `value total = count(jobs)`, or of a row by a
+  name (`mark first = …`), on its own line or wherever it is named: the line, the formulas that read it, and what
+  the texts quote (`{{ total }}`). What stands in quotes and the words of a text are left. (F2 renamed columns only.)
 - `[editor]` **A book that is made is not written until it is saved** (DESIGN §11.482): `+ New book of this file`
   and Σ over a CSV file's grid, `Soro Book…` of File > New File…, and a folder or a zip right-clicked open the new
   book unsaved, with its preview, named as it will be saved beside the file it reads. Ctrl+S writes it there; closed

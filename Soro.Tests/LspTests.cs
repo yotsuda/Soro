@@ -145,6 +145,84 @@ public class LspTests
         rpc.Dispose();
     }
 
+    [Fact]
+    public async Task F2_on_a_value_renames_it_on_its_line_and_wherever_the_book_names_it()
+    {
+        // (`value total = count(jobs)`: the user, 2026-12-26. A row by a name, `mark`, is a value too.)
+        const string book = """
+            value limit = 250円
+            value total = count(items)
+            value twice = total * 2
+
+            table items from "items.csv"
+              key id
+              col share = price / total
+              col many = count(where price > this.price) < total
+              check price < limit * total
+              note "total is a word here"
+
+            mark cheapest = smallest(items, price)
+            value least = cheapest.price + total
+
+            page p
+              The total is {{ total }}, twice {{ total * 2 }}, as code `{{ total }}`; the word total stays.
+
+              The cheapest costs {{ cheapest.price }}.
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        async Task<(bool Ok, string Message, string Text)> Renamed(string onLine, string word, string to)
+        {
+            int line = Array.FindIndex(lines, l => l.Contains(onLine));
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/rename", new { textDocument = new { uri }, position = new { line, character = lines[line].IndexOf(word, lines[line].IndexOf(onLine, StringComparison.Ordinal), StringComparison.Ordinal) + 1 }, newName = to });
+            var made = (string[])lines.Clone();
+            if (answer.TryGetProperty("files", out var files))
+                foreach (var e in files.EnumerateArray().SelectMany(f => f.GetProperty("edits").EnumerateArray()).OrderByDescending(e => e.GetProperty("startCharacter").GetInt32()))
+                {
+                    int l = e.GetProperty("startLine").GetInt32();
+                    made[l] = made[l][..e.GetProperty("startCharacter").GetInt32()] + e.GetProperty("text").GetString() + made[l][e.GetProperty("endCharacter").GetInt32()..];
+                }
+            return (answer.GetProperty("ok").GetBoolean(), answer.GetProperty("message").GetString() ?? "", string.Join("\n", made));
+        }
+        // From its own line, and from a place that names it (a quote of a page): the same. What stands in quotes and the
+        // words of a text are left.
+        string expected = book.Replace("\r\n", "\n").Replace("total", "howMany").Replace("\"howMany is a word here\"", "\"total is a word here\"").Replace("The howMany is", "The total is").Replace("the word howMany stays", "the word total stays");
+        foreach (var from in new[] { "value total", "twice {{ total * 2 }}" })
+        {
+            var (ok, message, text) = await Renamed(from, "total", "howMany");
+            Assert.True(ok, message);
+            Assert.Equal(expected, text);
+        }
+        // A row by a name.
+        var mark = await Renamed("mark cheapest", "cheapest", "lowest");
+        Assert.True(mark.Ok, mark.Message);
+        Assert.Equal(book.Replace("\r\n", "\n").Replace("mark cheapest", "mark lowest").Replace("cheapest.price", "lowest.price"), mark.Text);
+        // A name the book has already, and one that is no name: refused, and why.
+        Assert.Equal((false, "The book has a table 'items' already."), ((await Renamed("value total", "total", "items")) is var taken ? (taken.Ok, taken.Message) : default));
+        Assert.Equal((false, "The book has a value 'limit' already."), ((await Renamed("value total", "total", "limit")) is var twice ? (twice.Ok, twice.Message) : default));
+        Assert.StartsWith("'how many' cannot be the name of a value", (await Renamed("value total", "total", "how many")).Message);
+        // F2 is offered on it (and on a column, as before; not on a table).
+        int at = Array.FindIndex(lines, l => l.StartsWith("value total"));
+        var ready = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", new { textDocument = new { uri }, position = new { line = at, character = 8 } });
+        Assert.Equal("total", ready.GetProperty("placeholder").GetString());
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", new { textDocument = new { uri }, position = new { line = Array.FindIndex(lines, l => l.StartsWith("table items")), character = 8 } }));
+        Assert.Contains("is not a column or a value", refused.Message);
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task F2_on_a_value_renames_it_where_a_scenario_gives_it_another_formula()
+    {
+        const string book = "value rate = 2\nvalue twice = rate * 3\n\nscenario more\n  given rate = 5\n";
+        var (rpc, _, uri, _) = await Open(book);
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/rename", new { textDocument = new { uri }, position = new { line = 0, character = 7 }, newName = "factor" });
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.GetProperty("message").GetString());
+        var edits = answer.GetProperty("files")[0].GetProperty("edits").EnumerateArray().Select(e => (e.GetProperty("startLine").GetInt32(), e.GetProperty("startCharacter").GetInt32())).Order().ToList();
+        // Its own line, the formula that reads it, and the line of the scenario that gives it.
+        Assert.Equal([(0, 6), (1, 14), (4, 8)], edits);
+        rpc.Dispose();
+    }
+
     // A book in a folder of its own with its CSV file, opened in the server.
     static async Task<(JsonRpc Rpc, Client Client, string Uri, string Csv)> Open(string book = Book)
     {
@@ -825,8 +903,10 @@ public class LspTests
         var ready = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(5, "price"));
         Assert.Equal("price", ready.GetProperty("placeholder").GetString());
         Assert.Equal(lines[4].IndexOf("price", StringComparison.Ordinal), ready.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
-        var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(1, "limit")));
-        Assert.Contains("not a column", refused.Message);
+        // (A value is renamed too: F2_on_a_value_…. A table is not.)
+        Assert.Equal("limit", (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(1, "limit"))).GetProperty("placeholder").GetString());
+        var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(2, "items")));
+        Assert.Contains("not a column or a value", refused.Message);
 
         // From a formula of a pivot made from the table: wherever the book names it, and the first line of its file.
         var edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = ((dynamic)At(11, "price")).position, newName = "単価" });
