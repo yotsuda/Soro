@@ -67,6 +67,37 @@ public sealed partial class Workbook
         return (source, list, Regex.Replace(f.Slice(c), @"\s+", " ").Trim(), held);
     }
 
+    // A line of a page counts some rows and ends in a colon, "NU1801 は {{ count(feed where first has "NU1801") }} 行。
+    // 日ごと:", and the pivot quoted under it is of those rows and of others of the same table: `pivot feedByDay from
+    // feed`, 743 rows where the sentence says 722. The table reads as the count told by day, and its numbers add up to
+    // another: nothing was wrong in either, and nothing was said. (The other way about, a table of some of the rows a
+    // sentence counts, "of {{ count(all) }} rows, the errors by day:", is what such a sentence means.) Null: no count
+    // of rows above, no pivot under it, or the pivot is of the rows counted, of fewer, or of rows of another table.
+    // Soro-Lab r130, DESIGN.md §11.487.
+    string? CountedOfFewer(string lead, string name)
+    {
+        if (FindTable(name) is not { Built: true, Decl.IsPivot: true, Source: { } source, Groups: { } groups } pivot) return null;
+        if (Regex.IsMatch(lead, @"^check\s") || RowsOfQuote(lead) is not var (table, rows, said, _) || !said.StartsWith("count(", StringComparison.Ordinal)) return null;
+        long behind = 0;
+        for (int g = 0; g < pivot.RowCount; g++) behind += groups.Rows(g).Count;
+        // (Of a table of rows past counting one by one here, nothing is said.)
+        if (behind <= rows.Length || rows.Length == 0 || behind > 500_000) return null;
+        var counted = new HashSet<(TableData, int)>(rows.Select(r => Stands(table, r)));
+        if (counted.Count != rows.Length) return null;
+        int among = 0;
+        TableData? under = null;
+        for (int g = 0; g < pivot.RowCount; g++)
+            foreach (int r in groups.Rows(g))
+            {
+                var row = Stands(source, r);
+                under ??= row.Table;
+                if (counted.Contains(row)) among++;
+            }
+        if (among != rows.Length) return null;
+        return $"the line above counts {rows.Length:#,0} rows, {{{{ {lead} }}}}, and the table under it, '{name}', is of {behind:#,0} rows of '{pivot.Decl.SourceTable ?? under!.Name}': those counted and {behind - rows.Length:#,0} more. "
+            + $"Where the table is to tell the rows counted apart, a pivot of those rows: the condition of the count under it (`where …`), or `pivot … from` a subset that is them; where it is of more on purpose, the sentence says so with a count of them, {{{{ count({name}) }}}} groups of {{{{ sum({name}.COLUMN) }}}} rows";
+    }
+
     /// <summary>
     /// The file and the line (from 1) a place says, `db.csv:3`, `internal/Robot.log:120`, as a row's `at` and a page
     /// write it: one of the files the book reads, by as much of its path as tells it, where the file is a text whose

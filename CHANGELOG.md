@@ -21,6 +21,15 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A table under a sentence that counts fewer rows than the table is of is said** (SR327, Soro-Lab
+  r130, DESIGN §11.487): "NU1801: {{ count(feed where first has "NU1801") }} lines. By day:" over a pivot of all of
+  `feed` read as that count told by day, and the table's numbers added up to another, 743 for 722, with nothing
+  wrong in either and nothing said. Said where the line ends in a colon, its last quote counts rows, and the pivot
+  on the next line is of those rows and more.
+- `[mcp]` `[cli]` **A `find` that found nothing says which of its words the rows do not hold** (Soro-Lab r130): a
+  question grouped by `find(first, "source {}+")` said the key was empty on every row and no more; it says now that
+  725 of the rows hold `source ` and none a `+` after it, and that what a format writes beside `{}` is read as it
+  is written. And `by file` of a table with no such column is told `by file = file()`.
 - `[books]` **A length of time and numbers in s, ms, min, h and d are put in one order** (DESIGN §11.486): `<`
   held one against another, and `min`, `max`, `rank`, `smallest`, `largest`, `sort` and a window's `sort` said
   "cannot compare" of a column holding both, or of numbers in two units of time (`min(ms, minutes)`). They are in

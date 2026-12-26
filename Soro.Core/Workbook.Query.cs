@@ -2225,6 +2225,8 @@ public sealed partial class Workbook
             result.Clear();
         }
         bool block = false, quoted = false;
+        // (The last count a line quotes that ends in a colon, and leads in what stands under it: CountedOfFewer.)
+        string? lead = null;
         foreach (var line in markdown.Split('\n'))
         {
             Take();
@@ -2232,6 +2234,12 @@ public sealed partial class Workbook
             // (A block of code in the text: between lines of ~~~, or of ``` in a text opened with four backticks.)
             if (line.TrimStart().StartsWith("~~~", StringComparison.Ordinal) || line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; result.Append(line); continue; }
             if (block) { result.Append(line); continue; }
+            if (line.Trim() is { Length: > 0 } written)
+            {
+                var table = Regex.Match(written, @"^\{\{\s*([\p{L}_][\p{L}\p{Nd}_]*)\s*\}\}$");
+                if (table.Success && lead != null && CountedOfFewer(lead, table.Groups[1].Value) is { } fewer) failed.Add((of, "SR327", Severity.Info, fewer));
+                lead = !table.Success && written[^1] is ':' or '：' && Regex.Matches(written, @"\{\{(.*?)\}\}") is [.., var last] ? last.Groups[1].Value.Trim() : null;
+            }
             for (int i = 0; i < line.Length;)
             {
                 if (line[i] == '\\' && string.CompareOrdinal(line, i + 1, "{{", 0, 2) == 0) { put.Add((i, i + 3, result.Length, result.Length + 2, 0)); result.Append("{{"); i += 3; }
@@ -4118,6 +4126,35 @@ public sealed partial class Workbook
     // Whether a formula of a row says `this` of its own row: not within an aggregate, where it is the row that asks it.
     static bool AsksOutside(Expr? e) => e?.Any(static x => x is PathExpr { Segs: [NameSeg { Name: This }, ..] }, Expr.OutsideAggregates) == true;
 
+    // Why a `find(TEXT, "words {} words")` came to nothing on every row: which of the words of its format the rows do
+    // not hold. What is written beside `{}` is read as it is written, and a letter too many there finds nothing, with
+    // nothing said. Null: no such `find`, a format of more than one `{}`, or the words are all there (the rows are
+    // written another way between them). Of the first rows only, so many as are read at once.
+    string? NoneFound(Formula made, TableData table, IEnumerable<int> rows)
+    {
+        if (made.Root is not CallExpr { Name: "find", Args: [var of, TextLit { Value: var format }] }) return null;
+        if (Regex.Matches(format, @"\{[^{}]*\}") is not [var taken]) return null;
+        static string Spaced(string s) => Regex.Replace(s, @"\s+", " ");
+        string before = Spaced(format[..taken.Index]).TrimStart(), after = Spaced(format[(taken.Index + taken.Length)..]).TrimEnd();
+        if (before.Length == 0 && after.Length == 0) return null;
+        int read = 0, withBefore = 0, withBoth = 0;
+        var text = made with { Root = of };
+        foreach (int r in rows.Take(10_000))
+        {
+            if (Worked(text, RowCtx(table, r, text, null)) is not TextValue { S: var held }) continue;
+            read++;
+            held = Spaced(held);
+            int at = before.Length == 0 ? 0 : held.IndexOf(before, StringComparison.Ordinal);
+            if (at < 0) continue;
+            withBefore++;
+            if (after.Length == 0 || held.IndexOf(after, at + before.Length, StringComparison.Ordinal) >= 0) withBoth++;
+        }
+        if (read == 0 || withBoth > 0) return null;
+        string It = $"It is `{made.Text.Trim()}`";
+        if (withBefore == 0) return $"{It}: none of these rows holds `{before}` (what a format writes beside {{}} is read as it is written, large and small letters too)";
+        return $"{It}: {withBefore:#,0} of these rows hold `{before}`, and none of them `{after}` after it. What a format writes beside {{}} is read as it is written: without it, `find({made.Slice(of)}, \"{format[..(taken.Index + taken.Length)]}\")` takes what stands up to the next blank";
+    }
+
     string? Grouped(Question q, int maxRows, GroupsShown? into = null)
     {
         string text = q.Text;
@@ -4169,7 +4206,10 @@ public sealed partial class Workbook
         (string Name, Formula Formula)? Named(string item, out string? wrong) => GroupItem(item, taken, out wrong);
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
-            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; a formula of a row also groups (`day = moment.date`)");
+            // (`by file`, of a table with no such column: the file of each row is `file()`, which groups as any formula
+            // of a row does. It was told the columns there are and `day = moment.date`. Soro-Lab r130.)
+            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeHaving(table, unknown)}; "
+                + (PlaceFunctions.Contains(unknown) ? $"`{unknown}()` says it of each row, and groups: `by {unknown} = {unknown}()`" : "a formula of a row also groups (`day = moment.date`)"));
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return No($"cannot group so: {bad}"); }
         // (A key reads the rows of the table as the same formula does anywhere: the condition chooses the rows grouped and
@@ -4495,7 +4535,15 @@ public sealed partial class Workbook
         // pattern had found nothing; another pattern filled it. As SR266 says of a column empty in a whole file. §11.165.)
         for (int i = 0; i < keyed.Count && results.Count > 0; i++)
             if (results.All(r => r.Keys[i] is EmptyValue))
-                sb.AppendLine($"  (`{keyed[i].Name}` is empty on every row asked of here: it tells none of them apart." + ((keyed[i].Formula.Text.Trim() == keyed[i].Name ? table.Find(keyed[i].Name)?.Decl?.Formula : keyed[i].Formula) is { } made && Regex.IsMatch(made.Text, @"\b(?:above|match|bracket|rightOf)\(") ? $" It is `{made.Text.Trim()}`, which finds nothing on these rows: what they hold, or stand under, is written another way" : "") + ")");
+            {
+                var made = keyed[i].Formula.Text.Trim() == keyed[i].Name ? table.Find(keyed[i].Name)?.Decl?.Formula : keyed[i].Formula;
+                // (A `find` that found nothing says which of the words of its format the rows do not hold: `find(first,
+                // "source {}+")`, the `+` copied from a format of another text where a `+` is written, was empty on every
+                // row, and nothing said the rows hold `source ` and no `+`. Soro-Lab r130, DESIGN.md §11.487.)
+                string why = made == null ? "" : NoneFound(made, table, groups.Values.SelectMany(g => g.Rows)) is { } words ? $" {words}"
+                    : Regex.IsMatch(made.Text, @"\b(?:above|match|bracket|rightOf|find)\(") ? $" It is `{made.Text.Trim()}`, which finds nothing on these rows: what they hold, or stand under, is written another way" : "";
+                sb.AppendLine($"  (`{keyed[i].Name}` is empty on every row asked of here: it tells none of them apart.{why})");
+            }
         if (NamedAsColumn(table, keyed.Concat(columns), condition.Length > 0) is { } shadowing) sb.AppendLine($"  ({shadowing})");
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
