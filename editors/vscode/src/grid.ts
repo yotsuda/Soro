@@ -334,6 +334,11 @@ export class GridPanel {
         if (pane !== undefined) this.panel.reveal(pane, true);
     }
 
+    /** Closes the panel. */
+    close(): void {
+        this.panel.dispose();
+    }
+
     /** The pane the grid is in. */
     get column(): vscode.ViewColumn | undefined {
         return this.panel.viewColumn;

@@ -127,6 +127,24 @@ public class LspTests
         rpc.Dispose();
     }
 
+    [Fact]
+    public async Task A_book_not_saved_yet_reads_the_files_beside_where_it_will_be_saved()
+    {
+        // (A new book is opened unsaved, `untitled:/c%3A/…/book.soro`, with the place it will be saved to: its files
+        // are found from there, as a saved book's are from where it lies. DESIGN.md §11.482.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
+        string file = UriOf(Path.Combine(dir, "book.soro")), uri = "untitled:" + file["file://".Length..];
+        Assert.Equal(Path.Combine(dir, "book.soro"), Server.PathOf(uri), ignoreCase: true);
+        // (One with no place is its name, as before.)
+        Assert.Equal("untitled:Untitled-1", Server.PathOf("untitled:Untitled-1"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table items from \"items.csv\"\n  key id\n" } });
+        Assert.Equal("2 rows × 3 columns", await Lenses(rpc, uri));
+        rpc.Dispose();
+    }
+
     // A book in a folder of its own with its CSV file, opened in the server.
     static async Task<(JsonRpc Rpc, Client Client, string Uri, string Csv)> Open(string book = Book)
     {
@@ -1972,7 +1990,8 @@ public class LspTests
             var range = edit.GetProperty("range");
             return $"takes away {text[range.GetProperty("start").GetProperty("character").GetInt32()..range.GetProperty("end").GetProperty("character").GetInt32()]} for '{edit.GetProperty("newText").GetString()}', found by {up.GetProperty("filterText").GetString()}";
         }
-        // (An item that takes the place of nothing more says no `textEdit` at all, not one written as null.)
+        // (An item that takes the place of nothing more says no `textEdit` at all: one written as null fails VS Code's
+        // client, and nothing of the list is shown.)
         foreach (var text in new[] { lines[3], lines[12] })
         {
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });

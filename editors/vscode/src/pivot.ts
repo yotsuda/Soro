@@ -4,11 +4,12 @@ import * as vscode from 'vscode';
 import { LanguageClient } from 'vscode-languageclient/node';
 import { t } from './l10n';
 import { Said } from './grid';
-import { writeNew } from './newFile';
+import { freeName, isUnsavedBook, openNew } from './newFile';
 
 /**
- * "Add a Pivot": a book (.soro) made beside a CSV file, with one pivot chosen from what the file's columns
- * hold, opened with its preview. The book is a new file each time: one that is there is never written over.
+ * "Add a Pivot": a book (.soro) made for a CSV file, to be saved beside it, with one pivot chosen from what the
+ * file's columns hold, opened with its preview. The book is a new one each time, not saved until it is asked for: one
+ * that is there is never written over.
  */
 export async function addPivot(client: LanguageClient, csv: vscode.Uri, by?: string): Promise<Said | undefined> {
     if (csv.scheme !== 'file') return { message: t('A pivot is made for a file on the disk.'), bad: true };
@@ -17,10 +18,11 @@ export async function addPivot(client: LanguageClient, csv: vscode.Uri, by?: str
     if (!advice.book) return { message: advice.message, bad: true };
 
     const dir = path.dirname(csv.fsPath), base = path.basename(csv.fsPath, path.extname(csv.fsPath));
-    // (Never over a file that is there when it is written: `base.soro`, then `base-pivot.soro`, `base-pivot2.soro`, ….)
-    const target = writeNew(n => path.join(dir, n === 1 ? `${base}.soro` : `${base}-pivot${n > 2 ? n - 1 : ''}.soro`), advice.book);
+    // (Not written: opened unsaved, to be saved to the first name that is free, `base.soro`, then `base-pivot.soro`,
+    // `base-pivot2.soro`, …. See newFile.ts.)
+    const target = freeName(n => path.join(dir, n === 1 ? `${base}.soro` : `${base}-pivot${n > 2 ? n - 1 : ''}.soro`));
 
-    await showBook(await vscode.workspace.openTextDocument(target), csv);
+    await showBook(await openNew(target, advice.book), csv);
     return { message: advice.message, bad: false };
 }
 
@@ -33,9 +35,12 @@ async function showBook(document: vscode.TextDocument, csv: vscode.Uri): Promise
 export function booksOf(csv: vscode.Uri): string[] {
     const dir = path.dirname(csv.fsPath), name = path.basename(csv.fsPath).toLowerCase();
     const found: string[] = [];
-    for (const file of fs.readdirSync(dir).filter(f => f.toLowerCase().endsWith('.soro')).sort()) {
+    // (And the books made for it that are not saved yet: open, to be saved in this folder. As their editors have them.)
+    const open = new Map(vscode.workspace.textDocuments.filter(d => isUnsavedBook(d) && path.dirname(d.uri.fsPath).toLowerCase() === dir.toLowerCase()).map(d => [path.basename(d.uri.fsPath), d.getText()] as const));
+    const onDisk = fs.readdirSync(dir).filter(f => f.toLowerCase().endsWith('.soro'));
+    for (const file of [...new Set([...onDisk, ...open.keys()])].sort()) {
         let text: string;
-        try { text = fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
+        try { text = open.get(file) ?? fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
         for (const line of text.split(/\r?\n/)) {
             const from = /^table\s+\S+\s+from\s+(.*)$/.exec(line);
             if (!from) continue;
@@ -70,6 +75,8 @@ export async function openBookOf(client: LanguageClient, csv: vscode.Uri, which?
         if (picked === another) return addPivot(client, csv);
         book = books[books.map(b => path.basename(b)).indexOf(picked)];
     }
-    await showBook(await vscode.workspace.openTextDocument(book), csv);
+    // (One not saved yet is the document that is open, not a file.)
+    const unsavedOne = vscode.workspace.textDocuments.find(d => isUnsavedBook(d) && d.uri.fsPath.toLowerCase() === book.toLowerCase() && !fs.existsSync(book));
+    await showBook(unsavedOne ?? await vscode.workspace.openTextDocument(book), csv);
     return undefined;
 }

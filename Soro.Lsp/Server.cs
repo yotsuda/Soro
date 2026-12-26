@@ -439,8 +439,13 @@ public sealed partial class Server(JsonRpc rpc)
     // VS Code writes a Windows path with its colon escaped: file:///c%3A/books/x.soro. Only the drive's colon is put back:
     // every `%3A` was, and a name with those letters in it, as a client may leave them, was another path. Code review of
     // 2026-12-21, low.
-    public static string PathOf(string uri) =>
-        Uri.TryCreate(DriveColon().Replace(uri, "$1:", 1), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
+    // (A book not saved yet that says where it will be saved, `untitled:/c%3A/books/x.soro`, as the editor makes a new
+    // book: that place, where its files are found from. One with no place, `untitled:Untitled-1`, is its name.)
+    public static string PathOf(string uri)
+    {
+        if (uri.StartsWith("untitled:/", StringComparison.OrdinalIgnoreCase)) uri = "file://" + uri["untitled:".Length..];
+        return Uri.TryCreate(DriveColon().Replace(uri, "$1:", 1), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
+    }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(file:///[A-Za-z])%3[Aa]")]
     private static partial System.Text.RegularExpressions.Regex DriveColon();

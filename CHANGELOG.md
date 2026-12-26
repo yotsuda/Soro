@@ -25,6 +25,10 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
   book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
   without going to the preview first.
+- `[editor]` **A book that is made is not written until it is saved** (DESIGN §11.482): `+ New book of this file`
+  and Σ over a CSV file's grid, `Soro Book…` of File > New File…, and a folder or a zip right-clicked open the new
+  book unsaved, with its preview, named as it will be saved beside the file it reads. Ctrl+S writes it there; closed
+  unsaved, nothing is left in the folder. (It was written at once, and a book made to look at stayed.)
 - `[grid]` **The books named over a file's grid follow the books beside it**: a book deleted is named no more, one
   renamed by its new name, one written to read the file is named, without the grid being opened again. And what
   makes a new book stands apart from them, after a rule: `Books that read this file: orders.soro │ + New book of

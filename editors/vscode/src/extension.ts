@@ -12,7 +12,7 @@ import { askColumns, ColumnsSaid } from './fixedWidth';
 import { exportAs, exportsHost, exportXlsx } from './exports';
 import { serverPath } from './serverPath';
 import { cliOnPath } from './cliPath';
-import { bookNames, writeNew } from './newFile';
+import { bookNames, freeName, isUnsavedBook, openNew } from './newFile';
 import { restricted } from './restricted';
 import { inBook, inText, namesOn, Place, textPlace, TextPlace } from './textPlace';
 
@@ -671,11 +671,17 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
     // its text comes to the front in this session, so not when its tab comes back; not in a diff or a copy of git's; not
     // when a preview of it is there already (VS Code brings one back with the window before it is drawn: its tab is
     // asked); and not for a book whose preview was closed, which would come back each time the book is opened.
+    unsavedContext = context;
+    // (A book not saved yet is named over the grids of the files beside where it will be saved: told when it is opened,
+    // a moment after, its text put in by then; and when it is closed, below.)
+    context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => {
+        if (isUnsavedBook(document)) setTimeout(() => sheetEditor?.booksChanged(path.dirname(document.uri.fsPath)), 400);
+    }));
     const shownBooks = new Set<string>();
     const previewOf = (uri: string): boolean => [...previews].some(p => p.uri === uri)
         || vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === PREVIEW && tab.input.uri.toString() === uri));
     const bookShown = (editor: vscode.TextEditor | undefined): void => {
-        if (!editor || editor.document.languageId !== 'soro' || editor.document.uri.scheme !== 'file') return;
+        if (!editor || editor.document.languageId !== 'soro' || editor.document.uri.scheme !== 'file' && !isUnsavedBook(editor.document)) return;
         const uri = editor.document.uri.toString();
         if (shownBooks.has(uri)) return;
         shownBooks.add(uri);
@@ -738,8 +744,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
                 const dir = path.dirname(folder), base = (zip ? path.basename(folder, path.extname(folder)) : path.basename(folder)) || 'book';
                 // (The name asked for first, as the book's paths are written from where it lies: the next free one where it is
                 // taken when the book is written.)
-                let target = path.join(dir, base + '.soro');
-                for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
+                const target = freeName(bookNames(dir, base));
                 const made = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Soro: reading {0}', base) },
                     () => client!.sendRequest<{ text: string | null; said: string } | null>('soro/folderBook', { uri: picked.toString(), book: target }).then(a => a, () => null));
                 if (!made) return undefined;
@@ -747,9 +752,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
                     void vscode.window.showWarningMessage(t('Soro: nothing in {0} was read as a table.', base), { modal: true, detail: made.said });
                     return { message: made.said, bad: true };
                 }
-                const first = target;
-                target = writeNew(n => n === 1 ? first : bookNames(dir, base)(n), made.text);
-                await placeBook(vscode.Uri.file(target));
+                await placeBook((await openNew(target, made.text)).uri);
                 return { message: made.said, bad: false };
             }
             // A file with no commas or tabs between its fields: its columns stand at fixed places, and the reader says where
@@ -762,8 +765,8 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
                     const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
                     const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
                     const names = chosen.header ? '' : `  names ${chosen.widths.map((_, i) => 'c' + (i + 1)).join(', ')}\n`;
-                    const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${quoted(path.basename(picked.fsPath))}\n  widths ${chosen.widths.join(', ')}\n${names}`);
-                    await placeBook(vscode.Uri.file(target), picked);
+                    const made = await openNew(freeName(bookNames(dir, base)), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${quoted(path.basename(picked.fsPath))}\n  widths ${chosen.widths.join(', ')}\n${names}`);
+                    await placeBook(made.uri, picked);
                     return { message: '', bad: false };
                 }
             }
@@ -773,8 +776,8 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
             // and what was said of the file.
             const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
             const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
-            const target = writeNew(bookNames(dir, base), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${quoted(path.basename(picked.fsPath))}\n`);
-            await placeBook(vscode.Uri.file(target), picked);
+            const alone = await openNew(freeName(bookNames(dir, base)), `book ${quoted(base.replace(/\s+/g, ' '))}\n\ntable ${name} from ${quoted(path.basename(picked.fsPath))}\n`);
+            await placeBook(alone.uri, picked);
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;
         }),
@@ -864,6 +867,17 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
         }),
         vscode.workspace.onDidCloseTextDocument(document => {
             const closed = document.uri.toString();
+            // A book not saved yet (newFile.ts) that is closed: its preview, a panel of its own, is closed with it. Closed
+            // because it was saved, it is a file now, and its preview is opened as a book's is, where the other was.
+            if (isUnsavedBook(document)) {
+                const its = [...previews].filter(one => one.uri === closed);
+                for (const one of its) one.panel.close();
+                latest.delete(closed);
+                forgetTexts();
+                if (its.length > 0 && fs.existsSync(document.uri.fsPath)) void placeBook(vscode.Uri.file(document.uri.fsPath));
+                sheetEditor?.booksChanged(path.dirname(document.uri.fsPath));
+                return;
+            }
             // A book whose preview is still open stays open to the server (which calculates the books that are open): its text is opened again.
             if ([...previews].some(one => one.uri === closed)) { void vscode.workspace.openTextDocument(document.uri); return; }
             latest.delete(closed);
@@ -1106,6 +1120,8 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
     // The panes a second asking keeps it off are kept (the button of a CSV file's grid asks after the book, opening, has
     // asked by itself): once it is open, it is moved off them.
     // (A preview closed while it was being opened is asked for afresh: its tab closed, it is no more being opened.)
+    // (Of a book not saved yet: a panel of its own, beside the text. See unsavedPreview.)
+    if (vscode.Uri.parse(uri).scheme === 'untitled') { void openInPane(paneBesides(keepOff), async pane => unsavedPreview(vscode.Uri.parse(uri), pane)); return; }
     const asked = previewOpening.get(uri);
     if (asked !== undefined && Date.now() - asked.at < 3000) { asked.keepOff.push(...avoid); return; }
     // The pane it would go to shows a CSV file's grid in front (the book on the left, the file on the right): not over the
@@ -1132,6 +1148,22 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
  * the one laying out.)
  */
 const placing = new Map<string, Promise<void>>();
+
+/**
+ * The preview of a book not saved yet (newFile.ts): a panel of its own, where the preview of a book is an editor of its
+ * file. There is no file; and an editor of the document itself, opened as VS Code opens a preview, closes the
+ * document, its text lost. One at most for a book: asked for again, it is brought to the front. It is closed when the
+ * book is (saved, the book is a file, and its preview is opened as any book's: see activate).
+ */
+let unsavedContext: vscode.ExtensionContext | undefined;
+function unsavedPreview(bookUri: vscode.Uri, pane: vscode.ViewColumn): void {
+    const open = [...previews].find(one => one.uri === bookUri.toString());
+    if (open) { open.panel.reveal(); return; }
+    if (!unsavedContext) return;
+    const panel = vscode.window.createWebviewPanel('soro.previewUnsaved', path.basename(bookUri.fsPath), { viewColumn: pane, preserveFocus: true }, { enableScripts: true, retainContextWhenHidden: true });
+    resolvePreview(unsavedContext, bookUri.toString(), panel);
+}
+
 function placeBook(bookUri: vscode.Uri, data?: vscode.Uri): Promise<void> {
     const key = bookUri.toString();
     const was = placing.get(key);
@@ -1154,7 +1186,11 @@ function placeBook(bookUri: vscode.Uri, data?: vscode.Uri): Promise<void> {
         previewKeepsOff.delete(key);
         const opening = { at: Date.now(), keepOff: [vscode.ViewColumn.One, vscode.ViewColumn.Three] as (vscode.ViewColumn | undefined)[] };
         previewOpening.set(key, opening);
-        try { await vscode.commands.executeCommand('vscode.openWith', bookUri, PREVIEW, { viewColumn: vscode.ViewColumn.Two, preserveFocus: true }); placed.push([vscode.ViewColumn.Two, of(bookUri, PREVIEW)]); }
+        try {
+            // (Of a book not saved yet: a panel of its own. See unsavedPreview.)
+            if (bookUri.scheme === 'untitled') unsavedPreview(bookUri, vscode.ViewColumn.Two);
+            else { await vscode.commands.executeCommand('vscode.openWith', bookUri, PREVIEW, { viewColumn: vscode.ViewColumn.Two, preserveFocus: true }); placed.push([vscode.ViewColumn.Two, of(bookUri, PREVIEW)]); }
+        }
         catch { /* (the book cannot be shown: its text is) */ }
         finally { if (previewOpening.get(key) === opening) previewOpening.delete(key); }
         // The file at the bottom right.

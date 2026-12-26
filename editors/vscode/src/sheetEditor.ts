@@ -63,6 +63,16 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         return this.documents.get(uri)?.handlers;
     }
 
+    /**
+     * The books beside the files of a folder changed otherwise than on the disk: one not saved yet was opened or closed.
+     * The lines over the grids of the folder's files are told again (the disk is watched: see openCustomDocument).
+     */
+    booksChanged(dir: string): void {
+        for (const document of this.documents.values())
+            if (document.uri.scheme === 'file' && path.dirname(document.uri.fsPath).toLowerCase() === dir.toLowerCase())
+                for (const panel of document.panels) panel.post({ type: 'where', where: this.where(document, null) });
+    }
+
     /** The books the line over a file's grid was last told read it (for the tests). */
     booksTold(uri: string): string[] | undefined {
         return this.documents.get(uri)?.books;

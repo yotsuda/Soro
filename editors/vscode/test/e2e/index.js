@@ -98,6 +98,22 @@ async function run(clipboardWorks) {
         const said = await vscode.commands.executeCommand('soro.openBook', uri);
         assert.ok(said && !said.bad, JSON.stringify(said));
         const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview');
+        // The book is not written: it is open unsaved, to be saved beside the file, and its preview is a panel of its own
+        // (DESIGN.md §11.482).
+        const unsavedTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.previewUnsaved'));
+        await until('the preview of the new book, not saved yet', unsavedTab);
+        assert.strictEqual(fs.existsSync(path.join(first, 'actual.soro')), false);
+        const unsavedDoc = vscode.workspace.textDocuments.find(d => d.uri.scheme === 'untitled' && d.uri.fsPath.toLowerCase() === path.join(first, 'actual.soro').toLowerCase());
+        assert.ok(unsavedDoc && unsavedDoc.getText().includes('actual.csv'), 'the book is open, with its text');
+        // (Calculated on the files beside where it will be saved: its table has the file's rows, and nothing is found wrong.)
+        await until('the new book calculated in its preview', () => { const b = api.shown(unsavedDoc.uri.toString()); return b && b.tables.length > 0 && b.findings.length === 0; });
+        const rowsOfNew = await api.preview(unsavedDoc.uri.toString()).rows(0, 5, 'data');
+        assert.ok(rowsOfNew && rowsOfNew.total > 0, JSON.stringify(rowsOfNew).slice(0, 200));
+        // Saved: it is a file beside the one it reads, and its preview is an editor of it, as any book's.
+        await vscode.window.showTextDocument(unsavedDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the book written', () => fs.existsSync(path.join(first, 'actual.soro')));
+        await until('the preview of the saved book, and the panel of the unsaved one closed', () => previewTab() && !unsavedTab());
         await new Promise(r => setTimeout(r, 1500));
         assert.ok(previewTab(), 'no preview was opened');
         // And from the book's own editor, with the preview closed: the button of the title bar.
@@ -701,9 +717,11 @@ async function run(clipboardWorks) {
         assert.ok(said && !said.bad, JSON.stringify(said));
         // The book is beside the file, and is the active editor; it calculates without a mistake.
         const bookPath = path.join(shop, 'sales.soro');
-        const made = fs.readFileSync(bookPath, 'utf8');
-        assert.ok(/rows kind\r?\n\s+across \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
         const madeDoc = await until('the book to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === bookPath.toLowerCase() && vscode.window.activeTextEditor.document);
+        // (Not written: a book not saved yet, that will be saved beside the file. DESIGN.md §11.482.)
+        assert.deepStrictEqual([madeDoc.uri.scheme, madeDoc.isDirty, fs.existsSync(bookPath)], ['untitled', true, false]);
+        const made = madeDoc.getText();
+        assert.ok(/rows kind\r?\n\s+across \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
         await new Promise(r => setTimeout(r, 1500));
         assert.deepStrictEqual(vscode.languages.getDiagnostics(madeDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error).map(d => d.message), []);
         // Its preview shows the pivot: a row for each kind.
@@ -711,8 +729,10 @@ async function run(clipboardWorks) {
         const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
         assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['server', 'tool', 'travel']);
         // The new book has a preview of its own (each book has), and it is in front of its pane.
-        const mine = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && t.input.uri.fsPath.toLowerCase() === bookPath.toLowerCase());
+        // (Of a book not saved yet, a panel of its own: there is no file for it to be an editor of.)
+        const mine = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.previewUnsaved') && t.label === 'sales.soro');
         assert.ok(mine && mine.isActive, 'the preview of the new book is to be in front');
+        assert.strictEqual(madeDoc.isClosed, false, 'the book is still open, unsaved');
         // A row of the pivot opens: the rows of the file behind it, with the file's columns.
         const pivotName = (await shown.rows(0, 1, 'summary')) ? 'summary' : '集計';
         const behind = await shown.detail(0, pivotName);
@@ -721,6 +741,17 @@ async function run(clipboardWorks) {
         assert.deepStrictEqual(behind.header.slice(0, 2), ['date', 'amount']);
         assert.ok(!behind.header.includes('kind'), JSON.stringify(behind.header));
         assert.deepStrictEqual(behind.columns.slice(0, 2), [0, 2], 'each column tells which of the file\'s it is');
+        // Pressed again while it is not saved: the same book, no other made.
+        await vscode.commands.executeCommand('soro.openBook', uri);
+        assert.deepStrictEqual(vscode.workspace.textDocuments.filter(d => d.uri.scheme === 'untitled' && !d.isClosed).map(d => path.basename(d.uri.fsPath)), ['sales.soro']);
+        // Saved: written beside the file, and its preview is the saved book's, one of them, in front.
+        await vscode.window.showTextDocument(madeDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the book to be written beside the file', () => fs.existsSync(bookPath));
+        const previewsOf = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && t.input.uri.fsPath.toLowerCase() === bookPath.toLowerCase());
+        await until('the preview to be the saved book\'s alone', () => { const p = previewsOf(); return p.length === 1 && p[0].input.uri.scheme === 'file' && p[0].isActive; }).catch(e => { throw new Error('PROBE ' + e.message + ' ' + JSON.stringify(previewsOf().map(t => [t.input.uri.scheme, t.isActive])) + ' active ' + vscode.window.activeTextEditor?.document.uri.toString()); });
+        const savedShown = await until('the preview of the saved book', () => api.preview(vscode.Uri.file(bookPath).toString()));
+        await until('the rows of the pivot of the saved book', async () => { const a = await savedShown.rows(0, 50, pivotName); return a && a.rows.length === 3; });
         // Pressed again: the book that is there is opened, as it is. No other is made: the books do not pile up.
         fs.writeFileSync(bookPath, made + '// mine\n');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
@@ -748,12 +779,25 @@ async function run(clipboardWorks) {
         // Soro would group by payee (more names); the reader asked for kind.
         const said = await vscode.commands.executeCommand('soro.pivotBy', uri, 'kind');
         assert.ok(said && !said.bad, JSON.stringify(said));
-        const made = fs.readFileSync(path.join(shop, 'sales.soro'), 'utf8');
-        assert.ok(/rows kind\r?\n\s+across \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
         const madeDoc = await until('the book to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === path.join(shop, 'sales.soro').toLowerCase() && vscode.window.activeTextEditor.document);
+        const made = madeDoc.getText();
+        assert.ok(/rows kind\r?\n\s+across \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
         const shown = await until('the preview of the new book', () => api.preview(madeDoc.uri.toString()));
         const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
         assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['k0', 'k1', 'k2']);
+        // Its preview closed, the button of the book's title bar opens it again: a panel of its own, the book still unsaved.
+        const unsavedTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.previewUnsaved'));
+        await vscode.window.tabGroups.close(unsavedTab());
+        await until('the preview of the unsaved book to be closed', () => !unsavedTab() && !api.preview(madeDoc.uri.toString()));
+        await vscode.window.showTextDocument(madeDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        await until('the preview of the unsaved book opened again', () => unsavedTab() && api.preview(madeDoc.uri.toString()));
+        assert.deepStrictEqual([madeDoc.isClosed, madeDoc.getText() === made], [false, true]);
+        // The book was not saved: closed, nothing of it is left, in the folder or among the tabs (its preview goes with it).
+        await vscode.window.showTextDocument(madeDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+        await until('the preview of the book closed unsaved to be closed', () => !vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.previewUnsaved')));
+        assert.deepStrictEqual(fs.readdirSync(shop), ['sales.csv']);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
@@ -804,7 +848,17 @@ async function run(clipboardWorks) {
         // No book reads it yet: one is made, with a pivot.
         await vscode.commands.executeCommand('soro.openBook', uri);
         await until('the new book to be the active editor', () => active() === path.join(place, 'orders.soro').toLowerCase());
+        // (Not saved yet: the line over the file's grid names it all the same, and the button opens it, making no other.)
+        const first = vscode.window.activeTextEditor.document;
+        assert.deepStrictEqual([first.uri.scheme, fs.existsSync(path.join(place, 'orders.soro')), first.getText().includes('rows shop')], ['untitled', false, true]);
+        await until('the book not saved yet to be named over the grid', () => (api.books(uri.toString()) || []).includes('orders.soro'));
+        await vscode.commands.executeCommand('soro.openBook', uri);
+        assert.deepStrictEqual(vscode.workspace.textDocuments.filter(d => d.uri.scheme === 'untitled' && !d.isClosed).map(d => path.basename(d.uri.fsPath)), ['orders.soro']);
+        await vscode.window.showTextDocument(first, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the book written beside the file', () => fs.existsSync(path.join(place, 'orders.soro')));
         assert.ok(fs.readFileSync(path.join(place, 'orders.soro'), 'utf8').includes('rows shop'));
+        await until('the book that is saved to be the active editor', () => vscode.window.activeTextEditor?.document.uri.scheme === 'file' && active() === path.join(place, 'orders.soro').toLowerCase());
         // Now one does: it is opened, and no other is made.
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.commands.executeCommand('soro.openBook', uri);
@@ -818,8 +872,12 @@ async function run(clipboardWorks) {
         // From the names over the grid (DESIGN.md §11.83): "+ New book of this file" makes another, though one is there; and with
         // two, the one named is opened, without asking which.
         await vscode.commands.executeCommand('soro.openBook', uri, { make: true });
-        const made = await until('another book made', () => fs.readdirSync(place).filter(f => f.endsWith('.soro') && f !== 'a-other.soro' && f !== 'orders.soro')[0]);
+        const another = await until('another book made, not saved', () => vscode.workspace.textDocuments.find(d => d.uri.scheme === 'untitled' && !d.isClosed && d.uri.fsPath.toLowerCase().startsWith(place.toLowerCase())));
+        const made = path.basename(another.uri.fsPath);
+        assert.notStrictEqual(made, 'orders.soro');
         await until('the new book in front', () => active() === path.join(place, made).toLowerCase());
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the other book written', () => fs.existsSync(path.join(place, made)));
         await vscode.commands.executeCommand('soro.openBook', uri, { book: 'orders.soro' });
         await until('the book named in front', () => active() === path.join(place, 'orders.soro').toLowerCase());
         // The line over the file's grid names the books that read it, and follows them: one renamed is named by its new
@@ -1293,8 +1351,8 @@ async function run(clipboardWorks) {
         // to go into, and the one above. (Through VS Code's own client: a list it cannot read is "No suggestions".)
         const whole = text => editor.edit(e => e.replace(new vscode.Range(0, 0, typedDoc.lineCount, 0), text));
         // (In the list VS Code itself shows, typed as a hand types it: the comma, and the one thing offered taken. With
-        // no other file beside the book, that is the folder above. The user saw "No suggestions" there, 2026-12-26,
-        // which this did not show again: it holds what is known to work.)
+        // no other file beside the book, that is the folder above. The user saw "No suggestions" there, 2026-12-26:
+        // every item said `textEdit: null`, which VS Code's client fails on.)
         await whole('table items from "items.csv"');
         await type(',');
         await new Promise(r => setTimeout(r, 3000));
@@ -1511,27 +1569,37 @@ async function run(clipboardWorks) {
         fs.writeFileSync(csvPath, 'id,kind,amount\n1,tool,300\n2,server,1200\n3,tool,150\n4,server,800\n');
         const said = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(csvPath));
         assert.ok(said && !said.bad, 'a book with a pivot must be made for a file with a column to group by');
+        // (Made, not written: open unsaved, to be saved beside the file. Closed unsaved, nothing is left. DESIGN.md §11.482.)
+        const unsavedAt = file => vscode.workspace.textDocuments.find(d => d.uri.scheme === 'untitled' && !d.isClosed && d.uri.fsPath.toLowerCase() === file.toLowerCase());
+        const discard = async doc => { await vscode.window.showTextDocument(doc, vscode.ViewColumn.One); await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor'); };
         const made = path.join(dir, 'newbook.soro');
-        await until('the new book beside the CSV file', () => fs.existsSync(made));
-        assert.match(fs.readFileSync(made, 'utf8').replace(/\r\n/g, '\n'), /\ntable \S+ from "newbook\.csv"\n[\s\S]*\npivot /);
+        const madeDoc = await until('the new book, to be saved beside the CSV file', () => unsavedAt(made));
+        assert.match(madeDoc.getText().replace(/\r\n/g, '\n'), /\ntable \S+ from "newbook\.csv"\n[\s\S]*\npivot /);
         assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
+        assert.strictEqual(fs.existsSync(made), false);
+        await discard(madeDoc);
         // A log of rows of JSON with nothing to group by: the book of the table alone, and it is said why there is no pivot.
         const logPath = path.join(dir, 'newbook_Execution.log');
         fs.writeFileSync(logPath, '10:00:00.0000 Info {"message":"one"}\n10:00:01.0000 Info {"message":"two"}\n');
         const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
         assert.ok(plain && !plain.bad && /no pivot/.test(plain.message), JSON.stringify(plain));
-        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nabout\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from "newbook_Execution\.log"\n$/);
+        const plainDoc = await until('the book of the log', () => unsavedAt(path.join(dir, 'newbook_Execution.soro')));
+        assert.match(plainDoc.getText().replace(/\r\n/g, '\n'), /^book "newbook_Execution"\n\nabout\n  [^\n]*No pivot[^\n]*\n\n  [^\n]*\n\ntable newbook_Execution from "newbook_Execution\.log"\n$/);
+        await discard(plainDoc);
         // A text of columns at fixed places (no commas, no tabs): the reader says where the columns are (here it is handed
         // over, as the page that asks would say it), and the book says the widths and reads the file by them.
         const fixedPath = path.join(dir, 'stock.txt');
         fs.writeFileSync(fixedPath, '品番    品名            数量\n------  --------------  ----\nA-1001  ボールペン 黒   1200\nB-2001  コピー用紙 A4     85\n');
         const cut = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(fixedPath), { widths: [8, 16, 4], header: true });
         assert.ok(cut && !cut.bad);
-        assert.strictEqual(fs.readFileSync(path.join(dir, 'stock.soro'), 'utf8'), 'book "stock"\n\ntable stock from "stock.txt"\n  widths 8, 16, 4\n');
-        const stockUri = vscode.Uri.file(path.join(dir, 'stock.soro')).toString();
+        const stockDoc = await until('the book of the text', () => unsavedAt(path.join(dir, 'stock.soro')));
+        assert.strictEqual(stockDoc.getText().replace(/\r\n/g, '\n'), 'book "stock"\n\ntable stock from "stock.txt"\n  widths 8, 16, 4\n');
+        const stockUri = stockDoc.uri.toString();
         const shown = await until('the preview of the book of the text', () => api.preview(stockUri));
         const rows = await until('the rows of the text', async () => { const answer = await shown.rows(0, 10, 'stock'); return answer && answer.rows.length === 2 ? answer.rows : null; });
         assert.deepStrictEqual(rows.map(r => r.cells.join('|')), ['A-1001|ボールペン 黒|1,200', 'B-2001|コピー用紙 A4|85']);
+        await discard(stockDoc);
+        assert.deepStrictEqual(fs.readdirSync(dir).filter(f => /^(newbook|newbook_Execution|stock)\.soro$/.test(f)), [], 'none of the three was written');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
@@ -1545,15 +1613,23 @@ async function run(clipboardWorks) {
         fs.writeFileSync(path.join(logs, 'db.csv'), 'at,took\n2027-03-14 09:58:03.100,3.7s\n');
         const said = await vscode.commands.executeCommand('soro.newFolderBook', vscode.Uri.file(logs));
         assert.ok(said && !said.bad, JSON.stringify(said));
+        // (Made, not written: open unsaved, to be saved beside the folder. DESIGN.md §11.482.)
+        const unsavedAt = file => vscode.workspace.textDocuments.find(d => d.uri.scheme === 'untitled' && !d.isClosed && d.uri.fsPath.toLowerCase() === file.toLowerCase());
+        const discard = async doc => { await vscode.window.showTextDocument(doc, vscode.ViewColumn.One); await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor'); };
         const made = path.join(place, 'case-1.soro');
-        await until('the new book beside the folder', () => fs.existsSync(made));
-        const text = fs.readFileSync(made, 'utf8');
+        const madeDoc = await until('the new book, to be saved beside the folder', () => unsavedAt(made));
+        const text = madeDoc.getText().replace(/\r\n/g, '\n');
         assert.match(text, /^book "case-1"\n\nfolder "case-1"\n/);
         assert.match(text, /\ntable all from app, db\n/);
         assert.deepStrictEqual(fs.readdirSync(logs).sort(), ['app.log', 'db.csv'], 'nothing is written in the folder');
         assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
-        const shown = await until('the preview of the folder\'s book', () => api.preview(vscode.Uri.file(made).toString()));
+        const shown = await until('the preview of the folder\'s book', () => api.preview(madeDoc.uri.toString()));
         await until('the rows of all the logs', async () => { const answer = await shown.rows(0, 10, 'all'); return answer && answer.rows.length === 4 ? answer.rows : null; });
+        // Saved: beside the folder, never in it.
+        await vscode.window.showTextDocument(madeDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the book written beside the folder', () => fs.existsSync(made));
+        assert.deepStrictEqual(fs.readdirSync(logs).sort(), ['app.log', 'db.csv'], 'nothing is written in the folder');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         // The zip they came in, right-clicked: the same book, beside the zip, named as the zip is without its extension.
         const zip = path.join(place, 'case-2.zip');
@@ -1562,9 +1638,10 @@ async function run(clipboardWorks) {
         else execFileSync('zip', ['-qj', zip, path.join(logs, 'app.log'), path.join(logs, 'db.csv')]);
         const zipped = await vscode.commands.executeCommand('soro.newFolderBook', vscode.Uri.file(zip));
         assert.ok(zipped && !zipped.bad, JSON.stringify(zipped));
-        const ofZip = path.join(place, 'case-2.soro');
-        await until('the new book beside the zip', () => fs.existsSync(ofZip));
-        assert.match(fs.readFileSync(ofZip, 'utf8'), /^book "case-2"\n\nfolder "case-2\.zip"\n/);
+        const ofZip = await until('the new book, to be saved beside the zip', () => unsavedAt(path.join(place, 'case-2.soro')));
+        assert.match(ofZip.getText().replace(/\r\n/g, '\n'), /^book "case-2"\n\nfolder "case-2\.zip"\n/);
+        await discard(ofZip);
+        assert.strictEqual(fs.existsSync(path.join(place, 'case-2.soro')), false);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 

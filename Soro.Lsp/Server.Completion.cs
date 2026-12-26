@@ -339,8 +339,10 @@ public sealed partial class Server
                     // Nothing shows by it; the tests read which groups are offered, and in what order they were thought of.)
                     one["data"] = one["sortText"]?.GetValue<string>() ?? "";
                     one["sortText"] = label.ToLowerInvariant();
-                    // (No `textEdit` where an item has none: the property is left out, not written as null. VS Code's
-                    // client took the null as none, seen in the e2e; another client may not.)
+                    // (No `textEdit` where an item has none: the property is left out, not written as null. Written as
+                    // null, VS Code's client fails on the item and nothing of the list is shown, "No suggestions": every
+                    // list made of Item was so for two commits, 2026-12-26. Seen again in the e2e with this line taken
+                    // out and the server built: the words of a table are not offered.)
                     if (one.ContainsKey("textEdit") && one["textEdit"] is null) one.Remove("textEdit");
                 }
         return items;
