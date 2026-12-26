@@ -24,7 +24,8 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
 - `[editor]` **After the comma of a `from`, the next file is offered**: `table logs from "a.log", ` offered nothing
   (only the first file was). Now the other files beside the book (after a table, the other tables), without those the
   line names already. And a file chosen within a quote that nothing closes is closed by it: chosen after a folder
-  (`"logs/`), the file was left `from "logs/a.log`, without its closing quote. A book after `use "` alike.
+  (`"logs/`), the file was left `from "logs/a.log`, without its closing quote. A book after `use "` alike. And `../` chosen after a folder gone into goes back out of
+  it (`"logs/` is `"` again), where it left `"logs/../`.
 - `[preview]` **The cursor's line marks the columns it names**: on `key id`, a `sort`, a `where`, a `subset`, a `check`
   under a table, the names of those columns are marked in the preview, as on the line that declares a column; and the
   tab the line is of has its line over it, not between it and its grid.

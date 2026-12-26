@@ -1905,7 +1905,7 @@ public class LspTests
         // And a file chosen within a quote that nothing closed was left open, `from "items.csv`: the same day.)
         string[] lines = ["table items from \"items.csv\"", "pivot byNote from items", "  rows note",
             "table a from \"items.csv\",", "table b from \"items.csv\", ", "table c from \"items.csv\", \"", "table d from \"items.csv\", \"more.csv\", \"", "table e from \"items.csv\" as i, ",
-            "table f from items, ", "table g from items,", "table h from \"items.csv\", \"\"", "table i from \"\" // the first"];
+            "table f from items, ", "table g from items,", "table h from \"items.csv\", \"\"", "table i from \"\" // the first", "table j from \"sub/de", "table k from \"../", "use \"sub/"];
         var (rpc, _, uri, csv) = await Open(string.Join("\n", lines));
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(csv)!, "more.csv"), "id\n1\n");
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(csv)!, "other.log"), "x\n");
@@ -1926,6 +1926,22 @@ public class LspTests
         Assert.Equal(["more.csv -> more.csv", "other.log -> other.log", "../ -> ../"], await At(lines[10], lines[10].Length - 1));
         Assert.Equal(["items.csv -> items.csv", "more.csv -> more.csv", "other.log -> other.log", "../ -> ../"], await At(lines[11], "table i from \"".Length));
         Assert.Equal(["more.csv -> \"more.csv\"", "other.log -> \"other.log\"", "../ -> \"../"], await At(lines[7]));
+        // The folder above, after a folder gone into: the folder is taken away, with what is typed after it (`"sub/de`
+        // is `"`), where `../` put after it left `"sub/../`. It is found by the folder and `../`. After `../` it is
+        // `../` more, as after nothing. (After `use "` alike.)
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(csv)!, "sub", "deep"));
+        async Task<string> Up(string text)
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
+            var up = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "../");
+            if (!up.TryGetProperty("textEdit", out var edit) || edit.ValueKind != JsonValueKind.Object) return "puts in " + up.GetProperty("insertText").GetString();
+            var range = edit.GetProperty("range");
+            return $"takes away {text[range.GetProperty("start").GetProperty("character").GetInt32()..range.GetProperty("end").GetProperty("character").GetInt32()]} for '{edit.GetProperty("newText").GetString()}', found by {up.GetProperty("filterText").GetString()}";
+        }
+        Assert.Equal("takes away sub/de for '', found by sub/../", await Up(lines[12]));
+        Assert.Equal("puts in ../", await Up(lines[13]));
+        Assert.Equal("takes away sub/ for '', found by sub/../", await Up(lines[14]));
+        Assert.Equal("puts in ../", await Up(lines[5]));
         // After a table: the other tables (no file), not the one the line makes.
         Assert.Equal(["byNote -> byNote"], await At(lines[8]));
         Assert.Equal(["byNote ->  byNote"], await At(lines[9]));

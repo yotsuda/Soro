@@ -476,9 +476,11 @@ public sealed partial class Server
         };
 
         // (`place`: ' ' puts an item before the others of the list, '~' after them; a pattern is a line to fill in, its name chosen first.)
-        static object Item(string label, int itemKind, string? detail = null, string? insert = null, bool again = false, int order = 0, char? place = null, bool pattern = false, string? filter = null) => new
+        static object Item(string label, int itemKind, string? detail = null, string? insert = null, bool again = false, int order = 0, char? place = null, bool pattern = false, string? filter = null, object? edit = null) => new
         {
             label, kind = itemKind, detail, insertText = insert ?? label, insertTextFormat = pattern ? 2 : 1, filterText = filter, sortText = $"{place}{order:D4}",
+            // (What it takes the place of, where that is more than the word at the cursor: see Above.)
+            textEdit = edit,
             // A word that takes columns: once it is in, the list of the columns is asked for.
             command = again ? new { title = "", command = "editor.action.triggerSuggest" } : null,
         };
@@ -504,6 +506,19 @@ public sealed partial class Server
         IEnumerable<object> Columns(TableData? of, IEnumerable<string> taken, Func<Column, bool>? which = null) =>
             (of?.Sayable ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
+        // The folder above, offered within a path typed in quotes. After a folder gone into, `"changed/`, it goes back
+        // out of it: the folder is taken away (`"`), where `../` put after it left `"changed/../`. After nothing, or
+        // after `../`, it is `../` more. (`typed`: the path as far as the cursor; `into`: its folders, with their `/`.)
+        object Above(string typed, string into, Func<string, string> open)
+        {
+            var last = System.Text.RegularExpressions.Regex.Match(into, @"[^/]+/$");
+            if (!last.Success || last.Value == "../") return Item("../", 19, "the folder above", open("../"), again: true, order: 900);
+            // (The folder and what is typed after it are what the item takes the place of, and what it is found by.)
+            int from = before.Length - (typed.Length - into.Length) - last.Length;
+            return Item("../", 19, "the folder above", "", again: true, order: 900, filter: last.Value + "../",
+                edit: new { range = new { start = new { line = at, character = from }, end = new { line = at, character = before.Length } }, newText = "" });
+        }
+
         // After `use "`: the books beside this one (not itself), and the folders to go into (DESIGN.md §11.232).
         var using_ = System.Text.RegularExpressions.Regex.Match(before, "^use\\s+\"(?<typed>[^\"]*)$");
         if (using_.Success)
@@ -520,7 +535,7 @@ public sealed partial class Server
                     .Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, "a book: its tables, values and checks are this one's too", Path.GetFileName(f) + shutting, order: i)));
                 items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                     .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the books in it", again: true, order: 300 + i)));
-                if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", again: true, order: 900));
+                if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Above(typedPath, into, name => name));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
             return items;
@@ -570,7 +585,7 @@ public sealed partial class Server
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                         .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", Open(d + "/"), again: true, order: 300 + i)));
-                    if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", Open("../"), again: true, order: 900));
+                    if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Above(typedPath, into, Open));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
             return items;
