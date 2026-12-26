@@ -926,7 +926,13 @@ async function run(clipboardWorks) {
         const sent = await until('the page with its text as shown', () => { const b = api.shown(uri); return b && b.pages && b.pages[0].texts[0].html && b; });
         // (The text as the page is given it: without its indent and the empty line over it; where it differs as shown.)
         assert.strictEqual(sent.pages[0].texts[0].text, '# Costs\n\nThere are {{ count(items) }} purchases.');
-        assert.deepStrictEqual(sent.pages[0].texts[0].spans, [[2, 10, 28, 2, 10, 2, 11, 1]]);
+        // (The last: 2, a number whose rows can be told. Pressed, they are asked for, to open under it.)
+        assert.deepStrictEqual(sent.pages[0].texts[0].spans, [[2, 10, 28, 2, 10, 2, 11, 2]]);
+        const told = await preview.quoteRows('count(items)');
+        assert.strictEqual(told.source, 'items');
+        assert.strictEqual(told.total, 2);
+        assert.deepStrictEqual(told.rows.map(r => r.place), ['data.csv:2', 'data.csv:3']);
+        assert.strictEqual(await preview.quoteRows('1 + 2'), null);
         // Letters selected in the editor, on the text's third line (the book's line 8): told as places of the text.
         editor.selection = new vscode.Selection(7, 2, 7, 11);
         await until('the preview to be told what is selected', () => api.selected(uri) === JSON.stringify({ type: 'selected', line: 4, from: { line: 2, ch: 0 }, to: { line: 2, ch: 9 } }));

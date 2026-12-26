@@ -1271,6 +1271,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             return undefined;
         },
         detail: (row, table, look) => client!.sendRequest('soro/table/detail', { uri: of(), table, row, ...look }),
+        quoteRows: quote => client!.sendRequest('soro/quote/rows', { uri: of(), quote }),
         detailValues: (row, column, filters, table) => client!.sendRequest('soro/table/detailValues', { uri: of(), table, row, column, filters }),
         // A pivot put together otherwise from the preview: the book's lines are written anew, as one step Undo takes back.
         fields: table => client!.sendRequest('soro/pivot/fields', { uri: of(), table }),

@@ -1,0 +1,107 @@
+using System.Text.RegularExpressions;
+using Soro.Syntax;
+
+namespace Soro;
+
+public sealed partial class Workbook
+{
+    // ---- the rows a number of a page is of (DESIGN.md §11.475) ----
+
+    // A page says `{{ count(lost) }}`, and shows 45. Which 45 rows is what one who reads the page asks next: the number
+    // is trusted for the rows that can be seen behind it. Told of a quote whose formula has one aggregate over the rows
+    // of a table, where no row asks: the rows that aggregate went over (those its `where` keeps), or the one row a
+    // `first`, `last`, `largest`, `smallest` picked. Through a value's name (`{{ lost }}` of `value lost = count(…)`),
+    // a mark's (`{{ 印.時刻 }}`), and a claim's other side (`{{ check count(T where …) = 0 }}`).
+    //
+    // Not told: a formula of two aggregates (`count(a) / count(b)`: which rows?), one that groups (`by`), a window, and
+    // a question of rows (`{{ T where … }}`), which lists them already.
+
+    /// <summary>The most rows of a quote that are told (how many there are is told whole).</summary>
+    public const int MostRowsOfQuote = 200;
+
+    /// <summary>Whether <see cref="RowsOfQuote"/> has rows to tell of a quote, by how it is written (nothing is calculated).</summary>
+    public bool TellsRows(string question) => RowsSaidBy(question) != null;
+
+    /// <summary>
+    /// The rows the number a quote of a page came to is of: as rows of the table they are shown in (of a subset, the
+    /// table it is a subset of), in that table's order, and the aggregate as it is written. Null: a quote that is of
+    /// no such rows (see above), or one that could not be worked out.
+    /// </summary>
+    public (TableData Table, int[] Rows, string Said)? RowsOfQuote(string question)
+    {
+        if (RowsSaidBy(question) is not var (f, c)) return null;
+        var ctx = new Ctx(null, 0, null, f, null);
+        TableData? source = null;
+        IReadOnlyList<int>? rows = null;
+        if (c.Name is "first" or "last" or "largest" or "smallest" or "only")
+        {
+            var picked = Eval(c, ctx);
+            if (picked is ErrorValue) return null;
+            if (picked is RowValue row) (source, rows) = (Of(row), [row.Row]);
+        }
+        if (source == null || rows == null)
+        {
+            var call = c;
+            if (CountedTable(c, ctx) is { } named) (source, call) = (named, c with { Arg = null });
+            else source = RowsTableOf(c, ctx);
+            if (source is not { Built: true }) return null;
+            Note(source.Rows);
+            rows = Solid(source) ?? new AllRows(source.RowCount);
+            if (KeptWhere(call, ctx, source, ref rows, listed: true) != null) return null;
+        }
+        // (As rows of a table that has a tab, where a row can be gone to: a subset has none, nor has the table without
+        // a name a `where` makes for a pivot.)
+        var list = rows.ToArray();
+        while ((source.Decl.Subset || !ReferenceEquals(FindTable(source.Name), source)) && source.Source is { } under)
+        {
+            for (int i = 0; i < list.Length; i++) list[i] = source.SourceRow(list[i]);
+            source = under;
+        }
+        return (source, list, Regex.Replace(f.Slice(c), @"\s+", " ").Trim());
+    }
+
+    // The table whose rows an aggregate at the margin goes over: named by itself (`count(T where …)`, `first(T where …)`)
+    // or with the column it works on (`sum(T.金額 where …)`).
+    TableData? RowsTableOf(CallExpr c, Ctx ctx) =>
+        CountedTable(c, ctx) ?? QualifiedTable(c, ctx)
+        ?? (c.Arg is PathExpr { Segs: [NameSeg { Name: var whole }] } && _tables.TryGetValue(whole, out var t) ? t : null);
+
+    // The aggregate whose rows a quote is of, with the formula it stands in; null of a quote that is of no such rows.
+    (Formula Formula, CallExpr Call)? RowsSaidBy(string question)
+    {
+        string text = Regex.Replace(Regex.Replace(question.Trim(), @"^check\s+", ""), "\\s+show(\\s+(\"[^\"]*\"|`(?:[^`]|``)*`))?\\s*$", "");
+        Formula f;
+        try { f = ExprParser.Parse(text); }
+        catch (SyntaxException) { return null; }
+        return Said(f, 0);
+
+        (Formula, CallExpr)? Said(Formula f, int depth)
+        {
+            var e = f.Root;
+            // (A claim, `count(T where …) = 0`, `count(T) >= 最低`: the side that counts.)
+            if (e is BinaryExpr { Op: "=" or "!=" or "<" or "<=" or ">" or ">=" } claim)
+            {
+                bool left = Outermost(claim.Left).Any(), right = Outermost(claim.Right).Any();
+                if (left != right) e = left ? claim.Left : claim.Right;
+            }
+            // (A value by its name, and a column of the row a mark names: what the value is worked out of.)
+            if (e is PathExpr { Segs: [NameSeg { Name: var name }, ..] and ([_] or [_, NameSeg]) } && !_tables.ContainsKey(name)
+                && Decl.Values.FirstOrDefault(v => v.Name == name) is { } value)
+                return depth < 8 ? Said(value.Formula, depth + 1) : null;
+            if (Outermost(e).Take(2).ToList() is not [{ IsWindow: false, By.Count: 0 } c] || SaysThis(c)) return null;
+            var ctx = new Ctx(null, 0, null, f, null);
+            return RowsTableOf(c, ctx) is { Built: true } ? (f, c) : null;
+        }
+
+        // The aggregates of an expression that stand within no other.
+        static IEnumerable<CallExpr> Outermost(Expr? e) => e switch
+        {
+            CallExpr { IsAggregate: true } c => [c],
+            CallExpr c => c.Args.SelectMany(Outermost),
+            UnaryExpr u => Outermost(u.Operand),
+            BinaryExpr b => Outermost(b.Left).Concat(Outermost(b.Right)),
+            MemberExpr m => Outermost(m.Of),
+            _ => [],
+        };
+    }
+}

@@ -1239,6 +1239,25 @@ public class LspTests
     }
 
     [Fact]
+    public async Task The_rows_a_number_of_a_page_is_of_are_told_as_the_rows_under_a_row_of_a_pivot_are()
+    {
+        // (A number of a page pressed in the preview opens the rows it is of under it: DESIGN.md §11.475.)
+        var (rpc, _, uri, _) = await Open(Book + "\n  subset dear where price > 150円\n");
+        var told = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/quote/rows", new { uri, quote = "count(dear)" });
+        Assert.Equal("items", told.GetProperty("source").GetString());
+        Assert.Equal("count(dear)", told.GetProperty("said").GetString());
+        Assert.Equal(1, told.GetProperty("total").GetInt32());
+        var row = Assert.Single(told.GetProperty("rows").EnumerateArray());
+        Assert.Equal(1, row.GetProperty("row").GetInt32());
+        Assert.Equal("items.csv:3", row.GetProperty("place").GetString());
+        Assert.Equal("b", row.GetProperty("cells")[told.GetProperty("header").EnumerateArray().Select(h => h.GetString()).ToList().IndexOf("id")].GetString());
+        // (Every row, of an aggregate with no condition; none to tell of what is no aggregate over rows.)
+        Assert.Equal(2, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/quote/rows", new { uri, quote = "sum(items.price)" })).GetProperty("total").GetInt32());
+        Assert.Equal(JsonValueKind.Null, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/quote/rows", new { uri, quote = "limit * 2" })).ValueKind);
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
     {
         // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)

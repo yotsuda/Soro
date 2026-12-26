@@ -756,6 +756,22 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .texts .text + .text { margin-top: 6px; }
 /* What is selected in the book's text, on the same letters here (grid.js, paintSelected): as the editor marks a selection. */
 ::highlight(soro-selected) { background-color: var(--vscode-editor-selectionBackground, rgba(0, 120, 215, 0.3)); }
+/* A number of a text whose rows can be shown (grid.js, paintQuotes): pressed, they open under it (.quote-rows), as the
+   rows behind a row of a pivot do. DESIGN.md §11.475. */
+::highlight(soro-opens) { text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.quote-rows { margin: 4px 0 8px; padding-left: 8px; border-left: 2px solid var(--accent); cursor: default; font-size: 0.95em; }
+.quote-rows .said { display: flex; gap: 10px; align-items: baseline; color: var(--vscode-descriptionForeground); }
+.quote-rows .said .close { margin-left: auto; border: none; background: none; color: inherit; cursor: pointer; font-size: 1.1em; line-height: 1; padding: 0 4px; }
+.quote-rows .said .close:hover { color: var(--vscode-foreground); }
+.quote-rows .scroll { max-height: 264px; overflow: auto; margin-top: 2px; }
+.quote-rows table { margin: 0; }
+.quote-rows th { position: sticky; top: 0; background: var(--vscode-editor-background); text-align: left; font-weight: 600; }
+.quote-rows th, .quote-rows td { white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.quote-rows .right { text-align: right; }
+.quote-rows td.place { color: var(--vscode-descriptionForeground); }
+.quote-rows tr.marked td.place::before { content: '★ '; color: var(--vscode-charts-yellow, #c90); }
+.quote-rows tr:hover td { background: var(--vscode-list-hoverBackground, rgba(127, 127, 127, 0.12)); }
+.quote-rows .more { color: var(--vscode-descriptionForeground); }
 /* What the line of the book the editor's cursor is on says, wherever it is shown (grid.js, paintLine): the name of a
    column, a value, a check, a finding, a solve, the tab it is of. A line under it in the accent, as the row the cursor
    is on has (.row.at): nothing moves, and the colors of what is marked stay. */

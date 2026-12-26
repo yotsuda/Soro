@@ -306,6 +306,8 @@
   "Hide the rows": "行を隠す",
   "… and {0} more rows": "… ほか {0} 行",
   "{0} rows of {1}": "{1} の {0} 行",
+  "Press to show the rows this number is of": "押すと、この数のもとの行を表示",
+  "Double-click to go to where the row is written": "ダブルクリックで、行が書かれている所へ",
   "Show the rows under this row": "この行の下の行を表示",
   "Hide the rows under this row": "この行の下の行を隠す",
   "Make another book, with a pivot chosen from the columns": "別の本を作る（列の中身から選んだピボット）",

@@ -30,7 +30,7 @@
         for (const s of (quoting && t.spans) || []) {
             if (!(s[3] < starts.length && s[5] < starts.length)) continue;
             if (!spans.has(s[0])) spans.set(s[0], []);
-            spans.get(s[0]).push({ line: s[0], from: s[1], to: s[2], start: starts[s[3]] + s[4], end: starts[s[5]] + s[6], quote: s[7] === 1 });
+            spans.get(s[0]).push({ line: s[0], from: s[1], to: s[2], start: starts[s[3]] + s[4], end: starts[s[5]] + s[6], quote: s[7] >= 1, rows: s[7] === 2 });
         }
         return { shown, starts, lines, first, spans, written: t.text.split('\n') };
     }
@@ -97,11 +97,28 @@
         return { line, ch: Math.min(Math.max(ch, 0), m.written[line].length) };
     }
 
-    /** The quote whose answer the letter at a place of the text shown is of: { line, from, to } as written; or null. */
+    /**
+     * The quote whose answer the letter at a place of the text shown is of: { line, from, to } as written (`rows`: it
+     * came to a number whose rows the server can tell); or null.
+     */
     function quoteAt(m, offset) {
         const k = lineOf(m, offset), line = m.lines ? m.lines[k] : k;
-        for (const s of m.spans.get(line) || []) if (s.quote && offset >= s.start && offset < s.end) return { line, from: s.from, to: s.to };
+        for (const s of m.spans.get(line) || []) if (s.quote && offset >= s.start && offset < s.end) return { line, from: s.from, to: s.to, rows: s.rows };
         return null;
+    }
+
+    /**
+     * The quotes of a text that came to a number whose rows can be told, in the order they are written: each with
+     * what it asks (what stands between `{{` and `}}`) and where what it came to is in the text shown (start, end).
+     */
+    function rowQuotes(m) {
+        const found = [];
+        for (const line of [...m.spans.keys()].sort((a, b) => a - b))
+            for (const s of m.spans.get(line)) {
+                const inner = s.rows ? /\{\{([\s\S]*?)\}\}/.exec((m.written[line] || '').slice(s.from, s.to)) : null;
+                if (inner) found.push({ line, from: s.from, to: s.to, start: s.start, end: s.end, question: inner[1].trim() });
+            }
+        return found;
     }
 
     const ENTITIES = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&nbsp;': ' ' };
@@ -135,7 +152,7 @@
         return at;
     }
 
-    const api = { mapOf, shownAt, shownRange, writtenAt, quoteAt, align };
+    const api = { mapOf, shownAt, shownRange, writtenAt, quoteAt, rowQuotes, align };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.SoroTextMap = api;
 })(typeof self !== 'undefined' ? self : this);

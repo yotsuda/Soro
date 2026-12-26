@@ -7020,7 +7020,8 @@ public sealed partial class Workbook
 
     // The rows a `where` keeps (chunk by chunk, when it can be told so). An answer: a count of them, or what was wrong.
     // (Of cumsum, prev and next, `where` says which rows count: the row asking need not be one of them. See Window.)
-    Value? KeptWhere(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows)
+    // (`listed`: the rows themselves are wanted, of a count too, which is else answered without them: Workbook.RowsOfQuote.)
+    Value? KeptWhere(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, bool listed = false)
     {
         if (call.Where == null) return null;
         // (A time that is none, `after`, `during`, `at` what is no moment: said once, before any row is asked. See WrongMoment.)
@@ -7035,7 +7036,7 @@ public sealed partial class Workbook
             // from `logs` showed it. DESIGN.md §11.469.)
             if (ctx.Trace != null)
                 call.Where?.Any(e => { if (e is PathExpr { Segs: [NameSeg { Name: var name }, ..] } named && Decl.Values.Any(v => v.Name == name)) Eval(named, ctx); return false; }, Expr.OutsideAggregates);
-            if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
+            if (!listed && call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
             var kept = new List<int>();
             foreach (var (first, of) in chunks) foreach (int r in of.Rows) kept.Add(first + r);
             rows = kept;

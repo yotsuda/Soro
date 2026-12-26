@@ -435,7 +435,31 @@ public sealed partial class Server
             try { behind = book.ViewedAmong(source, behind, filters, sort, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True); }
             catch (ArgumentException e) { return new { refused = e.Message }; }
         }
-        const int most = 200;
+        var (rows, right) = RowsUnder(book, source, behind, columns, 200);
+        // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)
+        return new { source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, all, rows };
+    }
+
+    /// <summary>
+    /// The rows the number a quote of a page came to is of (`quote`: what stands between `{{` and `}}`), as the page
+    /// shows them under the number when it is pressed: as the rows under an opened row of a pivot are told, the columns
+    /// their table shows, at most <see cref="Workbook.MostRowsOfQuote"/> of them (`total`: how many there are), and
+    /// `said`, the aggregate that went over them as it is written. Null: a quote of no such rows. DESIGN.md §11.475.
+    /// </summary>
+    [JsonRpcMethod("soro/quote/rows")]
+    public async Task<object?> QuoteRows(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book } || !p.TryGetProperty("quote", out var asked) || asked.GetString() is not { } quote
+            || book.RowsOfQuote(quote) is not var (source, behind, said)) return null;
+        int[] columns = [.. Enumerable.Range(0, source.Shown.Count)];
+        var (rows, right) = RowsUnder(book, source, behind, columns, Workbook.MostRowsOfQuote);
+        return new { said, source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, rows };
+    }
+
+    // Some rows of a table as they are told under what they stand behind (a row of a pivot, a number of a page): the
+    // first `most` of them, of each the cells of these of the columns the table shows; and which columns hold numbers.
+    (List<object> Rows, bool[] Right) RowsUnder(Workbook book, TableData source, int[] behind, int[] columns, int most)
+    {
         var rows = new List<object>();
         var right = new bool[columns.Length];
         var seen = new bool[columns.Length];
@@ -457,8 +481,7 @@ public sealed partial class Server
                 markBy = new { named = byName, names = byName ? book.MarkNames(source, r) : [], line = NamedLine(book, source, r, byName), by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
             rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, number = rows.Count + 1, place = book.PlaceName(source, r), cells, mark = marked, markBy });
         }
-        // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)
-        return new { source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, all, rows };
+        return (rows, right);
     }
 
     /// <summary>

@@ -21,6 +21,13 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[preview]` **A number of a page opens the rows it is of** (DESIGN §11.475): a number a text quotes that is of the
+  rows of a table (`{{ count(lost) }}`, `{{ sum(orders.amount where late) }}`, a value that is one, the row a
+  `first(…)` picked, the side of a claim that counts) is underlined with dots, and pressed, its rows open under the
+  paragraph: the aggregate as written, how many rows of which table, the first 200 with their places and their marks.
+  A double click on one goes to where it is written; pressed again, or its ×, they close. They stay open, asked for
+  again, as the book is typed on. (Which rows a number counted was asked of the MCP server, or the condition was
+  written again as a question.)
 - `[preview]` **What is selected in a text of a book is marked in its preview, letter for letter, and the other way**
   (DESIGN §11.474): letters selected in the Markdown under `about` or `page` are marked on the same letters of the
   preview, which comes to them; with the cursor in a `{{ … }}`, the number or the rows it came to are marked. Letters

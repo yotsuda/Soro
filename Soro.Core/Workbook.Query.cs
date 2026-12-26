@@ -2154,7 +2154,8 @@ public sealed partial class Workbook
     /// `[line, from, to, shownLine, shownFrom, shownEndLine, shownTo, quote]`, the letters `from` to `to` (not `to`
     /// itself) of a line of the text (from 0), and what stands for them in the text shown, from a place on a line of
     /// it to a place on the same line or a later one (rows quoted are several lines). `quote` is 1 of `{{ … }}` (with
-    /// the blank beside it that is not written, when one is not), 0 of `\{{`. Everything else of a line shown is the
+    /// the blank beside it that is not written, when one is not; 2 where the rows its number is of can be told,
+    /// <see cref="RowsOfQuote"/>), 0 of `\{{`. Everything else of a line shown is the
     /// line written, letter for letter. Null of a text that quotes nothing. (So that what is selected in the text is
     /// found in the preview, and what is selected there in the text. DESIGN.md §11.474.)
     /// </summary>
@@ -2302,7 +2303,8 @@ public sealed partial class Workbook
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
                     i = closing + (joined ? 3 : 2);
-                    put.Add((from, i, here, result.Length, 1));
+                    // (2: a number whose rows can be told, Workbook.RowsOfQuote: pressed in the preview, they open under it.)
+                    put.Add((from, i, here, result.Length, !said.Contains('\n') && TellsRows(asked) ? 2 : 1));
                 }
                 else result.Append(line[i++]);
             }

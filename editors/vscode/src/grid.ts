@@ -92,6 +92,8 @@ export interface GridHandlers {
     detail?(row: number, table: string | undefined, look: DetailLook): Promise<unknown>;
     /** What a column under an opened row of a pivot holds among the rows behind it, for the list its filter chooses from. */
     detailValues?(row: number, column: number, filters: ColumnFilter[], table?: string): Promise<{ values: { value: string; count: number; shown?: string | null }[]; complete: boolean } | undefined>;
+    /** The rows the number a quote of a page came to is of (`quote`: what stands between `{{` and `}}`), to show under it; null: it is of none. */
+    quoteRows?(quote: string): Promise<unknown>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
     /** Opens the CSV files of a book (`file`: that one alone, chosen from what `dataFiles` lists). */
     openData?(file?: string): Promise<Said | undefined>;
@@ -184,7 +186,8 @@ type FromPage =
     | { type: 'column'; what: string; column: number; text?: string; table: string }
     | { type: 'deleteRows'; firstRow: number; lastRow: number; table: string }
     | ({ type: 'detail'; row: number; table?: string } & DetailLook)
-    | { type: 'detailValues'; id: number; row: number; column: number; filters: ColumnFilter[]; table?: string };
+    | { type: 'detailValues'; id: number; row: number; column: number; filters: ColumnFilter[]; table?: string }
+    | { type: 'quoteRows'; id: number; quote: string };
 
 // Every kind of message the page sends has its shape in SHAPES, and no other kind does (checked here, by the types).
 const _sameKinds: [Exclude<FromPage['type'], keyof typeof SHAPES>, Exclude<keyof typeof SHAPES, FromPage['type']>] extends [never, never] ? true : never = true;
@@ -449,6 +452,7 @@ export class GridPanel {
             case 'chartLook': say(await this.handlers.setLook?.(m.chart, m.what, m.name ?? null, m.step ?? 0)); break;
             case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table, { filters: m.filters, sort: m.sort, descending: m.descending }) ?? null }); break;
             case 'detailValues': this.post({ type: 'values', id: m.id, ...(await this.handlers.detailValues?.(m.row, m.column, m.filters, m.table) ?? { values: [], complete: true }) }); break;
+            case 'quoteRows': this.post({ type: 'quoteRows', id: m.id, rows: await this.handlers.quoteRows?.(m.quote) ?? null }); break;
         }
     }
 }
@@ -538,6 +542,8 @@ export function words(): Record<string, string> {
         collapseRows: t('Hide the rows under this row'),
         moreRows: t('… and {0} more rows'),
         rowsBehind: t('{0} rows of {1}'),
+        quoteRowsWhy: t('Press to show the rows this number is of'),
+        quoteRowsGo: t('Double-click to go to where the row is written'),
         replaceWith: t('Replace with'),
         replaceOne: t('Replace'),
         replaceAll: t('Replace All'),

@@ -6,7 +6,8 @@ const TextMap = require('../../media/textMap.js') as {
     mapOf(t: { text: string; shown?: string | null; shownLines?: number[] | null; spans?: number[][] | null }): { shown: string };
     shownRange(m: unknown, from: { line: number; ch: number }, to: { line: number; ch: number }): [number, number] | null;
     writtenAt(m: unknown, offset: number, end: boolean): { line: number; ch: number } | null;
-    quoteAt(m: unknown, offset: number): { line: number; from: number; to: number } | null;
+    quoteAt(m: unknown, offset: number): { line: number; from: number; to: number; rows: boolean } | null;
+    rowQuotes(m: unknown): { line: number; from: number; to: number; start: number; end: number; question: string }[];
     align(rendered: string, source: string): Int32Array;
 };
 
@@ -15,7 +16,8 @@ const written = 'There are {{ count(items.id) }} of them, `{{ count(items.id) }}
 const shown = 'There are 2 of them, `2` and {{ so }}.\n\n| id |\n|---|\n| a |\n| b |\n\nThe end.';
 const text = {
     text: written, shown, shownLines: [0, 1, 2, 2, 2, 2, 2, 4],
-    spans: [[0, 10, 31, 0, 10, 0, 11, 1], [0, 42, 63, 0, 22, 0, 23, 1], [0, 69, 72, 0, 29, 0, 31, 0], [2, 0, 19, 2, 0, 6, 0, 1]],
+    // (The last of each: 2 a number whose rows can be told, 1 any other quote, 0 `\{{`.)
+    spans: [[0, 10, 31, 0, 10, 0, 11, 2],[0, 42, 63, 0, 22, 0, 23, 1], [0, 69, 72, 0, 29, 0, 31, 0], [2, 0, 19, 2, 0, 6, 0, 1]],
 };
 const m = TextMap.mapOf(text);
 const cut = (range: [number, number] | null): string | null => range && shown.slice(range[0], range[1]);
@@ -56,11 +58,17 @@ test('letters selected in the text shown are the same letters of the text as wri
     assert.equal(back(32, 34), 'so');
     assert.equal(back(shown.indexOf('| a |') + 2, shown.indexOf('| a |') + 3), '{{ items show id }}');
     assert.equal(back(shown.indexOf('end'), shown.indexOf('end') + 3), 'end');
-    assert.deepEqual(TextMap.quoteAt(m, 10), { line: 0, from: 10, to: 31 });
+    assert.deepEqual(TextMap.quoteAt(m, 10), { line: 0, from: 10, to: 31, rows: true });
     assert.equal(TextMap.quoteAt(m, 11), null);
     // (`{{` written of `\{{` is no quote.)
     assert.equal(TextMap.quoteAt(m, 29), null);
-    assert.deepEqual(TextMap.quoteAt(m, shown.indexOf('| b |')), { line: 2, from: 0, to: 19 });
+    assert.deepEqual(TextMap.quoteAt(m, shown.indexOf('| b |')), { line: 2, from: 0, to: 19, rows: false });
+});
+
+test('the quotes whose rows can be told are listed with what each asks and where its number is', () => {
+    // (Not the one written as code, nor the rows quoted: the server says which, DESIGN.md §11.475.)
+    assert.deepEqual(TextMap.rowQuotes(m), [{ line: 0, from: 10, to: 31, start: 10, end: 11, question: 'count(items.id)' }]);
+    assert.deepEqual(TextMap.rowQuotes(TextMap.mapOf({ text: 'no quote' })), []);
 });
 
 test('a text that quotes nothing is shown as it is written', () => {

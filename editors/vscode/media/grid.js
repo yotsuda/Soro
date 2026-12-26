@@ -643,6 +643,14 @@
         if (m.type === 'selected') { selectedInText = m.line === undefined ? null : { line: m.line, from: m.from, to: m.to }; paintSelected(true); return; }
         // The line of the book the cursor is on: what that line says is marked here (paintLine).
         if (m.type === 'line') { bookLine = m.line || 0; bookHead = m.head || 0; paintLine(true); return; }
+        // The rows a number of a text is of, asked for when it was pressed (null: it is of none after all).
+        if (m.type === 'quoteRows') {
+            const entry = quoteRows.find(q => q.id === m.id);
+            if (!entry) return;
+            if (m.rows) entry.data = m.rows; else quoteRows.splice(quoteRows.indexOf(entry), 1);
+            placeQuoteRows();
+            return;
+        }
         // The first row of the table in front that the cursor's line keeps (a `subset`, a `mark where`): gone to when
         // no row it keeps is in sight, the rows in sight staying where they are otherwise.
         if (m.type === 'keptRow') {
@@ -1225,10 +1233,12 @@
         summary.hidden = parts.length === 0 && !book.texts;
         const shownTexts = summary.querySelector(':scope > .texts');
         if (book.texts && shownTexts) {
+            liftQuoteRows();
             same(shownTexts, textsOf(book.texts));
             for (const n of [...summary.childNodes]) if (n !== shownTexts) n.remove();
             shownTexts.before(...parts);
         } else summary.replaceChildren(...parts, ...(book.texts ? [textsOf(book.texts)] : []));
+        placeQuoteRows();
         paintSelected(false);
         paintLine(false);
         fitHead();
@@ -1357,6 +1367,8 @@
                     selectedInText = { line: +one.dataset.line, from: { line: quote.line, ch: quote.from }, to: { line: quote.line, ch: quote.to } };
                     paintSelected(false);
                     vscode.postMessage({ type: 'select', line: +one.dataset.line, fromLine: quote.line, fromCh: quote.from, toLine: quote.line, toCh: quote.to });
+                    // (A number whose rows can be told: they open under it, and close when it is pressed again.)
+                    if (quote.rows) toggleQuoteRows(one, quote);
                     return;
                 }
                 let line = +one.dataset.line;
@@ -1392,7 +1404,8 @@
         let key = 0, order = 0;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
             const parent = node.parentElement;
-            if (!parent || parent.closest('svg, .lys-fence, .page-chart')) continue;
+            // (Nor the rows opened under a number: no letter of the text. See placeQuoteRows.)
+            if (!parent || parent.closest('svg, .lys-fence, .page-chart, .quote-rows')) continue;
             // (A letter in no block that says its line is of the block before it.)
             const block = parent.closest('[data-line]');
             if (block && block !== one && one.contains(block)) key = +block.dataset.line;
@@ -1479,6 +1492,120 @@
         // (The point in neither, as the page is made larger or smaller: the quote both are of, when they are of one.)
         const both = beside.map(quoteOf);
         return both.length > 0 && both.every(q => q && q.from === both[0].from && q.line === both[0].line) ? both[0] : null;
+    }
+
+    // ---- the rows a number of a page is of, opened under it (DESIGN.md §11.475) ----
+    //
+    // A text says `{{ count(lost) }}`, and shows 45. The server says which quotes came to a number whose rows it can
+    // tell (textMap.js, rowQuotes): those are underlined with dots, and one pressed opens its rows under the block it
+    // stands in, as the rows behind a row of a pivot open under it (the first 200, how many there are, each gone to by
+    // a double click). Pressed again, or its ×, they close. What is open is kept by the text's element (kept from one
+    // drawing to the next: see same), what the quote asks, and which of the quotes that ask it: the book is calculated
+    // again at every key, and the rows are asked for again and put back under the number where it is then.
+    const quoteRows = [];
+    let quoteAsked = 0;
+
+    function askQuoteRows(entry) {
+        entry.book = book;
+        entry.id = ++quoteAsked;
+        vscode.postMessage({ type: 'quoteRows', id: entry.id, quote: entry.question });
+    }
+
+    function toggleQuoteRows(one, quote) {
+        const all = TextMap.rowQuotes(drawnLetters(one).m), at = all.findIndex(q => q.line === quote.line && q.from === quote.from);
+        if (at < 0) return;
+        const question = all[at].question, nth = all.slice(0, at).filter(q => q.question === question).length;
+        const open = quoteRows.findIndex(q => q.one === one && q.question === question && q.nth === nth);
+        if (open >= 0) { quoteRows.splice(open, 1); placeQuoteRows(); return; }
+        const entry = { one, question, nth, data: null };
+        quoteRows.push(entry);
+        askQuoteRows(entry);
+    }
+
+    // (Taken out before a text is drawn again: what is drawn is held against the text alone. See same.)
+    function liftQuoteRows() {
+        for (const panel of document.querySelectorAll('.quote-rows')) panel.remove();
+    }
+
+    function quotePanel(entry) {
+        const d = entry.data, panel = el('div', 'quote-rows');
+        const top = el('div', 'said');
+        const close = el('button', 'close', '×');
+        close.type = 'button';
+        close.title = say('collapse');
+        close.addEventListener('click', () => { quoteRows.splice(quoteRows.indexOf(entry), 1); placeQuoteRows(); });
+        top.append(el('code', '', d.said), el('span', 'count', say('rowsBehind', d.total.toLocaleString(), d.source)), close);
+        panel.append(top);
+        if (d.rows.length > 0) {
+            const scroll = el('div', 'scroll'), list = el('table'), names = el('tr');
+            names.append(el('th', 'place'));
+            d.header.forEach((name, c) => names.append(el('th', d.right[c] ? 'right' : '', name)));
+            list.append(names);
+            for (const r of d.rows) {
+                const row = el('tr', r.mark ? 'marked' : '');
+                row.title = say('quoteRowsGo');
+                row.append(el('td', 'place', r.place || String(r.number)));
+                r.cells.forEach((value, c) => {
+                    const cell = el('td', d.right[c] ? 'right' : '', value);
+                    cell.addEventListener('dblclick', () => vscode.postMessage({ type: 'jump', table: d.source, row: r.row, column: d.columns[c] }));
+                    row.append(cell);
+                });
+                list.append(row);
+            }
+            scroll.append(list);
+            panel.append(scroll);
+        }
+        if (d.total > d.rows.length) panel.append(el('div', 'more', say('moreRows', (d.total - d.rows.length).toLocaleString())));
+        // (A press in it is none on the text: no line of the book is gone to for it.)
+        panel.addEventListener('click', e => e.stopPropagation());
+        return panel;
+    }
+
+    // The rows that are open, each put under the block its number stands in (an item of a list: within the item); and
+    // the numbers that can be pressed, underlined. After every drawing of the texts.
+    function placeQuoteRows() {
+        liftQuoteRows();
+        if (!TextMap) return;
+        for (const entry of [...quoteRows]) {
+            const drop = () => quoteRows.splice(quoteRows.indexOf(entry), 1);
+            if (!entry.one.isConnected) { drop(); continue; }
+            const { m, letters } = drawnLetters(entry.one);
+            const its = TextMap.rowQuotes(m).filter(q => q.question === entry.question)[entry.nth];
+            const first = its && letters.find(l => l.at >= its.start && l.at < its.end);
+            // (The quote is gone from the text, or the text is another's now: the tab was changed.)
+            if (!first) { drop(); continue; }
+            // (The book was calculated again: the rows are asked for again, those of before standing until they come.)
+            if (entry.book !== book) askQuoteRows(entry);
+            if (!entry.data) continue;
+            const panel = quotePanel(entry);
+            let block = first.node.parentElement;
+            const item = block.closest('li');
+            if (item && entry.one.contains(item)) item.append(panel);
+            else if (block === entry.one) entry.one.append(panel);
+            else {
+                while (block.parentElement !== entry.one) block = block.parentElement;
+                block.after(panel);
+            }
+        }
+        paintQuotes();
+    }
+
+    function paintQuotes() {
+        if (!TextMap || !window.Highlight || !window.CSS || !CSS.highlights) return;
+        const ranges = [];
+        for (const one of document.querySelectorAll('.texts .text')) {
+            if (!one.dataset.map || !one.dataset.map.includes('"spans":[')) continue;
+            const { m, letters } = drawnLetters(one);
+            for (const q of TextMap.rowQuotes(m)) {
+                const inside = letters.filter(l => l.at >= q.start && l.at < q.end);
+                if (inside.length === 0) continue;
+                const range = document.createRange();
+                range.setStart(inside[0].node, inside[0].i);
+                range.setEnd(inside[inside.length - 1].node, inside[inside.length - 1].i + 1);
+                ranges.push(range);
+            }
+        }
+        if (ranges.length > 0) CSS.highlights.set('soro-opens', new Highlight(...ranges)); else CSS.highlights.delete('soro-opens');
     }
 
     // Letters selected here, in one text: told to the editor a moment after the selection stops changing.
@@ -1650,8 +1777,11 @@
             const of = el('div', 'whose' + (chart ? '' : (book.tables.find(t => t.name === table) || {}).pivot ? ' pivot' : ''), table || '');
             made.prepend(of);
         }
+        liftQuoteRows();
         same(tableTexts, made);
         drawChartsOfTexts();
+        // (The rows open under a number are put back under it, before the text is scrolled to where it was.)
+        placeQuoteRows();
         tableTexts.scrollTop = scrolled;
         // (The letters are other letters now: what is selected in the book's text is marked on them anew.)
         paintSelected(false);

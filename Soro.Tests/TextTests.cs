@@ -269,13 +269,14 @@ public class TextTests
         }
         var one = "There are {{ count(items.id) }} of them, `{{ count(items.id) }}` and \\{{ so }}.";
         Assert.Equal("There are 2 of them, `2` and {{ so }}.", wb.Embed(one));
-        Assert.Equal([[0, 10, 31, 0, 10, 0, 11, 1], [0, 42, 63, 0, 22, 0, 23, 1], [0, 69, 72, 0, 29, 0, 31, 0]], wb.SpansOf(one));
+        // (The last of each: 2 a number whose rows can be told, 1 any other quote, one as code too, 0 `\{{`.)
+        Assert.Equal([[0, 10, 31, 0, 10, 0, 11, 2], [0, 42, 63, 0, 22, 0, 23, 1], [0, 69, 72, 0, 29, 0, 31, 0]], wb.SpansOf(one));
         Same(one);
         // Rows quoted are several lines of one; the empty lines taken away move what is under them.
         var rows = "\n# Items\n\n{{ items show id }}\n\nThe end, {{ count(items.id) }}.\n";
         Assert.Equal("# Items\n\n| id |\n|---|\n| a |\n| b |\n\nThe end, 2.", wb.Embed(rows));
         // (The rows end with their line: the place after them is the start of the line under them.)
-        Assert.Equal([[3, 0, 19, 2, 0, 6, 0, 1], [5, 9, 30, 7, 9, 7, 10, 1]], wb.SpansOf(rows));
+        Assert.Equal([[3, 0, 19, 2, 0, 6, 0, 1], [5, 9, 30, 7, 9, 7, 10, 2]], wb.SpansOf(rows));
         Same(rows);
         // The blank beside a quote that is not written is of the quote.
         var joined = "窓は {{ count(items.id) }} 件。";
@@ -284,7 +285,7 @@ public class TextTests
         // Quoting nothing, nothing differs; and the preview is given the places with the text shown.
         Assert.Null(wb.SpansOf("# Plain\ntext"));
         var model = BookModel.Build(Calc("table items from \"data.csv\"\nabout\n  There are {{ count(items.id) }}.\nabout\n  Plain.\n"));
-        Assert.Equal([[0, 10, 31, 0, 10, 0, 11, 1]], model.Texts![0].Spans);
+        Assert.Equal([[0, 10, 31, 0, 10, 0, 11, 2]], model.Texts![0].Spans);
         Assert.Null(model.Texts[1].Spans);
     }
 
