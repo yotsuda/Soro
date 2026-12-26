@@ -146,6 +146,24 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_rename_in_a_book_not_saved_yet_changes_the_book_in_the_editor()
+    {
+        // (The edit named the file the book is to be saved as, which is not there: the text is the document's,
+        // `untitled:/…`. Code review of 2026-12-27.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
+        string uri = "untitled:" + UriOf(Path.Combine(dir, "book.soro"))["file://".Length..];
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table items from \"items.csv\"\n  key id\n\nvalue total = count(items)\nvalue twice = total * 2\n" } });
+        var edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = new { line = 3, character = 8 }, newName = "all" });
+        var files = edit.GetProperty("changes").EnumerateObject().ToList();
+        Assert.Equal(uri, Assert.Single(files).Name);
+        Assert.Equal(2, files[0].Value.GetArrayLength());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task F2_on_a_value_renames_it_on_its_line_and_wherever_the_book_names_it()
     {
         // (`value total = count(jobs)`: the user, 2026-12-26. A row by a name, `mark`, is a value too.)

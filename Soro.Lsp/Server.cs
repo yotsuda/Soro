@@ -447,6 +447,19 @@ public sealed partial class Server(JsonRpc rpc)
         return Uri.TryCreate(DriveColon().Replace(uri, "$1:", 1), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
     }
 
+    /// <summary>
+    /// What an edit of a file is sent under: the file's URI; of a book that is open and not saved yet, the URI of that
+    /// document, `untitled:/…`, which is where its text is. (A fix of a finding, a rename and a change from the preview
+    /// named the file the book is to be saved as: there is none yet, and the edit went nowhere; or, where a file of
+    /// that name had been made since, into it, by the lines of the book in the editor. Code review of 2026-12-27.)
+    /// </summary>
+    internal string UriOfFile(string file)
+    {
+        foreach (var open in _documents.Values)
+            if (open.Uri.StartsWith("untitled:/", StringComparison.OrdinalIgnoreCase) && string.Equals(open.Path, file, Workbook.PathComparison)) return open.Uri;
+        return new Uri(file).AbsoluteUri;
+    }
+
     [System.Text.RegularExpressions.GeneratedRegex(@"^(file:///[A-Za-z])%3[Aa]")]
     private static partial System.Text.RegularExpressions.Regex DriveColon();
 

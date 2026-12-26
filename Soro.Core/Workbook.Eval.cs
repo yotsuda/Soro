@@ -7557,7 +7557,7 @@ public sealed partial class Workbook
         public bool Meanwhile;
         public Value? Wrong;                       // the first that failed: the sum of each place from it on
         public int Empties, FirstEmpty = -1, Count;
-        public bool Spans = true, Percent = true, Overflowed, UnitLooked;
+        public bool Spans = true, Timed, Percent = true, Overflowed, UnitLooked;   // (Timed: a length of time is among them)
         public decimal Ticks, Total;
         public NumberValue? First;
         public Unit Unit = Unit.Any;
@@ -7615,7 +7615,8 @@ public sealed partial class Workbook
                 else
                 {
                     s.Count++;
-                    if (v is SpanValue span) s.Ticks += span.S.Ticks; else s.Spans = false;
+                    // (A nought of no unit yet among lengths of time is no time at all, as Combine adds them.)
+                    if (v is SpanValue span) { s.Ticks += span.S.Ticks; s.Timed = true; } else if (!Unsettled(v)) s.Spans = false;
                     // (As Combine adds them: the first that is not a number, or not of a unit that goes with the first one
                     // that says a unit, stops it. Held against the first number, a 0 of any unit before them, the sum of
                     // no rows, let 1円 and 1ドル after it be added to 2円. Code review of 0.3.1, B.)
@@ -7644,7 +7645,7 @@ public sealed partial class Workbook
         if (s.Wrong != null) return s.Wrong;
         if (s.Empties > 0)
             return Err("SR306", $"{s.Empties} of the {k} values of '{text}' are empty (the first is row {Quote(RowLabel(source, s.FirstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
-        if (s.Count > 0 && s.Spans) return s.Ticks is >= long.MinValue and <= long.MaxValue ? new SpanValue(TimeSpan.FromTicks((long)s.Ticks)) : null;
+        if (s.Count > 0 && s.Spans && s.Timed) return s.Ticks is >= long.MinValue and <= long.MaxValue ? new SpanValue(TimeSpan.FromTicks((long)s.Ticks)) : null;
         if (s.NotNumbers != null) return s.NotNumbers;
         var sum = s.Count == 0 ? new NumberValue(0, Unit.Any) : new NumberValue(s.Total, s.Unit, s.Percent);
         if (!sum.Unit.IsAny) return sum;
@@ -8116,6 +8117,11 @@ public sealed partial class Workbook
         }
 
         // Lengths of time are added up and averaged as numbers are.
+        // (A nought of no unit yet among them, the sum of no rows, is no time at all, as it is held against a length of
+        // time and where the values of a row are added up: the cells of a column added up said "needs numbers". Code
+        // review of 2026-12-27; DESIGN.md §11.488.)
+        if (name is "sum" or "cumsum" or "avg" or "median" or "percentile" && values.Any(v => v is SpanValue) && values.Any(Unsettled) && values.All(v => v is SpanValue || Unsettled(v)))
+            values = [.. values.Select(v => v is SpanValue ? v : new SpanValue(TimeSpan.Zero))];
         if (values.Count > 0 && values.All(v => v is SpanValue) && name is "sum" or "cumsum" or "avg" or "median" or "percentile")
         {
             var ticks = values.Select(v => (decimal)((SpanValue)v).S.Ticks).Order().ToList();

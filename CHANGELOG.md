@@ -21,6 +21,15 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **The `sort` of a table puts times in the order `largest` does** (code review of 2026-12-27, DESIGN
+  §11.488): a column of numbers in ms beside numbers in min went by the numbers as written, 60,000 ms over 3 min,
+  and `top 1` kept another row than `largest` names; a length of time beside a number went by their letters. By
+  their seconds now. **The order of rows changes**, and with `top` the rows kept, in a table sorted by such a column.
+  And lengths of time are added up, by `sum`, `avg` and `cumsum`, with the sum of no rows among them.
+- `[editor]` **A book not saved yet is changed where it is open** (code review of 2026-12-27): a rename, the fix
+  of a finding and a change made in the preview named the file the book is to be saved as, which is not there yet.
+- `[mcp]` A call kept from files in more than sixteen folders says that calling again asks about the rest; and a
+  picture of a page that is no longer quoted is not taken away where it is a file the book reads.
 - `[books]` **A table under a sentence that counts fewer rows than the table is of is said** (SR327, Soro-Lab
   r130, DESIGN §11.487): "NU1801: {{ count(feed where first has "NU1801") }} lines. By day:" over a pivot of all of
   `feed` read as that count told by day, and the table's numbers added up to another, 743 for 722, with nothing

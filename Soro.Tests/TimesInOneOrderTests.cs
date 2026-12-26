@@ -105,6 +105,56 @@ public class TimesInOneOrderTests
         Assert.Equal(150m, ((NumberValue)wb.GetCell(t, 0, t.Find("混")!)).N);
     }
 
+    // The `sort` of a table and of a pivot puts them in the same order: it went by the numbers as written, 60,000 ms
+    // over 3 min, and `top 1` kept another row than `largest` names; a length of time beside a number went by their
+    // letters. (Code review of 2026-12-27, 1.)
+    [Fact]
+    public void The_sort_of_a_table_puts_times_in_the_order_largest_does()
+    {
+        // (c: 60,000 ms, 3 min, a length of 90 s, 0.5 min: 60, 180, 90 and 30 seconds.)
+        var wb = new Workbook("table t\n  key id\n  col ms : ms\n  col 分 : min\n  col c = if(id = 1, ms, if(id = 3, 90s, 分))\n  - 1, 60000, 0\n  - 2, 0, 3\n  - 3, 0, 0\n  - 4, 0, 0.5\n"
+            + "\ntable 上 from t\n  sort c desc\n  top 1\n\ntable 順 from t\n  sort c\n"
+            + "\npivot p from t\n  rows c\n  col n = count()\n  sort c desc\n\nvalue 最大 = largest(t, c).id\n", TestDirs.New());
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join(" | ", wb.Diagnostics.Take(6).Select(d => d.ToString())));
+        Assert.EndsWith("=> 2", Asked(wb, "最大"));
+        Assert.Equal(["2"], Column(wb, "上", "id"));
+        Assert.Equal(["4", "1", "3", "2"], Column(wb, "順", "id"));
+        // (The rows of the pivot as they are shown: the order its `sort` gives them.)
+        string shown = Asked(wb, "p");
+        int[] at = [.. new[] { "3 min", "0:01:30", "60,000 ms", "0.5 min" }.Select(c => shown.IndexOf(c, StringComparison.Ordinal))];
+        Assert.True(at[0] >= 0 && at[0] < at[1] && at[1] < at[2] && at[2] < at[3], shown);
+    }
+
+    // The cells of a column added up, lengths of time and the sum of no rows among them: a length of time, as the
+    // values of a row added up are (it said the sum needs numbers). (Code review of 2026-12-27.)
+    [Fact]
+    public void Lengths_of_time_are_added_up_with_the_sum_of_no_rows_among_them()
+    {
+        var wb = new Workbook("table T\n  key id\n  col took : timespan\n  col 無 = sum(T.took where id > 99)\n  col e = if(id = 1, 無, took)\n  col 累 = cumsum(e)\n"
+            + "  - 1, 90s\n  - 2, 1min\n  - 3, 30s\n\nvalue 計 = sum(T.e) = 90s\nvalue 均 = avg(T.e) = 30s\n", TestDirs.New());
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join(" | ", wb.Diagnostics.Take(6).Select(d => d.ToString())));
+        Assert.EndsWith("=> true", Asked(wb, "計"));
+        Assert.EndsWith("=> true", Asked(wb, "均"));
+        var t = wb.FindTable("T")!;
+        Assert.Equal(TimeSpan.FromSeconds(90), ((SpanValue)wb.GetCell(t, 2, t.Find("累")!)).S);
+    }
+
+    // A number of days past what a number holds as seconds is no length of time to hold against another: it is its
+    // own number still (the same as itself, in order with numbers in d), and beside a length of time or a number in
+    // another unit of time it is said, never taken for the same or for less.
+    [Fact]
+    public void A_number_of_time_too_large_to_be_seconds_is_said_and_not_taken_for_another()
+    {
+        var wb = new Workbook("table T\n  key id\n  col big : d\n  col 自 = count(T same big)\n  col 上 = big > 1min\n  col 等 = big = 1min\n  col 順 = rank(sort big)\n"
+            + "  - 1, 70000000000000000000000000000\n  - 2, 1\n", TestDirs.New());
+        var t = wb.FindTable("T")!;
+        Assert.Equal(["1", "1"], Column(wb, "T", "自"));
+        Assert.Equal(["2", "1"], Column(wb, "T", "順"));
+        Assert.True(wb.GetCell(t, 0, t.Find("上")!) is ErrorValue { Code: "SR303" }, Cell(wb, "T", 0, "上"));
+        Assert.True(wb.GetCell(t, 0, t.Find("等")!) is ErrorValue { Code: "SR303" }, Cell(wb, "T", 0, "等"));
+        Assert.Equal("true", Cell(wb, "T", 1, "上"));
+    }
+
     // To Excel: what picks the least of a length of time and a number, or of numbers in two units, is written as
     // values (Excel holds days for the one and the number for the other).
     [Fact]

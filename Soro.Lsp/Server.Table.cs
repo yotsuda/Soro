@@ -640,7 +640,7 @@ public sealed partial class Server
                 .Where(e => !inGrid.Contains(e.File))
                 .GroupBy(e => e.File, Workbook.PathComparer).Select(g => new
                 {
-                    uri = new Uri(g.Key).AbsoluteUri,
+                    uri = UriOfFile(g.Key),
                     edits = g.Select(e => e.Edit).ToArray(),
                 }).ToArray(),
             stores = change.Ops.Where(o => inGrid.Contains(o.File)).GroupBy(o => o.File, Workbook.PathComparer).Select(g => new

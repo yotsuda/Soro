@@ -795,13 +795,13 @@ text: cells written `10%` or `0:01:30` are a share and a length of time only whe
   aggregate, of the rows it counts. Of a row, of the rows of its table (above, Runs).
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. A power of a unit is written
-with a digit or small, `m2` or `m²`, `m/s2` or `m/s²` (shown as m², m/s²): so no unit's name ends in a
+`m2` or `m²`, `m/s2` or `m/s²`: so no unit's name ends in a
 digit. `x ^ 2` of a number in m is in m², `sqrt` of it in m again. **Seconds are a unit**: `col duration : s`
-(`ms`, `min`, `h`, `d` too) is a column of numbers, shown as `16.74 s`, and `duration * duration` is in s². Such
+(`ms`, `min`, `h`, `d` too) is a column of numbers, shown as `16.74 s`. Such
 a number is the length of time it is wherever it meets one or a day (`duration > 12s`, `began + duration`,
 `timespan(duration)`), and a length of time is its seconds among numbers of units: `distance / (ended - began)` is
-in m/s, `(ended - began) ^ 2` in s². A length of time as a number of seconds for a column: `col T = ended -
-began : s`. (Numbers of two units of time are not added, `s + ms`: say one a length first, `timespan(a) + b`.) A unit is changed into another of its kind with `in`: `length in m` (cm to m), `duration in s`, `(ended - began) in min`, `conc in g/L`, `surface in m²`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`length in m > 0.5m`). Soro knows the SI's units and their prefixes (k, c, m, µ, …), the litre and the words of time; of others (円, 件) only the same unit. A type does not change a unit, it checks it: `col L = length : m` of a column in cm is SR302, which says to write `length in m`. Numbers are decimal:
+in m/s, `(ended - began) ^ 2` in s². As a number of seconds: `col T = ended -
+began : s`. Lengths of time and numbers in these units are compared and ordered by their seconds (`ms < min`, `max`, `rank`, `sort`), a sum of no rows being no time (`sum(took where …) < 5min`); two units are not added, `s + ms`: `timespan(a) + b`. A unit is changed into another of its kind with `in`: `length in m` (cm to m), `duration in s`, `(ended - began) in min`, `conc in g/L`, `surface in m²`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`length in m > 0.5m`). Soro knows the SI's units with their prefixes, the litre and the words of time; of others (円, 件) only the same unit. A type checks a unit and does not change it: `col L = length : m` of a column in cm is SR302. Numbers are decimal:
 0.1 + 0.2 is 0.3.
 
 ## 5. Pivot

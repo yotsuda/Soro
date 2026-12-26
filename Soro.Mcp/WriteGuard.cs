@@ -127,7 +127,10 @@ public sealed class WriteGuard(string book, IReadOnlyList<string>? roots, bool c
             forgetFailure();
             answer = act(guard, true);
         }
-        return answer;
+        // (Past the questions of one call, files of more than sixteen folders: what was allowed is allowed still, and
+        // the same call again asks about the rest. It ended on "they have not been asked", with no word of how they
+        // would be. Code review of 2026-12-27.)
+        return guard.Asking.Count > 0 ? answer.Replace(NotAsked, "and they have not been asked about this file yet: 16 questions were put to them for this call. Call again, and they are asked about the rest.") : answer;
     }
 
     /// <summary>

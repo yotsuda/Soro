@@ -168,7 +168,9 @@ public static class TabExport
                     try
                     {
                         foreach (var old in Directory.EnumerateFiles(folder).Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)).ToList())
-                            if (!pictures.Contains(old, Workbook.PathComparer) && Exported.Ours(old)) File.Delete(old);
+                            // (No file the book reads is taken away either, whatever the record of what was written here
+                            // says of it: as none is written over. Code review of 2026-12-27.)
+                            if (!pictures.Contains(old, Workbook.PathComparer) && Exported.Ours(old) && Exported.OfTheBook(book, bookPath, old) == null) File.Delete(old);
                         if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

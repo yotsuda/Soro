@@ -56,7 +56,7 @@ public sealed partial class Server
                         // (The one fix of a finding is the one to take: Ctrl+. and Enter, or the editor's "fix all".)
                         isPreferred = d.Fixes.Count == 1,
                         // (The book by its path, as a rename names the files it changes.)
-                        edit = new { changes = new Dictionary<string, object> { [new Uri(Path.GetFullPath(doc.Path)).AbsoluteUri] = edits } },
+                        edit = new { changes = new Dictionary<string, object> { [UriOfFile(Path.GetFullPath(doc.Path))] = edits } },
                     });
                 }
         }
@@ -274,7 +274,7 @@ public sealed partial class Server
             throw new LocalRpcException($"{Path.GetFileName(held.File)} is open in its own grid: rename the column from the book's preview.") { ErrorCode = -32803 };
         return new
         {
-            changes = change.Edits.GroupBy(e => e.File, Workbook.PathComparer).ToDictionary(g => new Uri(g.Key).AbsoluteUri,
+            changes = change.Edits.GroupBy(e => e.File, Workbook.PathComparer).ToDictionary(g => UriOfFile(g.Key),
                 g => g.Select(e => new { range = new { start = new { line = e.Line, character = e.Start }, end = new { line = e.Line, character = e.End } }, newText = e.Text }).ToArray()),
         };
     }

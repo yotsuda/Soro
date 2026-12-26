@@ -160,6 +160,18 @@ table. Its preview is a grid too: a cell typed there goes to its row of the CSV 
 is put together from lists over it. A book exports to **an Excel workbook of formulas** (tables,
 structured references, named cells) that calculates the same by itself.
 
+**Numbers you can check.** The foot of the preview always says how the book stands: how many of
+its checks hold, what was found, and how old the data is; pressed, it lists the checks, the
+findings and the files read. A number in a page opens the rows it was counted from when pressed, a
+place (`app.log:120`) opens the file at that line, and a number that changed since the last
+calculation is marked. What you select in the text is shown in the preview, and the other way
+about.
+
+**The book as code.** F2 renames a column, a value, a mark, a table or a chart wherever the book
+says it; Shift+F12 finds where a name is used; the light bulb turns a condition written out into
+a `subset` with a name, and offers the fix a finding suggests. A book made from a file or a folder
+is opened unsaved: nothing is written until you save it.
+
 Everything, in detail: [docs/FEATURES.md](https://github.com/yotsuda/Soro/blob/main/docs/FEATURES.md).
 The language: [docs/GUIDE_FOR_LLM.md](https://github.com/yotsuda/Soro/blob/main/docs/GUIDE_FOR_LLM.md).
 

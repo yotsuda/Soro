@@ -179,6 +179,17 @@ are `bar`, `barh`, `stack`, `line`, `area`, `scatter` and `pie`; the other lines
 You can change the kind with one word, a button in the preview, or Ctrl+Shift+Up and Down. A chart
 can be exported as a PNG or SVG picture.
 
+**Numbers you can check.** The foot of the preview always says how the book stands: how many of
+its checks hold, what was found, and how old the data is; pressed, it lists the checks, the
+findings and the files read. A number in a page opens the rows it was counted from when pressed, a
+place (`app.log:120`) opens the file at that line, and a number that changed since the last
+calculation is marked.
+
+**The book as code.** In the editor, F2 renames a column, a value, a mark, a table or a chart
+wherever the book says it; Shift+F12 finds where a name is used; the light bulb turns a condition
+written out into a `subset` with a name, and offers the fix a finding suggests. A book made from a
+file or a folder is opened unsaved: nothing is written until you save it.
+
 Everything, in detail: [docs/FEATURES.md](docs/FEATURES.md). The language:
 [docs/GUIDE_FOR_LLM.md](docs/GUIDE_FOR_LLM.md).
 

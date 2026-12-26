@@ -2152,13 +2152,19 @@ public sealed partial class Workbook
     {
         // (A row by its key, a number by its size: `sort 商品` of a table whose key is a number stood 1, 10, 2.)
         (RowValue x, RowValue y) => KeyOfRow(x) is var kx && KeyOfRow(y) is var ky && kx is not RowValue && ky is not RowValue ? SortedAs(kx, ky) : null,
-        (NumberValue x, NumberValue y) => x.N.CompareTo(y.N),
-        (SpanValue x, SpanValue y) => x.S.CompareTo(y.S),
+        // (A length of time and a number in s, ms, min, h or d by their seconds, as `largest` and `rank` have them,
+        // Order: by the numbers as written, 60,000 ms stood over 3 min, and `top 1` kept another row than `largest`
+        // names; a length beside a number went by their letters. Any other number by its number, whatever its unit: a
+        // `sort` refuses nothing, and each value has one place by which every two are held, so the order is one
+        // whichever two are compared. Code review of 2026-12-27, 1; DESIGN.md §11.488.)
+        (NumberValue or SpanValue, NumberValue or SpanValue) => SortPlace(a).CompareTo(SortPlace(b)),
         (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
         (TextValue x, TextValue y) when LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly => lx.CompareTo(ly),
         (TextValue x, TextValue y) when WeekdayRank(x.S) is { } wx && WeekdayRank(y.S) is { } wy => wx.CompareTo(wy),
         _ => null,
     };
+
+    static decimal SortPlace(Value v) => SecondsOf(v) ?? ((NumberValue)v).N;
 
     // Rows of a table put in the order of some of its columns.
     int[] Sorted(TableData source, List<int> rows, List<(Column Column, bool Descending)> keys)
