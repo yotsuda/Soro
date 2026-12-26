@@ -198,15 +198,22 @@ public class LspTests
         Assert.True(mark.Ok, mark.Message);
         Assert.Equal(book.Replace("\r\n", "\n").Replace("mark cheapest", "mark lowest").Replace("cheapest.price", "lowest.price"), mark.Text);
         // A name the book has already, and one that is no name: refused, and why.
-        Assert.Equal((false, "The book has a table 'items' already."), ((await Renamed("value total", "total", "items")) is var taken ? (taken.Ok, taken.Message) : default));
-        Assert.Equal((false, "The book has a value 'limit' already."), ((await Renamed("value total", "total", "limit")) is var twice ? (twice.Ok, twice.Message) : default));
-        Assert.StartsWith("'how many' cannot be the name of a value", (await Renamed("value total", "total", "how many")).Message);
+        Assert.Equal((false, "'items' is a name of the book already: choose another."), ((await Renamed("value total", "total", "items")) is var taken ? (taken.Ok, taken.Message) : default));
+        Assert.Equal((false, "'limit' is a name of the book already: choose another."), ((await Renamed("value total", "total", "limit")) is var twice ? (twice.Ok, twice.Message) : default));
+        Assert.StartsWith("'how many' is not a name", (await Renamed("value total", "total", "how many")).Message);
+        // A table, as a value: its line, and wherever the book says it. The file it reads, in quotes, keeps its name.
+        var table = await Renamed("table items", "items", "things");
+        Assert.True(table.Ok, table.Message);
+        Assert.Equal(book.Replace("\r\n", "\n").Replace("count(items)", "count(things)").Replace("table items", "table things").Replace("smallest(items,", "smallest(things,"), table.Text);
         // F2 is offered on it (and on a column, as before; not on a table).
         int at = Array.FindIndex(lines, l => l.StartsWith("value total"));
         var ready = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", new { textDocument = new { uri }, position = new { line = at, character = 8 } });
         Assert.Equal("total", ready.GetProperty("placeholder").GetString());
-        var refused = await Assert.ThrowsAnyAsync<Exception>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", new { textDocument = new { uri }, position = new { line = Array.FindIndex(lines, l => l.StartsWith("table items")), character = 8 } }));
-        Assert.Contains("is not a column or a value", refused.Message);
+        var onTable = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", new { textDocument = new { uri }, position = new { line = Array.FindIndex(lines, l => l.StartsWith("table items")), character = 8 } });
+        Assert.Equal("items", onTable.GetProperty("placeholder").GetString());
+        // (Not on a word of the language.)
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", new { textDocument = new { uri }, position = new { line = Array.FindIndex(lines, l => l.StartsWith("table items")), character = 2 } }));
+        Assert.Contains("renamed here", refused.Message);
         rpc.Dispose();
     }
 
@@ -905,8 +912,8 @@ public class LspTests
         Assert.Equal(lines[4].IndexOf("price", StringComparison.Ordinal), ready.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
         // (A value is renamed too: F2_on_a_value_…. A table is not.)
         Assert.Equal("limit", (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(1, "limit"))).GetProperty("placeholder").GetString());
-        var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(2, "items")));
-        Assert.Contains("not a column or a value", refused.Message);
+        var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(2, "from")));
+        Assert.Contains("renamed here", refused.Message);
 
         // From a formula of a pivot made from the table: wherever the book names it, and the first line of its file.
         var edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = ((dynamic)At(11, "price")).position, newName = "単価" });

@@ -483,6 +483,7 @@ public sealed partial class Server(JsonRpc rpc)
             hoverProvider = true,
             definitionProvider = true,
             // F2 on a column's name: the book (and the first line of its CSV file) changed wherever the column is named.
+            // On a name the book gives (a value, a mark, a named check, a table, a chart, a fit): wherever the book says it.
             renameProvider = new { prepareProvider = true },
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
             completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"", "/", "`" } },

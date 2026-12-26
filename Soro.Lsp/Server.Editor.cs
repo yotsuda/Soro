@@ -211,8 +211,9 @@ public sealed partial class Server
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
-        if (named is not { Of: not null } && (named == null || ValueNamed(book, named) == null))
-            throw new LocalRpcException(named == null ? "Only the name of a column or of a value can be renamed here." : $"'{named.Word}' is not a column or a value: only the names of those can be renamed here.") { ErrorCode = -32803 };
+        if (named is not { Of: not null } && (named == null || !NameOfBook(book, named)))
+            throw new LocalRpcException(named == null ? "Only a name can be renamed here: a column's, or one the book gives (a value, a table, a chart, a check)."
+                : $"'{named.Word}' is not a name this renames: a column's, or one the book gives (a value, a mark, a named check, a table, a chart, a fit).") { ErrorCode = -32803 };
         return new { range = new { start = new { line = named.Line, character = named.Start }, end = new { line = named.Line, character = named.End } }, placeholder = named.Word };
     }
 
@@ -241,10 +242,11 @@ public sealed partial class Server
     [JsonRpcMethod("soro/rename")]
     public async Task<object?> RenameColumn(JsonElement p) => await Renamed(p) is { } change ? Answer(change) : null;
 
-    // The value a name is: one of this book's values (not of a book it uses: that is renamed there) whose line the
-    // name leads to.
-    static Soro.Syntax.ValueDecl? ValueNamed(Workbook book, Names.Named named) =>
-        named.Of != null || named.Place.File != null ? null : book.Decl.Values.FirstOrDefault(v => v.Name == named.Word && book.LineOf(v.At) == named.Place.Line);
+    // Whether a name is one of the book's own that is renamed as a whole (GridEditor.RenameName): a value, a mark, a
+    // named check, a table, a pivot, a view, a chart, a fit, whose line the name leads to. (Not a column, which is its
+    // table's; not a name of a book this one uses: that is renamed there.)
+    static bool NameOfBook(Workbook book, Names.Named named) =>
+        named.Of == null && named.Place.File == null && GridEditor.SaidAt(book, named.Word) is { } at && book.LineOf(at) == named.Place.Line;
 
     async Task<GridChange?> Renamed(JsonElement p)
     {
@@ -252,9 +254,10 @@ public sealed partial class Server
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         if (Behind(doc) is { } behind) return GridChange.Refuse(behind);
         var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
-        // (A value, `value total = …`, a row by a name, `mark 最初 = …`: wherever the book names it.)
-        if (named is { Of: null } && ValueNamed(book, named) is { } value) return GridEditor.RenameValue(book, PathOf(doc.Uri), doc.Text, value, p.GetProperty("newName").GetString() ?? "");
-        if (named is not { Of: { } of } || book.FindTable(of.Name) is not { } table) return GridChange.Refuse("Only the name of a column or of a value can be renamed here.");
+        // (A name the book gives, `value total = …`, `mark 最初 = …`, `table 明細 …`, `chart 推移 …`, `check 残り無し …`:
+        // on its line and wherever the book says it, as soro_proposeBook's `rename` does.)
+        if (named != null && NameOfBook(book, named)) return GridEditor.RenameName(book, PathOf(doc.Uri), doc.Text, named.Word, p.GetProperty("newName").GetString() ?? "");
+        if (named is not { Of: { } of } || book.FindTable(of.Name) is not { } table) return GridChange.Refuse("Only a name can be renamed here: a column's, or one the book gives (a value, a table, a chart, a check).");
         return GridEditor.Rename(book, PathOf(doc.Uri), doc.Text, table, named.Word, p.GetProperty("newName").GetString() ?? "");
     }
 }

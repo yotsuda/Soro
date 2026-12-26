@@ -1703,8 +1703,8 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
         // Not a column: refused, and why.
         let said = '';
-        try { await vscode.commands.executeCommand('vscode.prepareRename', renameDoc.uri, new vscode.Position(text.split(/\r?\n/).findIndex(l => l.startsWith('table 売上')), 7)); } catch (e) { said = String(e && e.message || e); }
-        assert.match(said, /not a column or a value/);
+        try { await vscode.commands.executeCommand('vscode.prepareRename', renameDoc.uri, new vscode.Position(text.split(/\r?\n/).findIndex(l => l.startsWith('table 売上')), 2)); } catch (e) { said = String(e && e.message || e); }
+        assert.match(said, /can be renamed here/);
         await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('vscode.openWith', salesUri, 'soro.sheet', { viewColumn: salesTab().group.viewColumn });

@@ -651,51 +651,6 @@ public static partial class GridEditor
         return new GridChange(true, "", edits) { Ops = renamed == null ? [] : [renamed] };
     }
 
-    /// <summary>
-    /// A value renamed from the book (F2 on its name, `value total = count(jobs)`; a row by a name, `mark 最初 = …`, is
-    /// one too): on its own line and wherever the book names it, in formulas, in what scenarios, tests and solves give
-    /// and vary, and in what its texts quote (`{{ total }}`). The words of a text, notes and what stands in quotes are
-    /// left. Each word that is this value is found as a column's is (Names.At): a column of the same name is another.
-    /// </summary>
-    public static GridChange RenameValue(Workbook wb, string bookPath, string bookText, Syntax.ValueDecl value, string name)
-    {
-        name = name.Trim();
-        if (name.Length == 0 || name == value.Name) return GridChange.Refuse("");
-        int declared = wb.LineOf(value.At);
-        // (Of a book this one uses: its line is not here.)
-        if (declared <= 0) return GridChange.Refuse($"'{value.Name}' is a value of a book this one uses: rename it there.");
-        if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a value: letters and digits, no blanks.");
-        var d = wb.Decl;
-        string? taken = d.Values.Any(v => v.Name == name) ? "a value" : d.Tables.Any(t => t.Name == name) ? "a table" : d.Views.Any(v => v.Name == name) ? "a view"
-            : d.Charts.Any(c => c.Name == name) ? "a chart" : d.Fits.Any(f => f.Name == name) ? "a fit" : null;
-        if (taken != null) return GridChange.Refuse($"The book has {taken} '{name}' already.");
-
-        var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        var inText = Syntax.BookParser.InText(lines);
-        var edits = new List<LineEdit>();
-        for (int i = 0; i < lines.Length; i++)
-        {
-            string line = lines[i], trimmed = line.TrimStart();
-            if (!line.Contains(value.Name, StringComparison.Ordinal)) continue;
-            bool text = inText[i];
-            if (!text && (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal))) continue;
-            // (The word a line begins with is the grammar's, whatever a value is called.)
-            for (int at = text ? 0 : line.Length - trimmed.Length + trimmed.TakeWhile(Lexer.IsNameChar).Count(); at < line.Length;)
-            {
-                char ch = line[at];
-                if (!text && Lexer.IsTextMark(ch)) { at = Lexer.ReadText(line, at).End; continue; }
-                if (!text && ch == '/' && at + 1 < line.Length && line[at + 1] == '/') break;
-                if (!Lexer.IsNameChar(ch)) { at++; continue; }
-                int start = at;
-                while (at < line.Length && Lexer.IsNameChar(line[at])) at++;
-                if (line[start..at] != value.Name || Names.At(wb, lines, i, start) is not { Of: null, Guessed: false } named) continue;
-                if (named.Place.File == null && named.Place.Line == declared) edits.Add(new LineEdit(bookPath, i, start, at, name));
-            }
-        }
-        // (Its own line at least: found by none of them, the name is one this cannot follow.)
-        if (!edits.Any(e => e.Line == declared - 1)) return GridChange.Refuse($"'{value.Name}' is named on line {declared} in a way this cannot find: rename it in the book.");
-        return new GridChange(true, "", edits);
-    }
 
     /// <summary>The most lines of a file a column is deleted from here: past it, the file is changed as a file (its own grid).</summary>
     public const int DeleteColumnLines = 200_000;
@@ -998,14 +953,7 @@ public static partial class GridEditor
         if (old == name) return GridChange.Refuse($"'{old}' is the name already.");
         if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' is not a name: letters (of any language), digits and _, not starting with a digit.");
         var d = wb.Decl;
-        Syntax.Statement? at =
-            d.Values.FirstOrDefault(v => v.Name == old)?.At
-            ?? d.Marks.Concat(d.Tables.SelectMany(t => t.Marks)).FirstOrDefault(m => m.Row == old)?.At
-            ?? d.Checks.Concat(d.Tables.SelectMany(t => t.Checks)).FirstOrDefault(c => c.Name == old)?.At
-            ?? d.Tables.FirstOrDefault(t => t.Name == old)?.At
-            ?? d.Views.FirstOrDefault(v => v.Name == old)?.At
-            ?? d.Charts.FirstOrDefault(c => c.Name == old)?.At
-            ?? d.Fits.FirstOrDefault(f => f.Name == old)?.At;
+        var at = SaidAt(wb, old);
         if (at == null)
             return GridChange.Refuse(wb.Tables.Any(t => t.Find(old) != null)
                 ? $"'{old}' is a column: `rename` is of the names of the book (a value, a mark, a check, a table, a chart). Rename a column with `old` and `new`."
@@ -1025,6 +973,23 @@ public static partial class GridEditor
         if (!edits.Any(e => e.Line == line)) return GridChange.Refuse($"'{old}' could not be found on its line ({line + 1}): rename it with `old` and `new`.");
         int elsewhere = edits.Count(e => e.Line != line);
         return new GridChange(true, elsewhere == 0 ? $"Renamed '{old}' to '{name}'." : $"Renamed '{old}' to '{name}', and where the book says it ({elsewhere}).", edits);
+    }
+
+    /// <summary>
+    /// The line that says a name of the book, of those <see cref="RenameName"/> renames: a value, a mark, a named check,
+    /// a table (a pivot, a pair, a view), a chart or a fit. Null: the book says no such name. (Of a book it uses too:
+    /// that line is not of this book, <see cref="Workbook.LineOf"/> 0.)
+    /// </summary>
+    public static Syntax.Statement? SaidAt(Workbook wb, string name)
+    {
+        var d = wb.Decl;
+        return d.Values.FirstOrDefault(v => v.Name == name)?.At
+            ?? d.Marks.Concat(d.Tables.SelectMany(t => t.Marks)).FirstOrDefault(m => m.Row == name)?.At
+            ?? d.Checks.Concat(d.Tables.SelectMany(t => t.Checks)).FirstOrDefault(c => c.Name == name)?.At
+            ?? d.Tables.FirstOrDefault(t => t.Name == name)?.At
+            ?? d.Views.FirstOrDefault(v => v.Name == name)?.At
+            ?? d.Charts.FirstOrDefault(c => c.Name == name)?.At
+            ?? d.Fits.FirstOrDefault(f => f.Name == name)?.At;
     }
 
     // Every place a book's text says a name of the book: in a formula (not in a comment, nor in a text in quotes, nor after
