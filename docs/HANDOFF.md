@@ -1711,10 +1711,11 @@
   - **見ていないもの**: **実物の VS Code の画面**（色の見え方と濃さ、VS Code の Markdown が `li`・`tr` に `data-line` を付けるか（試験台は付ける。付かなければ塊が大きくなるだけで、字の対応は 1 つ前の塊の行から突き合わせる）、拡大（Ctrl+ホイール）したプレビューでの数のクリック、打っている最中の色の付け直し）。VSIX は作っていない。ランダム編集（増分の作りには触っていない。**次は 1882 から**のまま）。`Check-Xlsx`。速さ（`EmbedNow` は引用 1 つにつき場所を 1 つ覚えるだけ。測っていない）。
   - **試験台の変更**: `book-harness.html` の Markdown が塊ごとに `data-line`（その行）を言う（前は見出しだけ、全部 0）。`textMap.js` を `grid.js` の前に読む（`grid-harness.html` も）。試験台で色を見るやり方: ページのタブを開いて `window.postMessage({ type: 'selected', line: <page の行>, from: { line, ch }, to: { line, ch } })` → `[...CSS.highlights.get('soro-selected')].map(r => r.toString())`。ページからの知らせは `window.__sent` の `select`。
   - **気づき（直していない）**: (ア) `soro check --json` の文にも `spans` が出る（AI が読む JSON が少し長くなる。`WriteIndented` で 1 つ 10 行）。(イ) 直した前からの誤り: 文のクリックが、`data-line` の無い塊で文自身の `data-line`（本の行）を塊の行と読み、引用の無い文では本の行の 2 倍ほど先へ行った（実物の VS Code は塊ごとに行を言うので、試験台でしか出ない）。(ウ) 2 つの文にまたがる選択は最初の文だけ。(エ) `use` で取り込んだ本の文は対象外。
-  - **未 push**: `git log origin/main..HEAD`（前の項までの 22 に、今回のもの）。別のセッションの塊は入れていない。
+  - **続けて（同じセッション）: カーソルの行が言うものに印**（DESIGN §11.474 の終わり）。拡張が `line`（カーソルの行）を送り、プレビューは、その行を持つもの（列の名前、値、check、所見、solve、タブ）に `at-line` を付ける。描くものが `data-book-lines` で自分の行を言い、`paintLine` が付ける。サーバーは変えていない。試験台で見た。単体 22 件・e2e 全部。**全テスト（C#）は回し直していない**（この続きで C# は変えていない）。
+  - **未 push**: `git log origin/main..HEAD`（前の項までの 22 に、今回の 2 つ: `a5474d7` と続き）。別のセッションの塊は入れていない（混ざったファイルは、**新しい道具 `tools/Stage-Hunks.ps1 -File F -Theirs '相手の語の正規表現'`** で自分の塊だけを載せた: diff を塊に分け、相手の語を持つ塊を除いて `git apply --cached`。載せた後に `git diff --cached --stat` と `git diff --stat` を見る）。
   - **次の仕事**（利用者が承認した「プレビューを強くする」の続き。上の項の案の番号）:
     1. **利用者に VSIX を入れてもらい、実物で見る**（`tools/Package-And-Install.ps1 -NoInstall` で作るまでがこちら）。色の濃さ・動き方の感想を聞く。
-    2. 案 1 の残り: `col` の行 → 表のその列、`check` の行 → その ✓、`subset`・`where`・`mark` の行 → 当たる行に色。今あるのはカーソルの行 → 表のセル（`cursor`）と、プレビューのセル・列名 → 本の行（`point`）。
+    2. 案 1 の残り: `subset`・`where`・`mark` の行 → 当たる行に色（どの行かはサーバーに聞く。★ の `soro/table/markedRows` が近い）、列のセルにも色、プレビューのセル → 本の行は前からある（`point`）。
     3. 案 2（数から行へ: 押した数が数えた行を下に開く）、案 3（信頼の帯）、案 4（場所を押して元のログへ）、案 5（変わった数に印）、案 6（書き出しを画面と同じに）。
 
 

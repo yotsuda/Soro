@@ -641,6 +641,8 @@
         if (m.type === 'zoom') { zoomTo(m.zoom, -1, -1); return; }
         // What is selected in the book's text, when it is in a text of the book: marked here on the same letters.
         if (m.type === 'selected') { selectedInText = m.line === undefined ? null : { line: m.line, from: m.from, to: m.to }; paintSelected(true); return; }
+        // The line of the book the cursor is on: what that line says is marked here (paintLine).
+        if (m.type === 'line') { bookLine = m.line || 0; paintLine(true); return; }
         // Asked for from the book's text (the line over a table there): its tab.
         if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
         if (m.type === 'chartImage') { chartPicture(m.as).then(data => vscode.postMessage({ type: 'chartImage', id: m.id, data }), () => vscode.postMessage({ type: 'chartImage', id: m.id })); return; }
@@ -1124,8 +1126,12 @@
         const title = el('div', 'title');
         title.append(el('span', 'name', book.title || ''));
         // (A book of no checks says nothing of them: "No checks yet" at the head of every such book said nothing.)
-        if (all > 0)
-            title.append(el('span', 'checks ' + (held === all ? 'ok' : 'bad'), held === all ? say('allHold', all) : say('someHold', held, all)));
+        if (all > 0) {
+            const count = el('span', 'checks ' + (held === all ? 'ok' : 'bad'), held === all ? say('allHold', all) : say('someHold', held, all));
+            // (The checks that hold are said here alone: the cursor on the line of one marks this. See paintLine.)
+            count.dataset.bookLines = book.checks.filter(c => !c.warn && holds(c)).map(c => c.line).join();
+            title.append(count);
+        }
         if (raised > 0)
             title.append(el('span', 'checks warn', raised === 1 ? say('oneWarning') : say('warnings', raised)));
         // The CSV files the book reads, opened beside it: in another pane than this one.
@@ -1151,6 +1157,7 @@
             const chip = el('span', 'value' + (v.error ? ' err' : ''));
             chip.title = v.error || `${v.name} = ${v.formula}`;
             chip.append(el('span', 'name', v.name), el('span', 'eq', '='), el('span', 'text', v.text));
+            chip.dataset.bookLines = v.line;
             chip.addEventListener('click', () => reveal(v.line));
             title.append(chip);
         }
@@ -1166,6 +1173,7 @@
             if (c.label) said.title = c.text;
             item.append(el('span', 'mark', c.failed > 0 ? '✗' : '?'), said);
             if (c.table) item.append(el('span', 'where', c.failed > 0 ? `${c.table} · ${c.failed}/${c.rows}` : c.table));
+            item.dataset.bookLines = c.line;
             item.addEventListener('click', () => reveal(c.line));
             list.append(item);
         }
@@ -1173,6 +1181,7 @@
             if (f.severity === 'info' || f.code === 'SR401' || f.code === 'SR402') continue;      // the checks are listed above
             const item = el('div', 'item ' + f.severity);
             item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'where', say('line', f.line)));
+            item.dataset.bookLines = f.line;
             item.addEventListener('click', () => reveal(f.line));
             list.append(item);
         }
@@ -1195,6 +1204,7 @@
                 solve.addEventListener('click', e => { e.stopPropagation(); vscode.postMessage({ type: 'solve', name: s.name }); });
                 item.append(solve);
             }
+            item.dataset.bookLines = [s.line, ...s.conditions.map(c => c.line)].join();
             item.addEventListener('click', () => reveal(s.line));
             list.append(item);
         }
@@ -1212,6 +1222,7 @@
             shownTexts.before(...parts);
         } else summary.replaceChildren(...parts, ...(book.texts ? [textsOf(book.texts)] : []));
         paintSelected(false);
+        paintLine(false);
         fitHead();
         slideHead(headGone);
     }
@@ -1415,6 +1426,24 @@
         if (ranges.length > 0) CSS.highlights.set('soro-selected', new Highlight(...ranges)); else CSS.highlights.delete('soro-selected');
         const first = bring && ranges.length > 0 ? ranges[0].startContainer.parentElement : null;
         if (first) first.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    // The line of the book the editor's cursor is on (from 1; 0: none that is told) marks what that line says, wherever
+    // it is shown: the name of a column of the table in front, a value, a check that does not hold or the count of
+    // those that do, a finding, a solve, and the tab of the table, chart or page the line is of (its own line, a
+    // column's, a text's): which tab to press to see it. No tab is changed for it. Each thing drawn says the lines it
+    // is of (data-book-lines). `bring`: the cursor moved, and the column's name is brought into view.
+    let bookLine = 0;
+    function paintLine(bring) {
+        for (const one of document.querySelectorAll('.at-line')) one.classList.remove('at-line');
+        if (!bookLine) return;
+        const line = String(bookLine);
+        for (const one of document.querySelectorAll('[data-book-lines]')) {
+            if (!one.dataset.bookLines.split(',').includes(line)) continue;
+            one.classList.add('at-line');
+            // (Sideways only: the row at the top stays where it is.)
+            if (bring && one.parentNode === head && one.dataset.c !== undefined) bringIntoView(Math.ceil(topPlace()), +one.dataset.c);
+        }
     }
 
     // The quote whose answer is under a point of a text (as written: { line, from, to }), or null. The letter there is
@@ -1725,6 +1754,8 @@
                 if (t.changed) { const dot = el('span', 'unsaved', '●'); dot.title = say('unsaved'); tab.append(dot); }
                 tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
                 tab.dataset.name = t.name;
+                // (Its own line, and the lines of its columns and its texts: the cursor on one marks the tab. See paintLine.)
+                tab.dataset.bookLines = [t.line, ...t.columns.map(c => c.line), ...(t.texts || []).map(x => x.line)].filter(Boolean).join();
                 tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });
                 tab.addEventListener('dblclick', () => reveal(t.line));
                 tabs.append(tab);
@@ -1735,6 +1766,7 @@
                 tab.append(markOf(CHART_MARKS[CHART_FAMILY[c.kind] || 'bar']), el('span', 'name', c.name));
                 tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
                 tab.dataset.name = c.name;
+                tab.dataset.bookLines = [c.line, ...(c.texts || []).map(x => x.line)].filter(Boolean).join();
                 // Shown, a chart drawn in colors of its own (on a ground of its own): its tab in them too, one with it.
                 if (c.name === table) lookOfTab(tab, c);
                 tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
@@ -1746,6 +1778,7 @@
                 tab.append(markOf(TAB_MARKS.page), el('span', 'name', p.name));
                 tab.title = 'page';
                 tab.dataset.name = p.name;
+                tab.dataset.bookLines = p.line;
                 tab.addEventListener('click', () => { if (p.name !== table) usePage(p); });
                 tab.addEventListener('dblclick', () => reveal(p.line));
                 tabs.append(tab);
@@ -1765,6 +1798,7 @@
         fitTabs();
         const on = tabs.querySelector('.tab.on');
         if (on && !tabsList.hidden) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        paintLine(false);
     }
 
     // ---- every tab of the book, to go to one ----
@@ -2894,6 +2928,8 @@
             if (types[c] && types[c] !== 'text' && types[c] !== 'number') cell.append(el('span', 'type', types[c]));
             cell.style.width = widths[c] + 'px';
             cell.dataset.c = c;
+            // (The line of the book that says it: the editor's cursor on that line marks the name. See paintLine.)
+            if (lines[c]) { cell.dataset.bookLines = lines[c]; cell.classList.toggle('at-line', lines[c] === bookLine); }
             cell.title = formulas[c] || header[c] || '';
             cell.addEventListener('mousedown', e => {
                 // A click on a column's name selects the column; with Shift, from the active column to it.

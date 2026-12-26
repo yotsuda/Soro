@@ -87,6 +87,8 @@ function tellSelected(editor: vscode.TextEditor): void {
     const document = editor.document, uri = document.uri.toString();
     const mine = [...previews].filter(one => one.uri === uri);
     if (mine.length === 0) return;
+    // (The line the cursor is on: what that line says, a column, a check, a value, a tab, is marked wherever it is shown.)
+    for (const one of mine) one.panel.post({ type: 'line', line: editor.selection.active.line + 1 });
     if (selectedByPage?.uri === uri && selectedByPage.selection.isEqual(editor.selection)) return;
     selectedByPage = undefined;
     const { start, end } = editor.selection;
