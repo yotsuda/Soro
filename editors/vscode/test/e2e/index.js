@@ -815,13 +815,25 @@ async function run(clipboardWorks) {
                 && t.input.uri.fsPath.toLowerCase() === path.join(place, 'orders.soro').toLowerCase());
             return preview && preview.isActive;
         });
-        // From the names over the grid (DESIGN.md §11.83): "+ Make a book" makes another, though one is there; and with
+        // From the names over the grid (DESIGN.md §11.83): "+ New book of this file" makes another, though one is there; and with
         // two, the one named is opened, without asking which.
         await vscode.commands.executeCommand('soro.openBook', uri, { make: true });
         const made = await until('another book made', () => fs.readdirSync(place).filter(f => f.endsWith('.soro') && f !== 'a-other.soro' && f !== 'orders.soro')[0]);
         await until('the new book in front', () => active() === path.join(place, made).toLowerCase());
         await vscode.commands.executeCommand('soro.openBook', uri, { book: 'orders.soro' });
         await until('the book named in front', () => active() === path.join(place, 'orders.soro').toLowerCase());
+        // The line over the file's grid names the books that read it, and follows them: one renamed is named by its new
+        // name, one deleted is named no more, without the grid being opened again. (Not the book of another file.)
+        await vscode.commands.executeCommand('vscode.openWith', uri, 'soro.sheet');
+        const told = () => api.books(uri.toString()) || [];
+        await until('the books of the file to be told to its grid', () => told().includes('orders.soro') && told().includes(made) && !told().includes('a-other.soro'));
+        fs.renameSync(path.join(place, made), path.join(place, 'renamed.soro'));
+        await until('the book renamed to be told by its new name', () => told().includes('renamed.soro') && !told().includes(made));
+        fs.unlinkSync(path.join(place, 'renamed.soro'));
+        await until('the book deleted to be told no more', () => !told().includes('renamed.soro') && told().includes('orders.soro'));
+        // (And one written so that it reads the file no longer.)
+        fs.writeFileSync(path.join(place, 'orders.soro'), 'table o from "other.csv"\n');
+        await until('the book that reads another file now to be told no more', () => told().length === 0);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');

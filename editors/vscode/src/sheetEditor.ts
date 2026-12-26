@@ -22,6 +22,10 @@ class SheetDocument implements vscode.CustomDocument {
     noticed = false;
     /** The reader said to write over what another program wrote on at the end of the file: the next save does. */
     overwriteNext = false;
+    /** Whether the file can be changed here, as its last layout said (for the line over the grid, told again without one). */
+    editable = false;
+    /** The books beside the file that read it, by their names, as the line over its grid was last told them. */
+    books: string[] = [];
     /** Says that a large file is no longer being read: its grids were told of all of it, or it could not be read, or it was closed. */
     settled: () => void = () => undefined;
     /** Done when a large file, whose start is shown meanwhile, is no longer being read. */
@@ -57,6 +61,11 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     /** What the page of a file's grid asks of the extension (for the tests, which drive it as the page would). */
     handlersOf(uri: string): GridHandlers | undefined {
         return this.documents.get(uri)?.handlers;
+    }
+
+    /** The books the line over a file's grid was last told read it (for the tests). */
+    booksTold(uri: string): string[] | undefined {
+        return this.documents.get(uri)?.books;
     }
 
     /** The grid that has the keys, if it is one of these. */
@@ -130,7 +139,18 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 else if (answer?.ok) this.tell(document, answer);
             }, 400);
         };
-        document.watch = vscode.Disposable.from(watcher, watcher.onDidChange(written), watcher.onDidCreate(written), { dispose: () => { if (timer) clearTimeout(timer); } });
+        // The books beside it: one made, deleted, renamed, or written (its `from` may name the file now, or no longer).
+        // The line over the grid names the books that read the file, each a link: it is told again, a moment after the
+        // last of them changed. (It named a book that was deleted, and one renamed by its old name, until the grid was
+        // opened again.)
+        const books = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(uri.fsPath)), '*.soro'));
+        let again: NodeJS.Timeout | undefined;
+        const besides = (): void => {
+            if (again) clearTimeout(again);
+            again = setTimeout(() => { for (const panel of document.panels) panel.post({ type: 'where', where: this.where(document, null) }); }, 300);
+        };
+        document.watch = vscode.Disposable.from(watcher, watcher.onDidChange(written), watcher.onDidCreate(written), { dispose: () => { if (timer) clearTimeout(timer); } },
+            books, books.onDidCreate(besides), books.onDidDelete(besides), books.onDidChange(besides), { dispose: () => { if (again) clearTimeout(again); } });
         return document;
     }
 
@@ -242,7 +262,10 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     private where(document: SheetDocument, layout: object | null): { books: string[]; readOnly: boolean } {
         let books: string[] = [];
         try { if (document.uri.scheme === 'file') books = booksOf(document.uri).map(b => path.basename(b)); } catch { /* a folder that cannot be read: no books */ }
-        return { books, readOnly: !(layout as { editable?: boolean } | null)?.editable };
+        // (`layout` null: told again for the books alone, the file as it was last laid out.)
+        if (layout) document.editable = !!(layout as { editable?: boolean }).editable;
+        document.books = books;
+        return { books, readOnly: !document.editable };
     }
 
     resolveCustomEditor(document: SheetDocument, webviewPanel: vscode.WebviewPanel): void {

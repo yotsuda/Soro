@@ -16086,5 +16086,13 @@ HANDOFF の前からの候補 3 つ（窓の `sort` の複数の鍵・集計で�
 
 **作り**: 核 `Workbook.PageSays(page)`（`Workbook.Trust.cs`。ページの文ごとに、前から持っている `_spans`・`_unanswered`・`_claims` を足すだけ。何も新しく計算しない）、`Server.Editor.cs` の `CodeLens`。文面は英語（ほかの行の上の一言と同じ）。
 
+**続き（同じ日）: CSV のグリッドの上の「この CSV を読む本」**（§11.83 の続き。利用者が実物で見て）。
+
+- **どの本が並ぶか**（前から）: 同じフォルダの `.soro` のうち、`table 名前 from "…"` の行がこの CSV を名指すもの（`*` のパターンも）。名前が同じかどうかは見ない。別の CSV を読む本は並ばない。
+- **本が変わったら、リンクも変わる**: グリッドを開いている間、同じフォルダの `*.soro` を見張る（作られた・消えた・名前が変わった・書き換えられた）。0.3 秒後に本の一覧を作り直してページへ `where`。前は、グリッドを開いたときの一覧のままで、消した本・改名した本のリンクが残った。
+- **「作る」を既存の本と分ける**: `changed.soro` と `+ Make a book` が同じ並びで、同じ種類のリンクに見えた。既存の本は「Books that read this file:」の後ろに、作るほうは縦の線で区切って「+ New book of this file」（灰色。指すとリンクの色）。
+
+作り: `sheetEditor.ts`（`openCustomDocument` の 2 つ目の見張り、`where` が `document.editable`・`document.books` を覚える、テスト用の `booksTold`）、`grid.js`（`where` の知らせ、`drawWhere`）、`grid.css`、言葉 2 つ。e2e に手（改名・削除・別のファイルを読むように書き換え、の 3 つにリンクが付いてくる）。試験台で `where` の知らせと区切りを見た。
+
 **確かめたこと**: `LspTests.Over_a_page_what_it_quotes_…`（3 つのページ: 答えられない引用つき・引用なし・成り立たない主張、押したときの命令と引数）。**見ていないもの**: 実物の VS Code の画面（行の上に 2 つ並ぶ見え方、`Export…` を押して一覧が出ること: `soro.export` に null・null・名前が渡る）。
 

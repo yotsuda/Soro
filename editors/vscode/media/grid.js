@@ -670,6 +670,8 @@
             return;
         }
         // Asked for from the book's text (the line over a table there): its tab.
+        // (The books beside a file changed, one made, deleted or renamed: the line over its grid names them again.)
+        if (m.type === 'where') { if (!book) { whereFile = m.where; drawWhere(); } return; }
         if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
         if (m.type === 'chartImage') { chartPicture(m.as).then(data => vscode.postMessage({ type: 'chartImage', id: m.id, data }), () => vscode.postMessage({ type: 'chartImage', id: m.id })); return; }
         if (m.type === 'stripes') { defaultStripes = m.value; shade(); return; }
@@ -1126,8 +1128,14 @@
                 const named = books.length > most ? books.slice(0, most - 1) : books;
                 for (const name of named) link(name, say('whereOpenThisBook', name), { book: name });
                 if (named.length < books.length) link(say('whereMoreBooks', books.length - named.length), say('whereMoreBooksWhy'), {});
-                link(say('whereMakeAnother'), say('whereMakeBookWhy'), { make: true }, ' make');
                 where.append(read);
+                // (Apart from them, after a rule: those open a book that is there, this makes one that is not. Side by
+                // side in one row they read as two links of one kind.)
+                const make = el('a', 'books make', say('whereMakeAnother'));
+                make.href = '#';
+                make.title = say('whereMakeBookWhy');
+                make.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openBook', make: true }); });
+                where.append(make);
             } else {
                 // No book reads the file yet: what a book does for it is said, in words, where the eye is (the Σ at the
                 // top right says nothing until it is pointed at). Pressed, as the Σ: a book made beside it, a pivot

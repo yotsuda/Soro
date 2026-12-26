@@ -25,6 +25,10 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `12 quotes · ✓ all 3 claims hold`, `⚠ 1 not answered`, `✗ 1 of 3 claims does not hold`, or `quotes nothing of the
   book`; pressed, the page's tab is shown. `Export…` beside it writes that page out (Markdown, PDF, Word, HTML)
   without going to the preview first.
+- `[grid]` **The books named over a file's grid follow the books beside it**: a book deleted is named no more, one
+  renamed by its new name, one written to read the file is named, without the grid being opened again. And what
+  makes a new book stands apart from them, after a rule: `Books that read this file: orders.soro │ + New book of
+  this file`.
 - `[editor]` **After the comma of a `from`, the next file is offered**: `table logs from "a.log", ` offered nothing
   (only the first file was). Now the other files beside the book (after a table, the other tables), without those the
   line names already. And a file chosen within a quote that nothing closes is closed by it: chosen after a folder

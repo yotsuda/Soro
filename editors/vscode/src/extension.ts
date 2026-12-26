@@ -153,6 +153,8 @@ export interface Api {
     handlers(): { sheet?: GridHandlers; book?: GridHandlers };
     /** The kinds of message each grid's page has sent so far: a page that sends them is a page whose script runs. */
     received(): { sheet: string[]; book: string[] };
+    /** The books the line over a file's grid was last told read it. */
+    books(uri: string): string[] | undefined;
     /** Puts another clipboard in place of the system's: a test on a locked screen, where the system's takes and gives nothing. */
     useClipboard(other: Clipboard): void;
     /** What the page of a CSV file's own editor (the grid it opens in) asks of the extension. */
@@ -909,6 +911,7 @@ async function start(context: vscode.ExtensionContext): Promise<Api | undefined>
         received: () => ({ sheet: sheet?.panel.received ?? [], book: book?.panel.received ?? [] }),
         useClipboard: other => { clipboard = other; },
         editor: uri => sheetEditor?.handlersOf(uri),
+        books: uri => sheetEditor?.booksTold(uri),
         shown: uri => latest.get(uri)?.book,
         preview: uri => [...previews].find(one => one.uri === uri)?.handlers,
         selected: uri => selectedTold.get(uri),
