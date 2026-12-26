@@ -6,7 +6,8 @@ const TextMap = require('../../media/textMap.js') as {
     mapOf(t: { text: string; shown?: string | null; shownLines?: number[] | null; spans?: number[][] | null }): { shown: string };
     shownRange(m: unknown, from: { line: number; ch: number }, to: { line: number; ch: number }): [number, number] | null;
     writtenAt(m: unknown, offset: number, end: boolean): { line: number; ch: number } | null;
-    quoteAt(m: unknown, offset: number): { line: number; from: number; to: number; rows: boolean } | null;
+    quoteAt(m: unknown, offset: number): { line: number; from: number; to: number; rows: boolean; place: string | null } | null;
+    placeQuotes(m: unknown): { start: number; end: number }[];
     rowQuotes(m: unknown): { line: number; from: number; to: number; start: number; end: number; question: string }[];
     align(rendered: string, source: string): Int32Array;
 };
@@ -58,13 +59,13 @@ test('letters selected in the text shown are the same letters of the text as wri
     assert.equal(back(32, 34), 'so');
     assert.equal(back(shown.indexOf('| a |') + 2, shown.indexOf('| a |') + 3), '{{ items show id }}');
     assert.equal(back(shown.indexOf('end'), shown.indexOf('end') + 3), 'end');
-    assert.deepEqual(TextMap.quoteAt(m, 10), { line: 0, from: 10, to: 31, rows: true });
+    assert.deepEqual(TextMap.quoteAt(m, 10), { line: 0, from: 10, to: 31, rows: true, place: null });
     // (A number is pressed with the word after it, `2 of`: a letter alone is hard to hit. Not past it.)
-    assert.deepEqual(TextMap.quoteAt(m, 13), { line: 0, from: 10, to: 31, rows: true });
+    assert.deepEqual(TextMap.quoteAt(m, 13), { line: 0, from: 10, to: 31, rows: true, place: null });
     assert.equal(TextMap.quoteAt(m, 14), null);
     // (`{{` written of `\{{` is no quote.)
     assert.equal(TextMap.quoteAt(m, 29), null);
-    assert.deepEqual(TextMap.quoteAt(m, shown.indexOf('| b |')), { line: 2, from: 0, to: 19, rows: false });
+    assert.deepEqual(TextMap.quoteAt(m, shown.indexOf('| b |')), { line: 2, from: 0, to: 19, rows: false, place: null });
 });
 
 test('the quotes whose rows can be told are listed with what each asks and where its number is', () => {
@@ -85,6 +86,16 @@ test('the quotes whose rows can be told are listed with what each asks and where
     assert.equal(reach('失敗は 3件あり', 4, 5), '3件');
     assert.equal(reach('合わせて 9 あります', 5, 6), '9');
     assert.equal(reach('are **9** jobs', 6, 7), '9');
+});
+
+test('a quote that came to a place is told with the place, and reaches no word after it', () => {
+    // (3: the server found it a line of a file the book reads. Pressed, the file is opened there.)
+    const shown = 'First at db.csv:3 today, of 9 rows';
+    const placed = TextMap.mapOf({ text: 'First at {{ first(lost).at }} today, of {{ count(lost) }} rows', shown, shownLines: [0], spans: [[0, 9, 29, 0, 9, 0, 17, 3], [0, 40, 57, 0, 28, 0, 29, 2]] });
+    assert.deepEqual(TextMap.placeQuotes(placed), [{ start: 9, end: 17 }]);
+    assert.deepEqual(TextMap.quoteAt(placed, 12), { line: 0, from: 9, to: 29, rows: false, place: 'db.csv:3' });
+    assert.equal(TextMap.quoteAt(placed, 18), null);
+    assert.deepEqual(TextMap.rowQuotes(placed).map(q => q.question), ['count(lost)']);
 });
 
 test('a text that quotes nothing is shown as it is written', () => {

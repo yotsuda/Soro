@@ -80,6 +80,12 @@ public sealed partial class Workbook
         return files is [var file] && Sheets.Laid(file) == null && File.Exists(file) ? (file, line) : null;
     }
 
+    // What a place looks like, before the files are asked: a name with an extension and a line, no blank at its head.
+    // (A time, `14:02`, and a sentence that ends in `: 3` are none. The preview knows a place by the same shape: PLACE
+    // in grid.js.)
+    [GeneratedRegex(@"^[^\s:""`][^""`]*\.[A-Za-z0-9]+:\d+$")]
+    private static partial Regex PlaceShown();
+
     // The table whose rows an aggregate at the margin goes over: named by itself (`count(T where …)`, `first(T where …)`)
     // or with the column it works on (`sum(T.金額 where …)`).
     TableData? RowsTableOf(CallExpr c, Ctx ctx) =>

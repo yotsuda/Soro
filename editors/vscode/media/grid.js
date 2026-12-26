@@ -1570,7 +1570,8 @@
             const one = el('div', 'text');
             if (text.html) one.append(cleaned(text.html)); else one.append(el('pre', '', text.text));
             // (A place written as code, `db.csv:3`: it says that it can be pressed. See PLACE.)
-            for (const code of one.querySelectorAll('code')) if (!code.closest('pre') && PLACE.test(code.textContent.trim())) code.classList.add('place');
+            // (And one that is a cell of a table, as the rows a text quotes say where each is.)
+            for (const code of one.querySelectorAll('code, td')) if (!code.closest('pre') && PLACE.test(code.textContent.trim())) code.classList.add('place');
             // (The lines are the element's, not the handler's: a text shown again keeps its element, and takes the line it
             // is on now, a line typed above it moving it. See same.)
             one.dataset.line = text.line ?? '';
@@ -1582,8 +1583,8 @@
                 e.preventDefault();
                 if (link) { vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') }); return; }
                 if (String(window.getSelection())) return;
-                // A place written as code: the file of the book is opened at that line.
-                const place = e.target.closest ? e.target.closest('code.place') : null;
+                // A place written as code, or a cell of a table that is one: the file of the book is opened at that line.
+                const place = e.target.closest ? e.target.closest('code.place, td.place') : null;
                 if (place && one.contains(place)) { vscode.postMessage({ type: 'openPlace', place: place.textContent.trim() }); return; }
                 if (one.dataset.line === '') return;
                 // What a quote came to (a number, the rows of a table), pressed: the quote is selected in the book's
@@ -1597,6 +1598,8 @@
                     const at = (JSON.parse(one.dataset.map).spans || []).findIndex(s => s[0] === quote.line && s[1] === quote.from);
                     const moved = changedOf('quote', c => c.line === +one.dataset.line && c.span === at);
                     if (moved) showMessage(wasSaid(moved.was), false);
+                    // (A place the quote came to, `{{ first(lost).at }}`: the file of the book is opened at that line.)
+                    if (quote.place) vscode.postMessage({ type: 'openPlace', place: quote.place });
                     // (A number whose rows can be told: they open under it, and close when it is pressed again.)
                     if (quote.rows) toggleQuoteRows(one, quote);
                     return;
@@ -1738,8 +1741,11 @@
     const HUES = 6;
 
     // A place as a row's `at` and a page say it, a file and a line: `db.csv:3`, `internal/Robot.log:120`. Written as
-    // code in a text, or the place of a row opened under a number: pressed, the file is opened at that line (the
-    // server says which file of the book it is; of none, nothing happens).
+    // code in a text, a cell of a table a text quotes, or the place of a row opened under a number: pressed, the file
+    // is opened at that line (the server says which file of the book it is; of none, nothing happens). A place a
+    // quote came to within a sentence is told by the server (textMap.js, placeQuotes), and pressed alike. A cell of
+    // a table of the book that says one is pressed with Ctrl (a press alone selects the cell): see the mousedown of
+    // the body.
     const PLACE = /^[^\s:"`][^"`]*\.[A-Za-z0-9]+:\d+$/;
 
     function askQuoteRows(entry) {
@@ -1877,6 +1883,8 @@
                 const open = quoteRows.find(e => e.one === one && e.question === q.question && e.nth === nth);
                 over(q.start, q.reach, open ? hued[open.hue] : ranges);
             }
+            // (And a place a quote came to, which opens its file: underlined as a place written as code is.)
+            for (const q of TextMap.placeQuotes(m)) over(q.start, q.end, ranges);
             const its = moved.filter(c => String(c.line) === one.dataset.line);
             if (its.length === 0) continue;
             const spans = JSON.parse(one.dataset.map).spans || [];
@@ -3758,6 +3766,9 @@
                 // (A cell the data changed since the reader last looked: it says what it showed then.)
                 const was = data && data.was && !node ? data.was[c] : undefined;
                 if (was !== undefined) { cell.classList.add('changed'); cell.title = [wasSaid(was), cell.title].filter(Boolean).join('\n'); }
+                // (A cell of a book's table that says a place, as a column of `at` does: pressed with Ctrl, the file of
+                // the book is opened at that line. See PLACE.)
+                if (book && !node && text.length <= 300 && PLACE.test(text)) { cell.classList.add('place'); cell.dataset.place = text; cell.title = [cell.title, say('placeGo')].filter(Boolean).join('\n'); }
                 // A row of a pivot opens: the mark before its name shows the rows behind it, and hides them again.
                 if (node && c === at.level - 1) {
                     const shut = closed.has(at.level + ':' + at.p);
@@ -3998,6 +4009,9 @@
         const at = cellOf(e.target);
         if (!at || e.button !== 0) return;
         view.focus();
+        // A cell that says a place, pressed with Ctrl (⌘): the file of the book is opened at that line. The cell is
+        // selected as by any press.
+        if ((e.ctrlKey || e.metaKey) && e.detail === 1 && at.node.dataset.place) vscode.postMessage({ type: 'openPlace', place: at.node.dataset.place });
         // The second press of a double click: show the cell in the editor. Taken from the press
         // itself, which says it is the second, so it does not depend on the cell being the same element.
         if (e.detail === 1 && at.c >= 0 && !e.shiftKey) point(at.c);

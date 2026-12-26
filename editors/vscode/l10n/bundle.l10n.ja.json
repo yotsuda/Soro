@@ -326,6 +326,8 @@
   "{0} rows of {1}": "{1} の {0} 行",
   "Press to show the rows this number is of": "押すと、この数のもとの行を表示",
   "Double-click to go to where the row is written": "ダブルクリックで、行が書かれている所へ",
+  "Ctrl+click to open the file at this line": "Ctrl+クリックで、ファイルのこの行を開く",
+  "⌘+click to open the file at this line": "⌘+クリックで、ファイルのこの行を開く",
   "Show the rows under this row": "この行の下の行を表示",
   "Hide the rows under this row": "この行の下の行を隠す",
   "Make another book, with a pivot chosen from the columns": "別の本を作る（列の中身から選んだピボット）",

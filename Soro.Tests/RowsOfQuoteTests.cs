@@ -153,4 +153,26 @@ public class RowsOfQuoteTests
         // count(big), count(m): 2. The share (two aggregates) and the rows quoted: 1.
         Assert.Equal([2, 2, 1, 1], spans.Select(s => s[7]));
     }
+
+    [Fact]
+    public void A_text_says_which_of_its_quotes_came_to_a_place_of_a_file_the_book_reads()
+    {
+        // (Pressed in the preview, the file opens at that line: DESIGN.md §11.479.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "data.csv"), Csv, new UTF8Encoding(false));
+        var wb = new Workbook("""
+            table m from "data.csv"
+
+            value named = "other.csv:3"
+
+            page p
+              The first large one is at {{ first(m where amount > 500).at }}, of {{ count(m) }}; as code `{{ first(m).at }}`; no file of the book: {{ named }}.
+            """, dir);
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+        var text = wb.Decl.Pages.Single().Texts.Single().Text;
+        Assert.Contains("is at data.csv:3, of 4; as code `data.csv:2`; no file of the book: other.csv:3.", wb.Embedded(text).Text);
+        // The place of a row: 3 (not 2, though its one row could be told: that row is the line). The count: 2. A
+        // quote written as code (the page knows a place written as code by its shape) and what names no file: 1.
+        Assert.Equal([3, 2, 1, 1], wb.SpansOf(text)!.Select(s => s[7]));
+    }
 }

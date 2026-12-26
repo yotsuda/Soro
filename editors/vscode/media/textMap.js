@@ -30,7 +30,7 @@
         for (const s of (quoting && t.spans) || []) {
             if (!(s[3] < starts.length && s[5] < starts.length)) continue;
             if (!spans.has(s[0])) spans.set(s[0], []);
-            spans.get(s[0]).push({ line: s[0], from: s[1], to: s[2], start: starts[s[3]] + s[4], end: starts[s[5]] + s[6], quote: s[7] >= 1, rows: s[7] === 2 });
+            spans.get(s[0]).push({ line: s[0], from: s[1], to: s[2], start: starts[s[3]] + s[4], end: starts[s[5]] + s[6], quote: s[7] >= 1, rows: s[7] === 2, place: s[7] === 3 });
         }
         // How far what a quote came to reaches when it is pointed at (`reach`): a short one on one line, a number,
         // with the word after it (`9 jobs`, `52 seconds`, `9 件`), as far as the next quote at most. A number alone is
@@ -38,7 +38,8 @@
         const all = [...spans.values()].flat().sort((a, b) => a.start - b.start);
         all.forEach((s, i) => {
             s.reach = s.end;
-            if (!s.quote || s.end - s.start > 16 || shown.slice(s.start, s.end).includes('\n')) return;
+            // (A place is pressed as far as it is written: the word after it is none of it.)
+            if (!s.quote || s.place || s.end - s.start > 16 || shown.slice(s.start, s.end).includes('\n')) return;
             const word = WORD.exec(shown.slice(s.end, Math.min(s.end + 20, i + 1 < all.length ? all[i + 1].start : shown.length)));
             if (word) s.reach = s.end + word[0].length;
         });
@@ -113,13 +114,20 @@
 
     /**
      * The quote whose answer the letter at a place of the text shown is of: { line, from, to } as written (`rows`: it
-     * came to a number whose rows the server can tell); or null.
+     * came to a number whose rows the server can tell; `place`: it came to a place, a line of a file of the book, and
+     * this is the place as it is shown); or null.
      */
     function quoteAt(m, offset) {
         const k = lineOf(m, offset), line = m.lines ? m.lines[k] : k;
         // (With the word after it: see `reach`.)
-        for (const s of m.spans.get(line) || []) if (s.quote && offset >= s.start && offset < s.reach) return { line, from: s.from, to: s.to, rows: s.rows };
+        for (const s of m.spans.get(line) || [])
+            if (s.quote && offset >= s.start && offset < s.reach) return { line, from: s.from, to: s.to, rows: s.rows, place: s.place ? m.shown.slice(s.start, s.end).trim() : null };
         return null;
+    }
+
+    /** The quotes of a text that came to a place, a line of a file of the book: where each is in the text shown (start, end). */
+    function placeQuotes(m) {
+        return [...m.spans.values()].flat().filter(s => s.place).map(s => ({ start: s.start, end: s.end })).sort((a, b) => a.start - b.start);
     }
 
     /**
@@ -168,7 +176,7 @@
         return at;
     }
 
-    const api = { mapOf, shownAt, shownRange, writtenAt, quoteAt, rowQuotes, align };
+    const api = { mapOf, shownAt, shownRange, writtenAt, quoteAt, rowQuotes, placeQuotes, align };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.SoroTextMap = api;
 })(typeof self !== 'undefined' ? self : this);

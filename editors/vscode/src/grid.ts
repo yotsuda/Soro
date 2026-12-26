@@ -556,6 +556,7 @@ export function words(): Record<string, string> {
         rowsBehind: t('{0} rows of {1}'),
         quoteRowsWhy: t('Press to show the rows this number is of'),
         quoteRowsGo: t('Double-click to go to where the row is written'),
+        placeGo: process.platform === 'darwin' ? t('⌘+click to open the file at this line') : t('Ctrl+click to open the file at this line'),
         replaceWith: t('Replace with'),
         replaceOne: t('Replace'),
         replaceAll: t('Replace All'),
