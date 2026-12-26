@@ -1284,6 +1284,56 @@ public class LspTests
     }
 
     [Fact]
+    public async Task What_the_data_changed_since_the_reader_looked_is_marked_and_what_is_typed_is_not()
+    {
+        // (DESIGN.md §11.478: a file grows, and the numbers it changed are marked with what they were.)
+        string text = Book + "\nvalue dear = count(items where price > 150円)\n\npivot byNote from items\n  rows note\n  col n = count()\n\nchart notes from byNote\n  kind bar\n  y n\n\ncheck count(items) = 2\n\npage p\n  Dear: {{ dear }} of {{ count(items) }}, under {{ limit }}.\n";
+        var (rpc, client, uri, csv) = await Open(text);
+        static string Said(JsonElement preview) => !preview.GetProperty("book").TryGetProperty("changed", out var changed) || changed.ValueKind != JsonValueKind.Object ? "none"
+            : string.Join("; ", changed.GetProperty("list").EnumerateArray().Select(c => string.Join(" ", new[] { "kind", "name", "index", "was", "now" }
+                .Where(p => c.TryGetProperty(p, out var v) && v.ValueKind is JsonValueKind.String or JsonValueKind.Number && !(v.ValueKind == JsonValueKind.Number && v.GetInt32() < 0)).Select(p => c.GetProperty(p).ToString()))));
+        async Task<string> Cells(string table)
+        {
+            var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table, from = 0, count = 100 })).GetProperty("rows");
+            return string.Join("; ", rows.EnumerateArray().Select(r => string.Join(",", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))
+                + (r.TryGetProperty("was", out var was) && was.ValueKind == JsonValueKind.Object ? " was " + string.Join(",", was.EnumerateObject().Select(w => $"{w.Name}:{w.Value.GetString()}")) : "")
+                + (r.TryGetProperty("fresh", out var fresh) && fresh.ValueKind == JsonValueKind.True ? " new" : "")));
+        }
+        Assert.Equal("none", Said(Take(client.Previews)));
+        Assert.Equal("x, y,1; plain,1", await Cells("byNote"));
+
+        // The file grows: what it changed is marked, each with what it was; the check that held does not.
+        var before = File.GetLastWriteTimeUtc(csv);
+        File.WriteAllText(csv, ItemsCsv + "c,300,plain\nd,50,new\n");
+        File.SetLastWriteTimeUtc(csv, before.AddSeconds(5));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri });
+        const string grown = "value dear 1 2; table items 2 4; table byNote 2 3; chart notes; check 0 2/1/0; check 1 1/0/0; quote {{ dear }} 1 2; quote {{ count(items) }} 2 4";
+        string said = Said(Take(client.Previews));
+        Assert.Equal(grown, said);
+        // (The cells of the rows that have names, held against what the preview was told of them; a row not told before is new.)
+        Assert.Equal("x, y,1; plain,2 was 1:1; new,1 new", await Cells("byNote"));
+        Assert.Equal("x, y,1; plain,2 was 1:1; new,1 new", await Cells("byNote"));
+
+        // What is typed is not marked, and takes no mark away.
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = text.Replace("250円", "900円") } } });
+        said = Said(Take(client.Previews));
+        Assert.Contains("quote {{ dear }} 1 2", said);
+        Assert.DoesNotContain("limit", said);
+        Assert.DoesNotContain("check 0", said);      // (the check holds now, by what was typed: it is not what the data took it to)
+
+        // The reader has looked: nothing is marked; the file as it was again is a change from here.
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/seen", new { uri });
+        Assert.Equal("none", Said(Take(client.Previews)));
+        Assert.Equal("x, y,1; plain,2; new,1", await Cells("byNote"));
+        File.WriteAllText(csv, ItemsCsv);
+        File.SetLastWriteTimeUtc(csv, before.AddSeconds(10));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri });
+        Assert.Contains("value dear 2 1", Said(Take(client.Previews)));
+        Assert.Equal("x, y,1; plain,1 was 1:2", await Cells("byNote"));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
     {
         // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)

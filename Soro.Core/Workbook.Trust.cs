@@ -41,6 +41,13 @@ public sealed partial class Workbook
         }
     }
 
+    /// <summary>
+    /// A row's name, where the rows of its table have names (their keys, as they are shown): what the row showed before
+    /// is found by it (<see cref="Watched"/>, DESIGN.md §11.478). Null of a table whose rows have none: a place in a
+    /// file is another row's when a line is put in above it.
+    /// </summary>
+    public string? RowNamed(TableData t, int row) => KeysOf(t).Count == 0 ? null : LabelShown(t, row);
+
     /// <summary>A file the book reads, by the name a place says it by, and when it was written last (null: not to be told).</summary>
     public sealed record FileRead(string Name, DateTime? Written);
 

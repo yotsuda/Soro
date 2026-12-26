@@ -1764,7 +1764,18 @@
   - **見ていないもの**: Chrome・macOS・Linux の印刷、Word 以外（LibreOffice ほか）での `noWrap`。MCP サーバーを作り直して入れ直すまで、AI の `soro_export` は古いまま。
   - **pair のタブの絵もコミットした**（利用者「pair タブのアイコンもコミットして」、2026-12-26）: 別のセッションが未コミットで残していた 5 ファイルの塊（`TableModel.Pair`、`grid.js` の `TAB_MARKS.pair`、`PairTests`、CHANGELOG・この文書の「アイコン」の行）。全テスト 3,258 件（Debug・Release）はこの塊を含む作業ツリーで通った。**これで作業ツリーに別のセッションの塊は無い**（上の項の「入れていない」は、この時点まで）。実物のプレビューでは絵を見ていない。
   - **CLI の注意**: `soro export BOOK OUT --tab PAGE --evidence`（出力先は 2 つ目の位置引数。`--output` は無い）。書き直すときは `--force`。
-  - **次の仕事**（「プレビューを強くする」の続き）: 1. **利用者に VSIX を入れてもらい、実物で見る**（§11.474〜§11.476: 色、下線、開いた行、場所から開く、帯と一覧）。2. 案 5（変わった数に印: ログが増えて読み直したとき、前と変わった数・検算に印。**設計から**: 「前」をいつの時点とするか = 開いたとき／最後に見たとき／ファイルが変わる前。打っている最中の変化には付けない）。3. 場所の残り（引用が出した場所、表の `at` の列のセル）、列の多い表の Word での折り返し（列の幅を決める）。4. ほかの言語のローカライズは利用者が決めてから（上の項）。
+  - ~~**次の仕事**: …案 5（変わった数に印）~~ 案 5 は作った（下の項）。
+
+- **2026-12-26、次のセッション: 案 5「変わった数に印」を作った（DESIGN §11.478）**。始めに見たこと: CI は最新の push が緑、Lab の `feedback/open/` は F0018 だけ、作業ツリーはきれい、未 push は 4 コミット。
+  - **決めたこと（「設計から」の 2 つ）**: 「前」は**読み手が最後に見たとき**（本を開いたとき、または帯の一覧の「見た」を押したとき。直前の読み直しとの比べではない: 積み重ねて「45 → 52」と言う）。**本の文が同じまま数が変わったときだけ印**（= データが変えた。打った変化には付けず、付いている印も消さない）。理由は §11.478。
+  - **入れたもの**: データで変わったものに 1 つの色の印と前の値: ページの数（地の色。押すと状態行に「前は 45（12-26 14:02）」）、値のチップ、検算（「前は ✓」）、タブの行数、図のタブ、新しい所見、**キーのある表・ピボットのセル（角の三角）と新しい行**。帯に `● 変化 7`、一覧のいちばん上に「何が、前 → 今」と「見た」ボタン。
+  - **触った所**: 核 `Soro.Core/Tools/Watched.cs`（新しい: `Shown`・`Rows`・`Look`、`ChangedModel`・`ChangeModel`）、`Workbook.Trust.cs`（`RowNamed`）、`BookModel.cs`（`Changed`）、`Server.cs`（`Document.Watched`）、`Server.Table.cs`（`Model` が `Changed` を入れる、`soro/seen`、`soro/table/rows` の `was`・`fresh`、行の形を `Row` の record に）、`grid.ts`・`pageMessages.ts`・`extension.ts`（`seen`、言葉 9 つ）、`media/grid.js`（`changedOf`・`changedItem`・`textAt`・`findingItem`、`paintQuotes`、`draw`、`drawTabs`、`drawTrust`）、`media/grid.css` の終わり、ja の言葉、試験台（行の `was`・`fresh` を通す）。
+  - **確かめたこと**: `LspTests.What_the_data_changed_since_the_reader_looked_is_marked_and_what_is_typed_is_not`、全テスト 3,259 件（Debug・Release とも通った。その後に図の印を `Watched.Things` に足し、`LspTests`・`RowsOfQuoteTests` の 87 件だけ両方の構成で回し直した: 全体は回し直していない）、単体 23 件、型検査、e2e 全部（選択の手に、ファイルに 1 行足す → `changed` → `preview.seen()` を足した）、試験台（Chrome: 帯、一覧と「見た」、文の数の色と押したときの「前は…」、値、タブ、セルの角、新しい行。**図のタブの点は試験台で見ていない**）。
+  - **見ていないもの**: **実物の VS Code の画面**（色、暗いテーマ、帯の幅）、書かれ続けるログ、大きな CSV をグリッドで読み込み中に開いた本（開いた直後に全部に印が付きうる: 確かめていない）、引用が何千もあるページでの速さ（測っていない）。ランダム編集（増分の作りには触っていない。**次は 1882 から**のまま）。`Check-Xlsx`（書き出しには触っていない）。
+  - **VSIX は作り直した**（`editors/vscode/soro.vsix`、2026-12-26 17:36、この項のコミットの作業ツリーから。入れるのは利用者）。**未 push**: 前の項までの 4 つに、この項の 1 つ（`git log origin/main..HEAD`）。
+  - **セルは「プレビューに答えた行」だけを比べる**: プレビューのモデルは行を持たない（`PreviewRows = 0`）。全セルを比べると、キーのある表の計算列を打つたびに全行計算する借金になるので、`soro/table/rows` で答えた行を覚えて次に答えるときに比べる。見えていないタブのピボットのセルが変わっても、タブには印が出ない（しなかったもの: §11.478）。
+  - **試験台で印を見るやり方**: `soro check BOOK.soro --json > editors/vscode/test/data/c.json` → `node test/serve.js 8765` → `book-harness.html?book=data/c.json` → `book.changed = { since: '2026-12-26T14:02:00', list: [{ kind: 'value', name, was, now }, { kind: 'table', name, was, now }, { kind: 'check', index, was: '2/1/0' }, { kind: 'quote', name: '{{ … }}', line: book.pages[0].texts[0].line, span: 0, was, now }] }`、セルは `book.tables[i].rows[r].was = { 1: '前の字' }`・`.fresh = true` → `window.postMessage({ type: 'book', book, words: { … } })`（`book`・`withHtml` は試験台のページの名前でそのまま呼べる）。色は `[...CSS.highlights.get('soro-changed')].map(r => r.toString())`。終わったら JSON を消し、serve を止める。
+  - **次の仕事**（「プレビューを強くする」の続き）: 1. **利用者に VSIX を入れてもらい、実物で見る**（§11.474〜§11.478: 色、下線、開いた行、場所から開く、帯と一覧、変わった数の印）。2. 案 5 の残り: 見えていないタブのセルの変化は**作らない**（調べた: セルは聞かれるまで計算しない = `GetCell` の `c.Cells[row]` が空なら計算する。ピボットのセルも同じ。全セルを比べると、見ていない表の計算を読み直しのたびに強いる借金になる。計算済みのセルだけ覗く形も、新しい版では見ていないタブのセルがまだ計算されていないので比べる相手が無い）。図は「変わった」とタブと一覧で言うだけ（どの棒かは言わない）。3. 場所の残り（引用が出した場所、表の `at` の列のセル）、列の多い表の Word での折り返し（列の幅を決める）。4. ほかの言語のローカライズは利用者が決めてから（上の項）。
 
 
 

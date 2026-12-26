@@ -932,3 +932,26 @@ body.vscode-dark .mark-ruler .tick.named { background: #6cb6ff; }
 .row.at-line { box-shadow: none; }
 .row.at-line .cell { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 16%, transparent); }
 .row.at-line .num-cell { background: linear-gradient(var(--head-on), var(--head-on)), var(--vscode-editor-background); }
+
+/* What the data changed since the reader last looked (grid.js, changedOf; DESIGN.md §11.478): one colour wherever it
+   is said. A number of a text on a ground of it, a value in a frame of it, a cell with a corner of it (as a
+   spreadsheet marks a cell that has a note), a new row and a count of rows that changed in it; at the foot, how many
+   there are, and in the list there what each was and is. */
+:root { --moved: #a65f00; }
+body.vscode-dark, body.vscode-high-contrast { --moved: #f0a23a; }
+::highlight(soro-changed) { background-color: color-mix(in srgb, var(--moved) 30%, transparent); }
+.value.changed { border-color: var(--moved); background: color-mix(in srgb, var(--moved) 14%, transparent); }
+.tab .rows.changed { color: var(--moved); font-weight: 600; }
+.tab .rows.changed::after { content: '●'; font-size: 0.6em; margin-left: 3px; vertical-align: 0.3em; }
+/* (Over whatever ground the cell has, a stripe's, a selection's, a pivot's: each of those is a `background` of its own.) */
+.row .cell.changed { background-image: linear-gradient(225deg, var(--moved) 5px, transparent 5px) !important; }
+.row.fresh .num-cell { color: var(--moved); font-weight: 600; }
+.item .was { color: var(--moved); font-size: 0.9em; white-space: nowrap; }
+.item.moved { border-left-color: var(--moved); }
+.item.moved .label { font-weight: 600; }
+.item.moved .before, .item.moved .arrow { color: var(--soft); font-variant-numeric: tabular-nums; }
+.item.moved .after { font-weight: 600; font-variant-numeric: tabular-nums; }
+#status .trust .changed { color: var(--moved); font-weight: 600; }
+.trust-panel > .head .seen { margin-left: 14px; padding: 0 10px; border: 1px solid var(--vscode-button-border, var(--line)); border-radius: 3px; font: inherit; font-weight: normal; cursor: pointer;
+    color: var(--vscode-button-secondaryForeground, inherit); background: var(--vscode-button-secondaryBackground, transparent); }
+.trust-panel > .head .seen:hover { background: var(--vscode-button-secondaryHoverBackground, var(--head)); }

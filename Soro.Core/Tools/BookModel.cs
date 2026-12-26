@@ -17,6 +17,9 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
     /// <summary>The files the book reads, as of when: told by the preview's server alone (`soro check --json` says what is calculated, which a file's time is not).</summary>
     public ReadModel? Read { get; init; }
 
+    /// <summary>What of it its data changed since the reader last looked (<see cref="Watched"/>): told by the preview's server alone. Null: nothing.</summary>
+    public ChangedModel? Changed { get; init; }
+
     /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
     /// <param name="outlined">A pivot laid out as an outline as a reader has filtered it: shown as itself, without the rows that are left out.</param>
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null,

@@ -96,6 +96,8 @@ export interface GridHandlers {
     quoteRows?(quote: string): Promise<unknown>;
     /** The rows a check is of (`check`: its place among the book's checks), to show under it in the list at the foot; null: it is of none. */
     checkRows?(check: number): Promise<unknown>;
+    /** The reader has looked at what the data changed: nothing is marked as changed from here, until the data changes again. */
+    seen?(): Promise<unknown>;
     /** A place a text or a row says (`db.csv:3`), pressed: the file of the book is opened at that line, beside the preview. */
     openPlace?(place: string): Promise<void>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
@@ -193,6 +195,7 @@ type FromPage =
     | { type: 'detailValues'; id: number; row: number; column: number; filters: ColumnFilter[]; table?: string }
     | { type: 'quoteRows'; id: number; quote: string }
     | { type: 'checkRows'; id: number; check: number }
+    | { type: 'seen' }
     | { type: 'openPlace'; place: string };
 
 // Every kind of message the page sends has its shape in SHAPES, and no other kind does (checked here, by the types).
@@ -461,6 +464,7 @@ export class GridPanel {
             case 'openPlace': await this.handlers.openPlace?.(m.place); break;
             case 'quoteRows': this.post({ type: 'quoteRows', id: m.id, rows: await this.handlers.quoteRows?.(m.quote) ?? null }); break;
             case 'checkRows': this.post({ type: 'checkRows', id: m.id, rows: await this.handlers.checkRows?.(m.check) ?? null }); break;
+            case 'seen': await this.handlers.seen?.(); break;
         }
     }
 }
@@ -691,6 +695,15 @@ export function words(): Record<string, string> {
         trustHeadRead: t('Files read'),
         trustMoreFiles: t('… and {0} more files'),
         checkRowsWhy: t('Press to show the rows this check is of'),
+        trustChanged: t('changed {0}'),
+        trustHeadChanged: t('Changed with the data since {0}'),
+        trustSeen: t('Seen'),
+        trustSeenWhy: t('Take these marks away: what the data changes from here on is marked against the book as it is shown now.'),
+        was: t('was {0}'),
+        wasAt: t('was {0} ({1})'),
+        changedSince: t('changed since {0}'),
+        newSince: t('new since {0}'),
+        rowsNow: t('{0} rows'),
         total: t('total'),
         line: t('line {0}'),
     };

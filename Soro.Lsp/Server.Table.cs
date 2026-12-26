@@ -37,7 +37,26 @@ public sealed partial class Server
         static string? Iso(DateTime? at) => at is { } time ? new DateTimeOffset(time).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null;
         var (files, latest) = book.FilesAsTheyStand();
         if (files > 0) model = model with { Read = new ReadModel(files, Iso(latest[0].Written), [.. latest.Select(f => new FileReadModel(f.Name, Iso(f.Written)))]) };
+        // And what of it its data changed since the reader last looked: held against what it showed while it was written
+        // as it is now, with the books it uses (DESIGN.md §11.478).
+        model = model with { Changed = doc.Watched.Shown(model, string.Join("\0", [book.Text, .. book.UsedBooks.Select(u => u.Path + "\0" + u.Text)]), Now()) };
         return unsaved.Count == 0 ? model : model with { Unsaved = unsaved };
+    }
+
+    /// <summary>The time, as the reader is told when they last looked (for the tests: a clock of their own).</summary>
+    public static Func<DateTime> Now = () => DateTime.Now;
+
+    /// <summary>
+    /// The reader has looked at what changed (`uri`): nothing of the book is marked as changed, and what its data
+    /// changes from here on is held against the book as it is shown now. The preview is told again. DESIGN.md §11.478.
+    /// </summary>
+    [JsonRpcMethod("soro/seen")]
+    public async Task<object?> Seen(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book } doc) return null;
+        doc.Watched.Look(Now());
+        await SendPreview(doc, book);
+        return new { seen = true };
     }
 
     // ---- the rows a book bookmarks, shown in the grids of the files it reads ----
@@ -354,6 +373,8 @@ public sealed partial class Server
             return [at, tree.RecordAtLine(line).Record - 1];
         }
         var subsets = t.Columns.Where(c => c.Decl?.Subset == true).ToList();
+        var names = new List<string?>(Math.Max(count, 0));
+        var told = new List<string[]>(Math.Max(count, 0));
         for (int r = from; r < from + count; r++)
         {
             var cells = new string[t.Shown.Count];
@@ -381,10 +402,22 @@ public sealed partial class Server
             // DESIGN.md §11.474.)
             var kept = subsets.Where(c => book.GetCell(t, r, c) is BoolValue { B: true }).Select(c => book.LineShown(c.Decl!.At))
                 .Concat(marked && book.WhyMarked(t, r) is var (_, conditions) ? conditions.Select(m => book.LineShown(m.At)) : []).Where(line => line > 0).Distinct().ToArray();
-            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy, at = At(r), of = kept.Length > 0 ? kept : null });
+            names.Add(book.RowNamed(t, r));
+            told.Add(cells);
+            rows.Add(new Row(book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, (looked ? t.SourceRow(r) : r) + 1, book.PlaceName(t, r), cells, errors, states.GetValueOrDefault(r), marked, markBy, At(r), kept.Length > 0 ? kept : null));
         }
+        // (`was`, of a row that has a name: the cells its data changed since the reader last looked, by the column's
+        // place, each with what it showed then; `fresh`: the row is new since. Held against the rows as they were told
+        // here before: DESIGN.md §11.478.)
+        if (shownIn.Watched.Rows(t.Name, [.. t.Shown.Select(c => c.Name)], names, told, whole: !looked && from == 0 && count == t.RowCount) is { } changed)
+            for (int i = 0; i < rows.Count; i++)
+                if (changed[i] is var (was, fresh) && (was != null || fresh)) rows[i] = (Row)rows[i] with { was = was, fresh = fresh ? true : null };
         return new { from, total = t.RowCount, table = t.Name, rows, files = files.Select(f => new { path = f.Path, read = ReadIn(f.Path, f.Tree) }).ToArray() };
     }
+
+    // A row of a table as the grid is told it (see TableRows).
+    sealed record Row(int line, int number, string? place, string[] cells, Dictionary<int, string>? errors, string? state, bool mark, object? markBy, int[]? at, int[]? of,
+        Dictionary<int, string>? was = null, bool? fresh = null);
 
     // The rows of the source behind a row of a pivot (`table`, `row`), as rows of the table that has the name, and which of
     // the source's columns shown are shown under the row. Null: no such row.

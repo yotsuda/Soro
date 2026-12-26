@@ -1181,6 +1181,9 @@
             const chip = el('span', 'value' + (v.error ? ' err' : ''));
             chip.title = v.error || `${v.name} = ${v.formula}`;
             chip.append(el('span', 'name', v.name), el('span', 'eq', '='), el('span', 'text', v.text));
+            // (What the data changed since the reader looked says what it was: see changedOf.)
+            const moved = changedOf('value', c => c.name === v.name);
+            if (moved) { chip.classList.add('changed'); chip.title = wasSaid(moved.was) + '\n' + chip.title; }
             chip.dataset.bookLines = v.line;
             chip.addEventListener('click', () => reveal(v.line));
             title.append(chip);
@@ -1191,11 +1194,7 @@
         book.checks.forEach((c, i) => { if (!holds(c)) list.append(...checkItem(c, i, keys[i])); });
         for (const f of book.findings) {
             if (f.severity === 'info' || f.code === 'SR401' || f.code === 'SR402') continue;      // the checks are listed above
-            const item = el('div', 'item ' + f.severity);
-            item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'where', say('line', f.line)));
-            item.dataset.bookLines = f.line;
-            item.addEventListener('click', () => reveal(f.line));
-            list.append(item);
+            list.append(findingItem(f));
         }
         // The solves: how each stands with the values written (its conditions, each with both its sides, and what its
         // objective comes to), and the button that solves it: the values found are written into the book.
@@ -1286,6 +1285,12 @@
         if (c.label) said.title = c.text;
         item.append(el('span', 'mark', c.failed > 0 ? '✗' : !ok ? '?' : c.tells === 'less' ? '✓?' : c.tells === 'nothing' ? '–' : '✓'), said);
         if (c.table) item.append(el('span', 'where', c.failed > 0 ? `${c.table} · ${c.failed}/${c.rows}` : c.table));
+        const moved = changedOf('check', x => x.index === i);
+        if (moved) {
+            const was = el('span', 'was', say('was', signOf(moved.was)));
+            was.title = wasSaid(signOf(moved.was));
+            item.append(was);
+        }
         if (c.opens) {
             item.append(el('span', 'opens', entry ? '▾' : '▸'));
             item.title = say(entry ? 'collapse' : 'checkRowsWhy');
@@ -1301,6 +1306,89 @@
         });
         if (!entry || !entry.data) return [item];
         return [item, rowsPanel(entry.data, () => { checkRows.splice(checkRows.indexOf(entry), 1); drawSummary(); })];
+    }
+
+    // A finding as the lists show it.
+    function findingItem(f) {
+        const item = el('div', 'item ' + f.severity);
+        item.append(el('span', 'code', f.code), el('span', 'message', f.message));
+        if (changedOf('finding', c => c.index === book.findings.indexOf(f))) item.append(el('span', 'was', say('newSince', sinceOf())));
+        item.append(el('span', 'where', say('line', f.line)));
+        item.dataset.bookLines = f.line;
+        item.addEventListener('click', () => reveal(f.line));
+        return item;
+    }
+
+    // ---- what the data changed since the reader last looked (DESIGN.md §11.478) ----
+    //
+    // A file the book reads grows, or a cell of one is typed: the numbers that came to something else are marked,
+    // each saying what it was (`book.changed`, from the server: a number a text quotes, a value, a check, how many
+    // rows a table has, a finding that is new; and with the rows of a table, the cells of the rows that have names).
+    // What changes as the book itself is typed into is not marked. The foot says how many there are; its list names
+    // them, what each was and is, and "Seen" there takes the marks away: from then on what changes is held against
+    // the book as it stood then.
+    const changedList = () => (book && book.changed ? book.changed.list : []);
+    const changedOf = (kind, which) => changedList().find(c => c.kind === kind && which(c));
+    const sinceOf = () => (book && book.changed ? whenOf(book.changed.since) : '');
+    // (Null: it came to something over several lines, a table, or was not there: said to have changed, not from what.)
+    const wasSaid = was => was === null || was === undefined ? say('changedSince', sinceOf()) : say('wasAt', was === '' ? '—' : was, sinceOf());
+    // A check as it stood (`rows/failed/notEvaluated`), by its sign.
+    const signOf = state => { const [rows, failed, not] = String(state).split('/').map(Number); return failed > 0 ? `✗ ${failed}/${rows}` : not > 0 ? '?' : '✓'; };
+
+    // Where a text of the book is shown (by the line of the text): on a page, under a table, with a chart, or over them all.
+    function textAt(line) {
+        const has = texts => (texts || []).find(x => x.line === line);
+        let text = has(book.texts);
+        if (text) return { text };
+        for (const p of book.pages || []) if ((text = has(p.texts))) return { text, page: p };
+        for (const t of book.tables) if ((text = has(t.texts))) return { text, table: t };
+        for (const c of book.charts || []) if ((text = has(c.texts))) return { text, chart: c };
+        return null;
+    }
+
+    // One thing changed, in the list at the foot: what it is, what it was and what it is now; pressed, it is gone to.
+    function changedItem(c) {
+        const item = el('div', 'item moved');
+        const turn = (was, now) => [el('span', 'before', was === null || was === undefined ? '…' : was === '' ? '—' : was), el('span', 'arrow', '→'), el('span', 'after', now === null || now === undefined ? '…' : now)];
+        const show = name => { for (const tab of tabs.children) if (tab.dataset.name === name) tab.click(); };
+        if (c.kind === 'value') {
+            const v = book.values.find(x => x.name === c.name);
+            item.append(el('span', 'label', c.name), ...turn(c.was, c.now));
+            if (v) { item.dataset.bookLines = v.line; item.addEventListener('click', () => reveal(v.line)); }
+        } else if (c.kind === 'table') {
+            item.append(el('span', 'label', c.name), ...turn(c.was, say('rowsNow', c.now)));
+            item.addEventListener('click', () => show(c.name));
+        } else if (c.kind === 'chart') {
+            item.append(el('span', 'label', c.name), el('span', 'was', say('changedSince', sinceOf())));
+            item.addEventListener('click', () => show(c.name));
+        } else if (c.kind === 'check') {
+            const k = book.checks[c.index];
+            item.append(k.label ? el('span', 'label', k.label) : el('code', '', k.text), ...turn(signOf(c.was), signOf(`${k.rows}/${k.failed}/${k.notEvaluated}`)));
+            item.dataset.bookLines = k.line;
+            item.addEventListener('click', () => reveal(k.line));
+        } else if (c.kind === 'finding') {
+            const f = book.findings[c.index];
+            item.classList.add(f.severity);
+            item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'was', say('newSince', sinceOf())));
+            item.dataset.bookLines = f.line;
+            item.addEventListener('click', () => reveal(f.line));
+        } else if (c.kind === 'quote') {
+            item.append(el('code', '', c.name), ...turn(c.was, c.now));
+            item.addEventListener('click', () => {
+                // Its text is brought in front (the page, the table or the chart it is of), and the quote is selected
+                // in the book's text, which marks what it came to here.
+                const at = textAt(c.line), s = at && at.text.spans ? at.text.spans[c.span] : null;
+                if (!at) return;
+                if (at.page && at.page.name !== table) usePage(at.page);
+                else if (at.table && at.table.name !== table) useTable(at.table, false);
+                else if (at.chart && at.chart.name !== table) useChart(at.chart);
+                if (!s) return;
+                selectedInText = { line: c.line, from: { line: s[0], ch: s[1] }, to: { line: s[0], ch: s[2] } };
+                paintSelected(true);
+                vscode.postMessage({ type: 'select', line: c.line, fromLine: s[0], fromCh: s[1], toLine: s[0], toCh: s[2] });
+            });
+        }
+        return item;
     }
 
     // A time as the server says it (ISO 8601), by this reader's clock: without its year when that is this year.
@@ -1327,6 +1415,9 @@
         if (warnings > 0) parts.push(el('span', 'findings warn', say('trustWarnings', warnings)));
         if (errors + warnings === 0) parts.push(el('span', 'findings', say('trustNoFindings')));
         if (book.read && book.read.latest) parts.push(el('span', 'read', say('trustRead', whenOf(book.read.latest))));
+        // (And how many things the data changed since the reader looked: see changedOf.)
+        const moved = changedList();
+        if (moved.length > 0) parts.push(el('span', 'changed', '● ' + say('trustChanged', moved.length)));
         trust.replaceChildren(...parts);
         trust.title = say('trustWhy');
         trust.setAttribute('aria-expanded', String(!trustPanel.hidden));
@@ -1337,20 +1428,25 @@
         close.type = 'button';
         close.addEventListener('click', () => showTrust(false));
         const head = (text, more) => { const h = el('div', 'head', text); if (more) h.append(el('span', 'more', more)); return h; };
-        const all = [close, head(say('trustHeadChecks'), checks.length === 0 ? '' : held + '/' + checks.length)];
+        const all = [close];
+        // What the data changed, first: each with what it was and is, and the button that takes the marks away.
+        if (moved.length > 0) {
+            const top = head(say('trustHeadChanged', sinceOf()), String(moved.length));
+            const seen = el('button', 'seen', say('trustSeen'));
+            seen.type = 'button';
+            seen.title = say('trustSeenWhy');
+            seen.addEventListener('click', () => vscode.postMessage({ type: 'seen' }));
+            top.append(seen);
+            all.push(top, ...moved.map(changedItem));
+        }
+        all.push(head(say('trustHeadChecks'), checks.length === 0 ? '' : held + '/' + checks.length));
         if (book.checks.length === 0) all.push(el('div', 'none', say('trustNoChecksWhy')));
         // What does not hold first, then what could not be decided, then what holds: each in the order of the book.
         const order = c => c.failed > 0 ? 0 : !holds(c) ? 1 : 2;
         for (const { c, i } of book.checks.map((c, i) => ({ c, i })).sort((a, b) => order(a.c) - order(b.c) || a.i - b.i)) all.push(...checkItem(c, i, keys[i]));
         const said = book.findings.filter(f => f.code !== 'SR401' && f.code !== 'SR402');
         all.push(head(say('trustHeadFindings'), String(said.length)));
-        for (const f of said) {
-            const item = el('div', 'item ' + f.severity);
-            item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'where', say('line', f.line)));
-            item.dataset.bookLines = f.line;
-            item.addEventListener('click', () => reveal(f.line));
-            all.push(item);
-        }
+        for (const f of said) all.push(findingItem(f));
         if (book.read) {
             all.push(head(say('trustHeadRead'), String(book.read.files)));
             const files = el('table', 'files');
@@ -1497,6 +1593,10 @@
                     selectedInText = { line: +one.dataset.line, from: { line: quote.line, ch: quote.from }, to: { line: quote.line, ch: quote.to } };
                     paintSelected(false);
                     vscode.postMessage({ type: 'select', line: +one.dataset.line, fromLine: quote.line, fromCh: quote.from, toLine: quote.line, toCh: quote.to });
+                    // (A number the data changed since the reader looked: the foot says what it was.)
+                    const at = (JSON.parse(one.dataset.map).spans || []).findIndex(s => s[0] === quote.line && s[1] === quote.from);
+                    const moved = changedOf('quote', c => c.line === +one.dataset.line && c.span === at);
+                    if (moved) showMessage(wasSaid(moved.was), false);
                     // (A number whose rows can be told: they open under it, and close when it is pressed again.)
                     if (quote.rows) toggleQuoteRows(one, quote);
                     return;
@@ -1737,20 +1837,32 @@
 
     function paintQuotes() {
         if (!TextMap || !window.Highlight || !window.CSS || !CSS.highlights) return;
-        const ranges = [];
+        const ranges = [], changed = [];
+        // (And the numbers the data changed since the reader looked, each by the place of its quote among the text's
+        // spans: marked with a ground of their own. See changedOf.)
+        const moved = changedList().filter(c => c.kind === 'quote');
         for (const one of document.querySelectorAll('.texts .text')) {
             if (!one.dataset.map || !one.dataset.map.includes('"spans":[')) continue;
             const { m, letters } = drawnLetters(one);
-            for (const q of TextMap.rowQuotes(m)) {
-                const inside = letters.filter(l => l.at >= q.start && l.at < q.end);
-                if (inside.length === 0) continue;
+            const over = (start, end, into) => {
+                const inside = letters.filter(l => l.at >= start && l.at < end);
+                if (inside.length === 0) return;
                 const range = document.createRange();
                 range.setStart(inside[0].node, inside[0].i);
                 range.setEnd(inside[inside.length - 1].node, inside[inside.length - 1].i + 1);
-                ranges.push(range);
+                into.push(range);
+            };
+            for (const q of TextMap.rowQuotes(m)) over(q.start, q.end, ranges);
+            const its = moved.filter(c => String(c.line) === one.dataset.line);
+            if (its.length === 0) continue;
+            const spans = JSON.parse(one.dataset.map).spans || [];
+            for (const c of its) {
+                const s = spans[c.span];
+                if (s && s[3] < m.starts.length && s[5] < m.starts.length) over(m.starts[s[3]] + s[4], m.starts[s[5]] + s[6], changed);
             }
         }
         if (ranges.length > 0) CSS.highlights.set('soro-opens', new Highlight(...ranges)); else CSS.highlights.delete('soro-opens');
+        if (changed.length > 0) CSS.highlights.set('soro-changed', new Highlight(...changed)); else CSS.highlights.delete('soro-changed');
     }
 
     // Letters selected here, in one text: told to the editor a moment after the selection stops changing.
@@ -2036,10 +2148,12 @@
                 const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
                 // (A pivot has its Σ, a pair its two ends; every other table a small grid, so that each tab says by its mark what it is.)
                 if (!t.pivot) tab.append(markOf(t.pair ? TAB_MARKS.pair : TAB_MARKS.table));
-                tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
+                // (How many rows it has, marked when the data changed it since the reader looked: see changedOf.)
+                const grown = changedOf('table', c => c.name === t.name);
+                tab.append(el('span', 'name', t.name), el('span', 'rows' + (grown ? ' changed' : ''), t.rowCount.toLocaleString()));
                 // Its file has changes that are not saved (typed here, or in the file's own grid): marked as an editor's tab is.
                 if (t.changed) { const dot = el('span', 'unsaved', '●'); dot.title = say('unsaved'); tab.append(dot); }
-                tab.title = [t.pivot ? 'pivot' : t.pair ? 'pair' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
+                tab.title = [t.pivot ? 'pivot' : t.pair ? 'pair' : 'table', t.origin, t.note].filter(Boolean).join(' · ') + (grown ? '\n' + wasSaid(say('rowsNow', grown.was)) : '');
                 tab.dataset.name = t.name;
                 // (Its own line, and the lines of its columns and its texts: the cursor on one marks the tab. See paintLine.)
                 tab.dataset.bookLines = [t.line, ...t.columns.map(c => c.line), ...(t.texts || []).map(x => x.line)].filter(Boolean).join();
@@ -2052,7 +2166,10 @@
                 const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
                 // The mark of a chart: what it draws, so that among several charts the one wanted is found by its shape.
                 tab.append(markOf(CHART_MARKS[CHART_FAMILY[c.kind] || 'bar']), el('span', 'name', c.name));
-                tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
+                // (What it draws, changed by the data since the reader looked: a dot, as on the rows of a table's tab.)
+                const redrawn = changedOf('chart', x => x.name === c.name);
+                if (redrawn) tab.append(el('span', 'rows changed', ''));
+                tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ') + (redrawn ? '\n' + wasSaid(null) : '');
                 tab.dataset.name = c.name;
                 tab.dataset.bookLines = [c.line, ...(c.texts || []).map(x => x.line)].filter(Boolean).join();
                 tab.dataset.bookHead = c.line;
@@ -3581,6 +3698,8 @@
             if (data && data.mark && !node) markLook(row, number, data, typeof data.mark === 'string' ? data.mark : data.place);
             // (The lines of the book whose condition keeps the row: the editor's cursor on one marks it. See paintLine.)
             if (data && data.of && !node) { row.dataset.bookLines = data.of.join(); row.classList.toggle('at-line', data.of.includes(bookLine)); }
+            // (A row that is new since the reader last looked, as the server says with it: see changedOf.)
+            if (data && data.fresh && !node) { row.classList.add('fresh'); number.title = [number.title, say('newSince', sinceOf())].filter(Boolean).join('\n'); }
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
@@ -3606,6 +3725,9 @@
                 if (canOpen && kinds[c] === 'key') cell.classList.add('g' + Math.min(c + 1, 3));
                 const error = data && data.errors && data.errors[c];
                 if (error) { cell.classList.add('err'); cell.title = error; }
+                // (A cell the data changed since the reader last looked: it says what it showed then.)
+                const was = data && data.was && !node ? data.was[c] : undefined;
+                if (was !== undefined) { cell.classList.add('changed'); cell.title = [wasSaid(was), cell.title].filter(Boolean).join('\n'); }
                 // A row of a pivot opens: the mark before its name shows the rows behind it, and hides them again.
                 if (node && c === at.level - 1) {
                     const shut = closed.has(at.level + ':' + at.p);

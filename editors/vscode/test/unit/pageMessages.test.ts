@@ -37,6 +37,7 @@ test('the grid of a CSV file sends no table, and the rows of a pivot level a tab
     assert.ok(shaped({ type: 'checkRows', id: 4, check: 0 }));
     assert.equal(shaped({ type: 'checkRows', id: 4, check: 'amount > 0' }), undefined);
     assert.ok(shaped({ type: 'openPlace', place: 'db.csv:3' }));
+    assert.ok(shaped({ type: 'seen' }));
 });
 
 test('a message of no kind, or with a field of another kind, is dropped', () => {

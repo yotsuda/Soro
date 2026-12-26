@@ -120,7 +120,7 @@
             document.title = sent.slice(-8).join(' ');
             if (m.type === 'rows') {
                 const t = book.tables.find(one => one.name === m.table) || book.tables[0];
-                const rows = t.rows.slice(m.from, m.from + m.count).map((r, i) => ({ line: (r.line ?? m.from + i) + 1, cells: r.cells.map(c => c.text), errors: null, state: null }));
+                const rows = t.rows.slice(m.from, m.from + m.count).map((r, i) => ({ line: (r.line ?? m.from + i) + 1, cells: r.cells.map(c => c.text), errors: null, state: null, was: r.was, fresh: r.fresh }));
                 setTimeout(() => window.postMessage({ type: 'rows', answer: { from: m.from, total: t.rowCount, table: t.name, rows } }), 20);
             }
         },

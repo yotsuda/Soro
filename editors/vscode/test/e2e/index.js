@@ -951,6 +951,14 @@ async function run(clipboardWorks) {
         preview.select(4, { line: 2, ch: 10 }, { line: 2, ch: 28 });
         await until('the quote to be selected in the text', () => doc.getText(editor.selection) === '{{ count(items) }}');
         assert.strictEqual(editor.selection.start.line, 7);
+        // The file grows on the disk: the number it changed is told with what it was (and how many rows the table
+        // had), until the reader says they have looked (DESIGN.md §11.478).
+        assert.strictEqual(sent.changed ?? null, null);
+        fs.appendFileSync(path.join(place, 'data.csv'), 'c,tool,40\n');
+        const grown = await until('what the data changed to be told', () => { const b = api.shown(uri); return b && b.changed && b; });
+        assert.deepStrictEqual(grown.changed.list.map(c => [c.kind, c.name, c.was, c.now]), [['table', 'items', '2', '3'], ['quote', '{{ count(items) }}', '2', '3']]);
+        await preview.seen();
+        await until('the marks to be taken away', () => { const b = api.shown(uri); return b && !b.changed; });
         // The place of one of those rows, pressed: the file is shown at that line.
         await preview.openPlace('data.csv:3');
         await until('the file to be shown at the line of the place', () => {

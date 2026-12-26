@@ -21,6 +21,14 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[preview]` **What the data changed since you last looked is marked, with what it was** (DESIGN §11.478): a file
+  the book reads grows, or a cell of one is typed, and the numbers that came to something else stand out: a number a
+  page quotes on a ground of its own (pressed, the foot says `was 45 (12-26 14:02)`), a value in a frame, a check
+  with the sign it had (`was ✓`), the count of rows on a table's tab, the tab of a chart that draws other numbers, a finding that is new, and in a table whose
+  rows have keys (a pivot too) the cells that changed, each with a corner and what it showed, and the rows that are
+  new. The foot says how many (`● changed 7`); its list names each with what it was and is (`45 → 52`), goes to it
+  when pressed, and `Seen` takes the marks away: from then on what changes is held against the book as it stood
+  then. What changes as the book itself is typed into is not marked.
 - `[preview]` **What the numbers stand on is said at the foot, whatever is in front** (DESIGN §11.476): how many of
   the checks hold (`✓ checks 8/8`, `✗ checks 6/8`, `no checks`), the errors and warnings, and as of when the files
   were read (when the last of them was written). Pressed, a list opens over it: every check (those that do not hold

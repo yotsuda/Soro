@@ -91,6 +91,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
         public System.Collections.Concurrent.ConcurrentDictionary<string, TableFilter> Views { get; } = [];
 
+        /// <summary>What the book showed when the reader last looked, for what its data changed since to be marked (DESIGN.md §11.478).</summary>
+        public Watched Watched { get; } = new();
+
         // The tables as looked at, of the book as it was last calculated.
         Workbook? _viewedOf;
         readonly Dictionary<string, TableData> _viewed = [];
