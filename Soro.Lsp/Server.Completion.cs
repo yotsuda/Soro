@@ -509,13 +509,15 @@ public sealed partial class Server
         if (using_.Success)
         {
             var typedPath = using_.Groups["typed"].Value.Replace('\\', '/');
+            // (The book's name closes the quote where nothing after the cursor does: see `from`.)
+            string shutting = lines[at][Math.Min(character, lines[at].Length)..].StartsWith('"') ? "" : "\"";
             string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
             var items = new List<object>();
             try
             {
                 var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
                 items.AddRange(Directory.EnumerateFiles(folder, "*.soro").Where(f => !string.Equals(f, doc.Path, Workbook.PathComparison)).Order()
-                    .Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, "a book: its tables, values and checks are this one's too", order: i)));
+                    .Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, "a book: its tables, values and checks are this one's too", Path.GetFileName(f) + shutting, order: i)));
                 items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                     .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the books in it", again: true, order: 300 + i)));
                 if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", again: true, order: 900));
@@ -542,6 +544,7 @@ public sealed partial class Server
             var tables = sources.Where(m => m.Groups["table"].Success).Select(m => m.Groups["table"].Value).ToHashSet(StringComparer.Ordinal);
             // (Right after the comma, with no blank typed: the blank is put in with the name.)
             string lead = before.EndsWith(',') ? " " : "";
+            bool shut = lines[at][Math.Min(character, lines[at].Length)..].StartsWith('"');
             // (What is typed so far may lead into a folder: `"runs/`, `"../data/`. The list is of that folder, and what is put in is the name alone.)
             bool quoted = from.Groups["quote"].Success;
             var typedPath = quoted ? from.Groups["path"].Value.Replace('\\', '/') : "";
@@ -555,7 +558,10 @@ public sealed partial class Server
                     // (From the book's `folder` when it says one: the files of `from` are found there.)
                     var folder = Path.GetFullPath(Path.Combine(book?.FilesDir ?? doc.Dir, into));
                     // (Outside a quote the quotes are put in with the name: a file whole, a folder with its quote left open.)
-                    string Whole(string name) => quoted ? name : lead + "\"" + name + "\"";
+                    // (Inside a quote the name alone, where the quote is closed after the cursor, as the editor closes it
+                    // when it is typed; where it is not, a quote typed before other words or with that turned off, the
+                    // file's name closes it: `from "items.csv` was left open.)
+                    string Whole(string name) => quoted ? (shut ? name : name + "\"") : lead + "\"" + name + "\"";
                     string Open(string name) => quoted ? name : lead + "\"" + name;
                     // (A .gz, as what it holds; a zip, as a folder: `case.zip/` and the files in it. DESIGN.md §11.224.)
                     static bool Read(string name) => Path.GetExtension(name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn";
