@@ -56,6 +56,24 @@ public class PageAsPdfTests
     }
 
     [Fact]
+    public void A_cell_of_one_thing_is_not_broken_over_two_lines_and_a_cell_of_words_is()
+    {
+        // (A browser breaks after a hyphen: `2026-12-` over `19` in a narrow column. DESIGN.md §11.477.)
+        string markdown = "| day | at | file | took | note |\n|---|---|---|--:|---|\n| 2026-12-19 | 2026-12-19 14:02:11 | `ingest-20261220.log:634` | 1,200 ms | the job ended before it began |\n";
+        string html = PageHtml.Of(new Workbook("value a = 1", TestDirs.New()), "p", markdown, null, new System.Text.RegularExpressions.Regex("^$"));
+        Assert.Contains("<td class=\"one\">2026-12-19</td>", html);
+        Assert.Contains("<td class=\"one\">2026-12-19 14:02:11</td>", html);
+        Assert.Contains("<td class=\"one\"><code>ingest-20261220.log:634</code></td>", html);
+        Assert.Contains("<td class=\"one\" style=\"text-align: right;\">1,200 ms</td>", html);
+        Assert.Contains("<td>the job ended before it began</td>", html);
+        Assert.Contains(".one { white-space: nowrap; }", html);
+        // (A name of words joined by hyphens is broken as words are; a code is not. And on paper a line of code that is
+        // too long goes on below: nothing scrolls there.)
+        Assert.Equal([true, false, false, false, false, true], new[] { "a&amp;b", "", "two words", new string('x', 41), "operations-east", "INV-2026-000123" }.Select(PageHtml.OneThing));
+        Assert.Contains("pre { white-space: pre-wrap; overflow-wrap: anywhere; }", html);
+    }
+
+    [Fact]
     public void A_chart_that_cannot_be_drawn_stays_its_line()
     {
         var dir = TestDirs.New();

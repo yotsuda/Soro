@@ -21,12 +21,13 @@ public static class PageHtml
         :root { color-scheme: light; }
         body { font-family: 'Segoe UI', system-ui, -apple-system, 'Yu Gothic UI', 'Yu Gothic', 'Hiragino Sans', 'Noto Sans CJK JP', sans-serif;
                font-size: 10.5pt; line-height: 1.6; color: #1b1b1b; max-width: 48em; margin: 2em auto; padding: 0 1em; }
-        @media print { body { margin: 0; padding: 0; max-width: none; } }
+        @media print { body { margin: 0; padding: 0; max-width: none; } pre { white-space: pre-wrap; overflow-wrap: anywhere; } }
         h1, h2, h3, h4 { line-height: 1.3; margin: 1.4em 0 .5em; break-after: avoid; }
         h1 { font-size: 1.6em; } h2 { font-size: 1.3em; border-bottom: 1px solid #ccc; padding-bottom: .2em; } h3 { font-size: 1.1em; }
         table { border-collapse: collapse; margin: .8em 0; font-variant-numeric: tabular-nums; }
         th, td { border: 1px solid #bbb; padding: .25em .6em; vertical-align: top; }
         th { background: #f2f2f2; }
+        .one { white-space: nowrap; }
         tr { break-inside: avoid; }
         code { font-family: Consolas, 'Cascadia Mono', Menlo, monospace; font-size: .92em; background: #f4f4f4; padding: 0 .2em; }
         pre { background: #f4f4f4; padding: .6em .8em; overflow-x: auto; break-inside: avoid; }
@@ -68,8 +69,24 @@ public static class PageHtml
                 return $"{mark}{drawn.Count - 1}{mark}";
             });
         string body = Markdown.ToHtml(markdown, Pipeline);
+        body = Regex.Replace(body, @"<(td|th)(\s[^>]*)?>(.*?)</\1>", m => OneThing(m.Groups[3].Value) ? $"<{m.Groups[1].Value} class=\"one\"{m.Groups[2].Value}>{m.Groups[3].Value}</{m.Groups[1].Value}>" : m.Value, RegexOptions.Singleline);
         if (drawn.Count > 0) body = Regex.Replace(body, $@"<p>{mark}(\d+){mark}</p>|{mark}(\d+){mark}", m => drawn[int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)]);
         return $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"{Policy}\">\n<meta name=\"generator\" content=\"Soro\">\n<title>{Escape(title)}</title>\n<style>\n{Style}\n</style>\n</head>\n<body>\n{body}</body>\n</html>\n";
+    }
+
+    // Whether a cell of a table holds one thing, which is not broken over two lines: a date, a time, a place, a name
+    // of a file, a number with its unit. A browser breaks a line after a hyphen, and a narrow column showed
+    // `2026-12-` over `19` and `ingest-` over `20261220.log:634`, which the preview never does (it breaks no cell).
+    // A cell of words is broken as it was: a table of sentences keeps to the width of the page. DESIGN.md §11.477.
+    internal static bool OneThing(string cell)
+    {
+        string text = System.Net.WebUtility.HtmlDecode(Regex.Replace(cell, "<[^>]*>", "")).Trim();
+        if (text.Length == 0 || text.Length > 40) return false;
+        // (A name of words joined by hyphens, `operations-east`, is broken as words are: what is left of the width is
+        // for the cells of sentences. A token with a digit in it is a date, a place, a code.)
+        return !text.Any(char.IsWhiteSpace) && (text.Length <= 12 || text.Any(char.IsDigit))
+            || Regex.IsMatch(text, @"^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?( ?(Z|UTC|GMT|[+-]\d{2}:?\d{2}))?$")
+            || Regex.IsMatch(text, @"^[-+−]?[\d,.]+ \S{1,8}$");
     }
 
     // What the page may load: nothing from outside it. Its charts are in it, its style is in it, and `![](https://…)` in

@@ -31,6 +31,10 @@ public sealed partial class Workbook
         {
             sb.Append("**Read**:\n\n");
             foreach (var t in reading) sb.Append($"- `{t.Name}`: {Rows(t.RowCount)} of {t.Origin}\n");
+            // (As of when: the numbers are of the files as they stood, and one who has not the book cannot ask it. The
+            // foot of the preview says the same: DESIGN.md §11.476, §11.477.)
+            if (FilesAsTheyStand(1) is (var files, [{ Written: { } written } last]))
+                sb.Append($"\nWritten last: {new DateTimeOffset(written).ToString("yyyy-MM-dd HH:mm zzz", System.Globalization.CultureInfo.InvariantCulture)} ({(files == 1 ? "" : $"of {files:#,0} files, ")}{last.Name}).\n");
             sb.Append('\n');
         }
 

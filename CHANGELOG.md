@@ -28,6 +28,11 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   its rows under it when pressed, there and in the list at the head: those a check under a table does not hold
   for, those a claim at the margin counted (`check count(orders where paid = 0) = 0`: the rows that should not be
   there), each gone to by a double click. The count of checks that hold is no longer said beside the book's title.
+- `[export]` **A page written as HTML or PDF breaks no date in two, and cuts no line on paper** (DESIGN §11.477): a
+  cell of a table that holds one thing (a date, a time, a place, a name of a file, a number with its unit) stays on
+  one line, where a narrow column showed `2026-12-` over `19`; a line of code too long for the paper goes on below,
+  where the PDF cut it at the right (the lines of the files under `evidence`). And `evidence` says as of when the
+  files were read: `Written last: 2026-12-26 16:20 +09:00 (jobs.csv).`
 - `[preview]` **A number of a page opens the rows it is of** (DESIGN §11.475): a number a text quotes that is of the
   rows of a table (`{{ count(lost) }}`, `{{ sum(orders.amount where late) }}`, a value that is one, the row a
   `first(…)` picked, the side of a claim that counts) is underlined with dots, and pressed, its rows open under the

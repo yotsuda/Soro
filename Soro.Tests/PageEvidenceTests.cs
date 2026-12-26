@@ -51,10 +51,12 @@ public class PageEvidenceTests
     [Fact]
     public void The_rows_a_page_rests_on_follow_it_as_their_files_have_them()
     {
-        var (wb, _) = Make();
+        var (wb, dir) = Make();
         var page = CsvExport.Page(wb, wb.Decl.Pages[0], evidence: true);
         Assert.StartsWith("ジョブは 3 件。\n\n## Evidence\n", page);
         Assert.Contains("- `app`: 7 rows of app.log", page);
+        // (As of when the file was read: when it was written last, with the offset of this clock.)
+        Assert.Contains($"\nWritten last: {new DateTimeOffset(File.GetLastWriteTime(Path.Combine(dir, "app.log"))).ToString("yyyy-MM-dd HH:mm zzz", System.Globalization.CultureInfo.InvariantCulture)} (app.log).\n", page);
         Assert.Contains("**Checks**: 0 of 1 hold.", page);
         Assert.Contains("- ✗ エラーなし (`count(app where 重さ = \"ERROR\") = 0`)", page);
         // A check at the margin that no row should be so: the row it counted, the stack trace under it its own lines.
