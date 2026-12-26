@@ -30,6 +30,9 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
 - `[books]` **The sum of no lengths of time is no time at all** (DESIGN §11.486): `sum(took where …) < 5min` was
   "cannot compare a plain number with a length of time" on the day no row was left to add up, and `began + sum(…)`
   could not be done. A sum of no rows is held against a length of time, and added to one, as a length of nought.
+- `[books]` **The least and the most of a row's values are one of them as it is** (DESIGN §11.486): `max(took, limit)`
+  of a length of time and a column in s came to a number in s on the rows where the length was the larger. It is
+  the length, as the `max` of a column's cells is the cell.
 - `[books]` **A number in ms, min, h or d is the length of time it is wherever values are told the same** (code
   review of 2026-12-26, DESIGN §11.485): `1000 ms` of a column typed `: ms` was the same as `1s` to `=`, and another
   value to `same`, to the rows of a pivot and to `countDistinct` (a number in s alone was one with the length). And

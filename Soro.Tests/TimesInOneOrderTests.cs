@@ -85,6 +85,26 @@ public class TimesInOneOrderTests
         foreach (string name in new[] { "比", "等", "足", "引", "日", "最小" }) Assert.EndsWith("=> true", Asked(wb, name));
     }
 
+    // The least and the most of the values of a row are one of them as it is, as of the cells of a column: a length
+    // of time stays one beside a number in s (it came back a number in s). And lengths of time added up with the sum
+    // of no lengths are a length of time.
+    [Fact]
+    public void The_least_of_a_row_is_one_of_its_values_as_it_is()
+    {
+        var wb = new Workbook("table T\n  key id\n  col took : timespan\n  col 上限 : s\n  col 大 = max(took, 上限)\n  col 小 = min(took, 上限)\n"
+            + "  col 無 = sum(T.took where id > 99)\n  col 計 = sum(took, 無)\n  col 均 = avg(took, 無)\n  col 混 = sum(took, 上限)\n"
+            + "  - 1, 90s, 60\n  - 2, 30s, 60\n", TestDirs.New());
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join(" | ", wb.Diagnostics.Take(6).Select(d => d.ToString())));
+        var t = wb.FindTable("T")!;
+        Assert.IsType<SpanValue>(wb.GetCell(t, 0, t.Find("大")!));
+        Assert.IsType<NumberValue>(wb.GetCell(t, 1, t.Find("大")!));
+        Assert.IsType<NumberValue>(wb.GetCell(t, 0, t.Find("小")!));
+        Assert.IsType<SpanValue>(wb.GetCell(t, 1, t.Find("小")!));
+        Assert.Equal(Column(wb, "T", "took"), Column(wb, "T", "計"));
+        Assert.Equal(TimeSpan.FromSeconds(45), ((SpanValue)wb.GetCell(t, 0, t.Find("均")!)).S);
+        Assert.Equal(150m, ((NumberValue)wb.GetCell(t, 0, t.Find("混")!)).N);
+    }
+
     // To Excel: what picks the least of a length of time and a number, or of numbers in two units, is written as
     // values (Excel holds days for the one and the number for the other).
     [Fact]

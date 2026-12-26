@@ -5775,7 +5775,15 @@ public sealed partial class Workbook
             if (c.Name == "countn") return new NumberValue(there.Count, Unit.None);
             if (there.Count == 0) return EmptyValue.Instance;
             // (Numbers of seconds beside lengths of time: as seconds, as everywhere a length meets numbers. §11.187.)
-            if (there.Any(v => v is NumberValue) && there.Any(v => v is SpanValue)) there = [.. there.Select(v => v is SpanValue span ? Seconds(span) : v)];
+            // (The least and the most are one of the values as it is, a length of time a length of time, as of the cells
+            // of a column: Order holds a length against a number of time. `max(所要, 上限)` of a column in s came to a
+            // number in s where the length was the larger. And added up or averaged, a nought of no unit yet, the sum
+            // of no lengths of time, is no time at all among lengths. DESIGN.md §11.486.)
+            if (c.Name is not ("min" or "max") && there.Any(v => v is SpanValue))
+            {
+                if (there.All(v => v is SpanValue || Unsettled(v))) there = [.. there.Select(v => v is SpanValue ? v : new SpanValue(TimeSpan.Zero))];
+                else if (there.Any(v => v is NumberValue)) there = [.. there.Select(v => v is SpanValue span ? Seconds(span) : v)];
+            }
             return Combine(c.Name, there, ctx.Formula.Slice(c));
         }
         if (c.Name == "rowOf") return RowAround(c, ctx);
