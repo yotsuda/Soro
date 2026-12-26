@@ -943,6 +943,12 @@ async function run(clipboardWorks) {
         preview.select(4, { line: 2, ch: 10 }, { line: 2, ch: 28 });
         await until('the quote to be selected in the text', () => doc.getText(editor.selection) === '{{ count(items) }}');
         assert.strictEqual(editor.selection.start.line, 7);
+        // The place of one of those rows, pressed: the file is shown at that line.
+        await preview.openPlace('data.csv:3');
+        await until('the file to be shown at the line of the place', () => {
+            const shownAt = vscode.window.visibleTextEditors.find(e => e.document.uri.fsPath.endsWith('data.csv'));
+            return shownAt && shownAt.selection.start.line === 2;
+        });
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 

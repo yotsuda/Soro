@@ -450,10 +450,11 @@ public sealed partial class Server
     public async Task<object?> QuoteRows(JsonElement p)
     {
         if (await Asked(p) is not { Book: { } book } || !p.TryGetProperty("quote", out var asked) || asked.GetString() is not { } quote
-            || book.RowsOfQuote(quote) is not var (source, behind, said)) return null;
+            || book.RowsOfQuote(quote) is not var (source, behind, said, held)) return null;
         int[] columns = [.. Enumerable.Range(0, source.Shown.Count)];
         var (rows, right) = RowsUnder(book, source, behind, columns, Workbook.MostRowsOfQuote);
-        return new { said, source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, rows };
+        // (`held`: of a `max` or a `min`, how many of the first rows hold it.)
+        return new { said, source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, held, rows };
     }
 
     // Some rows of a table as they are told under what they stand behind (a row of a pivot, a number of a page): the

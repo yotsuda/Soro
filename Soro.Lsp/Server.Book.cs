@@ -453,6 +453,18 @@ public sealed partial class Server
     }
 
     /// <summary>
+    /// Where a place a page or a row says is (`place`: `db.csv:3`): the file, one the book reads, and its line (from
+    /// 0), to open it there. Null: no such file of the book, or none whose lines can be gone to. DESIGN.md §11.475.
+    /// </summary>
+    [JsonRpcMethod("soro/place")]
+    public async Task<object?> Place(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book } || !p.TryGetProperty("place", out var said) || said.GetString() is not { } place
+            || book.FileAt(place) is not var (file, line)) return null;
+        return new { uri = new Uri(file).AbsoluteUri, line = line - 1 };
+    }
+
+    /// <summary>
     /// Writes the book, as it stands in the editor, as an Excel workbook of formulas beside it (or
     /// at `path`). Answers with where, and what had to be written as values.
     /// </summary>

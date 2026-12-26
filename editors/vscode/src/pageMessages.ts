@@ -51,6 +51,7 @@ export const SHAPES = {
     detail: { row: 'n', table: 'sz?' },
     detailValues: { id: 'n', row: 'n', column: 'n', filters: 'a', table: 'sz?' },
     quoteRows: { id: 'n', quote: 's' },
+    openPlace: { place: 's' },
 } as const satisfies Record<string, Record<string, string>>;
 
 // What some of them hold within, where the kind alone says too little: the widths of columns, which are kept from one

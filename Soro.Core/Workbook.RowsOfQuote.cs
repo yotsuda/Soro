@@ -24,10 +24,11 @@ public sealed partial class Workbook
 
     /// <summary>
     /// The rows the number a quote of a page came to is of: as rows of the table they are shown in (of a subset, the
-    /// table it is a subset of), in that table's order, and the aggregate as it is written. Null: a quote that is of
+    /// table it is a subset of), in that table's order, and the aggregate as it is written. Of a `max` or a `min`,
+    /// the rows that hold it first (<c>Held</c>: how many those are; 0 of anything else). Null: a quote that is of
     /// no such rows (see above), or one that could not be worked out.
     /// </summary>
-    public (TableData Table, int[] Rows, string Said)? RowsOfQuote(string question)
+    public (TableData Table, int[] Rows, string Said, int Held)? RowsOfQuote(string question)
     {
         if (RowsSaidBy(question) is not var (f, c)) return null;
         var ctx = new Ctx(null, 0, null, f, null);
@@ -49,6 +50,16 @@ public sealed partial class Workbook
             rows = Solid(source) ?? new AllRows(source.RowCount);
             if (KeptWhere(call, ctx, source, ref rows, listed: true) != null) return null;
         }
+        // (The most or the least of them: the rows that hold it come first, and how many they are is told. The number is
+        // of those rows, and among 200 of the rows looked at they were not to be found.)
+        int held = 0;
+        if (c.Name is "max" or "min" && c.Arg != null && rows.Count > 1 && Eval(c, ctx) is var came && came is not (ErrorValue or EmptyValue))
+        {
+            var holding = new List<int>();
+            var others = new List<int>();
+            foreach (int r in rows) (Equal(Eval(c.Arg, ctx.Inner(source, r)), came) == true ? holding : others).Add(r);
+            if (holding.Count > 0 && others.Count > 0) (held, rows) = (holding.Count, [.. holding, .. others]);
+        }
         // (As rows of a table that has a tab, where a row can be gone to: a subset has none, nor has the table without
         // a name a `where` makes for a pivot.)
         var list = rows.ToArray();
@@ -57,7 +68,20 @@ public sealed partial class Workbook
             for (int i = 0; i < list.Length; i++) list[i] = source.SourceRow(list[i]);
             source = under;
         }
-        return (source, list, Regex.Replace(f.Slice(c), @"\s+", " ").Trim());
+        return (source, list, Regex.Replace(f.Slice(c), @"\s+", " ").Trim(), held);
+    }
+
+    /// <summary>
+    /// The file and the line (from 1) a place says, `db.csv:3`, `internal/Robot.log:120`, as a row's `at` and a page
+    /// write it: one of the files the book reads, by as much of its path as tells it, where the file is a text whose
+    /// lines can be gone to (not a sheet of a workbook, nor a file within an archive). Null: no place, no such file,
+    /// or more than one. (A place of a page pressed in the preview opens the file there. DESIGN.md §11.475.)
+    /// </summary>
+    public (string File, int Line)? FileAt(string place)
+    {
+        if (Regex.Match(place.Trim(), @"^(.+):(\d+)$") is not { Success: true } said || !int.TryParse(said.Groups[2].Value, out int line) || line < 1) return null;
+        var files = DataFiles.Where(f => Names(said.Groups[1].Value, f)).Take(2).ToList();
+        return files is [var file] && Sheets.Laid(file) == null && File.Exists(file) ? (file, line) : null;
     }
 
     // The table whose rows an aggregate at the margin goes over: named by itself (`count(T where …)`, `first(T where …)`)

@@ -1254,6 +1254,11 @@ public class LspTests
         // (Every row, of an aggregate with no condition; none to tell of what is no aggregate over rows.)
         Assert.Equal(2, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/quote/rows", new { uri, quote = "sum(items.price)" })).GetProperty("total").GetInt32());
         Assert.Equal(JsonValueKind.Null, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/quote/rows", new { uri, quote = "limit * 2" })).ValueKind);
+        // The place of a row, pressed: the file of the book and its line (from 0), to open it there.
+        var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/place", new { uri, place = "items.csv:3" });
+        Assert.EndsWith("/items.csv", at.GetProperty("uri").GetString());
+        Assert.Equal(2, at.GetProperty("line").GetInt32());
+        Assert.Equal(JsonValueKind.Null, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/place", new { uri, place = "nothing.csv:3" })).ValueKind);
         rpc.Dispose();
     }
 

@@ -35,7 +35,7 @@ public class RowsOfQuoteTests
     }
 
     static string? Told(Workbook wb, string quote) =>
-        wb.RowsOfQuote(quote) is var (table, rows, said) ? $"{table.Name} [{string.Join(",", rows)}] {said}" : null;
+        wb.RowsOfQuote(quote) is var (table, rows, said, held) ? $"{table.Name} [{string.Join(",", rows)}] {said}{(held > 0 ? $" ({held} hold it)" : "")}" : null;
 
     [Fact]
     public void The_rows_an_aggregate_went_over_are_those_its_condition_keeps()
@@ -46,6 +46,39 @@ public class RowsOfQuoteTests
         Assert.Equal("m [0,1,2,3] count(m)", Told(wb, "count(m)"));
         // (Of a pivot's rows as of any table's.)
         Assert.Equal("byKind [1] count(byKind where total > 1100)", Told(wb, "count(byKind where total > 1100)"));
+    }
+
+    [Fact]
+    public void The_rows_that_hold_the_most_or_the_least_come_first()
+    {
+        var wb = Calc();
+        Assert.Equal("m [2,0,3] max(m.amount where kind = \"tool\") (1 hold it)", Told(wb, "max(m.amount where kind = \"tool\")"));
+        Assert.Equal("m [3,0,1,2] min(m.amount) (1 hold it)", Told(wb, "min(m.amount)"));
+        // (Of a subset's rows, and of a claim; one row alone is not told apart from itself.)
+        Assert.Equal("m [1,2] max(big.amount) (1 hold it)", Told(wb, "check max(big.amount) < 2000"));
+        Assert.Equal("m [1] max(m.amount where kind = \"server\")", Told(wb, "max(m.amount where kind = \"server\")"));
+    }
+
+    [Fact]
+    public void A_claim_of_all_is_told_by_the_rows_it_is_not_so_of()
+    {
+        // (`all(T where W, C)` is read as the count of the rows of W that C fails for, against nought.)
+        var wb = Calc();
+        Assert.Equal("m [3]", Told(wb, "check all(m where kind = \"tool\", amount > 100)")?[..5]);
+    }
+
+    [Fact]
+    public void A_place_is_a_line_of_a_file_the_book_reads()
+    {
+        var wb = Calc();
+        var at = wb.FileAt("data.csv:3");
+        Assert.NotNull(at);
+        Assert.Equal(("data.csv", 3), (Path.GetFileName(at.Value.File), at.Value.Line));
+        // (No file of the book, no line, no place.)
+        Assert.Null(wb.FileAt("other.csv:3"));
+        Assert.Null(wb.FileAt("data.csv"));
+        Assert.Null(wb.FileAt("data.csv:0"));
+        Assert.Null(wb.FileAt("12:30"));
     }
 
     [Fact]

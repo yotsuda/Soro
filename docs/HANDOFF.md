@@ -1735,7 +1735,15 @@
   - **未 push**: `git log origin/main..HEAD`（前の項までの 26 に、今回の `cf51332` とこの文書）。別のセッションの塊（`BookModel.cs`・`PairTests.cs` と、`CHANGELOG.md`・`HANDOFF.md`・`grid.js` の pair の所）は入れていない（`tools/Stage-Hunks.ps1`）。Lab は触っていない。
   - **試験台で行を見るやり方**: `soro check BOOK.soro --json > editors/vscode/test/data/q.json`（先に `dotnet build Soro.slnx`: 古い CLI は `spans` に 2 を言わない）→ `node test/serve.js 8765` → `book-harness.html?book=data/q.json` → 数を押す → `window.__sent` の最後の `quoteRows` の `id` に、`window.postMessage({ type: 'quoteRows', id, rows: { said, source, header, columns, right, total, rows: [{ row, number, place, cells, mark }] } })` で答える（試験台はサーバーに聞かない）。下線は `[...CSS.highlights.get('soro-opens')].map(r => r.toString())`。本を送り直すときは `withHtml` を本・表・図・ページの全部に（本だけに掛けると、ページの文が `pre` になり、開いた行が落ちる: 1 度これで「残らない」と見誤った）。終わったら JSON を消し、serve を止める。
   - **気づき（直していない）**: (ア) `max`・`min` は見た行の全部を見せる（その値を持つ行を先頭に、はしていない）。(イ) `all(T where W, C)` は W の行を見せる（成り立たない行だけ、ではない）。(ウ) 開いた行に絞り込み・並べ替えは無い（ダブルクリックで表のタブへ）。(エ) `soro check --json` の `spans` の最後の数に 2 が出る（AI が読む JSON の意味が 1 つ増えた）。(オ) 数の上でポインタの形は変わらない（下線だけ: Highlight では変えられない）。
-  - **次の仕事**（「プレビューを強くする」の続き）: 1. **利用者に VSIX を入れてもらい、実物で見る**（§11.474 と §11.475 の両方: 色・下線の見え方、開いた行の幅）。2. 案 3（信頼の帯: いつも見える所に「check 8/8、所見 0、ファイルの時点」）、案 4（場所を押して元のログへ）、案 5（変わった数に印）、案 6（書き出しを画面と同じに）。3. 上の (ア)(イ)。
+  - ~~**次の仕事**: …案 4、(ア)(イ)~~ (ア) と案 4 は下の項で作った。(イ) は思い違い: `all(T where W, C)` は元から成り立たない行を開く（パーサーが count = 0 に読む。テストで確かめた）。
+
+- **2026-12-26、同じセッションの続き（利用者「続けて」）: 最大・最小の行を先頭に、場所を押して元のファイルへ（案 4。DESIGN §11.475 の「続き」）**。
+  - **入れたもの**: (1) `max`・`min` の数の下に開く行は、その値を持つ行が先頭（太字と薄い色。答えの `held` がその数）。(2) 文の中にコードで書いた場所（`` `db.csv:3` ``）と、開いた行の場所のセルに点線の下線。押すと、本が読むそのファイルがその行で隣に開く。開いた行のセルのダブルクリックも、場所のある行は場所へ（`jump` は見ている表の行で数えるので、タブを絞り込んでいると別の行になる）。
+  - **触った所**: `Workbook.RowsOfQuote.cs`（`Held`、`FileAt`）、`Server.Table.cs`（`held`）、`Server.Book.cs`（`soro/place`）、`grid.ts`・`pageMessages.ts`・`extension.ts`（`openPlace`）、`grid.js`（`PLACE`、`textsOf` が `code.place` を付ける、文のクリック、`quotePanel`）、`grid.css`。
+  - **確かめたこと**: `RowsOfQuoteTests` 9 件、`LspTests`（`soro/place`）、単体 23 件、型検査、e2e 全部（`preview.openPlace('data.csv:3')` でファイルが 3 行目で開く。**e2e の注意**: 手の途中で別のファイルを開くと、前に取った `editor` は古くなり `editor.selection =` が効かない: ファイルを開く手は終わりに置く）、試験台（場所の下線 2 つ、押して `openPlace`、開いた行の `held`・場所のセル・場所の無い行は `jump`）。**全テスト 3,254 件は Release・Debug とも通った**（前の項で回し直していなかった Release の全体も、これで通った）。
+  - **VSIX は作り直した**（`editors/vscode/soro.vsix`、この項のコミットの後の作業ツリーから。別のセッションの pair のタブの絵も入っている）。**未 push**: `git log origin/main..HEAD`（前の項までの 28 に、この項の 1 つ）。
+  - **見ていないもの**: 実物の VS Code の画面（上の項と同じ）、JSON の行・`.gz`・複数のファイルを読む表の場所から開くこと（`FileAt` は名前がちょうど 1 つのファイルに当たるときだけ答える）、`{{ first(T).at }}` が出した場所（コードでないので下線なし）と地の文の場所。
+  - **次の仕事**（「プレビューを強くする」の続き）: 1. **利用者に VSIX を入れてもらい、実物で見る**（§11.474・§11.475: 色、下線、開いた行、場所から開く）。2. 案 3（信頼の帯: いつも見える所に「check 8/8、所見 0、ファイルの時点」。押すと一覧、成り立たない check は当たる行へ）、案 5（変わった数に印）、案 6（書き出しを画面と同じに: 表の日付が折り返す、書き出したページに check の結果が無い）。3. 場所の残り（引用が出した場所、表の `at` の列のセル）。
 
 
 

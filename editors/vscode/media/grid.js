@@ -1349,6 +1349,8 @@
         for (const text of texts) {
             const one = el('div', 'text');
             if (text.html) one.append(cleaned(text.html)); else one.append(el('pre', '', text.text));
+            // (A place written as code, `db.csv:3`: it says that it can be pressed. See PLACE.)
+            for (const code of one.querySelectorAll('code')) if (!code.closest('pre') && PLACE.test(code.textContent.trim())) code.classList.add('place');
             // (The lines are the element's, not the handler's: a text shown again keeps its element, and takes the line it
             // is on now, a line typed above it moving it. See same.)
             one.dataset.line = text.line ?? '';
@@ -1359,7 +1361,11 @@
                 const link = e.target.closest ? e.target.closest('a[href]') : null;
                 e.preventDefault();
                 if (link) { vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') }); return; }
-                if (String(window.getSelection()) || one.dataset.line === '') return;
+                if (String(window.getSelection())) return;
+                // A place written as code: the file of the book is opened at that line.
+                const place = e.target.closest ? e.target.closest('code.place') : null;
+                if (place && one.contains(place)) { vscode.postMessage({ type: 'openPlace', place: place.textContent.trim() }); return; }
+                if (one.dataset.line === '') return;
                 // What a quote came to (a number, the rows of a table), pressed: the quote is selected in the book's
                 // text, `{{ … }}` whole, and what it came to is marked here.
                 const quote = quoteUnder(one, e.clientX, e.clientY);
@@ -1505,6 +1511,11 @@
     const quoteRows = [];
     let quoteAsked = 0;
 
+    // A place as a row's `at` and a page say it, a file and a line: `db.csv:3`, `internal/Robot.log:120`. Written as
+    // code in a text, or the place of a row opened under a number: pressed, the file is opened at that line (the
+    // server says which file of the book it is; of none, nothing happens).
+    const PLACE = /^[^\s:"`][^"`]*\.[A-Za-z0-9]+:\d+$/;
+
     function askQuoteRows(entry) {
         entry.book = book;
         entry.id = ++quoteAsked;
@@ -1542,12 +1553,17 @@
             d.header.forEach((name, c) => names.append(el('th', d.right[c] ? 'right' : '', name)));
             list.append(names);
             for (const r of d.rows) {
-                const row = el('tr', r.mark ? 'marked' : '');
+                // (Of a `max` or a `min`, the rows that hold it are the first, and stand out.)
+                const row = el('tr', (r.mark ? 'marked' : '') + (r.number <= (d.held || 0) ? ' held' : ''));
                 row.title = say('quoteRowsGo');
-                row.append(el('td', 'place', r.place || String(r.number)));
+                // (Its place, pressed: the file at that line. A row of no file is gone to where its cell is written.)
+                const placed = r.place && PLACE.test(r.place);
+                const where = el('td', 'place' + (placed ? ' go' : ''), r.place || String(r.number));
+                if (placed) where.addEventListener('click', () => vscode.postMessage({ type: 'openPlace', place: r.place }));
+                row.append(where);
                 r.cells.forEach((value, c) => {
                     const cell = el('td', d.right[c] ? 'right' : '', value);
-                    cell.addEventListener('dblclick', () => vscode.postMessage({ type: 'jump', table: d.source, row: r.row, column: d.columns[c] }));
+                    cell.addEventListener('dblclick', () => vscode.postMessage(placed ? { type: 'openPlace', place: r.place } : { type: 'jump', table: d.source, row: r.row, column: d.columns[c] }));
                     row.append(cell);
                 });
                 list.append(row);

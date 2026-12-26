@@ -771,6 +771,10 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .quote-rows td.place { color: var(--vscode-descriptionForeground); }
 .quote-rows tr.marked td.place::before { content: '★ '; color: var(--vscode-charts-yellow, #c90); }
 .quote-rows tr:hover td { background: var(--vscode-list-hoverBackground, rgba(127, 127, 127, 0.12)); }
+.quote-rows tr.held td { font-weight: 600; box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 12%, transparent); }
+/* A place, `db.csv:3`, written as code in a text or of a row opened under a number: pressed, the file at that line. */
+.texts code.place, .quote-rows td.place.go { cursor: pointer; text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.texts code.place:hover, .quote-rows td.place.go:hover { color: var(--vscode-textLink-activeForeground, var(--accent)); }
 .quote-rows .more { color: var(--vscode-descriptionForeground); }
 /* What the line of the book the editor's cursor is on says, wherever it is shown (grid.js, paintLine): the name of a
    column, a value, a check, a finding, a solve, the tab it is of. A line under it in the accent, as the row the cursor

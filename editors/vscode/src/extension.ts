@@ -1352,6 +1352,11 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const place = await client!.sendRequest<{ uri: string; line: number; start: number; end: number } | null>('soro/locate', { uri: of(), table, row, column });
             if (place) await show(place.uri, new vscode.Range(place.line, place.start, place.line, place.end));
         },
+        // A place a text or a row says, `db.csv:3`: the file of the book, shown at that line.
+        openPlace: async place => {
+            const at = await client!.sendRequest<{ uri: string; line: number } | null>('soro/place', { uri: of(), place });
+            if (at) await show(at.uri, new vscode.Range(at.line, 0, at.line, 0));
+        },
         explain: async (row, column, table) =>
             (await client!.sendRequest<{ text: string }>('soro/explain', { uri: of(), table, row, column })).text,
         reveal: async (line, quiet) => {

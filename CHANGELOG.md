@@ -26,8 +26,12 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   `first(…)` picked, the side of a claim that counts) is underlined with dots, and pressed, its rows open under the
   paragraph: the aggregate as written, how many rows of which table, the first 200 with their places and their marks.
   A double click on one goes to where it is written; pressed again, or its ×, they close. They stay open, asked for
-  again, as the book is typed on. (Which rows a number counted was asked of the MCP server, or the condition was
-  written again as a question.)
+  again, as the book is typed on. Of a `max` or a `min` the rows that hold it come first, set apart; of a claim
+  `all(T where …, CONDITION)`, the rows it is not so of. (Which rows a number counted was asked of the MCP server, or
+  the condition was written again as a question.)
+- `[preview]` **A place opens its file at that line** (DESIGN §11.475): a place written as code in a text
+  (`` `db.csv:3` ``, `` `internal/Robot.log:120` ``) and the place of a row opened under a number are underlined
+  with dots, and pressed, the file of the book is shown at that line beside the preview.
 - `[preview]` **What is selected in a text of a book is marked in its preview, letter for letter, and the other way**
   (DESIGN §11.474): letters selected in the Markdown under `about` or `page` are marked on the same letters of the
   preview, which comes to them; with the cursor in a `{{ … }}`, the number or the rows it came to are marked. Letters
