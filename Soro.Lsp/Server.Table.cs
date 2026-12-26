@@ -349,6 +349,7 @@ public sealed partial class Server
             if (at < 0) { at = files.Count; files.Add((file, tree)); }
             return [at, tree.RecordAtLine(line).Record - 1];
         }
+        var subsets = t.Columns.Where(c => c.Decl?.Subset == true).ToList();
         for (int r = from; r < from + count; r++)
         {
             var cells = new string[t.Shown.Count];
@@ -371,7 +372,12 @@ public sealed partial class Server
             object? markBy = null;
             if (marked && book.WhyMarked(t, r) is var (named, by))
                 markBy = new { named, names = named ? book.MarkNames(t, r) : [], line = NamedLine(book, t, r, named), by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
-            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy, at = At(r) });
+            // (`of`: the lines of the book whose condition keeps the row, a `subset` it is one of and a `mark where` that
+            // stars it: the editor's cursor on such a line marks the row in the preview. Left out of a row of none.
+            // DESIGN.md §11.474.)
+            var kept = subsets.Where(c => book.GetCell(t, r, c) is BoolValue { B: true }).Select(c => book.LineShown(c.Decl!.At))
+                .Concat(marked && book.WhyMarked(t, r) is var (_, conditions) ? conditions.Select(m => book.LineShown(m.At)) : []).Where(line => line > 0).Distinct().ToArray();
+            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy, at = At(r), of = kept.Length > 0 ? kept : null });
         }
         return new { from, total = t.RowCount, table = t.Name, rows, files = files.Select(f => new { path = f.Path, read = ReadIn(f.Path, f.Tree) }).ToArray() };
     }
@@ -790,6 +796,27 @@ public sealed partial class Server
             if (stretch != last) { some.Add(r); last = stretch; }
         }
         return new { rows = some, count = marked.Length, total = t.RowCount, named, names };
+    }
+
+    /// <summary>
+    /// The first row of a table (as the reader looks at it) that the condition written on a line of the book keeps: a
+    /// `subset` the row is one of, a `mark where` that stars it; `row` -1 when the line is no such line of the table,
+    /// or keeps no row. (The editor's cursor on that line: the preview goes to the row when none it keeps is in sight.
+    /// A line that is neither is answered at once, no row looked at: this is asked each time the cursor moves.
+    /// DESIGN.md §11.474.)
+    /// </summary>
+    [JsonRpcMethod("soro/table/keptBy")]
+    public object? TableKeptBy(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        int line = p.GetProperty("line").GetInt32();
+        var subset = t.Columns.FirstOrDefault(c => c.Decl?.Subset == true && book.LineShown(c.Decl.At) == line);
+        bool marks = subset == null && book.MarksUnder(t).Any(m => m.Condition != null && book.LineShown(m.At) == line);
+        if (subset == null && !marks) return new { row = -1 };
+        for (int r = 0; r < t.RowCount; r++)
+            if (subset != null ? book.GetCell(t, r, subset) is BoolValue { B: true }
+                : book.IsMarked(t, r) && book.WhyMarked(t, r).Conditions.Any(m => book.LineShown(m.At) == line)) return new { row = r };
+        return new { row = -1 };
     }
 
     /// <summary>The lines taken out for rows of a table deleted in its preview (as the reader looks at it). See GridEditor.DeleteRows.</summary>

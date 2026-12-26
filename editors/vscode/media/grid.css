@@ -874,3 +874,10 @@ body.vscode-dark .mark-ruler .tick.named { background: #6cb6ff; }
 /* A cell the book leaves out (`exclude`): its value as written, struck through, not used. */
 .cell.excluded { text-decoration: line-through; color: var(--soft); }
 
+
+/* A row that the line of the book the editor's cursor is on keeps (a `subset`, a `mark where`: grid.js, paintLine): its
+   cells tinted in the accent, over whatever ground they have (as a marked row is tinted: after it, so that this shows
+   on a marked row too), its number as the name of a column the cursor's line says. */
+.row.at-line { box-shadow: none; }
+.row.at-line .cell { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 16%, transparent); }
+.row.at-line .num-cell { background: linear-gradient(var(--head-on), var(--head-on)), var(--vscode-editor-background); }

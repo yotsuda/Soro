@@ -642,7 +642,15 @@
         // What is selected in the book's text, when it is in a text of the book: marked here on the same letters.
         if (m.type === 'selected') { selectedInText = m.line === undefined ? null : { line: m.line, from: m.from, to: m.to }; paintSelected(true); return; }
         // The line of the book the cursor is on: what that line says is marked here (paintLine).
-        if (m.type === 'line') { bookLine = m.line || 0; paintLine(true); return; }
+        if (m.type === 'line') { bookLine = m.line || 0; bookHead = m.head || 0; paintLine(true); return; }
+        // The first row of the table in front that the cursor's line keeps (a `subset`, a `mark where`): gone to when
+        // no row it keeps is in sight, the rows in sight staying where they are otherwise.
+        if (m.type === 'keptRow') {
+            if (m.table !== table || m.line !== bookLine || body.querySelector('.row.at-line')) return;
+            bringIntoView(shownOf(m.row), -1, 2);
+            draw();
+            return;
+        }
         // Asked for from the book's text (the line over a table there): its tab.
         if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
         if (m.type === 'chartImage') { chartPicture(m.as).then(data => vscode.postMessage({ type: 'chartImage', id: m.id, data }), () => vscode.postMessage({ type: 'chartImage', id: m.id })); return; }
@@ -1433,13 +1441,17 @@
     // those that do, a finding, a solve, and the tab of the table, chart or page the line is of (its own line, a
     // column's, a text's): which tab to press to see it. No tab is changed for it. Each thing drawn says the lines it
     // is of (data-book-lines). `bring`: the cursor moved, and the column's name is brought into view.
-    let bookLine = 0;
+    // A tab is marked too when the line is anywhere under its own (`bookHead`: the line at the margin the cursor's line
+    // is under; the tab says its own line, data-book-head): a `sort`, a `where`, a `subset` of a table that is not in front.
+    // A row of the table in front says the lines whose condition keeps it (a `subset`, a `mark where`: `of`, from the
+    // server), and is marked with the cursor on one of them.
+    let bookLine = 0, bookHead = 0;
     function paintLine(bring) {
         for (const one of document.querySelectorAll('.at-line')) one.classList.remove('at-line');
         if (!bookLine) return;
         const line = String(bookLine);
         for (const one of document.querySelectorAll('[data-book-lines]')) {
-            if (!one.dataset.bookLines.split(',').includes(line)) continue;
+            if (!one.dataset.bookLines.split(',').includes(line) && one.dataset.bookHead !== String(bookHead)) continue;
             one.classList.add('at-line');
             // (Sideways only: the row at the top stays where it is.)
             if (bring && one.parentNode === head && one.dataset.c !== undefined) bringIntoView(Math.ceil(topPlace()), +one.dataset.c);
@@ -1756,6 +1768,7 @@
                 tab.dataset.name = t.name;
                 // (Its own line, and the lines of its columns and its texts: the cursor on one marks the tab. See paintLine.)
                 tab.dataset.bookLines = [t.line, ...t.columns.map(c => c.line), ...(t.texts || []).map(x => x.line)].filter(Boolean).join();
+                tab.dataset.bookHead = t.line;
                 tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });
                 tab.addEventListener('dblclick', () => reveal(t.line));
                 tabs.append(tab);
@@ -1767,6 +1780,7 @@
                 tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
                 tab.dataset.name = c.name;
                 tab.dataset.bookLines = [c.line, ...(c.texts || []).map(x => x.line)].filter(Boolean).join();
+                tab.dataset.bookHead = c.line;
                 // Shown, a chart drawn in colors of its own (on a ground of its own): its tab in them too, one with it.
                 if (c.name === table) lookOfTab(tab, c);
                 tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
@@ -1779,6 +1793,7 @@
                 tab.title = 'page';
                 tab.dataset.name = p.name;
                 tab.dataset.bookLines = p.line;
+                tab.dataset.bookHead = p.line;
                 tab.addEventListener('click', () => { if (p.name !== table) usePage(p); });
                 tab.addEventListener('dblclick', () => reveal(p.line));
                 tabs.append(tab);
@@ -3289,6 +3304,8 @@
             if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
             // (In the grid of a CSV file: marked by a book that is open, and it says which book and which table.)
             if (data && data.mark && !node) markLook(row, number, data, typeof data.mark === 'string' ? data.mark : data.place);
+            // (The lines of the book whose condition keeps the row: the editor's cursor on one marks it. See paintLine.)
+            if (data && data.of && !node) { row.dataset.bookLines = data.of.join(); row.classList.toggle('at-line', data.of.includes(bookLine)); }
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);

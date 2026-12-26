@@ -27,7 +27,9 @@ a condition by a name is a `subset`, and a file stands in quotes (a name alone i
   selected in the preview are selected in the text, where it is in sight; a number of the page pressed selects the
   `{{ … }}` it came from. (A press went to the line of the block, and nothing said which quote a number was.)
   What the line the cursor is on says is marked too, wherever it is shown: the name of a column (`col`), a value, a
-  check, a finding, a solve, and the tab the line is of; no tab is changed for it.
+  check, a finding, a solve, and the tab of the table, chart or page the line is under; no tab is changed for it. On
+  a `subset` or a `mark where`, the rows it keeps are tinted in the table in front, which goes to the first of them
+  when none is in sight.
 - `[AI]` `[CLI]` **Several questions in one asking, a `;` between them** (DESIGN §11.472):
   `logs show n = count() by level; jobs where took > 10min top 5`, each answered under itself; one that cannot be read
   is told so there, and the others are answered. Two questions of rows with a comma between were refused, "one is

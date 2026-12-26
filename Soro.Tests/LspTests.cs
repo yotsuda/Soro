@@ -1213,6 +1213,32 @@ public class LspTests
     }
 
     [Fact]
+    public async Task Each_row_says_the_lines_of_the_book_whose_condition_keeps_it()
+    {
+        // (The editor's cursor on a `subset` or a `mark where` marks its rows in the preview: DESIGN.md §11.474.)
+        const string book = """
+            table m
+              key k
+              col v : int
+              - a, 1
+              - b, 5
+              - c, 2
+              - d, 7
+              subset small where v < 3
+              subset large where v >= 5
+              mark where v >= 7
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "m", from = 0, count = 4 })).GetProperty("rows");
+        // a and c are of the subset of line 8, b of that of line 9, d of it and starred by line 10.
+        Assert.Equal(["8", "9", "8", "9,10"], rows.EnumerateArray().Select(r => string.Join(",", r.GetProperty("of").EnumerateArray().Select(l => l.GetInt32()))));
+        // The first row a line keeps, for the preview to go to; of a line that is no condition of the table, none.
+        async Task<int> First(int line) => (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/keptBy", new { uri, table = "m", line })).GetProperty("row").GetInt32();
+        Assert.Equal([0, 1, 3, -1, -1], new[] { await First(8), await First(9), await First(10), await First(3), await First(1) });
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
     {
         // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)

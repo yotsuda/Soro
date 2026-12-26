@@ -78,6 +78,7 @@ function placeOf(document: vscode.TextDocument, head: number): TextPlace | undef
 // already), and the same thing is not told twice (a cursor moving outside every text).
 let selectedByPage: { uri: string; selection: vscode.Selection } | undefined;
 const selectedTold = new Map<string, string>();
+let keptAsked = 0;
 
 /**
  * Tells the previews of a book what is selected in its text, when that is in a text of it (Markdown under `about` or
@@ -88,7 +89,20 @@ function tellSelected(editor: vscode.TextEditor): void {
     const mine = [...previews].filter(one => one.uri === uri);
     if (mine.length === 0) return;
     // (The line the cursor is on: what that line says, a column, a check, a value, a tab, is marked wherever it is shown.)
-    for (const one of mine) one.panel.post({ type: 'line', line: editor.selection.active.line + 1 });
+    // (`head`: the line at the margin it is under, a table's, a chart's, a page's: the tab of that is marked.)
+    let head = editor.selection.active.line;
+    while (head > 0 && !/^\S/.test(document.lineAt(head).text)) head--;
+    const line = editor.selection.active.line + 1;
+    for (const one of mine) one.panel.post({ type: 'line', line, head: head + 1 });
+    // (A line whose condition keeps rows of the table in front, a `subset`, a `mark where`: the first such row, for the
+    // preview to go to when none is in sight. Only the newest place counts.)
+    const asked = ++keptAsked;
+    for (const one of mine) {
+        if (!one.table) continue;
+        const table = one.table;
+        void client?.sendRequest<{ row: number } | null>('soro/table/keptBy', { uri, table, line }).then(
+            at => { if (at && at.row >= 0 && asked === keptAsked) one.panel.post({ type: 'keptRow', table, row: at.row, line }); }, () => undefined);
+    }
     if (selectedByPage?.uri === uri && selectedByPage.selection.isEqual(editor.selection)) return;
     selectedByPage = undefined;
     const { start, end } = editor.selection;
