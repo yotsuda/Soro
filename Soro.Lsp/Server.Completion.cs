@@ -530,27 +530,36 @@ public sealed partial class Server
 
         // After `from `: the tables of the book, and for a table the files beside it, each in quotes as a book writes a
         // file (`from "items.csv"`); inside a quote, the files and folders of the path typed so far. DESIGN.md §11.441.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+(?<own>\S+)\s+from\s+(?:(?<quote>"")(?<path>[^""]*)|(?<path>[^\s""]*))$");
+        // After a comma the next of them, `from "a.csv", "b.csv"`, `from robot, studio`: of the kind the first is (files
+        // after a file, tables after a table), without those the line names already.
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|compare|fit|view|chart)\s+(?<own>\S+)\s+from\s+(?<named>(?:(?:""[^""]*""|[^\s"",]+)(?:\s+as\s+[^\s"",]+)?\s*,\s*)*)(?:(?<quote>"")(?<path>[^""]*)|(?<path>[^\s"",]*))$");
         if (from.Success)
         {
+            // (What the line names before the cursor, each as it is written, a file without its quotes.)
+            var sources = System.Text.RegularExpressions.Regex.Matches(from.Groups["named"].Value, @"(?:""(?<file>[^""]*)""|(?<table>[^\s"",]+))(?:\s+as\s+[^\s"",]+)?\s*,").ToList();
+            bool afterFile = sources.Count > 0 && sources[0].Groups["file"].Success, afterTable = sources.Count > 0 && !afterFile;
+            var files = sources.Where(m => m.Groups["file"].Success).Select(m => m.Groups["file"].Value.Replace('\\', '/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var tables = sources.Where(m => m.Groups["table"].Success).Select(m => m.Groups["table"].Value).ToHashSet(StringComparer.Ordinal);
+            // (Right after the comma, with no blank typed: the blank is put in with the name.)
+            string lead = before.EndsWith(',') ? " " : "";
             // (What is typed so far may lead into a folder: `"runs/`, `"../data/`. The list is of that folder, and what is put in is the name alone.)
             bool quoted = from.Groups["quote"].Success;
             var typedPath = quoted ? from.Groups["path"].Value.Replace('\\', '/') : "";
             string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
             // (Any table but the one this line names: the block the line is in is this line itself, not the one before it.)
-            var items = quoted ? [] : (book?.Tables ?? []).Where(t => t.Name != from.Groups["own"].Value)
-                .Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
-            if (from.Groups[1].Value == "table")
+            var items = quoted || afterFile ? [] : (book?.Tables ?? []).Where(t => t.Name != from.Groups["own"].Value && !tables.Contains(t.Name))
+                .Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", lead.Length > 0 ? lead + t.Name : null, order: 100 + i)).ToList();
+            if (from.Groups[1].Value == "table" && !afterTable)
                 try
                 {
                     // (From the book's `folder` when it says one: the files of `from` are found there.)
                     var folder = Path.GetFullPath(Path.Combine(book?.FilesDir ?? doc.Dir, into));
                     // (Outside a quote the quotes are put in with the name: a file whole, a folder with its quote left open.)
-                    string Whole(string name) => quoted ? name : "\"" + name + "\"";
-                    string Open(string name) => quoted ? name : "\"" + name;
+                    string Whole(string name) => quoted ? name : lead + "\"" + name + "\"";
+                    string Open(string name) => quoted ? name : lead + "\"" + name;
                     // (A .gz, as what it holds; a zip, as a folder: `case.zip/` and the files in it. DESIGN.md §11.224.)
                     static bool Read(string name) => Path.GetExtension(name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn";
-                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Read(f) || Packed.IsGz(f) && Read(f[..^3])).Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, insert: Whole(Path.GetFileName(f)), order: i)));
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => (Read(f) || Packed.IsGz(f) && Read(f[..^3])) && !files.Contains(into + Path.GetFileName(f))).Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, insert: Whole(Path.GetFileName(f)), order: i)));
                     items.AddRange(Directory.EnumerateFiles(folder, "*.zip").Order().Select((f, i) => Item(Path.GetFileName(f) + "/", 19 /* folder */, "a zip: read as a folder, `\"" + Path.GetFileName(f) + "/**/*.log\"`", Open(Path.GetFileName(f) + "/"), order: 200 + i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()

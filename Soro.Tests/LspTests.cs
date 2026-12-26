@@ -1899,6 +1899,34 @@ public class LspTests
     }
 
     [Fact]
+    public async Task After_a_comma_of_from_the_next_file_or_table_is_offered_without_those_the_line_names()
+    {
+        // (A table of several files, `from "a.csv", "b.csv"`: after the first nothing was offered. Seen by the user, 2026-12-26.)
+        string[] lines = ["table items from \"items.csv\"", "pivot byNote from items", "  rows note",
+            "table a from \"items.csv\",", "table b from \"items.csv\", ", "table c from \"items.csv\", \"", "table d from \"items.csv\", \"more.csv\", \"", "table e from \"items.csv\" as i, ",
+            "table f from items, ", "table g from items,"];
+        var (rpc, _, uri, csv) = await Open(string.Join("\n", lines));
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(csv)!, "more.csv"), "id\n1\n");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(csv)!, "other.log"), "x\n");
+        async Task<List<string>> At(string text)
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
+            return answer.ValueKind != JsonValueKind.Array ? [] : [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString() + " -> " + i.GetProperty("insertText").GetString())];
+        }
+        // After a file: the other files (no table), each put in with its quotes; right after the comma, with a blank before it.
+        Assert.Equal(["more.csv ->  \"more.csv\"", "other.log ->  \"other.log\"", "../ ->  \"../"], await At(lines[3]));
+        Assert.Equal(["more.csv -> \"more.csv\"", "other.log -> \"other.log\"", "../ -> \"../"], await At(lines[4]));
+        // Within the quote: the name alone. A file named twice before is offered no more.
+        Assert.Equal(["more.csv -> more.csv", "other.log -> other.log", "../ -> ../"], await At(lines[5]));
+        Assert.Equal(["other.log -> other.log", "../ -> ../"], await At(lines[6]));
+        Assert.Equal(["more.csv -> \"more.csv\"", "other.log -> \"other.log\"", "../ -> \"../"], await At(lines[7]));
+        // After a table: the other tables (no file), not the one the line makes.
+        Assert.Equal(["byNote -> byNote"], await At(lines[8]));
+        Assert.Equal(["byNote ->  byNote"], await At(lines[9]));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task While_a_file_is_saved_other_messages_are_answered_and_what_is_asked_of_the_file_waits_its_turn()
     {
         // (A review of 0.2.0: a large file was saved where the messages are read, and every message waited for it, a

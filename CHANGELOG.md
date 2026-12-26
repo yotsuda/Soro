@@ -21,6 +21,12 @@ begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` 
 a condition by a name is a `subset`, and a file stands in quotes (a name alone is a table). Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[editor]` **After the comma of a `from`, the next file is offered**: `table logs from "a.log", ` offered nothing
+  (only the first file was). Now the other files beside the book (after a table, the other tables), without those the
+  line names already.
+- `[preview]` **The cursor's line marks the columns it names**: on `key id`, a `sort`, a `where`, a `subset`, a `check`
+  under a table, the names of those columns are marked in the preview, as on the line that declares a column; and the
+  tab the line is of has its line over it, not between it and its grid.
 - `[preview]` **A place opens its file wherever it is shown** (DESIGN §11.479): a place a quote came to within a
   sentence (`{{ first(lost).at }}`), a cell of a table a text quotes that says one (`{{ lost show at, message }}`),
   both pressed as a place written as code is; and a cell of a table of the book that says one, pressed with Ctrl (⌘):
