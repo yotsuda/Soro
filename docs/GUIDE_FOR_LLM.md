@@ -133,7 +133,7 @@ Under `table`:
 | `col NAME : TYPE` | the type of a column of the data |
 | `col NAME = EXPRESSION` | a calculated column; `: TYPE` after it checks the result |
 | `hidden col NAME …` | as `col`, not shown (not of a condition: `subset`) |
-| `subset NAME where CONDITION` | the rows it keeps, by a name: `where NAME` of a row; the rows, `count(NAME)`, `first(NAME).at`, `{{ NAME }}`. A `subset` further in, under it: of its rows. `marked subset NAME …`: starred too |
+| `subset NAME where CONDITION` | the rows it keeps, by a name: `where NAME` of a row; the rows, `count(NAME)`, `first(NAME).at`, `{{ NAME }}`. A `subset` further in, under it: of its rows (a `note "…"` there: what the subset is). `marked subset NAME …`: starred too |
 | `others NAME` | after the subsets beside it, as far in: the rows none of them keeps (of the subset they are under, or the table) |
 | `total COLUMN, …` | columns shown in the total row |
 | `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
@@ -819,7 +819,7 @@ digit. `x ^ 2` of a number in m is in m², `sqrt` of it in m again. **Seconds ar
 a number is the length of time it is wherever it meets one or a day (`duration > 12s`, `began + duration`,
 `timespan(duration)`), and a length of time is its seconds among numbers of units: `distance / (ended - began)` is
 in m/s, `(ended - began) ^ 2` in s². As a number of seconds: `col T = ended -
-began : s`. Lengths of time and numbers in these units are compared and ordered by their seconds (`ms < min`, `max`, `rank`, `sort`), a sum of no rows being no time (`sum(took where …) < 5min`); two units are not added, `s + ms`: `timespan(a) + b`. A unit is changed into another of its kind with `in`: `length in m` (cm to m), `duration in s`, `(ended - began) in min`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`length in m > 0.5m`). **A unit is said before it is written**: Soro knows the SI's units with their prefixes, the litre and the words of time; any other is a line at the margin, `unit 円` (unsaid, it is refused: `: 園`), with how many of another it is where `in` is to turn it, `unit 人月 = 20人日`. A type checks a unit and does not change it: `col L = length : m` of a column in cm is SR302. Numbers are decimal:
+began : s`. Lengths of time and numbers in these units are compared and ordered by their seconds (`ms < min`, `max`, `rank`, `sort`), a sum of no rows being no time (`sum(took where …) < 5min`); two units are not added, `s + ms`: `timespan(a) + b`. A unit is changed into another of its kind with `in`: `length in m` (cm to m), `duration in s`, `(ended - began) in min`, a share as a percentage `count(A where …) / count(A) in %`; it binds looser than `+` and tighter than a comparison (`length in m > 0.5m`). **A unit is said before it is written**: Soro knows the SI's units with their prefixes, the litre and the words of time; any other is a line at the margin, `unit 円` (unsaid, it is refused: `: 園`), with how many of another it is where `in` is to turn it, `unit 人月 = 20人日` (`unit 万円 = 10000円`, for a sum `in 万円`). A type checks a unit and does not change it: `col L = length : m` of a column in cm is SR302. Numbers are decimal:
 0.1 + 0.2 is 0.3.
 
 ## 5. Pivot

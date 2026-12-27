@@ -68,7 +68,7 @@ public class ListOfValuesTests
         Assert.Equal("", Said(wb));
         var told = XlsxExport.Write(wb, Path.Combine(TestDirs.New(), "r.xlsx")).Notes;
         Assert.Contains(told, t => t.Contains("同じ機の版"));
-        Assert.Contains("`last N` is said of the aggregates over rows", Book("  col v = list(版 sort 秒 last 2)\n").Diagnostics.Select(d => d.Message).First());
+        Assert.Contains("list(…) lists the values of all its rows", Book("  col v = list(版 sort 秒 last 2)\n").Diagnostics.Select(d => d.Message).First());
     }
 
     [Fact]

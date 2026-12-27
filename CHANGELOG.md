@@ -23,6 +23,10 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A `note` under a `subset` says what the subset is** (DESIGN §11.506), shown under it where the book is
+  read back. A function that is none is offered those its name begins first (`countn`: `countNumbers`, not `count`);
+  `list(x, ";")` and `list(x last 2)` are told what `list` does; a unit named as a number's 万, 億 or 兆 and a unit
+  is as many of that unit (`unit 万円 = 10000円`, for a sum `in 万円`), and is refused otherwise.
 - `[books]` **A chart's title stands after its name: `chart curveChart "Calibration curve" from curve`** (DESIGN
   §11.505), as a page's, a test's and a scenario's words do: called by its name, shown by its title. It was a line
   under the chart, `title "…"`, which is no line of a chart now.

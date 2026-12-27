@@ -2619,9 +2619,14 @@ public static partial class BookParser
                     // Further in, under a column: the column's (the column read again with it, as one with a note).
                     if (indent >= 4 && _lastCol != null)
                     {
-                        // (Under a subset: it was read as the note of a column written `col NAME where …`, and said how a
-                        // `col` is written. DESIGN.md §11.504.)
-                        if (_lastCol.Subset) throw new SyntaxException($"a `note` further in is of the column it stands under, and '{_lastCol.Name}' is a subset: what its rows are is said by its name and its condition (more, in a `// …` after it)");
+                        // (Under a subset: what the subset is, kept with its rows and said where they are said. It was read
+                        // as the note of a column written `col NAME where …`, and said how a `col` is written. DESIGN.md
+                        // §11.504, §11.506.)
+                        if (_lastCol.Subset)
+                        {
+                            Book.Tables.Last(rows => rows.Subset && rows.Name == _lastCol.Name).Note = Said(keyword, rest);
+                            return null;
+                        }
                         var col = _lastCol;
                         string said = Words(col.At.Text).After;
                         var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, Said(keyword, rest)));
@@ -3630,7 +3635,11 @@ public static partial class BookParser
         if (char.IsAsciiDigit(name[^1])) throw new SyntaxException($"'{name}' ends in a digit, which after a unit is its power (m2 is m²): a unit's name ends in a letter") { Written = name };
         if (ExprParser.IsReserved(name)) throw new SyntaxException($"'{name}' is a word of a formula, not a unit") { Written = name };
         if (Workbook.UnitKnown(name)) throw new SyntaxException($"'{name}' is a unit Soro knows (the SI's units with their prefixes, the litre, the words of time s, ms, min, h, d): it is written without a line") { Written = name };
-        if (eq < 0) return new UnitDecl(name, s);
+        // (`unit 万円`: in a number 万 is ten thousand, and `450万円` is 4,500,000 円 whatever a unit is called. A unit of
+        // that name is those ten thousand, or `450万円` and a column `: 万円` are two things. DESIGN.md §11.506.)
+        decimal? many = name.Length > 1 ? name[0] switch { '万' => 10_000m, '億' => 100_000_000m, '兆' => 1_000_000_000_000m, _ => null } : null;
+        string Many() => $"in a number {name[0]} is {many:#,0} (450{name} is 450 × {many:#,0} {name[1..]}): a unit '{name}' is as many of them, unit {name} = {many:0}{name[1..]}";
+        if (eq < 0) return many == null ? new UnitDecl(name, s) : throw new SyntaxException(Many()) { Written = name };
         string said = rest[(eq + 1)..].Trim();
         var tokens = Lexer.Tokenize(said);
         if (tokens is not [{ } one, { Kind: Tok.End }] || one.Kind is not (Tok.Number or Tok.Span) || one.Percent
@@ -3640,6 +3649,7 @@ public static partial class BookParser
         var (times, of) = one.Kind == Tok.Span ? (one.Number, Unit.Of("s")) : (one.Number, one.Unit!);
         if (times <= 0) throw new SyntaxException($"one {name} is more than nothing of another unit: unit {name} = 20人日");
         if (of.Parts.Any(p => p.Name == name)) throw new SyntaxException($"'{name}' is said by itself: after `=`, another unit, unit {name} = 20人日");
+        if (many != null && (times != many || of.ToString() != name[1..])) throw new SyntaxException(Many()) { Written = name };
         return new UnitDecl(name, s, times, of);
     }
 

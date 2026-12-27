@@ -16714,3 +16714,18 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 - 直した所: パーサー（chart の頭と下の語）、補完（chart の下の語から `title`、引用符を取る語の一覧。図の元の表は「行の最後の語」で探す: 題が間に入っても補完が列を出す）、色（`chart NAME "…"` の名前、題の後ろの `from TABLE`。下の語の一覧から `title`）、見本 `samples/measure`、手引き（行の表と 6 章）、検査（`ChartPlacesTests`・`FitTests`・`TakenFromTheVersionBeforeTests`・`CompletionAuditTests`・`UnitsSaidTests`）。言語サーバーの図の操作（`soro/chart/set`・`look`）は頭の行を `^chart\s+名前(\s|$)` で探すので、そのまま働く。
 - **読めなくなる本**: chart の下に `title "…"` を書いた本（頭の行へ）。
 
+
+### 11.506 §11.504 が「見て、変えなかった」小さなもの（2026-12-27、利用者:「小さなものを片付けて」）
+
+| 見たもの | したこと |
+|---|---|
+| `subset` の下の `note` | **受ける**。subset の行より深い `note "…"` は、その subset のもの（subset の行の表 `TableDecl.Note`）。見せる所は「subset が言われる所」: `soro_readBook`・`soro_proposeBook` の `subset big: 1 rows from t` の下に `  (…)`（solve の `note` と同じ形）。入れ子の subset も。列の下の `note` は今までどおり列のもの。プレビューには subset のタブが無いので出ない |
+| `countn(x)` に「did you mean count?」 | 知らない関数の勧めは、**その名前で始まる関数を先に**（4 字以上のとき）、次に 1〜2 字違いのもの: 「did you mean countNumbers or count?」。fix も 1 つ目から作るので `countNumbers` になる。古い名前を見分ける枝ではない（`coun` にも `count`・`countDistinct`・`countNumbers` を勧める） |
+| `list(x, ";")` | 「list(…) puts `, ` between the values and takes nothing after a comma: another mark between them is replace(list(…), ", ", "; ")」。区切りを引数にはしない（§11.499: 言い方を 1 つに） |
+| `list(x last 2)` | 「`last N` is of a number worked out of this row and the rows before it (sum, avg, min, max, …): list(…) lists the values of all its rows」 |
+| `unit 万円` | 万・億・兆で始まる単位の名前は、**数の中の読み方と同じ量のときだけ**: `unit 万円 = 10000円`（`1万円` とも書ける）。数の `450万円` は前から「450万 の 円」で、単位の名前によらない。換算なしの `unit 万円` や違う数は断る（`450万円` と `: 万円` の列が別の単位になる）。`合計 in 万円` は `450 万円` と見せる |
+| 列が全部 `hidden col` の表の SR205 が「line 0」 | `hide` の行が無いときは表の行で言う |
+| `{{ solve NAME }}` の ✓ | 変えていない（§11.496 のとおり。試用で「最適」と読まれたら言葉を変える） |
+
+検査は `UnitsSaidTests.What_is_written_where_it_does_not_stand_is_said_with_where_it_does`（subset の `note` は、前の版から作った本で消えることも）。
+

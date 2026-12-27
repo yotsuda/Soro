@@ -192,8 +192,15 @@ public class UnitsSaidTests
         // A column's type before its formula: it was "'円 = a * 2' is not a unit".
         Assert.Contains("a calculated column's type stands after its formula: col b = a * 2 : 円", Said(Book("unit 円\ntable t\n  col a : 円\n  col b : 円 = a * 2\n  - 1\n")));
         Assert.Empty(Book("table t\n  col a : datetime \"yyyy=MM=dd\"\n  - 2027=01=05\n").Diagnostics.Where(d => d.Code == "SR110"));
-        // A note under a subset: it was read as a column's, "write: col NAME : TYPE, or col NAME = EXPRESSION".
-        Assert.Contains("'big' is a subset: what its rows are is said by its name and its condition", Said(Book("table t\n  col a : int\n  subset big where a > 1\n    note \"the big ones\"\n  - 1\n")));
+        // A note under a subset: it was read as a column's, "write: col NAME : TYPE, or col NAME = EXPRESSION". It is the
+        // subset's, said where the subset is (DESIGN.md §11.506); a column's stays the column's.
+        var noted = Book("table t\n  col a : int\n    note \"a number\"\n  subset big where a > 1\n    note \"the big ones\"\n    subset huge where a > 5\n      note \"the huge\"\n  - 1\n  - 7\n");
+        Assert.Empty(noted.Diagnostics);
+        Assert.Equal(("the big ones", "the huge", "a number"), (noted.FindTable("big")!.Decl.Note, noted.FindTable("huge")!.Decl.Note, noted.FindTable("t")!.Find("a")!.Decl!.Note));
+        Assert.Null(noted.FindTable("t")!.Decl.Note);
+        Assert.Contains("subset big: 1 rows from t\n  (the big ones)", TextReport.Render(noted).Replace("\r\n", "\n"));
+        // (Taken away, with the book before to make this one from: the note is gone.)
+        Assert.Null(new Workbook("table t\n  col a : int\n  subset big where a > 1\n  - 1\n  - 7\n", TestDirs.New(), previous: noted).FindTable("big")!.Decl.Note);
         // A formula that goes on over the next line with no bracket open: said under the line that was to go on.
         Assert.Contains("a line goes on over the next only where it ends with a bracket open", Said(Book("table t\n  col a : int\n  col b = a +\n      a\n  - 1\n")));
         Assert.DoesNotContain("goes on over the next", Said(Book("table t\n  col a : int\n  colour b\n  - 1\n")));
@@ -202,6 +209,19 @@ public class UnitsSaidTests
         Assert.Empty(titled.Diagnostics);
         Assert.Equal(("c", "題 from here", "t"), (titled.Charts[0].Name, titled.Charts[0].Title, titled.Charts[0].Source));
         Assert.Contains("write: chart NAME from TABLE (chart NAME \"TITLE\" from TABLE", Said(Book("table t\n  key k\n  col a : int\n  - x, 1\nchart c \"題\"\n  kind bar\n  y a\n")));
+        // A function that is none: those its name begins are offered first (`countn` was `count`, by the fix too).
+        Assert.Contains("unknown function 'countn': did you mean countNumbers or count?", Said(Book("table t\n  col a : int\n  col b = countn(a)\n  - 1\n")));
+        // What `list` does not take, said of `list`.
+        Assert.Contains("list(…) puts `, ` between the values and takes nothing after a comma", Said(Book("table t\n  col a : int\n  col b = list(a, \";\")\n  - 1\n")));
+        Assert.Contains("list(…) lists the values of all its rows", Said(Book("table t\n  col a : int\n  col b = list(a sort a last 2)\n  - 1\n")));
+        // A unit named as a number's 万 and a unit: it is those ten thousand, or `450万円` and `: 万円` are two things.
+        Assert.Contains("in a number 万 is 10,000 (450万円 is 450 × 10,000 円): a unit '万円' is as many of them, unit 万円 = 10000円", Said(Book("unit 円\nunit 万円\n")));
+        Assert.Contains("unit 万円 = 10000円", Said(Book("unit 円\nunit 万円 = 100円\n")));
+        var man = Book("unit 円\nunit 万円 = 10000円\nvalue v = 450万円 in 万円\nvalue w = 1万円 + 5000円\n");
+        Assert.Empty(man.Diagnostics);
+        Assert.Equal(("450 万円", "15,000 円"), (V(man, "v"), V(man, "w")));
+        // All its columns hidden: said at the table, not at line 0, where no `hide` line hides them.
+        Assert.Contains("SR205 line 1", Said(Book("table t\n  hidden col a : int\n  - 1\n")));
         // A text refused that is kept says one thing of what to send next, not two.
         var path = Path.Combine(TestDirs.New(), "new.soro");
         var (ok, said) = BookWriter.Propose(path, "table x from\n" + string.Concat(Enumerable.Repeat("// a line\n", 20)), null, 5);

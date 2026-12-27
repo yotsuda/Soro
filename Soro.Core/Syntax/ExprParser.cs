@@ -1027,9 +1027,14 @@ public sealed class ExprParser
                 if (IsSym(")")) throw new SyntaxException($"after `last`, how many rows: {name.Text}(… sort month last 3), this row and the two before it");
                 if (!OfTheLast.Contains(name.Text)) throw new SyntaxException(name.Text is "cumsum" or "prev" or "next" or "rank" or "only" or "first" or "last"
                     ? $"`last N` is of an aggregate over rows (sum, avg, min, max, …): {name.Text}(…) has no window of so many rows"
+                    // (`list(x last 2)`: an aggregate over rows too, and it was told the aggregates over rows.)
+                    : name.Text is "list" or "listDistinct" ? $"`last N` is of a number worked out of this row and the rows before it (sum, avg, min, max, …): {name.Text}(…) lists the values of all its rows"
                     : $"`last N` is said of the aggregates over rows ({string.Join(", ", OfTheLast)})");
                 lastRows = Coalesce();
             }
+            // (`list(x, ";")`, as string_agg, GROUP_CONCAT and TEXTJOIN take what stands between: it was "expected ')'".)
+            if (name.Text is "list" or "listDistinct" && IsSym(","))
+                throw new SyntaxException($"{name.Text}(…) puts `, ` between the values and takes nothing after a comma: another mark between them is replace({name.Text}(…), \", \", \"; \")");
             if (name.Text == "percentile" && args.Count == 0 && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("same") || IsWord("by") || IsWord("sort")) throw new SyntaxException(extreme

@@ -907,7 +907,7 @@ public sealed partial class Workbook
             // (Not of a table left with the column the book made for it alone, a pivot that could not be made: said there.)
             if (hidden.Count > 0 && shown.All(c => hidden.Contains(c) || BookParser.Worked(c.Name)) && shown.Any(c => !BookParser.Worked(c.Name)))
             {
-                Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideAt, t.Name);
+                Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideAt ?? t.Decl.At, t.Name);
                 continue;
             }
             shown.RemoveAll(hidden.Contains);

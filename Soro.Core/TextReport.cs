@@ -121,6 +121,8 @@ public static partial class TextReport
                 + wb.RunsByTimeAlone(t));
             // (A subset of a book just written: how many, and the first of them. Its rows are its table's, and seven subsets
             // gave five rows each of every column. Its rows are asked by its name. Soro-Lab r103, DESIGN.md §11.395.)
+            // (What a subset is, as its `note` says: where the subset is said, as a solve's is. DESIGN.md §11.506.)
+            if (t.Decl.Subset && t.Decl.Note is { } what) rest.AppendLine($"  ({what})");
             if (t.Decl.Subset && mostOfFiles != null)
             {
                 Texts(rest, wb, t.Decl.Texts);

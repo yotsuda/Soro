@@ -6086,8 +6086,11 @@ public sealed partial class Workbook
     internal static string UnknownFunction(string name)
     {
         if (Instead.TryGetValue(name.ToLowerInvariant(), out var instead)) return $"unknown function '{name}': {instead}";
-        var near = FunctionNames.Where(n => n != name).Select(n => (Name: n, Apart: QuickFixes.Apart(name, n)))
-            .Where(p => p.Apart <= Math.Max(1, Math.Min(name.Length, p.Name.Length) / 3)).OrderBy(p => p.Apart).ThenBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name).Take(3).ToList();
+        // (The functions the name begins first, then those a letter or two from it: `countn` was near `count` alone, and
+        // the fix offered made the count of numbers a count of rows; `countNumbers` begins with it. DESIGN.md §11.506.)
+        var begun = name.Length < 4 ? [] : FunctionNames.Where(n => n != name && n.Length > name.Length && n.StartsWith(name, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+        var near = begun.Concat(FunctionNames.Where(n => n != name && !begun.Contains(n)).Select(n => (Name: n, Apart: QuickFixes.Apart(name, n)))
+            .Where(p => p.Apart <= Math.Max(1, Math.Min(name.Length, p.Name.Length) / 3)).OrderBy(p => p.Apart).ThenBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name)).Take(3).ToList();
         return $"unknown function '{name}'{(near.Count > 0 ? $": did you mean {string.Join(" or ", near)}?" : "")} (functions: {Functions})";
     }
 
