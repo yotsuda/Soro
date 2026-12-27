@@ -23,10 +23,16 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
-- `[books]` **Files of other columns under one pattern are told where they go** (DESIGN §11.514): `col discount?` under
-  `table t from "v*.csv"` whose files do not all have the column was refused with the two lists of columns alone
-  (SR221); the first of them now says the table that takes them, a table each under `table NAME from A, B`. And two
-  ways of writing one level (`lv = "INFO"`) are told with the column's type too, `col lv : level`.
+- `[books]` **Files whose headers differ are read by the names of their columns** (DESIGN §11.515): `table t from
+  "exports/*.csv"` whose files do not name the same columns (a later version writes one more, another has them in
+  another order) was refused (SR221). With `col NAME?` under the table for each column not all of them have, they are
+  one table: its columns those of all the files, a cell empty where a file has no such column, a row named by its line
+  of its own file as ever. A cell of a file whose header is not the table's is not written from the book (its rows are
+  deleted all the same); without the `?`, SR221 as before, saying the line to write. And two ways of writing one level
+  (`lv = "INFO"`) are told with the column's type too, `col lv : level` (§11.514).
+- `[editor]` **Solve in the editor writes nothing when there is nothing to write** (DESIGN §11.515): a comparison that
+  was never true (the compiler said so, CS0472) let the values tried come back as edits of the book where the solve
+  had none to write.
 - `[tools]` **The bench stops at a book it cannot read** (DESIGN §11.514): since units are said before they are written
   its books of names had a line out of place and calculated nothing, a line under each figure saying so; the figures
   are of whole books again, held against the version before the grammar changed (none slower), and CI runs it on a few

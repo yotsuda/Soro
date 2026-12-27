@@ -72,6 +72,8 @@ public static class RowEditor
                     if (column == null) return (false, Refuse($"'{t.Name}' has no column '{op.Column}' (columns: {string.Join(", ", t.Columns.Select(c => c.Name))})."));
                     if (column.Raw == null)
                         return (false, Refuse($"'{column.Name}' is calculated ({wb.WrittenAt(column.Decl?.At)}): change its formula, or the columns it uses."));
+                    // (A file read by the names of its columns has them at other places than the table: §11.515. A row of it is deleted all the same.)
+                    if (t.ByName.Contains(file)) return (false, Refuse(ColumnsByName.ReadOnly(t.Name, file)));
                     Add(new TableOp(file, TableOp.Set) { Row = record, Field = fields.IndexOf(column), Value = op.Value ?? "" });
                     break;
                 }

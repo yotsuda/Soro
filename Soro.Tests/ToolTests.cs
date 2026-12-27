@@ -3,6 +3,7 @@ using Soro.Mcp;
 
 namespace Soro.Tests;
 
+[Collection("write guard")]     // (Not beside ReviewOf1226Tests: see there.)
 public class ToolTests
 {
     const string ItemsBook = """

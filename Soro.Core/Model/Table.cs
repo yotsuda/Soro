@@ -403,6 +403,12 @@ public sealed class TableData(TableDecl decl)
     /// <summary>Of a table that reads text files in a way of its own (a pattern, widths): for each file, the CSV file made of it.</summary>
     internal System.Collections.Concurrent.ConcurrentDictionary<string, string> Made { get; } = new(Workbook.PathComparer);
 
+    /// <summary>
+    /// Of a table of several files: those that name other columns than the table has of them all, each read from a copy
+    /// with the table's columns (<see cref="ColumnsByName"/>): a cell of one is not written from the book.
+    /// </summary>
+    internal HashSet<string> ByName { get; } = new(Workbook.PathComparer);
+
     /// <summary>For a table that reads CSV files: the pieces of the files' trees the rows come from, in order.</summary>
     internal List<Segment> Segments = [];
 

@@ -84,6 +84,25 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         return read;
     }
 
+    readonly Dictionary<string, (DateTime Written, long Length, string[]? Head)> _heads = new(Workbook.PathComparer);
+
+    /// <summary>
+    /// The names on a file's first line (null: none), as an editor has it when it is open in one, else read from the
+    /// start of the file on the disk, once until it changes: what a table of several files asks of each before it reads
+    /// any (<see cref="ColumnsByName"/>).
+    /// </summary>
+    /// <summary>The records of a file as an editor has it; null: it is open in none.</summary>
+    internal CsvTree? Opened(string path) => open?.Invoke(path);
+
+    internal string[]? Head(FileInfo info)
+    {
+        if (open?.Invoke(info.FullName) is { } tree) return ColumnsByName.Head(tree);
+        lock (_heads) if (_heads.TryGetValue(info.FullName, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length) return kept.Head;
+        var head = ColumnsByName.Head(info.FullName);
+        lock (_heads) _heads[info.FullName] = (info.LastWriteTimeUtc, info.Length, head);
+        return head;
+    }
+
     /// <summary>
     /// The texts of books open in an editor, by their whole paths (null: not open there): a book that uses one (`use "…"`)
     /// reads it as it stands there, saved or not. DESIGN.md §11.232.
@@ -231,6 +250,35 @@ public sealed partial class Workbook
         var made = new ChunkCells([.. rows], [.. wide], width, header);
         ChunkCache.AddOrUpdate(chunk, made);
         return made;
+    }
+
+    // The columns of all the files of a table whose first lines name other columns, in the order they are first named,
+    // and (in the table's ByName) the files that name others than those, each read from a copy with them: when every
+    // column some file has not is one the table says may not be there, `col NAME?`. Null: the files name the same, or the
+    // table reads them some other way (a text by a format, rows of JSON, `names`), or a column is not said so: then
+    // they are held against the first, and what differs is said (SR221).
+    string[]? ColumnsOfAll(TableData t, string[] files, Func<string, FileInfo> listed)
+    {
+        var d = t.Decl;
+        t.ByName.Clear();
+        if (files.Length < 2 || d.ReadsText || d.ColumnNames != null || d.Range != null || d.Each != null || d.Lines != null || !files.All(ColumnsByName.Is)) return null;
+        var heads = files.Select(f => _sources.Head(listed(f))).ToArray();
+        if (heads.FirstOrDefault(h => h != null) is not { } first || heads.All(h => h == null || h.AsSpan().SequenceEqual(first))) return null;
+        // (A name twice on one line is said as it is: SR223.)
+        if (heads.Any(h => h != null && h.Distinct().Count() != h.Length)) return null;
+        var all = new List<string>();
+        var known = new HashSet<string>();
+        foreach (var head in heads) foreach (var name in head ?? []) if (known.Add(name)) all.Add(name);
+        if (NotInAll(t, all, heads).Count > 0) return null;
+        for (int i = 0; i < files.Length; i++) if (heads[i] is { } head && !head.AsSpan().SequenceEqual(all.ToArray())) t.ByName.Add(files[i]);
+        return [.. all];
+    }
+
+    // The columns some of the files have not, that the table does not say may not be there (`col NAME?`).
+    static List<string> NotInAll(TableData t, IEnumerable<string> columns, IEnumerable<string[]?> heads)
+    {
+        var maybe = t.Decl.Cols.Where(c => c.Maybe).Select(c => c.Written ?? c.Name).ToHashSet();
+        return [.. columns.Where(name => !maybe.Contains(name) && heads.Any(h => h != null && !h.Contains(name)))];
     }
 
     // SR221: what a file's columns are against those of the files before it. Of a few, both whole; of many, what one has
@@ -585,6 +633,15 @@ public sealed partial class Workbook
         // that a version of the book whose files stayed asks only whether they did).
         // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a pattern
         // (`pattern`): each line by it.
+        // Files whose first lines name other columns are read by the names: each of them from a copy with the columns of
+        // them all (ColumnsByName; DESIGN.md §11.515). Asked of their first lines alone, before any is read.
+        var columns = ColumnsOfAll(t, files, Listed);
+        string? Rows(string file, Action<long, long>? along) =>
+            columns != null && t.ByName.Contains(file) ? ColumnsByName.Csv(Listed(file), columns) : TextRows(t, Listed(file), along, _stop);
+        // (Open in an editor, such a file is read as the editor has it, its records put in the table's order here.)
+        CsvTree Read(string file, Action<long, long>? along) =>
+            columns != null && t.ByName.Contains(file) && _sources.Opened(file) is { } open ? ColumnsByName.Tree(open, columns)
+            : _sources.Tree(file, outline: true, together: files, rows: MadeOf(t, file, Rows(file, along)));
         var trees = new CsvTree?[files.Length];
         var unread = new Exception?[files.Length];
         if (files.Length == 1)
@@ -592,7 +649,7 @@ public sealed partial class Workbook
             var name = Path.GetFileName(files[0]);
             var along = told == null ? null : (Action<long, long>)((at, of) =>
                 told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
-            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: MadeOf(t, files[0], TextRows(t, Listed(files[0]), along, _stop))); OfJson(t, files[0], files); }
+            try { trees[0] = Read(files[0], along); OfJson(t, files[0], files); }
             catch (InvalidDataException e) { unread[0] = e; }
         }
         else
@@ -610,7 +667,7 @@ public sealed partial class Workbook
             {
                 Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
                 {
-                    try { trees[i] = _sources.Tree(files[i], outline: true, together: files, rows: MadeOf(t, files[i], TextRows(t, Listed(files[i]), Along(files[i]), _stop))); OfJson(t, files[i], files); }
+                    try { trees[i] = Read(files[i], Along(files[i])); OfJson(t, files[i], files); }
                     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
                     int now = Interlocked.Increment(ref done);
                     told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(files[i])})");
@@ -796,9 +853,11 @@ public sealed partial class Workbook
             }
             else if (!header.SequenceEqual(head))
             {
-                // (Said once, with the way out: a column some of the files have not is `col NAME?` of a table of several
-                // sources, which goes by the columns' names; a table of files goes by their places. DESIGN.md §11.514.)
-                Error("SR221", ColumnsApart(name, head, header) + (apart++ == 0 ? ". Files of other columns are a table each (`table A from \"…\"`, `table B from \"…\"`), put one under another by `table NAME from A, B`, where `col NAME?` is a column not all of them have" : ""), t.Decl.At, t.Name);
+                // (Said once, with the way out: files are read by the names of their columns when each column not all of
+                // them have is said to be one that may not be there. DESIGN.md §11.515.)
+                var unsaid = apart == 0 && !named ? NotInAll(t, head.Union(header), [head, header]) : [];
+                apart += unsaid.Count;
+                Error("SR221", ColumnsApart(name, head, header) + (unsaid.Count > 0 ? $". A column not all the files have is said so under the table, `col {unsaid[0]}?`{(unsaid.Count > 1 ? $" (and {string.Join(", ", unsaid.Skip(1).Take(7))}{(unsaid.Count > 8 ? ", …" : "")})" : "")}: the files are then read by the names of their columns" : ""), t.Decl.At, t.Name);
                 continue;
             }
 

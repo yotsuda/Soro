@@ -1047,9 +1047,8 @@ public sealed partial class Server
             const string changed = "The book was changed while it was solved: nothing is written. Solve again.";
             return new { ok = false, status = result.Status, message = changed, report = changed, edits = Array.Empty<object>() };
         }
-        var was = text.Replace("\r\n", "\n").Split('\n');
-        bool now = result.Text != null;
-        var edits = now == null ? [] : result.Values.Where(v => v.Was != v.Now).Select(v => (object)new { startLine = v.Line - 1, endLine = v.Line + v.More, text = v.Written + "\n" }).ToList();
+        // (Nothing to write, no solve found or none that holds: no edits, whatever values were tried.)
+        var edits = result.Text == null ? [] : result.Values.Where(v => v.Was != v.Now).Select(v => (object)new { startLine = v.Line - 1, endLine = v.Line + v.More, text = v.Written + "\n" }).ToList();
         return new { ok = result.Solved, status = result.Status, message = result.Message, report = Solver.Report(result, written: edits.Count > 0), edits };
     }
 

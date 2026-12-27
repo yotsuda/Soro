@@ -269,23 +269,65 @@ public class EvtxTests
     }
 
     [Fact]
-    public void Files_of_other_columns_under_one_pattern_are_said_once_with_the_table_that_takes_them()
+    public void Files_of_other_columns_under_one_pattern_are_read_by_the_names_of_their_columns()
     {
-        // (`col discount?` under `from "v*.csv"` reads a column the one file may not have, not one some of several have
-        // not: those are a table each, under a table of several sources. Said with the first, not with each. DESIGN.md §11.514.)
+        // (One version of an export writes a column, the next one more, a third its columns in another order: read by the
+        // names when each column not all of them have is `col NAME?`. A file that names others than the table is read from
+        // a copy with the table's columns, its lines where they are. DESIGN.md §11.515.)
         var dir = TestDirs.New();
-        File.WriteAllText(Path.Combine(dir, "v1.csv"), "id,qty,discount\na,1,5\n");
-        File.WriteAllText(Path.Combine(dir, "v2.csv"), "id,qty\nb,2\n");
-        File.WriteAllText(Path.Combine(dir, "v3.csv"), "id\nc\n");
-        var wb = new Workbook("table t from \"v*.csv\"\n  col discount? : int\n", dir);
-        var said = wb.Diagnostics.Where(d => d.Code == "SR221").Select(d => d.Message).ToList();
+        File.WriteAllText(Path.Combine(dir, "v1.csv"), "id,qty,discount\na,1,5\n\"b\nb\",2,\n");
+        File.WriteAllText(Path.Combine(dir, "v2.csv"), "id,qty\nc,3\n\nd,4\n");
+        File.WriteAllText(Path.Combine(dir, "v3.csv"), "note,qty,id\n\"x, \"\"y\"\"\",5,e\n");
+        const string book = "table t from \"v*.csv\"\n  key id\n  col qty : int\n  col discount? : int\n  col note?\n";
+        var wb = new Workbook(book, dir);
+        Assert.False(wb.HasErrors, string.Join("\n", wb.Diagnostics));
+        Assert.Equal("15", wb.Query("sum(t.qty)").Split("=> ")[^1].Trim());
+        Assert.Equal("5", wb.Query("sum(t.discount where discount is not empty)").Split("=> ")[^1].Trim());
+        Assert.Equal("`x, \"y\"`", wb.Query("t[\"e\"].note").Split("=> ")[^1].Trim());
+        // (A row is named by its line of the file itself: past a cell of two lines, and an empty line.)
+        var places = wb.Query("t show id, at");
+        Assert.Contains("v1.csv:3", places);
+        Assert.Contains("v2.csv:4", places);
+        Assert.Contains("v3.csv:2", places);
+        // (None of the three names all four columns in the table's order: a cell of none is written from the book. A file
+        // that does, beside one that does not, is written as ever: below.)
+        var t = wb.Tables.First(x => x.Name == "t");
+        Assert.Equal(["v1.csv", "v2.csv", "v3.csv"], t.ByName.Select(Path.GetFileName).Order());
+        var (ok, why) = RowEditor.Apply(book, dir, "t", [new RowOp("set", "c", "qty", "9")]);
+        Assert.False(ok);
+        Assert.Contains("'v2.csv' names other columns than the table 't' has of all its files", why);
+        var two = TestDirs.New();
+        File.WriteAllText(Path.Combine(two, "v1.csv"), "id,qty,discount\na,1,5\n");
+        File.WriteAllText(Path.Combine(two, "v2.csv"), "id,qty\nc,3\n");
+        const string both = "table t from \"v*.csv\"\n  key id\n  col discount? : int\n";
+        Assert.Equal(["v2.csv"], new Workbook(both, two).Tables.First(x => x.Name == "t").ByName.Select(Path.GetFileName));
+        Assert.True(RowEditor.Apply(both, two, "t", [new RowOp("set", "a", "discount", "7")]).Written);
+        Assert.False(RowEditor.Apply(both, two, "t", [new RowOp("set", "c", "qty", "9")]).Written);
+        Assert.True(RowEditor.Apply(both, two, "t", [new RowOp("delete", "c")]).Written);
+        Assert.Equal("id,qty,discount\na,1,7\n", File.ReadAllText(Path.Combine(two, "v1.csv")));
+        Assert.Equal("id,qty\n", File.ReadAllText(Path.Combine(two, "v2.csv")));
+        // (Open in an editor, such a file is read as the editor has it: its names and its cells both. The copy of the
+        // disk's file under the editor's names read 0 rows here. Random edits, number 2064.)
+        var typed = Soro.Syntax.CsvTree.Parse("qty,id\n8,c\n");
+        var open = new Workbook(both, two, new BookSources(path => Path.GetFileName(path) == "v2.csv" ? typed : null));
+        Assert.Equal("9", open.Query("sum(t.qty)").Split("=> ")[^1].Trim());
+
+        // From the version before, a file written again: as read anew.
+        var sources = new BookSources { Racy = TimeSpan.Zero };
+        var before = new Workbook(book, dir, sources);
+        Assert.Equal("15", before.Query("sum(t.qty)").Split("=> ")[^1].Trim());
+        File.WriteAllText(Path.Combine(dir, "v2.csv"), "id,qty\nc,3\n\nd,4\nf,100\n");
+        var after = new Workbook(book, dir, sources, previous: before);
+        Assert.Equal("115", after.Query("sum(t.qty)").Split("=> ")[^1].Trim());
+        Assert.Equal(new Workbook(book, dir).Query("t show *"), after.Query("t show *"));
+        File.WriteAllText(Path.Combine(dir, "v2.csv"), "id,qty\nc,3\n\nd,4\n");
+
+        // Without the `?`, as before, and the first that differs says what to write.
+        var unsaid = new Workbook("table t from \"v*.csv\"\n  col discount? : int\n", dir);
+        var said = unsaid.Diagnostics.Where(d => d.Code == "SR221").Select(d => d.Message).ToList();
         Assert.Equal(2, said.Count);
-        Assert.EndsWith("put one under another by `table NAME from A, B`, where `col NAME?` is a column not all of them have", said[0]);
-        Assert.DoesNotContain("table NAME from A, B", said[1]);
-        // (And the way it says is one: the three files, a table each, and the column of the first alone.)
-        var whole = new Workbook("table a from \"v1.csv\"\ntable b from \"v2.csv\"\ntable c from \"v3.csv\"\ntable t from a, b, c\n  col discount? : int\n", dir);
-        Assert.False(whole.HasErrors, string.Join("\n", whole.Diagnostics));
-        Assert.Equal("5", whole.Query("sum(t.discount where discount is not empty)").Split("=> ")[^1].Trim());
+        Assert.EndsWith("A column not all the files have is said so under the table, `col note?`: the files are then read by the names of their columns", said[1]);
+        Assert.DoesNotContain("read by the names", said[0]);
     }
 
     [Fact]

@@ -8,6 +8,7 @@ namespace Soro.Tests;
 /// row comes first; a number in ms, min, h or d is told the same as the length of time it is wherever values are told
 /// the same, as `=` has it.
 /// </summary>
+[Collection("write guard")]     // (With ToolTests, one after the other: each forgets what the user allowed, `WriteGuard.Forget`, which the other counts on. Beside it, a yes just given was gone: 1 run in 3 of all the tests.)
 public class ReviewOf1226Tests
 {
     static string Cell(Workbook wb, string table, int row, string column) => wb.Format(wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!)).Trim();

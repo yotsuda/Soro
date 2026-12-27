@@ -1244,6 +1244,8 @@ public static partial class GridEditor
                 if (file == null) return GridChange.Refuse($"The rows of '{home.Name}' are written in the book, not in a CSV file: change them there.");
                 if (home.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(home.Decl));
                 if (JsonRows.Is(file)) return GridChange.Refuse(JsonRows.ReadOnly(home.Name));
+                // (A file read by the names of its columns has them at other places than the table: §11.515.)
+                if (home.ByName.Contains(file)) return GridChange.Refuse(ColumnsByName.ReadOnly(home.Name, file));
                 if (!lines.TryGetValue((file, line), out var fields)) lines[(file, line)] = fields = [];
                 fields[home.Columns.Where(c => c.Raw != null).ToList().IndexOf(origin)] = value;
             }
@@ -1256,6 +1258,7 @@ public static partial class GridEditor
                 if (!added.TryGetValue(row, out var cells)) added[row] = cells = [.. Enumerable.Repeat("", header.Count)];
                 if (data.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(data.Decl));
                 if (data.Files.Any(JsonRows.Is)) return GridChange.Refuse(JsonRows.ReadOnly(data.Name));
+                if (data.Files.Count > 0 && data.ByName.Contains(data.Files[0])) return GridChange.Refuse(ColumnsByName.ReadOnly(data.Name, data.Files[0]));
                 cells[field] = value;
             }
         }
